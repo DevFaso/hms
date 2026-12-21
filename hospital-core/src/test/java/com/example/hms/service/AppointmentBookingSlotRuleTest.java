@@ -429,4 +429,52 @@ class AppointmentBookingSlotRuleTest {
 
         assertThat(service.bookingTimeRefusal(staff.getId(), yesterday, TIME, kept.getId(), Locale.FRENCH, "desk")).isNull();
     }
+
+    @Test
+    @DisplayName("R115-P3-06: the time check tells the desk a slot was closed by hand, and why")
+    void theDeskIsToldASlotWasClosed() {
+        when(slotPolicy.closedSlotNotice(staff.getId(), START, hospital.getId())).thenReturn(Optional.of(
+            new AppointmentSlotPolicy.ClosedSlotNotice("appointment.overbook.slotClosed", "Department meeting")));
+        when(messageSource.getMessage(eq("appointment.overbook.slotClosed"),
+            org.mockito.AdditionalMatchers.aryEq(new Object[] {"Department meeting"}), eq(Locale.FRENCH)))
+            .thenReturn("CLOSED: Department meeting");
+
+        assertThat(service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, "desk"))
+            .isEqualTo("CLOSED: Department meeting");
+    }
+
+    @Test
+    @DisplayName("R115-P3-06: a time whose slot is not closed has no notice")
+    void noNoticeForAnOrdinaryTime() {
+        when(slotPolicy.closedSlotNotice(staff.getId(), START, hospital.getId())).thenReturn(Optional.empty());
+
+        assertThat(service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, "desk")).isNull();
+    }
+
+    @Test
+    @DisplayName("R115-P3-06: a caller of another hospital is not told a slot was closed, nor why")
+    void anotherHospitalsCallerIsNotToldWhy() {
+        Hospital other = new Hospital();
+        other.setId(UUID.randomUUID());
+        staff.setHospital(other);
+
+        assertThatThrownBy(() -> service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, "desk"))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        verify(slotPolicy, never()).closedSlotNotice(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("R115-P3-06: a deactivated practitioner stays refused, with or without an overbooking reason")
+    void aDeactivatedPractitionerStaysRefused() {
+        staff.setActive(false);
+
+        assertThatThrownBy(() -> service.createAppointment(request("Urgence signalée"), Locale.FRENCH, "desk"))
+            .isInstanceOf(FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
+        verify(slotPolicy, never()).overbookReasonOffSlot(any(), any(), any(), any());
+        verify(appointmentRepository, never()).save(any());
+        // Nothing to overbook: the time check refuses outright and gives no closed-slot notice.
+        assertThat(service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, "desk")).isNull();
+        verify(slotPolicy, never()).closedSlotNotice(any(), any(), any());
+    }
 }

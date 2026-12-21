@@ -1114,14 +1114,8 @@ public class AppointmentServiceImpl implements AppointmentService {
     @Transactional(readOnly = true)
     public String bookingTimeRefusal(UUID staffId, java.time.LocalDate date, java.time.LocalTime time,
                                      UUID movedAppointmentId, Locale locale, String username) {
-        User currentUser = getUserOrThrow(username);
-        Staff staff = staffRepository.findById(staffId)
-            .orElseThrow(() -> new ResourceNotFoundException("staff.notfound", staffId));
+        Staff staff = timeCheckStaff(staffId, username);
         Hospital hospital = staff.getHospital();
-        // A clinician of another hospital answers as an unknown one: this read names no one's existence.
-        if (!hasHospitalAccess(currentUser, hospital.getId())) {
-            throw new ResourceNotFoundException("staff.notfound", staffId);
-        }
         if (!ActivePractitionerGuard.isActive(staff)) {
             return messageSource.getMessage(ActivePractitionerGuard.INACTIVE_KEY,
                 new Object[] {ActivePractitionerGuard.displayName(staff)}, locale);
@@ -1140,6 +1134,37 @@ public class AppointmentServiceImpl implements AppointmentService {
         boolean taken = AppointmentSlotRules.overlapsHeldSlot(
             appointmentRepository.findByStaff_IdAndAppointmentDate(staffId, date), movedAppointmentId, start, end);
         return taken ? messageSource.getMessage("appointment.staff.unavailable", args, locale) : null;
+    }
+
+    /** The clinician a time check is about, when the caller reaches their hospital. */
+    private Staff timeCheckStaff(UUID staffId, String username) {
+        User currentUser = getUserOrThrow(username);
+        Staff staff = staffRepository.findById(staffId)
+            .orElseThrow(() -> new ResourceNotFoundException("staff.notfound", staffId));
+        // A clinician of another hospital answers as an unknown one: this read names no one's existence.
+        if (!hasHospitalAccess(currentUser, staff.getHospital().getId())) {
+            throw new ResourceNotFoundException("staff.notfound", staffId);
+        }
+        return staff;
+    }
+
+    /**
+     * QA R115-P3-06: the slot at this time was closed by hand, and why, in the reader's language; null when it
+     * was not. Asked with {@link #bookingTimeRefusal} while the desk types: such a slot can still be overbooked
+     * with a reason, and the desk reads that it was closed before it confirms. Staff only (the controller's
+     * roles), within the caller's hospital: the closing reason is never part of a patient's answer.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public String closedSlotNotice(UUID staffId, java.time.LocalDate date, java.time.LocalTime time, Locale locale,
+                                   String username) {
+        Staff staff = timeCheckStaff(staffId, username);
+        if (!ActivePractitionerGuard.isActive(staff)) {
+            return null; // refused outright by bookingTimeRefusal: there is nothing to overbook
+        }
+        return slotPolicy.closedSlotNotice(staffId, LocalDateTime.of(date, time), staff.getHospital().getId())
+            .map(notice -> messageSource.getMessage(notice.messageKey(), notice.arguments(), locale))
+            .orElse(null);
     }
 
     private static void clearReassignment(Appointment appointment) {

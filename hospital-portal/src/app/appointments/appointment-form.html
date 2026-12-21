@@ -84,6 +84,12 @@
             <!-- QA D1429: the desk may overbook, with a reason the appointment keeps. -->
             <div class="field-row">
               <div class="field" data-testid="appt-overbook">
+                @if (closedSlotNotice(); as closed) {
+                  <!-- QA R115-P3-06: the slot was closed by hand: said, with why, before the desk confirms. -->
+                  <p class="field-refusal" role="status" data-testid="appt-closed-slot">
+                    {{ closed }}
+                  </p>
+                }
                 <label for="overbookReason"
                   >{{ 'APPOINTMENTS.OVERBOOK_REASON' | translate }} *</label
                 >

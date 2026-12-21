@@ -787,6 +787,102 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
       expect(component.needsOverbookReason()).toBeTrue();
     }));
 
+    it('R115-P3-06: a slot closed by hand is said, with why, before the desk confirms', fakeAsync(() => {
+      const component = create({});
+      const service = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+      const notice =
+        'Ce créneau a été fermé par l’administration. Motif : « Réunion de service ». Pour le réserver quand même, indiquez le motif du surbooking.';
+      askAt(component, undefined, ['09:20']);
+      service.bookingTimeCheck.and.returnValue(of({ closedSlotNotice: notice }));
+      component.checkSlot();
+      tick(300);
+      TestBed.inject(HttpTestingController)
+        .match((r) => r.url === '/slots/search/page')
+        .forEach((r) =>
+          r.flush({ content: [], totalElements: 0, totalPages: 1, number: 0, last: true }),
+        );
+      tick();
+
+      expect(component.closedSlotNotice()).toBe(notice);
+      expect(component.timeRefusal()).toBeNull();
+      // Still an overbooking the desk may make, with a reason.
+      expect(component.needsOverbookReason()).toBeTrue();
+      // The first render starts the form again, and it asks about its time once more.
+      fixture.detectChanges();
+      tick(300);
+      TestBed.inject(HttpTestingController)
+        .match((r) => r.url === '/slots/search/page')
+        .forEach((r) =>
+          r.flush({ content: [], totalElements: 0, totalPages: 1, number: 0, last: true }),
+        );
+      tick();
+      fixture.detectChanges();
+      const shown = (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="appt-overbook"] [data-testid="appt-closed-slot"]',
+      );
+      expect(shown?.textContent).toContain('Réunion de service');
+      // Nothing was booked to learn it.
+      expect(service.create).not.toHaveBeenCalled();
+
+      // Another time: the notice of the closed one is gone at once.
+      service.bookingTimeCheck.and.returnValue(of({}));
+      component.form.startTime = '11:11';
+      component.checkSlot();
+      expect(component.closedSlotNotice()).toBeNull();
+      tick(300);
+      TestBed.inject(HttpTestingController).match(() => true);
+    }));
+
+    it('R115-P3-06: an ordinary off-slot time shows no closed-slot notice', fakeAsync(() => {
+      const component = create({});
+      askAt(component, undefined, ['09:20']);
+      expect(component.needsOverbookReason()).toBeTrue();
+      expect(component.closedSlotNotice()).toBeNull();
+      fixture.detectChanges();
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector('[data-testid="appt-closed-slot"]'),
+      ).toBeNull();
+    }));
+
+    it('R115-P3-06: when the time check gives no answer the reason is not asked up front; the refusal then says why', fakeAsync(() => {
+      const component = create({});
+      const service = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+      const http = TestBed.inject(HttpTestingController);
+      service.bookingTimeCheck.and.returnValue(throwError(() => ({ status: 0 })));
+      component.form.staffId = 's-1';
+      component.form.appointmentDate = inDays(5);
+      component.form.startTime = '09:07';
+      component.form.patientId = 'p';
+      component.checkSlot();
+      tick(300);
+      http
+        .expectOne((r) => r.url === '/slots/search/page')
+        .flush({ content: [], totalElements: 0, totalPages: 1, number: 0, last: true });
+      tick();
+      // Off the slots, but the form cannot say whether the slot was closed: it does not ask for a reason yet.
+      expect(component.offSlot()).toBeTrue();
+      expect(component.needsOverbookReason()).toBeFalse();
+
+      const refusal =
+        'Ce créneau a été fermé par l’administration. Motif : « Réunion de service ». Pour le réserver quand même, indiquez le motif du surbooking.';
+      service.create.and.returnValue(
+        throwError(() => ({
+          status: 400,
+          error: { field: 'overbookReason', message: refusal },
+        })),
+      );
+      component.submit();
+      tick(300);
+      http.match(() => true);
+
+      expect(service.create).toHaveBeenCalledTimes(1);
+      expect(service.create.calls.mostRecent().args[0].overbookReason).toBeFalsy();
+      // The server asked: the field opens, and its own words (closed, and why) reach the desk.
+      expect(component.needsOverbookReason()).toBeTrue();
+      const toast = TestBed.inject(ToastService) as jasmine.SpyObj<ToastService>;
+      expect(toast.error.calls.mostRecent().args[0]).toContain('Réunion de service');
+    }));
+
     it('the free slots of the day are listed, in order; picking one is the time', fakeAsync(() => {
       const component = create({});
       askAt(component, undefined, ['10:00', '09:20']);

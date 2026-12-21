@@ -136,9 +136,55 @@ public class AppointmentSlotPolicy {
             return null;
         }
         if (reason == null || reason.isBlank()) {
+            // QA R115-P3-06: a slot closed by hand may still be overbooked, but the desk is told it was
+            // closed, and why, before it writes a reason and confirms.
+            ClosedSlotNotice closed = closedSlotNotice(staffId, start, hospitalId).orElse(null);
+            if (closed != null) {
+                throw new com.example.hms.exception.FieldBusinessException(OVERBOOK_REASON_FIELD,
+                    closed.messageKey(), closed.arguments());
+            }
             throw new com.example.hms.exception.FieldBusinessException(OVERBOOK_REASON_FIELD, "appointment.overbook.reasonRequired");
         }
         return reason.trim();
+    }
+
+    /** QA R115-P3-06: a closed slot's notice, with the reason it was closed for. */
+    public static final String CLOSED_SLOT_KEY = "appointment.overbook.slotClosed";
+    /** Closed without a written reason. */
+    public static final String CLOSED_SLOT_NO_REASON_KEY = "appointment.overbook.slotClosedNoReason";
+    /** Closed by a deactivation and not reopened since: the stored reason is a code, never shown as text. */
+    public static final String CLOSED_SLOT_BY_DEACTIVATION_KEY = "appointment.overbook.slotClosedByDeactivation";
+
+    /** The message a staff reader gets about a closed slot: its key and arguments. */
+    public record ClosedSlotNotice(String messageKey, String reason) {
+        public Object[] arguments() {
+            return reason == null ? new Object[0] : new Object[] {reason};
+        }
+    }
+
+    /**
+     * QA R115-P3-06, decided: staff may still overbook onto a slot an administrator closed by hand, with a
+     * reason ({@link #overbookReasonOffSlot}); this is what tells them it was closed and why. Present when the
+     * clinician's slot starting at {@code start}, at {@code hospitalId}, is BLOCKED.
+     *
+     * <p>For staff readers only (the booking refusal on the reason field and the desk's time check): a patient's
+     * own booking goes through {@link #requirePublishedFreeSlot}, which says the time is not free and nothing
+     * about why. A slot of another hospital answers as no slot at all.
+     */
+    public java.util.Optional<ClosedSlotNotice> closedSlotNotice(UUID staffId, LocalDateTime start, UUID hospitalId) {
+        AppointmentSlot slot = staffId == null || start == null ? null
+            : slotRepository.findFirstByStaff_IdAndStartAt(staffId, start).orElse(null);
+        if (slot == null || slot.getStatus() != SlotStatus.BLOCKED || !isOf(slot, hospitalId, null)) {
+            return java.util.Optional.empty();
+        }
+        String reason = slot.getBlockedReason();
+        if (reason == null || reason.isBlank()) {
+            return java.util.Optional.of(new ClosedSlotNotice(CLOSED_SLOT_NO_REASON_KEY, null));
+        }
+        if (com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON.equalsIgnoreCase(reason.trim())) {
+            return java.util.Optional.of(new ClosedSlotNotice(CLOSED_SLOT_BY_DEACTIVATION_KEY, null));
+        }
+        return java.util.Optional.of(new ClosedSlotNotice(CLOSED_SLOT_KEY, reason.trim()));
     }
 
     private boolean isPublishedFreeSlot(UUID staffId, LocalDateTime start, UUID hospitalId) {

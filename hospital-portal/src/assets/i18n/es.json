@@ -2122,6 +2122,7 @@
       "TEMPLATE_DEACTIVATED": "Plantilla de sesión desactivada: {{target}}",
       "TEMPLATE_REACTIVATED": "Plantilla de sesión reactivada: {{target}}",
       "SLOTS_GENERATED": "Generación de franjas: {{created}} creadas, {{skipped}} ya existentes ({{from}} – {{to}})",
+      "SLOTS_GENERATED_REOPENED": "Generación de franjas: {{created}} creadas, {{reopened}} reabiertas, {{skipped}} ya existentes ({{from}} – {{to}})",
       "SLOTS_GENERATED_PLAIN": "Generación de franjas",
       "SLOT_BLOCKED": "Franja bloqueada: {{target}}",
       "INVOICE_EMAILED": "Envío de la factura por correo",
@@ -17064,6 +17065,15 @@
     "SEARCH_EXACT_TOGGLE": "Buscar solo por identificador nacional único (UI)"
   },
   "PATIENT_NOTIFICATIONS": {
+    "ACTIVATION": {
+      "TITLE": "Mensajes de activación no entregados",
+      "EMPTY": "Ningún mensaje de activación de paciente está pendiente de entrega.",
+      "INTRO": "Estos pacientes aún esperan la activación de su cuenta del portal: el último mensaje de activación no les llegó. Abra el expediente para mostrar el código y entregarlo en mano, o para reenviar la activación.",
+      "INTRO_HANDOFF": "Estos pacientes aún esperan la activación de su cuenta del portal: el último mensaje de activación no les llegó. La recepción o la administración del hospital muestra el código o reenvía la activación desde el expediente del paciente.",
+      "OPEN_RECORD": "Abrir el expediente",
+      "LOAD_ERROR": "No se pudieron cargar los mensajes de activación no entregados.",
+      "MORE": "{{shown}} de {{total}} filas mostradas: las más recientes."
+    },
     "UNSPECIFIED_REASON": "Motivo no registrado",
     "SKIPPED_REASONS": "Motivos de las notificaciones no enviadas",
     "SHOW_SKIPPED": "Mostrar notificaciones no enviadas",

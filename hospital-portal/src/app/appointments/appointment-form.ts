@@ -31,7 +31,7 @@ import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { localDateString } from '../shared/date-utils';
 import { PatientSublinePipe } from '../shared/patient-picker/patient-subline';
 import { comboboxKey } from '../shared/a11y/combobox-keys';
-import { labelledRefusalReason } from '../shared/refusal-reason';
+import { labelledRefusalReason, refusalReason } from '../shared/refusal-reason';
 
 import { rankPeopleByName, textMatches } from '../shared/person-search';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
@@ -101,6 +101,18 @@ export class AppointmentFormComponent implements OnInit {
   timeRefusal = signal<string | null>(null);
   /** QA D1475: the clinician's free published slots of the chosen day. */
   freeSlots = signal<string[]>([]);
+  /**
+   * QA R115-P3-06: the slot at the chosen time was closed, and why, in the server's words: the desk reads
+   * it before it writes an overbooking reason and confirms.
+   */
+  closedSlotNotice = signal<string | null>(null);
+  /**
+   * QA R115-P3-06: the time check gave no answer, so the form cannot say whether the slot was closed. The
+   * reason is then not asked up front: the server refuses the booking without one, and says why.
+   */
+  private readonly timeCheckFailed = signal(false);
+  /** The server asked for the overbooking reason (and said why): the field is open whatever was read. */
+  private readonly reasonAskedByServer = signal(false);
 
   // ── Patient picker ──────────────────────────────────────
   patientQuery = signal('');
@@ -265,25 +277,33 @@ export class AppointmentFormComponent implements OnInit {
         switchMap(() => {
           // Review of #1735: an answer counts only for the clinician, day and time it was asked about.
           const asked = this.slotKey();
-          return this.readTimeRefusal().pipe(map((refusal) => ({ asked, refusal })));
+          return this.readTimeCheck().pipe(map((check) => ({ asked, check })));
         }),
       )
-      .subscribe(({ asked, refusal }) => {
+      .subscribe(({ asked, check }) => {
+        if (asked !== this.slotKey()) return;
+        this.closedSlotNotice.set(check.closedSlotNotice);
+        this.timeCheckFailed.set(check.failed);
         // Review of #1735: a choice already sent is the server's to refuse (on the field); a check still on its
         // way for it does not add a second warning.
-        if (asked === this.slotKey() && asked !== this.submittedKey) this.timeRefusal.set(refusal);
+        if (asked !== this.submittedKey) this.timeRefusal.set(check.refusal);
       });
   }
 
   /** QA D1474: a time that cannot be booked at all asks for no overbook reason. */
   needsOverbookReason(): boolean {
-    return this.offSlot() && !this.timeRefusal();
+    if (!this.offSlot() || this.timeRefusal()) return false;
+    // QA R115-P3-06: never asked up front when the form could not read whether the slot was closed.
+    return !this.timeCheckFailed() || this.reasonAskedByServer();
   }
 
   /** The clinician, the date or the time changed: is it still a published free slot? */
   checkSlot(): void {
     // Review of #1735: a refusal is of the time it was given for; a new choice is not held to it while it is checked.
     this.timeRefusal.set(null);
+    this.closedSlotNotice.set(null);
+    this.timeCheckFailed.set(false);
+    this.reasonAskedByServer.set(false);
     this.submittedKey = null;
     this.slotCheck$.next();
   }
@@ -301,11 +321,21 @@ export class AppointmentFormComponent implements OnInit {
 
   /** Only the desk's warning: the server still decides at the booking, so a failed read says nothing. */
   private readTimeRefusal() {
+    return this.readTimeCheck().pipe(map((check) => check.refusal));
+  }
+
+  /** QA R115-P3-06: the refusal, the closed-slot notice, and whether the server answered at all. */
+  private readTimeCheck() {
+    const unread = { refusal: null as string | null, closedSlotNotice: null as string | null };
     const { staffId, appointmentDate, startTime } = this.form;
-    if (!staffId || !appointmentDate || !startTime) return of(null);
+    if (!staffId || !appointmentDate || !startTime) return of({ ...unread, failed: false });
     return this.appointmentService.bookingTimeCheck(staffId, appointmentDate, startTime).pipe(
-      map((answer) => answer?.refusal ?? null),
-      catchError(() => of(null)),
+      map((answer) => ({
+        refusal: answer?.refusal ?? null,
+        closedSlotNotice: answer?.closedSlotNotice ?? null,
+        failed: false,
+      })),
+      catchError(() => of({ ...unread, failed: true })),
     );
   }
 
@@ -676,7 +706,10 @@ export class AppointmentFormComponent implements OnInit {
         // QA D1429: the slot changed since the form looked: the field opens, on the refusal.
         if (refusesForOverbookReason(err)) {
           this.offSlot.set(true);
-          const message = this.translate.instant('APPOINTMENTS.OVERBOOK_HINT');
+          this.reasonAskedByServer.set(true);
+          // QA R115-P3-06: the server's own words under the field: a slot closed by hand is said so, with why.
+          const message =
+            refusalReason(err) ?? this.translate.instant('APPOINTMENTS.OVERBOOK_HINT');
           setTimeout(() =>
             refuseFields(
               this.host.nativeElement,

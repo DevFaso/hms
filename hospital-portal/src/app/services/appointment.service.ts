@@ -107,6 +107,14 @@ export interface AppointmentToReassign {
   needsReassignment: boolean;
 }
 
+/** QA D1474 / R115-P3-06: what the desk is told about a time before it books it. */
+export interface BookingTimeCheck {
+  /** Why the time cannot be booked at all. */
+  refusal?: string;
+  /** The slot at this time was closed, and why: bookable only as an overbooking, with a reason. */
+  closedSlotNotice?: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AppointmentService {
   private readonly http = inject(HttpClient);
@@ -151,16 +159,18 @@ export class AppointmentService {
   /**
    * QA D1474: why a booking at this time would be refused (past, off the clinician's schedule,
    * overlapping a held visit), in the reader's language; absent when it can be booked.
+   * QA R115-P3-06: `closedSlotNotice` says, when the time can still be overbooked, that its slot was
+   * closed and why. Staff only: the patient's own booking never reads it.
    */
   bookingTimeCheck(
     staffId: string,
     date: string,
     time: string,
     movedAppointmentId?: string,
-  ): Observable<{ refusal?: string }> {
+  ): Observable<BookingTimeCheck> {
     let params = new HttpParams().set('staffId', staffId).set('date', date).set('time', time);
     if (movedAppointmentId) params = params.set('movedAppointmentId', movedAppointmentId);
-    return this.http.get<{ refusal?: string }>(`${this.baseUrl}/booking-time-check`, { params });
+    return this.http.get<BookingTimeCheck>(`${this.baseUrl}/booking-time-check`, { params });
   }
 
   update(id: string, req: AppointmentUpsertRequest): Observable<AppointmentResponse> {

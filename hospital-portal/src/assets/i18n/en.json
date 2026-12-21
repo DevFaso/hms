@@ -2122,6 +2122,7 @@
       "TEMPLATE_DEACTIVATED": "Session template deactivated: {{target}}",
       "TEMPLATE_REACTIVATED": "Session template reactivated: {{target}}",
       "SLOTS_GENERATED": "Slot generation: {{created}} created, {{skipped}} already there ({{from}} – {{to}})",
+      "SLOTS_GENERATED_REOPENED": "Slot generation: {{created}} created, {{reopened}} reopened, {{skipped}} already there ({{from}} – {{to}})",
       "SLOTS_GENERATED_PLAIN": "Slot generation",
       "SLOT_BLOCKED": "Slot blocked: {{target}}",
       "INVOICE_EMAILED": "Invoice sent by e-mail",
@@ -17064,6 +17065,15 @@
     "SEARCH_EXACT_TOGGLE": "Search by national unique identifier (UI) only"
   },
   "PATIENT_NOTIFICATIONS": {
+    "ACTIVATION": {
+      "TITLE": "Undelivered activation messages",
+      "EMPTY": "No patient activation message is waiting to be delivered.",
+      "INTRO": "These patients are still waiting to activate their portal account: the last activation message did not reach them. Open the record to show the code and hand it over in person, or to re-send the activation.",
+      "INTRO_HANDOFF": "These patients are still waiting to activate their portal account: the last activation message did not reach them. The hospital’s front desk or administration shows the code or re-sends the activation from the patient record.",
+      "OPEN_RECORD": "Open the record",
+      "LOAD_ERROR": "The undelivered activation messages could not be loaded.",
+      "MORE": "{{shown}} of {{total}} rows shown: the most recent ones."
+    },
     "UNSPECIFIED_REASON": "No reason recorded",
     "SKIPPED_REASONS": "Reasons notifications were not sent",
     "SHOW_SKIPPED": "Show unsent notifications",

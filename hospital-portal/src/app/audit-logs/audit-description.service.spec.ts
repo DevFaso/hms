@@ -848,6 +848,49 @@ describe('AuditDescriptionService: administration writes name their target (QA r
     );
   });
 
+  it('R115-P3-08: says how many slots a generation reopened', () => {
+    const r = row(
+      'POST /slots/generate',
+      {
+        slotsCreated: 0,
+        skippedExisting: 4,
+        slotsReopened: 20,
+        templatesApplied: 3,
+        from: '2026-12-21',
+        to: '2026-12-30',
+      },
+      'SLOT',
+    );
+    translate.use('fr');
+    expect(service.describe(r)).toContain(
+      'Génération de créneaux : 0 créés, 20 rouverts, 4 déjà existants (',
+    );
+    for (const lang of ['en', 'es']) {
+      translate.use(lang);
+      const text = service.describe(r);
+      expect(text).toContain('20');
+      expect(text).toContain('4');
+      expect(text).not.toContain('{{');
+      expect(text).not.toContain('AUDIT.');
+    }
+    // A run that reopened none still says so; a row written before the count was kept does not invent one.
+    translate.use('fr');
+    expect(
+      service.describe(
+        row(
+          'POST /slots/generate',
+          { slotsCreated: 2, skippedExisting: 1, slotsReopened: 0 },
+          'SLOT',
+        ),
+      ),
+    ).toContain('0 rouverts');
+    expect(
+      service.describe(
+        row('POST /slots/generate', { slotsCreated: 2, skippedExisting: 1 }, 'SLOT'),
+      ),
+    ).not.toContain('rouvert');
+  });
+
   it('falls back to the entity on a row written before targets were kept', () => {
     translate.use('fr');
     const text = service.describe(row('DELETE /staff/{id}'));

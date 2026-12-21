@@ -87,4 +87,97 @@ class AppointmentSlotPolicyOverbookTest {
         assertThatThrownBy(() -> policy.overbookReasonOffSlot(STAFF, START, HOSPITAL, null))
             .isInstanceOf(FieldBusinessException.class);
     }
+
+    // QA R115-P3-06: a slot closed by hand may still be overbooked with a reason; the desk is told it was closed.
+
+    private void closedSlot(String blockedReason, UUID hospitalId) {
+        slotAtStart(SlotStatus.BLOCKED, hospitalId);
+        slots.findFirstByStaff_IdAndStartAt(STAFF, START).orElseThrow().setBlockedReason(blockedReason);
+    }
+
+    @Test
+    @DisplayName("R115-P3-06: without a reason, a slot closed by hand is refused saying it was closed and why")
+    void aClosedSlotSaysWhyItWasClosed() {
+        closedSlot("  Department meeting  ", HOSPITAL);
+
+        assertThatThrownBy(() -> policy.overbookReasonOffSlot(STAFF, START, HOSPITAL, " "))
+            .isInstanceOfSatisfying(FieldBusinessException.class, refused -> {
+                assertThat(refused.getField()).isEqualTo("overbookReason");
+                assertThat(refused.getMessageKey()).isEqualTo("appointment.overbook.slotClosed");
+                assertThat(refused.getArgs()).containsExactly("Department meeting");
+            });
+        assertThat(policy.closedSlotNotice(STAFF, START, HOSPITAL)).hasValueSatisfying(notice -> {
+            assertThat(notice.messageKey()).isEqualTo(AppointmentSlotPolicy.CLOSED_SLOT_KEY);
+            assertThat(notice.arguments()).containsExactly("Department meeting");
+        });
+    }
+
+    @Test
+    @DisplayName("R115-P3-06: the decision stands: with a reason, staff still overbook a slot closed by hand")
+    void aClosedSlotIsStillOverbookedWithAReason() {
+        closedSlot("Department meeting", HOSPITAL);
+
+        assertThat(policy.overbookReasonOffSlot(STAFF, START, HOSPITAL, "  urgent  ")).isEqualTo("urgent");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    @DisplayName("R115-P3-06: a slot closed without a written reason says so")
+    void aClosedSlotWithoutAReason(String blockedReason) {
+        closedSlot(blockedReason, HOSPITAL);
+
+        assertThat(policy.closedSlotNotice(STAFF, START, HOSPITAL)).hasValueSatisfying(notice -> {
+            assertThat(notice.messageKey()).isEqualTo(AppointmentSlotPolicy.CLOSED_SLOT_NO_REASON_KEY);
+            assertThat(notice.arguments()).isEmpty();
+        });
+        assertThatThrownBy(() -> policy.overbookReasonOffSlot(STAFF, START, HOSPITAL, null))
+            .isInstanceOfSatisfying(FieldBusinessException.class, refused ->
+                assertThat(refused.getMessageKey()).isEqualTo("appointment.overbook.slotClosedNoReason"));
+    }
+
+    @Test
+    @DisplayName("R115-P3-06: a slot a deactivation closed reads as such, never as the stored code")
+    void aSlotClosedByADeactivation() {
+        closedSlot(com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON, HOSPITAL);
+
+        assertThat(policy.closedSlotNotice(STAFF, START, HOSPITAL)).hasValueSatisfying(notice -> {
+            assertThat(notice.messageKey()).isEqualTo(AppointmentSlotPolicy.CLOSED_SLOT_BY_DEACTIVATION_KEY);
+            assertThat(notice.arguments()).isEmpty();
+        });
+    }
+
+    @Test
+    @DisplayName("R115-P3-06: another hospital's closed slot is no slot here: its reason is never read out")
+    void anotherHospitalsClosedSlotSaysNothing() {
+        closedSlot("Department meeting", UUID.randomUUID());
+
+        assertThat(policy.closedSlotNotice(STAFF, START, HOSPITAL)).isEmpty();
+        assertThatThrownBy(() -> policy.overbookReasonOffSlot(STAFF, START, HOSPITAL, null))
+            .isInstanceOfSatisfying(FieldBusinessException.class, refused -> {
+                assertThat(refused.getMessageKey()).isEqualTo("appointment.overbook.reasonRequired");
+                assertThat(refused.getArgs()).isEmpty();
+            });
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = SlotStatus.class, names = {"OPEN", "HELD", "BOOKED"})
+    @DisplayName("R115-P3-06: a slot that is not closed has no closing notice")
+    void onlyAClosedSlotHasANotice(SlotStatus status) {
+        slotAtStart(status, HOSPITAL);
+
+        assertThat(policy.closedSlotNotice(STAFF, START, HOSPITAL)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("R115-P3-06: a patient's own booking of a closed slot is told only that it is not free")
+    void aPatientIsNotToldWhy() {
+        closedSlot("Department meeting", HOSPITAL);
+
+        assertThatThrownBy(() -> policy.requirePublishedFreeSlot(STAFF, START, HOSPITAL, null))
+            .isInstanceOfSatisfying(FieldBusinessException.class, refused -> {
+                assertThat(refused.getMessageKey()).isEqualTo("portal.booking.slotNotFree");
+                assertThat(refused.getArgs()).isEmpty();
+            });
+    }
 }

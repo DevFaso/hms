@@ -637,6 +637,175 @@ class PatientNotificationLedgerIT extends BaseIT {
         dev.provider().verify();
     }
 
+    // QA R115-P3-01: the sweep's skip, on every reason and with every nullable parameter. On H2 the statement always
+    // passed; PatientNotificationLedgerPostgresIT replays these on the engine that refused it.
+
+    @Test
+    @DisplayName("R115-P3-01: the skip statement takes no earlier attempt, an earlier attempt, and a refusal's recorder")
+    void theSkipStatementBindsEveryNullableParameter() {
+        LocalDateTime claimedAt = dueAt.plusMinutes(1);
+        LocalDateTime realAttempt = dueAt.minusHours(2);
+        LocalDateTime consentAt = dueAt.minusDays(3);
+        PatientNotificationDelivery first = repository.saveAndFlush(claimedRow(1, claimedAt));
+        PatientNotificationDelivery retry = repository.saveAndFlush(claimedRow(2, claimedAt));
+        PatientNotificationDelivery refused = repository.saveAndFlush(claimedRow(1, claimedAt));
+        PatientNotificationDelivery noCode = repository.saveAndFlush(claimedRow(2, claimedAt));
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+
+        // No earlier attempt and no refusal: three nulls in one statement (the dev failure).
+        assertThat(skipIn(tx, first.getId(), claimedAt, "RECIPIENT_UNVERIFIED", null, null, null)).isEqualTo(1);
+        assertThat(skipIn(tx, retry.getId(), claimedAt, "SUBJECT_WITHDRAWN", realAttempt, null, null)).isEqualTo(1);
+        assertThat(skipIn(tx, refused.getId(), claimedAt, "OPTED_OUT", null, account.getId(), consentAt)).isEqualTo(1);
+        assertThat(skipIn(tx, noCode.getId(), claimedAt, null, realAttempt, account.getId(), consentAt)).isEqualTo(1);
+
+        PatientNotificationDelivery never = repository.findById(first.getId()).orElseThrow();
+        assertThat(never.getStatus()).isEqualTo(NotificationDeliveryStatus.SKIPPED);
+        assertThat(never.getErrorCode()).isEqualTo("RECIPIENT_UNVERIFIED");
+        assertThat(never.getAttempts()).isZero();
+        assertThat(never.getLastAttemptAt()).isNull();
+        assertThat(never.getConsentRecordedBy()).isNull();
+        assertThat(never.getConsentRecordedAt()).isNull();
+        PatientNotificationDelivery retried = repository.findById(retry.getId()).orElseThrow();
+        assertThat(retried.getAttempts()).isEqualTo(1);
+        assertThat(retried.getLastAttemptAt()).isEqualTo(realAttempt);
+        PatientNotificationDelivery optedOut = repository.findById(refused.getId()).orElseThrow();
+        assertThat(optedOut.getAttempts()).isZero();
+        assertThat(optedOut.getLastAttemptAt()).isNull();
+        assertThat(optedOut.getConsentRecordedBy()).isEqualTo(account.getId());
+        assertThat(optedOut.getConsentRecordedAt()).isEqualTo(consentAt);
+        PatientNotificationDelivery uncoded = repository.findById(noCode.getId()).orElseThrow();
+        assertThat(uncoded.getStatus()).isEqualTo(NotificationDeliveryStatus.SKIPPED);
+        assertThat(uncoded.getErrorCode()).isNull();
+        assertThat(uncoded.getLastAttemptAt()).isEqualTo(realAttempt);
+        // A claim that moved on changes nothing, with the same nulls.
+        PatientNotificationDelivery stale = repository.saveAndFlush(claimedRow(1, claimedAt));
+        assertThat(skipIn(tx, stale.getId(), claimedAt.minusMinutes(10), "RECIPIENT_UNVERIFIED", null, null, null)).isZero();
+        assertThat(repository.findById(stale.getId()).orElseThrow().getStatus())
+            .isEqualTo(NotificationDeliveryStatus.RETRYING);
+    }
+
+    @Test
+    @DisplayName("R115-P3-01: the sweep closes an unverified contact as SKIPPED at once, and never retries it")
+    void theSweepSkipsAnUnverifiedContact() {
+        assertThat(patient.getVerifiedSmsRecipient()).as("never verified").isNull();
+        PatientNotificationDelivery saved = repository.saveAndFlush(row(UUID.randomUUID(), hospital.getId()));
+
+        sweepTwice(renderer);
+
+        assertSkippedWithoutAnAttempt(saved.getId(), "RECIPIENT_UNVERIFIED");
+    }
+
+    @Test
+    @DisplayName("R115-P3-01: the sweep closes a patient's opt-out as SKIPPED with who recorded it")
+    void theSweepSkipsAnOptOut() {
+        registrations.saveAndFlush(com.example.hms.model.PatientHospitalRegistration.builder()
+            .patient(patient).hospital(hospital).mrn("r115-" + UUID.randomUUID())
+            .registrationDate(java.time.LocalDate.now(clock)).active(true).build());
+        LocalDateTime refusedAt = LocalDateTime.of(2026, 12, 20, 9, 30);
+        var choice = com.example.hms.model.NotificationPreference.builder().user(account)
+            .notificationType(com.example.hms.enums.NotificationType.LAB_RESULT).channel(NotificationChannel.SMS)
+            .build();
+        choice.recordChoice(false, account.getId(), refusedAt);
+        preferences.saveAndFlush(choice);
+        try {
+            PatientNotificationDelivery saved = repository.saveAndFlush(row(UUID.randomUUID(), hospital.getId()));
+
+            sweepTwice(renderer);
+
+            PatientNotificationDelivery reloaded = assertSkippedWithoutAnAttempt(saved.getId(), "OPTED_OUT");
+            assertThat(reloaded.getConsentRecordedBy()).isEqualTo(account.getId());
+            assertThat(reloaded.getConsentRecordedAt()).isEqualTo(refusedAt);
+        } finally {
+            jdbc.update("delete from security.notification_preferences where user_id=?", account.getId());
+        }
+    }
+
+    @Test
+    @DisplayName("R115-P3-01: the sweep closes the reminder of a cancelled visit as SKIPPED, first attempt or retry")
+    void theSweepSkipsACancelledVisit() {
+        patient.setVerifiedSmsRecipient(patient.getPhoneNumberPrimary());
+        patientRepository.saveAndFlush(patient);
+        UUID visitId = UUID.randomUUID();
+        UUID retriedVisitId = UUID.randomUUID();
+        com.example.hms.repository.AppointmentRepository cancelledVisits =
+            Mockito.mock(com.example.hms.repository.AppointmentRepository.class);
+        for (UUID id : List.of(visitId, retriedVisitId)) {
+            com.example.hms.model.Appointment cancelled = new com.example.hms.model.Appointment();
+            cancelled.setStatus(com.example.hms.enums.AppointmentStatus.CANCELLED);
+            cancelled.setAppointmentDate(java.time.LocalDate.now(clock).plusDays(2));
+            cancelled.setStartTime(java.time.LocalTime.of(9, 0));
+            Mockito.when(cancelledVisits.findById(id)).thenReturn(java.util.Optional.of(cancelled));
+        }
+        PatientNotificationRenderer renders = new PatientNotificationRenderer(repository, patientRepository,
+            hospitalRepository, cancelledVisits, Mockito.mock(com.example.hms.repository.LabOrderRepository.class),
+            Mockito.mock(com.example.hms.repository.LabResultRepository.class), imagingReports, ultrasoundReports,
+            consent, localeResolver, messageSource, clock, properties, new PatientRecipientVerification());
+        PatientNotificationDelivery saved = repository.saveAndFlush(
+            rowOf(PatientNotificationEvent.APPOINTMENT_REMINDER, visitId));
+        LocalDateTime realAttempt = dueAt.minusHours(2);
+        PatientNotificationDelivery retry = rowOf(PatientNotificationEvent.APPOINTMENT_REMINDER, retriedVisitId);
+        retry.setStatus(NotificationDeliveryStatus.RETRYING);
+        retry.setAttempts(1);
+        retry.setLastAttemptAt(realAttempt);
+        PatientNotificationDelivery savedRetry = repository.saveAndFlush(retry);
+
+        sweepTwice(renders);
+
+        assertSkippedWithoutAnAttempt(saved.getId(), "SUBJECT_WITHDRAWN");
+        PatientNotificationDelivery retried = repository.findById(savedRetry.getId()).orElseThrow();
+        assertThat(retried.getStatus()).isEqualTo(NotificationDeliveryStatus.SKIPPED);
+        assertThat(retried.getErrorCode()).isEqualTo("SUBJECT_WITHDRAWN");
+        assertThat(retried.getAttempts()).as("the real attempt, not the claim").isEqualTo(1);
+        assertThat(retried.getLastAttemptAt()).isEqualTo(realAttempt);
+    }
+
+    /** Two sweeps, the second well past any lease or backoff: a skip the first one recorded is final. */
+    private void sweepTwice(PatientNotificationRenderer renders) {
+        for (int hours : new int[] {1, 6}) {
+            new PatientNotificationDispatchService(repository, renders, smsService, emailService, properties,
+                Clock.offset(clock, java.time.Duration.ofHours(hours).plusSeconds(1)), transactionManager)
+                .dispatchPending();
+        }
+    }
+
+    private PatientNotificationDelivery assertSkippedWithoutAnAttempt(UUID id, String code) {
+        PatientNotificationDelivery reloaded = repository.findById(id).orElseThrow();
+        assertThat(reloaded.getStatus()).isEqualTo(NotificationDeliveryStatus.SKIPPED);
+        assertThat(reloaded.getErrorCode()).isEqualTo(code);
+        assertThat(reloaded.getAttempts()).as("nothing was sent").isZero();
+        assertThat(reloaded.getLastAttemptAt()).isNull();
+        return reloaded;
+    }
+
+    private int skipIn(TransactionTemplate tx, UUID id, LocalDateTime claimedAt, String code,
+                       LocalDateTime attemptBeforeClaim, UUID consentBy, LocalDateTime consentAt) {
+        Integer updated = tx.execute(status -> repository.markSkipped(id, claimedAt,
+            PatientNotificationDispatchService.OPEN, NotificationDeliveryStatus.SKIPPED, code, attemptBeforeClaim,
+            consentBy, consentAt, claimedAt.plusSeconds(1)));
+        return updated == null ? -1 : updated;
+    }
+
+    private PatientNotificationDelivery claimedRow(int attempts, LocalDateTime claimedAt) {
+        PatientNotificationDelivery row = row(UUID.randomUUID(), hospital.getId());
+        row.setStatus(NotificationDeliveryStatus.RETRYING);
+        row.setAttempts(attempts);
+        row.setLastAttemptAt(claimedAt);
+        row.setNextAttemptAt(claimedAt.plusMinutes(5));
+        return row;
+    }
+
+    private PatientNotificationDelivery rowOf(PatientNotificationEvent event, UUID subject) {
+        return PatientNotificationDelivery.builder()
+            .hospitalId(hospital.getId())
+            .patientId(patient.getId())
+            .eventType(event)
+            .subjectId(subject)
+            .channel(NotificationChannel.SMS)
+            .idempotencyKey(PatientNotificationDelivery.keyOf(event, subject, NotificationChannel.SMS))
+            .nextAttemptAt(dueAt)
+            .build();
+    }
+
     private void sweepAt(PatientNotificationRenderer renders, SmsService sms, int attempt) {
         new PatientNotificationDispatchService(repository, renders, sms, emailService, properties,
             Clock.offset(clock, java.time.Duration.ofHours(1 + 2L * attempt)), transactionManager)

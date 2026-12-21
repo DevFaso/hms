@@ -317,7 +317,9 @@ export class PrenatalTabComponent implements OnInit {
         error: (err: unknown) => {
           if (refusesForOverbookReason(err)) {
             this.rescheduleOverbook.set(true);
-            const message = this.translate.instant('APPOINTMENTS.OVERBOOK_HINT');
+            // QA R115-P3-06: the server's own words under the field: a slot closed by hand is said so, with why.
+            const message =
+              refusalReason(err) ?? this.translate.instant('APPOINTMENTS.OVERBOOK_HINT');
             setTimeout(() =>
               refuseFields(this.host.nativeElement, ['pn-overbook'], ['pn-overbook'], message),
             );
