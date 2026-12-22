@@ -1,7 +1,7 @@
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpContext, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject, PLATFORM_ID, signal, DestroyRef } from '@angular/core';
-import { EMPTY, Observable, catchError, tap } from 'rxjs';
+import { EMPTY, Observable, catchError, retry, tap, throwError, timer } from 'rxjs';
 
 import { RoleContextService } from '../core/role-context.service';
 import { expandRoleEquivalents } from '../core/role-equivalence';
@@ -611,7 +611,8 @@ export class AuthService {
    * it. The token is read before local state is cleared and sent explicitly;
    * the absolute URL skips the API-prefix interceptor (whose expired-token
    * path would call logout() again), and the error interceptor never tries a
-   * refresh or a second logout on this call's 401.
+   * refresh or a second logout on this call's 401. A 503 (a support session
+   * the server could not end yet) is tried once more after a short pause.
    */
   private revokeServerSession(): void {
     if (!this.isBrowser) return;
@@ -619,7 +620,14 @@ export class AuthService {
     const headers = token ? new HttpHeaders({ Authorization: `Bearer ${token}` }) : undefined;
     this.http
       .post(`${globalThis.location.origin}/api/auth/logout`, {}, { headers, withCredentials: true })
-      .pipe(catchError(() => EMPTY))
+      .pipe(
+        retry({
+          count: 1,
+          delay: (error: { status?: number }) =>
+            error?.status === 503 ? timer(1000) : throwError(() => error),
+        }),
+        catchError(() => EMPTY),
+      )
       .subscribe();
   }
 }

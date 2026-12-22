@@ -102,7 +102,8 @@ public interface SupportImpersonationService {
      * from the verified token, never from a request value. The tracked session
      * is ended as by {@link #endForImpersonator} when the token is its own; a
      * session the registry no longer holds is still audited as ended. The
-     * caller revokes the presented token.
+     * caller revokes the presented token BEFORE calling (this does not revoke
+     * it a second time), so nothing here fails on the token store.
      */
     void endSignedOut(com.example.hms.security.context.ImpersonationContext verified, String targetUsername,
                       String impersonationTokenJti, String reason);

@@ -188,6 +188,20 @@ class ImpersonationReloadRefreshTest {
         verify(jwtTokenProvider, never()).generateAccessToken(any(TokenUserDescriptor.class), any(), any());
     }
 
+    @Test
+    void aReloadWhoseSupportSessionTokenCannotBeRevokedAnswers503AndSpendsNothing() throws Exception {
+        when(supportImpersonationService.endForImpersonator(eq(admin.getId()), any()))
+            .thenThrow(new com.example.hms.exception.SupportSessionNotEndedException(
+                new IllegalStateException("blacklist store down")));
+
+        refresh(true).andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.accessToken").doesNotExist());
+
+        // The refresh token is not spent: trying again can succeed.
+        verify(tokenBlacklistService, never()).claim(anyString(), anyLong());
+        verify(jwtTokenProvider, never()).generateAccessToken(any(TokenUserDescriptor.class), any(), any());
+    }
+
     // ── R115: the portal dropped a support session it could no longer use ──
 
     private ResultActions refreshAfterDropping(String headerValue) throws Exception {

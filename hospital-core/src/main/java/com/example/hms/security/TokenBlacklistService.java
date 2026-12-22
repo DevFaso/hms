@@ -18,6 +18,17 @@ public interface TokenBlacklistService {
     void blacklist(String jti, long expirationMs);
 
     /**
+     * For a revocation the store would not take ({@link #blacklist} failed, also when tried
+     * again): {@code jti} is refused by this instance from now on ({@link #isBlacklisted}
+     * answers {@code true}, whatever the store says), and it is written to the store as soon
+     * as the store takes it, until {@code expirationMs}. Never throws. An in-memory store
+     * cannot refuse a write, so by default this is {@link #blacklist}.
+     */
+    default void holdRevocation(String jti, long expirationMs) {
+        blacklist(jti, expirationMs);
+    }
+
+    /**
      * Check whether a token has been blacklisted.
      */
     boolean isBlacklisted(String jti);

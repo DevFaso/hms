@@ -129,4 +129,46 @@ class RedisTokenBlacklistServiceTest {
         verify(redisTemplate, never()).opsForValue();
         verify(redisTemplate).delete("hms:rotated:jti:jti-c");
     }
+
+    @Test
+    void aHeldRevocationIsRefusedWhileRedisIsDownAndWrittenOnceRedisIsBack() {
+        long expiration = System.currentTimeMillis() + 60_000;
+        when(redisTemplate.opsForValue()).thenReturn(valueOps);
+        org.mockito.Mockito.doThrow(new org.springframework.data.redis.RedisConnectionFailureException("down"))
+                .doNothing()
+                .when(valueOps).set(org.mockito.ArgumentMatchers.eq("hms:blacklist:jti:held-jti"),
+                        anyString(), any(Duration.class));
+
+        service.holdRevocation("held-jti", expiration);
+
+        // Refused without asking Redis, which cannot answer.
+        assertThat(service.isBlacklisted("held-jti")).isTrue();
+        verify(redisTemplate, never()).hasKey(anyString());
+
+        // Redis still down: kept and still refused.
+        service.writeHeldRevocations();
+        assertThat(service.isBlacklisted("held-jti")).isTrue();
+
+        // Redis back: written, and no longer held here (Redis answers for it, on every instance).
+        service.writeHeldRevocations();
+        verify(valueOps, org.mockito.Mockito.times(2)).set(
+                org.mockito.ArgumentMatchers.eq("hms:blacklist:jti:held-jti"),
+                org.mockito.ArgumentMatchers.eq(Long.toString(expiration)), any(Duration.class));
+        when(redisTemplate.hasKey("hms:blacklist:jti:held-jti")).thenReturn(true);
+        assertThat(service.isBlacklisted("held-jti")).isTrue();
+        verify(redisTemplate).hasKey("hms:blacklist:jti:held-jti");
+        service.writeHeldRevocations();
+        verify(valueOps, org.mockito.Mockito.times(2)).set(
+                org.mockito.ArgumentMatchers.eq("hms:blacklist:jti:held-jti"), anyString(), any(Duration.class));
+    }
+
+    @Test
+    void aHeldRevocationIsDroppedOnceItsTokenHasExpired() {
+        service.holdRevocation("expired-jti", System.currentTimeMillis() - 1);
+        when(redisTemplate.hasKey(anyString())).thenReturn(false);
+
+        assertThat(service.isBlacklisted("expired-jti")).isFalse();
+        service.writeHeldRevocations();
+        verify(redisTemplate, never()).opsForValue();
+    }
 }
