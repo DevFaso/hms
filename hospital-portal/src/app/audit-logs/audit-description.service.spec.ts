@@ -131,6 +131,21 @@ describe('AuditDescriptionService (QA D894)', () => {
     ).not.toContain('Imaging exam record updated');
   });
 
+  it('S1753-6: reads the counted payment and release rows in every reader language', () => {
+    const id = '0b9f1c52-6a1e-4a57-9a55-0d8f6f0f7a10';
+    const rows = [
+      'Pharmacy counter sale CASH 1500.00 XOF',
+      `Pharmacy top-up payment CASH 625.00 XOF for dispense ${id} (the patient's share grew after an earlier payment)`,
+      'Autoverification on entry',
+      'Laboratory order completed: its results were already released',
+    ];
+    for (const lang of ['fr', 'es']) {
+      for (const row of rows) expect(describeIn(lang, row)).not.toBe(row);
+    }
+    expect(describeIn('fr', rows[0])).toContain('Vente au comptoir');
+    expect(describeIn('fr', rows[2])).toBe('Validation automatique à la saisie du résultat');
+  });
+
   it('distinguishes a recorded repeat charge from an avoided automatic fee', () => {
     const event =
       'Recorded consultation billed on admission adm-1 although visit visit-2 of the episode already carries one';

@@ -101,6 +101,8 @@ public class LabResultServiceImpl implements LabResultService {
     /** The description PatientLabResultServiceImpl accounts the same kind of read under. */
     private static final String TREATMENT_REACH_DESCRIPTION =
         "Cross-hospital lab result read on the treatment relationship";
+    /** Who released a result that nobody released: the auto-verifier. */
+    private static final String AUTO_RELEASE_DISPLAY = "Autoverification";
     /** How many of a patient's results for one test a trend shows. */
     private static final int TREND_WINDOW = 12;
     /** Fills the trend query's IN list in global view, where it must match nothing. */
@@ -406,6 +408,7 @@ public class LabResultServiceImpl implements LabResultService {
         performAutoVerification(saved, severity);
         LabResult supersededOnRelease = null;
         if (saved.isReleased()) {
+            auditAutoReleaseAfterCommit(saved, lockedOrder);
             supersededOnRelease = linkCorrectionOnRelease(saved, lockedOrder, currentUserId);
             completeOrderIfAllReleased(lockedOrder);
         }
@@ -508,16 +511,19 @@ public class LabResultServiceImpl implements LabResultService {
      * otherwise — reverting whatever another transaction changed in any other
      * column meanwhile. {@code expected} is the status read under the lock, so
      * a row somebody else moved is reported, not overwritten.
+     *
+     * @return whether the order moved
      */
-    private void moveStatus(UUID orderId, LabOrderStatus expected, LabOrderStatus target) {
+    private boolean moveStatus(UUID orderId, LabOrderStatus expected, LabOrderStatus target) {
         if (orderId == null || target == null || target == expected) {
-            return;
+            return false;
         }
         int moved = labOrderRepository.updateStatusFrom(orderId, expected, target);
         if (moved == 0) {
             LOG.info("Lab order {} moved from {} while its result was being recorded; status left alone",
                 orderId, expected);
         }
+        return moved > 0;
     }
 
     /**
@@ -543,10 +549,12 @@ public class LabResultServiceImpl implements LabResultService {
      * under the lock before deciding. A cancellation that landed while this
      * transaction worked is a decision somebody made, and completing over it
      * would erase it.
+     *
+     * @return whether the order's status moved
      */
-    private void completeOrderIfAllReleased(LabOrder labOrder) {
+    private boolean completeOrderIfAllReleased(LabOrder labOrder) {
         if (labOrder == null || labOrder.getId() == null) {
-            return;
+            return false;
         }
         labOrderRepository.findWithLockById(labOrder.getId());
         UUID orderId = labOrder.getId();
@@ -559,7 +567,7 @@ public class LabResultServiceImpl implements LabResultService {
         if (committedStatus == LabOrderStatus.CANCELLED || committedStatus == LabOrderStatus.ENTERED_IN_ERROR) {
             LOG.debug("Lab order {} was cancelled or voided while its result was being released; not completing",
                 orderId);
-            return;
+            return false;
         }
         List<LabResult> results = labResultRepository.findByLabOrder_Id(orderId);
         // #720's rule, kept: a preliminary row the lab has since finalised and
@@ -570,9 +578,10 @@ public class LabResultServiceImpl implements LabResultService {
                 labResultRepository.countPendingCulturesForOrder(orderId) == 0, false)) {
             // ...and #721's writer: the status is written by the compare-and-set
             // statement, decided on the value committed under the lock.
-            moveStatus(orderId, committedStatus,
+            return moveStatus(orderId, committedStatus,
                 LabOrderLifecycle.statusAfterAllResultsReleased(committedStatus));
         }
+        return false;
     }
 
     /**
@@ -1803,7 +1812,15 @@ public class LabResultServiceImpl implements LabResultService {
             // order (MLLP inbound, or a release from before this lifecycle
             // existed) leaves the order short of COMPLETED with nothing to
             // repair it. Re-releasing is the repair. The call is idempotent.
-            completeOrderIfAllReleased(labResult.getLabOrder());
+            boolean orderRepaired = completeOrderIfAllReleased(labResult.getLabOrder());
+            // S1753-6: the release already has its row; a second one would count the result twice. An order
+            // this call completed is recorded as what it is.
+            if (orderRepaired) {
+                auditWorkflow(labResult, actorId, hospitalId, AuditEventRequestDTO.builder()
+                    .eventType(AuditEventType.LAB_ORDER_UPDATED)
+                    .eventDescription("Laboratory order completed: its results were already released"), java.util.Map.of());
+            }
+            com.example.hms.security.audit.WriteAuditInterceptor.nothingWritten();
             return responseAfterWrite(labResult);
         }
 
@@ -2369,10 +2386,36 @@ public class LabResultServiceImpl implements LabResultService {
         if (!result.isReleased() && gradedNormal) {
             result.setReleased(true);
             result.setReleasedAt(LocalDateTime.now());
-            result.setReleasedByDisplay("Autoverification");
+            result.setReleasedByDisplay(AUTO_RELEASE_DISPLAY);
             labResultRepository.save(result);
             LOG.debug("Auto-verified result {}", result.getId());
         }
+    }
+
+    /**
+     * S1753-6: a result released by auto-verification leaves the same release row as one released by hand, or it
+     * is never counted. The laboratory that ran it is named, nobody is named as its releaser, and the row is
+     * written once the result is committed, from ids only.
+     */
+    private void auditAutoReleaseAfterCommit(LabResult result, LabOrder order) {
+        UUID resultId = result.getId();
+        AuditEventRequestDTO event = AuditEventRequestDTO.builder()
+            .eventType(AuditEventType.LAB_RESULT_RELEASED)
+            .status(AuditStatus.SUCCESS)
+            .userName(AUTO_RELEASE_DISPLAY)
+            .hospitalId(runningHospitalId(order, extractHospitalFromLabOrder(order)))
+            .patientId(order.getPatient() == null ? null : order.getPatient().getId())
+            .eventDescription("Autoverification on entry")
+            .entityType(LAB_RESULT_REFERENCE_TYPE)
+            .resourceId(String.valueOf(resultId))
+            .build();
+        TransactionCallbacks.afterCommit(() -> {
+            try {
+                auditEventLogService.logEvent(event);
+            } catch (RuntimeException ex) {
+                LOG.warn("Auto-release audit not written for result {}: {}", resultId, ex.getClass().getSimpleName());
+            }
+        });
     }
 
     private void triggerReflexOrders(LabResult result) {

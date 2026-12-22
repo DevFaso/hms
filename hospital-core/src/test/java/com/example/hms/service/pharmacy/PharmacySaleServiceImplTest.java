@@ -69,6 +69,7 @@ class PharmacySaleServiceImplTest {
     @Mock private com.example.hms.repository.pharmacy.InventoryItemRepository inventoryItemRepository;
     @Mock private com.example.hms.repository.pharmacy.StockTransactionRepository stockTransactionRepository;
     @Mock private com.example.hms.service.payment.PaymentReferenceRegistry referenceRegistry;
+    @Mock private PharmacyServiceSupport support;
     @InjectMocks private PharmacySaleServiceImpl service;
 
     private final UUID hospitalId = UUID.randomUUID();
@@ -595,6 +596,7 @@ class PharmacySaleServiceImplTest {
         verify(saleRepository, never()).save(any());
         verify(saleRepository, never()).saveAndFlush(any());
         verify(stockLotRepository, never()).save(any());
+        verify(support, never()).logPaymentPostedAfterCommit(any(), any(), any(), any());
     }
 
     @Test
@@ -882,6 +884,7 @@ class PharmacySaleServiceImplTest {
                 .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
                 .extracting("messageKey").isEqualTo("stock.lot.insufficient");
         verify(stockTransactionRepository, never()).save(any());
+        verify(support, never()).logPaymentPostedAfterCommit(any(), any(), any(), any());
     }
 
     @Test
@@ -943,6 +946,19 @@ class PharmacySaleServiceImplTest {
         assertThat(sale.getValue().getTotalAmount()).isEqualByComparingTo("200");
         verify(stockLotRepository).decrementRemaining(org.mockito.ArgumentMatchers.eq(lot.getId()),
                 org.mockito.ArgumentMatchers.argThat(q -> q.compareTo(new BigDecimal("20")) == 0), any());
+    }
+
+    @Test
+    @DisplayName("S1753-6: a recorded sale leaves one payment event, at the hospital, naming no patient")
+    void s1753_aSaleIsAPaymentEvent() {
+        stubNewUnkeyedSale();
+
+        service.createSale(request(List.of(line(BigDecimal.ONE, null))));
+
+        ArgumentCaptor<PharmacySale> sale = ArgumentCaptor.forClass(PharmacySale.class);
+        verify(saleRepository).save(sale.capture());
+        verify(support).logPaymentPostedAfterCommit("Pharmacy counter sale CASH 10.00 XOF",
+                sale.getValue().getId(), "PHARMACY_SALE", hospitalId);
     }
 
     @Test

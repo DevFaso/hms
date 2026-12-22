@@ -556,7 +556,8 @@ public class MllpInboundLabServiceImpl implements MllpInboundLabService {
     /**
      * Best-effort audit emission. Failure to write the audit row must
      * NOT roll back the LabResult save — the clinical write is the
-     * load-bearing operation; audit is observation.
+     * load-bearing operation; audit is observation. Written once the ingest
+     * commits: a message rolled back ingested nothing.
      */
     private void emitAudit(LabResult saved, UUID hospitalId, String integrationId, String controlId) {
         try {
@@ -566,20 +567,35 @@ public class MllpInboundLabServiceImpl implements MllpInboundLabService {
                 .eventDescription("ORU^R01 ingested via " + describedSource(integrationId, controlId))
                 .entityType("LabResult")
                 .resourceId(saved.getId() != null ? saved.getId().toString() : null)
+                .hospitalId(hospitalId)
                 .build();
-            auditEventLogService.logEvent(request);
+            logAfterCommit(request, hospitalId, integrationId);
         } catch (RuntimeException ex) {
             log.warn("MLLP ORU^R01 audit emission failed for labResult={} hospital={} integration={}",
                 saved.getId(), hospitalId, integrationId, ex);
         }
     }
 
+    /** The request holds ids and text only: nothing of the closed session is read after the commit. */
+    private void logAfterCommit(AuditEventRequestDTO request, UUID hospitalId, String integrationId) {
+        com.example.hms.utility.TransactionCallbacks.afterCommit(() -> {
+            try {
+                auditEventLogService.logEvent(request);
+            } catch (RuntimeException ex) {
+                log.warn("MLLP ORU^R01 audit emission failed for labResult={} hospital={} integration={}",
+                    request.getResourceId(), hospitalId, integrationId, ex);
+            }
+        });
+    }
+
     /**
      * A release is a release whoever made it: the manual path's row is
      * recorded by the write-audit convention on its endpoint, so a
      * system auto-release must leave its own {@code LAB_RESULT_RELEASED}
-     * row — SYSTEM actor (the MLLP label), no value, no patient.
-     * Best-effort like {@link #emitAudit}.
+     * row — SYSTEM actor (the MLLP label), no value, no patient, at the
+     * hospital the sender is allowlisted for (S1753-6: without it the row
+     * was counted for no hospital).
+     * Best-effort and after commit, like {@link #emitAudit}.
      */
     private void emitAutoReleaseAudit(LabResult released, UUID hospitalId, String integrationId, String controlId) {
         try {
@@ -591,8 +607,9 @@ public class MllpInboundLabServiceImpl implements MllpInboundLabService {
                     + describedSource(integrationId, controlId))
                 .entityType("LabResult")
                 .resourceId(released.getId() != null ? released.getId().toString() : null)
+                .hospitalId(hospitalId)
                 .build();
-            auditEventLogService.logEvent(request);
+            logAfterCommit(request, hospitalId, integrationId);
         } catch (RuntimeException ex) {
             log.warn("MLLP ORU^R01 auto-release audit emission failed for labResult={} hospital={} integration={}",
                 released.getId(), hospitalId, integrationId, ex);

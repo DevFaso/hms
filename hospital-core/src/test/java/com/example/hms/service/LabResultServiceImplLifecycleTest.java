@@ -1141,6 +1141,37 @@ class LabResultServiceImplLifecycleTest {
         assertThat(order.getStatus()).isEqualTo(LabOrderStatus.COMPLETED);
         // QA D938: an auto-verified release tells the patient like any other.
         verify(releaseNotifier).patientResultReleased(any(LabResult.class));
+        // S1753-6: and leaves one release row, at the laboratory's hospital, naming no releaser and no value.
+        ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> event =
+            ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(auditEventLogService).logEvent(event.capture());
+        assertThat(event.getValue().getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.LAB_RESULT_RELEASED);
+        assertThat(event.getValue().getHospitalId()).isEqualTo(hospitalId);
+        assertThat(event.getValue().getUserId()).isNull();
+        assertThat(event.getValue().getPatientId()).isEqualTo(order.getPatient().getId());
+        assertThat(event.getValue().getEventDescription()).doesNotContain("4.1");
+    }
+
+    @Test
+    @DisplayName("S1753-6: the auto-verified release row waits for the commit; rolled back, it is never written")
+    void autoVerifiedReleaseIsAuditedAfterCommitOnly() {
+        ReflectionTestUtils.setField(service, "autoVerificationEnabled", true);
+        stubEntryPath();
+        when(labResultMapper.toResponseDTO(any(LabResult.class)))
+            .thenReturn(LabResultResponseDTO.builder().severityFlag("NORMAL").build());
+
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.createLabResult(entryRequest(), Locale.ENGLISH);
+            verify(auditEventLogService, never()).logEvent(any());
+
+            List.copyOf(org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations())
+                .forEach(org.springframework.transaction.support.TransactionSynchronization::afterCommit);
+            verify(auditEventLogService).logEvent(org.mockito.ArgumentMatchers.argThat(
+                e -> e.getEventType() == com.example.hms.enums.AuditEventType.LAB_RESULT_RELEASED));
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     @Test
@@ -1306,6 +1337,11 @@ class LabResultServiceImplLifecycleTest {
 
         service.releaseLabResult(alreadyReleased.getId(), true, Locale.ENGLISH);
 
+        // S1753-6: the repair is recorded as the order's completion, never as a second release.
+        ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> event =
+            ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(auditEventLogService).logEvent(event.capture());
+        assertThat(event.getValue().getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.LAB_ORDER_UPDATED);
         assertThat(order.getStatus()).isEqualTo(LabOrderStatus.COMPLETED);
         verify(labOrderRepository).updateStatusFrom(
             order.getId(), LabOrderStatus.RESULTED, LabOrderStatus.COMPLETED);

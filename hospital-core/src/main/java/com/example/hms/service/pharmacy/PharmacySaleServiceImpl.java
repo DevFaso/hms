@@ -61,6 +61,7 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
     static final String FEFO_NOTE_PREFIX = "FEFO: ";
     private static final String FIELD_ITEM = "medicationCatalogItemId";
     private static final String FIELD_UNIT_PRICE = "unitPrice";
+    private static final String AUDIT_ENTITY = "PHARMACY_SALE";
 
     private final PharmacySaleRepository saleRepository;
     private final PharmacyRepository pharmacyRepository;
@@ -79,6 +80,8 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
     private final InventoryItemRepository inventoryItemRepository;
     /** QA D2670 (r65): the SALE movement each line writes. */
     private final StockTransactionRepository stockTransactionRepository;
+    /** S1753-6: a sale is money received at the till, audited and counted like a dispense payment. */
+    private final PharmacyServiceSupport support;
 
     @Override
     public PharmacySaleResponseDTO createSale(PharmacySaleRequestDTO dto) {
@@ -177,6 +180,8 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
         // QA D2670 (r65): the sale takes its stock in the same transaction; a lot emptied meanwhile refuses the
         // whole sale (it rolls back), never records one the shelf cannot give.
         moveStock(saved, priced, soldBy);
+        support.logPaymentPostedAfterCommit("Pharmacy counter sale " + saved.getPaymentMethod() + " "
+                + saved.getTotalAmount() + " " + saved.getCurrency(), saved.getId(), AUDIT_ENTITY, activeHospitalId);
         log.info("Recorded pharmacy sale {} ({} lines, total {})",
                 saved.getId(), saved.getLines().size(), saved.getTotalAmount());
         return withNotice(mapper.toResponseDTO(saved), activeHospitalId);
