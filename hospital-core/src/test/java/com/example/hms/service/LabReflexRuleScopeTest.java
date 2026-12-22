@@ -1,6 +1,5 @@
 package com.example.hms.service;
 
-import com.example.hms.exception.BusinessException;
 import com.example.hms.exception.ClientSafeAccessDeniedException;
 import com.example.hms.exception.HospitalScopeRefusedException;
 import com.example.hms.exception.ResourceNotFoundException;
@@ -220,7 +219,8 @@ class LabReflexRuleScopeTest {
     void aRuleOnASharedTestOrdersASharedTestOnly() {
         actAsSuperAdmin(h1);
         assertThatThrownBy(() -> service.createRule(request(sharedTrigger, h1Ordered), Locale.ENGLISH))
-            .isInstanceOf(BusinessException.class)
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("field", "reflexTestDefinitionId")
             .hasMessageContaining("shared test");
         verify(reflexRuleRepository, never()).save(any());
     }
