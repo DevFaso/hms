@@ -3744,6 +3744,29 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
         });
       }
 
+      for (const formOpen of [true, false]) {
+        it(`whose request fails gives the dispense claim back (${formOpen ? 'to the open form' : 'released, no form open'})`, async () => {
+          await render();
+          const dispense = new Subject<unknown>();
+          const claim = new Subject<unknown>();
+          pharmacySvc.claimQueueRow.and.returnValues(dispense as never, claim as never);
+          component.selectPrescription(row({ id: 'rx-a' }) as never);
+          component.claimRow(row({ id: 'rx-a' }) as never);
+          pharmacySvc.releaseQueueRow.calls.reset();
+          dispense.next(answer(false));
+          if (!formOpen) component.closeForm();
+          expect(pharmacySvc.releaseQueueRow).not.toHaveBeenCalled();
+
+          claim.error({ status: 500 });
+
+          if (formOpen) {
+            expect(component.formClaimedRowId()).toBe('rx-a');
+            component.closeForm();
+          }
+          expect(pharmacySvc.releaseQueueRow).toHaveBeenCalledOnceWith('rx-a');
+        });
+      }
+
       it('that lapsed on the server no longer protects an abandoned dispense claim', async () => {
         await render();
         pharmacySvc.claimQueueRow.and.returnValue(of(answer(false)) as never);
