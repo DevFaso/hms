@@ -2516,6 +2516,15 @@ public class LabResultServiceImpl implements LabResultService {
             LOG.warn("Reflex rule {} references an unavailable or unapproved test definition; no new order created", rule.getId());
             return;
         }
+        // A rule orders a shared test, or one defined at its trigger test's hospital: a row
+        // written before that was checked never orders another hospital's test.
+        UUID orderedHospitalId = reflexDef.getHospital() != null ? reflexDef.getHospital().getId() : null;
+        LabTestDefinition trigger = rule.getTriggerTestDefinition();
+        UUID triggerHospitalId = trigger != null && trigger.getHospital() != null ? trigger.getHospital().getId() : null;
+        if (orderedHospitalId != null && !orderedHospitalId.equals(triggerHospitalId)) {
+            LOG.warn("Reflex rule {} orders a test defined outside its trigger test's hospital; no new order created", rule.getId());
+            return;
+        }
         LabOrder child = LabOrder.builder()
             .patient(parent.getPatient())
             .orderingStaff(parent.getOrderingStaff())

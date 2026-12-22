@@ -5406,6 +5406,7 @@
     "REFLEX_DEACTIVATE": "Desactivar",
     "REFLEX_EDIT": "Editar regla",
     "REFLEX_EMPTY": "Aún no hay reglas reflejas configuradas.",
+    "REFLEX_FORBIDDEN": "Solo un superadministrador puede modificar una regla refleja sobre una prueba compartida, y solo el laboratorio del centro que define una prueba puede modificar sus reglas.",
     "REFLEX_LOAD_ERROR": "Error al cargar las reglas reflejas",
     "REFLEX_NEW": "Nueva regla",
     "REFLEX_OPERATOR": "Operador",

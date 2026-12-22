@@ -2200,6 +2200,29 @@ class LabResultServiceImplLifecycleTest {
         verify(labResultRepository).save(any(LabResult.class));
     }
 
+    @Test
+    @DisplayName("a reflex rule never orders a test defined at a hospital other than its trigger test's")
+    void aReflexRuleNeverOrdersAnotherHospitalsTest() {
+        com.example.hms.model.Hospital elsewhere = new com.example.hms.model.Hospital();
+        elsewhere.setId(UUID.randomUUID());
+        LabTestDefinition elsewhereTest = new LabTestDefinition();
+        elsewhereTest.setId(UUID.randomUUID()); elsewhereTest.setTestCode("MG");
+        elsewhereTest.setApprovalStatus(com.example.hms.enums.LabTestDefinitionApprovalStatus.ACTIVE);
+        elsewhereTest.setHospital(elsewhere);
+        // A row written before the ordered test was checked: the trigger is shared (no hospital).
+        LabTestDefinition sharedTrigger = new LabTestDefinition();
+        sharedTrigger.setId(testDefinition.getId());
+        LabReflexRule rule = new LabReflexRule(); rule.setId(UUID.randomUUID());
+        rule.setTriggerTestDefinition(sharedTrigger); rule.setReflexTestDefinition(elsewhereTest);
+        rule.setCondition("{\"severityFlag\":\"NORMAL\"}");
+        stubEntryPath();
+        when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId())).thenReturn(List.of(rule));
+        when(labTestDefinitionRepository.findById(elsewhereTest.getId())).thenReturn(Optional.of(elsewhereTest));
+        service.createLabResult(entryRequest(), Locale.ENGLISH);
+        verify(labOrderRepository, never()).save(any(LabOrder.class));
+        verify(labResultRepository).save(any(LabResult.class));
+    }
+
     // ── B12: reflex children carry the parent's provenance ─────────────────
 
     @Test

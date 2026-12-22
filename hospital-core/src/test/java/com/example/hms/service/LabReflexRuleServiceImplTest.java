@@ -36,6 +36,9 @@ class LabReflexRuleServiceImplTest {
     @Mock private LabReflexRuleRepository reflexRuleRepository;
     @Mock private LabTestDefinitionRepository labTestDefinitionRepository;
     @Mock private LabReflexRuleMapper reflexRuleMapper;
+    // These cases are a super-admin in global view on shared tests; the scope rules are LabReflexRuleScopeTest's.
+    @Mock private com.example.hms.security.tenant.ActingScopeResolver actingScopeResolver;
+    @Mock private com.example.hms.repository.UserRoleHospitalAssignmentRepository assignmentRepository;
 
     @InjectMocks
     private LabReflexRuleServiceImpl service;
@@ -55,6 +58,9 @@ class LabReflexRuleServiceImplTest {
         triggerDef = new LabTestDefinition();
         reflexDef  = new LabTestDefinition();
         responseDTO = LabReflexRuleResponseDTO.builder().id(ruleId).build();
+        org.mockito.Mockito.lenient().when(actingScopeResolver.isVerifiedSuperAdmin()).thenReturn(true);
+        org.mockito.Mockito.lenient().when(actingScopeResolver.current())
+            .thenReturn(new com.example.hms.security.tenant.ActingScope.Global(UUID.randomUUID()));
     }
 
     // ── createRule ────────────────────────────────────────────────────────────
