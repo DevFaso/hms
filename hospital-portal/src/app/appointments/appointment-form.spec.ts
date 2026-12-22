@@ -1032,6 +1032,53 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
       expect(component.needsOverbookReason()).toBeTrue();
     }));
 
+    for (const late of ['free', 'failed'] as const) {
+      it(`review of #1759: a ${late} slot list arriving after the server asked the reason does not hide it`, fakeAsync(() => {
+        const component = create({});
+        const service = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+        const http = TestBed.inject(HttpTestingController);
+        service.bookingTimeCheck.and.returnValue(of({}));
+        component.form.staffId = 's-1';
+        component.form.appointmentDate = inDays(5);
+        component.form.startTime = '09:20';
+        component.form.patientId = 'p';
+        component.checkSlot();
+        tick(300);
+        const pending = http.expectOne((r) => r.url === '/slots/search/page');
+        service.create.and.returnValue(
+          throwError(() => ({
+            status: 400,
+            error: { field: 'overbookReason', message: 'Ce créneau a été fermé.' },
+          })),
+        );
+        component.submit();
+        tick(300);
+        expect(component.needsOverbookReason()).toBeTrue();
+
+        if (late === 'free') {
+          pending.flush({
+            content: [{ id: 's0', startAt: `${inDays(5)}T09:20:00` }],
+            totalElements: 1,
+            totalPages: 1,
+            number: 0,
+            last: true,
+          });
+        } else {
+          pending.flush(null, { status: 500, statusText: 'Server Error' });
+        }
+        tick();
+        expect(component.needsOverbookReason()).toBeTrue();
+
+        // The reason typed goes out with the next booking.
+        component.form.overbookReason = 'Urgence';
+        service.create.calls.reset();
+        component.submit();
+        tick(300);
+        expect(service.create.calls.mostRecent().args[0].overbookReason).toBe('Urgence');
+        http.match(() => true);
+      }));
+    }
+
     it('the free slots of the day are listed, in order; picking one is the time', fakeAsync(() => {
       const component = create({});
       askAt(component, undefined, ['10:00', '09:20']);
