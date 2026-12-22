@@ -82,7 +82,7 @@ services:
   # Realm is imported from keycloak/realm-export.json on first boot.
   # Production deployment is a managed Railway service, NOT this container.
   keycloak:
-    image: quay.io/keycloak/keycloak:26.0.7
+    image: quay.io/keycloak/keycloak:26.8.3
     container_name: hms-keycloak
     profiles: ["keycloak"]
     command: ["start-dev", "--import-realm"]
