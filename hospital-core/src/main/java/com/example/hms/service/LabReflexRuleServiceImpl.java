@@ -1,7 +1,7 @@
 package com.example.hms.service;
 
-import com.example.hms.exception.BusinessException;
 import com.example.hms.exception.ClientSafeAccessDeniedException;
+import com.example.hms.exception.FieldBusinessException;
 import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.mapper.LabReflexRuleMapper;
 import com.example.hms.model.LabReflexRule;
@@ -159,7 +159,7 @@ public class LabReflexRuleServiceImpl implements LabReflexRuleService {
         }
         UUID triggerOwner = hospitalIdOf(trigger);
         if (triggerOwner == null) {
-            throw new BusinessException("lab.reflex.sharedTrigger.sharedTestOnly");
+            throw new FieldBusinessException("reflexTestDefinitionId", "lab.reflex.sharedTrigger.sharedTestOnly");
         }
         if (!orderedOwner.equals(triggerOwner)) {
             throw new ResourceNotFoundException(DEFINITION_NOT_FOUND, orderedId);
