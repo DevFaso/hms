@@ -1291,6 +1291,11 @@ describe('errorInterceptor', () => {
     // Product decision 2026-10-28: procedure orders are author-owned for cancel.
     ['POST', '/procedure-orders/p1/cancel?cancellationReason=x'],
     ['PUT', '/procedure-orders/p1'],
+    // #1763: platform-maintained interaction list; the page shows read-only.
+    ['POST', '/drug-interactions'],
+    ['PUT', '/drug-interactions/i1'],
+    ['PUT', '/drug-interactions/i1/deactivate'],
+    ['PUT', '/drug-interactions/i1/reactivate'],
   ];
   for (const [method, url] of pageHandledClinicalActions) {
     it(`QA D995: a refused ${method} ${url} stays on the page (no 403 page)`, () => {

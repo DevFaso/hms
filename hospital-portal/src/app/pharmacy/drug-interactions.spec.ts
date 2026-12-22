@@ -1,11 +1,19 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Router } from '@angular/router';
 
 import { DrugInteractionsComponent } from './drug-interactions';
 import { DrugInteractionEntry, DrugInteractionService } from '../services/drug-interaction.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
+import { clearReportedSilent403s, errorInterceptor } from '../interceptors/error.interceptor';
+import { AuthService } from '../auth/auth.service';
+import { OidcAuthService } from '../auth/oidc-auth.service';
+import { ImpersonationService } from '../services/impersonation.service';
+import { SessionScopeService } from '../core/session-scope.service';
 
 /**
  * Drug-interaction KB curation (P2 #14) — first caller of the admin API.
@@ -339,5 +347,163 @@ describe('DrugInteractionsComponent', () => {
     expect(toast.error).toHaveBeenCalledWith('DRUG_INTERACTIONS.PLATFORM_ONLY');
     expect(toast.error).not.toHaveBeenCalledWith('DRUG_INTERACTIONS.DEACTIVATE_ERROR');
     expect(component.canManage()).toBeFalse();
+  });
+});
+
+/**
+ * #1763 (Rex): the component tests above stub the service, so they never meet
+ * the error interceptor. A stale session refused a write must stay on this
+ * page with the list kept and the controls dropped — not be sent to /error/403.
+ */
+describe('DrugInteractionsComponent through the real error interceptor', () => {
+  let fixture: ComponentFixture<DrugInteractionsComponent>;
+  let component: DrugInteractionsComponent;
+  let httpMock: HttpTestingController;
+  let router: jasmine.SpyObj<Router>;
+  let toast: jasmine.SpyObj<ToastService>;
+
+  const row: DrugInteractionEntry = {
+    id: 'i-1',
+    drug1Code: '11289',
+    drug1Name: 'warfarin',
+    drug2Code: '1191',
+    drug2Name: 'aspirin',
+    severity: 'MAJOR',
+    recommendation: 'Avoid unless a specific indication exists.',
+    active: true,
+  };
+  const retired: DrugInteractionEntry = { ...row, id: 'i-ret', active: false };
+
+  beforeEach(() => {
+    clearReportedSilent403s();
+    const auth = jasmine.createSpyObj(
+      'AuthService',
+      [
+        'getRefreshToken',
+        'getUserProfile',
+        'logout',
+        'getToken',
+        'isExpired',
+        'isTokenForShownAccount',
+      ],
+      { sessionEnded$: new Subject<void>() },
+    );
+    auth.isTokenForShownAccount.and.returnValue(true);
+    auth.getToken.and.returnValue(null);
+    auth.isExpired.and.returnValue(true);
+    auth.getRefreshToken.and.returnValue(null);
+    auth.getUserProfile.and.returnValue(null);
+    router = jasmine.createSpyObj<Router>('Router', ['navigate']);
+    router.navigate.and.resolveTo(true);
+    const impersonation = jasmine.createSpyObj('ImpersonationService', [
+      'isActive',
+      'forceStop',
+      'currentSupportSession',
+    ]);
+    impersonation.isActive.and.returnValue(false);
+    impersonation.currentSupportSession.and.returnValue(null);
+    const sessionScope = jasmine.createSpyObj('SessionScopeService', ['hydrate', 'forgetHospital']);
+    sessionScope.hydrate.and.returnValue(of(null));
+    toast = jasmine.createSpyObj<ToastService>('ToastService', [
+      'success',
+      'error',
+      'info',
+      'warning',
+    ]);
+
+    TestBed.configureTestingModule({
+      imports: [DrugInteractionsComponent, TranslateModule.forRoot()],
+      providers: [
+        provideHttpClient(withInterceptors([errorInterceptor])),
+        provideHttpClientTesting(),
+        { provide: AuthService, useValue: auth },
+        { provide: OidcAuthService, useValue: { signInAgain: () => false } },
+        { provide: Router, useValue: router },
+        { provide: ImpersonationService, useValue: impersonation },
+        { provide: SessionScopeService, useValue: sessionScope },
+        { provide: ToastService, useValue: toast },
+        {
+          provide: RoleContextService,
+          useValue: {
+            // A stale session: the client still believes it is the platform admin.
+            hasAnyActiveRole: (roles: string[]) => roles.includes('ROLE_SUPER_ADMIN'),
+            isSuperAdmin: () => true,
+            effectiveHospitalIdForRequest: () => null,
+            noteRefusal: jasmine.createSpy('noteRefusal'),
+          },
+        },
+      ],
+    });
+    httpMock = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(DrugInteractionsComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+    httpMock
+      .expectOne((req) => req.method === 'GET' && req.url === '/drug-interactions')
+      .flush([row, retired]);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => httpMock.verify());
+
+  function expectReadOnlyOnPage(): void {
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('DRUG_INTERACTIONS.PLATFORM_ONLY');
+    expect(component.canManage()).toBeFalse();
+    expect(el.querySelector('[data-testid="ddi-row-i-1"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="ddi-add"]')).toBeNull();
+    expect(el.querySelector('[data-testid="ddi-read-only"]')).not.toBeNull();
+  }
+
+  it('a refused create keeps the list on the page, read-only', () => {
+    component.openCreate();
+    component.form = {
+      drug1Code: '11289',
+      drug1Name: 'warfarin',
+      drug2Code: '1191',
+      drug2Name: 'aspirin',
+      severity: 'MAJOR',
+      recommendation: 'Avoid.',
+    };
+    component.submit();
+    httpMock
+      .expectOne((req) => req.method === 'POST' && req.url === '/drug-interactions')
+      .flush(null, { status: 403, statusText: 'Forbidden' });
+
+    expect(component.modalOpen()).toBeFalse();
+    expectReadOnlyOnPage();
+  });
+
+  it('a refused edit keeps the list on the page, read-only', () => {
+    component.openEdit(row);
+    component.submit();
+    httpMock
+      .expectOne((req) => req.method === 'PUT' && req.url === '/drug-interactions/i-1')
+      .flush(null, { status: 403, statusText: 'Forbidden' });
+
+    expectReadOnlyOnPage();
+  });
+
+  it('a refused retire keeps the list on the page, read-only', () => {
+    component.confirmDeactivate(row);
+    component.executeDeactivate();
+    httpMock
+      .expectOne((req) => req.method === 'PUT' && req.url === '/drug-interactions/i-1/deactivate')
+      .flush(null, { status: 403, statusText: 'Forbidden' });
+
+    expect(component.deactivateTarget()).toBeNull();
+    expectReadOnlyOnPage();
+  });
+
+  it('a refused reactivate keeps the list on the page, read-only', () => {
+    component.reactivate(retired);
+    httpMock
+      .expectOne((req) => req.method === 'PUT' && req.url === '/drug-interactions/i-ret/reactivate')
+      .flush(null, { status: 403, statusText: 'Forbidden' });
+
+    expect(component.reactivatingId()).toBeNull();
+    expectReadOnlyOnPage();
   });
 });
