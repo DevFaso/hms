@@ -2223,6 +2223,69 @@ class LabResultServiceImplLifecycleTest {
         verify(labResultRepository).save(any(LabResult.class));
     }
 
+    @Test
+    @DisplayName("an order whose test is another hospital's trigger never orders that hospital's test here")
+    void aLegacyOrderOnAnotherHospitalsTriggerNeverOrdersItsTest() {
+        // The order is at this hospital; its test (placed before ownership was checked) is B's,
+        // and B's rule on it orders B's own test: consistent with each other, foreign to the order.
+        com.example.hms.model.Hospital hospitalB = new com.example.hms.model.Hospital();
+        hospitalB.setId(UUID.randomUUID());
+        testDefinition.setHospital(hospitalB);
+        LabTestDefinition bTest = new LabTestDefinition();
+        bTest.setId(UUID.randomUUID()); bTest.setTestCode("MG");
+        bTest.setApprovalStatus(com.example.hms.enums.LabTestDefinitionApprovalStatus.ACTIVE);
+        bTest.setHospital(hospitalB);
+        LabReflexRule rule = new LabReflexRule(); rule.setId(UUID.randomUUID());
+        rule.setTriggerTestDefinition(testDefinition); rule.setReflexTestDefinition(bTest);
+        rule.setCondition("{\"severityFlag\":\"NORMAL\"}");
+        stubEntryPath();
+        when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId())).thenReturn(List.of(rule));
+        when(labTestDefinitionRepository.findById(bTest.getId())).thenReturn(Optional.of(bTest));
+        service.createLabResult(entryRequest(), Locale.ENGLISH);
+        verify(labOrderRepository, never()).save(any(LabOrder.class));
+        verify(labResultRepository).save(any(LabResult.class));
+    }
+
+    @Test
+    @DisplayName("an order whose test is another hospital's trigger never orders even a shared test from that hospital's rule")
+    void aLegacyOrderOnAnotherHospitalsTriggerRunsNoneOfItsRules() {
+        com.example.hms.model.Hospital hospitalB = new com.example.hms.model.Hospital();
+        hospitalB.setId(UUID.randomUUID());
+        testDefinition.setHospital(hospitalB);
+        LabTestDefinition sharedTest = new LabTestDefinition();
+        sharedTest.setId(UUID.randomUUID()); sharedTest.setTestCode("MG");
+        sharedTest.setApprovalStatus(com.example.hms.enums.LabTestDefinitionApprovalStatus.ACTIVE);
+        LabReflexRule rule = new LabReflexRule(); rule.setId(UUID.randomUUID());
+        rule.setTriggerTestDefinition(testDefinition); rule.setReflexTestDefinition(sharedTest);
+        rule.setCondition("{\"severityFlag\":\"NORMAL\"}");
+        stubEntryPath();
+        when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId())).thenReturn(List.of(rule));
+        when(labTestDefinitionRepository.findById(sharedTest.getId())).thenReturn(Optional.of(sharedTest));
+        service.createLabResult(entryRequest(), Locale.ENGLISH);
+        verify(labOrderRepository, never()).save(any(LabOrder.class));
+    }
+
+    @Test
+    @DisplayName("an order on this hospital's own trigger still orders this hospital's test")
+    void anOrderOnItsOwnHospitalsTriggerOrdersItsOwnTest() {
+        testDefinition.setHospital(hospital);
+        LabTestDefinition ownTest = new LabTestDefinition();
+        ownTest.setId(UUID.randomUUID()); ownTest.setTestCode("MG");
+        ownTest.setApprovalStatus(com.example.hms.enums.LabTestDefinitionApprovalStatus.ACTIVE);
+        ownTest.setHospital(hospital);
+        LabReflexRule rule = new LabReflexRule(); rule.setId(UUID.randomUUID());
+        rule.setTriggerTestDefinition(testDefinition); rule.setReflexTestDefinition(ownTest);
+        rule.setCondition("{\"severityFlag\":\"NORMAL\"}");
+        stubEntryPath();
+        when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId())).thenReturn(List.of(rule));
+        when(labTestDefinitionRepository.findById(ownTest.getId())).thenReturn(Optional.of(ownTest));
+        when(labOrderRepository.save(any(LabOrder.class))).thenAnswer(inv -> inv.getArgument(0));
+        service.createLabResult(entryRequest(), Locale.ENGLISH);
+        ArgumentCaptor<LabOrder> saved = ArgumentCaptor.forClass(LabOrder.class);
+        verify(labOrderRepository, org.mockito.Mockito.atLeastOnce()).save(saved.capture());
+        assertThat(saved.getAllValues()).anyMatch(o -> o != order && o.getLabTestDefinition() == ownTest);
+    }
+
     // ── B12: reflex children carry the parent's provenance ─────────────────
 
     @Test

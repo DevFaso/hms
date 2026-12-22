@@ -111,6 +111,39 @@ class LabReflexRuleScopeGuardTest {
         assertThat(offenders).isEmpty();
     }
 
+    /**
+     * Reading rules: the hospital list names both tests of a rule, so the
+     * scoped finder filters on the trigger test's hospital AND the ordered
+     * test's; the only other reader is the reflex engine, which checks both
+     * tests against the parent order's hospital before it orders anything.
+     */
+    @Test
+    void everyReadOfRulesScopesBothTests() throws IOException {
+        String repository = Files.readString(MAIN.resolve("repository/LabReflexRuleRepository.java"), StandardCharsets.UTF_8);
+        String visibleAt = repository.substring(repository.indexOf("@Query"), repository.indexOf("findVisibleAt("));
+        assertThat(visibleAt).as("the scoped list filters on the trigger test")
+            .contains("r.triggerTestDefinition").containsPattern("th\\.id = :hospitalId");
+        assertThat(visibleAt).as("the scoped list filters on the ordered test")
+            .contains("r.reflexTestDefinition").containsPattern("oh\\.id = :hospitalId");
+
+        String engine = Files.readString(MAIN.resolve("service/LabResultServiceImpl.java"), StandardCharsets.UTF_8);
+        String declared = engine.substring(engine.indexOf("private void createReflexChildOrder("));
+        assertThat(bodyOf(declared, "createReflexChildOrder")).as("the engine checks both tests against the order's hospital")
+            .contains("definedHereOrShared(triggerHospitalId, orderHospitalId)")
+            .contains("definedHereOrShared(orderedHospitalId, orderHospitalId)");
+
+        List<String> readers = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(MAIN)) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                String source = Files.readString(file, StandardCharsets.UTF_8);
+                if (!file.equals(SERVICE) && REPOSITORY_FIELD.matcher(source).find()) {
+                    readers.add(file.getFileName().toString());
+                }
+            }
+        }
+        assertThat(readers).as("the classes that read reflex rules, each checked above").containsExactly("LabResultServiceImpl.java");
+    }
+
     /** The body of the first method named {@code name} in {@code source}, by brace count. */
     private static String bodyOf(String source, String name) {
         Matcher m = Pattern.compile("\\s" + Pattern.quote(name) + "\\(").matcher(source);

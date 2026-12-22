@@ -2504,6 +2504,11 @@ public class LabResultServiceImpl implements LabResultService {
         };
     }
 
+    /** A test shared by the platform (no hospital), or one defined at {@code hospitalId}. */
+    private static boolean definedHereOrShared(UUID definitionHospitalId, UUID hospitalId) {
+        return definitionHospitalId == null || definitionHospitalId.equals(hospitalId);
+    }
+
     private void createReflexChildOrder(LabReflexRule rule, LabOrder parent, LabResult result) {
         LabTestDefinition reflexDef = labTestDefinitionRepository
             .findById(rule.getReflexTestDefinition().getId()).orElse(null);
@@ -2523,6 +2528,16 @@ public class LabResultServiceImpl implements LabResultService {
         UUID triggerHospitalId = trigger != null && trigger.getHospital() != null ? trigger.getHospital().getId() : null;
         if (orderedHospitalId != null && !orderedHospitalId.equals(triggerHospitalId)) {
             LOG.warn("Reflex rule {} orders a test defined outside its trigger test's hospital; no new order created", rule.getId());
+            return;
+        }
+        // ...and every hospital-defined test the rule names belongs to the order's own
+        // hospital: an order placed before test ownership was checked may carry another
+        // hospital's test, and its rules never order that hospital's tests here.
+        UUID orderHospitalId = parent.getHospital() != null ? parent.getHospital().getId() : null;
+        if (!definedHereOrShared(triggerHospitalId, orderHospitalId)
+            || !definedHereOrShared(orderedHospitalId, orderHospitalId)) {
+            LOG.warn("Reflex rule {} names a test defined outside order {}'s hospital; no new order created",
+                rule.getId(), parent.getId());
             return;
         }
         LabOrder child = LabOrder.builder()

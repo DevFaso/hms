@@ -64,7 +64,11 @@ class SharedRefusalHelperGuardTest {
             + " says « consult nursing notes in this hospital »",
         "NursingNoteServiceImpl#ensureCanDocument",
         "QA D5002 (r82): every caller writes a nursing note or its addendum; the message says « write nursing"
-            + " notes in this hospital »");
+            + " notes in this hospital »",
+        "LabReflexRuleServiceImpl#assertMayMaintain",
+        "PR #1764: every caller writes a reflex rule (create, update, which also deactivates); both messages say"
+            + " « change » a rule or its rules (« seul un super-administrateur peut la modifier », « peut modifier"
+            + " ses règles réflexes »)");
 
     @Test
     @DisplayName("QA D2101: a private refusal helper with a literal message serves one action")
