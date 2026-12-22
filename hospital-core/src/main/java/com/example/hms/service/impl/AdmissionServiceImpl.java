@@ -99,6 +99,9 @@ public class AdmissionServiceImpl implements AdmissionService {
     private final BreakGlassGate breakGlassGate;
     private final com.example.hms.repository.BillingInvoiceRepository billingInvoiceRepository;
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+
     /** QA D603: the stay statuses that may still be cancelled. */
     private static final java.util.Set<com.example.hms.enums.AdmissionStatus> CANCELLABLE_STATUSES = java.util.EnumSet.of(
         com.example.hms.enums.AdmissionStatus.PENDING, com.example.hms.enums.AdmissionStatus.ACTIVE,
@@ -429,6 +432,10 @@ public class AdmissionServiceImpl implements AdmissionService {
         if (CLOSED_STAY_STATUSES.contains(admission.getStatus()) || closedSinceLoaded(admissionId)) {
             throw new ConflictException("admission.discharge.alreadyClosed");
         }
+        // The stay was read before its lock was held: what another writer (an HL7 transfer)
+        // committed while this request waited is read again now, so this discharge is applied to
+        // the stay as it stands and never writes the earlier copy back over it.
+        entityManager.refresh(admission);
 
         Staff dischargingProvider = staffRepository.findById(request.getDischargingProviderId())
             .orElseThrow(() -> new ResourceNotFoundException("admission.dischargingProvider.notFound", request.getDischargingProviderId()));

@@ -354,9 +354,11 @@ class PlatformAnalyticsCountsPostgresIT {
                 .containsExactly(1L, 0L, 1L);
             assertThat(atHospitalA.outOfPlan().get(0).lastUsedAt()).isNotNull();
             assertThat(atHospitalA.outOfPlan().get(1).lastUsedAt()).isNull();
-            assertThat(fixture.hospitals()).isNotEmpty().allSatisfy(row -> assertThat(row.outOfPlan())
-                .extracting(com.example.hms.service.subscription.HospitalPlanAccess.ModuleUse::module)
-                .doesNotContain("lab"));
+            assertThat(fixture.hospitals()).isNotEmpty();
+            assertThat(fixture.hospitals().stream()
+                .flatMap(row -> row.outOfPlan().stream())
+                .map(com.example.hms.service.subscription.HospitalPlanAccess.ModuleUse::module))
+                .isNotEmpty().doesNotContain("lab");
         });
     }
 }

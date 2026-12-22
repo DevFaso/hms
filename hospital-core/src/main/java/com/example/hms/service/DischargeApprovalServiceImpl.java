@@ -56,6 +56,9 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
     private final BedAssignmentService bedAssignmentService;
     private final AdmissionStayEncounterService stayEncounters;
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+
     /** Optional, as in the admission service: a unit test builds this class without it. */
     private AuditEventLogService auditEventLogService;
 
@@ -167,6 +170,9 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
                 java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
             .filter(stay -> !closedSinceLoaded(stay.getId()))
             .toList();
+        // The stays were read before their locks were held: each is read again now, so what another
+        // writer (an HL7 transfer) committed meanwhile is kept and not overwritten by an earlier copy.
+        openStays.forEach(entityManager::refresh);
 
         registration.markDischarged();
         registrationRepository.save(registration);

@@ -55,6 +55,8 @@ class DischargeApprovalServiceImplTest {
     @Mock private com.example.hms.repository.AdmissionRepository admissionRepository;
     @Mock private AdmissionStayEncounterService stayEncounters;
 
+    @Mock private jakarta.persistence.EntityManager entityManager;
+
     @InjectMocks private DischargeApprovalServiceImpl service;
 
     private UUID approvalId, registrationId, nurseStaffId, nurseAssignmentId;
@@ -68,6 +70,7 @@ class DischargeApprovalServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "entityManager", entityManager);
         approvalId = UUID.randomUUID();
         registrationId = UUID.randomUUID();
         nurseStaffId = UUID.randomUUID();
@@ -484,7 +487,12 @@ class DischargeApprovalServiceImplTest {
         assertThat(events.getValue().getResourceId()).isEqualTo(second.getId().toString());
         assertThat(mother.getStatus()).as("not closed a second time here").isEqualTo(com.example.hms.enums.AdmissionStatus.ACTIVE);
         verify(admissionRepository, never()).save(mother);
-        verify(admissionRepository).save(second);
+        // The stay closed here is read again once its lock is held, before it is written.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(admissionRepository, entityManager);
+        order.verify(admissionRepository).lockStatusById(second.getId());
+        order.verify(entityManager).refresh(second);
+        order.verify(admissionRepository).save(second);
+        verify(entityManager, never()).refresh(mother);
         assertThat(second.getStatus()).isEqualTo(com.example.hms.enums.AdmissionStatus.DISCHARGED);
     }
 

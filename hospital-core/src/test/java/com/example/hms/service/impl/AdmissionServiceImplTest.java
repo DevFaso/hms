@@ -73,6 +73,8 @@ class AdmissionServiceImplTest {
     @Mock private com.example.hms.service.recordaccess.BreakGlassGate breakGlassGate;
     @Mock private com.example.hms.repository.BillingInvoiceRepository billingInvoiceRepository;
 
+    @Mock private jakarta.persistence.EntityManager entityManager;
+
     @InjectMocks
     private AdmissionServiceImpl service;
 
@@ -83,6 +85,7 @@ class AdmissionServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "entityManager", entityManager);
         patientId = UUID.randomUUID();
         hospitalId = UUID.randomUUID();
         staffId = UUID.randomUUID();
@@ -897,7 +900,10 @@ class AdmissionServiceImplTest {
         verifyNoInteractions(audit);
     }
 
-    /** The lock is taken on every discharge, before the stay is closed. */
+    /**
+     * The lock is taken on every discharge, before the stay is closed, and the stay is read again
+     * under it: what a transfer committed while this request waited is not overwritten.
+     */
     @Test
     void dischargePatient_takesTheDischargeLockBeforeClosingTheStay() {
         com.example.hms.service.AuditEventLogService audit =
@@ -921,8 +927,9 @@ class AdmissionServiceImplTest {
 
         service.dischargePatient(admissionId, request);
 
-        org.mockito.InOrder order = inOrder(admissionRepository);
+        org.mockito.InOrder order = inOrder(admissionRepository, entityManager);
         order.verify(admissionRepository).lockStatusById(admissionId);
+        order.verify(entityManager).refresh(admission);
         order.verify(admissionRepository).save(admission);
         verify(audit, times(1)).logEvent(any());
     }

@@ -899,6 +899,7 @@ public class AuthController {
     /** The bearer is a support-session token: the session that ends is the super admin's, or nobody's. */
     private void signOutOfSupportSession(com.example.hms.security.context.ImpersonationContext supportSession,
                                          String targetUsername, String jti, long expMs, SignOutOwner owner) {
+        Objects.requireNonNull(supportSession, "supportSession");
         if (jti != null && tokenBlacklistService.isBlacklisted(jti)) {
             // A support session that already ended (stopped, expired from the
             // registry, signed out): its token ends nothing a second time and
