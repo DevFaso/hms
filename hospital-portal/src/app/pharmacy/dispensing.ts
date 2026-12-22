@@ -1202,6 +1202,13 @@ export class DispensingComponent implements OnInit, OnDestroy {
    * inherits it. Only a claim nobody holds any more is released.
    */
   private passOnOrReleaseStaleClaim(rowId: string): void {
+    // Review of #1754: after the page was left, no form or request here holds anything any more (a
+    // form left open keeps showForm() true, and its destroy has already let go of what it owned): the
+    // claim is released at once.
+    if (this.destroyed) {
+      this.releaseClaimOf(rowId, false);
+      return;
+    }
     if (this.showForm() && this.selectedPrescription?.id === rowId) {
       if (this.formClaimedRowId() !== rowId) this.formClaimedRowId.set(rowId);
       return;

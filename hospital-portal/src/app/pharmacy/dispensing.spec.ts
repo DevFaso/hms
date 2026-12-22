@@ -3693,6 +3693,45 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       expect(pharmacySvc.releaseQueueRow).toHaveBeenCalledOnceWith('rx-a');
     });
 
+    it('review of #1754: a dismissed take-over answering after the reopened row was left releases its claim once', async () => {
+      await render();
+      const answer = new Subject<unknown>();
+      pharmacySvc.takeOverQueueRow.and.returnValue(answer as never);
+      component.claimAction.set({ rx: row({ id: 'rx-a' }) as never, purpose: 'dispense' });
+      component.confirmTakeOver();
+      component.cancelClaimAction();
+      // The same row reopened: the claim comes back renewed, so the form does not own it.
+      pharmacySvc.claimQueueRow.and.returnValue(
+        of({ data: { ...myClaim, renewed: true } }) as never,
+      );
+      component.selectPrescription(row({ id: 'rx-a' }) as never);
+      expect(component.showForm()).toBeTrue();
+      pharmacySvc.releaseQueueRow.calls.reset();
+
+      fixture.destroy();
+      answer.next({ data: { ...myClaim, renewed: false } });
+
+      expect(pharmacySvc.releaseQueueRow).toHaveBeenCalledOnceWith('rx-a');
+    });
+
+    it('review of #1754: an inherited claim settled after the page was left is released once', async () => {
+      await render();
+      const a1 = new Subject<unknown>();
+      const b = new Subject<unknown>();
+      const a2 = new Subject<unknown>();
+      pharmacySvc.claimQueueRow.and.returnValues(a1 as never, b as never, a2 as never);
+      component.selectPrescription(row({ id: 'rx-a' }) as never);
+      component.selectPrescription(row({ id: 'rx-b' }) as never);
+      component.selectPrescription(row({ id: 'rx-a' }) as never);
+      a1.next({ data: { ...myClaim, renewed: false } });
+      pharmacySvc.releaseQueueRow.calls.reset();
+
+      fixture.destroy();
+      a2.next({ data: { ...myClaim, renewed: true } });
+
+      expect(pharmacySvc.releaseQueueRow).toHaveBeenCalledOnceWith('rx-a');
+    });
+
     it("review of #1747: a split fill recorded after another order's form opened names its order and leaves that form", async () => {
       await openWithLots();
       component.form.quantityDispensed = 130;
