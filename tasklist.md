@@ -3591,45 +3591,12 @@ user, data steps, and the residuals each PR recorded (the bullets dated
   The instrument outbox is the pattern to copy: persist the message, dispatch
   it from a sweep. Surfaced by the #573 review.
 
-- ~~A **rename voids a live login lockout**~~ — closed by #790 (2026-10-03):
-  the lockout is keyed on the account id (`user:<id>`; an unknown name under a
-  hash of it, after the same lookup, so it is no existence oracle), and V172
-  adds the case-insensitive unique username index wherever no case-variant
-  usernames exist (otherwise it reports the groups by id and merges nothing;
-  new bullet). What it was: a rename voided a live login lockout, and
-  carrying the throttle across a
-  rename is not the fix. `LoginAttemptService` keys on `username.toLowerCase()`
-  while `uq_user_username` (V1_1) indexes the username verbatim, so `Victim` and
-  `victim` are two accounts sharing one throttle key: any move of state under a
-  rename lets one account clear or inherit another's lockout, which is worse
-  than the leak it closes. Tried and reverted in #573. **Both prerequisites
-  below are now met by #776** (a caller check on `PUT /users/{id}`, and
-  `requireIdentifiersFree`, a case-insensitive uniqueness check on username
-  and email), so what remains is only the last one: a case-insensitive unique
-  index on `username`, or a throttle keyed on the user id. As first written:
-  two things have to change
-  first — an `@PreAuthorize` on `PUT /users/{id}` **and a uniqueness check on
-  `dto.getUsername()`, which `updateUser` did not have at all** (unlike
-  `changeOwnUsername`, whose `findByUsername` is already case-insensitive:
-  `where lower(u.username) = lower(:username)`), and either a case-insensitive
-  unique index on `username` or a throttle keyed on the user id rather than the
-  name. The missing uniqueness check is the more serious half on its own: a
-  rename to a case variant leaves two rows that the case-insensitive
-  `findByUsername` cannot resolve, which breaks login for both accounts.
-  The stranded-lockout leak stands until the index or the id-keyed throttle
-  lands; only administrators can rename another account now.
+- ~~A **rename voids a live login lockout**~~ — closed by #790 (2026-10-03): the lockout is keyed on the
+  account id and usernames are unique case-insensitively; detail tracked privately (ref S-17).
 
-- **~~An account takeover, live on prod.~~ Closed by #776**, which also
-  closed the admin-register escalation its review found: any registrar role
-  could create an account with ANY role, SUPER_ADMIN included, with a
-  password of its choosing. Now a super-admin grants anything; a hospital
-  admin grants non-admin roles at hospitals it administers; every other
-  registrar creates PATIENT accounts at its own hospitals. Edits, deletes and
-  restores of another account need a super-admin or the admin of every
-  hospital the account touches (assignments AND patient registrations), never
-  a peer admin; refusals answer like a miss and leave a FAILURE audit row.
-  What it left: the global directory and self email change without the
-  current password (batch 2, in flight); self-identification for a Keycloak
+- **~~Account administration gaps.~~ Closed by #776**: role grants follow the registrar's own authority, and
+  edits, deletes and restores of another account need a super-admin or the admin of every hospital the
+  account touches; detail tracked privately (ref S-18).
   token without `appUserId` fails closed (batch 3, with the resolver);
   an account-matching follow-up and a registration follow-up (tracked privately,
   ref S-4); ROLE_ADMIN opens the user-list page but administers nothing; **patients on
@@ -3641,24 +3608,7 @@ user, data steps, and the residuals each PR recorded (the bullets dated
   patient's picker from the care team and appointment clinicians; with #789 a
   Keycloak principal is identified only by the `appUserId` link the filter
   verifies, and still fails closed without it (hence #789's backfill). What it
-  was:
-  `UserServiceImpl.updateUser`
-  applied the password, username, email and `active` from the body with no
-  caller check, so the gap below was not a missing annotation but any
-  authenticated principal setting any account's password.
-  Before #776, `/users` had no role check on five of its seven endpoints: only
-  `POST /users/admin-register` and
-  `PATCH /users/{id}/restore` carried `@PreAuthorize`; `GET /users`,
-  `GET /users/{id}`, `GET /users/search`, `PUT /users/{id}` and
-  `DELETE /users/{id}` had none, and `SecurityConfig` matched only the
-  register path, so they fell through to `anyRequest().authenticated()`. Any
-  authenticated user could therefore list every account and edit any one of
-  them — `PUT` accepted `password` and `active`. `restoreUser` applied no
-  tenant check to its target. Gating this is not a one-liner: the
-  reads are consumed by chat and staff-list for ordinary staff, and
-  `patient-form` calls `DELETE` as a receptionist to compensate a failed
-  patient create, so each verb needs its own role set. Surfaced by the #572
-  review.
+  verifies, and still fails closed without it (hence #789's backfill).
 
 - ~~`LoginAttemptService` keeps its counter in a per-JVM `ConcurrentHashMap`~~ —
   closed by #790 (2026-10-03): the state is in Redis when
@@ -4011,24 +3961,11 @@ user, data steps, and the residuals each PR recorded (the bullets dated
   channel that crosses organisations is SMS. **Decided 2026-10-04 (D5):
   DEFERRED, deliberately; SMS stays the inter-organisation channel.**
 
-- **The HTTP HL7 ingest door had no tenant boundary of its own.** Closed by
-  this PR, recorded because it was never written down: `POST
-  /lab/hl7/adapter/inbound` took the lab order id from a request header the
-  caller chooses, and its `@PreAuthorize` says only that the caller may ingest
-  results somewhere - so an authorised lab user of one hospital could attach a
-  result to another hospital's order. #721 narrowed the waiver that made this
-  reachable and put it behind a property defaulting to off, which left the
-  endpoint safe but unusable by the interface accounts it exists for. The
-  boundary is now the MLLP allowlist, as on the MLLP transport: the message's
-  own sending pair must resolve to an active entry and the order must belong to
-  that entry's hospital, so the property is gone rather than flipped. The
-  operational consequence is that an analyzer posting over HTTP now needs an
-  allowlist row, exactly as one posting over MLLP always has. #817
-  (2026-10-06) then closed the order-existence oracle left on that door: a
-  caller with no scope of its own is judged at the sender's hospital before
-  the order is read, every refusal is the same 404 `laborder.notfound`, and
-  `X-Assignment-Id` must be the caller's own active assignment (a contract
-  change for integrators; prod had no allowlist entries).
+- **The HTTP HL7 ingest door now has its own tenant boundary** (the MLLP allowlist, as on the MLLP
+  transport; #817, 2026-10-06, made every refusal the same 404 `laborder.notfound`). Operational
+  consequence: an analyzer posting over HTTP needs an allowlist row, exactly as one posting over MLLP
+  always has, and `X-Assignment-Id` must be the caller's own active assignment (a contract change for
+  integrators). Detail tracked privately (ref S-19).
 
 - **The pharmacy and laboratory flows: what wave 2 left underneath it.** The
   portal and both apps now carry the two flows end to end (#724-#729) and the
@@ -4555,36 +4492,11 @@ user, data steps, and the residuals each PR recorded (the bullets dated
     `FhirTenantBoundary.isVisible` is a false positive: the caller is itself
     `@Transactional`.)
 
-- **~~`X-Hospital-Id` was honoured for ANY hospital when the principal held
-  none.~~ Closed by #770**, which removed the empty-permitted-set clause from
-  `HospitalContextRequestOverrides`: a patient (global `ROLE_PATIENT`
-  assignment), a Keycloak token without hospital claims, or a user whose
-  assignments were revoked can no longer act at a hospital by naming it. The
-  one portal caller that sent the header with an empty set was a revoked
-  staff member being pinned back into their hospital, i.e. the hole itself;
-  the patient apps never send the header. #770 also stopped
-  `PharmacyDirectoryController` trusting a raw `hospitalId` parameter and
-  header, and stopped logging the raw malformed header value (log forging).
-  What it left, all bounded by token lifetime or legacy data. **#789
-  (2026-09-29) closed the first, second and fourth** (demotion is seen on the
-  next request, scope and SUPER_ADMIN authority alike; both paths read the
-  live assignment table; an out-of-set header is refused with 403
-  `NOT_PERMITTED` and audited, the four scope-establishing calls excepted);
-  the third is unchanged, and now also covers legacy `user_roles`-only
-  super-admins (a data step before the prod sync):
-  - A super-admin demoted after sign-in keeps the override until the token
-    expires (`superAdminFlag` comes from the token).
-  - On the Keycloak path the permitted set comes from the token's
-    `role_assignments` / `hospital_id` claims, so a user revoked at a hospital
-    keeps it until the token expires (the legacy path reads it live).
-  - Staff whose role exists only in `user_roles`, with no assignment row, have
-    no hospital at all; the portal already sent them no header, so only a raw
-    API client lost the override.
-  - A header the filter rejects is ignored, not refused, platform-wide: the
-    request runs at the caller's own active hospital. Endpoints that take a
-    requested hospital (encounters, insurance) still refuse it themselves.
-    Whether a rejected header should be a 4xx everywhere is a platform
-    decision, not recorded as a defect.
+- **~~Header hospital override scope.~~ Closed by #770 and #789**; detail tracked privately (ref S-20).
+  Still open: staff whose role exists only in `user_roles`, with no assignment row, have no hospital at
+  all (also covers legacy `user_roles`-only super-admins: a data step before the prod sync); and a header
+  the filter rejects is ignored, not refused, platform-wide. Whether a rejected header should be a 4xx
+  everywhere is a platform decision, not recorded as a defect.
 
 - **~~Cross-tenant defects on the FHIR write and EMPI paths.~~ Closed by
   #750:** `PUT /Patient/{id}` counts only an ACTIVE registration at the
@@ -5303,19 +5215,8 @@ user, data steps, and the residuals each PR recorded (the bullets dated
   for the provider challenge** (`ProviderMfaGate.isProviderUser`) after the
   authentication already loaded them; reuse that read (found in #851's round-1
   review). Open.
-- **Auth: the MFA challenge token authenticates as its user, and a password
-  alone can replace a hospital user's authenticator.** `JwtAuthenticationFilter`
-  does not read the `purpose` claim, so the 5-minute `mfaToken` `/auth/login`
-  returns before the TOTP step is a role-less, password-only session on every
-  endpoint that asks only `authenticated()` (the legacy MFA enrolment relies on
-  it). With it, `POST /auth/mfa/enroll` resets a verified authenticator and
-  `PUT /auth/credentials/mfa` rewrites or deletes the MFA records, so whoever
-  holds the password can enrol their own device and pass the challenge. D5
-  slice 4 (#851) holds provider users to sign-in and enrolment without the
-  factor; the hotfix #853 (`fix/mfa-challenge-token-scope`) closes the root
-  for every user: the challenge token limited to the MFA step, and replacing
-  a verified authenticator needing a full session and a step-up code (found
-  while building D5 slice 4). Closed: #853 merged 2026-10-11.
+- **Auth: MFA challenge token scope.** Closed by the hotfix #853 (`fix/mfa-challenge-token-scope`, merged
+  2026-10-11); detail tracked privately (ref S-21).
 - **Provider MFA on the Keycloak path: gaps to close before the Keycloak cutover (#851)** — tracked privately (ref S-14). Open. Not
   live: prod runs the legacy path.
 - **Provider MFA gate plumbing.** `ProviderMfaGate.refuse()` copies
@@ -5712,33 +5613,10 @@ Budget the first pass of any remaining item for *finding out what already
 ships*, not for building — and check the shipped surface before trusting a
 "verified zero code" note.
 
-- **~~`ctx.isSuperAdmin()` is authority-derived, not JWT-claim-only.~~ Closed
-  by #789** (2026-09-29): it is a live `SUPER_ADMIN` assignment, and an
-  unbacked `ROLE_SUPER_ADMIN` authority is stripped in both filters. What it
-  was:
-  `JwtTokenProvider` builds it as `claim || authorities.anyMatch(ROLE_SUPER_ADMIN)`
-  and the OIDC resolver has no claim to read at all, so every cross-tenant
-  carve-out keyed on it is reachable by an inflated authority list. Comments in
-  `ConsultationServiceImpl` asserted the opposite for months; they are corrected,
-  but the property itself is not. Making the signal genuinely claim-only would
-  revoke global view from real super-admins on the OIDC path, so it needs its
-  own security review rather than a quiet tightening.
-- **~~`CrossTenantReadAudit` misses the two cases most worth tracing.~~ Closed
-  by #789** (2026-09-29): refusals are recorded (`NOT_PERMITTED` vs
-  `NO_LONGER_PERMITTED`, one row per actor, hospital and reason per hour), the
-  step-4 path is gone, and every global-view request that read the scope
-  writes one row. What it was:
-  It returns early unless `ctx.isSuperAdmin()`, so (a) a REFUSED cross-tenant
-  request from an ordinary caller records nothing — someone enumerating tenant
-  UUIDs against a `?hospitalId=` param is exactly the permission-creep probe the
-  audit exists to surface; and (b) worse, `RoleValidator.requireActiveHospitalId`
-  step 4 grants an unscoped read to a principal whose AUTHORITIES say super-admin
-  while `ctx.isSuperAdmin()` is false, and that is precisely the branch the audit
-  skips. The least-trusted path to a cross-tenant read is the one that leaves no
-  trace. Needs a second entry point, not a widening of this one.
-  Related: `RoleValidator`'s step-1 comment claims the check is "per JWT claim,
-  not authorities" — same false statement corrected in `ConsultationServiceImpl`,
-  still standing there.
+- **~~`ctx.isSuperAdmin()` derivation.~~ Closed by #789** (2026-09-29): it is a live `SUPER_ADMIN`
+  assignment; detail tracked privately (ref S-22).
+- **~~`CrossTenantReadAudit` coverage.~~ Closed by #789** (2026-09-29): refusals are recorded, and every
+  global-view request that read the scope writes one row; detail tracked privately (ref S-22).
 - **~~The guard drift this keeps re-finding needs a ratchet, not another hand-audit.~~
   Closed by #789** (2026-09-29, `GuardDriftRatchetTest` freezes 109
   DOCTOR-without-NURSE handlers with a reason per controller). What it was:
