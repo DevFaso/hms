@@ -322,6 +322,9 @@ test('automatic retry operators remain limited to reviewed refresh and keyed-pay
     visit(ast);
   }
   assert.deepEqual(actual.sort(), [
+    // Sign-out only: POST /auth/logout is retried once, after 1 s, on a 503 (a support
+    // session that could not be ended yet). Revoking is idempotent, so a replay is safe.
+    'src/app/auth/auth.service.ts',
     'src/app/interceptors/error.interceptor.ts',
     // Not an API call: the GET of a static language file (assets/i18n/<lang>.json),
     // asked for again when its download fails. Nothing is written, nothing replayed.
