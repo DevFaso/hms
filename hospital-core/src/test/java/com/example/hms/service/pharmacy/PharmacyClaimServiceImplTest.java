@@ -1058,7 +1058,7 @@ class PharmacyClaimServiceImplTest {
         assertThatThrownBy(() -> service.createClaim(again))
                 .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
                 .extracting("messageKey").isEqualTo("pharmacy.claim.liveClaimExists");
-        verify(claimRepository, org.mockito.Mockito.times(1)).save(any());
+        verify(claimRepository).save(any());
         // The check runs under the dispense's row lock, so two requests that overlap are serialised: the
         // second reads the first's claim. The lock is taken before the check, and the check before the save.
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(dispenseRepository, claimRepository);
