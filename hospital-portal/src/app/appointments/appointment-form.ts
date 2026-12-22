@@ -267,6 +267,9 @@ export class AppointmentFormComponent implements OnInit {
       )
       .subscribe((free) => {
         this.freeSlots.set(free ?? []);
+        // Review of #1759: the server already asked the reason for this choice; a list read before that no longer
+        // decides whether its field is shown.
+        if (this.reasonAskedByServer()) return;
         const time = this.form.startTime?.slice(0, 5);
         // A failed read asks for nothing: the server decides, and its refusal opens the field.
         this.offSlot.set(!!free && !!time && !free.includes(time));
