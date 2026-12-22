@@ -55,7 +55,6 @@ final class LifecycleBlockedIdCache {
         this.clock = clock;
         this.failures = registry == null ? null
             : Counter.builder(FAILURE_METRIC)
-                .description("Failed reloads of the blocked-tenant lifecycle list")
                 .tag("level", level)
                 .register(registry);
     }
