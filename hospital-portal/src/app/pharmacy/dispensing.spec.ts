@@ -3721,6 +3721,46 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       expect(pharmacySvc.releaseQueueRow).not.toHaveBeenCalled();
     });
 
+    describe('review of #1757: a claim kept by choice', () => {
+      const answer = (renewed: boolean) => ({ data: { ...myClaim, renewed } });
+
+      for (const claimFirst of [true, false]) {
+        it(`made while a dispense request is on its way outlives the form (claim answers ${claimFirst ? 'first' : 'last'})`, async () => {
+          await render();
+          const dispense = new Subject<unknown>();
+          const claim = new Subject<unknown>();
+          pharmacySvc.claimQueueRow.and.returnValues(dispense as never, claim as never);
+          component.selectPrescription(row({ id: 'rx-a' }) as never);
+          component.claimRow(row({ id: 'rx-a' }) as never);
+          pharmacySvc.releaseQueueRow.calls.reset();
+
+          if (claimFirst) claim.next(answer(true));
+          dispense.next(answer(false));
+          if (!claimFirst) claim.next(answer(true));
+
+          expect(component.showForm()).toBeTrue();
+          component.closeForm();
+          expect(pharmacySvc.releaseQueueRow).not.toHaveBeenCalled();
+        });
+      }
+
+      it('that lapsed on the server no longer protects an abandoned dispense claim', async () => {
+        await render();
+        pharmacySvc.claimQueueRow.and.returnValue(of(answer(false)) as never);
+        component.claimRow(row({ id: 'rx-a' }) as never);
+        const late = new Subject<unknown>();
+        pharmacySvc.claimQueueRow.and.returnValue(late as never);
+        component.selectPrescription(row({ id: 'rx-a' }) as never);
+        pharmacySvc.claimQueueRow.and.returnValue(of(answer(false)) as never);
+        component.selectPrescription(row({ id: 'rx-b' }) as never);
+        pharmacySvc.releaseQueueRow.calls.reset();
+
+        late.next(answer(false));
+
+        expect(pharmacySvc.releaseQueueRow).toHaveBeenCalledOnceWith('rx-a');
+      });
+    });
+
     it("follow-up to #1750 (S1750-5): A, colleague's B dismissed, A again: a new choice that keeps A's claim", async () => {
       await render();
       const a1 = new Subject<unknown>();

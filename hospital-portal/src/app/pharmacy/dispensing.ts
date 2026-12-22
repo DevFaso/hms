@@ -433,8 +433,12 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
   /**
    * S1750-12: the rows claimed with the Claim or Take over button. That claim is the pharmacist's own
    * choice, so a late dispense answer never releases it; it ends with Release or on its own.
+   * Each row holds when the choice was confirmed ({@link choiceSeq}), or Infinity while its request is
+   * on its way: a dispense request sent after the confirmation that finds no claim to renew proves the
+   * chosen one lapsed; one sent before proves nothing (review of #1757).
    */
-  private readonly claimsKeptByChoice = new Set<string>();
+  private readonly claimsKeptByChoice = new Map<string, number>();
+  private choiceSeq = 0;
   /**
    * Follow-up to #1750 (S1750-5): the selection generation of the claim request that owns
    * {@link claimPendingRowId}. A click on that row is a double click only while that request is
@@ -703,12 +707,13 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
   /** "Claim": say this pharmacist is preparing the row. */
   claimRow(rx: WorkQueuePrescription): void {
     if (!this.canAct) return;
-    this.claimsKeptByChoice.add(rx.id);
+    this.claimsKeptByChoice.set(rx.id, Infinity);
     this.svc
       .claimQueueRow(rx.id)
       .pipe(this.untilIdentityEnds())
       .subscribe({
         next: () => {
+          this.keepClaimByChoice(rx.id);
           this.toast.success(this.translate.instant('PHARMACY.QUEUE_CLAIM.CLAIMED'));
           this.loadWorkQueue(true);
         },
@@ -717,6 +722,22 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
           this.claimRefused(err);
         },
       });
+  }
+
+  /** The claim on this row is now the pharmacist's own choice: closing the form no longer releases it. */
+  private keepClaimByChoice(rowId: string): void {
+    this.claimsKeptByChoice.set(rowId, ++this.choiceSeq);
+    if (this.formClaimedRowId() === rowId) this.formClaimedRowId.set(null);
+  }
+
+  /**
+   * Review of #1757: the server created a claim for a request sent at `sentAt` ({@link choiceSeq}): a
+   * choice confirmed before that had lapsed. One made since, or still on its way, stands.
+   */
+  private forgetLapsedChoice(rowId: string, sentAt: number): void {
+    if ((this.claimsKeptByChoice.get(rowId) ?? Infinity) <= sentAt) {
+      this.claimsKeptByChoice.delete(rowId);
+    }
   }
 
   /** "Release": let go of one's own claim. */
@@ -758,12 +779,14 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
     // will not open is let go.
     const stillAsked = () =>
       !this.destroyed && pharmacy === this.selectedPharmacyId && this.claimAction() === action;
+    const sentAt = this.choiceSeq;
     this.svc
       .takeOverQueueRow(action.rx.id)
       .pipe(this.untilIdentityEnds())
       .subscribe({
         next: (res) => {
           this.claimSaving.set(false);
+          if (!res?.data?.renewed) this.forgetLapsedChoice(action.rx.id, sentAt);
           if (!stillAsked()) {
             // Follow-up to #1750 (S1750-4): the claim the take-over made may now protect a form of
             // the same row reopened meanwhile (or a claim on its way for it): it is passed on, and
@@ -780,7 +803,7 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
           } else if (action.purpose === 'route') {
             this.router.navigate(['/pharmacy/stock-routing', action.rx.id]);
           } else {
-            this.claimsKeptByChoice.add(action.rx.id);
+            this.keepClaimByChoice(action.rx.id);
             this.toast.success(this.translate.instant('PHARMACY.QUEUE_CLAIM.TAKEN_OVER'));
             this.loadWorkQueue(true);
           }
@@ -1101,7 +1124,9 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
     this.selectionSeq++;
     this.claimPendingToken = null;
     this.claimPendingRowId.set(null);
-    for (const rowId of new Set(this.inheritedClaims.values())) this.releaseClaimOf(rowId, false);
+    for (const rowId of new Set(this.inheritedClaims.values())) {
+      if (!this.claimsKeptByChoice.has(rowId)) this.releaseClaimOf(rowId, false);
+    }
     this.inheritedClaims.clear();
     // Reset pagination and close any in-progress form — context is tied to pharmacy.
     this.queuePage = 0;
@@ -1179,12 +1204,14 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
       this.claimPendingToken = null;
       this.claimPendingRowId.set(null);
     };
+    const sentAt = this.choiceSeq;
     this.svc
       .claimQueueRow(rx.id)
       .pipe(this.untilIdentityEnds())
       .subscribe({
         next: (res) => {
           const chosen = stillChosen();
+          if (!res?.data?.renewed) this.forgetLapsedChoice(rx.id, sentAt);
           releasePending();
           const inherited = this.takeInheritance(token, rx.id, chosen);
           if (!chosen) {
@@ -1193,8 +1220,6 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
             if (!res?.data?.renewed || inherited) this.passOnOrReleaseStaleClaim(rx.id);
             return;
           }
-          // The server had no claim to renew: one kept by choice on this row has lapsed.
-          if (!res?.data?.renewed) this.claimsKeptByChoice.delete(rx.id);
           this.openFormFor(rx, !res?.data?.renewed || inherited);
         },
         error: (err) => {
@@ -1263,13 +1288,15 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
    * opening, is the previous form's own claim let go: a cancelled take-over
    * confirm or a refused claim leaves the open form and its claim alone.
    *
-   * @param claimedByForm the claim call created the claim (renewed:false)
+   * @param claimedByForm the claim call created the claim (renewed:false); the form still does not own
+   *     it when the pharmacist also claimed the row by choice
    */
   private openFormFor(rx: WorkQueuePrescription, claimedByForm: boolean): void {
     const previous = this.formClaimedRowId();
     if (previous && previous !== rx.id) this.releaseClaimOf(previous, false);
     // A renewed answer for the row the form already claimed: still the form's claim.
-    this.formClaimedRowId.set(claimedByForm || previous === rx.id ? rx.id : null);
+    const owned = claimedByForm && !this.claimsKeptByChoice.has(rx.id);
+    this.formClaimedRowId.set(owned || previous === rx.id ? rx.id : null);
     if (this.showForm() && this.selectedPrescription?.id === rx.id) return;
     this.openForm(rx);
   }
