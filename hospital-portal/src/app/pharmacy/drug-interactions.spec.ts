@@ -51,6 +51,7 @@ describe('DrugInteractionsComponent', () => {
           provide: RoleContextService,
           useValue: {
             hasAnyActiveRole: (roles: string[]) => roles.some((r) => activeRoles.includes(r)),
+            isSuperAdmin: () => activeRoles.includes('ROLE_SUPER_ADMIN'),
           },
         },
       ],
@@ -66,7 +67,7 @@ describe('DrugInteractionsComponent', () => {
       displayDrug1Name: 'Warfarine',
       displayDrug2Name: 'Acide acétylsalicylique',
     });
-    setup(['ROLE_PHARMACIST'], [row]);
+    setup(['ROLE_SUPER_ADMIN'], [row]);
     expect(
       fixture.nativeElement.querySelector('[data-testid="ddi-row-i-1"]').textContent,
     ).toContain('Acide acétylsalicylique');
@@ -101,7 +102,7 @@ describe('DrugInteractionsComponent', () => {
   });
 
   it('loads the KB and renders a row per pair', () => {
-    setup(['ROLE_PHARMACIST'], [entry({ id: 'i-1' }), entry({ id: 'i-2', severity: 'MODERATE' })]);
+    setup(['ROLE_SUPER_ADMIN'], [entry({ id: 'i-1' }), entry({ id: 'i-2', severity: 'MODERATE' })]);
 
     expect(interactionService.list).toHaveBeenCalledWith('', true);
     expect(fixture.nativeElement.querySelector('[data-testid="ddi-row-i-1"]')).not.toBeNull();
@@ -110,7 +111,7 @@ describe('DrugInteractionsComponent', () => {
 
   it('shows the advice in the reader language when the server sends it (QA D887)', () => {
     setup(
-      ['ROLE_PHARMACIST'],
+      ['ROLE_SUPER_ADMIN'],
       [
         entry({
           id: 'i-1',
@@ -134,7 +135,7 @@ describe('DrugInteractionsComponent', () => {
 
   it('explains that editing replaces saved text, not the translated list display', () => {
     const row = entry({ recommendation: 'Avoid.', displayRecommendation: 'Texte traduit.' });
-    setup(['ROLE_PHARMACIST'], [row]);
+    setup(['ROLE_SUPER_ADMIN'], [row]);
     component.openEdit(row);
     fixture.detectChanges();
 
@@ -146,7 +147,7 @@ describe('DrugInteractionsComponent', () => {
 
   it('hides write controls from read-only roles the backend would refuse', () => {
     // READ spans PHARMACIST/DOCTOR/NURSE/MIDWIFE/admins; WRITE is
-    // PHARMACIST/HOSPITAL_ADMIN/SUPER_ADMIN only.
+    // SUPER_ADMIN only (the list is shared by every hospital).
     setup(['ROLE_DOCTOR'], [entry({})]);
 
     expect(fixture.nativeElement.querySelector('[data-testid="ddi-add"]')).toBeNull();
@@ -156,7 +157,7 @@ describe('DrugInteractionsComponent', () => {
   it('refuses a non-RxCUI drug code before any request is made', () => {
     // A free-text code creates a row that fires at dispense but silently never
     // at CDS-Hooks (exact rxnormCode equality) — a KB row that lies.
-    setup(['ROLE_PHARMACIST'], []);
+    setup(['ROLE_SUPER_ADMIN'], []);
     component.form = {
       drug1Code: 'amox-500',
       drug1Name: 'amoxicillin',
@@ -173,7 +174,7 @@ describe('DrugInteractionsComponent', () => {
   });
 
   it('QA D1306: a non-RxCUI code marks that code field, not only a toast', () => {
-    setup(['ROLE_PHARMACIST'], []);
+    setup(['ROLE_SUPER_ADMIN'], []);
     component.openCreate();
     fixture.detectChanges();
     component.form = {
@@ -194,7 +195,7 @@ describe('DrugInteractionsComponent', () => {
   });
 
   it('surfaces the retired-pair refusal verbatim so the admin knows to reactivate', () => {
-    setup(['ROLE_PHARMACIST'], []);
+    setup(['ROLE_SUPER_ADMIN'], []);
     const backendMessage =
       'An interaction between these two drugs exists but was retired; reactivate it instead of re-creating it.';
     interactionService.create.and.returnValue(
@@ -216,7 +217,7 @@ describe('DrugInteractionsComponent', () => {
 
   it('shows reactivate — not edit/deactivate — on retired rows, and calls it through', () => {
     const retired = entry({ id: 'i-ret', active: false });
-    setup(['ROLE_PHARMACIST'], [retired]);
+    setup(['ROLE_SUPER_ADMIN'], [retired]);
     interactionService.reactivate.and.returnValue(of({ ...retired, active: true }));
 
     expect(
@@ -232,7 +233,7 @@ describe('DrugInteractionsComponent', () => {
   });
 
   it('reloads with activeOnly=false when the retired toggle is on', () => {
-    setup(['ROLE_PHARMACIST'], [entry({})]);
+    setup(['ROLE_SUPER_ADMIN'], [entry({})]);
 
     component.setShowInactive(true);
 
@@ -241,7 +242,7 @@ describe('DrugInteractionsComponent', () => {
 
   it('deactivates only through the confirm modal, whose copy owns the blast radius', () => {
     const row = entry({ id: 'i-1' });
-    setup(['ROLE_PHARMACIST'], [row]);
+    setup(['ROLE_SUPER_ADMIN'], [row]);
     interactionService.deactivate.and.returnValue(of({ ...row, active: false }));
 
     component.confirmDeactivate(row);
@@ -257,7 +258,7 @@ describe('DrugInteractionsComponent', () => {
 
   it('filters client-side by name or code', () => {
     setup(
-      ['ROLE_PHARMACIST'],
+      ['ROLE_SUPER_ADMIN'],
       [
         entry({ id: 'i-1', drug1Name: 'warfarin' }),
         entry({ id: 'i-2', drug1Name: 'digoxin', drug1Code: '6835' }),
@@ -268,5 +269,75 @@ describe('DrugInteractionsComponent', () => {
     fixture.detectChanges();
 
     expect(component.filtered().map((i) => i.id)).toEqual(['i-2']);
+  });
+
+  for (const role of ['ROLE_PHARMACIST', 'ROLE_HOSPITAL_ADMIN']) {
+    it(`${role} reads the shared list but is offered no add, edit, retire or reactivate`, () => {
+      setup([role], [entry({ id: 'i-1' }), entry({ id: 'i-ret', active: false })]);
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(el.querySelector('[data-testid="ddi-row-i-1"]')).not.toBeNull();
+      expect(el.querySelector('[data-testid="ddi-add"]')).toBeNull();
+      expect(el.querySelector('[data-testid="ddi-edit-i-1"]')).toBeNull();
+      expect(el.querySelector('[data-testid="ddi-deactivate-i-1"]')).toBeNull();
+      expect(el.querySelector('[data-testid="ddi-reactivate-i-ret"]')).toBeNull();
+      expect(el.querySelector('[data-testid="ddi-read-only"]')).not.toBeNull();
+    });
+  }
+
+  it('the platform administrator is offered the controls and no read-only note', () => {
+    setup(['ROLE_SUPER_ADMIN'], [entry({ id: 'i-1' })]);
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.querySelector('[data-testid="ddi-add"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="ddi-edit-i-1"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="ddi-read-only"]')).toBeNull();
+  });
+
+  it('a 403 on save says the list is platform-maintained, closes the form and drops the controls', () => {
+    setup(['ROLE_SUPER_ADMIN'], [entry({ id: 'i-1' })]);
+    interactionService.create.and.returnValue(
+      throwError(() => ({ status: 403, error: { message: 'Access denied' } }) as unknown),
+    );
+    component.openCreate();
+    component.form = {
+      drug1Code: '11289',
+      drug1Name: 'warfarin',
+      drug2Code: '1191',
+      drug2Name: 'aspirin',
+      severity: 'MAJOR',
+      recommendation: 'Avoid.',
+    };
+
+    component.submit();
+    fixture.detectChanges();
+
+    expect(toast.error).toHaveBeenCalledWith('DRUG_INTERACTIONS.PLATFORM_ONLY');
+    expect(component.modalOpen()).toBeFalse();
+    expect(component.saving()).toBeFalse();
+    expect(component.canManage()).toBeFalse();
+    expect(fixture.nativeElement.querySelector('[data-testid="ddi-add"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="ddi-read-only"]')).not.toBeNull();
+  });
+
+  it('a 403 on retire or reactivate is handled the same way', () => {
+    const row = entry({ id: 'i-1' });
+    const retired = entry({ id: 'i-ret', active: false });
+    setup(['ROLE_SUPER_ADMIN'], [row, retired]);
+    const refused = throwError(() => ({ status: 403 }) as unknown);
+    interactionService.deactivate.and.returnValue(refused);
+    interactionService.reactivate.and.returnValue(refused);
+
+    component.confirmDeactivate(row);
+    component.executeDeactivate();
+    expect(component.deactivateTarget()).toBeNull();
+    expect(component.deactivating()).toBeFalse();
+
+    component.reactivate(retired);
+    expect(component.reactivatingId()).toBeNull();
+
+    expect(toast.error).toHaveBeenCalledWith('DRUG_INTERACTIONS.PLATFORM_ONLY');
+    expect(toast.error).not.toHaveBeenCalledWith('DRUG_INTERACTIONS.DEACTIVATE_ERROR');
+    expect(component.canManage()).toBeFalse();
   });
 });
