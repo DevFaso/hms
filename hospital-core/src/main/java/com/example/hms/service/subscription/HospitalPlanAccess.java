@@ -20,6 +20,8 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class HospitalPlanAccess {
+    private static final String ORGANIZATION_ID = "organization_id";
+
     private final JdbcTemplate jdbc;
 
     public record Summary(String name, Set<String> modules, List<String> retained,
@@ -55,7 +57,7 @@ public class HospitalPlanAccess {
                 join hospital.hospitals h on h.id = st.hospital_id
                 join "security".users u on u.id = st.user_id
                 where h.organization_id = ? and st.active and u.is_active and not u.is_deleted
-                """, Integer.class, rs.getObject("organization_id"));
+                """, Integer.class, rs.getObject(ORGANIZATION_ID));
             var end = rs.getTimestamp("ends_at");
             return new Summary(rs.getString("name"), modules, retained, used == null ? 0 : used,
                 rs.getInt("seat_limit"), end == null ? null : end.toInstant());
@@ -109,7 +111,7 @@ public class HospitalPlanAccess {
             where h.organization_id is not null and st.active and u.is_active and not u.is_deleted
             group by h.organization_id
             """, rs -> {
-            seats.put(rs.getObject("organization_id", UUID.class), rs.getInt("used"));
+            seats.put(rs.getObject(ORGANIZATION_ID, UUID.class), rs.getInt("used"));
         });
 
         Map<String, Observed> observed = new HashMap<>();
@@ -129,7 +131,7 @@ public class HospitalPlanAccess {
             where h.organization_id is not null
             order by lower(h.name), h.id, u.module_key
             """, rs -> {
-            UUID organizationId = rs.getObject("organization_id", UUID.class);
+            UUID organizationId = rs.getObject(ORGANIZATION_ID, UUID.class);
             Plan plan = plans.get(organizationId);
             String module = rs.getString("module_key");
             if (plan == null || plan.modules().contains(module)) return;

@@ -53,6 +53,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -314,7 +315,7 @@ class SupportSessionSignOutTest {
     @Test
     @DisplayName("a failure while recording the end of the support session never stops the sign-out")
     void aFailingEndStillSignsOut() throws Exception {
-        org.mockito.Mockito.doThrow(new IllegalStateException("audit store down"))
+        doThrow(new IllegalStateException("audit store down"))
             .when(supportImpersonationService).endSignedOut(any(), any(), any(), any());
 
         signOut(SUPPORT_TOKEN);

@@ -19,8 +19,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -80,14 +83,18 @@ class SubscriptionUsageAccessTest {
     @Test
     @WithMockUser(authorities = {"ROLE_DOCTOR", "ROLE_BILLING_SPECIALIST", "ROLE_ACCOUNTANT", "ROLE_PATIENT"})
     void everyOtherRoleIsRefused() throws Exception {
-        mockMvc.perform(get(URL)).andExpect(status().isForbidden());
-        verify(plans, never()).organizations();
+        String body = mockMvc.perform(get(URL)).andExpect(status().isForbidden())
+            .andReturn().getResponse().getContentAsString();
+
+        // Refused before anything is read, and the refusal carries nothing of a subscription.
+        assertThat(body).doesNotContain("planName", "organizationId");
+        verifyNoInteractions(plans);
     }
 
     @Test
     @WithMockUser(authorities = "ROLE_HOSPITAL_ADMIN")
     void aHospitalAdministratorStillReadsTheirOwnPlan() throws Exception {
-        when(plans.summary(org.mockito.ArgumentMatchers.any()))
+        when(plans.summary(any()))
             .thenReturn(new HospitalPlanAccess.Summary("Essential", java.util.Set.of("lab"), List.of(), 1, 3, null));
 
         mockMvc.perform(get("/me/hospital-plan")).andExpect(status().isOk());

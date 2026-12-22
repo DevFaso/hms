@@ -2225,6 +2225,10 @@ off develop, drafted until `/code-review` + `/security-review`, never stacked.
   session's end is written to the audit trail only when they next refresh or sign in (no request arrives
   to write it); the registry of active support sessions is per process (`ImpersonationSessionTracker`),
   so with several instances a sign-out or a refresh on another instance does not see it.
+  The start-up refresh of a reloaded tab (`X-Session-Restore: 1`) still ends whichever support session
+  is tracked for the user, since a reloaded tab holds no support token to name it by (older than that PR);
+  the dropped-session refresh is bound to the session's own token. An ADT^A03 for a stay already closed
+  writes no second discharge row but still restamps the status and the discharge time (older too).
   (5) Plan usage: the platform now reads every organisation's seats and out-of-plan modules on the plans
   page (`GET /super-admin/subscriptions/usage`); the organisation and hospital lists do not show it yet.
   `platform.out_of_plan_usage` keeps one row per out-of-plan request and is never trimmed; the read

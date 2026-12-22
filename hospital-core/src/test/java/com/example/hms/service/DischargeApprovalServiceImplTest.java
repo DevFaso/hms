@@ -35,7 +35,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -385,7 +388,7 @@ class DischargeApprovalServiceImplTest {
     @Test
     void approve_auditsEachStayItDischarges_once() {
         com.example.hms.service.AuditEventLogService audit =
-            org.mockito.Mockito.mock(com.example.hms.service.AuditEventLogService.class);
+            mock(com.example.hms.service.AuditEventLogService.class);
         service.setAuditEventLogService(audit);
         DischargeApproval approval = buildApproval(DischargeStatus.PENDING);
         Staff doctor = Staff.builder().build();
@@ -422,7 +425,7 @@ class DischargeApprovalServiceImplTest {
 
         org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> events =
             org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
-        verify(audit, org.mockito.Mockito.times(2)).logEvent(events.capture());
+        verify(audit, times(2)).logEvent(events.capture());
         assertThat(events.getAllValues()).allSatisfy(event -> {
             assertThat(event.getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.ADMISSION_DISCHARGED);
             assertThat(event.getStatus()).isEqualTo(com.example.hms.enums.AuditStatus.SUCCESS);
@@ -436,7 +439,7 @@ class DischargeApprovalServiceImplTest {
     @Test
     void approve_skipsAStayClosedByAnotherRequestSinceItWasRead_andAuditsOnlyItsOwn() {
         com.example.hms.service.AuditEventLogService audit =
-            org.mockito.Mockito.mock(com.example.hms.service.AuditEventLogService.class);
+            mock(com.example.hms.service.AuditEventLogService.class);
         service.setAuditEventLogService(audit);
         DischargeApproval approval = buildApproval(DischargeStatus.PENDING);
         Staff doctor = Staff.builder().build();
@@ -477,10 +480,10 @@ class DischargeApprovalServiceImplTest {
 
         org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> events =
             org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
-        verify(audit, org.mockito.Mockito.times(1)).logEvent(events.capture());
+        verify(audit, times(1)).logEvent(events.capture());
         assertThat(events.getValue().getResourceId()).isEqualTo(second.getId().toString());
         assertThat(mother.getStatus()).as("not closed a second time here").isEqualTo(com.example.hms.enums.AdmissionStatus.ACTIVE);
-        verify(admissionRepository, org.mockito.Mockito.never()).save(mother);
+        verify(admissionRepository, never()).save(mother);
         verify(admissionRepository).save(second);
         assertThat(second.getStatus()).isEqualTo(com.example.hms.enums.AdmissionStatus.DISCHARGED);
     }
@@ -488,14 +491,15 @@ class DischargeApprovalServiceImplTest {
     @Test
     void approve_refused_auditsNoDischarge() {
         com.example.hms.service.AuditEventLogService audit =
-            org.mockito.Mockito.mock(com.example.hms.service.AuditEventLogService.class);
+            mock(com.example.hms.service.AuditEventLogService.class);
         service.setAuditEventLogService(audit);
         when(dischargeApprovalRepository.findById(approvalId)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.approve(approvalId, buildDecision()))
+        var decision = buildDecision();
+        assertThatThrownBy(() -> service.approve(approvalId, decision))
             .isInstanceOf(RuntimeException.class);
 
-        org.mockito.Mockito.verifyNoInteractions(audit);
+        verifyNoInteractions(audit);
     }
 
     @Test

@@ -708,11 +708,13 @@ describe('ImpersonationService', () => {
 
   it('R115: a forced stop tells the next refresh that the support session was dropped', () => {
     snapshot('super-admin.jwt');
+    storedToken = 'support-session.jwt';
     service.active.set({ impersonating: true, targetUsername: 'nurse.alice' });
 
     service.forceStop();
 
-    expect(auth.noteSupportSessionDropped).toHaveBeenCalledTimes(1);
+    // Named by the support session's own token, read before the super-admin's replaced it.
+    expect(auth.noteSupportSessionDropped).toHaveBeenCalledOnceWith('support-session.jwt');
     // Said after the super-admin's own token is back: the refresh it prepares is theirs.
     expect(auth.setToken).toHaveBeenCalledBefore(auth.noteSupportSessionDropped);
   });

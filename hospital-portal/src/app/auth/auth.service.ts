@@ -299,7 +299,9 @@ export class AuthService {
     }
     // The tab dropped a support session it could no longer use: this refresh says so, the server ends that
     // session (audited) and the super-admin's own session continues. Said until a refresh succeeds.
-    const droppedSupportSession = this.supportSessionDropped;
+    // It names that session by its token's id, so the server ends that one and no other: a support session
+    // the same super-admin opened since, in another browser, is not this tab's to end.
+    const droppedSupportSession = this.droppedSupportSession;
     return this.http
       .post<RefreshedTokens>(
         `${baseUrl}/auth/token/refresh`,
@@ -307,13 +309,16 @@ export class AuthService {
         droppedSupportSession
           ? {
               withCredentials: true,
-              headers: { [SESSION_RESTORE_HEADER]: SUPPORT_SESSION_DROPPED },
+              headers: {
+                [SESSION_RESTORE_HEADER]: `${SUPPORT_SESSION_DROPPED}:${droppedSupportSession}`,
+              },
             }
           : { withCredentials: true },
       )
       .pipe(
         tap(() => {
-          if (droppedSupportSession) this.supportSessionDropped = false;
+          if (this.droppedSupportSession === droppedSupportSession)
+            this.droppedSupportSession = null;
         }),
       );
   }
@@ -323,10 +328,16 @@ export class AuthService {
    * stop failed). The tab is back on the super-admin's own session; the next refresh tells the server, which
    * otherwise refuses it while it still holds the support session.
    */
-  private supportSessionDropped = false;
+  private droppedSupportSession: string | null = null;
 
-  noteSupportSessionDropped(): void {
-    this.supportSessionDropped = true;
+  /**
+   * @param supportToken the support session's own token, as the tab held it. Only its id is kept. A token
+   *   with no readable id names no session, and nothing is said to the server.
+   */
+  noteSupportSessionDropped(supportToken: string | null): void {
+    const id = supportToken ? this.decodePayload(supportToken)?.['jti'] : null;
+    this.droppedSupportSession =
+      typeof id === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(id) ? id : null;
   }
 
   // ---------- User Profile ----------
@@ -398,7 +409,7 @@ export class AuthService {
   holdOriginalSession(token: string | null, profile: LoginUserProfile | null): void {
     this.originalSession = { token, profile };
     // A new support session: nothing is left to tell the server about an earlier one.
-    this.supportSessionDropped = false;
+    this.droppedSupportSession = null;
   }
 
   /** The super-admin's own profile while a support session is open, else null. */
@@ -580,7 +591,7 @@ export class AuthService {
 
   private clearLocalState(): void {
     this.releaseOriginalSession();
-    this.supportSessionDropped = false;
+    this.droppedSupportSession = null;
     this.clearToken();
     this.clearRefreshToken();
     this.clearUserProfile();

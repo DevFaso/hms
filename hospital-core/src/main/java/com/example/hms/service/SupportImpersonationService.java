@@ -72,6 +72,14 @@ public interface SupportImpersonationService {
      */
     boolean endForImpersonator(java.util.UUID impersonatorUserId, String reason);
 
+    /**
+     * Ends the super admin's tracked support session only when it is the one of the impersonation
+     * token {@code impersonationTokenJti}: the portal dropped that session and says which. A session
+     * of another token (one opened since, elsewhere) is left alone and {@code false} is answered.
+     * {@code impersonatorUserId} is the verified caller, never a value of the request.
+     */
+    boolean endForImpersonatorToken(java.util.UUID impersonatorUserId, String impersonationTokenJti, String reason);
+
     /** Audit reason: the super admin signed out, during the support session or while it was starting. */
     String REASON_SIGNED_OUT = "the super admin signed out";
 

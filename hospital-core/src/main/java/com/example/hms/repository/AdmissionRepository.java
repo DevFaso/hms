@@ -38,6 +38,17 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     @Query(value = "SELECT CAST(status AS VARCHAR) FROM public.admissions WHERE id = :id FOR UPDATE", nativeQuery = true)
     Optional<String> lockStatusById(@Param("id") UUID id);
 
+    /**
+     * The ids of the admissions an inbound ADT message names (sender, facility, visit number, hospital),
+     * without loading them: the projection locks each ({@link #lockStatusById}) and only then reads the row,
+     * so what it reads is what is committed.
+     */
+    @Query("SELECT a.id FROM Admission a WHERE a.externalSendingApplication = :app"
+        + " AND a.externalSendingFacility = :facility AND a.externalVisitNumber = :visit"
+        + " AND a.hospital.id = :hospitalId ORDER BY a.id")
+    List<UUID> findIdsByExternalVisit(@Param("app") String app, @Param("facility") String facility,
+                                      @Param("visit") String visit, @Param("hospitalId") UUID hospitalId);
+
     /** Owner decision 2026-12-12 (#1683): the admission's episode row, without its entity graph. */
     @Query("SELECT new com.example.hms.repository.AdmissionEpisodeRow(a.id, a.hospital.id, a.patient.id,"
         + " a.admissionType, a.admissionDateTime, a.createdAt, a.originatingEncounterId)"

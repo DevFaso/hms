@@ -346,13 +346,17 @@ class PlatformAnalyticsCountsPostgresIT {
             assertThat(fixture.allowed()).isOne();
             var atHospitalA = fixture.hospitals().stream()
                 .filter(row -> row.hospitalId().equals(hospitalA)).findFirst().orElseThrow();
-            assertThat(atHospitalA.outOfPlan()).extracting(use -> use.module())
+            assertThat(atHospitalA.outOfPlan())
+                .extracting(com.example.hms.service.subscription.HospitalPlanAccess.ModuleUse::module)
                 .containsExactly("emergency", "imaging", "pharmacy");
-            assertThat(atHospitalA.outOfPlan()).extracting(use -> use.uses()).containsExactly(1L, 0L, 1L);
+            assertThat(atHospitalA.outOfPlan())
+                .extracting(com.example.hms.service.subscription.HospitalPlanAccess.ModuleUse::uses)
+                .containsExactly(1L, 0L, 1L);
             assertThat(atHospitalA.outOfPlan().get(0).lastUsedAt()).isNotNull();
             assertThat(atHospitalA.outOfPlan().get(1).lastUsedAt()).isNull();
-            assertThat(fixture.hospitals()).allSatisfy(row -> assertThat(row.outOfPlan())
-                .extracting(use -> use.module()).doesNotContain("lab"));
+            assertThat(fixture.hospitals()).isNotEmpty().allSatisfy(row -> assertThat(row.outOfPlan())
+                .extracting(com.example.hms.service.subscription.HospitalPlanAccess.ModuleUse::module)
+                .doesNotContain("lab"));
         });
     }
 }

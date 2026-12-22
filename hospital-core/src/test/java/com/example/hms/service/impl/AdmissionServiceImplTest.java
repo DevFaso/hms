@@ -37,8 +37,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -857,8 +859,8 @@ class AdmissionServiceImplTest {
         assertThat(event.getValue().getPatientId()).isEqualTo(patientId);
         // Ids only: nothing the clinician typed.
         assertThat(event.getValue().getEventDescription()).isEqualTo("Stay discharged");
-        assertThat(com.example.hms.observability.ChargebackReportService.BILLABLE)
-            .contains(event.getValue().getEventType());
+        assertThat(event.getValue().getEventType())
+            .isIn(com.example.hms.observability.ChargebackReportService.BILLABLE);
     }
 
     /**
@@ -881,8 +883,8 @@ class AdmissionServiceImplTest {
         request.setDischargeSummary("Recovered, no complication");
         request.setDischargeInstructions("Rest");
         when(admissionRepository.findById(admissionId)).thenReturn(Optional.of(admission));
-        org.mockito.Mockito.lenient().when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
-        org.mockito.Mockito.lenient().when(admissionRepository.save(admission)).thenReturn(admission);
+        lenient().when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        lenient().when(admissionRepository.save(admission)).thenReturn(admission);
 
         // What this request loaded is still open; what is committed, read under the lock, is not.
         when(admissionRepository.lockStatusById(admissionId)).thenReturn(Optional.of("DISCHARGED"));
@@ -891,8 +893,8 @@ class AdmissionServiceImplTest {
             .isInstanceOf(com.example.hms.exception.ConflictException.class);
 
         assertThat(admission.getStatus()).isEqualTo(AdmissionStatus.ACTIVE);
-        verify(admissionRepository, org.mockito.Mockito.never()).save(org.mockito.ArgumentMatchers.any());
-        org.mockito.Mockito.verifyNoInteractions(audit);
+        verify(admissionRepository, never()).save(any());
+        verifyNoInteractions(audit);
     }
 
     /** The lock is taken on every discharge, before the stay is closed. */
@@ -919,10 +921,10 @@ class AdmissionServiceImplTest {
 
         service.dischargePatient(admissionId, request);
 
-        org.mockito.InOrder order = org.mockito.Mockito.inOrder(admissionRepository);
+        org.mockito.InOrder order = inOrder(admissionRepository);
         order.verify(admissionRepository).lockStatusById(admissionId);
         order.verify(admissionRepository).save(admission);
-        verify(audit, times(1)).logEvent(org.mockito.ArgumentMatchers.any());
+        verify(audit, times(1)).logEvent(any());
     }
 
     /** QA D764: discharging the stay marks the registration DISCHARGED (it stays active). */

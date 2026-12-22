@@ -190,28 +190,56 @@ class ImpersonationReloadRefreshTest {
 
     // ── R115: the portal dropped a support session it could no longer use ──
 
-    private ResultActions refreshAfterDroppingTheSupportSession() throws Exception {
+    private ResultActions refreshAfterDropping(String headerValue) throws Exception {
         return mockMvc.perform(post("/auth/token/refresh").contentType(MediaType.APPLICATION_JSON)
-            .content("{\"refreshToken\":\"cdx-refresh\"}").header("X-Session-Restore", "support-session"));
+            .content("{\"refreshToken\":\"cdx-refresh\"}").header("X-Session-Restore", headerValue));
     }
 
     @Test
-    void theRefreshAfterADroppedSupportSessionEndsItAndReturnsTheAdminsOwnSession() throws Exception {
-        when(supportImpersonationService.endForImpersonator(eq(admin.getId()), any())).thenReturn(true);
+    void theRefreshAfterADroppedSupportSessionEndsThatSessionAndReturnsTheAdminsOwnSession() throws Exception {
+        when(supportImpersonationService.endForImpersonatorToken(eq(admin.getId()), eq("imp-jti-1"), any()))
+            .thenReturn(true);
 
-        refreshAfterDroppingTheSupportSession().andExpect(status().isOk())
+        refreshAfterDropping("support-session:imp-jti-1").andExpect(status().isOk())
             .andExpect(jsonPath("$.accessToken").value("cdx-admin-access"));
 
         verify(supportImpersonationService)
-            .endForImpersonator(admin.getId(), SupportImpersonationService.REASON_INTERRUPTED);
+            .endForImpersonatorToken(admin.getId(), "imp-jti-1", SupportImpersonationService.REASON_INTERRUPTED);
+        // Only the session named: never whichever one is tracked for the user.
+        verify(supportImpersonationService, never()).endForImpersonator(any(), any());
+    }
+
+    @Test
+    void aLateRefreshNamingAnEarlierSessionLeavesTheNewerOneAndIsRefused() throws Exception {
+        // The session tracked now is a newer one, of another token: the service ends nothing.
+        when(supportImpersonationService.endForImpersonatorToken(eq(admin.getId()), eq("imp-jti-old"), any()))
+            .thenReturn(false);
+
+        refreshAfterDropping("support-session:imp-jti-old").andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.accessToken").doesNotExist());
+
+        verify(supportImpersonationService, never()).endForImpersonator(any(), any());
+        verify(jwtTokenProvider, never()).generateAccessToken(any(TokenUserDescriptor.class), any(), any());
+    }
+
+    @Test
+    void aDroppedSessionThatNamesNoTokenEndsNothing() throws Exception {
+        for (String value : java.util.List.of("support-session", "support-session:", "support-session:a b",
+                "support-session:" + "x".repeat(129))) {
+            refreshAfterDropping(value).andExpect(status().isForbidden());
+        }
+
+        verify(supportImpersonationService, never()).endForImpersonator(any(), any());
+        verify(supportImpersonationService, never()).endForImpersonatorToken(any(), any(), any());
     }
 
     @Test
     void thatRefreshIsStillHeldToTheSuperAdminsOwnIdleWindow() throws Exception {
-        when(supportImpersonationService.endForImpersonator(eq(admin.getId()), any())).thenReturn(true);
+        when(supportImpersonationService.endForImpersonatorToken(eq(admin.getId()), eq("imp-jti-1"), any()))
+            .thenReturn(true);
         idleClock.addAndGet(16 * 60_000L);
 
-        refreshAfterDroppingTheSupportSession().andExpect(status().isUnauthorized())
+        refreshAfterDropping("support-session:imp-jti-1").andExpect(status().isUnauthorized())
             .andExpect(jsonPath("$.accessToken").doesNotExist());
 
         verify(jwtTokenProvider, never()).generateAccessToken(any(TokenUserDescriptor.class), any(), any());
@@ -219,10 +247,9 @@ class ImpersonationReloadRefreshTest {
 
     @Test
     void anUnknownValueOfTheHeaderEndsNothing() throws Exception {
-        mockMvc.perform(post("/auth/token/refresh").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"refreshToken\":\"cdx-refresh\"}").header("X-Session-Restore", "true"))
-            .andExpect(status().isForbidden());
+        refreshAfterDropping("true").andExpect(status().isForbidden());
 
         verify(supportImpersonationService, never()).endForImpersonator(any(), any());
+        verify(supportImpersonationService, never()).endForImpersonatorToken(any(), any(), any());
     }
 }

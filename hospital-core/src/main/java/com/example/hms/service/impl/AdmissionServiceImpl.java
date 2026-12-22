@@ -676,7 +676,6 @@ public class AdmissionServiceImpl implements AdmissionService {
         });
     }
 
-    /** Load with the same tenant guard as {@link #getAdmission}. */
     /**
      * Takes the stay's row lock and says whether the stay was closed by somebody else since this
      * transaction loaded it ({@code AdmissionRepository#lockStatusById}).
@@ -688,6 +687,7 @@ public class AdmissionServiceImpl implements AdmissionService {
             .orElse(false);
     }
 
+    /** Load with the same tenant guard as {@link #getAdmission}. */
     private Admission loadTenantScopedAdmission(UUID admissionId) {
         Admission admission = admissionRepository.findById(admissionId)
             .orElseThrow(() -> new ResourceNotFoundException(ADMISSION_NOT_FOUND_KEY, admissionId));

@@ -574,7 +574,8 @@ class SupportImpersonationServiceImplTest {
         when(tokenProvider.getSessionId("original.super-admin.jwt")).thenReturn("sid-admin");
         when(tokenBlacklistService.isSessionRevoked("sid-admin")).thenReturn(true);
 
-        assertThatThrownBy(() -> service.start(startRequest(), null, "original.super-admin.jwt"))
+        var request = startRequest();
+        assertThatThrownBy(() -> service.start(request, null, "original.super-admin.jwt"))
             .isInstanceOf(UnauthorizedException.class);
 
         assertThat(sessionTracker.hasActive(actorId)).as("no support session is left open").isFalse();
@@ -589,7 +590,8 @@ class SupportImpersonationServiceImplTest {
     void startAfterTheOriginTokenWasRevokedIsRefused() {
         when(tokenBlacklistService.isBlacklisted("orig-jti")).thenReturn(true);
 
-        assertThatThrownBy(() -> service.start(startRequest(), null, "original.super-admin.jwt"))
+        var request = startRequest();
+        assertThatThrownBy(() -> service.start(request, null, "original.super-admin.jwt"))
             .isInstanceOf(UnauthorizedException.class);
 
         assertThat(sessionTracker.hasActive(actorId)).isFalse();
@@ -780,5 +782,55 @@ class SupportImpersonationServiceImplTest {
         verify(tokenBlacklistService, never()).blacklist(eq("replacement-jti"), anyLong());
         // The token presented is still revoked: its own session is over.
         verify(tokenBlacklistService).blacklist(eq("imp-jti"), anyLong());
+    }
+
+    // ── The portal dropped a support session and names it by its token (review of #1753) ──
+
+    @Test
+    @DisplayName("a dropped session named by its token ends: audited, token revoked, registry cleared")
+    void endForImpersonatorTokenEndsTheNamedSession() {
+        java.time.Instant expiresAt = java.time.Instant.now().plusSeconds(900);
+        sessionTracker.register(actorId, targetId, "imp-jti", expiresAt, "sid-admin");
+
+        assertThat(service.endForImpersonatorToken(actorId, "imp-jti", SupportImpersonationService.REASON_INTERRUPTED))
+            .isTrue();
+
+        assertThat(sessionTracker.hasActive(actorId)).isFalse();
+        verify(tokenBlacklistService).blacklist("imp-jti", expiresAt.toEpochMilli());
+        ArgumentCaptor<AuditEventRequestDTO> captor = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(auditEventLogService).logEvent(captor.capture());
+        assertThat(captor.getValue().getEventType()).isEqualTo(AuditEventType.IMPERSONATION_ENDED);
+        assertThat(captor.getValue().getEventDescription()).endsWith("(the support session was interrupted)");
+    }
+
+    @Test
+    @DisplayName("two browsers: a late notice of the first session never ends the second")
+    void endForImpersonatorTokenNeverEndsANewerSession() {
+        // Browser A's session ended; the same super admin opened this one since, in browser B.
+        sessionTracker.register(actorId, targetId, "jti-browser-b", java.time.Instant.now().plusSeconds(900), "sid-b");
+
+        assertThat(service.endForImpersonatorToken(actorId, "jti-browser-a", SupportImpersonationService.REASON_INTERRUPTED))
+            .isFalse();
+        assertThat(service.endForImpersonatorToken(actorId, null, "x")).isFalse();
+        assertThat(service.endForImpersonatorToken(actorId, " ", "x")).isFalse();
+        assertThat(service.endForImpersonatorToken(null, "jti-browser-b", "x")).isFalse();
+
+        assertThat(sessionTracker.get(actorId).orElseThrow().impersonationTokenJti()).isEqualTo("jti-browser-b");
+        verify(tokenBlacklistService, never()).blacklist(eq("jti-browser-b"), anyLong());
+        verify(auditEventLogService, never()).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("a token id of somebody else's session ends nothing of theirs")
+    void endForImpersonatorTokenIsBoundToTheCaller() {
+        UUID otherAdmin = UUID.randomUUID();
+        sessionTracker.register(otherAdmin, targetId, "jti-other-admin", java.time.Instant.now().plusSeconds(900), "sid-o");
+
+        assertThat(service.endForImpersonatorToken(actorId, "jti-other-admin", SupportImpersonationService.REASON_INTERRUPTED))
+            .isFalse();
+
+        assertThat(sessionTracker.hasActive(otherAdmin)).isTrue();
+        verify(tokenBlacklistService, never()).blacklist(eq("jti-other-admin"), anyLong());
+        verify(auditEventLogService, never()).logEvent(any());
     }
 }

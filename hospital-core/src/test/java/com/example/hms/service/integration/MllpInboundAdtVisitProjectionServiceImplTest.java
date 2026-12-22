@@ -48,6 +48,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -876,6 +877,46 @@ class MllpInboundAdtVisitProjectionServiceImplTest {
             patient, hospital, "REG", "HOSP1", "MSG-D515B");
 
         verifyNoInteractions(bedAssignmentService);
+    }
+
+    @Test
+    @DisplayName("Review of #1753: an A03 arriving during an on-screen discharge reads the stay after it committed, and writes no second discharge row")
+    void a03TakesTheDischargeLockBeforeReadingTheStay() {
+        UUID stayId = UUID.randomUUID();
+        Admission stillOpen = new Admission();
+        stillOpen.setId(stayId);
+        stillOpen.setStatus(AdmissionStatus.ACTIVE);
+        Admission closedOnScreen = new Admission();
+        closedOnScreen.setId(stayId);
+        closedOnScreen.setStatus(AdmissionStatus.DISCHARGED);
+        // The on-screen discharge holds the stay's lock and commits when it lets go: a read made
+        // before the lock is granted sees the stay open, a read made after it sees it closed.
+        java.util.concurrent.atomic.AtomicBoolean lockGranted = new java.util.concurrent.atomic.AtomicBoolean();
+        when(admissionRepository.findIdsByExternalVisit("REG", "HOSP1", "V-RACE", hospital.getId()))
+            .thenReturn(java.util.List.of(stayId));
+        when(admissionRepository.lockStatusById(stayId)).thenAnswer(call -> {
+            lockGranted.set(true);
+            return Optional.of("DISCHARGED");
+        });
+        when(admissionRepository
+            .findFirstByExternalSendingApplicationAndExternalSendingFacilityAndExternalVisitNumberAndHospitalId(
+                "REG", "HOSP1", "V-RACE", hospital.getId()))
+            .thenAnswer(call -> Optional.of(lockGranted.get() ? closedOnScreen : stillOpen));
+
+        VisitProjectionResult result = service.projectVisit(
+            adt("A03", "V-RACE", "WARD-A", null, LocalDateTime.of(2026, 5, 17, 14, 30)),
+            patient, hospital, "REG", "HOSP1", "MSG-RACE");
+
+        assertThat(result).isEqualTo(VisitProjectionResult.ADMISSION_DISCHARGED);
+        org.mockito.InOrder order = inOrder(admissionRepository);
+        order.verify(admissionRepository).lockStatusById(stayId);
+        order.verify(admissionRepository)
+            .findFirstByExternalSendingApplicationAndExternalSendingFacilityAndExternalVisitNumberAndHospitalId(
+                "REG", "HOSP1", "V-RACE", hospital.getId());
+        // The stay was closed on screen, with its own discharge row: none here, and no bed released twice.
+        verify(auditEventLogService, never()).logEvent(any());
+        verifyNoInteractions(bedAssignmentService);
+        verify(admissionRepository, never()).save(stillOpen);
     }
 
     @Test

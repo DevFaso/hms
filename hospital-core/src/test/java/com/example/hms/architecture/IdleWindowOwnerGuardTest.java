@@ -55,9 +55,10 @@ class IdleWindowOwnerGuardTest {
 
         String filter = source("security/JwtAuthenticationFilter.java");
         // The impersonator comes from the token the filter verified, set once by applyAuthentication.
-        assertThat(filter).contains("tokenProvider.extractImpersonationContext(jwt)");
-        assertThat(filter).contains("idleSessionGate.shouldRejectSupportSession(supportSession.impersonatorUserId())");
-        assertThat(filter).contains("idleSessionGate.touchSupportSession(supportSession.impersonatorUserId())");
+        assertThat(filter)
+            .contains("tokenProvider.extractImpersonationContext(jwt)")
+            .contains("idleSessionGate.shouldRejectSupportSession(supportSession.impersonatorUserId())")
+            .contains("idleSessionGate.touchSupportSession(supportSession.impersonatorUserId())");
         // Never from the request.
         assertThat(Pattern.compile("request\\.get(Header|Parameter)\\(\\s*\"[^\"]*[Ii]mpersonat").matcher(filter).find())
             .isFalse();
@@ -76,8 +77,7 @@ class IdleWindowOwnerGuardTest {
     void theOtherCallSitesAreNeverASupportSession_andUseTheCallersOwnAccount() throws Exception {
         // A Keycloak token is never a support session: the filter knows no impersonator at all.
         String keycloak = source("security/oidc/KeycloakHospitalContextFilter.java");
-        assertThat(keycloak).doesNotContain("Impersonat", "impersonat");
-        assertThat(keycloak).contains("idleSessionGate.shouldReject(context.getPrincipalUserId(), jwtAuth.getAuthorities())",
+        assertThat(keycloak).doesNotContain("Impersonat", "impersonat").contains("idleSessionGate.shouldReject(context.getPrincipalUserId(), jwtAuth.getAuthorities())",
             "idleSessionGate.touchIfHuman(context.getPrincipalUserId(), jwtAuth.getAuthorities())");
 
         // Sign-in, the second factor and the refresh act on the account that authenticated.

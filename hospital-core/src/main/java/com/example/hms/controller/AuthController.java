@@ -800,65 +800,18 @@ public class AuthController {
      */
     private String revokePresentedSession(HttpServletRequest request, HttpServletResponse response,
                                           String bodyRefresh, String occasion) {
-        // Blacklist the current access token so it cannot be reused
-        String bearerToken = request.getHeader("Authorization");
-        String username = null;
-        boolean supportSessionSignOut = false;
+        SignOutOwner owner = new SignOutOwner();
         List<String> endedSessionIds = new java.util.ArrayList<>();
+        String bearerToken = request.getHeader("Authorization");
         if (bearerToken != null && bearerToken.startsWith(BEARER_PREFIX)) {
-            String jwt = bearerToken.substring(7);
             try {
-                String jti = jwtTokenProvider.getJtiFromToken(jwt);
-                long expMs = jwtTokenProvider.getExpiration(jwt).getTime();
-                String subject = jwtTokenProvider.getUsernameFromJWT(jwt);
-                com.example.hms.security.context.ImpersonationContext supportSession;
-                try {
-                    supportSession = jwtTokenProvider.extractImpersonationContext(jwt).orElse(null);
-                } catch (org.springframework.security.authentication.BadCredentialsException malformed) {
-                    // Incomplete support-session claims: no session of anybody. The token is
-                    // revoked and names nobody, so nothing is ended in its subject's name.
-                    if (jti != null) {
-                        tokenBlacklistService.blacklist(jti, expMs);
-                    }
-                    throw malformed;
-                }
-                username = subject;
-                if (supportSession != null && jti != null && tokenBlacklistService.isBlacklisted(jti)) {
-                    // A support session that already ended (stopped, expired from the
-                    // registry, signed out): its token ends nothing a second time and
-                    // names nobody. A refresh token presented with it is still revoked.
-                    username = null;
-                } else if (supportSession != null) {
-                    // From here on every audit row of this request carries the
-                    // impersonator, as the filter would have arranged.
-                    com.example.hms.security.context.ImpersonationContextHolder.set(supportSession);
-                    endPresentedSupportSession(supportSession, subject, jti, expMs);
-                    // The session that ends is the super admin's.
-                    username = userRepository.findById(supportSession.impersonatorUserId())
-                            .map(com.example.hms.model.User::getUsername).orElse(null);
-                    supportSessionSignOut = true;
-                }
-                // QA D2184: the whole sign-in session, not only this token: an
-                // access token a refresh superseded is still alive otherwise.
-                String sessionId = jwtTokenProvider.getSessionId(jwt);
-                revokeSession(sessionId, username, com.example.hms.security.ClientAddress.of(request), occasion);
-                endedSessionIds.add(sessionId);
-                if (jti != null) {
-                    tokenBlacklistService.blacklist(jti, expMs);
-                    log.info("[LOGOUT] Blacklisted access token jti={} ({})", jti, occasion);
-
-                    auditEventLogService.logEvent(AuditEventRequestDTO.builder()
-                            .eventType(AuditEventType.TOKEN_REVOKED)
-                            .eventDescription("Access token revoked on " + occasion + " (jti=" + jti + ")")
-                            .ipAddress(com.example.hms.security.ClientAddress.of(request))
-                            .status(AuditStatus.SUCCESS)
-                            .userName(username)
-                            .build());
-                }
+                revokePresentedAccessToken(bearerToken.substring(7), request, occasion, owner, endedSessionIds);
             } catch (Exception ex) {
                 log.debug("[LOGOUT] Could not extract jti from token: {}", ex.getMessage());
             }
         }
+        String username = owner.username;
+        boolean supportSessionSignOut = owner.supportSession;
         // Revoke the refresh token too. Without this a signed-out session
         // was only half closed: the access token was blacklisted, but the
         // refresh token — which the mobile apps hold themselves and send in
@@ -885,6 +838,82 @@ public class AuthController {
             return username;
         }
         return cookieSubject != null ? cookieSubject : bodySubject;
+    }
+
+    /** Whose session a sign-out ends, as far as the presented access token has said so far. */
+    private static final class SignOutOwner {
+        private String username;
+        private boolean supportSession;
+    }
+
+    /**
+     * Blacklists the presented access token and revokes its sign-in session, naming in {@code owner}
+     * whose session that is. What it has named stays named if a later step fails.
+     */
+    private void revokePresentedAccessToken(String jwt, HttpServletRequest request, String occasion,
+                                            SignOutOwner owner, List<String> endedSessionIds) {
+        String jti = jwtTokenProvider.getJtiFromToken(jwt);
+        long expMs = jwtTokenProvider.getExpiration(jwt).getTime();
+        String subject = jwtTokenProvider.getUsernameFromJWT(jwt);
+        com.example.hms.security.context.ImpersonationContext supportSession = verifiedSupportSession(jwt, jti, expMs);
+        owner.username = subject;
+        if (supportSession != null) {
+            signOutOfSupportSession(supportSession, subject, jti, expMs, owner);
+        }
+        // QA D2184: the whole sign-in session, not only this token: an
+        // access token a refresh superseded is still alive otherwise.
+        String sessionId = jwtTokenProvider.getSessionId(jwt);
+        revokeSession(sessionId, owner.username, com.example.hms.security.ClientAddress.of(request), occasion);
+        endedSessionIds.add(sessionId);
+        if (jti != null) {
+            tokenBlacklistService.blacklist(jti, expMs);
+            log.info("[LOGOUT] Blacklisted access token jti={} ({})", jti, occasion);
+
+            auditEventLogService.logEvent(AuditEventRequestDTO.builder()
+                    .eventType(AuditEventType.TOKEN_REVOKED)
+                    .eventDescription("Access token revoked on " + occasion + " (jti=" + jti + ")")
+                    .ipAddress(com.example.hms.security.ClientAddress.of(request))
+                    .status(AuditStatus.SUCCESS)
+                    .userName(owner.username)
+                    .build());
+        }
+    }
+
+    /**
+     * The support session the token belongs to, from its verified claims; {@code null} for an
+     * ordinary token. Incomplete support-session claims are no session of anybody: the token is
+     * revoked and the refusal goes on, so nothing is ended in its subject's name.
+     */
+    private com.example.hms.security.context.ImpersonationContext verifiedSupportSession(String jwt, String jti,
+                                                                                       long expMs) {
+        try {
+            return jwtTokenProvider.extractImpersonationContext(jwt).orElse(null);
+        } catch (org.springframework.security.authentication.BadCredentialsException malformed) {
+            if (jti != null) {
+                tokenBlacklistService.blacklist(jti, expMs);
+            }
+            throw malformed;
+        }
+    }
+
+    /** The bearer is a support-session token: the session that ends is the super admin's, or nobody's. */
+    private void signOutOfSupportSession(com.example.hms.security.context.ImpersonationContext supportSession,
+                                         String targetUsername, String jti, long expMs, SignOutOwner owner) {
+        if (jti != null && tokenBlacklistService.isBlacklisted(jti)) {
+            // A support session that already ended (stopped, expired from the
+            // registry, signed out): its token ends nothing a second time and
+            // names nobody. A refresh token presented with it is still revoked.
+            owner.username = null;
+            return;
+        }
+        // From here on every audit row of this request carries the
+        // impersonator, as the filter would have arranged.
+        com.example.hms.security.context.ImpersonationContextHolder.set(supportSession);
+        endPresentedSupportSession(supportSession, targetUsername, jti, expMs);
+        // The session that ends is the super admin's.
+        owner.username = userRepository.findById(supportSession.impersonatorUserId())
+                .map(com.example.hms.model.User::getUsername).orElse(null);
+        owner.supportSession = true;
     }
 
     /**
@@ -1291,9 +1320,12 @@ public class AuthController {
         // the super admin's own session and can no longer stop the tracked one
         // with its token. Either way the end is audited before any token is
         // minted, and the refresh token presented is the super admin's own.
-        String endReason = supportSessionEndReason(request.getHeader(SESSION_RESTORE_HEADER));
+        //
+        // The dropped session is named by its own token id, and only that one is
+        // ended: a late refresh from one browser never ends a support session the
+        // same super admin has opened since in another.
         if (impersonationSessionTracker.hasActive(user.getId())
-                && !(endReason != null && endTrackedImpersonation(user.getId(), endReason))) {
+                && !endSupportSessionForRefresh(user.getId(), request.getHeader(SESSION_RESTORE_HEADER))) {
             log.warn("🔄 [REFRESH] Refused — an impersonation session is active");
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(new MessageResponse(
@@ -2272,20 +2304,33 @@ public class AuthController {
         return gate != null && gate.isProviderUser(userId, username);
     }
 
+    /** A token id as this application mints it: nothing else is compared with the registry. */
+    private static final java.util.regex.Pattern TOKEN_ID = java.util.regex.Pattern.compile("[A-Za-z0-9._-]{1,128}");
+
     /**
-     * Why a refresh may end the tracked support session, from the value of
-     * {@link #SESSION_RESTORE_HEADER}: the portal was reloaded, or it dropped a
-     * support session it could no longer use. {@code null}: the refresh is
-     * refused while the support session is active.
+     * Whether this refresh ended the support session that stood in its way, going by the value of
+     * {@link #SESSION_RESTORE_HEADER}. {@code 1}: the portal was reloaded and holds no support token
+     * any more, so the session tracked for the user ends. {@code support-session:<token id>}: the
+     * portal dropped the support session of that token, and only that session ends, when it is the
+     * one registered for this user (the user comes from the refresh token, never from the header).
+     * Anything else, a bare {@code support-session} included, ends nothing: the refresh is refused
+     * while a support session is active.
      */
-    private static String supportSessionEndReason(String restoreHeader) {
+    private boolean endSupportSessionForRefresh(UUID userId, String restoreHeader) {
         if ("1".equals(restoreHeader)) {
-            return "the portal was reloaded";
+            return endTrackedImpersonation(userId, "the portal was reloaded");
         }
-        if (SESSION_RESTORE_SUPPORT_SESSION_DROPPED.equals(restoreHeader)) {
-            return com.example.hms.service.SupportImpersonationService.REASON_INTERRUPTED;
+        String prefix = SESSION_RESTORE_SUPPORT_SESSION_DROPPED + ":";
+        if (restoreHeader == null || !restoreHeader.startsWith(prefix)) {
+            return false;
         }
-        return null;
+        String droppedTokenId = restoreHeader.substring(prefix.length());
+        if (!TOKEN_ID.matcher(droppedTokenId).matches()) {
+            return false;
+        }
+        var service = supportImpersonation.getIfAvailable();
+        return service != null && service.endForImpersonatorToken(userId, droppedTokenId,
+            com.example.hms.service.SupportImpersonationService.REASON_INTERRUPTED);
     }
 
     /**

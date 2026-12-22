@@ -59,12 +59,11 @@ class ChargebackEventWritersGuardTest {
     @Test
     void everyPlaceThatDischargesAStayAuditsTheDischarge() throws Exception {
         // Admission.discharge(disposition, summary, instructions, provider): four arguments.
-        Pattern discharges = Pattern.compile("\\.discharge\\(\\s*[^;]*?,[^;]*?,[^;]*?,[^;]*?\\)\\s*;", Pattern.DOTALL);
         List<String> callers = new ArrayList<>();
         try (var paths = Files.walk(ROOT)) {
             for (Path path : paths.filter(p -> p.toString().endsWith(".java")).toList()) {
                 String source = SourceScan.stripComments(Files.readString(path));
-                if (!discharges.matcher(source).find()) {
+                if (!callsDischargeWithFourArguments(source)) {
                     continue;
                 }
                 callers.add(path.getFileName().toString());
@@ -93,5 +92,32 @@ class ChargebackEventWritersGuardTest {
         // A new writer is a new way to end a stay: it must audit the discharge, then be listed here.
         assertThat(writers).containsExactlyInAnyOrder(
             "Admission.java", "MllpInboundAdtVisitProjectionServiceImpl.java");
+    }
+
+    /** Whether the source calls {@code .discharge(a, b, c, d)}: three commas at the call's own level. */
+    private static boolean callsDischargeWithFourArguments(String source) {
+        String call = ".discharge(";
+        int at = source.indexOf(call);
+        while (at >= 0) {
+            int depth = 1;
+            int commas = 0;
+            int i = at + call.length();
+            while (i < source.length() && depth > 0) {
+                char c = source.charAt(i);
+                if (c == '(') {
+                    depth++;
+                } else if (c == ')') {
+                    depth--;
+                } else if (c == ',' && depth == 1) {
+                    commas++;
+                }
+                i++;
+            }
+            if (commas == 3) {
+                return true;
+            }
+            at = source.indexOf(call, i);
+        }
+        return false;
     }
 }

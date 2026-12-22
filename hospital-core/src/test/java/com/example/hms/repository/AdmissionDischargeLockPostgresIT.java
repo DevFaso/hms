@@ -124,8 +124,9 @@ class AdmissionDischargeLockPostgresIT {
                 String read = admissions.lockStatusById(stay).orElseThrow();
                 firstHoldsTheLock.countDown();
                 awaitQuietly(secondIsWaiting);
-                // Long enough for the second to be blocked on the row, not merely about to ask.
-                sleepQuietly(500);
+                // Until the second is really blocked on the row, not merely about to ask for it.
+                org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(30))
+                    .until(() -> waitingForARowLock() > 0);
                 if (read.equals("ACTIVE")) {
                     foundOpen.incrementAndGet();
                     jdbc.update("UPDATE public.admissions SET status = 'DISCHARGED' WHERE id = ?", stay);
@@ -176,12 +177,9 @@ class AdmissionDischargeLockPostgresIT {
         }
     }
 
-    private static void sleepQuietly(long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(interrupted);
-        }
+    /** Sessions waiting for a lock somebody else holds, as PostgreSQL itself reports them. */
+    private int waitingForARowLock() {
+        Integer waiting = jdbc.queryForObject("SELECT count(*) FROM pg_locks WHERE NOT granted", Integer.class);
+        return waiting == null ? 0 : waiting;
     }
 }

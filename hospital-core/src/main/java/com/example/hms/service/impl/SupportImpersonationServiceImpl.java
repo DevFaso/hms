@@ -43,6 +43,8 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
 
     private static final String ROLE_SUPER_ADMIN = "ROLE_SUPER_ADMIN";
     private static final String ENTITY_TYPE_USER = "User";
+    /** How every end of a support session opens its audit description (the portal reads it as a pattern). */
+    private static final String ENDED_IMPERSONATION_OF = "Ended impersonation of " + AuditSubjectRef.USERNAME;
 
     private final UserRepository userRepository;
     private final TenantRoleAssignmentAccessor tenantRoleAssignmentAccessor;
@@ -259,7 +261,7 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
 
         if (actor != null && target != null) {
             emitBoundaryAudit(actor, target, AuditEventType.IMPERSONATION_ENDED,
-                "Ended impersonation of " + AuditSubjectRef.USERNAME);
+                ENDED_IMPERSONATION_OF);
         } else {
             log.warn("[IMPERSONATION] stop() called but actor or target could not be resolved (actor={}, target={})",
                 ctx.impersonatorUserId(), SecurityUtils.getCurrentUsername());
@@ -293,6 +295,18 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
         return info != null && endTracked(info, reason);
     }
 
+    @Override
+    @Transactional
+    public boolean endForImpersonatorToken(UUID impersonatorUserId, String impersonationTokenJti, String reason) {
+        if (impersonatorUserId == null || impersonationTokenJti == null || impersonationTokenJti.isBlank()) {
+            return false;
+        }
+        ImpersonationSessionTracker.ImpersonationSessionInfo info = sessionTracker.get(impersonatorUserId)
+            .filter(tracked -> impersonationTokenJti.equals(tracked.impersonationTokenJti()))
+            .orElse(null);
+        return info != null && endTracked(info, reason);
+    }
+
     /**
      * Ends exactly {@code info}, the session record the caller matched, and nothing else. The record
      * is withdrawn first and only if it is still the registered one: whoever withdraws it ends it, so
@@ -319,7 +333,7 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
         User target = userRepository.findById(info.targetUserId()).orElse(null);
         if (actor != null && target != null) {
             emitBoundaryAudit(actor, target, AuditEventType.IMPERSONATION_ENDED,
-                "Ended impersonation of " + AuditSubjectRef.USERNAME + " (" + reason + ")");
+                ENDED_IMPERSONATION_OF + " (" + reason + ")");
         } else {
             log.warn("[IMPERSONATION] Ending a tracked session whose actor or target could not be resolved (actor={}, target={})",
                 info.impersonatorUserId(), info.targetUserId());
@@ -376,7 +390,7 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
         User target = targetUsername == null ? null : userRepository.findByUsername(targetUsername).orElse(null);
         if (actor != null && target != null) {
             emitBoundaryAudit(actor, target, AuditEventType.IMPERSONATION_ENDED,
-                "Ended impersonation of " + AuditSubjectRef.USERNAME + " (" + reason + ")");
+                ENDED_IMPERSONATION_OF + " (" + reason + ")");
         }
     }
 
