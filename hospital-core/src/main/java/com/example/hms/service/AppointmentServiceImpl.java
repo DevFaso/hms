@@ -3,7 +3,6 @@ package com.example.hms.service;
 
 import com.example.hms.enums.AppointmentStatus;
 import com.example.hms.enums.PatientNotificationEvent;
-import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.platform.WebhookEventType;
 import com.example.hms.exception.BusinessException;
 import com.example.hms.exception.FieldBusinessException;
@@ -126,11 +125,12 @@ public class AppointmentServiceImpl implements AppointmentService {
     }
 
     /**
-     * Follow-up to #1752: a super-admin reads every hospital only while they have named none. Having selected one
-     * they read that one, like its own staff: a visit's reason and notes are the hospital's text.
+     * Follow-up to #1752: a super-admin reaches every hospital only in global view. Having selected one they reach
+     * that one, like its own staff: a visit's reason and notes are the hospital's text. A request whose scope was
+     * refused is not global view, though it has no hospital either.
      */
     private boolean readsEveryHospital(User user) {
-        return isSuperAdmin(user) && ActingScopeResolver.pinnedHospitalIdOrNull() == null;
+        return isSuperAdmin(user) && ActingScopeResolver.currentScope() instanceof ActingScope.Global;
     }
 
     /** A caller bounded by their own patient record; a super-admin's selected hospital comes first. */
@@ -1600,7 +1600,11 @@ public class AppointmentServiceImpl implements AppointmentService {
         }
 
         requireHospitalScope(user, staff.getHospital().getId());
+        // Review of #1759: a clinician who changed hospital keeps the visits made at the former one, which are not
+        // the new one's to read.
+        Set<UUID> hospitalScope = resolveHospitalScope(user);
         return appointmentRepository.findByStaff_Id(staffId).stream()
+            .filter(visit -> visit.getHospital() != null && hospitalScope.contains(visit.getHospital().getId()))
             .map(appointmentMapper::toAppointmentResponseDTO)
             .toList();
     }

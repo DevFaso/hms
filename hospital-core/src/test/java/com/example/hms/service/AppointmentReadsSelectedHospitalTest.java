@@ -175,6 +175,57 @@ class AppointmentReadsSelectedHospitalTest {
     }
 
     @Test
+    @DisplayName("review of #1759: a refused scope is not global view, though it names no hospital either")
+    void aRefusedScopeIsNotGlobalView() {
+        // The account is a super-admin's; the request carries no verified scope.
+        ActingScopeTestSupport.clear();
+        UUID visitId = visit.getId();
+
+        assertThat(service.getAppointmentsForUser(ROOT, Locale.FRENCH)).isEmpty();
+        assertThat(service.getAppointmentsByPatientId(patient.getId(), Locale.FRENCH, ROOT)).isEmpty();
+        assertThatThrownBy(() -> service.getAppointmentById(visitId, Locale.FRENCH, ROOT))
+            .isInstanceOf(ResourceNotFoundException.class);
+        verify(appointmentRepository, never()).findAllDistinct();
+    }
+
+    @Test
+    @DisplayName("review of #1759 (S1759-1): a clinician's visits made at a former hospital are not the new one's to read")
+    void aMovedCliniciansFormerVisitsStayThere() {
+        Hospital former = new Hospital();
+        former.setId(UUID.randomUUID());
+        Appointment old = new Appointment();
+        old.setId(UUID.randomUUID());
+        old.setHospital(former);
+        old.setPatient(patient);
+        old.setStaff(staff);
+        when(appointmentRepository.findByStaff_Id(staff.getId())).thenReturn(List.of(old, visit));
+        when(appointmentMapper.toAppointmentResponseDTO(old))
+            .thenReturn(AppointmentResponseDTO.builder().reason("Elsewhere").build());
+
+        ActingScopeTestSupport.superAdminAt(root.getId(), hospital.getId());
+        assertThat(service.getAppointmentsByStaffId(staff.getId(), Locale.FRENCH, ROOT))
+            .extracting(AppointmentResponseDTO::getReason).containsExactly("Follow-up");
+
+        // The desk of the new hospital: the same.
+        User desk = new User();
+        desk.setId(UUID.randomUUID());
+        desk.setUserRoles(Set.of(link("ROLE_RECEPTIONIST")));
+        when(userRepository.findByUsername("desk")).thenReturn(Optional.of(desk));
+        com.example.hms.model.UserRoleHospitalAssignment works = new com.example.hms.model.UserRoleHospitalAssignment();
+        works.setHospital(hospital);
+        works.setRole(link("ROLE_RECEPTIONIST").getRole());
+        works.setActive(true);
+        when(assignmentRepository.findAllByUserId(desk.getId())).thenReturn(List.of(works));
+        ActingScopeTestSupport.actingAt(desk.getId(), hospital.getId());
+        assertThat(service.getAppointmentsByStaffId(staff.getId(), Locale.FRENCH, "desk"))
+            .extracting(AppointmentResponseDTO::getReason).containsExactly("Follow-up");
+
+        ActingScopeTestSupport.clear();
+        ActingScopeTestSupport.globalSuperAdmin(root.getId());
+        assertThat(service.getAppointmentsByStaffId(staff.getId(), Locale.FRENCH, ROOT)).hasSize(2);
+    }
+
+    @Test
     @DisplayName("the search is held to the hospital a super-admin selected")
     void theSearchFollowsTheSelectedHospital() {
         Pageable page = PageRequest.of(0, 10);
@@ -211,7 +262,7 @@ class AppointmentReadsSelectedHospitalTest {
         Pattern bare = Pattern.compile("(?<![.\\w])isSuperAdmin\\(");
         List<String> allowed = List.of(
             "private boolean isSuperAdmin(User user) {",
-            "return isSuperAdmin(user) && ActingScopeResolver.pinnedHospitalIdOrNull() == null;",
+            "return isSuperAdmin(user) && ActingScopeResolver.currentScope() instanceof ActingScope.Global;",
             "return hasRole(user, ROLE_PATIENT_CODE) && !isSuperAdmin(user);",
             "if (!hasRole(user, ROLE_DOCTOR_CODE) && !isSuperAdmin(user)) {");
         List<String> found = Files.readAllLines(

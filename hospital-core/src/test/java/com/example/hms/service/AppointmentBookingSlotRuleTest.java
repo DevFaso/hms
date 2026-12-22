@@ -249,6 +249,26 @@ class AppointmentBookingSlotRuleTest {
     }
 
     @Test
+    @DisplayName("review of #1759: a super-admin books at the hospital selected, or in global view; never at another")
+    void aSuperAdminBooksWhereTheyAct() {
+        User root = user("root", "ROLE_SUPER_ADMIN");
+        when(userRepository.findByUsername("root")).thenReturn(Optional.of(root));
+        AppointmentRequestDTO request = request(null);
+
+        actingAs(true, UUID.randomUUID());
+        assertThatThrownBy(() -> service.createAppointment(request, Locale.FRENCH, "root"))
+            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        verify(appointmentRepository, never()).save(any());
+
+        com.example.hms.security.context.HospitalContextHolder.clear();
+        com.example.hms.security.tenant.ActingScopeTestSupport.globalSuperAdmin(root.getId());
+        service.createAppointment(request, Locale.FRENCH, "root");
+        actingAs(true, hospital.getId());
+        service.createAppointment(request, Locale.FRENCH, "root");
+        verify(appointmentRepository, org.mockito.Mockito.times(2)).save(any());
+    }
+
+    @Test
     @DisplayName("staff with no reason off the slots: the rule's refusal stands and nothing is booked")
     void theRefusalBooksNothing() {
         when(slotPolicy.overbookReasonOffSlot(staff.getId(), START, hospital.getId(), null))

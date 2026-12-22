@@ -82,6 +82,7 @@ class AppointmentStatusTransitionTest {
 
     @org.junit.jupiter.api.AfterEach
     void restoreMessageContext() {
+        com.example.hms.security.tenant.ActingScopeTestSupport.clear();
         com.example.hms.utility.MessageUtil.setMessageSource(previousTestMessageSource);
         org.springframework.context.i18n.LocaleContextHolder.setLocaleContext(previousTestLocale);
     }
@@ -107,7 +108,7 @@ class AppointmentStatusTransitionTest {
         UUID hospitalId = UUID.randomUUID();
         appointmentId = UUID.randomUUID();
 
-        // Super-admin role so requireHospitalScope() is always satisfied
+        // Super-admin in global view, so requireHospitalScope() is always satisfied
         UUID roleId = UUID.randomUUID();
         Role superAdminRole = Role.builder().name("ROLE_SUPER_ADMIN").code("ROLE_SUPER_ADMIN").build();
         superAdminRole.setId(roleId);
@@ -156,8 +157,62 @@ class AppointmentStatusTransitionTest {
         appointment.setStaff(staff);
         appointment.setAssignment(assignment);
 
+        com.example.hms.security.tenant.ActingScopeTestSupport.globalSuperAdmin(user.getId());
         when(userRepository.findByUsername("doctor_b")).thenReturn(Optional.of(user));
         when(appointmentRepository.findById(appointmentId)).thenReturn(Optional.of(appointment));
+    }
+
+    private com.example.hms.payload.dto.AppointmentRequestDTO anEdit() {
+        var edit = new com.example.hms.payload.dto.AppointmentRequestDTO();
+        edit.setPatientId(UUID.randomUUID());
+        edit.setStaffId(UUID.randomUUID());
+        edit.setHospitalId(hospital.getId());
+        edit.setAppointmentDate(java.time.LocalDate.now().plusDays(1));
+        edit.setStartTime(java.time.LocalTime.of(9, 0));
+        return edit;
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1759: a super-admin who selected another hospital does not edit, cancel or delete this one's visit")
+    void selectedElsewhereNothingIsWritten() {
+        appointment.setStatus(AppointmentStatus.SCHEDULED);
+        com.example.hms.security.tenant.ActingScopeTestSupport.superAdminAt(user.getId(), UUID.randomUUID());
+        var edit = anEdit();
+
+        assertThatThrownBy(() -> appointmentService.updateAppointment(appointmentId, edit, java.util.Locale.ENGLISH, "doctor_b"))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        assertThatThrownBy(() -> appointmentService.confirmOrCancelAppointment(
+                appointmentId, "cancel", "Patient request", java.util.Locale.ENGLISH, "doctor_b"))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        assertThatThrownBy(() -> appointmentService.deleteAppointment(appointmentId, java.util.Locale.ENGLISH, "doctor_b"))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+
+        org.assertj.core.api.Assertions.assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.SCHEDULED);
+        // Refused before anything the edit names is looked up.
+        verify(patientRepository, org.mockito.Mockito.never()).findById(any());
+        verify(appointmentRepository, org.mockito.Mockito.never()).delete(any(Appointment.class));
+        verify(appointmentRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1759: in global view a super-admin still edits, cancels and deletes a visit")
+    void inGlobalViewTheWritesStand() {
+        appointment.setStatus(AppointmentStatus.SCHEDULED);
+        appointment.setAppointmentDate(java.time.LocalDate.now().plusDays(1));
+        appointment.setStartTime(java.time.LocalTime.of(9, 0));
+        appointment.setEndTime(java.time.LocalTime.of(9, 30));
+        org.mockito.Mockito.lenient().when(appointmentRepository.save(any())).thenAnswer(call -> call.getArgument(0));
+        var edit = anEdit();
+
+        // The edit is let in: it stops at the patient it names, who does not exist.
+        assertThatThrownBy(() -> appointmentService.updateAppointment(appointmentId, edit, java.util.Locale.ENGLISH, "doctor_b"))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        verify(patientRepository).findById(edit.getPatientId());
+
+        appointmentService.confirmOrCancelAppointment(appointmentId, "cancel", "Patient request", java.util.Locale.ENGLISH, "doctor_b");
+        org.assertj.core.api.Assertions.assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.CANCELLED);
+        appointmentService.deleteAppointment(appointmentId, java.util.Locale.ENGLISH, "doctor_b");
+        verify(appointmentRepository).delete(appointment);
     }
 
     @Test
