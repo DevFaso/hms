@@ -420,13 +420,14 @@ export class DispensingComponent implements OnInit, OnDestroy {
    * again. The server holds one claim per prescription and holder, so the newer request's renewed
    * answer finds it: the newer selection inherits it instead of the stale answer releasing it.
    */
-  private inheritedClaimRowId: string | null = null;
   /**
-   * Follow-up to #1750 (S1750-3): the claim request that inherited {@link inheritedClaimRowId}. Its
-   * answer, current or stale, success or error, settles the inherited claim: the current one keeps
-   * it for its form; a stale one passes it on, or releases it when nobody holds the row any more.
+   * Follow-up to #1750 (S1750-3; review of #1754): the inherited claims, by the claim request that
+   * inherited each one (its token → the row). Requests still on their way may each hold one (A, B,
+   * A, B again: the second A and the second B), so each is kept apart and settled by its own
+   * request's answer, current or stale, success or error: the current one keeps it for its form; a
+   * stale one passes it on, or releases it when nobody holds the row any more.
    */
-  private inheritedByToken: object | null = null;
+  private readonly inheritedClaims = new Map<object, string>();
   /**
    * Follow-up to #1750 (S1750-5): the selection generation of the claim request that owns
    * {@link claimPendingRowId}. A click on that row is a double click only while that request is
@@ -1085,11 +1086,8 @@ export class DispensingComponent implements OnInit, OnDestroy {
     this.selectionSeq++;
     this.claimPendingToken = null;
     this.claimPendingRowId.set(null);
-    if (this.inheritedClaimRowId) {
-      this.releaseClaimOf(this.inheritedClaimRowId, false);
-      this.inheritedClaimRowId = null;
-    }
-    this.inheritedByToken = null;
+    for (const rowId of new Set(this.inheritedClaims.values())) this.releaseClaimOf(rowId, false);
+    this.inheritedClaims.clear();
     // Reset pagination and close any in-progress form — context is tied to pharmacy.
     this.queuePage = 0;
     this.closeForm();
@@ -1209,8 +1207,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
       return;
     }
     if (this.claimPendingRowId() === rowId && this.claimPendingToken) {
-      this.inheritedClaimRowId = rowId;
-      this.inheritedByToken = this.claimPendingToken;
+      this.inheritedClaims.set(this.claimPendingToken, rowId);
       return;
     }
     this.releaseClaimOf(rowId, false);
@@ -1221,9 +1218,8 @@ export class DispensingComponent implements OnInit, OnDestroy {
    * the inheritance is its to settle, so it is taken off the page's record here.
    */
   private takeInheritance(token: object, rowId: string): boolean {
-    if (this.inheritedByToken !== token || this.inheritedClaimRowId !== rowId) return false;
-    this.inheritedByToken = null;
-    this.inheritedClaimRowId = null;
+    if (this.inheritedClaims.get(token) !== rowId) return false;
+    this.inheritedClaims.delete(token);
     return true;
   }
 
@@ -1526,7 +1522,8 @@ export class DispensingComponent implements OnInit, OnDestroy {
     this.selectionSeq++;
     this.claimPendingToken = null;
     this.claimPendingRowId.set(null);
-    this.inheritedByToken = null;
+    // Nothing is released under the next identity: those claims lapse on their own.
+    this.inheritedClaims.clear();
     this.saving.set(false);
     this.readyActionSaving.set(false);
     this.handOverClaimOwner = null;

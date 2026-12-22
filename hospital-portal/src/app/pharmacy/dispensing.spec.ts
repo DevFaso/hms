@@ -3540,6 +3540,32 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
         expect(releasesOf('rx-a')).toBe(1);
       });
 
+      for (const [how, settle] of [
+        ['renewed', (a2: Subject<unknown>) => a2.next(claimed(true))],
+        ['failed', (a2: Subject<unknown>) => a2.error({ status: 500 })],
+      ] as [string, (a2: Subject<unknown>) => void][]) {
+        it(`review of #1754: A, B, A, then B again: each inherited claim is settled by its own request (second A ${how})`, async () => {
+          await render();
+          const { a1, b, a2 } = chooseAThenBThenA();
+          const b2 = new Subject<unknown>();
+          pharmacySvc.claimQueueRow.and.returnValue(b2 as never);
+          a1.next(claimed(false));
+          component.selectPrescription(row({ id: 'rx-b' }) as never);
+          b.next(claimed(false));
+
+          settle(a2);
+
+          expect(releasesOf('rx-a')).toBe(1);
+          expect(releasesOf('rx-b')).toBe(0);
+          b2.next(claimed(true));
+          expect(component.selectedPrescription?.id).toBe('rx-b');
+          expect(component.formClaimedRowId()).toBe('rx-b');
+          expect(releasesOf('rx-b')).toBe(0);
+          component.closeForm();
+          expect(releasesOf('rx-b')).toBe(1);
+        });
+      }
+
       it("follow-up to #1750 (S1750-3): C chosen, then the second A fails: A's inherited claim is released once", async () => {
         await render();
         const { a1, a2 } = chooseAThenBThenA();
