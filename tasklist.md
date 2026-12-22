@@ -4492,9 +4492,8 @@ user, data steps, and the residuals each PR recorded (the bullets dated
 
 - **~~Header hospital override scope.~~ Closed by #770 and #789**; detail tracked privately (ref S-20).
   Still open: staff whose role exists only in `user_roles`, with no assignment row, have no hospital at
-  all (also covers legacy `user_roles`-only super-admins: a data step before the prod sync); and a header
-  the filter rejects is ignored, not refused, platform-wide. Whether a rejected header should be a 4xx
-  everywhere is a platform decision, not recorded as a defect.
+  all (also covers legacy `user_roles`-only super-admins: a data step before the prod sync). A header
+  naming a hospital outside the caller's scope is refused.
 
 - **~~Cross-tenant defects on the FHIR write and EMPI paths.~~ Closed by
   #750:** `PUT /Patient/{id}` counts only an ACTIVE registration at the
