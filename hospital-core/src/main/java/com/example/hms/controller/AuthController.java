@@ -856,8 +856,15 @@ public class AuthController {
         long expMs = jwtTokenProvider.getExpiration(jwt).getTime();
         String subject = jwtTokenProvider.getUsernameFromJWT(jwt);
         com.example.hms.security.context.ImpersonationContext supportSession = verifiedSupportSession(jwt, jti, expMs);
-        owner.username = subject;
-        if (supportSession != null) {
+        if (supportSession == null) {
+            owner.username = subject;
+        } else {
+            // A support-session token names the impersonator or nobody, never the target
+            // account: settled before anything that can fail, so a failure below (the
+            // blacklist store, the impersonator lookup) leaves no target identity behind
+            // to purge devices, audit a sign-out or shield the super admin's refresh token.
+            owner.username = null;
+            owner.supportSession = true;
             signOutOfSupportSession(supportSession, subject, jti, expMs, owner);
         }
         // QA D2184: the whole sign-in session, not only this token: an

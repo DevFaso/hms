@@ -313,6 +313,33 @@ class SupportSessionSignOutTest {
     }
 
     @Test
+    @DisplayName("the blacklist store failing mid sign-out leaves no target identity: the super admin's refresh token is still revoked")
+    void aFailingBlacklistNamesNoTarget() throws Exception {
+        doThrow(new IllegalStateException("blacklist store down"))
+            .when(tokenBlacklistService).blacklist(eq("support-jti"), anyLong());
+
+        signOut(SUPPORT_TOKEN);
+
+        verify(userRepository, never()).purgeMobileDevices(target.getId());
+        verify(tokenBlacklistService).blacklist(eq("admin-refresh-jti"), anyLong());
+        assertThat(auditRows()).noneMatch(row -> target.getId().equals(row.getUserId())
+            || target.getUsername().equals(row.getUserName()));
+    }
+
+    @Test
+    @DisplayName("the impersonator lookup failing mid sign-out leaves no target identity: the super admin's refresh token is still revoked")
+    void aFailingImpersonatorLookupNamesNoTarget() throws Exception {
+        when(userRepository.findById(admin.getId())).thenThrow(new IllegalStateException("database down"));
+
+        signOut(SUPPORT_TOKEN);
+
+        verify(userRepository, never()).purgeMobileDevices(target.getId());
+        verify(tokenBlacklistService).blacklist(eq("admin-refresh-jti"), anyLong());
+        assertThat(auditRows()).noneMatch(row -> target.getId().equals(row.getUserId())
+            || target.getUsername().equals(row.getUserName()));
+    }
+
+    @Test
     @DisplayName("a failure while recording the end of the support session never stops the sign-out")
     void aFailingEndStillSignsOut() throws Exception {
         doThrow(new IllegalStateException("audit store down"))
