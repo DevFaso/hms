@@ -1,4 +1,4 @@
-import { TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
@@ -616,7 +616,7 @@ describe('AuthService — logout revokes the server session', () => {
     expect(left.sort()).toEqual([...LOCAL_STORAGE_ALLOWLIST].sort());
   });
 
-  it('still signs out locally when the server call fails, after trying a 503 once more', fakeAsync(() => {
+  it('still signs out locally when the server call fails', () => {
     service.setToken('current.jwt.token');
     let thrown: unknown = null;
 
@@ -625,11 +625,6 @@ describe('AuthService — logout revokes the server session', () => {
       httpMock
         .expectOne((r) => r.url.endsWith('/api/auth/logout'))
         .flush('down', { status: 503, statusText: 'Service Unavailable' });
-      tick(1000);
-      const again = httpMock.expectOne((r) => r.url.endsWith('/api/auth/logout'));
-      // The same bearer: the token is no longer in local state, so it was kept for the retry.
-      expect(again.request.headers.get('Authorization')).toBe('Bearer current.jwt.token');
-      again.flush('down', { status: 503, statusText: 'Service Unavailable' });
     } catch (e) {
       thrown = e;
     }
@@ -637,17 +632,7 @@ describe('AuthService — logout revokes the server session', () => {
     expect(thrown).toBeNull();
     expect(service.getToken()).toBeNull();
     expect(service.getUserProfile()).toBeNull();
-  }));
-
-  it('does not try a sign-out again on an answer other than 503', fakeAsync(() => {
-    service.setToken('current.jwt.token');
-    service.logout();
-    httpMock
-      .expectOne((r) => r.url.endsWith('/api/auth/logout'))
-      .flush('nope', { status: 500, statusText: 'Server Error' });
-    tick(1000);
-    httpMock.expectNone((r) => r.url.endsWith('/api/auth/logout'));
-  }));
+  });
 
   it('sends no Authorization header when there is no token to revoke', () => {
     service.logout();

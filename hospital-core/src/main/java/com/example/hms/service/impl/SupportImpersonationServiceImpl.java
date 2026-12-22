@@ -473,22 +473,7 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
      * ({@link TokenBlacklistService#holdRevocation}).
      */
     private void revokeOrFail(String jti, long expirationMs) {
-        try {
-            tokenBlacklistService.blacklist(jti, expirationMs);
-            return;
-        } catch (RuntimeException first) {
-            log.warn("[IMPERSONATION] Could not revoke a support-session token, trying once more — {}",
-                first.getClass().getSimpleName());
-        }
-        try {
-            tokenBlacklistService.blacklist(jti, expirationMs);
-        } catch (RuntimeException second) {
-            log.warn("[IMPERSONATION] Could not revoke a support-session token: the session is not ended — {}",
-                second.getClass().getSimpleName());
-            // Refused by this instance all the same, and revoked in the store once it takes the write.
-            tokenBlacklistService.holdRevocation(jti, expirationMs);
-            throw new SupportSessionNotEndedException(second);
-        }
+        com.example.hms.security.SupportTokenRevocation.revokeOrHold(tokenBlacklistService, jti, expirationMs);
     }
 
     /**
@@ -515,18 +500,10 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
             return;
         }
         try {
-            tokenBlacklistService.blacklist(jti, expirationMs);
-            return;
-        } catch (RuntimeException first) {
-            log.warn("[IMPERSONATION] Could not revoke the super admin's token at start, trying once more — {}",
-                first.getClass().getSimpleName());
-        }
-        try {
-            tokenBlacklistService.blacklist(jti, expirationMs);
-        } catch (RuntimeException second) {
-            log.warn("[IMPERSONATION] Could not revoke the super admin's token at start: held until the store takes it — {}",
-                second.getClass().getSimpleName());
-            tokenBlacklistService.holdRevocation(jti, expirationMs);
+            revokeOrFail(jti, expirationMs);
+        } catch (SupportSessionNotEndedException held) {
+            // Held by this instance until the store takes it: refused either way, and the start goes on.
+            log.warn("[IMPERSONATION] The super admin's token at start is held until the store takes it");
         }
     }
 

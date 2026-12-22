@@ -56,6 +56,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -343,7 +344,7 @@ class SupportSessionSignOutTest {
                 .jsonPath("$.message").value("The support session could not be ended. Try again."));
 
         // Tried once more before giving up; the session is not recorded as ended (it stays registered).
-        verify(tokenBlacklistService, org.mockito.Mockito.times(2)).blacklist(eq("support-jti"), anyLong());
+        verify(tokenBlacklistService, times(2)).blacklist(eq("support-jti"), anyLong());
         verify(supportImpersonationService, never()).endSignedOut(any(), any(), any(), any());
         // Refused by this instance all the same, until the store takes the write.
         verify(tokenBlacklistService).holdRevocation(eq("support-jti"), anyLong());
@@ -385,10 +386,10 @@ class SupportSessionSignOutTest {
 
         signOut(SUPPORT_TOKEN, status().isServiceUnavailable());
 
-        verify(tokenBlacklistService, org.mockito.Mockito.times(2)).blacklist(eq("admin-refresh-jti"), anyLong());
+        verify(tokenBlacklistService, times(2)).blacklist(eq("admin-refresh-jti"), anyLong());
         verify(tokenBlacklistService).holdRevocation(eq("admin-refresh-jti"), anyLong());
         // The support token itself was revoked once, not a second time as an access token.
-        verify(tokenBlacklistService, org.mockito.Mockito.times(1)).blacklist(eq("support-jti"), anyLong());
+        verify(tokenBlacklistService, times(1)).blacklist(eq("support-jti"), anyLong());
         // Trying again needs the refresh cookie: it is kept.
         verify(refreshTokenCookieService, never()).clear(any());
         // The super admin's session that did close is recorded as signed out.
@@ -446,7 +447,7 @@ class SupportSessionSignOutTest {
 
         signOut(SUPPORT_TOKEN, status().isServiceUnavailable());
 
-        verify(tokenBlacklistService, org.mockito.Mockito.times(1)).blacklist(eq("support-jti"), anyLong());
+        verify(tokenBlacklistService, times(1)).blacklist(eq("support-jti"), anyLong());
         verify(tokenBlacklistService).blacklist(eq("admin-refresh-jti"), anyLong());
         verify(refreshTokenCookieService).clear(any());
         verify(userRepository).purgeMobileDevices(admin.getId());
@@ -521,8 +522,8 @@ class SupportSessionSignOutTest {
 
         signOut(ADMIN_ACCESS);
 
-        verify(tokenBlacklistService, org.mockito.Mockito.times(1)).blacklist(eq("admin-access-jti"), anyLong());
-        verify(tokenBlacklistService, org.mockito.Mockito.times(1)).blacklist(eq("admin-refresh-jti"), anyLong());
+        verify(tokenBlacklistService, times(1)).blacklist(eq("admin-access-jti"), anyLong());
+        verify(tokenBlacklistService, times(1)).blacklist(eq("admin-refresh-jti"), anyLong());
     }
 
     @Test

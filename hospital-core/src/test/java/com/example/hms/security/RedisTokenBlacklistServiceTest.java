@@ -15,6 +15,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -134,7 +136,7 @@ class RedisTokenBlacklistServiceTest {
     void aHeldRevocationIsRefusedWhileRedisIsDownAndWrittenOnceRedisIsBack() {
         long expiration = System.currentTimeMillis() + 60_000;
         when(redisTemplate.opsForValue()).thenReturn(valueOps);
-        org.mockito.Mockito.doThrow(new org.springframework.data.redis.RedisConnectionFailureException("down"))
+        doThrow(new org.springframework.data.redis.RedisConnectionFailureException("down"))
                 .doNothing()
                 .when(valueOps).set(org.mockito.ArgumentMatchers.eq("hms:blacklist:jti:held-jti"),
                         anyString(), any(Duration.class));
@@ -151,14 +153,14 @@ class RedisTokenBlacklistServiceTest {
 
         // Redis back: written, and no longer held here (Redis answers for it, on every instance).
         service.writeHeldRevocations();
-        verify(valueOps, org.mockito.Mockito.times(2)).set(
+        verify(valueOps, times(2)).set(
                 org.mockito.ArgumentMatchers.eq("hms:blacklist:jti:held-jti"),
                 org.mockito.ArgumentMatchers.eq(Long.toString(expiration)), any(Duration.class));
         when(redisTemplate.hasKey("hms:blacklist:jti:held-jti")).thenReturn(true);
         assertThat(service.isBlacklisted("held-jti")).isTrue();
         verify(redisTemplate).hasKey("hms:blacklist:jti:held-jti");
         service.writeHeldRevocations();
-        verify(valueOps, org.mockito.Mockito.times(2)).set(
+        verify(valueOps, times(2)).set(
                 org.mockito.ArgumentMatchers.eq("hms:blacklist:jti:held-jti"), anyString(), any(Duration.class));
     }
 

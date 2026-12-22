@@ -559,6 +559,27 @@ class MfaControllerTest {
         verify(userCredentialLifecycleService, never()).recordSuccessfulLogin(any());
     }
 
+    @Test
+    void verifyMfa_aRightCodeAnswered503_givesBackItsAttempt_andKeepsTheCount() throws Exception {
+        when(jwtTokenProvider.isMfaToken("mfa-tok-123")).thenReturn(true);
+        claimable("mfa-tok-123");
+        when(jwtTokenProvider.getUsernameFromJWT("mfa-tok-123")).thenReturn(USERNAME);
+        when(mfaService.currentTotpStep(USER_ID, "654321")).thenReturn(OptionalLong.of(42L));
+        when(supportImpersonationService.endForImpersonator(org.mockito.ArgumentMatchers.eq(USER_ID), any()))
+                .thenThrow(new com.example.hms.exception.SupportSessionNotEndedException(
+                        new IllegalStateException("blacklist store down")));
+
+        mockMvc.perform(post("/auth/mfa/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mfaToken\":\"mfa-tok-123\",\"code\":\"654321\"}"))
+                .andExpect(status().isServiceUnavailable());
+        // The attempt reserved for this right code is given back (the counter is
+        // where it was), and nothing else: earlier wrong codes still count.
+        verify(mfaService).reserveCodeAttempt(USER_ID);
+        verify(mfaService).releaseCodeAttempt(USER_ID);
+        verify(mfaService, never()).clearCodeAttempts(any());
+    }
+
     // ── The challenge token is single-use ──
 
     @Test
