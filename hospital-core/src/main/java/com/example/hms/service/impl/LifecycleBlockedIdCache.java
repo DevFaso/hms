@@ -34,6 +34,12 @@ import java.util.function.Supplier;
  *
  * <p>{@link #invalidate()} forces the next read to reload, but keeps the
  * current set as the fallback should that reload fail.
+ *
+ * <p>Reloads are serialized: a read that finds a reload already done by
+ * another thread uses its result, so a failed reload can never put back a
+ * list older than one another thread just loaded. An invalidation that lands
+ * while a reload is running leaves the result due again, so a change committed
+ * during that load is picked up by the next read.
  */
 @Slf4j
 final class LifecycleBlockedIdCache {
@@ -47,6 +53,12 @@ final class LifecycleBlockedIdCache {
     private final LongSupplier clock;
     private final Counter failures;
     private final AtomicReference<State> state = new AtomicReference<>(State.NEVER_LOADED);
+    /** Held for a whole reload, so only one thread loads at a time. */
+    private final Object reloadLock = new Object();
+    /** Guards {@link #generation} and every write of {@link #state}. */
+    private final Object stateLock = new Object();
+    /** Bumped by each {@link #invalidate()}; guarded by {@link #stateLock}. */
+    private long generation;
 
     LifecycleBlockedIdCache(String level, Supplier<Collection<UUID>> loader,
                             MeterRegistry registry, LongSupplier clock) {
@@ -61,31 +73,62 @@ final class LifecycleBlockedIdCache {
 
     Set<UUID> get() {
         State current = state.get();
-        if (clock.getAsLong() >= current.nextReloadAtMillis) {
-            current = reload(current);
+        if (isDue(current)) {
+            current = reload();
         }
         return current.ids;
     }
 
     void invalidate() {
-        state.updateAndGet(s -> new State(s.ids, s.loaded, s.loadedAtMillis, Long.MIN_VALUE));
+        synchronized (stateLock) {
+            generation++;
+            State s = state.get();
+            state.set(new State(s.ids, s.loaded, s.loadedAtMillis, Long.MIN_VALUE));
+        }
     }
 
-    private State reload(State previous) {
+    private boolean isDue(State s) {
+        return clock.getAsLong() >= s.nextReloadAtMillis;
+    }
+
+    private State reload() {
+        synchronized (reloadLock) {
+            State current = state.get();
+            if (!isDue(current)) {
+                return current;
+            }
+            long startedAt;
+            synchronized (stateLock) {
+                startedAt = generation;
+            }
+            return load(startedAt);
+        }
+    }
+
+    private State load(long startedAt) {
         try {
             Set<UUID> ids = Set.copyOf(loader.get());
-            long now = clock.getAsLong();
-            State fresh = new State(ids, true, now, now + TTL_MILLIS);
-            state.set(fresh);
-            return fresh;
+            synchronized (stateLock) {
+                long now = clock.getAsLong();
+                long next = generation == startedAt ? now + TTL_MILLIS : Long.MIN_VALUE;
+                State fresh = new State(ids, true, now, next);
+                state.set(fresh);
+                return fresh;
+            }
         } catch (RuntimeException ex) {
             if (failures != null) {
                 failures.increment();
             }
-            long now = clock.getAsLong();
-            State kept = new State(previous.ids, previous.loaded, previous.loadedAtMillis,
-                now + RETRY_AFTER_FAILURE_MILLIS);
-            state.set(kept);
+            State previous;
+            State kept;
+            long now;
+            synchronized (stateLock) {
+                previous = state.get();
+                now = clock.getAsLong();
+                long next = generation == startedAt ? now + RETRY_AFTER_FAILURE_MILLIS : Long.MIN_VALUE;
+                kept = new State(previous.ids, previous.loaded, previous.loadedAtMillis, next);
+                state.set(kept);
+            }
             if (previous.loaded) {
                 log.warn("[TENANT-LIFECYCLE-STATUS] {} list reload failed; keeping the last good list "
                         + "({} blocked, loaded {} ms ago), retrying in {} ms: {}",
