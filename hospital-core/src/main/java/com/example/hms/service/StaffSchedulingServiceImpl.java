@@ -323,15 +323,21 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
 
         List<StaffShift> shifts;
         if (staffId != null) {
+            UUID reader = roleValidator.getCurrentUserId();
             shifts = shiftRepository.findByStaff_IdAndShiftDateBetweenOrderByShiftDateAscStartTimeAsc(
-                staffId, queryStart, queryEnd);
+                    staffId, queryStart, queryEnd).stream()
+                .filter(shift -> readableOnAPersonsPlanning(reader, shift.getStaff(), shift.getHospital()))
+                .toList();
         } else if (departmentId != null) {
             shifts = shiftRepository.findByDepartment_IdAndShiftDateBetweenOrderByShiftDateAscStartTimeAsc(
-                departmentId, queryStart, queryEnd);
+                    departmentId, queryStart, queryEnd).stream()
+                .filter(shift -> hospitalInScope(shift.getHospital()))
+                .toList();
         } else if (hospitalId != null) {
             shifts = shiftRepository.findByHospital_IdAndShiftDateBetweenOrderByShiftDateAscStartTimeAsc(
                 hospitalId, queryStart, queryEnd);
-        } else if (roleValidator.isSuperAdminFromAuth() && ActingScopeResolver.pinnedHospitalIdOrNull() == null) {
+        } else if (roleValidator.isSuperAdminFromAuth()
+                && ActingScopeResolver.currentScope() instanceof ActingScope.Global) {
             shifts = shiftRepository.findByShiftDateBetweenOrderByShiftDateAscStartTimeAsc(
                 queryStart, queryEnd);
         } else {
@@ -343,8 +349,6 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         // have shiftDate = queryStart but shiftEndDate = shiftDate, i.e. same-day,
         // so they fall outside the originally requested range).
         return shifts.stream()
-            // Follow-up to #1752: a shift's notes are its hospital's; asked by person or department too.
-            .filter(shift -> hospitalInScope(shift.getHospital()))
             .map(mapper::toShiftDto)
             .filter(s -> !s.shiftDate().isBefore(range.start())    // normal same-day shifts
                 || s.shiftEndDate().compareTo(range.start()) >= 0) // cross-midnight from prior day
@@ -460,15 +464,21 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         DateRange range = resolveLeaveRange(startDate, endDate, effectiveLocale);
         List<StaffLeaveRequest> leaves;
         if (staffId != null) {
+            UUID person = roleValidator.getCurrentUserId();
             leaves = leaveRepository.findByStaff_IdAndStartDateBetweenOrderByStartDateAsc(
-                staffId, range.start(), range.end());
+                    staffId, range.start(), range.end()).stream()
+                .filter(leave -> readableOnAPersonsPlanning(person, leave.getStaff(), leave.getHospital()))
+                .toList();
         } else if (departmentId != null) {
             leaves = leaveRepository.findByDepartment_IdAndStartDateBetweenOrderByStartDateAsc(
-                departmentId, range.start(), range.end());
+                    departmentId, range.start(), range.end()).stream()
+                .filter(leave -> hospitalInScope(leave.getHospital()))
+                .toList();
         } else if (hospitalId != null) {
             leaves = leaveRepository.findByHospital_IdAndStartDateBetweenOrderByStartDateAsc(
                 hospitalId, range.start(), range.end());
-        } else if (roleValidator.isSuperAdminFromAuth() && ActingScopeResolver.pinnedHospitalIdOrNull() == null) {
+        } else if (roleValidator.isSuperAdminFromAuth()
+                && ActingScopeResolver.currentScope() instanceof ActingScope.Global) {
             leaves = leaveRepository.findByStartDateBetweenOrderByStartDateAsc(
                 range.start(), range.end());
         } else {
@@ -476,8 +486,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
                 requireCurrentHospitalId(effectiveLocale), range.start(), range.end());
         }
         LeaveReader reader = leaveReader();
-        // Follow-up to #1752: a leave's reason and note are its hospital's; asked by person or department too.
-        return leaves.stream().filter(leave -> hospitalInScope(leave.getHospital()))
+        return leaves.stream()
             .map(leave -> mapper.toLeaveDto(leave, reader.knowsWhy(leave))).toList();
     }
 
@@ -605,6 +614,24 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         return leaveRepository.findDetailedById(id)
             .filter(leave -> hospitalInScope(leave.getHospital()))
             .orElseThrow(() -> ResourceNotFoundException.inLocale(locale, "schedule.leave.notFound"));
+    }
+
+    /**
+     * Follow-up to #1752, and its review: one person's shifts and leaves carry notes that are each hospital's own.
+     * Everyone reads their own at every hospital; someone else's are read at the acting hospital, or, for a caller
+     * of several hospitals who selected none, at those where they work.
+     */
+    private static boolean readableOnAPersonsPlanning(UUID readerUserId, Staff person, Hospital owner) {
+        if (readerUserId != null && person != null && person.getUser() != null
+            && readerUserId.equals(person.getUser().getId())) {
+            return true;
+        }
+        if (ActingScopeResolver.currentScope() instanceof ActingScope.Refused(ActingScope.Reason reason)
+            && reason == ActingScope.Reason.AMBIGUOUS) {
+            return owner != null && ActingScopeResolver.workingHospitalIds(
+                com.example.hms.security.context.HospitalContextHolder.getContextOrEmpty()).contains(owner.getId());
+        }
+        return hospitalInScope(owner);
     }
 
     private static boolean hospitalInScope(Hospital owner) {

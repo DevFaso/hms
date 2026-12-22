@@ -1,5 +1,6 @@
 package com.example.hms.service;
 
+import com.example.hms.security.tenant.ActingScope;
 import com.example.hms.security.tenant.ActingScopeResolver;
 import com.example.hms.mapper.AdmissionMapper;
 import com.example.hms.mapper.LabOrderMapper;
@@ -276,10 +277,13 @@ public class SuperAdminDashboardServiceImpl implements SuperAdminDashboardServic
         int safeLimit = sanitizeLimit(limit, 20, 100);
         var pageable = PageRequest.of(0, safeLimit, Sort.by(Sort.Direction.DESC, "date"));
         // Follow-up to #1752: the note is a hospital's own text; a super-admin who selected one reads that one's.
-        UUID selected = recentHospitalScope();
-        return (selected == null
-            ? staffAvailabilityRepository.findAllByOrderByDateDesc(pageable)
-            : staffAvailabilityRepository.findAllOfHospitalByOrderByDateDesc(selected, pageable))
+        var rows = switch (ActingScopeResolver.currentScope()) {
+            case ActingScope.Global global -> staffAvailabilityRepository.findAllByOrderByDateDesc(pageable);
+            case ActingScope.Pinned pinned ->
+                staffAvailabilityRepository.findAllOfHospitalByOrderByDateDesc(pinned.hospitalId(), pageable);
+            default -> org.springframework.data.domain.Page.<com.example.hms.model.StaffAvailability>empty(pageable);
+        };
+        return rows
             .map(staffAvailabilityMapper::toDto)
             .getContent();
     }
