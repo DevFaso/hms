@@ -331,7 +331,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         } else if (hospitalId != null) {
             shifts = shiftRepository.findByHospital_IdAndShiftDateBetweenOrderByShiftDateAscStartTimeAsc(
                 hospitalId, queryStart, queryEnd);
-        } else if (roleValidator.isSuperAdminFromAuth()) {
+        } else if (roleValidator.isSuperAdminFromAuth() && ActingScopeResolver.pinnedHospitalIdOrNull() == null) {
             shifts = shiftRepository.findByShiftDateBetweenOrderByShiftDateAscStartTimeAsc(
                 queryStart, queryEnd);
         } else {
@@ -343,6 +343,8 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         // have shiftDate = queryStart but shiftEndDate = shiftDate, i.e. same-day,
         // so they fall outside the originally requested range).
         return shifts.stream()
+            // Follow-up to #1752: a shift's notes are its hospital's; asked by person or department too.
+            .filter(shift -> hospitalInScope(shift.getHospital()))
             .map(mapper::toShiftDto)
             .filter(s -> !s.shiftDate().isBefore(range.start())    // normal same-day shifts
                 || s.shiftEndDate().compareTo(range.start()) >= 0) // cross-midnight from prior day
@@ -466,7 +468,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         } else if (hospitalId != null) {
             leaves = leaveRepository.findByHospital_IdAndStartDateBetweenOrderByStartDateAsc(
                 hospitalId, range.start(), range.end());
-        } else if (roleValidator.isSuperAdminFromAuth()) {
+        } else if (roleValidator.isSuperAdminFromAuth() && ActingScopeResolver.pinnedHospitalIdOrNull() == null) {
             leaves = leaveRepository.findByStartDateBetweenOrderByStartDateAsc(
                 range.start(), range.end());
         } else {
@@ -474,7 +476,9 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
                 requireCurrentHospitalId(effectiveLocale), range.start(), range.end());
         }
         LeaveReader reader = leaveReader();
-        return leaves.stream().map(leave -> mapper.toLeaveDto(leave, reader.knowsWhy(leave))).toList();
+        // Follow-up to #1752: a leave's reason and note are its hospital's; asked by person or department too.
+        return leaves.stream().filter(leave -> hospitalInScope(leave.getHospital()))
+            .map(leave -> mapper.toLeaveDto(leave, reader.knowsWhy(leave))).toList();
     }
 
     /** The caller, as a reader of leave requests: asked once per request, however many leaves are listed. */

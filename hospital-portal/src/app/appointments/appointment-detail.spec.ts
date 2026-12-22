@@ -421,6 +421,98 @@ describe('AppointmentDetailComponent', () => {
       expect(component.rescheduleNeedsOverbookReason()).toBeTrue();
       expect(mockToastService.error.calls.mostRecent().args[0]).toContain('Réunion de service');
     });
+
+    /** The server refuses the move sent: the time is bookable, with a reason. */
+    const refuseForReason = (): void => {
+      mockAppointmentService.update.calls.reset();
+      mockAppointmentService.update.and.returnValue(
+        throwError(() => ({ status: 400, error: { field: 'overbookReason', message: notice } })),
+      );
+      component.submitReschedule();
+      mockAppointmentService.update.and.returnValue(of(mockAppointment));
+      fixture.detectChanges();
+    };
+    const overbookField = (): Element | null =>
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="resched-overbook"]');
+
+    it('follow-up to #1752: the overlap cleared since, the reason asked by the server is shown and sent', () => {
+      moveOffSlot(of({ refusal: 'Ce créneau est déjà réservé' }));
+      expect(overbookField()).toBeNull();
+
+      refuseForReason();
+      expect(component.rescheduleTimeRefusal()).toBeNull();
+      expect(overbookField()).not.toBeNull();
+
+      component.rescheduleOverbookReason = 'Urgence';
+      mockAppointmentService.update.calls.reset();
+      component.submitReschedule();
+      expect(mockAppointmentService.update.calls.mostRecent().args[1].overbookReason).toBe(
+        'Urgence',
+      );
+    });
+
+    it('follow-up to #1752: checks still on their way when the server asks the reason do not hide it again', () => {
+      const lateCheck = new Subject<{ refusal?: string }>();
+      mockAppointmentService.bookingTimeCheck.and.returnValue(lateCheck);
+      component.openReschedule();
+      component.rescheduleDate = '2099-01-01';
+      component.rescheduleStart = '09:00';
+      component.checkRescheduleSlot();
+      const lateSlots = TestBed.inject(HttpTestingController).match(
+        (r) => r.url === '/slots/search/page',
+      );
+      expect(lateSlots.length).toBe(1);
+
+      refuseForReason();
+      expect(overbookField()).not.toBeNull();
+
+      lateCheck.next({ refusal: 'Ce créneau est déjà réservé' });
+      lateSlots
+        .filter((r) => !r.cancelled)
+        .forEach((r) =>
+          r.flush({
+            content: [{ id: 's0', startAt: '2099-01-01T09:00:00' }],
+            totalElements: 1,
+            totalPages: 1,
+            number: 0,
+            last: true,
+          }),
+        );
+      fixture.detectChanges();
+
+      expect(component.rescheduleTimeRefusal()).toBeNull();
+      expect(overbookField()).not.toBeNull();
+    });
+
+    it('follow-up to #1752: another time chosen since is still held to its own refusal', () => {
+      const move = new Subject<never>();
+      mockAppointmentService.update.and.returnValue(move);
+      moveOffSlot(of({}));
+      component.submitReschedule();
+      component.rescheduleStart = '10:15';
+      mockAppointmentService.bookingTimeCheck.and.returnValue(of({ refusal: 'Déjà réservé' }));
+      component.checkRescheduleSlot();
+
+      move.error({ status: 400, error: { field: 'overbookReason', message: notice } });
+      mockAppointmentService.update.and.returnValue(of(mockAppointment));
+
+      expect(component.rescheduleTimeRefusal()).toBe('Déjà réservé');
+      expect(component.rescheduleNeedsOverbookReason()).toBeFalse();
+    });
+
+    it('follow-up to #1752: the dialog reopened starts without the refusal of a time left behind', () => {
+      const lateCheck = new Subject<{ refusal?: string }>();
+      moveOffSlot(of({ refusal: 'Déjà réservé' }));
+      component.closeReschedule();
+      component.openReschedule();
+      expect(component.rescheduleTimeRefusal()).toBeNull();
+
+      moveOffSlot(lateCheck);
+      component.closeReschedule();
+      component.openReschedule();
+      lateCheck.next({ refusal: 'Déjà réservé' });
+      expect(component.rescheduleTimeRefusal()).toBeNull();
+    });
   });
 
   describe('QA D1126 / D1132: a cancel or a no-show asks for the reason (clicked, not called)', () => {

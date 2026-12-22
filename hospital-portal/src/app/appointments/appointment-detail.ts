@@ -306,8 +306,9 @@ export class AppointmentDetailComponent implements OnInit {
     this.rescheduleDepartmentId = appt.departmentId ?? '';
     this.rescheduleReason = appt.reason ?? '';
     this.rescheduleOverbookReason = '';
-    this.rescheduleSlotRead?.unsubscribe();
+    this.stopRescheduleReads();
     this.rescheduleOffSlot.set(false);
+    this.rescheduleTimeRefusal.set(null);
     this.rescheduleClosedSlotNotice.set(null);
     this.rescheduleTimeCheckRead.set(false);
     this.rescheduleReasonAskedByServer.set(false);
@@ -321,8 +322,14 @@ export class AppointmentDetailComponent implements OnInit {
     }
   }
 
-  closeReschedule(): void {
+  /** The checks still on their way are of a choice, or of a moment, already left behind. */
+  private stopRescheduleReads(): void {
+    this.rescheduleTimeRead?.unsubscribe();
     this.rescheduleSlotRead?.unsubscribe();
+  }
+
+  closeReschedule(): void {
+    this.stopRescheduleReads();
     this.showReschedule.set(false);
   }
 
@@ -457,6 +464,10 @@ export class AppointmentDetailComponent implements OnInit {
         // Review of #1752: only for the clinician, day and time that were sent; a refusal that comes back after
         // the choice changed is said (the toast below) and opens nothing for the new one.
         if (refusesForOverbookReason(err) && this.rescheduleChoice() === sentChoice) {
+          // Follow-up to #1752: the server judged this very choice, and only its reason is missing: a refusal read
+          // earlier (an overlap since cleared) no longer hides the field, and no earlier check brings it back.
+          this.stopRescheduleReads();
+          this.rescheduleTimeRefusal.set(null);
           this.rescheduleOffSlot.set(true);
           this.rescheduleReasonAskedByServer.set(true);
           // QA R115-P3-06: the server's own words under the field: a slot closed by hand is said so, with why.

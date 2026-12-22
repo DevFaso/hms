@@ -125,6 +125,19 @@ public class AppointmentServiceImpl implements AppointmentService {
         return hasRole(user, ROLE_SUPER_ADMIN_CODE);
     }
 
+    /**
+     * Follow-up to #1752: a super-admin reads every hospital only while they have named none. Having selected one
+     * they read that one, like its own staff: a visit's reason and notes are the hospital's text.
+     */
+    private boolean readsEveryHospital(User user) {
+        return isSuperAdmin(user) && ActingScopeResolver.pinnedHospitalIdOrNull() == null;
+    }
+
+    /** A caller bounded by their own patient record; a super-admin's selected hospital comes first. */
+    private boolean readsOwnVisitsOnly(User user) {
+        return hasRole(user, ROLE_PATIENT_CODE) && !isSuperAdmin(user);
+    }
+
     private final AppointmentRepository appointmentRepository;
     private final PatientRepository patientRepository;
     private final com.example.hms.service.support.PatientRegistrationGuard patientRegistrationGuard;
@@ -1136,13 +1149,16 @@ public class AppointmentServiceImpl implements AppointmentService {
         return taken ? messageSource.getMessage("appointment.staff.unavailable", args, locale) : null;
     }
 
-    /** The clinician a time check is about, when the caller reaches their hospital. */
+    /** The clinician a time check is about, when the request acts at their hospital. */
     private Staff timeCheckStaff(UUID staffId, String username) {
         User currentUser = getUserOrThrow(username);
         Staff staff = staffRepository.findById(staffId)
             .orElseThrow(() -> new ResourceNotFoundException("staff.notfound", staffId));
         // A clinician of another hospital answers as an unknown one: this read names no one's existence.
-        if (!hasHospitalAccess(currentUser, staff.getHospital().getId())) {
+        // Follow-up to #1752: the hospital the request acts at, for every caller. The reasons a time is refused are
+        // that hospital's own, so a super-admin who selected another one, or none, is not told them.
+        if (!hasHospitalAccess(currentUser, staff.getHospital().getId())
+            || !com.example.hms.service.scheduling.AppointmentSlotPolicy.actsAt(staff.getHospital().getId())) {
             throw new ResourceNotFoundException("staff.notfound", staffId);
         }
         return staff;
@@ -1161,11 +1177,6 @@ public class AppointmentServiceImpl implements AppointmentService {
         Staff staff = timeCheckStaff(staffId, username);
         if (!ActivePractitionerGuard.isActive(staff)) {
             return null; // refused outright by bookingTimeRefusal: there is nothing to overbook
-        }
-        // Review of #1752: hasHospitalAccess admits a super-admin anywhere; the closing reason is the hospital's
-        // own text and goes only to a request acting at that hospital, whoever the caller is.
-        if (!com.example.hms.service.scheduling.AppointmentSlotPolicy.actsAt(staff.getHospital().getId())) {
-            return null;
         }
         return slotPolicy.closedSlotNotice(staffId, LocalDateTime.of(date, time), staff.getHospital().getId())
             .map(notice -> messageSource.getMessage(notice.messageKey(), notice.arguments(), locale))
@@ -1425,8 +1436,9 @@ public class AppointmentServiceImpl implements AppointmentService {
             throw new ResourceNotFoundException(APPOINTMENT_NOT_FOUND_KEY, appointment.getId());
         }
 
-        if (!isSuperAdmin(currentUser)) {
-            boolean isPatient = appointment.getPatient().getUser().getId().equals(currentUser.getId());
+        if (!readsEveryHospital(currentUser)) {
+            User patientAccount = appointment.getPatient().getUser();
+            boolean isPatient = patientAccount != null && patientAccount.getId().equals(currentUser.getId());
             if (!isPatient && !hasHospitalAccess(currentUser, appointment.getHospital().getId())) {
                 throw new ResourceNotFoundException(APPOINTMENT_NOT_FOUND_KEY, appointment.getId());
             }
@@ -1444,13 +1456,13 @@ public class AppointmentServiceImpl implements AppointmentService {
     public List<AppointmentResponseDTO> getAppointmentsForUser(String username, Locale locale) {
         User user = getUserOrThrow(username);
 
-        if (isSuperAdmin(user)) {
+        if (readsEveryHospital(user)) {
             return appointmentRepository.findAllDistinct().stream()
                 .map(appointmentMapper::toAppointmentResponseDTO)
                 .toList();
         }
 
-        if (hasRole(user, ROLE_PATIENT_CODE)) {
+        if (readsOwnVisitsOnly(user)) {
             return patientRepository.findByUserId(user.getId())
                 .map(patient -> appointmentRepository.findByPatient_Id(patient.getId()).stream()
                     .map(appointmentMapper::toAppointmentResponseDTO)
@@ -1534,7 +1546,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         // the two halves disagreeing, pin the contract the callers already
         // honour: no user, no scoped read.
         Objects.requireNonNull(user, "user");
-        if (isSuperAdmin(user)) {
+        if (readsEveryHospital(user)) {
             return appointmentRepository.findByPatient_Id(patientId).stream()
                 .map(appointmentMapper::toAppointmentResponseDTO)
                 .toList();
@@ -1581,7 +1593,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         Staff staff = staffRepository.findById(staffId)
             .orElseThrow(() -> new ResourceNotFoundException("staff.notFound", staffId));
 
-        if (isSuperAdmin(user)) {
+        if (readsEveryHospital(user)) {
             return appointmentRepository.findByStaff_Id(staffId).stream()
                 .map(appointmentMapper::toAppointmentResponseDTO)
                 .toList();
@@ -1670,12 +1682,12 @@ public class AppointmentServiceImpl implements AppointmentService {
 
         Specification<Appointment> specification = Specification.where(searchSpecification(effectiveFilter));
 
-        if (isSuperAdmin(currentUser)) {
+        if (readsEveryHospital(currentUser)) {
             Page<Appointment> result = appointmentRepository.findAll(specification, pageable);
             return result.map(appointmentMapper::toAppointmentResponseDTO);
         }
 
-    if (hasRole(currentUser, ROLE_PATIENT_CODE)) {
+        if (readsOwnVisitsOnly(currentUser)) {
             specification = specification.and(AppointmentSpecification.forPatientUser(currentUser.getId()));
         } else {
             Set<UUID> hospitalScope = resolveHospitalScope(currentUser);
@@ -1803,7 +1815,7 @@ public class AppointmentServiceImpl implements AppointmentService {
     }
 
     private boolean hasHospitalAccess(User user, UUID hospitalId) {
-        if (hospitalId == null || isSuperAdmin(user)) {
+        if (hospitalId == null || readsEveryHospital(user)) {
             return true;
         }
         return resolveHospitalScope(user).contains(hospitalId);
