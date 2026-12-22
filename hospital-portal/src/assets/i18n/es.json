@@ -12150,6 +12150,7 @@
   "PHARMACY": {
     "ANSWER_FOR_ORDER": "{{ order }}: {{ message }}",
     "HOLD_FOR_ORDER": "{{ order }}: la dispensación está retenida por una alergia. Vuelva a abrir la receta para ver el detalle.",
+    "ORDER_WRITTEN": "prescrita el {{ date }}",
     "QUEUE_CLAIM": {
       "BEING_PREPARED_BY": "En preparación por {{name}}",
       "MINE": "Usted está preparando esta receta",

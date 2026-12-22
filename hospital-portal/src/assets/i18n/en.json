@@ -12150,6 +12150,7 @@
   "PHARMACY": {
     "ANSWER_FOR_ORDER": "{{ order }}: {{ message }}",
     "HOLD_FOR_ORDER": "{{ order }}: dispensing is on hold for an allergy. Reopen the prescription to see the details.",
+    "ORDER_WRITTEN": "written {{ date }}",
     "QUEUE_CLAIM": {
       "BEING_PREPARED_BY": "Being prepared by {{name}}",
       "MINE": "You are preparing this",
