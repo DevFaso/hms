@@ -405,6 +405,15 @@ public class MfaService {
         return reserve(LOGIN_CODE_KEY_PREFIX + userId);
     }
 
+    /**
+     * A right login code that could not sign the user in for a reason that is
+     * not theirs (a support session not ended yet): the attempt reserved for
+     * it is given back, and the user's earlier wrong codes still count.
+     */
+    public void releaseCodeAttempt(UUID userId) {
+        attemptStore.releaseFailure(LOGIN_CODE_KEY_PREFIX + userId, STEP_UP_MAX_FAILURES);
+    }
+
     /** A login code verified: the user's login failure count starts again. */
     public void clearCodeAttempts(UUID userId) {
         attemptStore.clear(LOGIN_CODE_KEY_PREFIX + userId);

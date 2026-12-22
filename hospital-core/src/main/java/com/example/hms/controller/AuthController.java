@@ -855,15 +855,19 @@ public class AuthController {
         // it, also one whose start is still on its way: looked up AFTER the
         // revocations above, as the start checks them AFTER registering.
         endSupportSessionsStartedFrom(endedSessionIds, owner);
-        String signedOut;
+        return new SignedOut(signedOutName(username, supportSessionSignOut, cookieSubject, bodySubject),
+                owner.supportSessionNotEnded);
+    }
+
+    /** Whose session a sign-out closed: the bearer's (or the impersonator's), else a refresh token's. */
+    private static String signedOutName(String username, boolean supportSessionSignOut,
+                                        String cookieSubject, String bodySubject) {
         if (username != null || supportSessionSignOut) {
             // In a support session the owner is the impersonator or nobody:
             // never the refresh token's subject by default, never the target.
-            signedOut = username;
-        } else {
-            signedOut = cookieSubject != null ? cookieSubject : bodySubject;
+            return username;
         }
-        return new SignedOut(signedOut, owner.supportSessionNotEnded);
+        return cookieSubject != null ? cookieSubject : bodySubject;
     }
 
     /**
@@ -893,20 +897,7 @@ public class AuthController {
      * ({@link TokenBlacklistService#holdRevocation}).
      */
     private void revokeSupportSessionToken(String jti, long expMs) {
-        try {
-            tokenBlacklistService.blacklist(jti, expMs);
-            return;
-        } catch (RuntimeException first) {
-            log.warn("[LOGOUT] Could not revoke a support-session token, trying once more: {}",
-                    first.getClass().getSimpleName());
-        }
-        try {
-            tokenBlacklistService.blacklist(jti, expMs);
-        } catch (RuntimeException second) {
-            // Refused by this instance all the same, and revoked in the store once it takes the write.
-            tokenBlacklistService.holdRevocation(jti, expMs);
-            throw new com.example.hms.exception.SupportSessionNotEndedException(second);
-        }
+        com.example.hms.security.SupportTokenRevocation.revokeOrHold(tokenBlacklistService, jti, expMs);
     }
 
     /**

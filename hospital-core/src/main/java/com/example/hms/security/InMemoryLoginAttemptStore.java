@@ -55,6 +55,15 @@ public class InMemoryLoginAttemptStore implements LoginAttemptStore {
     }
 
     @Override
+    public void releaseFailure(String key, int maxAttempts) {
+        attempts.computeIfPresent(key, (k, attempt) -> {
+            int count = Math.max(0, attempt.failures - 1);
+            long lockedUntil = count < maxAttempts ? 0 : attempt.lockedUntil;
+            return new AttemptRecord(attempt.windowStart, count, lockedUntil);
+        });
+    }
+
+    @Override
     public void clear(String key) {
         attempts.remove(key);
     }

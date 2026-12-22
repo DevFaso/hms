@@ -45,6 +45,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -365,7 +366,7 @@ class SupportImpersonationServiceImplTest {
     @DisplayName("start(): the super admin's own token that the store will not take is tried again, then held, and the start goes on")
     void startHoldsTheOriginalTokenWhenTheStoreFails() {
         when(mfaService.requireStepUp(actorId, null, "impersonation start", false)).thenReturn(false);
-        org.mockito.Mockito.doThrow(new IllegalStateException("store down"))
+        doThrow(new IllegalStateException("store down"))
             .when(tokenBlacklistService).blacklist(eq("orig-jti"), anyLong());
 
         ImpersonationStartResponseDTO response = service.start(
@@ -383,7 +384,7 @@ class SupportImpersonationServiceImplTest {
     @DisplayName("start(): the super admin's own token revoked at the second try is not held")
     void startRevokesTheOriginalTokenAtTheSecondTry() {
         when(mfaService.requireStepUp(actorId, null, "impersonation start", false)).thenReturn(false);
-        org.mockito.Mockito.doThrow(new IllegalStateException("store hiccup")).doNothing()
+        doThrow(new IllegalStateException("store hiccup")).doNothing()
             .when(tokenBlacklistService).blacklist(eq("orig-jti"), anyLong());
 
         service.start(ImpersonationStartRequestDTO.builder()
@@ -460,7 +461,7 @@ class SupportImpersonationServiceImplTest {
     void endForImpersonatorWhenTheBlacklistFails() {
         java.time.Instant expiresAt = java.time.Instant.now().plusSeconds(900);
         sessionTracker.register(actorId, targetId, "imp-jti", expiresAt);
-        org.mockito.Mockito.doThrow(new IllegalStateException("store down"))
+        doThrow(new IllegalStateException("store down"))
             .when(tokenBlacklistService).blacklist("imp-jti", expiresAt.toEpochMilli());
 
         assertThatThrownBy(() -> service.endForImpersonator(actorId, "the super admin signed in again"))
@@ -479,7 +480,7 @@ class SupportImpersonationServiceImplTest {
     void endForImpersonatorWhenTheBlacklistFailsOnce() {
         java.time.Instant expiresAt = java.time.Instant.now().plusSeconds(900);
         sessionTracker.register(actorId, targetId, "imp-jti", expiresAt);
-        org.mockito.Mockito.doThrow(new IllegalStateException("store hiccup")).doNothing()
+        doThrow(new IllegalStateException("store hiccup")).doNothing()
             .when(tokenBlacklistService).blacklist("imp-jti", expiresAt.toEpochMilli());
 
         assertThat(service.endForImpersonator(actorId, "the super admin signed in again")).isTrue();
@@ -495,7 +496,7 @@ class SupportImpersonationServiceImplTest {
     void noTrackedEndSucceedsWhenTheBlacklistFails() {
         java.time.Instant expiresAt = java.time.Instant.now().plusSeconds(900);
         sessionTracker.register(actorId, targetId, "imp-jti", expiresAt, "sid-origin");
-        org.mockito.Mockito.doThrow(new IllegalStateException("store down"))
+        doThrow(new IllegalStateException("store down"))
             .when(tokenBlacklistService).blacklist(eq("imp-jti"), anyLong());
         ImpersonationContext verified = ImpersonationContext.of(actorId, "super.admin");
 
@@ -529,7 +530,7 @@ class SupportImpersonationServiceImplTest {
         when(tokenProvider.getJtiFromToken("impersonation.jwt")).thenReturn("imp-jti");
         when(tokenProvider.getExpiration("impersonation.jwt"))
             .thenReturn(new java.util.Date(System.currentTimeMillis() + 600_000L));
-        org.mockito.Mockito.doThrow(new IllegalStateException("store down"))
+        doThrow(new IllegalStateException("store down"))
             .when(tokenBlacklistService).blacklist(eq("imp-jti"), anyLong());
 
         assertThatThrownBy(() -> service.stop("impersonation.jwt"))

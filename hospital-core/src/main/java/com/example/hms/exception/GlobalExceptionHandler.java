@@ -1146,7 +1146,9 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(SupportSessionNotEndedException.class)
     public ResponseEntity<Object> handleSupportSessionNotEnded(
             SupportSessionNotEndedException ex, WebRequest request) {
-        log.warn("Support session not ended at path {}: {}", logPath(request), ex.getMessageKey());
+        if (log.isWarnEnabled()) {
+            log.warn("Support session not ended at path {}: {}", logPath(request), ex.getMessageKey());
+        }
         return buildErrorResponse(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), request);
     }
 
