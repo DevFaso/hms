@@ -38,6 +38,8 @@ const PATIENT_DATA = {
     'whether this reader may read the register of urgent alerts',
   'src/app/patient-portal/minor-read-only.service.ts#MinorReadOnlyService':
     "a minor patient's own rights in the portal",
+  'src/app/pharmacy/queue-claim-coordinator.service.ts#QueueClaimCoordinatorService':
+    'the dispensing page on screen, which shows a patient and an order',
 };
 
 /**

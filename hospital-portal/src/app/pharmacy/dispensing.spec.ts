@@ -3578,6 +3578,147 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
         expect(releasesOf('rx-a')).toBe(1);
         expect(component.showForm()).toBeFalse();
       });
+
+      it('S1750-11: the second A fails (500): the form opened anyway keeps the inherited claim until it closes', async () => {
+        await render();
+        const { a1, a2 } = chooseAThenBThenA();
+        a1.next(claimed(false));
+
+        a2.error({ status: 500 });
+
+        expect(component.showForm()).toBeTrue();
+        expect(component.selectedPrescription?.id).toBe('rx-a');
+        expect(component.formClaimedRowId()).toBe('rx-a');
+        expect(releasesOf('rx-a')).toBe(0);
+        component.closeForm();
+        expect(releasesOf('rx-a')).toBe(1);
+      });
+
+      it('S1750-11: the second A is refused (409): no form opens and the inherited claim is let go', async () => {
+        await render();
+        const { a1, a2 } = chooseAThenBThenA();
+        a1.next(claimed(false));
+
+        a2.error({ status: 409, error: { status: 409, message: 'gone' } });
+
+        expect(component.showForm()).toBeFalse();
+        expect(releasesOf('rx-a')).toBe(1);
+      });
+
+      for (const [how, settle] of [
+        ['renewed', (a3: Subject<unknown>) => a3.next(claimed(true))],
+        ['failed', (a3: Subject<unknown>) => a3.error({ status: 500 })],
+      ] as [string, (a3: Subject<unknown>) => void][]) {
+        it(`S1750-13: a third A answering first (${how}) takes the claim the second A inherited; closing releases it once`, async () => {
+          await render();
+          const { a1, a2 } = chooseAThenBThenA();
+          const a3 = new Subject<unknown>();
+          pharmacySvc.claimQueueRow.and.returnValues(new Subject<unknown>() as never, a3 as never);
+          a1.next(claimed(false));
+          component.selectPrescription(row({ id: 'rx-b' }) as never);
+          component.selectPrescription(row({ id: 'rx-a' }) as never);
+
+          settle(a3);
+
+          expect(component.selectedPrescription?.id).toBe('rx-a');
+          expect(component.formClaimedRowId()).toBe('rx-a');
+          component.closeForm();
+          expect(releasesOf('rx-a')).toBe(1);
+          a2.next(claimed(true));
+          expect(releasesOf('rx-a')).toBe(1);
+        });
+      }
+    });
+
+    describe('S1750-12: a claim answer reaching a page already left', () => {
+      const claimed = (renewed: boolean) => ({ data: { ...myClaim, renewed } });
+
+      /** A is being claimed on the first page; the user leaves it and opens the page again. */
+      async function leaveWhileClaimingA() {
+        await render();
+        const late = new Subject<unknown>();
+        pharmacySvc.claimQueueRow.and.returnValue(late as never);
+        component.selectPrescription(row({ id: 'rx-a' }) as never);
+        fixture.destroy();
+        fixture = TestBed.createComponent(DispensingComponent);
+        component = fixture.componentInstance;
+        fixture.detectChanges();
+        pharmacySvc.releaseQueueRow.calls.reset();
+        return late;
+      }
+
+      it('goes to the form the new page opened on that row, and is released when it closes', async () => {
+        const late = await leaveWhileClaimingA();
+        pharmacySvc.claimQueueRow.and.returnValue(of(claimed(true)) as never);
+        component.selectPrescription(row({ id: 'rx-a' }) as never);
+
+        late.next(claimed(false));
+
+        expect(pharmacySvc.releaseQueueRow).not.toHaveBeenCalled();
+        expect(component.formClaimedRowId()).toBe('rx-a');
+        component.closeForm();
+        expect(pharmacySvc.releaseQueueRow).toHaveBeenCalledOnceWith('rx-a');
+      });
+
+      it('goes to the request the new page has on its way for that row', async () => {
+        const late = await leaveWhileClaimingA();
+        const again = new Subject<unknown>();
+        pharmacySvc.claimQueueRow.and.returnValue(again as never);
+        component.selectPrescription(row({ id: 'rx-a' }) as never);
+
+        late.next(claimed(false));
+        again.next(claimed(true));
+
+        expect(pharmacySvc.releaseQueueRow).not.toHaveBeenCalled();
+        expect(component.formClaimedRowId()).toBe('rx-a');
+      });
+
+      it('leaves alone the claim the new page took with its Claim button', async () => {
+        const late = await leaveWhileClaimingA();
+        pharmacySvc.claimQueueRow.and.returnValue(of(claimed(true)) as never);
+        component.claimRow(row({ id: 'rx-a' }) as never);
+
+        late.next(claimed(false));
+
+        expect(pharmacySvc.releaseQueueRow).not.toHaveBeenCalled();
+      });
+
+      it('is released when the new page works on another row', async () => {
+        const late = await leaveWhileClaimingA();
+        pharmacySvc.claimQueueRow.and.returnValue(of(claimed(false)) as never);
+        component.selectPrescription(row({ id: 'rx-b' }) as never);
+
+        late.next(claimed(false));
+
+        expect(pharmacySvc.releaseQueueRow).toHaveBeenCalledOnceWith('rx-a');
+        expect(component.formClaimedRowId()).toBe('rx-b');
+      });
+
+      it('is released when the new page was left too', async () => {
+        const late = await leaveWhileClaimingA();
+        fixture.destroy();
+
+        late.next(claimed(false));
+
+        expect(pharmacySvc.releaseQueueRow).toHaveBeenCalledOnceWith('rx-a');
+      });
+    });
+
+    it('S1750-12: a late dispense answer never releases a claim taken with the Claim button', async () => {
+      await render();
+      const late = new Subject<unknown>();
+      pharmacySvc.claimQueueRow.and.returnValue(late as never);
+      component.selectPrescription(row({ id: 'rx-a' }) as never);
+      pharmacySvc.claimQueueRow.and.returnValue(
+        of({ data: { ...myClaim, renewed: false } }) as never,
+      );
+      component.selectPrescription(row({ id: 'rx-b' }) as never);
+      component.claimRow(row({ id: 'rx-a' }) as never);
+      pharmacySvc.releaseQueueRow.calls.reset();
+
+      late.next({ data: { ...myClaim, renewed: false } });
+
+      expect(pharmacySvc.releaseQueueRow).not.toHaveBeenCalled();
     });
 
     it("follow-up to #1750 (S1750-5): A, colleague's B dismissed, A again: a new choice that keeps A's claim", async () => {

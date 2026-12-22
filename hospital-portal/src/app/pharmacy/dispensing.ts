@@ -56,6 +56,7 @@ import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { MedicationRoutePipe } from '../shared/pipes/medication-route.pipe';
 import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
 import { OfflineDispenseQueueService } from './offline-dispense-queue.service';
+import { QueueClaimCoordinatorService, QueueClaimPage } from './queue-claim-coordinator.service';
 import { PrescriptionClarificationComponent } from '../shared/prescription-clarification/prescription-clarification.component';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { PersonNamePipe, personName } from '../shared/pipes/person-name.pipe';
@@ -231,7 +232,7 @@ import { unreadableNumberIn } from '../shared/forms/number-entry';
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './dispensing.scss',
 })
-export class DispensingComponent implements OnInit, OnDestroy {
+export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
   private readonly svc = inject(PharmacyService);
   /** Review of #1729: another order's form lets the previous form's lot label go. */
   private readonly documentContext = inject(DocumentContextService);
@@ -263,6 +264,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly offlineQueue = inject(OfflineDispenseQueueService);
+  private readonly claimCoordinator = inject(QueueClaimCoordinatorService);
   private readonly translate = inject(TranslateService);
   private readonly locale = inject(LOCALE_ID);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -429,6 +431,11 @@ export class DispensingComponent implements OnInit, OnDestroy {
    */
   private readonly inheritedClaims = new Map<object, string>();
   /**
+   * S1750-12: the rows claimed with the Claim or Take over button. That claim is the pharmacist's own
+   * choice, so a late dispense answer never releases it; it ends with Release or on its own.
+   */
+  private readonly claimsKeptByChoice = new Set<string>();
+  /**
    * Follow-up to #1750 (S1750-5): the selection generation of the claim request that owns
    * {@link claimPendingRowId}. A click on that row is a double click only while that request is
    * still the current choice; after another row was chosen meanwhile, it is a new choice.
@@ -448,6 +455,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
   private visibilityHandler: (() => void) | null = null;
 
   ngOnInit(): void {
+    this.claimCoordinator.pageOpened(this);
     this.identitySubscription =
       this.auth.identityEnded$?.subscribe(() => this.onIdentityEnded()) ?? null;
     this.loadPharmacies();
@@ -477,6 +485,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    this.claimCoordinator.pageLeft(this);
     this.identitySubscription?.unsubscribe();
     this.pendingSubscription?.unsubscribe();
     if (typeof window !== 'undefined' && this.onlineHandler) {
@@ -694,6 +703,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
   /** "Claim": say this pharmacist is preparing the row. */
   claimRow(rx: WorkQueuePrescription): void {
     if (!this.canAct) return;
+    this.claimsKeptByChoice.add(rx.id);
     this.svc
       .claimQueueRow(rx.id)
       .pipe(this.untilIdentityEnds())
@@ -702,7 +712,10 @@ export class DispensingComponent implements OnInit, OnDestroy {
           this.toast.success(this.translate.instant('PHARMACY.QUEUE_CLAIM.CLAIMED'));
           this.loadWorkQueue(true);
         },
-        error: (err) => this.claimRefused(err),
+        error: (err) => {
+          this.claimsKeptByChoice.delete(rx.id);
+          this.claimRefused(err);
+        },
       });
   }
 
@@ -711,6 +724,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
     if (!this.canAct) return;
     this.svc.releaseQueueRow(rx.id).subscribe({
       next: () => {
+        this.claimsKeptByChoice.delete(rx.id);
         if (this.formClaimedRowId() === rx.id) this.formClaimedRowId.set(null);
         this.toast.success(this.translate.instant('PHARMACY.QUEUE_CLAIM.RELEASED'));
         this.loadWorkQueue(true);
@@ -766,6 +780,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
           } else if (action.purpose === 'route') {
             this.router.navigate(['/pharmacy/stock-routing', action.rx.id]);
           } else {
+            this.claimsKeptByChoice.add(action.rx.id);
             this.toast.success(this.translate.instant('PHARMACY.QUEUE_CLAIM.TAKEN_OVER'));
             this.loadWorkQueue(true);
           }
@@ -1171,26 +1186,26 @@ export class DispensingComponent implements OnInit, OnDestroy {
         next: (res) => {
           const chosen = stillChosen();
           releasePending();
-          const inherited = this.takeInheritance(token, rx.id);
+          const inherited = this.takeInheritance(token, rx.id, chosen);
           if (!chosen) {
             // Follow-up to #1750 (S1750-3): a claim this request made, or inherited from an earlier
             // one, is passed on to the row's current form or request, or released.
             if (!res?.data?.renewed || inherited) this.passOnOrReleaseStaleClaim(rx.id);
             return;
           }
+          // The server had no claim to renew: one kept by choice on this row has lapsed.
+          if (!res?.data?.renewed) this.claimsKeptByChoice.delete(rx.id);
           this.openFormFor(rx, !res?.data?.renewed || inherited);
         },
         error: (err) => {
           const chosen = stillChosen();
           releasePending();
-          const inherited = this.takeInheritance(token, rx.id);
+          const inherited = this.takeInheritance(token, rx.id, chosen);
           if (!chosen) {
             if (inherited) this.passOnOrReleaseStaleClaim(rx.id);
             return;
           }
-          // The claim an earlier request created for this row is no longer anyone's: let it go.
-          if (inherited) this.releaseClaimOf(rx.id, false);
-          this.dispenseClaimFailed(rx, err);
+          this.dispenseClaimFailed(rx, err, inherited);
         },
       });
   }
@@ -1204,30 +1219,43 @@ export class DispensingComponent implements OnInit, OnDestroy {
   private passOnOrReleaseStaleClaim(rowId: string): void {
     // Review of #1754: after the page was left, no form or request here holds anything any more (a
     // form left open keeps showForm() true, and its destroy has already let go of what it owned): the
-    // claim is released at once.
-    if (this.destroyed) {
-      this.releaseClaimOf(rowId, false);
-      return;
-    }
+    // claim is released at once, unless the page opened since works on that row (S1750-12).
+    const taken = this.destroyed
+      ? this.claimsKeptByChoice.has(rowId) || this.claimCoordinator.offer(rowId)
+      : this.acceptQueueClaim(rowId);
+    if (!taken) this.releaseClaimOf(rowId, false);
+  }
+
+  /** Whether the row's claim is kept by choice, or is now held by its open form or its request on its way. */
+  acceptQueueClaim(rowId: string): boolean {
+    if (this.claimsKeptByChoice.has(rowId)) return true;
     if (this.showForm() && this.selectedPrescription?.id === rowId) {
       if (this.formClaimedRowId() !== rowId) this.formClaimedRowId.set(rowId);
-      return;
+      return true;
     }
     if (this.claimPendingRowId() === rowId && this.claimPendingToken) {
       this.inheritedClaims.set(this.claimPendingToken, rowId);
-      return;
+      return true;
     }
-    this.releaseClaimOf(rowId, false);
+    return false;
   }
 
   /**
    * Follow-up to #1750 (S1750-3): whether the claim request `token` (for `rowId`) inherited a claim;
    * the inheritance is its to settle, so it is taken off the page's record here.
+   *
+   * S1750-13: the request of the current choice also takes what an earlier request for the same row
+   * inherited and has not settled (A, B, A, B, A: the third A answering before the second), so its form
+   * owns the claim and closing it releases it.
    */
-  private takeInheritance(token: object, rowId: string): boolean {
-    if (this.inheritedClaims.get(token) !== rowId) return false;
-    this.inheritedClaims.delete(token);
-    return true;
+  private takeInheritance(token: object, rowId: string, chosen: boolean): boolean {
+    let inherited = false;
+    for (const [holder, row] of [...this.inheritedClaims]) {
+      if (row !== rowId || (holder !== token && !chosen)) continue;
+      this.inheritedClaims.delete(holder);
+      inherited = true;
+    }
+    return inherited;
   }
 
   /**
@@ -1250,16 +1278,21 @@ export class DispensingComponent implements OnInit, OnDestroy {
    * A 409 body carries the server's sentence, not its key, so the reloaded
    * row decides: a colleague's claim on it means "take over?", anything else
    * (gone from the queue, prepared meanwhile) means the form stays closed.
+   *
+   * @param inherited an earlier request's claim on this row was this request's to settle: the form
+   *     opened anyway keeps it until it closes (S1750-11); when no form opens, it is let go
    */
   private dispenseClaimFailed(
     rx: WorkQueuePrescription,
     err: { status?: number; error?: { message?: string } },
+    inherited: boolean,
   ): void {
     if (err?.status !== 409) {
       this.toast.error(this.translate.instant('PHARMACY.QUEUE_CLAIM.FAILED'));
-      this.openFormFor(rx, false);
+      this.openFormFor(rx, inherited);
       return;
     }
+    if (inherited) this.passOnOrReleaseStaleClaim(rx.id);
     const refused = () =>
       this.toast.error(refusalReason(err) ?? this.translate.instant('PHARMACY.QUEUE_CLAIM.FAILED'));
     // The visible list refreshes with its own filter; the decision does not
@@ -1531,6 +1564,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
     this.claimPendingRowId.set(null);
     // Nothing is released under the next identity: those claims lapse on their own.
     this.inheritedClaims.clear();
+    this.claimsKeptByChoice.clear();
     this.saving.set(false);
     this.readyActionSaving.set(false);
     this.handOverClaimOwner = null;
