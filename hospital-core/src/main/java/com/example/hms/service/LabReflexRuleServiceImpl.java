@@ -62,9 +62,9 @@ public class LabReflexRuleServiceImpl implements LabReflexRuleService {
     public LabReflexRuleResponseDTO createRule(LabReflexRuleRequestDTO request, Locale locale) {
         validateRequest(request);
         LabTestDefinition triggerDef = loadTestDef(request.getTriggerTestDefinitionId());
-        assertMayMaintain(triggerDef, DEFINITION_NOT_FOUND, request.getTriggerTestDefinitionId());
+        assertMayMaintain(triggerDef, DEFINITION_NOT_FOUND);
         LabTestDefinition reflexDef  = loadTestDef(request.getReflexTestDefinitionId());
-        assertOrderedTestWithinScope(triggerDef, reflexDef, request.getReflexTestDefinitionId());
+        assertOrderedTestWithinScope(triggerDef, reflexDef);
 
         LabReflexRule rule = LabReflexRule.builder()
             .triggerTestDefinition(triggerDef)
@@ -95,7 +95,7 @@ public class LabReflexRuleServiceImpl implements LabReflexRuleService {
         LabReflexRule rule = reflexRuleRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException(RULE_NOT_FOUND));
         // Authority over the rule as it stands, before anything in the request is applied.
-        assertMayMaintain(rule.getTriggerTestDefinition(), RULE_NOT_FOUND, id);
+        assertMayMaintain(rule.getTriggerTestDefinition(), RULE_NOT_FOUND);
 
         if (request.getCondition() != null && !request.getCondition().isBlank()) {
             rule.setCondition(request.getCondition().trim());
@@ -107,14 +107,13 @@ public class LabReflexRuleServiceImpl implements LabReflexRuleService {
         if (request.getTriggerTestDefinitionId() != null) {
             LabTestDefinition newTrigger = loadTestDef(request.getTriggerTestDefinitionId());
             // ...and over the rule as it would become.
-            assertMayMaintain(newTrigger, DEFINITION_NOT_FOUND, request.getTriggerTestDefinitionId());
+            assertMayMaintain(newTrigger, DEFINITION_NOT_FOUND);
             rule.setTriggerTestDefinition(newTrigger);
         }
         if (request.getReflexTestDefinitionId() != null) {
             rule.setReflexTestDefinition(loadTestDef(request.getReflexTestDefinitionId()));
         }
-        assertOrderedTestWithinScope(rule.getTriggerTestDefinition(), rule.getReflexTestDefinition(),
-            rule.getReflexTestDefinition() != null ? rule.getReflexTestDefinition().getId() : null);
+        assertOrderedTestWithinScope(rule.getTriggerTestDefinition(), rule.getReflexTestDefinition());
         return reflexRuleMapper.toResponseDTO(reflexRuleRepository.save(rule));
     }
 
@@ -122,10 +121,10 @@ public class LabReflexRuleServiceImpl implements LabReflexRuleService {
      * The caller may write a rule whose trigger is {@code trigger}: a shared
      * trigger needs a verified super-admin; a hospital's trigger needs the
      * request pinned to that hospital (another hospital's is answered as
-     * {@code notFoundKey}/{@code id}, as an unknown id) and, for anyone but a
+     * {@code notFoundKey}, as an unknown id) and, for anyone but a
      * super-admin, a lab role held there.
      */
-    private void assertMayMaintain(LabTestDefinition trigger, String notFoundKey, Object id) {
+    private void assertMayMaintain(LabTestDefinition trigger, String notFoundKey) {
         UUID owner = hospitalIdOf(trigger);
         if (owner == null) {
             if (!actingScopeResolver.isVerifiedSuperAdmin()) {
@@ -135,7 +134,7 @@ public class LabReflexRuleServiceImpl implements LabReflexRuleService {
         }
         UUID acting = actingScopeResolver.requirePinned();
         if (!owner.equals(acting)) {
-            throw new ResourceNotFoundException(notFoundKey, id);
+            throw new ResourceNotFoundException(notFoundKey);
         }
         if (actingScopeResolver.isVerifiedSuperAdmin()) {
             return;
@@ -152,7 +151,7 @@ public class LabReflexRuleServiceImpl implements LabReflexRuleService {
      * hospital's rule never names another hospital's test (answered as an
      * unknown test).
      */
-    private static void assertOrderedTestWithinScope(LabTestDefinition trigger, LabTestDefinition ordered, Object orderedId) {
+    private static void assertOrderedTestWithinScope(LabTestDefinition trigger, LabTestDefinition ordered) {
         UUID orderedOwner = hospitalIdOf(ordered);
         if (orderedOwner == null) {
             return;
@@ -162,7 +161,7 @@ public class LabReflexRuleServiceImpl implements LabReflexRuleService {
             throw new FieldBusinessException("reflexTestDefinitionId", "lab.reflex.sharedTrigger.sharedTestOnly");
         }
         if (!orderedOwner.equals(triggerOwner)) {
-            throw new ResourceNotFoundException(DEFINITION_NOT_FOUND, orderedId);
+            throw new ResourceNotFoundException(DEFINITION_NOT_FOUND);
         }
     }
 
