@@ -3,25 +3,27 @@ package com.example.hms.service.impl;
 import com.example.hms.enums.HospitalLifecycleState;
 import com.example.hms.repository.HospitalRepository;
 import com.example.hms.service.HospitalLifecycleStatusService;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.EnumSet;
-import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongSupplier;
 
 /**
  * Mirrors {@link OrganizationLifecycleStatusServiceImpl} for the
- * hospital level (MVP-c batch). Same TTL cache + lazy refresh +
- * fail-permissive posture so a DB blip never locks every hospital out.
+ * hospital level (MVP-c batch). Same TTL cache, lazy refresh and failure
+ * posture — see {@link LifecycleBlockedIdCache}: a failed reload keeps the
+ * last good list.
+ *
+ * <p>Not {@code @Transactional}: the single repository read runs on its
+ * own, so a failure reaches the cache's fallback instead of surfacing as a
+ * rolled-back transaction.
  */
 @Service
-@RequiredArgsConstructor
-@Slf4j
 public class HospitalLifecycleStatusServiceImpl implements HospitalLifecycleStatusService {
 
     private static final Set<HospitalLifecycleState> BLOCKED_STATES = EnumSet.of(
@@ -31,41 +33,27 @@ public class HospitalLifecycleStatusServiceImpl implements HospitalLifecycleStat
         HospitalLifecycleState.PURGED
     );
 
-    private static final long CACHE_TTL_MILLIS = 30_000L;
+    private final LifecycleBlockedIdCache cache;
 
-    private final HospitalRepository hospitalRepository;
+    @Autowired
+    public HospitalLifecycleStatusServiceImpl(HospitalRepository hospitalRepository,
+                                              ObjectProvider<MeterRegistry> meterRegistry) {
+        this(hospitalRepository, meterRegistry.getIfAvailable(), System::currentTimeMillis);
+    }
 
-    private final AtomicReference<Snapshot> snapshot = new AtomicReference<>(null);
+    HospitalLifecycleStatusServiceImpl(HospitalRepository hospitalRepository,
+                                       MeterRegistry meterRegistry, LongSupplier clock) {
+        this.cache = new LifecycleBlockedIdCache("hospital",
+            () -> hospitalRepository.findIdsByLifecycleStateIn(BLOCKED_STATES), meterRegistry, clock);
+    }
 
     @Override
-    @Transactional(readOnly = true)
     public Set<UUID> getBlockedHospitalIds() {
-        Snapshot current = snapshot.get();
-        long now = System.currentTimeMillis();
-        if (current == null || now - current.loadedAtMillis > CACHE_TTL_MILLIS) {
-            current = reload();
-        }
-        return current.ids;
+        return cache.get();
     }
 
     @Override
     public void invalidate() {
-        snapshot.set(null);
+        cache.invalidate();
     }
-
-    private Snapshot reload() {
-        try {
-            Set<UUID> ids = new HashSet<>(
-                hospitalRepository.findIdsByLifecycleStateIn(BLOCKED_STATES));
-            Snapshot fresh = new Snapshot(Set.copyOf(ids), System.currentTimeMillis());
-            snapshot.set(fresh);
-            return fresh;
-        } catch (RuntimeException ex) {
-            log.warn("[HOSPITAL-LIFECYCLE-STATUS] Cache reload failed, returning empty set: {}",
-                ex.getMessage());
-            return new Snapshot(Set.of(), System.currentTimeMillis());
-        }
-    }
-
-    private record Snapshot(Set<UUID> ids, long loadedAtMillis) { }
 }
