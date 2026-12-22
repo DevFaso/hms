@@ -607,6 +607,36 @@ class PharmacyServiceSupportTest {
     }
 
     @Test
+    @DisplayName("S1753-6: a payment's row waits for the commit, and an audit failure never reaches the cashier")
+    void paymentPostedIsLoggedAfterCommitOnly() {
+        UUID userId = UUID.randomUUID();
+        UUID paymentId = UUID.randomUUID();
+        when(roleValidator.getCurrentUserId()).thenReturn(userId);
+        doThrow(new RuntimeException("audit down")).when(auditEventLogService).logEvent(any());
+
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            support.logPaymentPostedAfterCommit("desc", paymentId, "PHARMACY_SALE", HOSPITAL_ID);
+            verify(auditEventLogService, never()).logEvent(any());
+
+            assertThatCode(() -> List.copyOf(org.springframework.transaction.support
+                    .TransactionSynchronizationManager.getSynchronizations())
+                .forEach(org.springframework.transaction.support.TransactionSynchronization::afterCommit))
+                .doesNotThrowAnyException();
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        org.mockito.ArgumentCaptor<AuditEventRequestDTO> row =
+                org.mockito.ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(auditEventLogService).logEvent(row.capture());
+        assertThat(row.getValue().getEventType()).isEqualTo(AuditEventType.PAYMENT_POSTED);
+        assertThat(row.getValue().getUserId()).isEqualTo(userId);
+        assertThat(row.getValue().getHospitalId()).isEqualTo(HOSPITAL_ID);
+        assertThat(row.getValue().getResourceId()).isEqualTo(paymentId.toString());
+    }
+
+    @Test
     @DisplayName("logAudit: swallows audit-service failure")
     void logAuditSwallowsFailure() {
         when(roleValidator.getCurrentUserId()).thenReturn(UUID.randomUUID());

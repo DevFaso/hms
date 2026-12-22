@@ -2209,14 +2209,12 @@ off develop, drafted until `/code-review` + `/security-review`, never stacked.
   counts five audit events (`ChargebackReportService.BILLABLE`); that PR makes a discharge made on screen
   write `ADMISSION_DISCHARGED` and guards it (`ChargebackEventWritersGuardTest`). The comparison of the
   other four events with where they are written found these, all outside that PR's area:
-  (1) `LAB_RESULT_RELEASED`: releasing an already released result again answers 200 and is described as a
-  release a second time (`LabResultController.releaseLabResult`), so one release can be counted twice; a
-  result released by auto-verification (typed entry, the REST HL7 adapter) writes no release event, and the
-  MLLP auto-release row carries no hospital, so the estimate's hospital join drops it, and it is written
-  before the ingest commits (all three behind `hms.lab.auto-verification.enabled`, off by default; fix the
-  hospital and the after-commit together, or a rolled-back ingest becomes a counted row).
-  (2) `PAYMENT_POSTED`: a pharmacy counter sale (`PharmacySaleServiceImpl.createSale`) writes no payment
-  event; a pharmacy dispense payment writes its row before the commit (`PharmacyServiceSupport.logAudit`).
+  (1) `LAB_RESULT_RELEASED`: ✅ DONE (S1753-6): one event per result released, by hand or by auto-verification
+  (typed entry, both HL7 adapters), at the laboratory's hospital and after the commit.
+  (2) `PAYMENT_POSTED`: ✅ DONE (S1753-6): a counter sale posts it, and every till path posts it after the
+  commit (`ChargebackEventWritersGuardTest`). Still open: the other pharmacy rows (dispense, stock, claim,
+  payment reversed; none is counted) are written before the commit by `PharmacyServiceSupport.logAudit`, so an
+  action rolled back afterwards can leave a row.
   (3) Decisions owed, not defects: whether an ultrasound order counts as an imaging order (separate entity,
   never `IMAGING_ORDER_CREATED`), whether insurer remittances and paid pharmacy claims count as payments,
   whether a death closing a stay counts as a discharge (it is `DECEASED`, not counted today), and whether

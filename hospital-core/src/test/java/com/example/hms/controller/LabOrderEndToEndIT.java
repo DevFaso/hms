@@ -1149,7 +1149,17 @@ class LabOrderEndToEndIT extends BaseIT {
                 .with(signedInAs(director)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsBytes(java.util.Map.of("workflowVersion", signedVersion))))
             .andExpect(status().isOk()).andExpect(jsonPath("$.released").value(true)).andReturn();
-        responseVersion(released, id, signedVersion);
+        long releasedVersion = responseVersion(released, id, signedVersion);
+
+        // S1753-6: the same release sent again answers 200 and is not counted a second time.
+        mockMvc.perform(post(RESULT_RELEASE, id).contextPath(API)
+                .with(signedInAs(director)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsBytes(java.util.Map.of("workflowVersion", releasedVersion))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.released").value(true));
+        assertThat(applicationContext.getBean(com.example.hms.repository.AuditEventLogRepository.class).findAll())
+            .filteredOn(row -> id.toString().equals(row.getResourceId())
+                && row.getEventType() == com.example.hms.enums.AuditEventType.LAB_RESULT_RELEASED)
+            .hasSize(1);
     }
 
     @Test

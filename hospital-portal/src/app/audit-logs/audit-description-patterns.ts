@@ -1342,6 +1342,16 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: ['correction', 'original'],
   },
   {
+    key: 'AUDIT.DESC.LAB_ORDER_COMPLETED_LATE',
+    re: /^Laboratory order completed: its results were already released$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.LAB_AUTOVERIFICATION_ENTRY',
+    re: /^Autoverification on entry$/,
+    params: [],
+  },
+  {
     key: 'AUDIT.DESC.LAB_AUTOVERIFICATION',
     re: /^Autoverification on analyzer flag N via (.+)$/,
     params: ['source'],
@@ -1767,6 +1777,18 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.PHARMACY_PAYMENT',
     re: /^Pharmacy payment (\S+) (\S+) (\S+) for dispense (\S+)$/,
     params: ['method', 'amount', 'currency', 'dispense'],
+    localise: { method: 'enum' },
+  },
+  {
+    key: 'AUDIT.DESC.PHARMACY_PAYMENT_TOP_UP',
+    re: /^Pharmacy top-up payment (\S+) (\S+) (\S+) for dispense (\S+) \(the patient's share grew after an earlier payment\)$/,
+    params: ['method', 'amount', 'currency', 'dispense'],
+    localise: { method: 'enum' },
+  },
+  {
+    key: 'AUDIT.DESC.PHARMACY_COUNTER_SALE',
+    re: /^Pharmacy counter sale (\S+) (\S+) (\S+)$/,
+    params: ['method', 'amount', 'currency'],
     localise: { method: 'enum' },
   },
   {

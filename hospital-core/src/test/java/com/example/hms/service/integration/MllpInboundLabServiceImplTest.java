@@ -504,9 +504,33 @@ class MllpInboundLabServiceImplTest {
         assertThat(releases).hasSize(1);
         AuditEventRequestDTO release = releases.get(0);
         assertThat(release.getEntityType()).isEqualTo("LabResult");
-        assertThat(release.getUserName()).isEqualTo("MLLP:APP/FAC");
+        assertThat(release.getUserId()).isNull();
+        assertThat(release.getUserName()).as("a name would be looked up among the accounts").isNull();
         assertThat(release.getPatientId()).isNull();
         assertThat(release.getEventDescription()).contains("Autoverification").doesNotContain("5.4");
+        // S1753-6: a row naming no hospital is counted for none.
+        assertThat(auditCaptor.getAllValues()).extracting(AuditEventRequestDTO::getHospitalId)
+            .containsOnly(hospital.getId());
+    }
+
+    @Test
+    @DisplayName("S1753-6: nothing is audited until the ingest commits, so a rolled-back message is never counted")
+    void ingestAndAutoReleaseAreAuditedAfterCommitOnly() {
+        ReflectionTestUtils.setField(service, "autoReleaseEnabled", true);
+        when(specimenRepository.findByAccessionNumber("ACC-1")).thenReturn(Optional.of(specimen));
+        when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.processOruR01(List.of(observation("ACC-1", "5.4")), hospital, "APP", "FAC", null, "MSH|...\r");
+            verify(auditEventLogService, never()).logEvent(any());
+
+            List.copyOf(org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations())
+                .forEach(org.springframework.transaction.support.TransactionSynchronization::afterCommit);
+            verify(auditEventLogService, times(2)).logEvent(any());
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     private void configureRangesIn(String unit) {
