@@ -213,6 +213,24 @@ class SuperAdminDashboardServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("follow-up to #1752: a super-admin who selected a hospital reads its availability notes only")
+    void getRecentStaffAvailability_followsTheSelectedHospital() {
+        UUID selected = UUID.randomUUID();
+        when(staffAvailabilityRepository.findAllOfHospitalByOrderByDateDesc(any(), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of()));
+        com.example.hms.security.tenant.ActingScopeTestSupport.superAdminAt(UUID.randomUUID(), selected);
+        try {
+            assertThat(service.getRecentStaffAvailability(5)).isEmpty();
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+        org.mockito.Mockito.verify(staffAvailabilityRepository)
+            .findAllOfHospitalByOrderByDateDesc(org.mockito.ArgumentMatchers.eq(selected), any(Pageable.class));
+        org.mockito.Mockito.verify(staffAvailabilityRepository, org.mockito.Mockito.never())
+            .findAllByOrderByDateDesc(any());
+    }
+
+    @Test
     void getRecentPatientConsents_success() {
         Page<PatientConsentResponseDTO> page = new PageImpl<>(List.of(PatientConsentResponseDTO.builder().build()));
         when(patientConsentService.getAllConsents(any(Pageable.class))).thenReturn(page);

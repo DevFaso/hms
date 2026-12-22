@@ -275,8 +275,11 @@ public class SuperAdminDashboardServiceImpl implements SuperAdminDashboardServic
     public List<StaffAvailabilityResponseDTO> getRecentStaffAvailability(int limit) {
         int safeLimit = sanitizeLimit(limit, 20, 100);
         var pageable = PageRequest.of(0, safeLimit, Sort.by(Sort.Direction.DESC, "date"));
-        return staffAvailabilityRepository
-            .findAllByOrderByDateDesc(pageable)
+        // Follow-up to #1752: the note is a hospital's own text; a super-admin who selected one reads that one's.
+        UUID selected = recentHospitalScope();
+        return (selected == null
+            ? staffAvailabilityRepository.findAllByOrderByDateDesc(pageable)
+            : staffAvailabilityRepository.findAllOfHospitalByOrderByDateDesc(selected, pageable))
             .map(staffAvailabilityMapper::toDto)
             .getContent();
     }

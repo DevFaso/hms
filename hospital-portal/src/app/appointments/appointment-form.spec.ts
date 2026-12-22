@@ -1005,6 +1005,33 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
       expect(component.needsOverbookReason()).toBeTrue();
     }));
 
+    it('follow-up to #1752: a refusal read earlier does not hide the reason the server then asks', fakeAsync(() => {
+      const component = create({});
+      const service = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+      component.form.patientId = 'p';
+      askAt(component, undefined, ['09:20']);
+      component.form.overbookReason = 'Urgence';
+      // Sent, and never answered; the check then sees the time as taken.
+      service.create.and.returnValue(throwError(() => ({ status: 0 })));
+      component.submit();
+      component.timeRefusal.set('Ce créneau est déjà réservé');
+      service.create.calls.reset();
+      service.create.and.returnValue(
+        throwError(() => ({
+          status: 400,
+          error: { field: 'overbookReason', message: 'Ce créneau a été fermé.' },
+        })),
+      );
+
+      component.submit();
+      tick(300);
+      TestBed.inject(HttpTestingController).match(() => true);
+
+      expect(service.create).toHaveBeenCalledTimes(1);
+      expect(component.timeRefusal()).toBeNull();
+      expect(component.needsOverbookReason()).toBeTrue();
+    }));
+
     it('the free slots of the day are listed, in order; picking one is the time', fakeAsync(() => {
       const component = create({});
       askAt(component, undefined, ['10:00', '09:20']);

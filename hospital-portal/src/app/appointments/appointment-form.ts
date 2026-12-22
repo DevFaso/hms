@@ -717,6 +717,8 @@ export class AppointmentFormComponent implements OnInit {
         // Review of #1752: only for the clinician, day and time that were sent; a refusal that comes back after
         // the choice changed is said (the toast below) and opens nothing for the new one.
         if (refusesForOverbookReason(err) && this.slotKey() === sentKey) {
+          // Follow-up to #1752: only the reason is missing now; a refusal read earlier no longer hides its field.
+          this.timeRefusal.set(null);
           this.offSlot.set(true);
           this.reasonAskedByServer.set(true);
           // QA R115-P3-06: the server's own words under the field: a slot closed by hand is said so, with why.

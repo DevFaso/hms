@@ -154,6 +154,8 @@ class AppointmentBookingSlotRuleTest {
         when(appointmentRepository.findByStaff_IdAndAppointmentDate(any(), any())).thenReturn(List.of());
         when(slotPolicy.endFor(any(), any(), any())).thenReturn(TIME.plusMinutes(30));
         lenient().when(appointmentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        // Every request acts somewhere; the tests about another scope say so themselves.
+        actingAs(false, hospital.getId());
     }
 
     private AppointmentRequestDTO request(String overbookReason) {
@@ -469,13 +471,77 @@ class AppointmentBookingSlotRuleTest {
             .thenReturn("CLOSED: Department meeting");
 
         actingAs(true, UUID.randomUUID());
-        assertThat(service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, "root")).isNull();
+        // Follow-up to #1752: the time check as a whole, so its clinician answers as an unknown one.
+        assertThatThrownBy(() -> service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, "root"))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
         verify(slotPolicy, never()).closedSlotNotice(any(), any(), any());
 
         // Having selected the clinician's hospital, the same super-admin reads what its desk reads.
         actingAs(true, hospital.getId());
         assertThat(service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, "root"))
             .isEqualTo("CLOSED: Department meeting");
+    }
+
+    /** A time the clinician is not scheduled at, so the check has a reason to give; {@code root} signed up. */
+    private void aRefusedTime() {
+        User root = user("root", "ROLE_SUPER_ADMIN");
+        when(userRepository.findByUsername("root")).thenReturn(Optional.of(root));
+        when(staffAvailabilityService.isStaffAvailable(any(), any())).thenReturn(false);
+        when(messageSource.getMessage(eq("appointment.staff.unavailable.schedule"), any(), any()))
+            .thenReturn("OFF DUTY");
+    }
+
+    private void assertClinicianUnknownTo(String username) {
+        assertThatThrownBy(() ->
+            service.bookingTimeRefusal(staff.getId(), DAY, TIME, null, Locale.FRENCH, username))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, username))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("follow-up to #1752: a super-admin who selected another hospital is not told why a time is refused")
+    void theTimeCheckFollowsTheHospitalASuperAdminSelected() {
+        aRefusedTime();
+
+        actingAs(true, UUID.randomUUID());
+        assertClinicianUnknownTo("root");
+
+        actingAs(true, hospital.getId());
+        assertThat(service.bookingTimeRefusal(staff.getId(), DAY, TIME, null, Locale.FRENCH, "root"))
+            .isEqualTo("OFF DUTY");
+    }
+
+    @Test
+    @DisplayName("follow-up to #1752: a super-admin in global view acts at no hospital, so has no time check")
+    void theTimeCheckHasNoGlobalView() {
+        aRefusedTime();
+
+        com.example.hms.security.context.HospitalContextHolder.clear();
+        com.example.hms.security.tenant.ActingScopeTestSupport.globalSuperAdmin(UUID.randomUUID());
+        assertClinicianUnknownTo("root");
+    }
+
+    @Test
+    @DisplayName("follow-up to #1752: a desk of two hospitals is told of the one it acts at only")
+    void theTimeCheckFollowsTheHospitalADeskOfTwoActsAt() {
+        aRefusedTime();
+        Hospital second = new Hospital();
+        second.setId(UUID.randomUUID());
+        UserRoleHospitalAssignment here = assignmentRepository.findAllByUserId(desk.getId()).get(0);
+        UserRoleHospitalAssignment there = new UserRoleHospitalAssignment();
+        there.setUser(desk);
+        there.setRole(here.getRole());
+        there.setHospital(second);
+        there.setActive(true);
+        when(assignmentRepository.findAllByUserId(desk.getId())).thenReturn(List.of(here, there));
+
+        actingAs(false, second.getId());
+        assertClinicianUnknownTo("desk");
+
+        actingAs(false, hospital.getId());
+        assertThat(service.bookingTimeRefusal(staff.getId(), DAY, TIME, null, Locale.FRENCH, "desk"))
+            .isEqualTo("OFF DUTY");
     }
 
     @Test
