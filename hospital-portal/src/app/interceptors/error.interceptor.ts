@@ -142,6 +142,10 @@ const PAGE_HANDLED_403_ACTION_PATTERNS = [
   // midwife's order); the refusal of a cancel, or of CANCELLED sent through
   // the update, is shown in the procedure page's toast.
   /\/procedure-orders\/[^/?]+(\/cancel)?(\?|$)/,
+  // #1763: the interaction list is platform-maintained. A write refused to a
+  // stale session (create, edit, retire, reactivate) is answered on the page,
+  // which keeps the list and drops the controls; the 403 page lost the list.
+  /\/drug-interactions(\/[^/?]+(\/(deactivate|reactivate))?)?(\?|$)/,
 ];
 
 /**
