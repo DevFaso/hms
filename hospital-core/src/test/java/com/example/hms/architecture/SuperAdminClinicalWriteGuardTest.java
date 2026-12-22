@@ -90,7 +90,6 @@ class SuperAdminClinicalWriteGuardTest {
         Map.entry("FileUploadController#uploadProfileImage", "the caller's own profile image"),
         Map.entry("FileUploadController#deleteProfileImage", "the caller's own profile image"),
         Map.entry("FileUploadController#uploadChatAttachment", "the caller's own chat attachment"),
-        Map.entry("DrugInteractionAdminController", "drug-interaction catalogue configuration"),
         Map.entry("LabTestDefinitionController", "lab test catalogue configuration"),
         Map.entry("LabTestValidationStudyController", "lab method validation, no patient"),
         Map.entry("LabReflexRuleController", "lab reflex rule configuration"),

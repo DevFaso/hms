@@ -1654,7 +1654,7 @@ export const routes: Routes = [
       },
       // Drug-interaction KB curation (P2 #14). Roles mirror the backend
       // READ_ROLES on /drug-interactions exactly; write controls are gated
-      // in-component to WRITE_ROLES (PHARMACIST/HOSPITAL_ADMIN/SUPER_ADMIN).
+      // in-component to WRITE_ROLES (SUPER_ADMIN: the list is shared by every hospital).
       {
         path: 'pharmacy/drug-interactions',
         canActivate: [RoleGuard],
