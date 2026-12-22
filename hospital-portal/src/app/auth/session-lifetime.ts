@@ -55,6 +55,12 @@ export const SESSION_RESTORE_REQUEST = new HttpContextToken<boolean>(() => false
 /** Sent on that refresh, so logs (and the Playwright mocks) can tell it apart. */
 export const SESSION_RESTORE_HEADER = 'X-Session-Restore';
 
+/**
+ * The same header's value on the refresh that follows a support session the tab dropped (its token refused or
+ * expired): the server ends that support session, audited, and the super-admin's own session continues.
+ */
+export const SUPPORT_SESSION_DROPPED = 'support-session';
+
 /** The refresh minted a token for another account than the tab's (see AuthService.isTokenForShownAccount). */
 export const ACCOUNT_CHANGED_CODE = 'SESSION_ACCOUNT_CHANGED';
 

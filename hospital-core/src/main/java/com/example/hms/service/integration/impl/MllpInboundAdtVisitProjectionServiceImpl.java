@@ -186,6 +186,13 @@ public class MllpInboundAdtVisitProjectionServiceImpl
     }
 
     private Optional<VisitProjectionResult> tryReconcileAdmission(ProjectionContext ctx) {
+        // The stay's row lock first, before the stay is read and before anything of the message is
+        // written, as the on-screen discharge and the discharge approval take it. A discharge made
+        // on screen at the same moment has then committed, and the row read below is the committed
+        // one: an A03 for a stay already closed finds it closed (no second discharge row), and no
+        // message writes back a copy of the stay read before that discharge.
+        admissionRepository.findIdsByExternalVisit(ctx.app, ctx.fac, ctx.visitNumber, ctx.hospitalId)
+            .forEach(admissionRepository::lockStatusById);
         Optional<Admission> admission = admissionRepository
             .findFirstByExternalSendingApplicationAndExternalSendingFacilityAndExternalVisitNumberAndHospitalId(
                 ctx.app, ctx.fac, ctx.visitNumber, ctx.hospitalId);

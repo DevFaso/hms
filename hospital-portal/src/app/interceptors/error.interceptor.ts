@@ -13,6 +13,7 @@ import {
 } from '@angular/common/http';
 import { Injector, inject } from '@angular/core';
 import { Router } from '@angular/router';
+import { TranslateService } from '@ngx-translate/core';
 import {
   BehaviorSubject,
   EMPTY,
@@ -499,6 +500,11 @@ function tryRefreshAndRetry(
   );
 }
 
+/** The server refused the request because the session's holder was idle past the window. */
+function isIdleTimeout(error: HttpErrorResponse): boolean {
+  return (error.headers?.get('WWW-Authenticate') ?? '').includes('idle_timeout');
+}
+
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
   const auth = inject(AuthService);
@@ -571,7 +577,19 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         }
         if (impersonation.isActive() && !isRefreshCall) {
           impersonation.forceStop(sentFor ?? undefined);
+          // R115: said after the forced stop (which clears the toasts of the identity it leaves), so the
+          // super-admin reads why they are back on their own screens. Their own session is renewed by the
+          // refresh the next request triggers; when it was idle too, that refresh sends them to sign in.
           void router.navigate(['/super-admin']);
+          toast.warning(
+            injector
+              .get(TranslateService)
+              .instant(
+                isIdleTimeout(error)
+                  ? 'IMPERSONATION.INTERRUPTED_IDLE'
+                  : 'IMPERSONATION.INTERRUPTED',
+              ),
+          );
           return throwError(() => error);
         }
 

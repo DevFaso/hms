@@ -923,7 +923,7 @@
   <!-- ── MVP-4: support impersonation modal ─────────────────────────── -->
   @if (impersonateTarget(); as target) {
     <div
-      class="modal-overlay"
+      class="modal-backdrop"
       role="presentation"
       tabindex="-1"
       (click)="closeImpersonate()"
@@ -933,7 +933,7 @@
       <dialog
         aria-labelledby="user-list-dialog-3-title"
         aria-modal="true"
-        class="modal-content modal-md"
+        class="modal support-session-dialog"
         open
         (click)="$event.stopPropagation()"
         (keydown.escape)="$event.stopPropagation()"
@@ -1020,7 +1020,7 @@
           />
 
           @if (impersonateError(); as err) {
-            <p class="modal-error">{{ err }}</p>
+            <p class="modal-error" role="alert">{{ err }}</p>
           }
         </div>
         <div class="modal-actions">

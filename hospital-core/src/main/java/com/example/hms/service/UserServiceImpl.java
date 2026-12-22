@@ -1930,13 +1930,17 @@ public class UserServiceImpl implements UserService {
         Map<UUID, List<UserRoleHospitalAssignment>> assignments = directoryAssignments(users.getContent(), scope);
         Set<UUID> privileged = users.isEmpty() ? Set.of() : userRepository.findPrivilegedDirectoryIds(
             users.getContent().stream().map(User::getId).toList());
+        // A support session acts through one active role of the account: with none it can only be refused.
+        Set<UUID> withActiveRole = users.isEmpty() ? Set.of() : userRepository.findDirectoryIdsWithActiveRole(
+            users.getContent().stream().map(User::getId).toList());
         Map<UUID, String> profiles = directoryProfiles(users.getContent());
         return users.map(user -> {
             List<UserRoleHospitalAssignment> held = assignments.getOrDefault(user.getId(), List.of());
             UserSummaryDTO row = directoryRow(user, scope, manageable, held);
             if (row != null) {
                 row.setProfileType(profiles.get(user.getId()));
-                row.setImpersonationEligible(user.isActive() && !user.isDeleted() && !privileged.contains(user.getId()));
+                row.setImpersonationEligible(user.isActive() && !user.isDeleted() && !privileged.contains(user.getId())
+                    && withActiveRole.contains(user.getId()));
                 var options = row.getReactivationOptions();
                 if (options != null && !options.isEmpty()) {
                     // QA R107-07: an option is a way back only when its assignment takes the

@@ -15,6 +15,8 @@ import com.example.hms.security.TokenBlacklistService;
 import com.example.hms.security.TokenUserDescriptor;
 import com.example.hms.security.auth.TenantRoleAssignment;
 import com.example.hms.security.auth.TenantRoleAssignmentAccessor;
+import com.example.hms.exception.UnauthorizedException;
+import com.example.hms.service.SupportImpersonationService;
 import com.example.hms.security.context.ImpersonationContext;
 import com.example.hms.security.context.ImpersonationContextHolder;
 import com.example.hms.service.AuditEventLogService;
@@ -543,5 +545,292 @@ class SupportImpersonationServiceImplTest {
         assertThatThrownBy(() -> service.selectableRoles(targetId))
             .isInstanceOf(BusinessException.class)
             .extracting("messageKey").isEqualTo("support.target.superAdmin");
+    }
+
+    // ── R115: a support session never outlives the session it was started from ──
+
+    private ImpersonationStartRequestDTO startRequest() {
+        return ImpersonationStartRequestDTO.builder().targetUserId(targetId).reason("Checking a reported fault.").build();
+    }
+
+    @Test
+    @DisplayName("start remembers the sign-in session it was started from")
+    void startRegistersTheOriginSession() {
+        when(tokenProvider.getSessionId("original.super-admin.jwt")).thenReturn("sid-admin");
+
+        service.start(startRequest(), null, "original.super-admin.jwt");
+
+        assertThat(sessionTracker.findByOriginSession("sid-admin")).get()
+            .satisfies(info -> {
+                assertThat(info.impersonatorUserId()).isEqualTo(actorId);
+                assertThat(info.targetUserId()).isEqualTo(targetId);
+                assertThat(info.impersonationTokenJti()).isEqualTo("imp-jti");
+            });
+    }
+
+    @Test
+    @DisplayName("a start that completes after the super admin signed out opens nothing")
+    void startAfterTheOriginSessionEndedIsRefused() {
+        when(tokenProvider.getSessionId("original.super-admin.jwt")).thenReturn("sid-admin");
+        when(tokenBlacklistService.isSessionRevoked("sid-admin")).thenReturn(true);
+
+        var request = startRequest();
+        assertThatThrownBy(() -> service.start(request, null, "original.super-admin.jwt"))
+            .isInstanceOf(UnauthorizedException.class);
+
+        assertThat(sessionTracker.hasActive(actorId)).as("no support session is left open").isFalse();
+        assertThat(sessionTracker.findByOriginSession("sid-admin")).isEmpty();
+        verify(auditEventLogService, never()).logEvent(org.mockito.ArgumentMatchers.argThat(
+            row -> row.getEventType() == AuditEventType.IMPERSONATION_STARTED));
+        verify(tokenBlacklistService, never()).blacklist(any(), anyLong());
+    }
+
+    @Test
+    @DisplayName("a start whose own token was revoked meanwhile opens nothing either (a session without an id)")
+    void startAfterTheOriginTokenWasRevokedIsRefused() {
+        when(tokenBlacklistService.isBlacklisted("orig-jti")).thenReturn(true);
+
+        var request = startRequest();
+        assertThatThrownBy(() -> service.start(request, null, "original.super-admin.jwt"))
+            .isInstanceOf(UnauthorizedException.class);
+
+        assertThat(sessionTracker.hasActive(actorId)).isFalse();
+    }
+
+    @Test
+    @DisplayName("the origin session ending ends the support session: audited, token revoked, registry cleared")
+    void endForOriginSessionEndsTheSupportSession() {
+        java.time.Instant expiresAt = java.time.Instant.now().plusSeconds(900);
+        sessionTracker.register(actorId, targetId, "imp-jti", expiresAt, "sid-admin");
+
+        assertThat(service.endForOriginSession("sid-admin", SupportImpersonationService.REASON_SIGNED_OUT)).isTrue();
+
+        assertThat(sessionTracker.hasActive(actorId)).isFalse();
+        verify(tokenBlacklistService).blacklist("imp-jti", expiresAt.toEpochMilli());
+        ArgumentCaptor<AuditEventRequestDTO> captor = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(auditEventLogService).logEvent(captor.capture());
+        assertThat(captor.getValue().getEventType()).isEqualTo(AuditEventType.IMPERSONATION_ENDED);
+        assertThat(captor.getValue().getImpersonatorUserId()).isEqualTo(actorId);
+        assertThat(captor.getValue().getUserId()).isEqualTo(actorId);
+        assertThat(captor.getValue().getSubjectUserId()).isEqualTo(targetId);
+        assertThat(captor.getValue().getEventDescription()).endsWith("(the super admin signed out)");
+    }
+
+    @Test
+    @DisplayName("another session ending leaves the support session alone")
+    void endForOriginSessionOfAnotherSessionIsANoOp() {
+        sessionTracker.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(900), "sid-admin");
+
+        assertThat(service.endForOriginSession("sid-somebody-else", "x")).isFalse();
+        assertThat(service.endForOriginSession(null, "x")).isFalse();
+
+        assertThat(sessionTracker.hasActive(actorId)).isTrue();
+        verify(auditEventLogService, never()).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("sign-out with the support token: the tracked session ends once, under the super admin's identity")
+    void endSignedOutEndsTheTrackedSession() {
+        java.time.Instant expiresAt = java.time.Instant.now().plusSeconds(900);
+        sessionTracker.register(actorId, targetId, "imp-jti", expiresAt, "sid-admin");
+
+        service.endSignedOut(ImpersonationContext.of(actorId, "super.admin"), "nurse.alice", "imp-jti",
+            SupportImpersonationService.REASON_SIGNED_OUT);
+
+        assertThat(sessionTracker.hasActive(actorId)).isFalse();
+        ArgumentCaptor<AuditEventRequestDTO> captor = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(auditEventLogService, times(1)).logEvent(captor.capture());
+        assertThat(captor.getValue().getEventType()).isEqualTo(AuditEventType.IMPERSONATION_ENDED);
+        assertThat(captor.getValue().getUserId()).isEqualTo(actorId);
+        assertThat(captor.getValue().getImpersonatorUserId()).isEqualTo(actorId);
+        assertThat(captor.getValue().getSubjectUserId()).isEqualTo(targetId);
+    }
+
+    @Test
+    @DisplayName("sign-out with a support token the registry no longer holds: still audited, a newer session untouched")
+    void endSignedOutOfAnUntrackedSessionIsStillAudited() {
+        when(userRepository.findByUsername("nurse.alice")).thenReturn(Optional.of(target));
+        // A newer support session of the same super admin, with another token.
+        sessionTracker.register(actorId, targetId, "newer-jti", java.time.Instant.now().plusSeconds(900), "sid-new");
+
+        service.endSignedOut(ImpersonationContext.of(actorId, "super.admin"), "nurse.alice", "stale-jti",
+            SupportImpersonationService.REASON_SIGNED_OUT);
+
+        assertThat(sessionTracker.hasActive(actorId)).as("the newer session is not ended by a stale token").isTrue();
+        verify(tokenBlacklistService, never()).blacklist(eq("newer-jti"), anyLong());
+        ArgumentCaptor<AuditEventRequestDTO> captor = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(auditEventLogService, times(1)).logEvent(captor.capture());
+        assertThat(captor.getValue().getEventType()).isEqualTo(AuditEventType.IMPERSONATION_ENDED);
+        assertThat(captor.getValue().getSubjectUserId()).isEqualTo(targetId);
+    }
+
+    @Test
+    @DisplayName("sign-out without a verified impersonator ends nothing")
+    void endSignedOutWithoutAnImpersonatorIsANoOp() {
+        sessionTracker.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(900), "sid-admin");
+
+        service.endSignedOut(null, "nurse.alice", "imp-jti", "x");
+
+        assertThat(sessionTracker.hasActive(actorId)).isTrue();
+        verify(auditEventLogService, never()).logEvent(any());
+    }
+
+    // ── A session replaced between the lookup and the act (review of #1753) ──
+
+    /**
+     * A registry in which, right after a lookup hands a session back, that session is ended
+     * elsewhere and a replacement is registered for the same super admin: the interleaving a
+     * lookup-then-act has to survive.
+     */
+    private final class ReplacingTracker extends ImpersonationSessionTracker {
+        private boolean armed = true;
+
+        @Override
+        public Optional<ImpersonationSessionInfo> findByOriginSession(String originSessionId) {
+            return replaced(super.findByOriginSession(originSessionId));
+        }
+
+        @Override
+        public Optional<ImpersonationSessionInfo> get(UUID userId) {
+            return replaced(super.get(userId));
+        }
+
+        private Optional<ImpersonationSessionInfo> replaced(Optional<ImpersonationSessionInfo> found) {
+            if (armed && found.isPresent()) {
+                armed = false;
+                super.unregister(actorId, found.get());
+                super.register(actorId, targetId, "replacement-jti", java.time.Instant.now().plusSeconds(900), "sid-new");
+            }
+            return found;
+        }
+
+        boolean holdsTheReplacement() {
+            armed = false;
+            return super.get(actorId).map(info -> "replacement-jti".equals(info.impersonationTokenJti())).orElse(false);
+        }
+    }
+
+    private SupportImpersonationServiceImpl serviceOver(ImpersonationSessionTracker registry) {
+        SupportImpersonationServiceImpl built = new SupportImpersonationServiceImpl(
+            userRepository, tenantRoleAssignmentAccessor, tokenProvider,
+            mfaService, auditEventLogService, tokenBlacklistService, registry);
+        ReflectionTestUtils.setField(built, "impersonationTtlMs", 1_800_000L);
+        ReflectionTestUtils.setField(built, "requireMfaStrict", false);
+        return built;
+    }
+
+    private void assertTheReplacementIsUntouched(ReplacingTracker registry) {
+        assertThat(registry.holdsTheReplacement()).as("the replacement session is still registered").isTrue();
+        verify(tokenBlacklistService, never()).blacklist(eq("replacement-jti"), anyLong());
+        verify(auditEventLogService, never()).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("origin session ended, session replaced meanwhile: the replacement is neither revoked nor removed")
+    void endForOriginSessionNeverEndsAReplacement() {
+        ReplacingTracker registry = new ReplacingTracker();
+        registry.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(900), "sid-admin");
+        registry.armed = true;
+
+        boolean ended = serviceOver(registry).endForOriginSession("sid-admin", SupportImpersonationService.REASON_SIGNED_OUT);
+
+        assertThat(ended).as("the matched session was already ended elsewhere").isFalse();
+        assertTheReplacementIsUntouched(registry);
+    }
+
+    @Test
+    @DisplayName("sign-out with the support token, session replaced meanwhile: the replacement is left alone")
+    void endSignedOutNeverEndsAReplacement() {
+        ReplacingTracker registry = new ReplacingTracker();
+        registry.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(900), "sid-admin");
+        registry.armed = true;
+
+        serviceOver(registry).endSignedOut(ImpersonationContext.of(actorId, "super.admin"), "nurse.alice", "imp-jti",
+            SupportImpersonationService.REASON_SIGNED_OUT);
+
+        assertTheReplacementIsUntouched(registry);
+    }
+
+    @Test
+    @DisplayName("a session ended for its super admin, replaced meanwhile: the replacement is left alone")
+    void endForImpersonatorNeverEndsAReplacement() {
+        ReplacingTracker registry = new ReplacingTracker();
+        registry.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(900), "sid-admin");
+        registry.armed = true;
+
+        assertThat(serviceOver(registry).endForImpersonator(actorId, SupportImpersonationService.REASON_INTERRUPTED))
+            .isFalse();
+
+        assertTheReplacementIsUntouched(registry);
+    }
+
+    @Test
+    @DisplayName("stop with an earlier session's token leaves the session registered since")
+    void stopNeverRemovesAReplacement() {
+        ImpersonationContextHolder.set(ImpersonationContext.of(actorId, "super.admin"));
+        SecurityContextHolder.clearContext();
+        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("nurse.alice", "n/a"));
+        when(userRepository.findByUsername("nurse.alice")).thenReturn(Optional.of(target));
+        when(tokenProvider.getExpiration("impersonation.jwt"))
+            .thenReturn(new java.util.Date(System.currentTimeMillis() + 600_000L));
+        // The session of "impersonation.jwt" (imp-jti) ended elsewhere; this one was started since.
+        sessionTracker.register(actorId, targetId, "replacement-jti", java.time.Instant.now().plusSeconds(900), "sid-new");
+
+        service.stop("impersonation.jwt");
+
+        assertThat(sessionTracker.get(actorId).orElseThrow().impersonationTokenJti()).isEqualTo("replacement-jti");
+        verify(tokenBlacklistService, never()).blacklist(eq("replacement-jti"), anyLong());
+        // The token presented is still revoked: its own session is over.
+        verify(tokenBlacklistService).blacklist(eq("imp-jti"), anyLong());
+    }
+
+    // ── The portal dropped a support session and names it by its token (review of #1753) ──
+
+    @Test
+    @DisplayName("a dropped session named by its token ends: audited, token revoked, registry cleared")
+    void endForImpersonatorTokenEndsTheNamedSession() {
+        java.time.Instant expiresAt = java.time.Instant.now().plusSeconds(900);
+        sessionTracker.register(actorId, targetId, "imp-jti", expiresAt, "sid-admin");
+
+        assertThat(service.endForImpersonatorToken(actorId, "imp-jti", SupportImpersonationService.REASON_INTERRUPTED))
+            .isTrue();
+
+        assertThat(sessionTracker.hasActive(actorId)).isFalse();
+        verify(tokenBlacklistService).blacklist("imp-jti", expiresAt.toEpochMilli());
+        ArgumentCaptor<AuditEventRequestDTO> captor = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(auditEventLogService).logEvent(captor.capture());
+        assertThat(captor.getValue().getEventType()).isEqualTo(AuditEventType.IMPERSONATION_ENDED);
+        assertThat(captor.getValue().getEventDescription()).endsWith("(the support session was interrupted)");
+    }
+
+    @Test
+    @DisplayName("two browsers: a late notice of the first session never ends the second")
+    void endForImpersonatorTokenNeverEndsANewerSession() {
+        // Browser A's session ended; the same super admin opened this one since, in browser B.
+        sessionTracker.register(actorId, targetId, "jti-browser-b", java.time.Instant.now().plusSeconds(900), "sid-b");
+
+        assertThat(service.endForImpersonatorToken(actorId, "jti-browser-a", SupportImpersonationService.REASON_INTERRUPTED))
+            .isFalse();
+        assertThat(service.endForImpersonatorToken(actorId, null, "x")).isFalse();
+        assertThat(service.endForImpersonatorToken(actorId, " ", "x")).isFalse();
+        assertThat(service.endForImpersonatorToken(null, "jti-browser-b", "x")).isFalse();
+
+        assertThat(sessionTracker.get(actorId).orElseThrow().impersonationTokenJti()).isEqualTo("jti-browser-b");
+        verify(tokenBlacklistService, never()).blacklist(eq("jti-browser-b"), anyLong());
+        verify(auditEventLogService, never()).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("a token id of somebody else's session ends nothing of theirs")
+    void endForImpersonatorTokenIsBoundToTheCaller() {
+        UUID otherAdmin = UUID.randomUUID();
+        sessionTracker.register(otherAdmin, targetId, "jti-other-admin", java.time.Instant.now().plusSeconds(900), "sid-o");
+
+        assertThat(service.endForImpersonatorToken(actorId, "jti-other-admin", SupportImpersonationService.REASON_INTERRUPTED))
+            .isFalse();
+
+        assertThat(sessionTracker.hasActive(otherAdmin)).isTrue();
+        verify(tokenBlacklistService, never()).blacklist(eq("jti-other-admin"), anyLong());
+        verify(auditEventLogService, never()).logEvent(any());
     }
 }

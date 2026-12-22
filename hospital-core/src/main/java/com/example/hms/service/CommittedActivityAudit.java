@@ -2,6 +2,7 @@ package com.example.hms.service;
 
 import com.example.hms.enums.AuditStatus;
 import com.example.hms.enums.AuditEventType;
+import com.example.hms.model.Admission;
 import com.example.hms.model.Appointment;
 import com.example.hms.model.User;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
@@ -18,6 +19,31 @@ public final class CommittedActivityAudit {
         if (audit != null && saved != null) {
             auditBooking(audit, saved, saved.getCreatedBy(), AuditEventType.APPOINTMENT_CREATED);
         }
+    }
+
+    /**
+     * A stay was closed by a discharge made in the application: the one
+     * {@code ADMISSION_DISCHARGED} row of that discharge, written once it is
+     * committed. Called where {@link Admission#discharge} is, and nowhere else:
+     * an HL7 ADT discharge writes its own row on the first transition only,
+     * and neither path discharges a stay the other already closed, so a
+     * discharge is never counted twice. Ids only, no free text.
+     */
+    public static void discharged(AuditEventLogService audit, Admission stay) {
+        if (audit == null || stay == null) {
+            return;
+        }
+        var hospital = stay.getHospital();
+        record(audit, AuditEventRequestDTO.builder()
+            .eventType(AuditEventType.ADMISSION_DISCHARGED)
+            .entityType("ADMISSION")
+            .resourceId(stay.getId() != null ? stay.getId().toString() : null)
+            .userId(com.example.hms.security.CallerIdentity.currentUserId())
+            .patientId(stay.getPatient() == null ? null : stay.getPatient().getId())
+            .hospitalId(hospital == null ? null : hospital.getId())
+            .hospitalName(hospital == null ? null : hospital.getName())
+            .eventDescription("Stay discharged")
+            .build());
     }
 
     static void edited(AuditEventLogService audit, Appointment saved, User actor) {

@@ -337,6 +337,28 @@ class PlatformAnalyticsCountsPostgresIT {
             jdbc.update("update hospital.hospitals set organization_id = ? where id = ?", organizationId, hospitalB);
             assertThat(access.summary(hospitalB).used()).isEqualTo(4);
             assertThat(access.summary(hospitalB).allowed()).isOne();
+
+            // R115-P4b-M1: the platform reads the same overage for every organisation, no hospital picked.
+            var fixture = access.organizations().stream()
+                .filter(row -> row.organizationId().equals(organizationId)).findFirst().orElseThrow();
+            assertThat(fixture.planName()).isEqualTo("Test");
+            assertThat(fixture.used()).isEqualTo(4);
+            assertThat(fixture.allowed()).isOne();
+            var atHospitalA = fixture.hospitals().stream()
+                .filter(row -> row.hospitalId().equals(hospitalA)).findFirst().orElseThrow();
+            assertThat(atHospitalA.outOfPlan())
+                .extracting(com.example.hms.service.subscription.HospitalPlanAccess.ModuleUse::module)
+                .containsExactly("emergency", "imaging", "pharmacy");
+            assertThat(atHospitalA.outOfPlan())
+                .extracting(com.example.hms.service.subscription.HospitalPlanAccess.ModuleUse::uses)
+                .containsExactly(1L, 0L, 1L);
+            assertThat(atHospitalA.outOfPlan().get(0).lastUsedAt()).isNotNull();
+            assertThat(atHospitalA.outOfPlan().get(1).lastUsedAt()).isNull();
+            assertThat(fixture.hospitals()).isNotEmpty();
+            assertThat(fixture.hospitals().stream()
+                .flatMap(row -> row.outOfPlan().stream())
+                .map(com.example.hms.service.subscription.HospitalPlanAccess.ModuleUse::module))
+                .isNotEmpty().doesNotContain("lab");
         });
     }
 }

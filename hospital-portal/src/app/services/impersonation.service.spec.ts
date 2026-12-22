@@ -1,3 +1,4 @@
+import { TranslateService } from '@ngx-translate/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -78,6 +79,7 @@ describe('ImpersonationService', () => {
       'sessionBootstrap',
       'holdOriginalSession',
       'releaseOriginalSession',
+      'noteSupportSessionDropped',
     ]);
     auth.holdOriginalSession.and.callFake((token, profile) => (held = { token, profile }));
     auth.releaseOriginalSession.and.callFake(() => {
@@ -491,6 +493,7 @@ describe('ImpersonationService', () => {
             { provide: AuthService, useValue: auth },
             { provide: RoleContextService, useValue: roleContext },
             { provide: OidcAuthService, useValue: { signInAgain: () => false } },
+            { provide: TranslateService, useValue: { instant: (key: string) => key } },
           ],
         });
         service = TestBed.inject(ImpersonationService);
@@ -701,6 +704,35 @@ describe('ImpersonationService', () => {
 
     expect(auth.setToken).toHaveBeenCalledWith('super-admin.jwt');
     expect(service.active()?.impersonating).toBeFalse();
+  });
+
+  it('R115: a forced stop tells the next refresh that the support session was dropped', () => {
+    snapshot('super-admin.jwt');
+    storedToken = 'support-session.jwt';
+    service.active.set({ impersonating: true, targetUsername: 'nurse.alice' });
+
+    service.forceStop();
+
+    // Named by the support session's own token, read before the super-admin's replaced it.
+    expect(auth.noteSupportSessionDropped).toHaveBeenCalledOnceWith('support-session.jwt');
+    // Said after the super-admin's own token is back: the refresh it prepares is theirs.
+    expect(auth.setToken).toHaveBeenCalledBefore(auth.noteSupportSessionDropped);
+  });
+
+  it('R115: a forced stop with no support session on screen says nothing to the server', () => {
+    service.forceStop();
+
+    expect(auth.noteSupportSessionDropped).not.toHaveBeenCalled();
+  });
+
+  it('R115: a stop the server answered needs no such notice', () => {
+    snapshot('super-admin.jwt');
+    service.active.set({ impersonating: true, targetUsername: 'nurse.alice' });
+
+    service.stop().subscribe();
+    http.expectOne('/super-admin/impersonation/stop').flush({ impersonating: false });
+
+    expect(auth.noteSupportSessionDropped).not.toHaveBeenCalled();
   });
 
   it('refreshActive() mirrors the server response into the signal', () => {

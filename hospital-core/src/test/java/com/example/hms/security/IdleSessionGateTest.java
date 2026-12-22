@@ -140,4 +140,46 @@ class IdleSessionGateTest {
         assertThat(IdleSessionGate.WWW_AUTHENTICATE_CHALLENGE)
             .contains("Bearer", "error=\"invalid_token\"", "error_description=\"idle_timeout\"");
     }
+
+    // ── R115: a support session is held to the impersonator's window ──
+
+    @Test
+    @DisplayName("support session: the impersonator's window is the one read, and the one extended")
+    void supportSessionUsesTheImpersonatorsWindow() {
+        when(tracker.isEnabled()).thenReturn(true);
+        UUID impersonator = UUID.randomUUID();
+        when(tracker.isIdle(impersonator)).thenReturn(true, false);
+
+        assertThat(gate("").shouldRejectSupportSession(impersonator)).isTrue();
+        assertThat(gate("").shouldRejectSupportSession(impersonator)).isFalse();
+        gate("").touchSupportSession(impersonator);
+
+        verify(tracker).touch(impersonator);
+    }
+
+    @Test
+    @DisplayName("support session: without an impersonator it is refused and nothing is touched")
+    void supportSessionWithoutImpersonatorIsRefused() {
+        when(tracker.isEnabled()).thenReturn(true);
+
+        assertThat(gate("").shouldRejectSupportSession(null)).isTrue();
+        gate("").touchSupportSession(null);
+
+        verify(tracker, never()).touch(any());
+        verify(tracker, never()).isIdle(any());
+    }
+
+    @Test
+    @DisplayName("support session: nothing is refused or touched while idle tracking is off")
+    void supportSessionWhenTrackerDisabled() {
+        when(tracker.isEnabled()).thenReturn(false);
+        UUID impersonator = UUID.randomUUID();
+
+        assertThat(gate("").shouldRejectSupportSession(impersonator)).isFalse();
+        assertThat(gate("").shouldRejectSupportSession(null)).isFalse();
+        gate("").touchSupportSession(impersonator);
+
+        verify(tracker, never()).touch(any());
+        verify(tracker, never()).isIdle(any());
+    }
 }

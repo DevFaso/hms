@@ -35,7 +35,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -52,6 +55,8 @@ class DischargeApprovalServiceImplTest {
     @Mock private com.example.hms.repository.AdmissionRepository admissionRepository;
     @Mock private AdmissionStayEncounterService stayEncounters;
 
+    @Mock private jakarta.persistence.EntityManager entityManager;
+
     @InjectMocks private DischargeApprovalServiceImpl service;
 
     private UUID approvalId, registrationId, nurseStaffId, nurseAssignmentId;
@@ -65,6 +70,7 @@ class DischargeApprovalServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "entityManager", entityManager);
         approvalId = UUID.randomUUID();
         registrationId = UUID.randomUUID();
         nurseStaffId = UUID.randomUUID();
@@ -379,6 +385,129 @@ class DischargeApprovalServiceImplTest {
         order.verify(encounterAutoCompletion).completeAdmissionEncounters(stay.getId());
         // QA D760: the approval path closes the walk-in that led to the stay too.
         order.verify(encounterAutoCompletion).completeVisitsThatLedToAdmission(stay);
+    }
+
+    /** R115: each stay the approval closes is a discharge in the audit trail, once; a refused approval is none. */
+    @Test
+    void approve_auditsEachStayItDischarges_once() {
+        com.example.hms.service.AuditEventLogService audit =
+            mock(com.example.hms.service.AuditEventLogService.class);
+        service.setAuditEventLogService(audit);
+        DischargeApproval approval = buildApproval(DischargeStatus.PENDING);
+        Staff doctor = Staff.builder().build();
+        doctor.setId(doctorStaffId);
+        doctor.setHospital(hospital);
+        actAsStaff(doctor);
+        Role doctorRole = new Role();
+        doctorRole.setId(UUID.randomUUID());
+        doctorRole.setCode("DOCTOR");
+        UserRoleHospitalAssignment doctorAssignment = new UserRoleHospitalAssignment();
+        doctorAssignment.setId(doctorAssignmentId);
+        doctorAssignment.setHospital(hospital);
+        doctorAssignment.setRole(doctorRole);
+        doctor.setAssignment(doctorAssignment);
+        when(dischargeApprovalRepository.findById(approvalId)).thenReturn(Optional.of(approval));
+        when(staffRepository.findByIdAndActiveTrue(doctorStaffId)).thenReturn(Optional.of(doctor));
+        when(assignmentRepository.findById(doctorAssignmentId)).thenReturn(Optional.of(doctorAssignment));
+        when(dischargeApprovalRepository.save(approval)).thenReturn(approval);
+        com.example.hms.model.Admission mother = new com.example.hms.model.Admission();
+        mother.setId(UUID.randomUUID());
+        mother.setHospital(hospital);
+        mother.setAdmissionDateTime(java.time.LocalDateTime.now().minusDays(2));
+        mother.setStatus(com.example.hms.enums.AdmissionStatus.ACTIVE);
+        com.example.hms.model.Admission second = new com.example.hms.model.Admission();
+        second.setId(UUID.randomUUID());
+        second.setHospital(hospital);
+        second.setAdmissionDateTime(java.time.LocalDateTime.now().minusDays(1));
+        second.setStatus(com.example.hms.enums.AdmissionStatus.AWAITING_DISCHARGE);
+        when(admissionRepository.findByPatient_IdAndHospital_IdAndStatusIn(
+            org.mockito.ArgumentMatchers.eq(patientId), org.mockito.ArgumentMatchers.eq(hospitalId),
+            org.mockito.ArgumentMatchers.anyCollection())).thenReturn(java.util.List.of(mother, second));
+
+        service.approve(approvalId, buildDecision());
+
+        org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> events =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(audit, times(2)).logEvent(events.capture());
+        assertThat(events.getAllValues()).allSatisfy(event -> {
+            assertThat(event.getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.ADMISSION_DISCHARGED);
+            assertThat(event.getStatus()).isEqualTo(com.example.hms.enums.AuditStatus.SUCCESS);
+            assertThat(event.getHospitalId()).isEqualTo(hospitalId);
+        });
+        assertThat(events.getAllValues()).extracting(com.example.hms.payload.dto.AuditEventRequestDTO::getResourceId)
+            .containsExactlyInAnyOrder(mother.getId().toString(), second.getId().toString());
+    }
+
+    /** Review of #1753: a stay a direct discharge closed after the approval read it is not discharged or audited twice. */
+    @Test
+    void approve_skipsAStayClosedByAnotherRequestSinceItWasRead_andAuditsOnlyItsOwn() {
+        com.example.hms.service.AuditEventLogService audit =
+            mock(com.example.hms.service.AuditEventLogService.class);
+        service.setAuditEventLogService(audit);
+        DischargeApproval approval = buildApproval(DischargeStatus.PENDING);
+        Staff doctor = Staff.builder().build();
+        doctor.setId(doctorStaffId);
+        doctor.setHospital(hospital);
+        actAsStaff(doctor);
+        Role doctorRole = new Role();
+        doctorRole.setId(UUID.randomUUID());
+        doctorRole.setCode("DOCTOR");
+        UserRoleHospitalAssignment doctorAssignment = new UserRoleHospitalAssignment();
+        doctorAssignment.setId(doctorAssignmentId);
+        doctorAssignment.setHospital(hospital);
+        doctorAssignment.setRole(doctorRole);
+        doctor.setAssignment(doctorAssignment);
+        when(dischargeApprovalRepository.findById(approvalId)).thenReturn(Optional.of(approval));
+        when(staffRepository.findByIdAndActiveTrue(doctorStaffId)).thenReturn(Optional.of(doctor));
+        when(assignmentRepository.findById(doctorAssignmentId)).thenReturn(Optional.of(doctorAssignment));
+        when(dischargeApprovalRepository.save(approval)).thenReturn(approval);
+        com.example.hms.model.Admission mother = new com.example.hms.model.Admission();
+        mother.setId(UUID.randomUUID());
+        mother.setHospital(hospital);
+        mother.setAdmissionDateTime(java.time.LocalDateTime.now().minusDays(2));
+        mother.setStatus(com.example.hms.enums.AdmissionStatus.ACTIVE);
+        com.example.hms.model.Admission second = new com.example.hms.model.Admission();
+        second.setId(UUID.randomUUID());
+        second.setHospital(hospital);
+        second.setAdmissionDateTime(java.time.LocalDateTime.now().minusDays(1));
+        second.setStatus(com.example.hms.enums.AdmissionStatus.AWAITING_DISCHARGE);
+        when(admissionRepository.findByPatient_IdAndHospital_IdAndStatusIn(
+            org.mockito.ArgumentMatchers.eq(patientId), org.mockito.ArgumentMatchers.eq(hospitalId),
+            org.mockito.ArgumentMatchers.anyCollection())).thenReturn(java.util.List.of(mother, second));
+
+        // Read open by this approval; closed and committed by another request before the lock is granted.
+        when(admissionRepository.lockStatusById(mother.getId())).thenReturn(Optional.of("DISCHARGED"));
+        when(admissionRepository.lockStatusById(second.getId())).thenReturn(Optional.of("AWAITING_DISCHARGE"));
+
+        service.approve(approvalId, buildDecision());
+
+        org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> events =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(audit, times(1)).logEvent(events.capture());
+        assertThat(events.getValue().getResourceId()).isEqualTo(second.getId().toString());
+        assertThat(mother.getStatus()).as("not closed a second time here").isEqualTo(com.example.hms.enums.AdmissionStatus.ACTIVE);
+        verify(admissionRepository, never()).save(mother);
+        // The stay closed here is read again once its lock is held, before it is written.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(admissionRepository, entityManager);
+        order.verify(admissionRepository).lockStatusById(second.getId());
+        order.verify(entityManager).refresh(second);
+        order.verify(admissionRepository).save(second);
+        verify(entityManager, never()).refresh(mother);
+        assertThat(second.getStatus()).isEqualTo(com.example.hms.enums.AdmissionStatus.DISCHARGED);
+    }
+
+    @Test
+    void approve_refused_auditsNoDischarge() {
+        com.example.hms.service.AuditEventLogService audit =
+            mock(com.example.hms.service.AuditEventLogService.class);
+        service.setAuditEventLogService(audit);
+        when(dischargeApprovalRepository.findById(approvalId)).thenReturn(Optional.empty());
+
+        var decision = buildDecision();
+        assertThatThrownBy(() -> service.approve(approvalId, decision))
+            .isInstanceOf(RuntimeException.class);
+
+        verifyNoInteractions(audit);
     }
 
     @Test

@@ -937,7 +937,7 @@
       "FEATURE_KEYS": "Included features",
       "FEATURE_KEYS_PLACEHOLDER": "comma-separated keys",
       "PRICE": "Monthly price ({{currency}})",
-      "FEATURE_KEYS_HINT": "A subscribed organization only gets the ticked features. With none ticked, the plan restricts nothing.",
+      "FEATURE_KEYS_HINT": "The ticked features are the ones the plan includes. An unticked feature stays available to a subscribed organization: it is flagged as outside the plan, never blocked.",
       "FEATURE_KEYS_NONE": "The platform declares no feature for now.",
       "FEATURE_KEY_UNKNOWN": "key unknown to the platform: untick it to save"
     },
@@ -1262,6 +1262,8 @@
   },
   "IMPERSONATION": {
     "IDENTITY_CHANGED": "The signed-in account changed while the support session was starting. Nothing was started; try again.",
+    "INTERRUPTED": "The support session was interrupted. You are back in your own session.",
+    "INTERRUPTED_IDLE": "The support session ended after a period of inactivity.",
     "BANNER": "Support session: you are acting on behalf of",
     "OPENED_BY": "opened by",
     "EXIT": "Leave the support session",
@@ -2354,6 +2356,8 @@
       "SUPPORT_SESSION_REFUSED": "Support session refused: {{what}} (sign-in or recovery details)",
       "IMPERSONATION_STARTED": "Support session started as {{user}}. Reason: {{reason}}",
       "IMPERSONATION_ENDED": "Support session as {{user}} ended",
+      "IMPERSONATION_ENDED_BECAUSE": "Support session as {{user}} ended ({{why}})",
+      "ADMISSION_DISCHARGED": "Stay discharged",
       "USER_ACTION_REFUSED": "User {{action}} refused: the caller may not administer this account",
       "USER_REGISTRATION_REFUSED": "User registration refused: the caller may not grant these roles",
       "OWN_EMAIL_VERIFIED": "Own email address verified",
@@ -2774,6 +2778,12 @@
       "UPDATE": "update",
       "DELETE": "deletion",
       "RESTORE": "restoration"
+    },
+    "IMPERSONATION_END": {
+      "THE_SUPER_ADMIN_SIGNED_IN_AGAIN": "the super admin signed in again",
+      "THE_PORTAL_WAS_RELOADED": "the page was reloaded",
+      "THE_SUPER_ADMIN_SIGNED_OUT": "the super admin signed out",
+      "THE_SUPPORT_SESSION_WAS_INTERRUPTED": "the support session was interrupted"
     },
     "OWN_EMAIL_REFUSAL": {
       "THE_ACCOUNT_IS_LOCKED_AFTER_REPEATED_WRONG_PASSWORDS": "the account is locked after repeated wrong passwords",
@@ -8514,8 +8524,8 @@
         "IMAGING_RESULT_UPDATED": "Imaging Result Updated",
         "IMAGING_IMAGE_UPLOADED": "Imaging image attached",
         "IMAGING_IMAGE_DELETED": "Imaging image removed",
-        "IMPERSONATION_ENDED": "Impersonation Ended",
-        "IMPERSONATION_STARTED": "Impersonation Started",
+        "IMPERSONATION_ENDED": "Support session ended",
+        "IMPERSONATION_STARTED": "Support session started",
         "INTEGRATION_CONFIGURED": "Integration Configured",
         "INVOICE_CREATED": "Invoice Created",
         "INVOICE_UPDATED": "Invoice Updated",
@@ -18053,6 +18063,19 @@
         "liaison_cle": "Link key"
       }
     },
+    "PLAN_USE": {
+      "TITLE": "Subscription usage",
+      "HELP": "For each subscribed organization: the staff seats in use and the modules used outside the plan. Nothing is blocked; these overages are flagged for commercial follow-up.",
+      "SEATS": "Staff seats: {{used}} / {{allowed}}",
+      "OVER_SEATS": "Seat limit exceeded",
+      "ENDS": "Ends on {{date}}",
+      "OUT_OF_PLAN": "Outside the plan, access kept",
+      "LAST_USE": "last used outside the plan on {{date}}",
+      "WITHIN": "Within the plan",
+      "NONE": "No organization has an active plan.",
+      "LOAD_FAILED": "Subscription usage could not be loaded. Try again.",
+      "FLAGGED": "Overage flagged"
+    },
     "PLANS": {
       "TITLE": "Plans assigned to organizations",
       "HELP": "Choose an organization to see its plan and assign one. Assigning a new plan ends the current one.",
@@ -18060,7 +18083,7 @@
       "CHOOSE_ORGANISATION": "Choose an organization",
       "CURRENT": "Current plan:",
       "CURRENT_DETAIL": "{{seats}} seats, billed {{period}}, since {{since}}",
-      "NO_PLAN": "No active plan — full access to all modules.",
+      "NO_PLAN": "No active plan: full access to all modules. A plan never blocks a module; it only flags what it does not include.",
       "PLAN": "Plan",
       "CHOOSE_PLAN": "Choose a plan",
       "SEATS": "User seats",

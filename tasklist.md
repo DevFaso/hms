@@ -2205,6 +2205,34 @@ off develop, drafted until `/code-review` + `/security-review`, never stacked.
 
 ## Standing platform debt — owed, not parity
 
+- **Platform fixes after QA round 115 (fix/r115-platform), noted, not fixed there.** The cost estimate
+  counts five audit events (`ChargebackReportService.BILLABLE`); that PR makes a discharge made on screen
+  write `ADMISSION_DISCHARGED` and guards it (`ChargebackEventWritersGuardTest`). The comparison of the
+  other four events with where they are written found these, all outside that PR's area:
+  (1) `LAB_RESULT_RELEASED`: releasing an already released result again answers 200 and is described as a
+  release a second time (`LabResultController.releaseLabResult`), so one release can be counted twice; a
+  result released by auto-verification (typed entry, the REST HL7 adapter) writes no release event, and the
+  MLLP auto-release row carries no hospital, so the estimate's hospital join drops it, and it is written
+  before the ingest commits (all three behind `hms.lab.auto-verification.enabled`, off by default; fix the
+  hospital and the after-commit together, or a rolled-back ingest becomes a counted row).
+  (2) `PAYMENT_POSTED`: a pharmacy counter sale (`PharmacySaleServiceImpl.createSale`) writes no payment
+  event; a pharmacy dispense payment writes its row before the commit (`PharmacyServiceSupport.logAudit`).
+  (3) Decisions owed, not defects: whether an ultrasound order counts as an imaging order (separate entity,
+  never `IMAGING_ORDER_CREATED`), whether insurer remittances and paid pharmacy claims count as payments,
+  whether a death closing a stay counts as a discharge (it is `DECEASED`, not counted today), and whether
+  a nurse's unauthorised imaging request or a booking created as cancelled should count.
+  (4) Support sessions: a super admin who goes idle inside a support session is refused at once, but the
+  session's end is written to the audit trail only when they next refresh or sign in (no request arrives
+  to write it); the registry of active support sessions is per process (`ImpersonationSessionTracker`),
+  so with several instances a sign-out or a refresh on another instance does not see it.
+  The start-up refresh of a reloaded tab (`X-Session-Restore: 1`) still ends whichever support session
+  is tracked for the user, since a reloaded tab holds no support token to name it by (older than that PR);
+  the dropped-session refresh is bound to the session's own token. An ADT^A03 for a stay already closed
+  writes no second discharge row but still restamps the status and the discharge time (older too).
+  (5) Plan usage: the platform now reads every organisation's seats and out-of-plan modules on the plans
+  page (`GET /super-admin/subscriptions/usage`); the organisation and hospital lists do not show it yet.
+  `platform.out_of_plan_usage` keeps one row per out-of-plan request and is never trimmed; the read
+  aggregates it whole. The patient portal counts any visit, reads included, as a use (by design, noted).
 - **Portal Lows 2026-12-16 residuals (fix/portal-lows-2026-12-16, #1686), noted, not fixed there.**
   (1) Rex round 3: « Mes rendez-vous » and the dashboard's upcoming visits now re-judge at the hospital's
   midnight (`HospitalDayService`), but `isUpcomingAppointment` returns the server's `upcoming` flag

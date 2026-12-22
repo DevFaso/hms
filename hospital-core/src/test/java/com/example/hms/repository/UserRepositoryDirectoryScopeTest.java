@@ -290,6 +290,18 @@ class UserRepositoryDirectoryScopeTest {
             .extracting(User::getId).containsExactly(pending);
     }
 
+    @Test
+    @DisplayName("R115: only an account holding an active role assignment can be offered a support session")
+    void accountsWithAnActiveRoleAreTheOnesASupportSessionCanOpen() {
+        HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
+        UUID noRoleAtAll = user("no.role.at.all").getId();
+        entityManager.flush();
+
+        // pending: its only assignment is inactive; moved: one inactive, one active.
+        assertThat(userRepository.findDirectoryIdsWithActiveRole(Set.of(moved, pending, activeAtA, noRoleAtAll)))
+            .containsExactlyInAnyOrder(moved, activeAtA);
+    }
+
     private User user(String username) {
         return userRepository.save(User.builder()
             .username(username)

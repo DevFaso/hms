@@ -6,6 +6,7 @@ import {
   computed,
   inject,
   input,
+  output,
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -359,6 +360,8 @@ export class PlanAssignmentsComponent implements OnInit {
 
   /** The catalogue the page already loaded; only active plans can be assigned (the server refuses the rest). */
   readonly plans = input<SubscriptionPlan[]>([]);
+  /** R115-P4b-M1: a plan was assigned or ended, so what the page shows of usage is out of date. */
+  readonly changed = output<void>();
 
   readonly periods: readonly BillingPeriod[] = ['MONTHLY', 'QUARTERLY', 'ANNUAL'];
 
@@ -481,6 +484,7 @@ export class PlanAssignmentsComponent implements OnInit {
           this.planId.set('');
           this.seatLimit.set(null);
           this.reload();
+          this.changed.emit();
         },
         error: (err: unknown) => {
           this.saving.set(false);
@@ -513,6 +517,7 @@ export class PlanAssignmentsComponent implements OnInit {
         this.saving.set(false);
         this.toast.success(this.translate.instant('PLATFORM_SETUP.PLANS.ENDED'));
         this.reload();
+        this.changed.emit();
       },
       error: (err: unknown) => {
         this.saving.set(false);

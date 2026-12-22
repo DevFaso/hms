@@ -37,8 +37,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -71,6 +73,8 @@ class AdmissionServiceImplTest {
     @Mock private com.example.hms.service.recordaccess.BreakGlassGate breakGlassGate;
     @Mock private com.example.hms.repository.BillingInvoiceRepository billingInvoiceRepository;
 
+    @Mock private jakarta.persistence.EntityManager entityManager;
+
     @InjectMocks
     private AdmissionServiceImpl service;
 
@@ -81,6 +85,7 @@ class AdmissionServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "entityManager", entityManager);
         patientId = UUID.randomUUID();
         hospitalId = UUID.randomUUID();
         staffId = UUID.randomUUID();
@@ -819,6 +824,114 @@ class AdmissionServiceImplTest {
         when(admissionMapper.toResponseDTO(admission)).thenReturn(response);
 
         assertThat(service.dischargePatient(admissionId, request)).isEqualTo(response);
+    }
+
+    /** R115: a discharge made in the application is the audit event the cost estimate counts, once. */
+    @Test
+    void dischargePatient_auditsTheDischargeOnce_andNeverForARefusedSecondOne() {
+        com.example.hms.service.AuditEventLogService audit =
+            mock(com.example.hms.service.AuditEventLogService.class);
+        service.setAuditEventLogService(audit);
+        Admission admission = new Admission();
+        admission.setId(admissionId);
+        admission.setStatus(AdmissionStatus.ACTIVE);
+        admission.setPatient(patient);
+        admission.setHospital(hospital);
+        AdmissionDischargeRequestDTO request = new AdmissionDischargeRequestDTO();
+        request.setDischargingProviderId(staffId);
+        request.setDischargeDisposition(DischargeDisposition.HOME);
+        request.setDischargeSummary("Recovered, no complication");
+        request.setDischargeInstructions("Rest");
+        when(admissionRepository.findById(admissionId)).thenReturn(Optional.of(admission));
+        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(admissionRepository.save(admission)).thenReturn(admission);
+
+        service.dischargePatient(admissionId, request);
+        assertThatThrownBy(() -> service.dischargePatient(admissionId, request))
+            .isInstanceOf(com.example.hms.exception.ConflictException.class);
+
+        org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> event =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(audit, times(1)).logEvent(event.capture());
+        assertThat(event.getValue().getEventType())
+            .isEqualTo(com.example.hms.enums.AuditEventType.ADMISSION_DISCHARGED);
+        assertThat(event.getValue().getStatus()).isEqualTo(com.example.hms.enums.AuditStatus.SUCCESS);
+        assertThat(event.getValue().getEntityType()).isEqualTo("ADMISSION");
+        assertThat(event.getValue().getResourceId()).isEqualTo(admissionId.toString());
+        assertThat(event.getValue().getHospitalId()).isEqualTo(hospitalId);
+        assertThat(event.getValue().getPatientId()).isEqualTo(patientId);
+        // Ids only: nothing the clinician typed.
+        assertThat(event.getValue().getEventDescription()).isEqualTo("Stay discharged");
+        assertThat(event.getValue().getEventType())
+            .isIn(com.example.hms.observability.ChargebackReportService.BILLABLE);
+    }
+
+    /**
+     * Review of #1753: two discharges sent together both loaded the stay open. The second one takes the
+     * row lock after the first committed, reads the stay closed, and is refused: no second discharge row.
+     */
+    @Test
+    void dischargePatient_closedByAnotherRequestSinceItWasLoaded_isRefusedAndAuditsNothing() {
+        com.example.hms.service.AuditEventLogService audit =
+            mock(com.example.hms.service.AuditEventLogService.class);
+        service.setAuditEventLogService(audit);
+        Admission admission = new Admission();
+        admission.setId(admissionId);
+        admission.setStatus(AdmissionStatus.ACTIVE);
+        admission.setPatient(patient);
+        admission.setHospital(hospital);
+        AdmissionDischargeRequestDTO request = new AdmissionDischargeRequestDTO();
+        request.setDischargingProviderId(staffId);
+        request.setDischargeDisposition(DischargeDisposition.HOME);
+        request.setDischargeSummary("Recovered, no complication");
+        request.setDischargeInstructions("Rest");
+        when(admissionRepository.findById(admissionId)).thenReturn(Optional.of(admission));
+        lenient().when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        lenient().when(admissionRepository.save(admission)).thenReturn(admission);
+
+        // What this request loaded is still open; what is committed, read under the lock, is not.
+        when(admissionRepository.lockStatusById(admissionId)).thenReturn(Optional.of("DISCHARGED"));
+
+        assertThatThrownBy(() -> service.dischargePatient(admissionId, request))
+            .isInstanceOf(com.example.hms.exception.ConflictException.class);
+
+        assertThat(admission.getStatus()).isEqualTo(AdmissionStatus.ACTIVE);
+        verify(admissionRepository, never()).save(any());
+        verifyNoInteractions(audit);
+    }
+
+    /**
+     * The lock is taken on every discharge, before the stay is closed, and the stay is read again
+     * under it: what a transfer committed while this request waited is not overwritten.
+     */
+    @Test
+    void dischargePatient_takesTheDischargeLockBeforeClosingTheStay() {
+        com.example.hms.service.AuditEventLogService audit =
+            mock(com.example.hms.service.AuditEventLogService.class);
+        service.setAuditEventLogService(audit);
+        Admission admission = new Admission();
+        admission.setId(admissionId);
+        admission.setStatus(AdmissionStatus.ACTIVE);
+        admission.setPatient(patient);
+        admission.setHospital(hospital);
+        AdmissionDischargeRequestDTO request = new AdmissionDischargeRequestDTO();
+        request.setDischargingProviderId(staffId);
+        request.setDischargeDisposition(DischargeDisposition.HOME);
+        request.setDischargeSummary("Recovered, no complication");
+        request.setDischargeInstructions("Rest");
+        when(admissionRepository.findById(admissionId)).thenReturn(Optional.of(admission));
+        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(admissionRepository.save(admission)).thenReturn(admission);
+
+        when(admissionRepository.lockStatusById(admissionId)).thenReturn(Optional.of("ACTIVE"));
+
+        service.dischargePatient(admissionId, request);
+
+        org.mockito.InOrder order = inOrder(admissionRepository, entityManager);
+        order.verify(admissionRepository).lockStatusById(admissionId);
+        order.verify(entityManager).refresh(admission);
+        order.verify(admissionRepository).save(admission);
+        verify(audit, times(1)).logEvent(any());
     }
 
     /** QA D764: discharging the stay marks the registration DISCHARGED (it stays active). */

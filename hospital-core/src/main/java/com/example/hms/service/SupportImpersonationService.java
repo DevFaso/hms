@@ -72,6 +72,41 @@ public interface SupportImpersonationService {
      */
     boolean endForImpersonator(java.util.UUID impersonatorUserId, String reason);
 
+    /**
+     * Ends the super admin's tracked support session only when it is the one of the impersonation
+     * token {@code impersonationTokenJti}: the portal dropped that session and says which. A session
+     * of another token (one opened since, elsewhere) is left alone and {@code false} is answered.
+     * {@code impersonatorUserId} is the verified caller, never a value of the request.
+     */
+    boolean endForImpersonatorToken(java.util.UUID impersonatorUserId, String impersonationTokenJti, String reason);
+
+    /** Audit reason: the super admin signed out, during the support session or while it was starting. */
+    String REASON_SIGNED_OUT = "the super admin signed out";
+
+    /** Audit reason: the portal dropped a support session whose token was refused or had expired. */
+    String REASON_INTERRUPTED = "the support session was interrupted";
+
+    /**
+     * Ends the support session that was started from the sign-in session
+     * {@code originSessionId}, when that session ends (a sign-out, a lock-screen
+     * lockout): as {@link #endForImpersonator}. Nothing when no support session
+     * was started from it.
+     *
+     * @return {@code true} when an active session was ended
+     */
+    boolean endForOriginSession(String originSessionId, String reason);
+
+    /**
+     * A sign-out presented a support-session token: the session ends now, with
+     * its IMPERSONATION_ENDED row. {@code verified} is the impersonator read
+     * from the verified token, never from a request value. The tracked session
+     * is ended as by {@link #endForImpersonator} when the token is its own; a
+     * session the registry no longer holds is still audited as ended. The
+     * caller revokes the presented token.
+     */
+    void endSignedOut(com.example.hms.security.context.ImpersonationContext verified, String targetUsername,
+                      String impersonationTokenJti, String reason);
+
     /** Reflects the current request's {@code ImpersonationContextHolder} state. */
     ImpersonationActiveResponseDTO getActive();
 }

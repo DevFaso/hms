@@ -157,6 +157,52 @@ describe('UserListComponent registration', () => {
     );
   });
 
+  it('R115: the support-session dialog is a house modal whose actions stay on screen', () => {
+    const impersonation = TestBed.inject(ImpersonationService) as unknown as Record<
+      string,
+      unknown
+    >;
+    impersonation['selectableRoles'] = jasmine
+      .createSpy('selectableRoles')
+      .and.returnValue(of(['ROLE_NURSE', 'ROLE_HOSPITAL_ADMIN']));
+    component.openImpersonate({
+      id: 'multi',
+      username: 'multi.role',
+      email: '',
+      firstName: 'Synthetic',
+      lastName: 'Staff',
+      active: true,
+      accessActive: true,
+      deleted: false,
+      roleName: 'ROLE_NURSE',
+      roleCount: 2,
+      profileType: 'STAFF',
+      impersonationEligible: true,
+    });
+    fixture.detectChanges();
+
+    const backdrop = fixture.nativeElement.querySelector(
+      '[data-test="impersonate-modal"]',
+    ) as HTMLElement;
+    const dialog = backdrop.querySelector('dialog') as HTMLElement;
+    // The same classes as the other dialogs of this page, not ones nothing styles.
+    expect(backdrop.classList).toContain('modal-backdrop');
+    expect(dialog.classList).toContain('modal');
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(dialog.hasAttribute('appdialogfocus')).withContext('focus is kept inside').toBeTrue();
+    // An overlay over the page, and a dialog that fits the viewport with its buttons in view.
+    expect(getComputedStyle(backdrop).position).toBe('fixed');
+    const start = dialog.querySelector('.modal-actions .btn-danger') as HTMLElement;
+    const box = dialog.getBoundingClientRect();
+    const button = start.getBoundingClientRect();
+    expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+    expect(box.right).toBeLessThanOrEqual(window.innerWidth);
+    expect(button.bottom)
+      .withContext('the start button is on screen')
+      .toBeLessThanOrEqual(window.innerHeight);
+    expect(button.top).toBeGreaterThanOrEqual(0);
+  });
+
   it('support session of a single-role target: no choice, that role is sent', () => {
     const impersonation = TestBed.inject(ImpersonationService) as unknown as Record<
       string,

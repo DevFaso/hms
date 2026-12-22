@@ -187,4 +187,69 @@ class ImpersonationReloadRefreshTest {
 
         verify(jwtTokenProvider, never()).generateAccessToken(any(TokenUserDescriptor.class), any(), any());
     }
+
+    // ── R115: the portal dropped a support session it could no longer use ──
+
+    private ResultActions refreshAfterDropping(String headerValue) throws Exception {
+        return mockMvc.perform(post("/auth/token/refresh").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"refreshToken\":\"cdx-refresh\"}").header("X-Session-Restore", headerValue));
+    }
+
+    @Test
+    void theRefreshAfterADroppedSupportSessionEndsThatSessionAndReturnsTheAdminsOwnSession() throws Exception {
+        when(supportImpersonationService.endForImpersonatorToken(eq(admin.getId()), eq("imp-jti-1"), any()))
+            .thenReturn(true);
+
+        refreshAfterDropping("support-session:imp-jti-1").andExpect(status().isOk())
+            .andExpect(jsonPath("$.accessToken").value("cdx-admin-access"));
+
+        verify(supportImpersonationService)
+            .endForImpersonatorToken(admin.getId(), "imp-jti-1", SupportImpersonationService.REASON_INTERRUPTED);
+        // Only the session named: never whichever one is tracked for the user.
+        verify(supportImpersonationService, never()).endForImpersonator(any(), any());
+    }
+
+    @Test
+    void aLateRefreshNamingAnEarlierSessionLeavesTheNewerOneAndIsRefused() throws Exception {
+        // The session tracked now is a newer one, of another token: the service ends nothing.
+        when(supportImpersonationService.endForImpersonatorToken(eq(admin.getId()), eq("imp-jti-old"), any()))
+            .thenReturn(false);
+
+        refreshAfterDropping("support-session:imp-jti-old").andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.accessToken").doesNotExist());
+
+        verify(supportImpersonationService, never()).endForImpersonator(any(), any());
+        verify(jwtTokenProvider, never()).generateAccessToken(any(TokenUserDescriptor.class), any(), any());
+    }
+
+    @Test
+    void aDroppedSessionThatNamesNoTokenEndsNothing() throws Exception {
+        for (String value : java.util.List.of("support-session", "support-session:", "support-session:a b",
+                "support-session:" + "x".repeat(129))) {
+            refreshAfterDropping(value).andExpect(status().isForbidden());
+        }
+
+        verify(supportImpersonationService, never()).endForImpersonator(any(), any());
+        verify(supportImpersonationService, never()).endForImpersonatorToken(any(), any(), any());
+    }
+
+    @Test
+    void thatRefreshIsStillHeldToTheSuperAdminsOwnIdleWindow() throws Exception {
+        when(supportImpersonationService.endForImpersonatorToken(eq(admin.getId()), eq("imp-jti-1"), any()))
+            .thenReturn(true);
+        idleClock.addAndGet(16 * 60_000L);
+
+        refreshAfterDropping("support-session:imp-jti-1").andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.accessToken").doesNotExist());
+
+        verify(jwtTokenProvider, never()).generateAccessToken(any(TokenUserDescriptor.class), any(), any());
+    }
+
+    @Test
+    void anUnknownValueOfTheHeaderEndsNothing() throws Exception {
+        refreshAfterDropping("true").andExpect(status().isForbidden());
+
+        verify(supportImpersonationService, never()).endForImpersonator(any(), any());
+        verify(supportImpersonationService, never()).endForImpersonatorToken(any(), any(), any());
+    }
 }

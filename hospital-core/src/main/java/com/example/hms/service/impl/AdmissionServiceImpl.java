@@ -99,6 +99,9 @@ public class AdmissionServiceImpl implements AdmissionService {
     private final BreakGlassGate breakGlassGate;
     private final com.example.hms.repository.BillingInvoiceRepository billingInvoiceRepository;
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+
     /** QA D603: the stay statuses that may still be cancelled. */
     private static final java.util.Set<com.example.hms.enums.AdmissionStatus> CANCELLABLE_STATUSES = java.util.EnumSet.of(
         com.example.hms.enums.AdmissionStatus.PENDING, com.example.hms.enums.AdmissionStatus.ACTIVE,
@@ -423,9 +426,16 @@ public class AdmissionServiceImpl implements AdmissionService {
         // QA D267: a second discharge answered 200 and overwrote the summary,
         // the instructions and the discharge time the after-visit summary was
         // built from. A closed stay is not discharged again.
-        if (CLOSED_STAY_STATUSES.contains(admission.getStatus())) {
+        // Under the row lock, on the status committed now: of two discharges sent together the
+        // second waits here, then reads the first one's and is refused, so the stay is closed and
+        // its discharge audited once (the cost estimate counts that row).
+        if (CLOSED_STAY_STATUSES.contains(admission.getStatus()) || closedSinceLoaded(admissionId)) {
             throw new ConflictException("admission.discharge.alreadyClosed");
         }
+        // The stay was read before its lock was held: what another writer (an HL7 transfer)
+        // committed while this request waited is read again now, so this discharge is applied to
+        // the stay as it stands and never writes the earlier copy back over it.
+        entityManager.refresh(admission);
 
         Staff dischargingProvider = staffRepository.findById(request.getDischargingProviderId())
             .orElseThrow(() -> new ResourceNotFoundException("admission.dischargingProvider.notFound", request.getDischargingProviderId()));
@@ -453,6 +463,8 @@ public class AdmissionServiceImpl implements AdmissionService {
         addDialogFollowUp(admission, request);
 
         admission = admissionRepository.save(admission);
+        // The discharge itself, in the audit trail (the cost estimate counts it).
+        com.example.hms.service.CommittedActivityAudit.discharged(auditEventLogService, admission);
 
         // The stay's encounter carries the discharge (D151), then it and only
         // it is completed (D134).
@@ -669,6 +681,17 @@ public class AdmissionServiceImpl implements AdmissionService {
                     ex.getClass().getSimpleName());
             }
         });
+    }
+
+    /**
+     * Takes the stay's row lock and says whether the stay was closed by somebody else since this
+     * transaction loaded it ({@code AdmissionRepository#lockStatusById}).
+     */
+    private boolean closedSinceLoaded(UUID admissionId) {
+        return admissionRepository.lockStatusById(admissionId)
+            .map(status -> com.example.hms.enums.AdmissionStatus.OPEN.stream()
+                .noneMatch(open -> open.name().equals(status)))
+            .orElse(false);
     }
 
     /** Load with the same tenant guard as {@link #getAdmission}. */

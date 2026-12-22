@@ -27,6 +27,7 @@ import { targetHospitalRequestOptions } from '../core/request-scope';
 import { RoleContextService } from '../core/role-context.service';
 import { SessionScopeService } from '../core/session-scope.service';
 import { ImpersonationService, SUPPORT_SESSION } from '../services/impersonation.service';
+import { TranslateService } from '@ngx-translate/core';
 import { DowntimeService } from '../services/downtime.service';
 import { STEP_UP_REQUEST } from '../services/step-up';
 import { SESSION_RESTORE_REQUEST } from '../auth/session-lifetime';
@@ -40,6 +41,7 @@ describe('errorInterceptor', () => {
   let auth: jasmine.SpyObj<AuthService>;
   let router: jasmine.SpyObj<Router>;
   let impersonation: jasmine.SpyObj<ImpersonationService>;
+  let toast: ToastService;
   let sessionScope: jasmine.SpyObj<SessionScopeService>;
   let selectedHospital: string | null;
   let noteRefusal: jasmine.Spy;
@@ -91,6 +93,7 @@ describe('errorInterceptor', () => {
         { provide: OidcAuthService, useValue: { signInAgain } },
         { provide: Router, useValue: router },
         { provide: ImpersonationService, useValue: impersonation },
+        { provide: TranslateService, useValue: { instant: (key: string) => key } },
         { provide: SessionScopeService, useValue: sessionScope },
         {
           provide: RoleContextService,
@@ -104,6 +107,8 @@ describe('errorInterceptor', () => {
     });
     http = TestBed.inject(HttpClient);
     httpMock = TestBed.inject(HttpTestingController);
+    toast = TestBed.inject(ToastService);
+    spyOn(toast, 'warning').and.callThrough();
   });
 
   afterEach(() => httpMock.verify());
@@ -990,6 +995,46 @@ describe('errorInterceptor', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/super-admin']);
     expect(auth.refreshTokenRequest).not.toHaveBeenCalled();
     expect(error?.status).toBe(401);
+  });
+
+  it('R115: a support session refused by the server returns the super-admin to their screens with the reason', () => {
+    impersonation.isActive.and.returnValue(true);
+
+    http.get('/auth/session/bootstrap').subscribe({ error: () => undefined });
+    httpMock
+      .expectOne('/auth/session/bootstrap')
+      .flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    expect(toast.warning).toHaveBeenCalledOnceWith('IMPERSONATION.INTERRUPTED');
+    // After the forced stop, which clears the toasts of the identity it leaves.
+    expect(impersonation.forceStop).toHaveBeenCalledBefore(toast.warning);
+    expect(router.navigate).toHaveBeenCalledOnceWith(['/super-admin']);
+    expect(router.navigate).not.toHaveBeenCalledWith(['/login']);
+    expect(auth.logout).not.toHaveBeenCalled();
+  });
+
+  it('R115: a support session that ended on the idle timeout says so', () => {
+    impersonation.isActive.and.returnValue(true);
+
+    http.get('/data').subscribe({ error: () => undefined });
+    httpMock.expectOne('/data').flush(null, {
+      status: 401,
+      statusText: 'Unauthorized',
+      headers: {
+        'WWW-Authenticate':
+          'Bearer realm="Hospital", error="invalid_token", error_description="idle_timeout"',
+      },
+    });
+
+    expect(toast.warning).toHaveBeenCalledOnceWith('IMPERSONATION.INTERRUPTED_IDLE');
+    expect(router.navigate).toHaveBeenCalledOnceWith(['/super-admin']);
+  });
+
+  it('R115: an ordinary 401 shows no support-session message', () => {
+    http.get('/data').subscribe({ error: () => undefined });
+    httpMock.expectOne('/data').flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    expect(toast.warning).not.toHaveBeenCalled();
   });
 
   it('review of #1742: a 401 on a stop sent for an earlier support session leaves the current one alone', () => {

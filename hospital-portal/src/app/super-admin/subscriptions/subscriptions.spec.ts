@@ -38,9 +38,18 @@ describe('SubscriptionsComponent', () => {
       'deactivatePlan',
       'reactivatePlan',
       'listFeatureKeys',
+      'usage',
     ]);
     service.listPlans.and.returnValue(of([] as SubscriptionPlan[]));
     service.listFeatureKeys.and.returnValue(of(['ff.platform.billing', 'ff.platform.ehr']));
+    service.usage.and.returnValue(of([]));
+  });
+
+  it('R115-P4b-M1: the plans page itself shows subscription usage, with no hospital picked', () => {
+    setup();
+
+    expect(service.usage).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-testid="plan-usage"]')).not.toBeNull();
   });
 
   it('opens the form when New plan is clicked even though every field is empty', () => {

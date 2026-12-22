@@ -25,6 +25,7 @@ import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive'
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { ToastService } from '../../core/toast.service';
 import { PlanAssignmentsComponent } from './plan-assignments.component';
+import { PlanUsageComponent } from './plan-usage.component';
 import { featureKeyTitleKey, splitFeatureKeys } from '../../shared/feature-key-labels';
 import { PluralPipe } from '../../shared/i18n/plural';
 import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
@@ -65,6 +66,7 @@ const FRESH_REQUEST: SubscriptionPlanRequest = {
     InlineDiscardAskComponent,
     SubmitGuardDirective,
     PlanAssignmentsComponent,
+    PlanUsageComponent,
     PluralPipe,
   ],
   templateUrl: './subscriptions.html',
