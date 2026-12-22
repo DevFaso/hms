@@ -1336,6 +1336,9 @@ class LabResultServiceImplLifecycleTest {
         when(labResultRepository.findByLabOrder_Id(order.getId())).thenReturn(List.of(alreadyReleased));
         when(labResultMapper.toResponseDTO(alreadyReleased)).thenReturn(LabResultResponseDTO.builder().build());
 
+        // Review of #1758: the audit writer failing after the commit is not the reader's error.
+        when(auditEventLogService.logEvent(any())).thenThrow(new IllegalStateException("audit down"));
+
         service.releaseLabResult(alreadyReleased.getId(), true, Locale.ENGLISH);
 
         // S1753-6: the repair is recorded as the order's completion, never as a second release.

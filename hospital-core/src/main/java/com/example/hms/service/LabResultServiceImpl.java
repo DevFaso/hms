@@ -980,6 +980,21 @@ public class LabResultServiceImpl implements LabResultService {
         }
     }
 
+    /**
+     * Written once the change is committed. The audit writer's own transaction can still fail as it commits, and
+     * an exception here would answer the reader with an error for a change that was saved: it is logged instead.
+     */
+    private void logAfterCommit(AuditEventRequestDTO event) {
+        TransactionCallbacks.afterCommit(() -> {
+            try {
+                auditEventLogService.logEvent(event);
+            } catch (RuntimeException ex) {
+                LOG.warn("Audit row {} not written for {} {}: {}", event.getEventType(), event.getEntityType(),
+                    event.getResourceId(), ex.getClass().getSimpleName());
+            }
+        });
+    }
+
     private void auditWorkflow(LabResult result, UUID actor, UUID hospital,
                                AuditEventRequestDTO.AuditEventRequestDTOBuilder builder,
                                java.util.Map<String, Object> details) {
@@ -988,7 +1003,7 @@ public class LabResultServiceImpl implements LabResultService {
             .patientId(order.getPatient() == null ? null : order.getPatient().getId())
             .entityType(LAB_RESULT_REFERENCE_TYPE).resourceId(result.getId().toString())
             .details(details).build();
-        TransactionCallbacks.afterCommit(() -> auditEventLogService.logEvent(event));
+        logAfterCommit(event);
     }
 
     private static List<String> changedFields(LabResult result, LabResultRequestDTO request,
@@ -2402,7 +2417,7 @@ public class LabResultServiceImpl implements LabResultService {
             .entityType("LAB_ORDER")
             .resourceId(order.getId().toString())
             .build();
-        TransactionCallbacks.afterCommit(() -> auditEventLogService.logEvent(event));
+        logAfterCommit(event);
     }
 
     /**
@@ -2412,7 +2427,6 @@ public class LabResultServiceImpl implements LabResultService {
      * is committed, from ids only.
      */
     private void auditAutoReleaseAfterCommit(LabResult result, LabOrder order) {
-        UUID resultId = result.getId();
         AuditEventRequestDTO event = AuditEventRequestDTO.builder()
             .eventType(AuditEventType.LAB_RESULT_RELEASED)
             .status(AuditStatus.SUCCESS)
@@ -2420,15 +2434,9 @@ public class LabResultServiceImpl implements LabResultService {
             .patientId(order.getPatient() == null ? null : order.getPatient().getId())
             .eventDescription("Autoverification on entry")
             .entityType(LAB_RESULT_REFERENCE_TYPE)
-            .resourceId(String.valueOf(resultId))
+            .resourceId(String.valueOf(result.getId()))
             .build();
-        TransactionCallbacks.afterCommit(() -> {
-            try {
-                auditEventLogService.logEvent(event);
-            } catch (RuntimeException ex) {
-                LOG.warn("Auto-release audit not written for result {}: {}", resultId, ex.getClass().getSimpleName());
-            }
-        });
+        logAfterCommit(event);
     }
 
     private void triggerReflexOrders(LabResult result) {

@@ -504,7 +504,8 @@ class MllpInboundLabServiceImplTest {
         assertThat(releases).hasSize(1);
         AuditEventRequestDTO release = releases.get(0);
         assertThat(release.getEntityType()).isEqualTo("LabResult");
-        assertThat(release.getUserName()).isEqualTo("MLLP:APP/FAC");
+        assertThat(release.getUserId()).isNull();
+        assertThat(release.getUserName()).as("a name would be looked up among the accounts").isNull();
         assertThat(release.getPatientId()).isNull();
         assertThat(release.getEventDescription()).contains("Autoverification").doesNotContain("5.4");
         // S1753-6: a row naming no hospital is counted for none.

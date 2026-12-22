@@ -592,7 +592,8 @@ public class MllpInboundLabServiceImpl implements MllpInboundLabService {
      * A release is a release whoever made it: the manual path's row is
      * recorded by the write-audit convention on its endpoint, so a
      * system auto-release must leave its own {@code LAB_RESULT_RELEASED}
-     * row — SYSTEM actor (the MLLP label), no value, no patient, at the
+     * row — SYSTEM actor (no user name: one would be looked up among the
+     * accounts; the description names the source), no value, no patient, at the
      * hospital the sender is allowlisted for (S1753-6: without it the row
      * was counted for no hospital).
      * Best-effort and after commit, like {@link #emitAudit}.
@@ -602,7 +603,6 @@ public class MllpInboundLabServiceImpl implements MllpInboundLabService {
             AuditEventRequestDTO request = AuditEventRequestDTO.builder()
                 .eventType(AuditEventType.LAB_RESULT_RELEASED)
                 .status(AuditStatus.SUCCESS)
-                .userName(released.getActorLabel())
                 .eventDescription(AUTO_RELEASE_DISPLAY + " on analyzer flag N via "
                     + describedSource(integrationId, controlId))
                 .entityType("LabResult")

@@ -159,11 +159,15 @@ class ChargebackEventWritersGuardTest {
             if (declaresOnly(path)) {
                 continue;
             }
-            String source = SourceScan.stripComments(Files.readString(path));
+            String source = SourceScan.stripComments(Files.readString(path)).replace("\r\n", "\n");
             long writes = posted.matcher(source).results().count();
             if (path.getFileName().toString().equals("PharmacyServiceSupport.java")) {
                 // logPaymentPostedAfterCommit, whose deferral PharmacyServiceSupportTest proves.
                 assertThat(writes).as("PAYMENT_POSTED in %s", path).isEqualTo(1);
+                var use = posted.matcher(source);
+                assertThat(use.find()).isTrue();
+                assertThat(methodName(enclosingMethod(source, use.start())))
+                    .as("the method that writes PAYMENT_POSTED in %s", path).isEqualTo("logPaymentPostedAfterCommit");
                 continue;
             }
             assertThat(deferred.matcher(source).results().count())
@@ -203,7 +207,7 @@ class ChargebackEventWritersGuardTest {
     }
 
     private static final Pattern DECLARATION = Pattern.compile(
-        "(?m)^    (?:public|protected|private|static)[^=;(]*?\\b(\\w+)\\(");
+        "(?m)^    (?![\\s@}])[^=;(]*?\\b(\\w+)\\(");
 
     private static String methodName(String member) {
         var declaration = DECLARATION.matcher(member);
