@@ -5406,6 +5406,7 @@
     "REFLEX_DEACTIVATE": "Deactivate",
     "REFLEX_EDIT": "Edit rule",
     "REFLEX_EMPTY": "No reflex rules configured yet.",
+    "REFLEX_FORBIDDEN": "Only a super-admin may change a reflex rule on a shared test, and only the laboratory of the hospital that defines a test may change its rules.",
     "REFLEX_LOAD_ERROR": "Failed to load reflex rules",
     "REFLEX_NEW": "New rule",
     "REFLEX_OPERATOR": "Operator",

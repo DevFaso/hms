@@ -135,6 +135,49 @@ export class LabTestConfigComponent implements OnInit {
   ]);
 
   /**
+   * A reflex rule is maintained where its trigger test is defined: a rule on a
+   * shared test (no hospital) by a super-admin only, a rule on a hospital's test
+   * by the lab roles acting at that hospital, or a super-admin who selected it.
+   */
+  mayMaintainReflexRule(triggerHospitalId: string | null | undefined): boolean {
+    if (!this.canEditReflexRules) return false;
+    if (!triggerHospitalId) return this.roleContext.isSuperAdmin();
+    return triggerHospitalId === this.roleContext.effectiveHospitalIdForRequest();
+  }
+
+  /** The trigger tests the caller may write a rule on. */
+  reflexTriggerOptions(): LabTestDefinition[] {
+    return this.definitions().filter((d) => this.mayMaintainReflexRule(d.hospitalId));
+  }
+
+  /** The tests a rule may order: shared ones, plus those of the trigger test's hospital. */
+  reflexTestOptions(): LabTestDefinition[] {
+    const triggerId = this.reflexForm.triggerTestDefinitionId;
+    const owner = this.definitions().find((d) => d.id === triggerId)?.hospitalId ?? null;
+    return this.definitions().filter(
+      (d) => !d.hospitalId || (owner !== null && d.hospitalId === owner),
+    );
+  }
+
+  /**
+   * A refused reflex-rule write, in words: the server's own sentence when it
+   * gave one, the reflex-rule refusal for the opaque 403.
+   */
+  private reflexRefusal(err: unknown): string {
+    const status = (err as { status?: unknown } | null)?.status;
+    const code = (err as { error?: { code?: unknown } | null } | null)?.error?.code;
+    if (status === 403 && code === 'ACCESS_DENIED') {
+      return this.translate.instant('LAB_TEST_CONFIG.REFLEX_FORBIDDEN');
+    }
+    return (
+      refusalReason(err) ??
+      this.translate.instant(
+        status === 403 ? 'LAB_TEST_CONFIG.REFLEX_FORBIDDEN' : 'LAB_TEST_CONFIG.REFLEX_SAVE_ERROR',
+      )
+    );
+  }
+
+  /**
    * QA D2730: which tests are sensitive is the lab director's decision (the
    * server refuses anyone else). Every result of a tagged test is withheld
    * from a family proxy, whatever visit ordered it.
@@ -744,9 +787,7 @@ export class LabTestConfigComponent implements OnInit {
         this.loadReflexRules();
       },
       error: (err: unknown) => {
-        this.toast.error(
-          refusalReason(err) ?? this.translate.instant('LAB_TEST_CONFIG.REFLEX_SAVE_ERROR'),
-        );
+        this.toast.error(this.reflexRefusal(err));
         this.reflexSaving.set(false);
       },
     });
@@ -763,10 +804,7 @@ export class LabTestConfigComponent implements OnInit {
       })
       .subscribe({
         next: () => this.loadReflexRules(),
-        error: (err: unknown) =>
-          this.toast.error(
-            refusalReason(err) ?? this.translate.instant('LAB_TEST_CONFIG.REFLEX_SAVE_ERROR'),
-          ),
+        error: (err: unknown) => this.toast.error(this.reflexRefusal(err)),
       });
   }
 

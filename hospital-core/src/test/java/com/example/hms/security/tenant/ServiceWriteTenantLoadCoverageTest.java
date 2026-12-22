@@ -167,7 +167,7 @@ class ServiceWriteTenantLoadCoverageTest {
         entry("InventoryServiceImpl.resolveMedication#findById", SHARED),
         entry("InventoryServiceImpl.resolvePharmacy#findById", SHARED),
         entry("LabOrderServiceImpl.namedAssignment#findById", ACTOR),
-        entry("LabReflexRuleServiceImpl.loadTestDef#findById", SHARED),
+        entry("LabReflexRuleServiceImpl.loadTestDef#findById", CALLER_CHECKS + " (assertMayMaintain on the trigger, assertOrderedTestWithinScope on the ordered test)"),
         entry("LegacyAllergyTextBackfillWorker.backfillOne#findByIdUnscoped", SYSTEM),
         entry("FetalDeathEventService.backfillHistorical#findById", SYSTEM + " (QA D1714: the startup backfill re-reads a delivery its own query selected; the event is created at that delivery's hospital)"),
         entry("MllpAllowedSenderServiceImpl.deactivate#findById", SUPER_ADMIN),

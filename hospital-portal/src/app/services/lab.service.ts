@@ -625,6 +625,8 @@ export interface LabReflexRule {
   id: string;
   triggerTestDefinitionId: string;
   triggerTestDefinitionName: string;
+  /** The hospital that defines the trigger test and maintains the rule; null for a shared test (super-admin only). */
+  triggerHospitalId?: string | null;
   condition: string;
   reflexTestDefinitionId: string;
   reflexTestDefinitionName: string;

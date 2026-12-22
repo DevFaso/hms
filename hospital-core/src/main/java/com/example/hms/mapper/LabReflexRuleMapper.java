@@ -15,6 +15,9 @@ public class LabReflexRuleMapper {
                 ? rule.getTriggerTestDefinition().getId() : null)
             .triggerTestDefinitionName(rule.getTriggerTestDefinition() != null
                 ? rule.getTriggerTestDefinition().getName() : null)
+            .triggerHospitalId(rule.getTriggerTestDefinition() != null
+                && rule.getTriggerTestDefinition().getHospital() != null
+                ? rule.getTriggerTestDefinition().getHospital().getId() : null)
             .condition(rule.getCondition())
             .reflexTestDefinitionId(rule.getReflexTestDefinition() != null
                 ? rule.getReflexTestDefinition().getId() : null)

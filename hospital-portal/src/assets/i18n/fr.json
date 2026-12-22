@@ -5406,6 +5406,7 @@
     "REFLEX_DEACTIVATE": "Désactiver",
     "REFLEX_EDIT": "Modifier la règle",
     "REFLEX_EMPTY": "Aucune règle réflexe configurée.",
+    "REFLEX_FORBIDDEN": "Seul un super-administrateur peut modifier une règle réflexe sur un examen partagé, et seul le laboratoire de l’établissement qui définit un examen peut modifier ses règles.",
     "REFLEX_LOAD_ERROR": "Échec du chargement des règles réflexes",
     "REFLEX_NEW": "Nouvelle règle",
     "REFLEX_OPERATOR": "Opérateur",
