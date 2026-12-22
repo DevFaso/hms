@@ -318,8 +318,12 @@ export class AuditDescriptionService {
     if (key === 'AUDIT.WRITE_ROUTE.SLOTS_GENERATED') {
       if (!data || typeof data['slotsCreated'] !== 'number')
         return this.translate.instant(`${key}_PLAIN`);
-      return this.translate.instant(key, {
+      // QA R115-P3-08: a run that reopened slots says how many; a row written before that count was kept
+      // reads as it did.
+      const countsReopened = typeof data['slotsReopened'] === 'number';
+      return this.translate.instant(countsReopened ? `${key}_REOPENED` : key, {
         created: text('slotsCreated'),
+        reopened: text('slotsReopened'),
         skipped: text('skippedExisting'),
         from: this.dateText(text('from')),
         to: this.dateText(text('to')),

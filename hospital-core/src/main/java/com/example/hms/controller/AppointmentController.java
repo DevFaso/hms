@@ -160,7 +160,9 @@ public class AppointmentController {
     @GetMapping("/booking-time-check")
     @PreAuthorize(APPOINTMENT_MANAGE_ROLES)
     @Operation(summary = "Why a booking at this time would be refused",
-        description = "The past, schedule and overlap rules of a booking; `refusal` is absent when it can be booked.")
+        description = "The past, schedule and overlap rules of a booking; `refusal` is absent when it can be booked. "
+            + "`closedSlotNotice` says that the slot at this time was closed by hand and why: it can still be "
+            + "overbooked, with a reason.")
     public ResponseEntity<java.util.Map<String, String>> bookingTimeCheck(
         @RequestParam java.util.UUID staffId,
         @RequestParam @org.springframework.format.annotation.DateTimeFormat(
@@ -173,7 +175,13 @@ public class AppointmentController {
     ) {
         String refusal = appointmentService.bookingTimeRefusal(staffId, date, time, movedAppointmentId,
             parseLocale(lang), getUsername(authentication));
-        return ResponseEntity.ok(refusal == null ? java.util.Map.of() : java.util.Map.of("refusal", refusal));
+        if (refusal != null) {
+            return ResponseEntity.ok(java.util.Map.of("refusal", refusal));
+        }
+        // QA R115-P3-06: bookable, but only as an overbooking of a slot closed by hand: the desk is told so.
+        String closed = appointmentService.closedSlotNotice(staffId, date, time, parseLocale(lang),
+            getUsername(authentication));
+        return ResponseEntity.ok(closed == null ? java.util.Map.of() : java.util.Map.of("closedSlotNotice", closed));
     }
 
     // ---- CREATE ----

@@ -3,7 +3,7 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { of, throwError } from 'rxjs';
+import { of, throwError, Subject } from 'rxjs';
 import { provideRouter } from '@angular/router';
 
 import { PrenatalTabComponent } from './prenatal-tab';
@@ -290,6 +290,108 @@ describe('PrenatalTabComponent', () => {
     component.openReminder(schedule().existingAppointments[0]);
     component.submitReminder();
     expect(toast.error).toHaveBeenCalledWith('Rappel refusé.');
+  });
+
+  it('review of #1752: an overbooking reason is of the date and time it was asked for, and is not sent for another', () => {
+    generateFor(schedule());
+    const asksReason = () =>
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 400,
+            error: { field: 'overbookReason', message: 'Ce créneau a été fermé.' },
+          }),
+      );
+    service.reschedule.and.callFake(asksReason);
+    component.openReschedule(schedule().existingAppointments[0]);
+    component.rescheduleDate = '2026-10-08';
+    component.rescheduleTime = '10:30';
+    component.submitReschedule();
+    expect(component.rescheduleOverbook()).toBeTrue();
+
+    // The reason is written and sent for the time the server asked it for.
+    component.rescheduleOverbookReason = 'Urgence';
+    component.submitReschedule();
+    expect(service.reschedule.calls.mostRecent().args[0].overbookReason).toBe('Urgence');
+
+    // The time changes (as the field's change does): the reason goes and its field closes.
+    component.rescheduleTime = '11:00';
+    component.rescheduleChoiceChanged();
+    fixture.detectChanges();
+    expect(component.rescheduleOverbookReason).toBe('');
+    expect(component.rescheduleOverbook()).toBeFalse();
+    expect(document.getElementById('pn-overbook')).toBeNull();
+    component.submitReschedule();
+    expect(service.reschedule.calls.mostRecent().args[0].overbookReason).toBeUndefined();
+    expect(component.rescheduleOverbook()).toBeTrue();
+
+    // A reason still in the field when the day moves under it is not the new day's: it is not sent.
+    component.rescheduleOverbookReason = 'Urgence';
+    component.rescheduleDate = '2026-10-09';
+    component.submitReschedule();
+    expect(service.reschedule.calls.mostRecent().args[0].overbookReason).toBeUndefined();
+    expect(component.rescheduleOverbookReason).toBe('');
+  });
+
+  it('review of #1752: a late refusal asking the reason for the time sent opens nothing for a time chosen since', () => {
+    generateFor(schedule());
+    const move = new Subject<never>();
+    service.reschedule.and.returnValue(move);
+    component.openReschedule(schedule().existingAppointments[0]);
+    component.rescheduleDate = '2026-10-08';
+    component.rescheduleTime = '10:30';
+    component.submitReschedule();
+
+    // While the move is on its way, the desk types another time.
+    component.rescheduleTime = '11:00';
+    component.rescheduleChoiceChanged();
+    move.error(
+      new HttpErrorResponse({
+        status: 400,
+        error: { field: 'overbookReason', message: 'Ce créneau a été fermé.' },
+      }),
+    );
+
+    // The refusal was of 10:30: it is said, and asks no reason for 11:00.
+    expect(component.rescheduleOverbook()).toBeFalse();
+    expect(toast.error).toHaveBeenCalledWith('Ce créneau a été fermé.');
+    service.reschedule.and.returnValue(of({} as never));
+    component.submitReschedule();
+    expect(service.reschedule.calls.mostRecent().args[0].overbookReason).toBeUndefined();
+  });
+
+  it('review of #1752: typing another time in the dialog closes the overbooking reason', async () => {
+    generateFor(schedule());
+    service.reschedule.and.returnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 400,
+            error: { field: 'overbookReason', message: 'Ce créneau a été fermé.' },
+          }),
+      ),
+    );
+    component.openReschedule(schedule().existingAppointments[0]);
+    component.rescheduleDate = '2026-10-08';
+    component.rescheduleTime = '10:30';
+    component.submitReschedule();
+    component.rescheduleOverbookReason = 'Urgence';
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(document.getElementById('pn-overbook')).not.toBeNull();
+
+    const time = document.getElementById('pn-new-time') as HTMLInputElement;
+    time.value = '11:00';
+    for (const type of ['input', 'change', 'blur']) time.dispatchEvent(new Event(type));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component.rescheduleTime).toBe('11:00');
+    expect(component.rescheduleOverbook()).toBeFalse();
+    expect(component.rescheduleOverbookReason).toBe('');
+    expect(document.getElementById('pn-overbook')).toBeNull();
   });
 
   it('moves a rescheduled appointment in place, without regenerating', () => {

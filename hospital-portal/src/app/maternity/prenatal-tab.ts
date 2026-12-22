@@ -150,6 +150,8 @@ export class PrenatalTabComponent implements OnInit {
   /** QA D1429: the new time is off the published slots: the server asked why. */
   rescheduleOverbook = signal(false);
   rescheduleOverbookReason = '';
+  /** Review of #1752: the date and time the server asked the reason for; a reason is of that choice only. */
+  private rescheduleOverbookFor: string | null = null;
   rescheduleBusy = signal(false);
 
   /* ── Reminder modal ── */
@@ -256,7 +258,23 @@ export class PrenatalTabComponent implements OnInit {
     this.rescheduleNotes = '';
     this.rescheduleOverbook.set(false);
     this.rescheduleOverbookReason = '';
+    this.rescheduleOverbookFor = null;
     this.showRescheduleModal.set(true);
+  }
+
+  private rescheduleChoice(): string {
+    return `${this.rescheduleDate}|${this.rescheduleTime}`;
+  }
+
+  /**
+   * Review of #1752: the date or the time changed. The reason written for the earlier choice goes and its
+   * field closes: the server is asked about the new time without one, and says why it needs one (a slot
+   * closed by hand is said so) before the desk overbooks it.
+   */
+  rescheduleChoiceChanged(): void {
+    this.rescheduleOverbook.set(false);
+    this.rescheduleOverbookReason = '';
+    this.rescheduleOverbookFor = null;
   }
 
   closeReschedule(): void {
@@ -281,13 +299,21 @@ export class PrenatalTabComponent implements OnInit {
       return;
     }
     this.rescheduleBusy.set(true);
+    // Review of #1752: what was sent; a refusal that comes back after the dialog moved on is not this one's.
+    const sentChoice = this.rescheduleChoice();
+    const sentDate = this.rescheduleDate;
+    const sentTime = this.rescheduleTime;
     this.prenatalService
       .reschedule({
         appointmentId: target.appointmentId,
         newAppointmentDate: this.rescheduleDate,
         newStartTime: this.rescheduleTime,
         notes: this.rescheduleNotes.trim() || undefined,
-        overbookReason: this.rescheduleOverbookReason.trim() || undefined,
+        // Review of #1752: sent only while its field is shown, for the choice the server asked it for.
+        overbookReason:
+          this.rescheduleOverbook() && this.rescheduleOverbookFor === this.rescheduleChoice()
+            ? this.rescheduleOverbookReason.trim() || undefined
+            : undefined,
       })
       .subscribe({
         next: () => {
@@ -297,8 +323,8 @@ export class PrenatalTabComponent implements OnInit {
           // generate form is live state the user may have edited or cleared
           // since, so regenerating could toast a spurious required-fields
           // error or repaint the table with a different LMP's cadence.
-          const date = this.rescheduleDate;
-          const time = this.rescheduleTime;
+          const date = sentDate;
+          const time = sentTime;
           const appointmentId = target.appointmentId;
           this.schedule.update((s) =>
             s
@@ -315,9 +341,21 @@ export class PrenatalTabComponent implements OnInit {
           this.closeReschedule();
         },
         error: (err: unknown) => {
-          if (refusesForOverbookReason(err)) {
+          const stillShown =
+            this.rescheduleTarget()?.appointmentId === target.appointmentId &&
+            this.rescheduleChoice() === sentChoice;
+          // Only for the visit, day and time that were sent: a late refusal is said (the toast below) and opens
+          // no reason field for another choice.
+          if (refusesForOverbookReason(err) && stillShown) {
+            // A reason left from another choice is not this one's.
+            if (this.rescheduleOverbookFor !== sentChoice) {
+              this.rescheduleOverbookReason = '';
+            }
+            this.rescheduleOverbookFor = sentChoice;
             this.rescheduleOverbook.set(true);
-            const message = this.translate.instant('APPOINTMENTS.OVERBOOK_HINT');
+            // QA R115-P3-06: the server's own words under the field: a slot closed by hand is said so, with why.
+            const message =
+              refusalReason(err) ?? this.translate.instant('APPOINTMENTS.OVERBOOK_HINT');
             setTimeout(() =>
               refuseFields(this.host.nativeElement, ['pn-overbook'], ['pn-overbook'], message),
             );

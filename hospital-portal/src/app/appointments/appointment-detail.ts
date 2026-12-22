@@ -166,6 +166,21 @@ export class AppointmentDetailComponent implements OnInit {
   rescheduleOffSlot = signal(false);
   /** QA D1474: why the time typed cannot be booked at all, told at once, before any reason is asked. */
   rescheduleTimeRefusal = signal<string | null>(null);
+  /** QA R115-P3-06: the slot at the chosen time was closed, and why, in the server's words. */
+  rescheduleClosedSlotNotice = signal<string | null>(null);
+  /**
+   * QA R115-P3-06: the time check answered for the choice on screen, so the dialog can say whether its slot was
+   * closed. Until it has (on its way, or failed) the reason is neither asked nor sent, and the server's refusal
+   * says why it is needed.
+   */
+  private readonly rescheduleTimeCheckRead = signal(false);
+  private readonly rescheduleReasonAskedByServer = signal(false);
+
+  /** QA D1429 / R115-P3-06: the overbooking reason is asked once the desk can be told what it overbooks. */
+  rescheduleNeedsOverbookReason(): boolean {
+    if (!this.rescheduleOffSlot() || this.rescheduleTimeRefusal()) return false;
+    return this.rescheduleTimeCheckRead() || this.rescheduleReasonAskedByServer();
+  }
   private rescheduleTimeRead?: Subscription;
   rescheduleOverbookReason = '';
   /** The latest read only: an older answer never decides for a time since changed. */
@@ -293,6 +308,9 @@ export class AppointmentDetailComponent implements OnInit {
     this.rescheduleOverbookReason = '';
     this.rescheduleSlotRead?.unsubscribe();
     this.rescheduleOffSlot.set(false);
+    this.rescheduleClosedSlotNotice.set(null);
+    this.rescheduleTimeCheckRead.set(false);
+    this.rescheduleReasonAskedByServer.set(false);
     this.showReschedule.set(true);
     if (appt.hospitalId) {
       this.staffService.list(appt.hospitalId).subscribe({
@@ -308,6 +326,11 @@ export class AppointmentDetailComponent implements OnInit {
     this.showReschedule.set(false);
   }
 
+  /** The clinician, day and time on screen in the dialog. */
+  private rescheduleChoice(): string {
+    return `${this.rescheduleStaffId ?? ''}|${this.rescheduleDate ?? ''}|${this.rescheduleStart?.slice(0, 5) ?? ''}`;
+  }
+
   /** The dialog's clinician, date or time changed: is it a published free slot? Unmoved asks nothing. */
   checkRescheduleSlot(): void {
     const appt = this.appointment();
@@ -318,6 +341,12 @@ export class AppointmentDetailComponent implements OnInit {
         this.rescheduleStaffId === appt.staffId);
     this.rescheduleTimeRead?.unsubscribe();
     this.rescheduleTimeRefusal.set(null);
+    this.rescheduleClosedSlotNotice.set(null);
+    this.rescheduleTimeCheckRead.set(false);
+    this.rescheduleReasonAskedByServer.set(false);
+    // Review of #1752: a reason belongs to the choice it was asked about; a new clinician, day or time starts
+    // without one, so it never overbooks a slot whose closure was not shown.
+    this.rescheduleOverbookReason = '';
     if (unmoved) {
       this.rescheduleSlotRead?.unsubscribe();
       this.rescheduleOffSlot.set(false);
@@ -333,8 +362,15 @@ export class AppointmentDetailComponent implements OnInit {
           appt.id,
         )
         .subscribe({
-          next: (answer) => this.rescheduleTimeRefusal.set(answer?.refusal ?? null),
-          error: () => this.rescheduleTimeRefusal.set(null),
+          next: (answer) => {
+            this.rescheduleTimeRefusal.set(answer?.refusal ?? null);
+            this.rescheduleClosedSlotNotice.set(answer?.closedSlotNotice ?? null);
+            this.rescheduleTimeCheckRead.set(true);
+          },
+          error: () => {
+            this.rescheduleTimeRefusal.set(null);
+            this.rescheduleTimeCheckRead.set(false);
+          },
         });
     }
     this.rescheduleSlotRead?.unsubscribe();
@@ -378,6 +414,7 @@ export class AppointmentDetailComponent implements OnInit {
     refuseFields(this.host.nativeElement, [], RESCHEDULE_FIELDS, '');
 
     this.saving.set(true);
+    const sentChoice = this.rescheduleChoice();
     const req: AppointmentUpsertRequest = {
       appointmentDate: this.rescheduleDate,
       startTime: this.rescheduleStart,
@@ -403,7 +440,10 @@ export class AppointmentDetailComponent implements OnInit {
       departmentId: this.rescheduleDepartmentId || appt.departmentId || undefined,
       reason: this.rescheduleReason.trim() || appt.reason,
       notes: this.rescheduleNotes || appt.notes || undefined,
-      overbookReason: this.rescheduleOverbookReason.trim() || undefined,
+      // Review of #1752: sent only while its field is on screen; never one left behind a hidden field.
+      overbookReason: this.rescheduleNeedsOverbookReason()
+        ? this.rescheduleOverbookReason.trim() || undefined
+        : undefined,
     };
     this.appointmentService.update(this.appointmentId, req).subscribe({
       next: (updated) => {
@@ -414,9 +454,14 @@ export class AppointmentDetailComponent implements OnInit {
       },
       error: (err) => {
         // QA D1429: the field opens on the refusal, marked and focused.
-        if (refusesForOverbookReason(err)) {
+        // Review of #1752: only for the clinician, day and time that were sent; a refusal that comes back after
+        // the choice changed is said (the toast below) and opens nothing for the new one.
+        if (refusesForOverbookReason(err) && this.rescheduleChoice() === sentChoice) {
           this.rescheduleOffSlot.set(true);
-          const message = this.translate.instant('APPOINTMENTS.OVERBOOK_HINT');
+          this.rescheduleReasonAskedByServer.set(true);
+          // QA R115-P3-06: the server's own words under the field: a slot closed by hand is said so, with why.
+          const message =
+            refusalReason(err) ?? this.translate.instant('APPOINTMENTS.OVERBOOK_HINT');
           setTimeout(() =>
             refuseFields(
               this.host.nativeElement,

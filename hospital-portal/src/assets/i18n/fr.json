@@ -2120,6 +2120,7 @@
       "TEMPLATE_DEACTIVATED": "Modèle de séance désactivé : {{target}}",
       "TEMPLATE_REACTIVATED": "Modèle de séance réactivé : {{target}}",
       "SLOTS_GENERATED": "Génération de créneaux : {{created}} créés, {{skipped}} déjà existants ({{from}} – {{to}})",
+      "SLOTS_GENERATED_REOPENED": "Génération de créneaux : {{created}} créés, {{reopened}} rouverts, {{skipped}} déjà existants ({{from}} – {{to}})",
       "SLOTS_GENERATED_PLAIN": "Génération de créneaux",
       "SLOT_BLOCKED": "Créneau bloqué : {{target}}",
       "INVOICE_EMAILED": "Envoi de la facture par e-mail",
@@ -17085,6 +17086,15 @@
     "SEARCH_EXACT_TOGGLE": "Chercher seulement par identifiant national"
   },
   "PATIENT_NOTIFICATIONS": {
+    "ACTIVATION": {
+      "TITLE": "Messages d’activation non remis",
+      "EMPTY": "Aucun message d’activation de patient en attente de remise.",
+      "INTRO": "Ces patients attendent encore l’activation de leur compte portail : le dernier message d’activation ne leur est pas parvenu. Ouvrez le dossier pour afficher le code et le remettre en main propre, ou pour renvoyer l’activation.",
+      "INTRO_HANDOFF": "Ces patients attendent encore l’activation de leur compte portail : le dernier message d’activation ne leur est pas parvenu. L’accueil ou l’administration de l’hôpital affiche le code ou renvoie l’activation depuis le dossier du patient.",
+      "OPEN_RECORD": "Ouvrir le dossier",
+      "LOAD_ERROR": "Impossible de charger les messages d’activation non remis.",
+      "MORE": "{{shown}} lignes affichées sur {{total}} : les plus récentes."
+    },
     "UNSPECIFIED_REASON": "Motif non renseigné",
     "SKIPPED_REASONS": "Motifs des notifications non envoyées",
     "SHOW_SKIPPED": "Afficher les notifications non envoyées",

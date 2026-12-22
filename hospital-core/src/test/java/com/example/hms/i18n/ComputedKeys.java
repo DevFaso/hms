@@ -609,6 +609,11 @@ final class ComputedKeys {
             "VisitTimelineRows.java|pdf.record.enum.");
         site(r, d, "com/example/hms/utility/EnumQueryParam.java|\"field.label.\" + param",
             "EnumQueryParam.java|field.label.");
+        // QA R115-P3-06: what a staff reader is told about a slot closed by hand (AppointmentSlotPolicy.closedSlotNotice).
+        Domain closedSlotNotices = values("appointment.overbook.",
+            List.of("slotClosed", "slotClosedNoReason", "slotClosedByDeactivation"));
+        r.put("com/example/hms/service/AppointmentServiceImpl.java|notice.messageKey()", closedSlotNotices);
+        r.put("com/example/hms/service/scheduling/AppointmentSlotPolicy.java|closed.messageKey()", closedSlotNotices);
         return r;
     }
 

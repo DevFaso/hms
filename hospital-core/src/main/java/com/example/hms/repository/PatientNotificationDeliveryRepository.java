@@ -90,11 +90,23 @@ public interface PatientNotificationDeliveryRepository extends JpaRepository<Pat
      * claim's attempt is taken back and the last real attempt's time put back, in one statement and only while
      * this claim still owns the open row: a sweep that outlived its lease never undoes a newer claim's attempt.
      * (Every right-hand side reads the row as it was before this update.)
+     *
+     * <p>QA R115-P3-01: the CASE that puts the last attempt back has a typed ELSE,
+     * {@code cast(null as LocalDateTime)}. With a bare {@code else null} both results were untyped for
+     * PostgreSQL (pgjdbc sends a timestamp without a type so the server can coerce it), it typed the CASE as
+     * text and refused the update, on every call: "column last_attempt_at is of type timestamp without time zone
+     * but expression is of type text". H2 accepted it. The typed branch gives the CASE its type and the
+     * parameter is coerced to it, null or not. Casting the parameter itself is not the fix: Hibernate cannot
+     * type a parameter that is used only inside a CAST and binds its null as bytea ("cannot cast type bytea to
+     * timestamp"), measured on PostgreSQL. The other parameters are compared with or assigned to a column
+     * directly, which types them, null or not. {@code PatientNotificationLedgerPostgresIT} runs this on
+     * PostgreSQL with and without an earlier attempt; {@code TemporalNullPredicateGuardTest} refuses the next
+     * CASE, COALESCE or NULLIF whose only results are bare parameters and nulls.
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update PatientNotificationDelivery d set d.status = :skipped, d.errorCode = :code, "
         + "d.attempts = case when d.attempts > 0 then d.attempts - 1 else 0 end, "
-        + "d.lastAttemptAt = case when d.attempts > 1 then :attemptBeforeClaim else null end, "
+        + "d.lastAttemptAt = case when d.attempts > 1 then :attemptBeforeClaim else cast(null as LocalDateTime) end, "
         + "d.consentRecordedBy = :consentBy, d.consentRecordedAt = :consentAt, d.updatedAt = :now "
         + "where d.id = :id and d.lastAttemptAt = :claimedAt and d.status in :open")
     int markSkipped(@Param("id") UUID id,

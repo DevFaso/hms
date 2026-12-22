@@ -15,6 +15,7 @@ import {
   DeliveryEvent,
   DeliveryStatus,
   DeliveryStatusFilter,
+  PatientActivationProblem,
   PatientNotificationDelivery,
   PatientNotificationDeliveryPage,
   PatientNotificationDeliveryService,
@@ -97,6 +98,23 @@ const ERROR_KEYS: Record<string, string> = {
   PATIENT_DECEASED: 'PATIENT_NOTIFICATIONS.ERROR.PATIENT_DECEASED',
 };
 
+/** QA R115-P3-02: the fixed reason codes of an activation message (ActivationDeliveryLedger.REASON_*). */
+const ACTIVATION_REASONS: ReadonlySet<string> = new Set([
+  'RECIPIENT_NOT_ALLOWED',
+  'NO_CONTACT',
+  'MOCK_CHANNEL',
+  'TRANSPORT_NOT_CONFIGURED',
+  'PROVIDER_UNREACHABLE',
+  'PROVIDER_REJECTED',
+  'PROVIDER_AUTH_FAILED',
+  'NUMBER_NOT_SUPPORTED',
+  'PROVIDER_NO_ANSWER',
+  'CODE_MISSING',
+  'SEND_FAILED',
+]);
+
+const ACTIVATION_OUTCOMES: ReadonlySet<string> = new Set(['FAILED', 'SKIPPED', 'UNKNOWN']);
+
 /**
  * Patient notification sends (V312, scorecard K3). A hospital administrator
  * sees which appointment and result notices failed to reach patients, why
@@ -126,6 +144,16 @@ export class PatientNotificationsComponent implements OnInit {
     actionRoles('patientRecipientVerify'),
   );
 
+  /**
+   * QA R115-P3-02: the patient record's activation card (« Afficher le code », « Renvoyer ») answers an
+   * active hospital administrator or receptionist. Anyone else on this page (a scoped super-admin) is
+   * told who hands the code over, instead of a link to a card that never shows.
+   */
+  readonly canOpenActivationCard = this.roleContext.hasAnyActiveRole([
+    'ROLE_HOSPITAL_ADMIN',
+    'ROLE_RECEPTIONIST',
+  ]);
+
   readonly statuses = DELIVERY_STATUSES;
   readonly pageSize = 25;
   /** QA r73 D3700: a refusal recorded at another facility is shown without its recorder's name. */
@@ -138,6 +166,15 @@ export class PatientNotificationsComponent implements OnInit {
   pageIndex = signal(0);
   /** Send being requeued, so the button cannot double-fire. */
   retryingId = signal<string | null>(null);
+
+  /**
+   * QA R115-P3-02: patients whose activation message did not reach them. Since patients left the
+   * assignments page they were on no administrator list; null until read, so the section says nothing
+   * it does not know.
+   */
+  activationProblems = signal<PatientActivationProblem[] | null>(null);
+  activationProblemCount = signal(0);
+  activationProblemsError = signal(false);
 
   rows = computed(() => this.page()?.content ?? []);
   skippedReasons = computed(() =>
@@ -160,6 +197,7 @@ export class PatientNotificationsComponent implements OnInit {
   }
 
   load(): void {
+    this.loadActivationProblems();
     this.loading.set(true);
     this.error.set(null);
     this.service.search(this.statusFilter(), this.pageIndex(), this.pageSize).subscribe({
@@ -174,6 +212,40 @@ export class PatientNotificationsComponent implements OnInit {
         this.loading.set(false);
       },
     });
+  }
+
+  /** Its own read: a failure here never hides the sends below, and the other way round. */
+  private loadActivationProblems(): void {
+    this.activationProblemsError.set(false);
+    this.service.activationProblems().subscribe({
+      next: (result) => {
+        this.activationProblems.set(result?.content ?? []);
+        this.activationProblemCount.set(result?.totalElements ?? result?.content?.length ?? 0);
+      },
+      error: () => {
+        this.activationProblems.set(null);
+        this.activationProblemsError.set(true);
+      },
+    });
+  }
+
+  /** How many undelivered activation messages the list leaves out (it shows the newest ones). */
+  readonly activationProblemsHidden = computed(() =>
+    Math.max(0, this.activationProblemCount() - (this.activationProblems()?.length ?? 0)),
+  );
+
+  /** The words the assignments page uses for the same outcomes and reasons. */
+  activationOutcomeKey(row: PatientActivationProblem): string {
+    return ACTIVATION_OUTCOMES.has(row.outcome)
+      ? `ASSIGN_ADMIN.DELIVERY.OUTCOME.${row.outcome}`
+      : 'ASSIGN_ADMIN.DELIVERY.OUTCOME.FAILED';
+  }
+
+  activationReasonKey(row: PatientActivationProblem): string | null {
+    if (!row.reasonCode) return null;
+    return ACTIVATION_REASONS.has(row.reasonCode)
+      ? `ASSIGN_ADMIN.DELIVERY.REASON.${row.reasonCode}`
+      : 'ASSIGN_ADMIN.DELIVERY.REASON.SEND_FAILED';
   }
 
   setStatusFilter(value: DeliveryStatusFilter): void {

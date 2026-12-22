@@ -123,4 +123,15 @@ class JavaTimeParameterBindingIT {
         assertThatCode(() -> billingInvoiceRepository.summarize(null, LocalDate.of(2026, 1, 1)))
             .doesNotThrowAnyException();
     }
+
+    /** QA R115-P3-02: the hospital's undelivered patient activation messages; the joins and subqueries on the real engine. */
+    @Autowired
+    private com.example.hms.repository.ActivationDeliveryStateRepository activationDeliveryStateRepository;
+
+    @Test
+    void theUndeliveredPatientActivationListRuns() {
+        assertThatCode(() -> activationDeliveryStateRepository.findPatientActivationProblems(
+                java.util.UUID.randomUUID(), PageRequest.of(0, 5)))
+            .doesNotThrowAnyException();
+    }
 }
