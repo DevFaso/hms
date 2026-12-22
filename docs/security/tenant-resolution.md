@@ -21,8 +21,7 @@ there.
 - **Section 1** inventories the mechanisms.
 - **Section 2** lists where they disagree and what each disagreement cost. It
   also records two findings that go beyond disagreement:
-  - D13, a repository filter that reads across a whole organisation;
-  - D14, tenant suspension that only one auth path enforces.
+  - D13 and D14, two follow-ups tracked privately (refs S-25, S-26).
 - **Section 3** proposes one service, `ActingScopeResolver`, with one explicit
   result type, and states exactly what it does and does not deliver.
 - **Section 4** is a migration plan that keeps the change to one reviewable PR,
@@ -75,11 +74,9 @@ replaces `activeHospitalId` and sets `headerOverridden=true`:
 - A rejected or malformed header is **ignored, not refused**. The request runs
   at the default hospital.
 
-**The lifecycle gate.** Only the password filter enforces tenant lifecycle
-(`JwtAuthenticationFilter.java:443-469`). It answers 423 when **any** permitted
-hospital or organisation is suspended (`containsAny`). It runs before any
-controller-supplied hospital is known. `KeycloakHospitalContextFilter` has no
-lifecycle gate (D14).
+**The lifecycle gate.** The password filter (`JwtAuthenticationFilter.java:443-469`) answers 423 when
+**any** permitted hospital or organisation is suspended (`containsAny`), before any controller-supplied
+hospital is known. Follow-up tracked privately (ref S-26).
 
 **Requests with no context.** A request can reach the code with no context at
 all. `getContextOrEmpty()` then returns `HospitalContext.empty()`: no hospital,
@@ -384,7 +381,7 @@ was a sound local choice, but none of them is uninflatable.
   hospital.
 - #750 (FHIR Patient PUT) and #755 (`Patient` "scoped too wide") each had to
   add their own acting-hospital check.
-- D13 widens this further on the password path.
+- D13: follow-up tracked privately (ref S-25).
 
 **D7. Freshness differs by path.**
 
@@ -900,9 +897,9 @@ must fail each time.
 | Keycloak client-role "super-admin" | Treated as a super-admin | Not a super-admin for scope decisions. Authority guards per Q10 |
 | Super-admin who picked another role at login | Staff until the first refresh, then super-admin | Per Q4. Under B: super-admin from the first request |
 | Legacy `user_roles`-only super-admin | Super-admin for about 15 minutes after each login, then lost at refresh | Not a super-admin (4.0 check) |
-| Receptionist naming an unassigned hospital in `?hospitalId=` | Silently served at their context hospital | 403 "Access Denied" plus an audit row |
-| Doctor at A in organisation O, password path | Scoped finders on the 7 `TenantScoped` entities, and patient search, reach every hospital in O (D13) | Their own hospitals only (Q6A) |
-| Keycloak user at a suspended hospital | Keeps working | 423, as on the password path |
+| Receptionist naming an unassigned hospital in `?hospitalId=` | follow-up tracked privately (ref S-23) | 403 "Access Denied" plus an audit row |
+| Doctor at A in organisation O, password path | follow-up tracked privately (ref S-25) | Their own hospitals only (Q6A) |
+| Keycloak user at a suspended hospital | follow-up tracked privately (ref S-26) | 423, as on the password path |
 | Keycloak staff assigned to, or revoked from, a hospital | Not seen until the Keycloak attributes are rewritten | Seen on the next request |
 | Keycloak staff sending `?hospitalId=` | "Access Denied" for every hospital *(inferred, D8)* | Served, once 4.0 is done |
 | Multi-hospital API client sending no header | Silently served at the newest assignment | Per Q2 (proposed: "select a hospital"). `?hospitalId=` works (3.4) |
@@ -988,7 +985,7 @@ reframed around the organisation finding.)*
 A separate question: should staff be narrowed from their permitted set to the
 **acting** hospital (D6)? That touches E8 and belongs to its own change.
 
-Either way, the imaging write gap in D13 gets its own fix PR.
+Either way, the related D13 follow-up gets its own fix PR (ref S-25).
 
 **Q7. How much should refusals be audited?** *(Changed: stale chips are now
 told apart from probes.)*
