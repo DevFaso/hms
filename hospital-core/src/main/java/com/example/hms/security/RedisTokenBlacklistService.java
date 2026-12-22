@@ -39,8 +39,60 @@ public class RedisTokenBlacklistService implements TokenBlacklistService {
 
     private final StringRedisTemplate redisTemplate;
 
+    /**
+     * Revocations Redis would not take (jti to expiration, epoch-millis): refused by this
+     * instance whatever Redis says, and written to Redis as soon as it takes them
+     * ({@link #writeHeldRevocations}). Per instance and lost on a restart, as the tokens
+     * they name are short-lived; the write to Redis is what reaches the other instances.
+     */
+    private final java.util.Map<String, Long> heldRevocations = new java.util.concurrent.ConcurrentHashMap<>();
+
     public RedisTokenBlacklistService(StringRedisTemplate redisTemplate) {
         this.redisTemplate = redisTemplate;
+    }
+
+    @Override
+    public void holdRevocation(String jti, long expirationMs) {
+        if (jti == null || jti.isBlank() || expirationMs <= System.currentTimeMillis()) {
+            return;
+        }
+        heldRevocations.merge(jti, expirationMs, Math::max);
+        log.warn("[BLACKLIST-REDIS] A revocation Redis did not take is held by this instance until Redis takes it");
+    }
+
+    /** Writes the held revocations to Redis; stops at the first failure and tries again on the next run. */
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelayString = "${app.redis.token-blacklist.held-retry-ms:5000}")
+    public void writeHeldRevocations() {
+        long now = System.currentTimeMillis();
+        for (var held : heldRevocations.entrySet()) {
+            String jti = held.getKey();
+            long expirationMs = held.getValue();
+            if (expirationMs <= now) {
+                heldRevocations.remove(jti, expirationMs);
+                continue;
+            }
+            try {
+                blacklist(jti, expirationMs);
+            } catch (RuntimeException storeDown) {
+                log.warn("[BLACKLIST-REDIS] {} held revocation(s) still not written: {}",
+                    heldRevocations.size(), storeDown.getClass().getSimpleName());
+                return;
+            }
+            heldRevocations.remove(jti, expirationMs);
+        }
+    }
+
+    /** Held by this instance and not yet expired: refused without asking Redis. */
+    private boolean isHeld(String jti) {
+        Long expirationMs = heldRevocations.get(jti);
+        if (expirationMs == null) {
+            return false;
+        }
+        if (expirationMs > System.currentTimeMillis()) {
+            return true;
+        }
+        heldRevocations.remove(jti, expirationMs);
+        return false;
     }
 
     @Override
@@ -102,6 +154,9 @@ public class RedisTokenBlacklistService implements TokenBlacklistService {
     public boolean isBlacklisted(String jti) {
         if (jti == null || jti.isBlank()) {
             return false;
+        }
+        if (isHeld(jti)) {
+            return true;
         }
         return Boolean.TRUE.equals(redisTemplate.hasKey(KEY_PREFIX + jti));
     }

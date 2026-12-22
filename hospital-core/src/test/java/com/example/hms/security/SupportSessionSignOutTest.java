@@ -333,8 +333,6 @@ class SupportSessionSignOutTest {
     @Test
     @DisplayName("a support-session token that cannot be revoked: the sign-out is not answered as done and no end is recorded")
     void aSupportTokenThatCannotBeRevokedIsNotSignedOut() throws Exception {
-        idleSessionGate.touchSupportSession(admin.getId());
-        assertThat(idleSessionGate.shouldRejectSupportSession(admin.getId())).isFalse();
         doThrow(new IllegalStateException("blacklist store down"))
             .when(tokenBlacklistService).blacklist(eq("support-jti"), anyLong());
 
@@ -347,13 +345,12 @@ class SupportSessionSignOutTest {
         // Tried once more before giving up; the session is not recorded as ended (it stays registered).
         verify(tokenBlacklistService, org.mockito.Mockito.times(2)).blacklist(eq("support-jti"), anyLong());
         verify(supportImpersonationService, never()).endSignedOut(any(), any(), any(), any());
-        verify(impersonationSessionTracker, never()).unregister(any(), any());
+        // Refused by this instance all the same, until the store takes the write.
+        verify(tokenBlacklistService).holdRevocation(eq("support-jti"), anyLong());
         // Nobody's sign-out is recorded as done.
         ArgumentCaptor<AuditEventRequestDTO> rows = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(auditEventLogService, org.mockito.Mockito.atLeast(0)).logEvent(rows.capture());
         assertThat(rows.getAllValues()).noneMatch(row -> row.getEventType() == AuditEventType.LOGOUT);
-        // The window the support session is held to is closed: its token is refused.
-        assertThat(idleSessionGate.shouldRejectSupportSession(admin.getId())).isTrue();
     }
 
     @Test
@@ -389,7 +386,111 @@ class SupportSessionSignOutTest {
         signOut(SUPPORT_TOKEN, status().isServiceUnavailable());
 
         verify(tokenBlacklistService, org.mockito.Mockito.times(2)).blacklist(eq("admin-refresh-jti"), anyLong());
-        verify(tokenBlacklistService, atLeastOnce()).blacklist(eq("support-jti"), anyLong());
+        verify(tokenBlacklistService).holdRevocation(eq("admin-refresh-jti"), anyLong());
+        // The support token itself was revoked once, not a second time as an access token.
+        verify(tokenBlacklistService, org.mockito.Mockito.times(1)).blacklist(eq("support-jti"), anyLong());
+        // Trying again needs the refresh cookie: it is kept.
+        verify(refreshTokenCookieService, never()).clear(any());
+        // The super admin's session that did close is recorded as signed out.
+        verify(userRepository).purgeMobileDevices(admin.getId());
+        assertThat(auditRows()).anyMatch(row -> row.getEventType() == AuditEventType.LOGOUT
+            && admin.getUsername().equals(row.getUserName()));
+    }
+
+    @Test
+    @DisplayName("a support-session sign-out that failed partway is completed by its retry: the super admin's refresh token is refused")
+    void aRetryCompletesASignOutThatFailedPartway() throws Exception {
+        java.util.Map<String, Long> store = new java.util.concurrent.ConcurrentHashMap<>();
+        java.util.Set<String> heldHere = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        java.util.concurrent.atomic.AtomicBoolean storeDown = new java.util.concurrent.atomic.AtomicBoolean(true);
+        doAnswer(call -> {
+            String key = call.getArgument(0);
+            // A flapping store: the support token's write goes through, then the store is down.
+            if (storeDown.get() && !"support-jti".equals(key)) {
+                throw new IllegalStateException("blacklist store down");
+            }
+            store.put(key, call.getArgument(1));
+            return null;
+        }).when(tokenBlacklistService).blacklist(anyString(), anyLong());
+        doAnswer(call -> heldHere.add(call.getArgument(0)))
+            .when(tokenBlacklistService).holdRevocation(anyString(), anyLong());
+        when(tokenBlacklistService.isBlacklisted(anyString()))
+            .thenAnswer(call -> store.containsKey(call.<String>getArgument(0))
+                || heldHere.contains(call.<String>getArgument(0)));
+
+        signOut(SUPPORT_TOKEN, status().isServiceUnavailable());
+        // Held where it failed, and the cookie kept so the retry can revoke it.
+        assertThat(heldHere).contains("admin-refresh-jti");
+        verify(refreshTokenCookieService, never()).clear(any());
+
+        // The retry lands on another instance (nothing held there), once the store is back.
+        heldHere.clear();
+        storeDown.set(false);
+        signOut(SUPPORT_TOKEN);
+        assertThat(store).containsKey("admin-refresh-jti");
+
+        // The super admin's refresh token mints nothing.
+        when(jwtTokenProvider.isRefreshToken(ADMIN_REFRESH)).thenReturn(true);
+        mockMvc.perform(post("/auth/token/refresh").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"refreshToken\":\"" + ADMIN_REFRESH + "\"}"))
+            .andExpect(status().isUnauthorized());
+        verify(jwtTokenProvider, never()).generateAccessToken(any(TokenUserDescriptor.class), any(), any());
+    }
+
+    @Test
+    @DisplayName("sign-out in a support session whose end cannot be recorded: answered 503, the super admin's sign-out still recorded")
+    void aSupportSessionWhoseEndFailsIsNotAnsweredAsDone() throws Exception {
+        doThrow(new com.example.hms.exception.SupportSessionNotEndedException(
+                new IllegalStateException("blacklist store down")))
+            .when(supportImpersonationService).endSignedOut(any(), any(), any(), any());
+
+        signOut(SUPPORT_TOKEN, status().isServiceUnavailable());
+
+        verify(tokenBlacklistService, org.mockito.Mockito.times(1)).blacklist(eq("support-jti"), anyLong());
+        verify(tokenBlacklistService).blacklist(eq("admin-refresh-jti"), anyLong());
+        verify(refreshTokenCookieService).clear(any());
+        verify(userRepository).purgeMobileDevices(admin.getId());
+    }
+
+    @Test
+    @DisplayName("a revocation row that cannot be written does not make a support-session sign-out a 503")
+    void anAuditFailureIsNotASupportSessionNotEnded() throws Exception {
+        doAnswer(call -> {
+            AuditEventRequestDTO row = call.getArgument(0);
+            if (row.getEventType() == AuditEventType.TOKEN_REVOKED) {
+                throw new IllegalStateException("audit store down");
+            }
+            return null;
+        }).when(auditEventLogService).logEvent(any());
+
+        signOut(SUPPORT_TOKEN);
+
+        verify(tokenBlacklistService).blacklist(eq("admin-refresh-jti"), anyLong());
+        verify(refreshTokenCookieService).clear(any());
+        verify(userRepository).purgeMobileDevices(admin.getId());
+    }
+
+    @Test
+    @DisplayName("lock-screen lockout whose support session cannot be ended: still the locked answer")
+    void aLockoutStaysLockedWhenItsSupportSessionCannotBeEnded() throws Exception {
+        when(supportImpersonationService.endForOriginSession(eq("sid-admin"), anyString()))
+            .thenThrow(new com.example.hms.exception.SupportSessionNotEndedException(
+                new IllegalStateException("blacklist store down")));
+        when(loginAttemptService.checkPassword(any(), any())).thenReturn(LoginAttemptService.PasswordCheck.LOCKED);
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+            new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(admin.getUsername(),
+                "jwt", org.springframework.security.core.authority.AuthorityUtils.createAuthorityList("ROLE_SUPER_ADMIN")));
+        try {
+            mockMvc.perform(post("/auth/verify-password").contentType(MediaType.APPLICATION_JSON)
+                    .header("Authorization", "Bearer " + ADMIN_ACCESS)
+                    .content("{\"username\":\"" + admin.getUsername() + "\",\"password\":\"x\"}"))
+                .andExpect(status().isLocked());
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+
+        verify(tokenBlacklistService).blacklist(eq("admin-access-jti"), anyLong());
+        verify(supportImpersonationService, atLeastOnce()).endForOriginSession(eq("sid-admin"), anyString());
     }
 
     @Test
@@ -404,6 +505,10 @@ class SupportSessionSignOutTest {
         // Its own session was revoked all the same.
         verify(tokenBlacklistService, atLeastOnce()).revokeSession(eq("sid-admin"), anyLong());
         verify(tokenBlacklistService).blacklist(eq("admin-access-jti"), anyLong());
+        // And its sign-out is recorded: the device purge and the LOGOUT row.
+        verify(userRepository).purgeMobileDevices(admin.getId());
+        assertThat(auditRows()).anyMatch(row -> row.getEventType() == AuditEventType.LOGOUT
+            && admin.getUsername().equals(row.getUserName()));
     }
 
     @Test

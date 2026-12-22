@@ -101,6 +101,9 @@ class MfaControllerTest {
     @MockitoBean
     private com.example.hms.security.HospitalUserDetailsService userDetailsService;
 
+    @MockitoBean
+    private com.example.hms.service.SupportImpersonationService supportImpersonationService;
+
     /** The user currently holds exactly these authorities (the login's source). */
     private void holds(String... authorities) {
         com.example.hms.security.HospitalUserDetails details =
@@ -531,6 +534,29 @@ class MfaControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("access-jwt"));
         verify(backupNotice).notifyUsed(any(User.class));
+    }
+
+    @Test
+    void verifyMfa_aSupportSessionThatCannotBeEnded_answers503_andSpendsNothing() throws Exception {
+        when(jwtTokenProvider.isMfaToken("mfa-tok-123")).thenReturn(true);
+        claimable("mfa-tok-123");
+        when(jwtTokenProvider.getUsernameFromJWT("mfa-tok-123")).thenReturn(USERNAME);
+        UUID backupId = UUID.randomUUID();
+        when(mfaService.matchingBackupCode(USER_ID, "BACKUP01")).thenReturn(Optional.of(backupId));
+        when(supportImpersonationService.endForImpersonator(org.mockito.ArgumentMatchers.eq(USER_ID), any()))
+                .thenThrow(new com.example.hms.exception.SupportSessionNotEndedException(
+                        new IllegalStateException("blacklist store down")));
+
+        mockMvc.perform(post("/auth/mfa/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mfaToken\":\"mfa-tok-123\",\"code\":\"BACKUP01\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.accessToken").doesNotExist());
+        // Nothing spent: the challenge, the backup code and the TOTP step are all still usable.
+        verify(tokenBlacklistService, never()).claim(any(), anyLong());
+        verify(mfaService, never()).spendBackupCode(any());
+        verify(mfaService, never()).claimTotpStep(any(), anyLong());
+        verify(userCredentialLifecycleService, never()).recordSuccessfulLogin(any());
     }
 
     // ── The challenge token is single-use ──

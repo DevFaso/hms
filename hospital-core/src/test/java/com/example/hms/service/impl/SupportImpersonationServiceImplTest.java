@@ -58,7 +58,6 @@ class SupportImpersonationServiceImplTest {
     private AuditEventLogService auditEventLogService;
     private TokenBlacklistService tokenBlacklistService;
     private ImpersonationSessionTracker sessionTracker;
-    private com.example.hms.security.IdleSessionGate idleSessionGate;
     private SupportImpersonationServiceImpl service;
 
     private User actor;
@@ -75,10 +74,9 @@ class SupportImpersonationServiceImplTest {
         auditEventLogService = mock(AuditEventLogService.class);
         tokenBlacklistService = mock(TokenBlacklistService.class);
         sessionTracker = new ImpersonationSessionTracker();
-        idleSessionGate = mock(com.example.hms.security.IdleSessionGate.class);
         service = new SupportImpersonationServiceImpl(
             userRepository, tenantRoleAssignmentAccessor, tokenProvider,
-            mfaService, auditEventLogService, tokenBlacklistService, sessionTracker, idleSessionGate);
+            mfaService, auditEventLogService, tokenBlacklistService, sessionTracker);
         ReflectionTestUtils.setField(service, "impersonationTtlMs", 1_800_000L);
         ReflectionTestUtils.setField(service, "requireMfaStrict", false);
 
@@ -364,6 +362,39 @@ class SupportImpersonationServiceImplTest {
     }
 
     @Test
+    @DisplayName("start(): the super admin's own token that the store will not take is tried again, then held, and the start goes on")
+    void startHoldsTheOriginalTokenWhenTheStoreFails() {
+        when(mfaService.requireStepUp(actorId, null, "impersonation start", false)).thenReturn(false);
+        org.mockito.Mockito.doThrow(new IllegalStateException("store down"))
+            .when(tokenBlacklistService).blacklist(eq("orig-jti"), anyLong());
+
+        ImpersonationStartResponseDTO response = service.start(
+            ImpersonationStartRequestDTO.builder()
+                .targetUserId(targetId).reason("store outage").build(),
+            null,
+            "original.super-admin.jwt");
+
+        assertThat(response.getAccessToken()).isEqualTo("impersonation.jwt");
+        verify(tokenBlacklistService, times(2)).blacklist(eq("orig-jti"), anyLong());
+        verify(tokenBlacklistService).holdRevocation(eq("orig-jti"), anyLong());
+    }
+
+    @Test
+    @DisplayName("start(): the super admin's own token revoked at the second try is not held")
+    void startRevokesTheOriginalTokenAtTheSecondTry() {
+        when(mfaService.requireStepUp(actorId, null, "impersonation start", false)).thenReturn(false);
+        org.mockito.Mockito.doThrow(new IllegalStateException("store hiccup")).doNothing()
+            .when(tokenBlacklistService).blacklist(eq("orig-jti"), anyLong());
+
+        service.start(ImpersonationStartRequestDTO.builder()
+                .targetUserId(targetId).reason("store hiccup").build(),
+            null, "original.super-admin.jwt");
+
+        verify(tokenBlacklistService, times(2)).blacklist(eq("orig-jti"), anyLong());
+        verify(tokenBlacklistService, never()).holdRevocation(any(), anyLong());
+    }
+
+    @Test
     @DisplayName("start() blacklist failure is swallowed — boundary action still succeeds")
     void startBlacklistFailureSwallowed() {
         when(mfaService.requireStepUp(actorId, null, "impersonation start", false)).thenReturn(false);
@@ -439,8 +470,8 @@ class SupportImpersonationServiceImplTest {
         verify(tokenBlacklistService, times(2)).blacklist("imp-jti", expiresAt.toEpochMilli());
         verify(auditEventLogService, never()).logEvent(any());
         assertThat(sessionTracker.hasActive(actorId)).as("the session stays registered").isTrue();
-        // The window the support session is held to is closed.
-        verify(idleSessionGate).clear(actorId);
+        // The token is refused by this instance until the store takes the write.
+        verify(tokenBlacklistService).holdRevocation("imp-jti", expiresAt.toEpochMilli());
     }
 
     @Test
@@ -456,7 +487,7 @@ class SupportImpersonationServiceImplTest {
         verify(tokenBlacklistService, times(2)).blacklist("imp-jti", expiresAt.toEpochMilli());
         verify(auditEventLogService).logEvent(any());
         assertThat(sessionTracker.hasActive(actorId)).isFalse();
-        verify(idleSessionGate, never()).clear(any());
+        verify(tokenBlacklistService, never()).holdRevocation(any(), anyLong());
     }
 
     @Test
@@ -472,11 +503,18 @@ class SupportImpersonationServiceImplTest {
             .isInstanceOf(com.example.hms.exception.SupportSessionNotEndedException.class);
         assertThatThrownBy(() -> service.endForOriginSession("sid-origin", "signed out"))
             .isInstanceOf(com.example.hms.exception.SupportSessionNotEndedException.class);
-        assertThatThrownBy(() -> service.endSignedOut(verified, "nurse.alice", "imp-jti", "signed out"))
-            .isInstanceOf(com.example.hms.exception.SupportSessionNotEndedException.class);
 
         verify(auditEventLogService, never()).logEvent(any());
         assertThat(sessionTracker.hasActive(actorId)).isTrue();
+        // Refused by this instance all the same until the store takes the write.
+        verify(tokenBlacklistService, times(2)).holdRevocation(eq("imp-jti"), anyLong());
+
+        // The sign-out revoked the token it was handed before calling: not revoked a second time,
+        // so the end is recorded whatever the store does now.
+        service.endSignedOut(verified, "nurse.alice", "imp-jti", "signed out");
+        verify(tokenBlacklistService, times(4)).blacklist(eq("imp-jti"), anyLong());
+        assertThat(sessionTracker.hasActive(actorId)).isFalse();
+        verify(auditEventLogService, times(1)).logEvent(any());
     }
 
     @Test
@@ -500,7 +538,7 @@ class SupportImpersonationServiceImplTest {
         verify(tokenBlacklistService, times(2)).blacklist(eq("imp-jti"), anyLong());
         verify(auditEventLogService, never()).logEvent(any());
         assertThat(sessionTracker.hasActive(actorId)).as("the session stays registered").isTrue();
-        verify(idleSessionGate).clear(actorId);
+        verify(tokenBlacklistService).holdRevocation(eq("imp-jti"), anyLong());
     }
 
     @Test
@@ -780,7 +818,7 @@ class SupportImpersonationServiceImplTest {
     private SupportImpersonationServiceImpl serviceOver(ImpersonationSessionTracker registry) {
         SupportImpersonationServiceImpl built = new SupportImpersonationServiceImpl(
             userRepository, tenantRoleAssignmentAccessor, tokenProvider,
-            mfaService, auditEventLogService, tokenBlacklistService, registry, idleSessionGate);
+            mfaService, auditEventLogService, tokenBlacklistService, registry);
         ReflectionTestUtils.setField(built, "impersonationTtlMs", 1_800_000L);
         ReflectionTestUtils.setField(built, "requireMfaStrict", false);
         return built;
