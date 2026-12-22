@@ -5,6 +5,7 @@ import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
 import com.example.hms.exception.BusinessException;
 import com.example.hms.exception.ResourceNotFoundException;
+import com.example.hms.exception.SupportSessionNotEndedException;
 import com.example.hms.exception.UnauthorizedException;
 import com.example.hms.model.User;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
@@ -12,6 +13,7 @@ import com.example.hms.payload.dto.superadmin.ImpersonationActiveResponseDTO;
 import com.example.hms.payload.dto.superadmin.ImpersonationStartRequestDTO;
 import com.example.hms.payload.dto.superadmin.ImpersonationStartResponseDTO;
 import com.example.hms.repository.UserRepository;
+import com.example.hms.security.IdleSessionGate;
 import com.example.hms.security.ImpersonationSessionTracker;
 import com.example.hms.security.JwtTokenProvider;
 import com.example.hms.security.RoleExpansion;
@@ -53,6 +55,7 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
     private final AuditEventLogService auditEventLogService;
     private final TokenBlacklistService tokenBlacklistService;
     private final ImpersonationSessionTracker sessionTracker;
+    private final IdleSessionGate idleSessionGate;
 
     /** Duration of the impersonation token in milliseconds. Default 30 minutes. */
     @Value("${hms.support-impersonation.ttl-ms:1800000}")
@@ -73,7 +76,8 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
                                            MfaService mfaService,
                                            AuditEventLogService auditEventLogService,
                                            TokenBlacklistService tokenBlacklistService,
-                                           ImpersonationSessionTracker sessionTracker) {
+                                           ImpersonationSessionTracker sessionTracker,
+                                           IdleSessionGate idleSessionGate) {
         this.userRepository = userRepository;
         this.tenantRoleAssignmentAccessor = tenantRoleAssignmentAccessor;
         this.tokenProvider = tokenProvider;
@@ -81,6 +85,7 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
         this.auditEventLogService = auditEventLogService;
         this.tokenBlacklistService = tokenBlacklistService;
         this.sessionTracker = sessionTracker;
+        this.idleSessionGate = idleSessionGate;
     }
 
     @Override
@@ -259,6 +264,13 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
             ? userRepository.findByUsername(SecurityUtils.getCurrentUsername()).orElse(null)
             : null;
 
+        // Closes Copilot review #6 (PR #224): blacklist the impersonation
+        // token so a copy of it (curl, devtools, browser plugin) cannot
+        // continue to authenticate after the super admin clicks Exit.
+        // Before the session is recorded as ended or withdrawn: a session
+        // whose token could not be revoked has not ended.
+        revokePresentedSupportToken(ctx.impersonatorUserId(), bearerJwt);
+
         if (actor != null && target != null) {
             emitBoundaryAudit(actor, target, AuditEventType.IMPERSONATION_ENDED,
                 ENDED_IMPERSONATION_OF);
@@ -266,11 +278,6 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
             log.warn("[IMPERSONATION] stop() called but actor or target could not be resolved (actor={}, target={})",
                 ctx.impersonatorUserId(), SecurityUtils.getCurrentUsername());
         }
-
-        // Closes Copilot review #6 (PR #224): blacklist the impersonation
-        // token so a copy of it (curl, devtools, browser plugin) cannot
-        // continue to authenticate after the super admin clicks Exit.
-        blacklistBearerIfPossible(bearerJwt, "impersonation token at stop");
 
         // Unblock /auth/token/refresh for the original super admin so they
         // can mint a fresh super-admin access token from the surviving
@@ -308,26 +315,26 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
     }
 
     /**
-     * Ends exactly {@code info}, the session record the caller matched, and nothing else. The record
-     * is withdrawn first and only if it is still the registered one: whoever withdraws it ends it, so
-     * a session is ended once, and a session registered since for the same super admin (this one
-     * ended elsewhere, a new one started) is never the one blacklisted or removed here.
+     * Ends exactly {@code info}, the session record the caller matched, and nothing else. Its token
+     * is revoked first (the token of {@code info}, never of a session registered since), and a session
+     * whose token cannot be revoked is not ended: the record stays registered and the caller is told
+     * ({@link SupportSessionNotEndedException}). The record is then withdrawn only if it is still the
+     * registered one: whoever withdraws it ends it, so a session is recorded as ended once, and a
+     * session registered since for the same super admin (this one ended elsewhere, a new one started)
+     * is never the one removed here.
      *
      * @return false when the record was no longer the registered one: somebody else ended it
+     * @throws SupportSessionNotEndedException when the session's token could not be revoked
      */
     private boolean endTracked(ImpersonationSessionTracker.ImpersonationSessionInfo info, String reason) {
-        if (!sessionTracker.unregister(info.impersonatorUserId(), info)) {
-            return false;
-        }
         // The impersonation token is in no one's hands to present here: blacklist
         // it by the JTI recorded at start, so a copy cannot outlive the session.
         String jti = info.impersonationTokenJti();
         if (jti != null && !jti.isBlank()) {
-            try {
-                tokenBlacklistService.blacklist(jti, info.expiresAt().toEpochMilli());
-            } catch (RuntimeException ex) {
-                log.warn("[IMPERSONATION] Failed to blacklist the tracked impersonation token — {}", ex.getMessage());
-            }
+            revokeOrFail(info.impersonatorUserId(), jti, info.expiresAt().toEpochMilli());
+        }
+        if (!sessionTracker.unregister(info.impersonatorUserId(), info)) {
+            return false;
         }
         User actor = userRepository.findById(info.impersonatorUserId()).orElse(null);
         User target = userRepository.findById(info.targetUserId()).orElse(null);
@@ -443,11 +450,54 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
             .build();
     }
 
+    /** Revokes the support-session token presented at stop, or the stop fails: see {@link #revokeOrFail}. */
+    private void revokePresentedSupportToken(UUID impersonatorUserId, String bearerJwt) {
+        if (bearerJwt == null || bearerJwt.isBlank()) {
+            return;
+        }
+        String jti = tokenProvider.getJtiFromToken(bearerJwt);
+        if (jti == null || jti.isBlank()) {
+            return;
+        }
+        revokeOrFail(impersonatorUserId, jti, tokenProvider.getExpiration(bearerJwt).getTime());
+    }
+
+    /**
+     * Revokes the token of a support session that is ending. A write that fails is tried once
+     * more. When it fails again the session has not ended: the caller keeps it registered and
+     * gets a {@link SupportSessionNotEndedException}, and the impersonator's idle window, the
+     * one a support session is held to, is closed so the token is refused until the super
+     * admin signs in again (which ends the registered session, revoking the token, first).
+     */
+    private void revokeOrFail(UUID impersonatorUserId, String jti, long expirationMs) {
+        try {
+            tokenBlacklistService.blacklist(jti, expirationMs);
+            return;
+        } catch (RuntimeException first) {
+            log.warn("[IMPERSONATION] Could not revoke a support-session token, trying once more — {}",
+                first.getClass().getSimpleName());
+        }
+        try {
+            tokenBlacklistService.blacklist(jti, expirationMs);
+        } catch (RuntimeException second) {
+            log.warn("[IMPERSONATION] Could not revoke a support-session token: the session is not ended — {}",
+                second.getClass().getSimpleName());
+            try {
+                idleSessionGate.clear(impersonatorUserId);
+            } catch (RuntimeException idleStore) {
+                log.warn("[IMPERSONATION] Could not close the idle window of the support session — {}",
+                    idleStore.getClass().getSimpleName());
+            }
+            throw new SupportSessionNotEndedException(second);
+        }
+    }
+
     /**
      * Best-effort: blacklist {@code bearerJwt} via the {@link TokenBlacklistService}
      * so subsequent requests using the same token are rejected by
-     * {@code JwtAuthenticationFilter}. Swallows any token-parsing or
-     * blacklist failure with a warning — the boundary action (start / stop)
+     * {@code JwtAuthenticationFilter}. Only for the super admin's own token at
+     * start, never for a support-session token (see {@link #revokeOrFail}). Swallows
+     * any token-parsing or blacklist failure with a warning — the start
      * must succeed even if blacklisting hits a transient issue. Returns
      * silently when the bearer is null or blank (defensive — the controller
      * may be called by a test that omits the header).

@@ -58,6 +58,7 @@ class SupportImpersonationServiceImplTest {
     private AuditEventLogService auditEventLogService;
     private TokenBlacklistService tokenBlacklistService;
     private ImpersonationSessionTracker sessionTracker;
+    private com.example.hms.security.IdleSessionGate idleSessionGate;
     private SupportImpersonationServiceImpl service;
 
     private User actor;
@@ -74,9 +75,10 @@ class SupportImpersonationServiceImplTest {
         auditEventLogService = mock(AuditEventLogService.class);
         tokenBlacklistService = mock(TokenBlacklistService.class);
         sessionTracker = new ImpersonationSessionTracker();
+        idleSessionGate = mock(com.example.hms.security.IdleSessionGate.class);
         service = new SupportImpersonationServiceImpl(
             userRepository, tenantRoleAssignmentAccessor, tokenProvider,
-            mfaService, auditEventLogService, tokenBlacklistService, sessionTracker);
+            mfaService, auditEventLogService, tokenBlacklistService, sessionTracker, idleSessionGate);
         ReflectionTestUtils.setField(service, "impersonationTtlMs", 1_800_000L);
         ReflectionTestUtils.setField(service, "requireMfaStrict", false);
 
@@ -423,17 +425,82 @@ class SupportImpersonationServiceImplTest {
     }
 
     @Test
-    @DisplayName("endForImpersonator(): a failed blacklist is logged and the session still ends")
+    @DisplayName("endForImpersonator(): a token that cannot be revoked — the session is not ended, stays registered, and the caller is told")
     void endForImpersonatorWhenTheBlacklistFails() {
         java.time.Instant expiresAt = java.time.Instant.now().plusSeconds(900);
         sessionTracker.register(actorId, targetId, "imp-jti", expiresAt);
         org.mockito.Mockito.doThrow(new IllegalStateException("store down"))
             .when(tokenBlacklistService).blacklist("imp-jti", expiresAt.toEpochMilli());
 
+        assertThatThrownBy(() -> service.endForImpersonator(actorId, "the super admin signed in again"))
+            .isInstanceOf(com.example.hms.exception.SupportSessionNotEndedException.class);
+
+        // Tried once more before giving up.
+        verify(tokenBlacklistService, times(2)).blacklist("imp-jti", expiresAt.toEpochMilli());
+        verify(auditEventLogService, never()).logEvent(any());
+        assertThat(sessionTracker.hasActive(actorId)).as("the session stays registered").isTrue();
+        // The window the support session is held to is closed.
+        verify(idleSessionGate).clear(actorId);
+    }
+
+    @Test
+    @DisplayName("endForImpersonator(): a revocation that succeeds at the second try ends the session")
+    void endForImpersonatorWhenTheBlacklistFailsOnce() {
+        java.time.Instant expiresAt = java.time.Instant.now().plusSeconds(900);
+        sessionTracker.register(actorId, targetId, "imp-jti", expiresAt);
+        org.mockito.Mockito.doThrow(new IllegalStateException("store hiccup")).doNothing()
+            .when(tokenBlacklistService).blacklist("imp-jti", expiresAt.toEpochMilli());
+
         assertThat(service.endForImpersonator(actorId, "the super admin signed in again")).isTrue();
 
+        verify(tokenBlacklistService, times(2)).blacklist("imp-jti", expiresAt.toEpochMilli());
         verify(auditEventLogService).logEvent(any());
         assertThat(sessionTracker.hasActive(actorId)).isFalse();
+        verify(idleSessionGate, never()).clear(any());
+    }
+
+    @Test
+    @DisplayName("every way of ending a tracked session is refused alike when its token cannot be revoked")
+    void noTrackedEndSucceedsWhenTheBlacklistFails() {
+        java.time.Instant expiresAt = java.time.Instant.now().plusSeconds(900);
+        sessionTracker.register(actorId, targetId, "imp-jti", expiresAt, "sid-origin");
+        org.mockito.Mockito.doThrow(new IllegalStateException("store down"))
+            .when(tokenBlacklistService).blacklist(eq("imp-jti"), anyLong());
+        ImpersonationContext verified = ImpersonationContext.of(actorId, "super.admin");
+
+        assertThatThrownBy(() -> service.endForImpersonatorToken(actorId, "imp-jti", "dropped"))
+            .isInstanceOf(com.example.hms.exception.SupportSessionNotEndedException.class);
+        assertThatThrownBy(() -> service.endForOriginSession("sid-origin", "signed out"))
+            .isInstanceOf(com.example.hms.exception.SupportSessionNotEndedException.class);
+        assertThatThrownBy(() -> service.endSignedOut(verified, "nurse.alice", "imp-jti", "signed out"))
+            .isInstanceOf(com.example.hms.exception.SupportSessionNotEndedException.class);
+
+        verify(auditEventLogService, never()).logEvent(any());
+        assertThat(sessionTracker.hasActive(actorId)).isTrue();
+    }
+
+    @Test
+    @DisplayName("stop(): a token that cannot be revoked — no end is recorded, the session stays registered, the caller is told")
+    void stopWhenTheBlacklistFails() {
+        ImpersonationContextHolder.set(ImpersonationContext.of(actorId, "super.admin"));
+        SecurityContextHolder.clearContext();
+        SecurityContextHolder.getContext().setAuthentication(
+            new TestingAuthenticationToken("nurse.alice", "n/a"));
+        when(userRepository.findByUsername("nurse.alice")).thenReturn(Optional.of(target));
+        sessionTracker.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(60));
+        when(tokenProvider.getJtiFromToken("impersonation.jwt")).thenReturn("imp-jti");
+        when(tokenProvider.getExpiration("impersonation.jwt"))
+            .thenReturn(new java.util.Date(System.currentTimeMillis() + 600_000L));
+        org.mockito.Mockito.doThrow(new IllegalStateException("store down"))
+            .when(tokenBlacklistService).blacklist(eq("imp-jti"), anyLong());
+
+        assertThatThrownBy(() -> service.stop("impersonation.jwt"))
+            .isInstanceOf(com.example.hms.exception.SupportSessionNotEndedException.class);
+
+        verify(tokenBlacklistService, times(2)).blacklist(eq("imp-jti"), anyLong());
+        verify(auditEventLogService, never()).logEvent(any());
+        assertThat(sessionTracker.hasActive(actorId)).as("the session stays registered").isTrue();
+        verify(idleSessionGate).clear(actorId);
     }
 
     @Test
@@ -713,7 +780,7 @@ class SupportImpersonationServiceImplTest {
     private SupportImpersonationServiceImpl serviceOver(ImpersonationSessionTracker registry) {
         SupportImpersonationServiceImpl built = new SupportImpersonationServiceImpl(
             userRepository, tenantRoleAssignmentAccessor, tokenProvider,
-            mfaService, auditEventLogService, tokenBlacklistService, registry);
+            mfaService, auditEventLogService, tokenBlacklistService, registry, idleSessionGate);
         ReflectionTestUtils.setField(built, "impersonationTtlMs", 1_800_000L);
         ReflectionTestUtils.setField(built, "requireMfaStrict", false);
         return built;

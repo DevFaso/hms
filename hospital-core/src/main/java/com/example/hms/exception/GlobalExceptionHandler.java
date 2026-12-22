@@ -1142,6 +1142,14 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(ex.getStatus(), ex.getMessage(), request);
     }
 
+    /** A support session whose token could not be revoked has not ended: said so, and worth trying again. */
+    @ExceptionHandler(SupportSessionNotEndedException.class)
+    public ResponseEntity<Object> handleSupportSessionNotEnded(
+            SupportSessionNotEndedException ex, WebRequest request) {
+        log.warn("Support session not ended at path {}: {}", logPath(request), ex.getMessageKey());
+        return buildErrorResponse(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), request);
+    }
+
     @ExceptionHandler(RoiAuditUnavailableException.class)
     public ResponseEntity<Object> handleRoiAuditUnavailable(
             RoiAuditUnavailableException ex, WebRequest request) {
