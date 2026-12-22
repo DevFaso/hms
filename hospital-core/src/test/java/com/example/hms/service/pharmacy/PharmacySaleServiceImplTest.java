@@ -962,6 +962,20 @@ class PharmacySaleServiceImplTest {
     }
 
     @Test
+    @DisplayName("review of #1758: a sale that rounds to nothing to pay is recorded, and is no payment")
+    void aSaleOfZeroIsNoPaymentEvent() {
+        stubNewUnkeyedSale();
+        stocked.setUnitPrice(new BigDecimal("0.10"));
+
+        service.createSale(request(List.of(line(BigDecimal.ONE, null))));
+
+        ArgumentCaptor<PharmacySale> sale = ArgumentCaptor.forClass(PharmacySale.class);
+        verify(saleRepository).save(sale.capture());
+        assertThat(sale.getValue().getTotalAmount()).isEqualByComparingTo("0");
+        verify(support, never()).logPaymentPostedAfterCommit(any(), any(), any(), any());
+    }
+
+    @Test
     @DisplayName("QA D2674: a quantity in packs of an item with no pack size is refused")
     void d2674_packsWithoutAPackSizeAreRefused() {
         stubNewUnkeyedSale();

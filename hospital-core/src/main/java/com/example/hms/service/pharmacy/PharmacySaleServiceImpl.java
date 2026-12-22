@@ -180,8 +180,11 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
         // QA D2670 (r65): the sale takes its stock in the same transaction; a lot emptied meanwhile refuses the
         // whole sale (it rolls back), never records one the shelf cannot give.
         moveStock(saved, priced, soldBy);
-        support.logPaymentPostedAfterCommit("Pharmacy counter sale " + saved.getPaymentMethod() + " "
-                + saved.getTotalAmount() + " " + saved.getCurrency(), saved.getId(), AUDIT_ENTITY, activeHospitalId);
+        // A measured quantity can round to nothing to pay: no money received, no payment.
+        if (saved.getTotalAmount().signum() > 0) {
+            support.logPaymentPostedAfterCommit("Pharmacy counter sale " + saved.getPaymentMethod() + " "
+                    + saved.getTotalAmount() + " " + saved.getCurrency(), saved.getId(), AUDIT_ENTITY, activeHospitalId);
+        }
         log.info("Recorded pharmacy sale {} ({} lines, total {})",
                 saved.getId(), saved.getLines().size(), saved.getTotalAmount());
         return withNotice(mapper.toResponseDTO(saved), activeHospitalId);

@@ -1148,6 +1148,7 @@ class LabResultServiceImplLifecycleTest {
         assertThat(event.getValue().getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.LAB_RESULT_RELEASED);
         assertThat(event.getValue().getHospitalId()).isEqualTo(hospitalId);
         assertThat(event.getValue().getUserId()).isNull();
+        assertThat(event.getValue().getUserName()).as("a name would be looked up among the accounts").isNull();
         assertThat(event.getValue().getPatientId()).isEqualTo(order.getPatient().getId());
         assertThat(event.getValue().getEventDescription()).doesNotContain("4.1");
     }
@@ -1342,6 +1343,8 @@ class LabResultServiceImplLifecycleTest {
             ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
         verify(auditEventLogService).logEvent(event.capture());
         assertThat(event.getValue().getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.LAB_ORDER_UPDATED);
+        assertThat(event.getValue().getEntityType()).isEqualTo("LAB_ORDER");
+        assertThat(event.getValue().getResourceId()).isEqualTo(order.getId().toString());
         assertThat(order.getStatus()).isEqualTo(LabOrderStatus.COMPLETED);
         verify(labOrderRepository).updateStatusFrom(
             order.getId(), LabOrderStatus.RESULTED, LabOrderStatus.COMPLETED);

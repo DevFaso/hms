@@ -1816,9 +1816,7 @@ public class LabResultServiceImpl implements LabResultService {
             // S1753-6: the release already has its row; a second one would count the result twice. An order
             // this call completed is recorded as what it is.
             if (orderRepaired) {
-                auditWorkflow(labResult, actorId, hospitalId, AuditEventRequestDTO.builder()
-                    .eventType(AuditEventType.LAB_ORDER_UPDATED)
-                    .eventDescription("Laboratory order completed: its results were already released"), java.util.Map.of());
+                auditOrderCompletedLate(labResult.getLabOrder(), actorId, hospitalId);
             }
             com.example.hms.security.audit.WriteAuditInterceptor.nothingWritten();
             return responseAfterWrite(labResult);
@@ -2392,17 +2390,32 @@ public class LabResultServiceImpl implements LabResultService {
         }
     }
 
+    /** Filed under the order, whose history shows what completed it. */
+    private void auditOrderCompletedLate(LabOrder order, UUID actorId, UUID hospitalId) {
+        AuditEventRequestDTO event = AuditEventRequestDTO.builder()
+            .eventType(AuditEventType.LAB_ORDER_UPDATED)
+            .status(AuditStatus.SUCCESS)
+            .userId(actorId)
+            .hospitalId(hospitalId)
+            .patientId(order.getPatient() == null ? null : order.getPatient().getId())
+            .eventDescription("Laboratory order completed: its results were already released")
+            .entityType("LAB_ORDER")
+            .resourceId(order.getId().toString())
+            .build();
+        TransactionCallbacks.afterCommit(() -> auditEventLogService.logEvent(event));
+    }
+
     /**
      * S1753-6: a result released by auto-verification leaves the same release row as one released by hand, or it
-     * is never counted. The laboratory that ran it is named, nobody is named as its releaser, and the row is
-     * written once the result is committed, from ids only.
+     * is never counted. The laboratory that ran it is named, nobody is named as its releaser (a user name would be
+     * looked up among the accounts; none given files the row under SYSTEM), and the row is written once the result
+     * is committed, from ids only.
      */
     private void auditAutoReleaseAfterCommit(LabResult result, LabOrder order) {
         UUID resultId = result.getId();
         AuditEventRequestDTO event = AuditEventRequestDTO.builder()
             .eventType(AuditEventType.LAB_RESULT_RELEASED)
             .status(AuditStatus.SUCCESS)
-            .userName(AUTO_RELEASE_DISPLAY)
             .hospitalId(runningHospitalId(order, extractHospitalFromLabOrder(order)))
             .patientId(order.getPatient() == null ? null : order.getPatient().getId())
             .eventDescription("Autoverification on entry")
