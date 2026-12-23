@@ -910,6 +910,31 @@ class ImagingOrderServiceImplTest {
             .containsExactly(earlierPelvis.getId());
     }
 
+    /** Review of #1776: a typed catalogue code is the catalogue exam in the preview, as at submission. */
+    @Test
+    void r116_aTypedCatalogueCodeIsPreviewedAsItsExam() {
+        UUID pelvisItem = UUID.randomUUID();
+        com.example.hms.service.imaging.ImagingCatalogueService catalogue =
+            org.mockito.Mockito.mock(com.example.hms.service.imaging.ImagingCatalogueService.class);
+        when(catalogue.catalogueItemNamed("RX-BASSIN", ImagingModality.XRAY, hospitalId)).thenReturn(pelvisItem);
+        imagingOrderService.setImagingCatalogueService(catalogue);
+        ImagingOrder earlierPelvis = new ImagingOrder();
+        earlierPelvis.setId(UUID.randomUUID());
+        earlierPelvis.setModality(ImagingModality.XRAY);
+        earlierPelvis.setStudyType("Radiographie du bassin");
+        earlierPelvis.setCatalogueItemId(pelvisItem);
+        when(imagingOrderRepository.findPotentialDuplicates(eq(patientId), eq(hospitalId), eq(ImagingModality.XRAY),
+            isNull(), any(LocalDateTime.class))).thenReturn(List.of(earlierPelvis));
+        when(imagingOrderMapper.toDuplicateMatchDTO(any(ImagingOrder.class)))
+            .thenAnswer(call -> ImagingOrderDuplicateMatchDTO.builder()
+                .orderId(((ImagingOrder) call.getArgument(0)).getId()).build());
+
+        assertThat(imagingOrderService.previewDuplicatesOfExam(patientId, hospitalId, ImagingModality.XRAY, null,
+            "RX-BASSIN", null, 30))
+            .extracting(ImagingOrderDuplicateMatchDTO::getOrderId)
+            .containsExactly(earlierPelvis.getId());
+    }
+
     // ── QA D1920: the duplicate preview is the caller's hospital, bounded ──
 
     @Test

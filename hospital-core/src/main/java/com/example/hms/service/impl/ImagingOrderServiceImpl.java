@@ -1118,8 +1118,14 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         if (!registrationRepository.existsByPatientIdAndHospitalId(patientId, targetHospitalId)) {
             throw new ResourceNotFoundException("patient.notFound", patientId);
         }
+        // Review of #1776: a typed exam is resolved to its catalogue item as submission resolves it (label or
+        // code), so the preview warns about what the order will be compared on.
+        UUID examItemId = catalogueItemId;
+        if (examItemId == null && imagingCatalogueService != null) {
+            examItemId = imagingCatalogueService.catalogueItemNamed(studyType, modality, targetHospitalId);
+        }
         List<ImagingOrder> matches = loadDuplicateMatches(patientId, targetHospitalId, modality, bodyRegion, studyType,
-            catalogueItemId, lookbackDays);
+            examItemId, lookbackDays);
         return matches.stream()
             .map(imagingOrderMapper::toDuplicateMatchDTO)
             .toList();

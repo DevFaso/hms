@@ -223,6 +223,17 @@ public class ImagingCatalogueService {
      * The one active exam of the hospital whose name (or code) is this text, read without case, accents or
      * repeated spaces, and whose modality is the order's when the exam has one; null when none or several match.
      */
+    /**
+     * Review of #1776: the catalogue exam a free-text order names word for word (label or code), as
+     * {@link #applyTo} resolves it at submission, so the duplicate preview compares the same exam the order
+     * will carry. Null when none or several match.
+     */
+    @Transactional(readOnly = true)
+    public UUID catalogueItemNamed(String studyType, ImagingModality modality, UUID hospitalId) {
+        PriceListItem named = examNamed(studyType, modality, hospitalId);
+        return named == null ? null : named.getId();
+    }
+
     private PriceListItem examNamed(String studyType, ImagingModality modality, UUID hospitalId) {
         if (hospitalId == null || studyType == null || studyType.isBlank()) {
             return null;
