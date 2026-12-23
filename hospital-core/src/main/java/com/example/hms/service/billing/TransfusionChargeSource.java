@@ -4,6 +4,7 @@ import com.example.hms.enums.PriceListLinkType;
 import com.example.hms.enums.BloodUnitStatus;
 import com.example.hms.enums.ItemCategory;
 import com.example.hms.enums.TransfusionRequestStatus;
+import com.example.hms.model.BloodUnit;
 import com.example.hms.model.TransfusionRequest;
 import com.example.hms.repository.BloodUnitRepository;
 import com.example.hms.repository.TransfusionAdministrationRepository;
@@ -26,7 +27,10 @@ import java.util.UUID;
  * QA D972: blood given on the visit. A request is charged once its blood was
  * issued (ISSUED or COMPLETED), for the units issued against it (a unit
  * returned unused is not charged); a facility that does not track units per
- * request is charged the units requested. A request still waiting, or
+ * request is charged the units requested. QA R117-I-05: a bag that was hung is
+ * charged whatever became of it: one stopped for a reaction is quarantined,
+ * then destroyed. It was left out, and when it was the only bag the units
+ * requested were charged in its place. A request still waiting, or
  * cancelled, is not charged. The line is stored as a code (QA D1901) and
  * priced by the hospital's service named as the product, else at zero.
  */
@@ -103,14 +107,9 @@ public class TransfusionChargeSource implements OrderChargeSource {
             return Optional.empty();
         }
         String productCode = productCodeOf(request);
-        long issued = bloodUnitRepository.findByRequest_IdOrderByUnitNumberAsc(request.getId()).stream()
-            .filter(unit -> GIVEN.contains(unit.getStatus()))
-            .count();
-        int units;
-        if (issued > 0) {
-            units = (int) issued;
-        } else {
-            units = request.getUnitsRequested() != null ? request.getUnitsRequested() : 1;
+        int units = unitsGiven(request);
+        if (units == 0) {
+            return Optional.empty();
         }
         // QA D1901: stored as its code and the product's code, shown in each
         // reader's language. The hospital names its priced services in its
@@ -123,6 +122,18 @@ public class TransfusionChargeSource implements OrderChargeSource {
         return Optional.of(tariff.map(t -> VisitCharge.tariffed(t, ItemCategory.SERVICE, units))
             .orElseGet(() -> VisitCharge.worded(text, ItemCategory.SERVICE, units, priceOf(visit, productCode, text)))
             .forOrder(request.getId(), null));
+    }
+
+    /** The bags that went to the patient; the units requested only where no bag was ever recorded on the request. */
+    private int unitsGiven(TransfusionRequest request) {
+        List<BloodUnit> bags = bloodUnitRepository.findByRequest_IdOrderByUnitNumberAsc(request.getId());
+        if (bags.isEmpty()) {
+            return request.getUnitsRequested() != null ? request.getUnitsRequested() : 1;
+        }
+        return (int) bags.stream()
+            .filter(bag -> GIVEN.contains(bag.getStatus())
+                || administrationRepository.findByBloodUnit_Id(bag.getId()).isPresent())
+            .count();
     }
 
     /** The message key of the product's name. */
