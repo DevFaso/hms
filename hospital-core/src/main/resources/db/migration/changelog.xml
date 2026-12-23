@@ -4725,12 +4725,6 @@
         <sqlFile path="V735__dispense_ordered_packs.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
-<<<<<<< HEAD
-    <!-- V770 (owner decision, lab): why a sample was collected before its order was entered, on the specimen and on
-         the culture report. Additive. V747-V769 are reserved for branches in flight. -->
-    <changeSet id="V770-lab-collected-before-order-reason" author="hms-team" runOnChange="false">
-        <sqlFile path="V770__lab_collected_before_order_reason.sql" relativeToChangelogFile="true"
-=======
     <!-- V750 to V753: indexes for the reads the watch agents (#1765) repeat every 15 seconds. One changeSet per table,
          so none holds a table while waiting for another: together they deadlock with a dispense cancellation. -->
     <changeSet id="V750-payment-recent-index" author="hms-team" runOnChange="false">
@@ -4747,7 +4741,12 @@
     </changeSet>
     <changeSet id="V753-dispense-recent-index" author="hms-team" runOnChange="false">
         <sqlFile path="V753__dispense_recent_index.sql" relativeToChangelogFile="true"
->>>>>>> origin/develop
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V770 (owner decision, lab): why a sample was collected before its order was entered, on the specimen and on
+         the culture report. Additive. V747-V769 are reserved for branches in flight. -->
+    <changeSet id="V770-lab-collected-before-order-reason" author="hms-team" runOnChange="false">
+        <sqlFile path="V770__lab_collected_before_order_reason.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 </databaseChangeLog>
