@@ -957,6 +957,38 @@ class ImagingOrderServiceImplTest {
             eq("Thorax"), any(LocalDateTime.class));
     }
 
+    /** Rex #1776: an edit that names no exam keeps the one the order had, so its preview compares with it. */
+    @Test
+    void theExamAnEditKeepsIsTheOrdersOwnWhileItsNameStands() {
+        lenient().when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        UUID withdrawn = UUID.randomUUID();
+        ImagingOrder edited = new ImagingOrder();
+        edited.setId(UUID.randomUUID());
+        edited.setHospital(hospital);
+        edited.setStudyType("Radiographie du thorax");
+        edited.setCatalogueItemId(withdrawn);
+        when(imagingOrderRepository.findById(edited.getId())).thenReturn(Optional.of(edited));
+
+        assertThat(imagingOrderService.examKeptByEdit(edited.getId(), " radiographie du thorax ")).isEqualTo(withdrawn);
+        assertThat(imagingOrderService.examKeptByEdit(edited.getId(), "Radiographie du bassin")).isNull();
+        assertThat(imagingOrderService.examKeptByEdit(null, "Radiographie du thorax")).isNull();
+    }
+
+    @Test
+    void anotherHospitalsOrderTellsTheEditPreviewNothing() {
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        Hospital elsewhere = new Hospital();
+        elsewhere.setId(UUID.randomUUID());
+        ImagingOrder foreign = new ImagingOrder();
+        foreign.setId(UUID.randomUUID());
+        foreign.setHospital(elsewhere);
+        foreign.setStudyType("Radiographie du thorax");
+        foreign.setCatalogueItemId(UUID.randomUUID());
+        when(imagingOrderRepository.findById(foreign.getId())).thenReturn(Optional.of(foreign));
+
+        assertThat(imagingOrderService.examKeptByEdit(foreign.getId(), "Radiographie du thorax")).isNull();
+    }
+
     // ── QA D1920: the duplicate preview is the caller's hospital, bounded ──
 
     @Test

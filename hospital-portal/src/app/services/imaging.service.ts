@@ -481,12 +481,18 @@ export class ImagingService {
     patientId: string,
     modality: ImagingModality,
     bodyRegion?: string,
-    exam?: { studyType?: string | null; catalogueItemId?: string | null },
+    exam?: {
+      studyType?: string | null;
+      catalogueItemId?: string | null;
+      /** The order being edited: the server keeps its exam when the edit names none (Rex #1776). */
+      editedOrderId?: string | null;
+    },
   ): Observable<ImagingDuplicateMatch[]> {
     let params = new HttpParams().set('modality', modality);
     if (bodyRegion?.trim()) params = params.set('bodyRegion', bodyRegion.trim());
     if (exam?.studyType?.trim()) params = params.set('studyType', exam.studyType.trim());
     if (exam?.catalogueItemId) params = params.set('catalogueItemId', exam.catalogueItemId);
+    if (exam?.editedOrderId) params = params.set('editedOrderId', exam.editedOrderId);
     return this.http.get<ImagingDuplicateMatch[]>(
       `${this.baseUrl}/orders/patient/${patientId}/duplicates`,
       { params },

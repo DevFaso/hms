@@ -157,6 +157,18 @@
     min-width: 6rem;
   }
 
+  // QA R117-P-04: a whole word of the test's name fits, and the reason a message waits wraps instead of
+  // taking the width from it.
+  .order-cell {
+    min-width: 11rem;
+    overflow-wrap: break-word;
+  }
+
+  .status-cell {
+    white-space: normal;
+    min-width: 11rem;
+  }
+
   .actions-cell {
     display: flex;
     gap: 0.25rem;

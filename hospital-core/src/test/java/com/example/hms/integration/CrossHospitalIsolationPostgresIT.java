@@ -295,8 +295,7 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
             "/service-translations/{id}", "/patient-education/resources/{id}",
             "/patient-education/resources/{resourceId}/average-rating", "/patient-education/questions/{questionId}",
             "/pharmacy-registry/{id}");
-        exempt(PLATFORM, "/super-admin/integration-messages/{messageId}", "/super-admin/integrations/{integrationId}",
-            "/super-admin/integrations/{integrationId}/history", "/super-admin/platform/release-windows/{id}",
+        exempt(PLATFORM, "/super-admin/integration-messages/{messageId}", "/super-admin/platform/release-windows/{id}",
             "/super-admin/providers/{providerId}", "/super-admin/providers/{providerId}/lifecycle-events",
             "/super-admin/providers/{providerId}/verifications");
         exempt(PORTAL, "/me/patient/appointments/{appointmentId}/questionnaires",

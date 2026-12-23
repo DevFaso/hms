@@ -1125,6 +1125,20 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
             .toList();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public UUID examKeptByEdit(UUID editedOrderId, String studyType) {
+        if (editedOrderId == null) {
+            return null;
+        }
+        UUID activeHospitalId = roleValidator.requireActiveHospitalId();
+        return imagingOrderRepository.findById(editedOrderId)
+            .filter(order -> activeHospitalId == null
+                || (order.getHospital() != null && activeHospitalId.equals(order.getHospital().getId())))
+            .map(order -> keptCatalogueItem(order.getCatalogueItemId(), order.getStudyType(), studyType))
+            .orElse(null);
+    }
+
     private ImagingOrder getOrderEntity(UUID orderId) {
         return imagingOrderRepository.findById(orderId)
             .orElseThrow(() -> new ResourceNotFoundException("imaging.order.notFound", orderId));

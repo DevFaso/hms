@@ -237,7 +237,8 @@ public class ImagingOrderController {
 		description = "The patient's non-cancelled orders of the same modality (and region) at the caller's hospital "
 			+ "only, within lookbackDays (default 30, capped at 90). Without a region on either order, the same "
 			+ "exam (catalogueItemId, else studyType) decides. A patient not registered at that hospital "
-			+ "answers 404. hospitalId is read only for a super-admin in global view.")
+			+ "answers 404. hospitalId is read only for a super-admin in global view. editedOrderId names the "
+			+ "order being edited, whose exam is kept when the edit names none.")
 	public ResponseEntity<List<ImagingOrderDuplicateMatchDTO>> getDuplicatePreview(
 		@PathVariable UUID patientId,
 		@RequestParam ImagingModality modality,
@@ -245,12 +246,16 @@ public class ImagingOrderController {
 		@RequestParam(required = false, defaultValue = "30") Integer lookbackDays,
 		@RequestParam(required = false) UUID hospitalId,
 		@RequestParam(required = false) String studyType,
-		@RequestParam(required = false) UUID catalogueItemId
+		@RequestParam(required = false) UUID catalogueItemId,
+		@RequestParam(required = false) UUID editedOrderId
 	) {
+		// Rex #1776: an edit keeps an exam withdrawn since; the preview compares with it, as the edit will.
+		UUID exam = catalogueItemId != null ? catalogueItemId
+			: imagingOrderService.examKeptByEdit(editedOrderId, studyType);
 		// QA D1920: scoped to the caller's hospital, the window capped server-side.
 		// QA R116 RT1-L1: with no region, the exam ordered (catalogue item, else name) tells the studies apart.
 		List<ImagingOrderDuplicateMatchDTO> duplicates = imagingOrderService.previewDuplicatesOfExam(patientId, hospitalId,
-			modality, bodyRegion, studyType, catalogueItemId, lookbackDays);
+			modality, bodyRegion, studyType, exam, lookbackDays);
 		return ResponseEntity.ok(duplicates);
 	}
 }
