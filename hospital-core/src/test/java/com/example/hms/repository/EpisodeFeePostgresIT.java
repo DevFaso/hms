@@ -204,7 +204,8 @@ class EpisodeFeePostgresIT {
         assertThat(due(stay)).isFalse();
 
         assertThatThrownBy(() -> cancel(invoice)).isInstanceOf(BusinessException.class)
-            .extracting("messageKey").isEqualTo("billing.invoice.episodeFeeReliedOn");
+            .extracting("messageKey").as("the stay has no invoice yet")
+            .isEqualTo("billing.invoice.episodeFeeReliedOnNoInvoice");
 
         bill(stay);
         cancel(invoice);

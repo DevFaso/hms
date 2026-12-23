@@ -32,7 +32,13 @@ import java.util.function.Predicate;
 @RequiredArgsConstructor
 public class EpisodeFeeGuard {
 
+    /** The consultation is the episode's fee; the visit billed without it has an invoice to add one to. */
     static final String RELIED_ON_KEY = "billing.invoice.episodeFeeReliedOn";
+    /** The same, but that visit had nothing else to bill, so it has no invoice yet (review of #1775). */
+    static final String RELIED_ON_NO_INVOICE_KEY = "billing.invoice.episodeFeeReliedOnNoInvoice";
+    /** An emergency visit's invoice with no consultation on it: it is why the other visit was billed none (rule 6). */
+    static final String EMERGENCY_RELIED_ON_KEY = "billing.invoice.emergencyVisitReliedOn";
+    static final String EMERGENCY_RELIED_ON_NO_INVOICE_KEY = "billing.invoice.emergencyVisitReliedOnNoInvoice";
 
     private final EncounterRepository encounterRepository;
     private final BillingInvoiceRepository invoiceRepository;
@@ -74,7 +80,19 @@ public class EpisodeFeeGuard {
                 line -> !goes.test(line) && isConsultation(line, invoice))) {
             return;
         }
-        throw new BusinessException(RELIED_ON_KEY, waiting.get(0).getCode());
+        Encounter relying = waiting.get(0);
+        boolean consultation = consultationFee.carriesALine(visit.getId(), line -> isConsultation(line, invoice));
+        boolean hasInvoice = invoiceRepository.findByEncounter_Id(relying.getId()).stream()
+            .anyMatch(bill -> !bill.isCheckInCopay() && bill.getStatus() != InvoiceStatus.CANCELLED);
+        throw new BusinessException(refusalKey(consultation, hasInvoice), relying.getCode());
+    }
+
+    /** Why it is refused, and the way out the cashier has: the other visit's invoice, or one to create for it. */
+    private static String refusalKey(boolean consultation, boolean hasInvoice) {
+        if (consultation) {
+            return hasInvoice ? RELIED_ON_KEY : RELIED_ON_NO_INVOICE_KEY;
+        }
+        return hasInvoice ? EMERGENCY_RELIED_ON_KEY : EMERGENCY_RELIED_ON_NO_INVOICE_KEY;
     }
 
     /**
