@@ -4,21 +4,25 @@ import com.example.hms.enums.EncounterStatus;
 import com.example.hms.enums.InvoiceStatus;
 import com.example.hms.enums.PriceListCategory;
 import com.example.hms.exception.BusinessException;
+import com.example.hms.i18n.TestMessageSources;
 import com.example.hms.model.BillingInvoice;
 import com.example.hms.model.Encounter;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.InvoiceItem;
 import com.example.hms.repository.BillingInvoiceRepository;
 import com.example.hms.repository.EncounterRepository;
+import com.example.hms.utility.MessageUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -89,10 +93,10 @@ class EpisodeFeeGuardTest {
         return bill;
     }
 
-    private void refused() {
+    private void refused(String key) {
         assertThatThrownBy(() -> guard.requireInvoiceNotReliedOn(invoice)).isInstanceOf(BusinessException.class)
             .satisfies(refusal -> {
-                assertThat(((BusinessException) refusal).getMessageKey()).isEqualTo(EpisodeFeeGuard.RELIED_ON_KEY);
+                assertThat(((BusinessException) refusal).getMessageKey()).isEqualTo(key);
                 assertThat(((BusinessException) refusal).getArgs()).containsExactly("ENC-2");
             });
     }
@@ -104,9 +108,27 @@ class EpisodeFeeGuardTest {
     @Test
     @DisplayName("stays while the other visit bills no consultation: no invoice at all, or one without it")
     void refusedWhileNobodyElseBillsIt() {
-        refused();
+        refused(EpisodeFeeGuard.RELIED_ON_NO_INVOICE_KEY);
         bill(relying, line(PriceListCategory.LAB_TEST, "Consultation du laboratoire"));
-        refused();
+        refused(EpisodeFeeGuard.RELIED_ON_KEY);
+    }
+
+    @ParameterizedTest(name = "{0}, other visit invoiced: {1} -> {2}")
+    @CsvSource({
+        "CONSULTATION, true, billing.invoice.episodeFeeReliedOn, Ajoutez d’abord la consultation sur la facture d’ENC-2",
+        "CONSULTATION, false, billing.invoice.episodeFeeReliedOnNoInvoice, Créez d’abord une facture pour ENC-2",
+        "PROCEDURE, true, billing.invoice.emergencyVisitReliedOn, passage aux urgences est facturé",
+        "PROCEDURE, false, billing.invoice.emergencyVisitReliedOnNoInvoice, Créez d’abord une facture pour ENC-2"})
+    @DisplayName("the refusal says why, and names a way out the cashier has")
+    void theRefusalFitsTheCase(PriceListCategory billed, boolean otherInvoiced, String key, String says) {
+        MessageUtil.setMessageSource(TestMessageSources.bundles());
+        invoice.getInvoiceItems().iterator().next().setCoverageCategory(billed);
+        if (otherInvoiced) {
+            bill(relying, line(PriceListCategory.LAB_TEST, null));
+        }
+
+        refused(key);
+        assertThat(MessageUtil.resolve(Locale.FRENCH, key, "ENC-2")).contains(says);
     }
 
     @Test
@@ -119,7 +141,7 @@ class EpisodeFeeGuardTest {
     @Test
     void releasedByAConsultationTypedByHand() {
         bill(relying, line(null, null), line(null, "Pansement"));
-        refused();
+        refused(EpisodeFeeGuard.RELIED_ON_KEY);
         bill(relying, line(null, "Consultation générale"));
         allowed();
     }
@@ -133,11 +155,23 @@ class EpisodeFeeGuardTest {
     }
 
     @Test
-    @DisplayName("goes when every invoice of the other visit was cancelled; its check-in copay alone does not count")
-    void releasedWhenTheOtherVisitsInvoicesWereAllCancelled() {
+    @DisplayName("stays when every invoice of the other visit was cancelled (a bill is corrected, the care was given); its "
+        + "check-in copay alone does not count")
+    void refusedWhenTheOtherVisitsInvoicesWereAllCancelled() {
         bill(relying, line(PriceListCategory.LAB_TEST, null)).setCheckInCopay(true);
-        refused();
+        refused(EpisodeFeeGuard.RELIED_ON_NO_INVOICE_KEY);
         bill(relying, line(PriceListCategory.LAB_TEST, null)).setStatus(InvoiceStatus.CANCELLED);
+        refused(EpisodeFeeGuard.RELIED_ON_NO_INVOICE_KEY);
+    }
+
+    @Test
+    @DisplayName("an emergency visit with no consultation billed: its last live invoice stays, one of two may go")
+    void oneInvoiceOfTheEmergencyVisitIsEnough() {
+        invoice.getInvoiceItems().iterator().next().setCoverageCategory(PriceListCategory.PROCEDURE);
+        refused(EpisodeFeeGuard.EMERGENCY_RELIED_ON_NO_INVOICE_KEY);
+        bill(visit, line(PriceListCategory.LAB_TEST, null)).setCheckInCopay(true);
+        refused(EpisodeFeeGuard.EMERGENCY_RELIED_ON_NO_INVOICE_KEY);
+        bill(visit, line(PriceListCategory.LAB_TEST, null));
         allowed();
     }
 
@@ -166,6 +200,36 @@ class EpisodeFeeGuardTest {
         allowed();
     }
 
+    @ParameterizedTest
+    @EnumSource(value = InvoiceStatus.class, names = {"SENT", "PARTIALLY_PAID", "PAID"})
+    @DisplayName("an issued invoice takes no line: the cashier is told to create a further one, not to add to it")
+    void anIssuedInvoiceIsNoWayOut(InvoiceStatus issued) {
+        BillingInvoice stay = bill(relying, line(PriceListCategory.LAB_TEST, null));
+        stay.setStatus(issued);
+        refused(EpisodeFeeGuard.RELIED_ON_ISSUED_KEY);
+        MessageUtil.setMessageSource(TestMessageSources.bundles());
+        assertThat(MessageUtil.resolve(Locale.FRENCH, EpisodeFeeGuard.RELIED_ON_ISSUED_KEY, "ENC-2"))
+            .contains("déjà émise").contains("Créez d’abord une autre facture pour ENC-2");
+        bill(relying, line(PriceListCategory.LAB_TEST, null));
+        refused(EpisodeFeeGuard.RELIED_ON_KEY);
+
+        // The same for an emergency visit's invoice with no consultation on it.
+        invoice.getInvoiceItems().iterator().next().setCoverageCategory(PriceListCategory.PROCEDURE);
+        when(invoices.findByEncounter_Id(relying.getId())).thenReturn(List.of(stay));
+        when(invoices.findByEncounter_IdAndStatusNot(relying.getId(), InvoiceStatus.CANCELLED)).thenReturn(List.of(stay));
+        refused(EpisodeFeeGuard.EMERGENCY_RELIED_ON_ISSUED_KEY);
+    }
+
+    @Test
+    @DisplayName("a consultation line being rewritten as something else is refused as the consultation it was")
+    void aRewrittenLineIsRefusedAsAConsultation() {
+        InvoiceItem rewritten = invoice.getInvoiceItems().iterator().next();
+        rewritten.setCoverageCategory(null);
+        rewritten.setItemDescription("Pansement");
+        assertThatThrownBy(() -> guard.requireLineNotReliedOn(rewritten, invoice)).isInstanceOf(BusinessException.class)
+            .extracting("messageKey").isEqualTo(EpisodeFeeGuard.RELIED_ON_NO_INVOICE_KEY);
+    }
+
     @Test
     @DisplayName("the consultation line stays; a second one on the invoice may go")
     void theLastConsultationLineStays() {
@@ -175,6 +239,27 @@ class EpisodeFeeGuardTest {
         InvoiceItem second = line(PriceListCategory.CONSULTATION, null);
         invoice.setInvoiceItems(new LinkedHashSet<>(List.of(only, second)));
         assertThatCode(() -> guard.requireLineNotReliedOn(only, invoice)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("the last consultation of an episode: the replacement, once the first one is gone")
+    void theLastConsultationOfTheEpisode() {
+        InvoiceItem replacement = line(PriceListCategory.CONSULTATION, null);
+        InvoiceItem dressing = line(null, "Pansement");
+        BillingInvoice stay = bill(relying, replacement, dressing);
+        assertThat(guard.isLastOfTheEpisode(replacement, stay)).as("a visit that replaced nobody's fee").isFalse();
+
+        relying.setConsultationFeeVisitId(visit.getId());
+        assertThat(guard.isLastOfTheEpisode(replacement, stay)).as("the first one is still billed").isFalse();
+
+        invoice.setInvoiceItems(new LinkedHashSet<>());
+        assertThat(guard.isLastOfTheEpisode(replacement, stay)).isTrue();
+        assertThat(guard.isLastOfTheEpisode(dressing, stay)).as("not a consultation").isFalse();
+
+        bill(relying, line(PriceListCategory.CONSULTATION, null));
+        assertThat(guard.isLastOfTheEpisode(replacement, stay)).as("another one here").isFalse();
+        stay.setEncounter(null);
+        assertThat(guard.isLastOfTheEpisode(replacement, stay)).as("no visit").isFalse();
     }
 
     @Test
@@ -196,6 +281,9 @@ class EpisodeFeeGuardTest {
         assertThat(guard.isConsultation(line(null, null), invoice)).isFalse();
         assertThat(guard.isConsultation(line(PriceListCategory.OTHER_SERVICE, "Consultation"), invoice)).isFalse();
         assertThat(guard.isConsultation(null, invoice)).as("no line").isFalse();
+        InvoiceItem act = line(null, "Consultation");
+        act.setPriceListItemId(UUID.randomUUID());
+        assertThat(guard.isConsultation(act, invoice)).as("an act that cannot be read is not judged by its words").isFalse();
         invoice.setHospital(null);
         assertThat(guard.isConsultation(line(PriceListCategory.CONSULTATION, null), invoice)).isFalse();
     }
@@ -203,12 +291,25 @@ class EpisodeFeeGuardTest {
     @Test
     @DisplayName("the lock is on the visit the invoice bills; an invoice with no visit locks none")
     void theVisitIsLocked() {
-        when(invoices.findEncounterIdOf(invoice.getId())).thenReturn(Optional.empty());
-        guard.lockVisitOf(invoice.getId());
+        when(invoices.findEncounterIdOf(invoice.getId(), hospital.getId())).thenReturn(Optional.empty());
+        guard.lockVisitOf(invoice.getId(), hospital.getId());
         verify(encounters, never()).lockById(any());
 
+        when(invoices.findEncounterIdOf(invoice.getId(), hospital.getId())).thenReturn(Optional.of(visit.getId()));
+        guard.lockVisitOf(invoice.getId(), UUID.randomUUID());
+        verify(encounters, never()).lockById(any());
+        guard.lockVisitOf(invoice.getId(), hospital.getId());
+        verify(encounters).lockById(visit.getId());
+
         when(invoices.findEncounterIdOf(invoice.getId())).thenReturn(Optional.of(visit.getId()));
-        guard.lockVisitOf(invoice.getId());
+        guard.lockVisitOf(invoice.getId(), null);
+        verify(encounters, org.mockito.Mockito.times(2)).lockById(visit.getId());
+    }
+
+    @Test
+    @DisplayName("the visit the invoice is on when it is judged is locked too: it may have been moved meanwhile")
+    void theVisitJudgedIsLocked() {
+        refused(EpisodeFeeGuard.RELIED_ON_NO_INVOICE_KEY);
         verify(encounters).lockById(visit.getId());
     }
 }

@@ -37,6 +37,10 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
     @Query("SELECT bi.encounter.id FROM BillingInvoice bi WHERE bi.id = :id")
     Optional<UUID> findEncounterIdOf(@Param("id") UUID id);
 
+    /** The same at one hospital: another hospital's invoice answers like an unknown one. */
+    @Query("SELECT bi.encounter.id FROM BillingInvoice bi WHERE bi.id = :id AND bi.hospital.id = :hospitalId")
+    Optional<UUID> findEncounterIdOf(@Param("id") UUID id, @Param("hospitalId") UUID hospitalId);
+
     @EntityGraph(attributePaths = {"patient", "hospital"})
     Page<BillingInvoice> findByPatient_Id(UUID patientId, Pageable pageable);
 

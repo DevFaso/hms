@@ -303,7 +303,8 @@ public class ConsultationFeeDecision {
             java.time.LocalDateTime cutoff = episode.recordedAt() != null && episode.recordedAt().isAfter(admittedAt)
                 ? episode.recordedAt() : admittedAt;
             for (Encounter visit : nullSafe(encounterRepository.findDeskVisitsClosedBetween(patientId, hospitalId,
-                    admittedAt.minusDays(1), cutoff.plusDays(1)))) {
+                    // Wider than any day, a 25-hour one included: onTheAdmissionsDay decides.
+                    admittedAt.minusDays(2), cutoff.plusDays(2)))) {
                 if (isVisitOfThePatient(visit, patientId) && EpisodeOrigin.enteredBy(visit, episode.recordedAt())
                     && onTheAdmissionsDay(visit, admittedAt, cutoff)
                     && !EpisodeOrigin.ofAnotherAdmission(visit, episode, admissionRepository)) {

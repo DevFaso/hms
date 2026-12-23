@@ -174,7 +174,7 @@ class EpisodeFeePostgresIT {
     }
 
     private void cancelInTransaction(UUID invoiceId) {
-        guard.lockVisitOf(invoiceId);
+        guard.lockVisitOf(invoiceId, hospital);
         BillingInvoice invoice = invoices.findLockedById(invoiceId).orElseThrow();
         guard.requireInvoiceNotReliedOn(invoice);
         jdbc.update("UPDATE billing.billing_invoices SET status = 'CANCELLED' WHERE id = ?", invoiceId);
@@ -196,6 +196,62 @@ class EpisodeFeePostgresIT {
     }
 
     @Test
+    @DisplayName("a visit linked to a stay closed in error, or cancelled, belongs to the stay that replaced it: one fee; "
+        + "linked to a stay that stands, it does not")
+    void aStayClosedInErrorIsNoEpisode() {
+        UUID desk = visit(null, today.plusHours(8), today.plusHours(9));
+        bill(desk);
+        UUID first = admission(today.plusHours(9), today.plusHours(10));
+        jdbc.update("UPDATE clinical.encounters SET led_to_admission_id = ? WHERE id = ?", first, desk);
+        UUID second = visit(admission(today.plusHours(11), today.plusHours(20)), today.plusHours(11), today.plusHours(20));
+
+        assertThat(due(second)).as("the first stay stands").isTrue();
+        for (String notAnEpisode : java.util.List.of("CLOSED_IN_ERROR", "CANCELLED")) {
+            jdbc.update("UPDATE public.admissions SET status = ? WHERE id = ?", notAnEpisode, first);
+            assertThat(due(second)).as(notAnEpisode).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("a 25-hour day: closed at 00:15, admitted at 23:45 the same day, 24 h 30 later: one fee")
+    void aDayWithAClockChangeIsOneDay() {
+        jdbc.update("UPDATE hospital.hospitals SET time_zone = 'Europe/Paris' WHERE id = ?", hospital);
+        java.time.ZoneId paris = java.time.ZoneId.of("Europe/Paris");
+        java.time.LocalDate change = java.time.LocalDate.of(2026, 10, 25);
+        LocalDateTime closed = change.atTime(0, 15).atZone(paris).withZoneSameInstant(java.time.ZoneId.systemDefault())
+            .toLocalDateTime();
+        LocalDateTime admitted = change.atTime(23, 45).atZone(paris).withZoneSameInstant(java.time.ZoneId.systemDefault())
+            .toLocalDateTime();
+        bill(visit(null, closed.minusMinutes(10), closed));
+        UUID stay = visit(admission(admitted, admitted.plusHours(9)), admitted, admitted.plusHours(9));
+
+        assertThat(due(stay)).isFalse();
+    }
+
+    @Test
+    @DisplayName("an invoice id of another hospital locks nothing: its visit stays free for that hospital's checkout")
+    void anotherHospitalsInvoiceLocksNothing() throws Exception {
+        UUID desk = visit(null, today.plusHours(8), today.plusHours(9));
+        UUID invoice = bill(desk);
+        CountDownLatch asked = new CountDownLatch(1);
+        CountDownLatch mayCommit = new CountDownLatch(1);
+        CompletableFuture<Void> stranger = CompletableFuture.runAsync(() ->
+            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                guard.lockVisitOf(invoice, UUID.randomUUID());
+                asked.countDown();
+                await(mayCommit);
+            }));
+        assertThat(asked.await(30, TimeUnit.SECONDS)).isTrue();
+        try {
+            assertThat(CompletableFuture.supplyAsync(() -> new TransactionTemplate(transactions).execute(status ->
+                encounters.lockById(desk).isPresent())).get(10, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            mayCommit.countDown();
+        }
+        stranger.get(30, TimeUnit.SECONDS);
+    }
+
+    @Test
     @DisplayName("the invoice a stay relied on is not cancelled until the stay bills a consultation")
     void theInvoiceReliedOnStays() {
         UUID desk = visit(null, today.plusHours(8), today.plusHours(9));
@@ -204,7 +260,12 @@ class EpisodeFeePostgresIT {
         assertThat(due(stay)).isFalse();
 
         assertThatThrownBy(() -> cancel(invoice)).isInstanceOf(BusinessException.class)
-            .extracting("messageKey").isEqualTo("billing.invoice.episodeFeeReliedOn");
+            .extracting("messageKey").as("the stay has no invoice yet")
+            .isEqualTo("billing.invoice.episodeFeeReliedOnNoInvoice");
+
+        // The stay's own invoice, cancelled to be corrected, does not release it: the care was given.
+        jdbc.update("UPDATE billing.billing_invoices SET status = 'CANCELLED' WHERE id = ?", bill(stay));
+        assertThatThrownBy(() -> cancel(invoice)).as("the stay bills nothing").isInstanceOf(BusinessException.class);
 
         bill(stay);
         cancel(invoice);

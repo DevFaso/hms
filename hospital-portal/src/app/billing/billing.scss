@@ -769,6 +769,10 @@
   color: var(--text-muted);
   margin-bottom: 0.15rem;
 }
+.line-remove-warning {
+  margin: 0 0 0.35rem;
+  color: var(--warning-text);
+}
 .line-actions {
   display: flex;
   gap: 0.25rem;

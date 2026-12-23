@@ -3643,6 +3643,7 @@
     "ADDED_LINE_REASON": "Line added by hand — reason",
     "ADDED_LINE_REASON_PLACEHOLDER": "Why add this line by hand?",
     "ADDED_LINE_REASON_REQUIRED": "Give the reason this line is added by hand to the visit’s invoice.",
+    "LINE_REMOVE_LAST_CONSULTATION": "This is the only consultation billed for this episode: if you remove it, nobody pays for it.",
     "LINE_REMOVE_REASON": "Reason for removing this line",
     "LINE_REMOVE_REASON_PLACEHOLDER": "Why remove this line?",
     "LINE_REMOVE_REASON_REQUIRED": "Give the reason this line is removed from the invoice.",

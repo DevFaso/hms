@@ -917,7 +917,7 @@ class BillingInvoiceServiceImplTest {
         verify(invoiceRepository, never()).deleteById(any());
         // The visit before the invoice, the order a checkout locks them in.
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(episodeFee, invoiceRepository);
-        order.verify(episodeFee).lockVisitOf(id);
+        order.verify(episodeFee).lockVisitOf(id, HOSPITAL_ID);
         order.verify(invoiceRepository).findLockedById(id);
     }
 
@@ -951,7 +951,7 @@ class BillingInvoiceServiceImplTest {
         // An edit that neither cancels nor moves it asks nothing and locks no visit.
         BillingInvoice edited = existingInvoice(InvoiceStatus.DRAFT, "0");
         billingInvoiceService.updateInvoice(edited.getId(), editOf().status(InvoiceStatus.DRAFT).build(), Locale.FRENCH);
-        verify(episodeFee, never()).lockVisitOf(edited.getId());
+        verify(episodeFee, never()).lockVisitOf(org.mockito.ArgumentMatchers.eq(edited.getId()), any());
         verify(episodeFee, never()).requireInvoiceNotReliedOn(edited);
     }
 
