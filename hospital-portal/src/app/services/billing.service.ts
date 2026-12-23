@@ -224,6 +224,8 @@ export interface InvoiceItemResponse {
   sourceOrderType?: string | null;
   /** QA R116-P2-01: when the order was cancelled after the invoice was issued; a credit note settles the line. */
   sourceOrderCancelledAt?: string | null;
+  /** Review of #1775: on a draft, the only consultation still billed for the whole episode. */
+  lastConsultationOfEpisode?: boolean;
   /** On the « to credit » list: the invoice the line stands on. */
   invoiceNumber?: string | null;
 }

@@ -3716,6 +3716,7 @@
     "ADDED_LINE_REASON": "Ligne ajoutée à la main — motif",
     "ADDED_LINE_REASON_PLACEHOLDER": "Pourquoi ajouter cette ligne à la main ?",
     "ADDED_LINE_REASON_REQUIRED": "Indiquez pourquoi cette ligne est ajoutée à la main sur la facture de la consultation.",
+    "LINE_REMOVE_LAST_CONSULTATION": "C’est la seule consultation facturée pour cet épisode : si vous la retirez, personne ne la paiera.",
     "LINE_REMOVE_REASON": "Motif du retrait de cette ligne",
     "LINE_REMOVE_REASON_PLACEHOLDER": "Pourquoi retirer cette ligne ?",
     "LINE_REMOVE_REASON_REQUIRED": "Indiquez le motif du retrait de cette ligne.",

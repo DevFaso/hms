@@ -32,7 +32,7 @@ public final class EpisodeOrigin {
     /**
      * Review of #1775: whether the visit belongs to another admission's episode, so its fee is not this stay's: an
      * admission ended it (V690), or it began before an earlier stay of the patient here was discharged. An admission
-     * cancelled since never was an episode. {@code admissions} is null only in a hand-built unit test.
+     * cancelled or closed in error since is not one ({@link #NOT_AN_EPISODE}). {@code admissions} is null only in a hand-built unit test.
      */
     static boolean ofAnotherAdmission(Encounter visit, com.example.hms.repository.AdmissionEpisodeRow stay,
                                       com.example.hms.repository.AdmissionRepository admissions) {
@@ -41,7 +41,7 @@ public final class EpisodeOrigin {
             return false;
         }
         if (ledTo != null && (admissions == null
-            || !admissions.existsByIdAndStatus(ledTo, com.example.hms.enums.AdmissionStatus.CANCELLED))) {
+            || !admissions.existsByIdAndStatusIn(ledTo, NOT_AN_EPISODE))) {
             return true;
         }
         if (admissions == null || stay.id() == null || stay.admittedAt() == null || visit.getEncounterDate() == null) {
