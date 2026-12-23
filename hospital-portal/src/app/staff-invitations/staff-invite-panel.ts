@@ -139,7 +139,7 @@ export class StaffInvitePanelComponent {
     this.sentLoading.set(true);
     this.sentError.set(false);
     allRows((page, size) => this.service.listSent(page, size)).subscribe({
-      next: ({ rows }) => {
+      next: (rows) => {
         this.sent.set(rows);
         this.sentLoading.set(false);
       },
