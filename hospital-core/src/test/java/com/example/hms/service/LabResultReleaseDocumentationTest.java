@@ -67,6 +67,8 @@ class LabResultReleaseDocumentationTest {
     @Mock private AuditEventLogService auditEventLogService;
     @Mock private CriticalValueNotificationService criticalValueNotificationService;
     @Mock private LabQcReleaseGate qcReleaseGate;
+    /** R116-P2-02: a release reconciles the order's reflex rules; a mock has none. */
+    @Mock private com.example.hms.repository.LabReflexRuleRepository labReflexRuleRepository;
 
     @InjectMocks
     private LabResultServiceImpl service;

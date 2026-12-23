@@ -151,7 +151,7 @@ class LabResultServiceImplPerformingHospitalTest {
         when(assignmentRepository.findById(labAssignment.getId())).thenReturn(Optional.of(labAssignment));
         when(labResultMapper.toEntity(any(), any(), any())).thenReturn(result);
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(any())).thenReturn(List.of());
+        org.mockito.Mockito.lenient().when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(any())).thenReturn(List.of());
         when(labResultMapper.toResponseDTO(result)).thenReturn(mapped);
 
         LabResultResponseDTO response = service.createLabResult(request(), Locale.ENGLISH);
@@ -398,7 +398,10 @@ class LabResultServiceImplPerformingHospitalTest {
         when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(any())).thenReturn(List.of(rule));
         when(labTestDefinitionRepository.findById(reflexDef.getId())).thenReturn(Optional.of(reflexDef));
         when(labOrderRepository.save(any(LabOrder.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(labResultMapper.toResponseDTO(result)).thenReturn(mapped);
+        // R116-P2-02: a rule fires on a validated result; this one is graded normal and auto-verified.
+        when(labResultMapper.toResponseDTO(result))
+            .thenReturn(LabResultResponseDTO.builder().id("mapped").severityFlag("NORMAL").build());
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "autoVerificationEnabled", true);
 
         service.createLabResult(request(), Locale.ENGLISH);
 

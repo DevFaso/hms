@@ -2447,6 +2447,7 @@
       "LAB_AUTOVERIFICATION": "Validación automática (indicador N del analizador) vía {{source}}",
       "LAB_ORDER_COMPLETED_LATE": "Orden de laboratorio completada: sus resultados ya estaban publicados",
       "LAB_AUTOVERIFICATION_ENTRY": "Validación automática al registrar el resultado",
+      "LAB_REFLEX_ORDER_CANCELLED": "Orden de laboratorio refleja cancelada: el resultado validado ya no cumple su regla",
       "HL7_ORU_INGESTED": "Mensaje de resultado (ORU^R01) recibido vía {{source}}",
       "HL7_ADT": "Mensaje de admisión (ADT^{{type}}): {{what}} — {{details}}",
       "DICOM_LOOKUP_AUDIT_ONLY": "Búsqueda del estudio de imagen {{study}} (solo registrada: no hay servidor de imágenes configurado)",
@@ -5311,6 +5312,11 @@
     },
     "SPECIMEN_ORDER_CLOSED": "Esta solicitud ya tiene un resultado o está anulada: no admite una nueva muestra. Una repetición es una nueva solicitud.",
     "PRESCRIBER": "Prescriptor",
+    "REFLEX_ORDER": {
+      "AUTOMATIC": "Adición automática (regla refleja)",
+      "AFTER_ORDER": "Tras el resultado validado de la orden {{code}}",
+      "AFTER_OTHER_ORDER": "Tras el resultado validado de otra orden"
+    },
     "MRN": "N.º de historia",
     "VIEW_FULL_RESULT": "Ver el resultado completo",
     "TURNAROUND": "Tiempo de respuesta",

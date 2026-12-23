@@ -2447,6 +2447,7 @@
       "LAB_AUTOVERIFICATION": "Automatic validation (analyser flag N) via {{source}}",
       "LAB_ORDER_COMPLETED_LATE": "Laboratory order completed: its results were already released",
       "LAB_AUTOVERIFICATION_ENTRY": "Automatic validation when the result was entered",
+      "LAB_REFLEX_ORDER_CANCELLED": "Reflex lab order cancelled: the validated result no longer meets its rule",
       "HL7_ORU_INGESTED": "Lab result message (ORU^R01) received via {{source}}",
       "HL7_ADT": "Admission message (ADT^{{type}}): {{what}} — {{details}}",
       "DICOM_LOOKUP_AUDIT_ONLY": "Imaging study {{study}} looked up (recorded only: no imaging server configured)",
@@ -5311,6 +5312,11 @@
     },
     "SPECIMEN_ORDER_CLOSED": "This order already has a result or is cancelled: it takes no new specimen. A repeat test is a new order.",
     "PRESCRIBER": "Prescriber",
+    "REFLEX_ORDER": {
+      "AUTOMATIC": "Automatic addition (reflex rule)",
+      "AFTER_ORDER": "After the validated result of order {{code}}",
+      "AFTER_OTHER_ORDER": "After the validated result of another order"
+    },
     "MRN": "MRN",
     "VIEW_FULL_RESULT": "View full result",
     "TURNAROUND": "Turnaround time",

@@ -192,6 +192,11 @@ describe('LabComponent — lab requests list and drawer', () => {
           TAT_HOURS_MINUTES: '{{hours}} h {{minutes}} min',
           TAT_DAYS_HOURS: '{{days}} d {{hours}} h',
           STATE: { AWAITING_VALIDATION: 'Awaiting validation', COMPLETED: 'Completed' },
+          REFLEX_ORDER: {
+            AUTOMATIC: 'Automatic addition (reflex rule)',
+            AFTER_ORDER: 'After the validated result of order {{code}}',
+            AFTER_OTHER_ORDER: 'After the validated result of another order',
+          },
         },
       },
       true,
@@ -387,6 +392,27 @@ describe('LabComponent — lab requests list and drawer', () => {
       expect(identity).toContain('MRN-0042');
       expect(identity).toMatch(/\d+ years/);
       expect(q('detail-diagnosis')?.textContent).toContain('R35 — Polyurie');
+    });
+
+    it('R116-P2-02: labels a reflex order on the row and in the drawer, with the parent order number', async () => {
+      const parentId = '0b6f2c1e-3d4a-4f5b-8c9d-0e1f2a3b4c5d';
+      const reflex = order({
+        id: 'o-9',
+        labOrderCode: 'LAB-000038',
+        reflexOrder: true,
+        reflexParentOrderId: parentId,
+        reflexParentOrderCode: 'LAB-000037',
+      });
+      await setup([order({ id: 'o-1' }), reflex], { detail: reflex });
+      expect(q('lab-prescriber-o-9')?.textContent).toContain('Dr Awa Traoré');
+      expect(q('lab-reflex-o-9')?.textContent?.trim()).toBe('Automatic addition (reflex rule)');
+      expect(q('lab-reflex-o-1')).toBeNull();
+      open(reflex);
+      expect(q('detail-prescriber')?.textContent).toContain('Dr Awa Traoré');
+      const label = q('detail-reflex')?.textContent ?? '';
+      expect(label).toContain('Automatic addition (reflex rule)');
+      expect(label).toContain('After the validated result of order LAB-000037');
+      expect(host.textContent).not.toContain(parentId);
     });
 
     it('shows the code alone when no label is recorded', async () => {

@@ -591,6 +591,13 @@ tr.foreign-row td:first-child,
   font-size: 0.78rem;
 }
 
+/* R116-P2-02: an order a reflex rule added, beside its test. */
+.lab-reflex {
+  color: #5c5c74;
+  font-size: 0.78rem;
+  font-style: italic;
+}
+
 .lab-value {
   font-weight: 600;
   color: #1e293b;

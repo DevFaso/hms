@@ -2445,6 +2445,7 @@
       "LAB_AUTOVERIFICATION": "Validation automatique (indicateur N de l’automate) via {{source}}",
       "LAB_ORDER_COMPLETED_LATE": "Demande d’analyse terminée : ses résultats étaient déjà validés",
       "LAB_AUTOVERIFICATION_ENTRY": "Validation automatique à la saisie du résultat",
+      "LAB_REFLEX_ORDER_CANCELLED": "Demande d’analyse réflexe annulée : le résultat validé ne remplit plus sa règle",
       "HL7_ORU_INGESTED": "Message de résultat (ORU^R01) reçu via {{source}}",
       "HL7_ADT": "Message d’admission (ADT^{{type}}) : {{what}} — {{details}}",
       "DICOM_LOOKUP_AUDIT_ONLY": "Recherche de l’étude d’imagerie {{study}} (journalisée seulement : aucun serveur d’imagerie configuré)",
@@ -5311,6 +5312,11 @@
     },
     "SPECIMEN_ORDER_CLOSED": "Cette demande a déjà un résultat ou est annulée : elle ne prend plus de nouvel échantillon. Un nouveau test se fait par une nouvelle demande.",
     "PRESCRIBER": "Prescripteur",
+    "REFLEX_ORDER": {
+      "AUTOMATIC": "Ajout automatique (règle réflexe)",
+      "AFTER_ORDER": "Suite au résultat validé de la demande {{code}}",
+      "AFTER_OTHER_ORDER": "Suite au résultat validé d’une autre demande"
+    },
     "MRN": "N° de dossier",
     "VIEW_FULL_RESULT": "Voir le résultat complet",
     "TURNAROUND": "Délai de rendu",
