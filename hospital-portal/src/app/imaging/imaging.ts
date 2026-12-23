@@ -1127,9 +1127,14 @@ export class ImagingComponent implements OnInit {
       : [];
   }
 
-  /** QA R116 RT1-L1: the exam being ordered, which tells two studies apart when no region is given. */
+  /**
+   * QA R116 RT1-L1: the exam being ordered, which tells two studies apart when no region is given.
+   * The one source of the exam's identity for both the duplicate preview and the request (Rex #1776):
+   * QA D3450 / D3254, only an exam the catalogue still offers is named, so an order whose exam was
+   * withdrawn since is previewed and sent without it, and the server keeps the exam it was placed with.
+   */
   private examOrdered(): { studyType?: string; catalogueItemId?: string } {
-    return { studyType: this.form.studyType, catalogueItemId: this.form.catalogueItemId };
+    return { studyType: this.form.studyType, catalogueItemId: this.pickedExam()?.id };
   }
 
   private clearDuplicateWarning(): void {
@@ -1270,9 +1275,8 @@ export class ImagingComponent implements OnInit {
     };
     const payload: ImagingOrderRequest = {
       ...this.form,
-      // QA D3450 / D3254: only an exam the catalogue still offers is named. An order whose exam was
-      // withdrawn since is sent without it, and the server keeps the exam it was placed with.
-      catalogueItemId: this.pickedExam()?.id,
+      // QA D3450 / D3254: the exam named the same way as in the duplicate preview (examOrdered).
+      catalogueItemId: this.examOrdered().catalogueItemId,
       laterality: this.form.laterality || undefined,
       scheduledDate: (this.form.scheduledDate ?? '').trim() || undefined,
     };

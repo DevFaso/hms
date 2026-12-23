@@ -393,6 +393,34 @@ describe('ImagingComponent — r53 imaging', () => {
       expect(component.duplicateMatches()).toEqual([MATCH]);
     });
 
+    it('Rex #1776: an edit whose exam was withdrawn is previewed as it is sent, without that exam', () => {
+      setUp(['ROLE_DOCTOR']);
+      imaging.checkDuplicates.and.returnValue(of([MATCH]));
+      imaging.updateOrder.and.returnValue(
+        throwError(() => ({
+          status: 400,
+          error: {
+            message: 'Choisissez pourquoi…',
+            fieldErrors: { duplicateOverrideReason: 'Choisissez pourquoi…' },
+          },
+        })),
+      );
+      // The catalogue no longer offers the exam the order was placed with.
+      component.openEdit(order({ id: 'o-edit', catalogueItemId: 'withdrawn-exam' }));
+      expect(component.pickedExam()).toBeUndefined();
+      component.submitForm();
+      fixture.detectChanges();
+
+      const sent = imaging.updateOrder.calls.mostRecent().args[1];
+      expect(sent.catalogueItemId).toBeUndefined();
+      expect(imaging.checkDuplicates).toHaveBeenCalledTimes(1);
+      expect(imaging.checkDuplicates.calls.mostRecent().args[3]).toEqual({
+        studyType: sent.studyType,
+        catalogueItemId: sent.catalogueItemId,
+      });
+      expect(component.duplicateMatches()).toEqual([MATCH]);
+    });
+
     it('an edit is not previewed', () => {
       setUp(['ROLE_DOCTOR']);
       imaging.updateOrder.and.returnValue(of(order()));
