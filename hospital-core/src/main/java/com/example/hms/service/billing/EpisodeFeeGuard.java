@@ -31,12 +31,15 @@ import java.util.function.Predicate;
 @RequiredArgsConstructor
 public class EpisodeFeeGuard {
 
-    /** The consultation is the episode's fee; the visit billed without it has an invoice to add one to. */
+    /** The consultation is the episode's fee; the visit billed without it has a draft to add one to. */
     static final String RELIED_ON_KEY = "billing.invoice.episodeFeeReliedOn";
-    /** The same, but that visit had nothing else to bill, so it has no invoice yet (review of #1775). */
+    /** The same, but its invoices are issued and take no line: a further invoice is confirmed at its creation. */
+    static final String RELIED_ON_ISSUED_KEY = "billing.invoice.episodeFeeReliedOnIssued";
+    /** The same, but that visit has no live invoice: it had nothing else to bill, or its bill was cancelled. */
     static final String RELIED_ON_NO_INVOICE_KEY = "billing.invoice.episodeFeeReliedOnNoInvoice";
     /** An emergency visit's invoice with no consultation on it: it is why the other visit was billed none (rule 6). */
     static final String EMERGENCY_RELIED_ON_KEY = "billing.invoice.emergencyVisitReliedOn";
+    static final String EMERGENCY_RELIED_ON_ISSUED_KEY = "billing.invoice.emergencyVisitReliedOnIssued";
     static final String EMERGENCY_RELIED_ON_NO_INVOICE_KEY = "billing.invoice.emergencyVisitReliedOnNoInvoice";
 
     private final EncounterRepository encounterRepository;
@@ -59,7 +62,7 @@ public class EpisodeFeeGuard {
             // An emergency visit is the reason by being invoiced (rule 6): one live invoice of it is enough.
             return;
         }
-        requireNotReliedOn(invoice, line -> line.getBillingInvoice() != null && line.getBillingInvoice().getId() != null
+        requireNotReliedOn(invoice, isConsultationOn(invoice), line -> line.getBillingInvoice() != null && line.getBillingInvoice().getId() != null
             && line.getBillingInvoice().getId().equals(invoice.getId()));
     }
 
@@ -84,7 +87,8 @@ public class EpisodeFeeGuard {
 
     /** The consultation line is about to be removed, or no longer bills a consultation. */
     public void requireLineNotReliedOn(InvoiceItem removed, BillingInvoice invoice) {
-        requireNotReliedOn(invoice, line -> line.getId() != null && line.getId().equals(removed.getId()));
+        // A line being rewritten no longer reads as one: the caller says it was.
+        requireNotReliedOn(invoice, true, line -> line.getId() != null && line.getId().equals(removed.getId()));
     }
 
     /**
@@ -100,7 +104,7 @@ public class EpisodeFeeGuard {
                 && isConsultation(other, invoice));
     }
 
-    private void requireNotReliedOn(BillingInvoice invoice, Predicate<InvoiceItem> goes) {
+    private void requireNotReliedOn(BillingInvoice invoice, boolean consultation, Predicate<InvoiceItem> goes) {
         Encounter visit = invoice.getEncounter();
         if (visit == null || visit.getId() == null || invoice.getHospital() == null || invoice.isCheckInCopay()) {
             return;
@@ -117,18 +121,21 @@ public class EpisodeFeeGuard {
             return;
         }
         Encounter relying = waiting.get(0);
-        boolean consultation = isConsultationOn(invoice);
-        boolean hasInvoice = invoiceRepository.findByEncounter_Id(relying.getId()).stream()
-            .anyMatch(bill -> !bill.isCheckInCopay() && bill.getStatus() != InvoiceStatus.CANCELLED);
-        throw new BusinessException(refusalKey(consultation, hasInvoice), relying.getCode());
+        List<InvoiceStatus> live = invoiceRepository.findByEncounter_Id(relying.getId()).stream()
+            .filter(bill -> !bill.isCheckInCopay()).map(BillingInvoice::getStatus)
+            .filter(status -> status != InvoiceStatus.CANCELLED).toList();
+        throw new BusinessException(refusalKey(consultation, live), relying.getCode());
     }
 
-    /** Why it is refused, and the way out the cashier has: the other visit's invoice, or one to create for it. */
-    private static String refusalKey(boolean consultation, boolean hasInvoice) {
-        if (consultation) {
-            return hasInvoice ? RELIED_ON_KEY : RELIED_ON_NO_INVOICE_KEY;
+    /** Why it is refused, and the way out the cashier has: add to the other visit's draft, else create an invoice. */
+    private static String refusalKey(boolean consultation, List<InvoiceStatus> live) {
+        if (live.contains(InvoiceStatus.DRAFT)) {
+            return consultation ? RELIED_ON_KEY : EMERGENCY_RELIED_ON_KEY;
         }
-        return hasInvoice ? EMERGENCY_RELIED_ON_KEY : EMERGENCY_RELIED_ON_NO_INVOICE_KEY;
+        if (live.isEmpty()) {
+            return consultation ? RELIED_ON_NO_INVOICE_KEY : EMERGENCY_RELIED_ON_NO_INVOICE_KEY;
+        }
+        return consultation ? RELIED_ON_ISSUED_KEY : EMERGENCY_RELIED_ON_ISSUED_KEY;
     }
 
     /**

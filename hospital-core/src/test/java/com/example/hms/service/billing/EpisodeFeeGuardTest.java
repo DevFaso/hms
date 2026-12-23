@@ -200,6 +200,36 @@ class EpisodeFeeGuardTest {
         allowed();
     }
 
+    @ParameterizedTest
+    @EnumSource(value = InvoiceStatus.class, names = {"SENT", "PARTIALLY_PAID", "PAID"})
+    @DisplayName("an issued invoice takes no line: the cashier is told to create a further one, not to add to it")
+    void anIssuedInvoiceIsNoWayOut(InvoiceStatus issued) {
+        BillingInvoice stay = bill(relying, line(PriceListCategory.LAB_TEST, null));
+        stay.setStatus(issued);
+        refused(EpisodeFeeGuard.RELIED_ON_ISSUED_KEY);
+        MessageUtil.setMessageSource(TestMessageSources.bundles());
+        assertThat(MessageUtil.resolve(Locale.FRENCH, EpisodeFeeGuard.RELIED_ON_ISSUED_KEY, "ENC-2"))
+            .contains("déjà émise").contains("Créez d’abord une autre facture pour ENC-2");
+        bill(relying, line(PriceListCategory.LAB_TEST, null));
+        refused(EpisodeFeeGuard.RELIED_ON_KEY);
+
+        // The same for an emergency visit's invoice with no consultation on it.
+        invoice.getInvoiceItems().iterator().next().setCoverageCategory(PriceListCategory.PROCEDURE);
+        when(invoices.findByEncounter_Id(relying.getId())).thenReturn(List.of(stay));
+        when(invoices.findByEncounter_IdAndStatusNot(relying.getId(), InvoiceStatus.CANCELLED)).thenReturn(List.of(stay));
+        refused(EpisodeFeeGuard.EMERGENCY_RELIED_ON_ISSUED_KEY);
+    }
+
+    @Test
+    @DisplayName("a consultation line being rewritten as something else is refused as the consultation it was")
+    void aRewrittenLineIsRefusedAsAConsultation() {
+        InvoiceItem rewritten = invoice.getInvoiceItems().iterator().next();
+        rewritten.setCoverageCategory(null);
+        rewritten.setItemDescription("Pansement");
+        assertThatThrownBy(() -> guard.requireLineNotReliedOn(rewritten, invoice)).isInstanceOf(BusinessException.class)
+            .extracting("messageKey").isEqualTo(EpisodeFeeGuard.RELIED_ON_NO_INVOICE_KEY);
+    }
+
     @Test
     @DisplayName("the consultation line stays; a second one on the invoice may go")
     void theLastConsultationLineStays() {
