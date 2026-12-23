@@ -348,6 +348,18 @@ public class AdmissionStayEncounterService {
             handoff.setCompletedByName(closedBy);
         }
         nurseHandoffRepository.saveAll(pending);
+        if (staffNotices != null) {
+            pending.forEach(handoff -> staffNotices.withdraw(handoff.getId(),
+                com.example.hms.service.impl.NurseTaskServiceImpl.HANDOFF_REFERENCE_TYPE));
+        }
+    }
+
+    /** QA R117: the notice of a handoff that no longer has a patient to take; null in a hand-built unit test. */
+    private com.example.hms.service.support.StaffNoticeDelivery staffNotices;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setStaffNotices(com.example.hms.service.support.StaffNoticeDelivery staffNotices) {
+        this.staffNotices = staffNotices;
     }
 
     /**

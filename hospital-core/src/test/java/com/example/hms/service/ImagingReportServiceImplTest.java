@@ -674,6 +674,20 @@ class ImagingReportServiceImplTest {
     }
 
     @Test
+    void r117_acknowledgingTheFindingClosesEveryInBasketCopy() {
+        com.example.hms.repository.InBasketItemRepository items =
+            org.mockito.Mockito.mock(com.example.hms.repository.InBasketItemRepository.class);
+        imagingReportService.setInBasketItems(items);
+        ImagingReport report = persistedReport();
+        report.setCriticalResultFlaggedAt(LocalDateTime.now().minusMinutes(5));
+
+        imagingReportService.acknowledgeCriticalResult(reportId);
+
+        verify(items).acknowledgeOpenByReference(reportId, "IMAGING_CRITICAL_RESULT", callerUserId,
+            report.getCriticalResultAcknowledgedAt());
+    }
+
+    @Test
     void acknowledgeRefusesWhenNoCriticalFindingWasEverRaised() {
         persistedReport();
 

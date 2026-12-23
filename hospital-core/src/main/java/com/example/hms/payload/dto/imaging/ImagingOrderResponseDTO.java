@@ -27,6 +27,12 @@ public class ImagingOrderResponseDTO {
     /** Staff worklist only: images readable by this caller; null on other/older responses. */
     private Long visibleImageCount;
 
+    /** QA R117, staff worklist only: the order's report carries a critical finding; null on other responses. */
+    private Boolean criticalFinding;
+
+    /** With {@link #criticalFinding}: a clinician has acknowledged it. */
+    private Boolean criticalAcknowledged;
+
     private UUID patientId;
 
     private String patientDisplayName;

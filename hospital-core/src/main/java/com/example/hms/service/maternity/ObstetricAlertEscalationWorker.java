@@ -1315,10 +1315,16 @@ public class ObstetricAlertEscalationWorker {
 
     /** The alert type as a key the reader's locale resolves; the stored label when the type is unknown. */
     static Object typeLabelArg(String sourceType, String alertType, String storedLabel) {
-        if (alertType == null || alertType.isBlank()) {
+        String key = typeLabelKey(sourceType, alertType);
+        if (key == null) {
             return storedLabel == null ? "" : storedLabel;
         }
-        return NotificationLocalizer.key(typePrefix(sourceType) + "type." + alertType);
+        return NotificationLocalizer.key(key);
+    }
+
+    /** The message key of an alert's type; null when the type is unknown. */
+    public static String typeLabelKey(String sourceType, String alertType) {
+        return alertType == null || alertType.isBlank() ? null : typePrefix(sourceType) + "type." + alertType;
     }
 
     /** Scorecard K4: the notice, type and sentence keys of the sources that are not obstetric. */

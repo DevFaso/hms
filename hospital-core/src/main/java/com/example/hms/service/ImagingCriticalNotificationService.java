@@ -69,6 +69,16 @@ public class ImagingCriticalNotificationService {
 
     private static final String NOTIFICATION_TYPE = "CRITICAL_IMAGING_FINDING";
     private static final String ESCALATION_TYPE = "CRITICAL_IMAGING_FINDING_ESCALATION";
+    /**
+     * QA R117: the finding in the In-Basket of everybody told, as a critical laboratory result is. Its reference is
+     * the report; acknowledging the finding on the report closes every copy.
+     */
+    public static final String IN_BASKET_REFERENCE_TYPE = "IMAGING_CRITICAL_RESULT";
+    static final String IN_BASKET_TITLE_KEY = "imaging.critical.inBasketTitle";
+    static final String IN_BASKET_BODY_KEY = "imaging.critical.notification";
+    /** Who orders imaging or covers for it: an item is filed to them only while they hold such a role here. */
+    static final Set<String> IN_BASKET_ROLE_CODES = Set.of("ROLE_DOCTOR", "ROLE_PHYSICIAN", "ROLE_SURGEON",
+        "ROLE_NURSE", "ROLE_MIDWIFE");
 
     /** The notice of the last step of the ladder and of every reminder after it: {3} the minutes unacknowledged. */
     static final String UNRESOLVED_KEY = "imaging.critical.unresolved";
@@ -87,6 +97,45 @@ public class ImagingCriticalNotificationService {
     private final MessageSource messageSource;
     /** Scorecard K4: the one escalation ladder (when a step is due, who it adds, the incident). */
     private final UrgentEscalationSupport ladder;
+
+    /** QA R117: files the In-Basket items after the commit; null in a hand-built unit test. */
+    private com.example.hms.service.support.StaffNoticeDelivery staffNotices;
+    private com.example.hms.repository.UserRoleHospitalAssignmentRepository assignmentRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStaffNotices(com.example.hms.service.support.StaffNoticeDelivery staffNotices,
+                                com.example.hms.repository.UserRoleHospitalAssignmentRepository assignmentRepository) {
+        this.staffNotices = staffNotices;
+        this.assignmentRepository = assignmentRepository;
+    }
+
+    /**
+     * The finding in the In-Basket of the clinicians told, each while they hold a clinical role at the hospital of
+     * the report. One item per reader and report, however many steps the ladder takes. Never fails its caller.
+     */
+    private void fileInBasket(ImagingReport report, java.util.Collection<User> readers) {
+        UUID hospitalId = report.getHospital() != null ? report.getHospital().getId() : null;
+        if (staffNotices == null || hospitalId == null || report.getId() == null) {
+            return;
+        }
+        try {
+            List<com.example.hms.service.support.StaffNoticeDelivery.Reader> here = readers.stream()
+                .filter(user -> assignmentRepository.existsActiveWitness(user.getId(), hospitalId, IN_BASKET_ROLE_CODES))
+                .map(com.example.hms.service.support.StaffNoticeDelivery.Reader::of).toList();
+            ImagingOrder order = report.getImagingOrder();
+            com.example.hms.model.Patient patient = order != null ? order.getPatient() : null;
+            staffNotices.afterCommit(new com.example.hms.service.support.StaffNoticeDelivery.Notice(hospitalId,
+                IN_BASKET_REFERENCE_TYPE, report.getId(), com.example.hms.enums.InBasketItemType.RESULT,
+                com.example.hms.enums.InBasketPriority.CRITICAL, IN_BASKET_TITLE_KEY, IN_BASKET_BODY_KEY,
+                List.of(buildMessage(report, false).args()),
+                new com.example.hms.service.support.StaffNoticeDelivery.About(patient != null ? patient.getId() : null,
+                    patient != null ? patient.getFullName() : null, order != null ? order.getEncounterId() : null)),
+                here, List.of());
+        } catch (RuntimeException ex) {
+            log.warn("Critical-imaging in-basket items not composed for report {}: {}", report.getId(),
+                ex.getClass().getSimpleName());
+        }
+    }
 
     /**
      * Notify the ordering provider that a report carries a critical finding.
@@ -139,6 +188,7 @@ public class ImagingCriticalNotificationService {
             log.warn("Critical-imaging notification failed for report {}; stamping anyway so the "
                 + "escalation sweep still owns it: {}", report.getId(), ex.getMessage(), ex);
         }
+        resolveOrderingUser(report).ifPresent(orderer -> fileInBasket(report, List.of(orderer)));
         sendSmsBestEffort(report, false);
     }
 
@@ -248,6 +298,10 @@ public class ImagingCriticalNotificationService {
 
     private boolean escalateOne(ImagingReport report, LocalDateTime now) {
         if (handedOverToANewerVersion(report)) {
+            if (staffNotices != null) {
+                // The newer version has its own item: the reader is not asked to acknowledge one finding twice.
+                staffNotices.withdraw(report.getId(), IN_BASKET_REFERENCE_TYPE);
+            }
             return false;
         }
         int level = report.getCriticalEscalationLevel() == null ? 0 : report.getCriticalEscalationLevel();
@@ -272,6 +326,10 @@ public class ImagingCriticalNotificationService {
         for (String recipient : chain) {
             NotificationText sent = noticeFor(recipient, prescriber, step, unresolved, message);
             notificationService.createNotification(sent.key(), sent.args(), recipient, ESCALATION_TYPE);
+        }
+        if (!chain.isEmpty() && staffNotices != null) {
+            fileInBasket(report, userRepository.findByUsernameInIgnoreCase(
+                chain.stream().map(name -> name.toLowerCase(java.util.Locale.ROOT)).toList()));
         }
         if (step != CriticalResultEscalationLadder.Step.REMINDER) {
             // One SMS to the ordering provider at each step that widens the circle, and one to the clinicians

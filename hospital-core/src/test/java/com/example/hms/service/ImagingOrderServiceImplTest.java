@@ -612,6 +612,40 @@ class ImagingOrderServiceImplTest {
     }
 
     @Test
+    void r117_theWorklistMarksAnOrderWhoseReportCarriesACriticalFinding() {
+        com.example.hms.repository.ImagingReportRepository reports =
+            mock(com.example.hms.repository.ImagingReportRepository.class);
+        imagingOrderService.setCriticalReports(reports);
+        ImagingOrder order = new ImagingOrder();
+        order.setId(orderId);
+        when(imagingOrderMapper.toResponseDTO(order))
+            .thenAnswer(call -> ImagingOrderResponseDTO.builder().id(orderId).build());
+        when(imagingOrderRepository.findByHospital_IdOrderByOrderedAtDesc(hospitalId)).thenReturn(List.of(order));
+        com.example.hms.model.ImagingReport first = new com.example.hms.model.ImagingReport();
+        first.setImagingOrder(order);
+        first.setReportVersion(1);
+        first.setCriticalResultFlaggedAt(java.time.LocalDateTime.now().minusHours(1));
+        first.setCriticalResultAcknowledgedAt(java.time.LocalDateTime.now());
+        when(reports.findByImagingOrder_IdInAndCriticalResultFlaggedAtIsNotNull(List.of(order.getId())))
+            .thenReturn(List.of(first));
+
+        assertThat(imagingOrderService.getOrdersByHospital(hospitalId, null)).singleElement().satisfies(row -> {
+            assertThat(row.getCriticalFinding()).isTrue();
+            assertThat(row.getCriticalAcknowledged()).isTrue();
+        });
+
+        // A newer version raised the finding again: the row waits again, whatever the first version says.
+        com.example.hms.model.ImagingReport second = new com.example.hms.model.ImagingReport();
+        second.setImagingOrder(order);
+        second.setReportVersion(2);
+        second.setCriticalResultFlaggedAt(java.time.LocalDateTime.now());
+        when(reports.findByImagingOrder_IdInAndCriticalResultFlaggedAtIsNotNull(List.of(order.getId())))
+            .thenReturn(List.of(second, first));
+        assertThat(imagingOrderService.getOrdersByHospital(hospitalId, null)).singleElement()
+            .satisfies(row -> assertThat(row.getCriticalAcknowledged()).isFalse());
+    }
+
+    @Test
     void getOrdersByHospitalReturnsAllWhenStatusNull() {
         when(imagingOrderRepository.findByHospital_IdOrderByOrderedAtDesc(hospitalId)).thenReturn(List.of());
 
@@ -2757,7 +2791,15 @@ class ImagingOrderServiceImplTest {
 
         // What a technician of A does still goes through: the worklist, the order, the exam.
         imagingOrderService.getOrder(orderId);
+        lenient().when(imagingOrderRepository.findByHospital_IdOrderByOrderedAtDesc(hospitalId)).thenReturn(List.of(order));
+        lenient().when(imagingOrderMapper.toResponseDTO(order))
+            .thenReturn(ImagingOrderResponseDTO.builder().id(orderId).build());
+        com.example.hms.repository.ImagingReportRepository reports =
+            mock(com.example.hms.repository.ImagingReportRepository.class);
+        imagingOrderService.setCriticalReports(reports);
         imagingOrderService.getOrdersByHospital(hospitalId, null);
+        // R117: the finding is the report's, which a technician does not read.
+        org.mockito.Mockito.verifyNoInteractions(reports);
         imagingOrderService.updateOrderStatus(orderId, step(ImagingOrderStatus.IN_PROGRESS));
         assertThat(order.getStatus()).isEqualTo(ImagingOrderStatus.IN_PROGRESS);
         assertThat(order.getPerformedByUserId()).isEqualTo(caller);

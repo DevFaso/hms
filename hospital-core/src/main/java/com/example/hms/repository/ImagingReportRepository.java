@@ -61,6 +61,9 @@ public interface ImagingReportRepository extends JpaRepository<ImagingReport, UU
      */
     List<ImagingReport> findByImagingOrder_IdIn(Collection<UUID> imagingOrderIds);
 
+    /** QA R117: the versions of these orders' reports that carry a critical finding (the mark of the worklist row). */
+    List<ImagingReport> findByImagingOrder_IdInAndCriticalResultFlaggedAtIsNotNull(Collection<UUID> imagingOrderIds);
+
     /**
      * Cross-tenant guard for the DICOM proxy (row 42 follow-on). The
      * upstream DICOMweb server is queried by caller-supplied

@@ -30,6 +30,14 @@ public final class CommittedActivityAudit {
      * discharge is never counted twice. Ids only, no free text.
      */
     public static void discharged(AuditEventLogService audit, Admission stay) {
+        discharged(audit, stay, 0);
+    }
+
+    /**
+     * As above; {@code openAlerts}: how many urgent alerts nobody had acknowledged when the clinician confirmed the
+     * discharge (QA R117). The same one row says so.
+     */
+    public static void discharged(AuditEventLogService audit, Admission stay, int openAlerts) {
         if (audit == null || stay == null) {
             return;
         }
@@ -42,7 +50,9 @@ public final class CommittedActivityAudit {
             .patientId(stay.getPatient() == null ? null : stay.getPatient().getId())
             .hospitalId(hospital == null ? null : hospital.getId())
             .hospitalName(hospital == null ? null : hospital.getName())
-            .eventDescription("Stay discharged")
+            .eventDescription(openAlerts > 0
+                ? "Stay discharged with urgent alerts not acknowledged (" + openAlerts + "), confirmed by the discharging physician"
+                : "Stay discharged")
             .build());
     }
 

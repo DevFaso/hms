@@ -387,6 +387,44 @@ class DischargeApprovalServiceImplTest {
         order.verify(encounterAutoCompletion).completeVisitsThatLedToAdmission(stay);
     }
 
+    /** QA R117: the approval discharges the stay, so the open urgent alerts are confirmed there too. */
+    @Test
+    void r117_approve_asksToConfirmTheOpenUrgentAlerts() {
+        DischargeApproval approval = buildApproval(DischargeStatus.PENDING);
+        Staff doctor = Staff.builder().build();
+        doctor.setId(doctorStaffId);
+        doctor.setHospital(hospital);
+        actAsStaff(doctor);
+        Role doctorRole = new Role();
+        doctorRole.setId(UUID.randomUUID());
+        doctorRole.setCode("DOCTOR");
+        UserRoleHospitalAssignment doctorAssignment = new UserRoleHospitalAssignment();
+        doctorAssignment.setId(doctorAssignmentId);
+        doctorAssignment.setHospital(hospital);
+        doctorAssignment.setRole(doctorRole);
+        doctor.setAssignment(doctorAssignment);
+        when(dischargeApprovalRepository.findById(approvalId)).thenReturn(Optional.of(approval));
+        when(staffRepository.findByIdAndActiveTrue(doctorStaffId)).thenReturn(Optional.of(doctor));
+        when(assignmentRepository.findById(doctorAssignmentId)).thenReturn(Optional.of(doctorAssignment));
+        com.example.hms.repository.ObstetricAlertEscalationRepository alerts =
+            mock(com.example.hms.repository.ObstetricAlertEscalationRepository.class);
+        when(alerts.findOpenOfPatient(hospitalId, patientId))
+            .thenReturn(List.of(new com.example.hms.model.labor.ObstetricAlertEscalation()));
+        service.setOpenAlerts(new com.example.hms.service.support.DischargeOpenAlerts(alerts,
+            mock(com.example.hms.service.i18n.NotificationLocalizer.class)));
+        DischargeApprovalDecisionDTO decision = buildDecision();
+
+        assertThatThrownBy(() -> service.approve(approvalId, decision))
+            .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
+                refused -> assertThat(refused.getField()).isEqualTo("confirmOpenAlerts"));
+        verify(bedAssignmentService, never()).releaseBedsForPatient(any(), any());
+
+        approval.setStatus(DischargeStatus.PENDING);
+        decision.setConfirmOpenAlerts(true);
+        service.approve(approvalId, decision);
+        verify(bedAssignmentService).releaseBedsForPatient(patientId, hospitalId);
+    }
+
     /** R115: each stay the approval closes is a discharge in the audit trail, once; a refused approval is none. */
     @Test
     void approve_auditsEachStayItDischarges_once() {
