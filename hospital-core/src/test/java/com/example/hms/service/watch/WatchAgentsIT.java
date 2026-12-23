@@ -21,6 +21,9 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.util.HtmlUtils;
 import org.testcontainers.junit.jupiter.Container;
@@ -84,6 +87,8 @@ class WatchAgentsIT {
     private WatchFindingRepository findings;
     @Autowired
     private WebApplicationContext context;
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @Test
     void aRepeatedFailureGoesFromReportToWorkbookToFixed() throws IOException {
@@ -94,8 +99,7 @@ class WatchAgentsIT {
         activityLog.record(WatchFunction.STOCK, "POST", "/pharmacy/stock-counts", 500, 40);
         mainAgent.round();
 
-        WatchFinding finding = findings.findByStatusInOrderByFirstSeenAtAsc(List.of(WatchFindingStatus.CONFIRMED)).stream()
-            .filter(candidate -> candidate.getFunction() == WatchFunction.STOCK).findFirst().orElseThrow();
+        WatchFinding finding = confirmed(WatchFunction.STOCK);
         assertThat(state(WatchFunction.STOCK)).isEqualTo(State.ISSUE);
         assertThat(state(WatchFunction.INSURER_CLAIMS)).isEqualTo(State.NOT_USED);
 
@@ -129,6 +133,32 @@ class WatchAgentsIT {
         assertThatThrownBy(() -> console.resolve(id)).isInstanceOf(BusinessException.class);
         UUID unknown = UUID.randomUUID();
         assertThatThrownBy(() -> console.resolve(unknown)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void aFixMarkedOnWhatARoundHasSinceChangedIsRefused() {
+        activityLog.record(WatchFunction.PHARMACY_SALES, "POST", "/pharmacy-sales", 500, 40);
+        mainAgent.round();
+        activityLog.record(WatchFunction.PHARMACY_SALES, "POST", "/pharmacy-sales", 500, 40);
+        mainAgent.round();
+        UUID id = confirmed(WatchFunction.PHARMACY_SALES).getId();
+        TransactionTemplate marking = new TransactionTemplate(transactions);
+        TransactionTemplate round = new TransactionTemplate(transactions);
+        round.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        assertThatThrownBy(() -> marking.executeWithoutResult(status -> {
+            findings.findById(id).orElseThrow();
+            round.executeWithoutResult(inner -> findings.findById(id).orElseThrow().setOccurrences(7));
+            console.resolve(id);
+        })).isInstanceOf(OptimisticLockingFailureException.class);
+
+        assertThat(findings.findById(id).orElseThrow().getOccurrences()).as("the round's count is kept").isEqualTo(7);
+        assertThat(console.resolve(id).status()).isEqualTo(WatchFindingStatus.RESOLVED);
+    }
+
+    private WatchFinding confirmed(WatchFunction function) {
+        return findings.findByStatusInOrderByFirstSeenAtAsc(List.of(WatchFindingStatus.CONFIRMED)).stream()
+            .filter(candidate -> candidate.getFunction() == function).findFirst().orElseThrow();
     }
 
     @Test

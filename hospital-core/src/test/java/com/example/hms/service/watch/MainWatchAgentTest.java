@@ -190,6 +190,21 @@ class MainWatchAgentTest {
     }
 
     @Test
+    void slowRefusalsSayNothingAboutTheSpeedOfTheFunction() {
+        request(403, 14_000);
+        roundAfter(1);
+        assertThat(saved).isEmpty();
+
+        request(200, 14_000);
+        roundAfter(1);
+        for (int i = 0; i < 4; i++) {
+            request(403, 14_000);
+        }
+        roundAfter(31);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CHECKING);
+    }
+
+    @Test
     void aRepeatIsRememberedWhenTheRequestLogNoLongerHoldsIt() {
         request(500, 50);
         request(500, 50);
