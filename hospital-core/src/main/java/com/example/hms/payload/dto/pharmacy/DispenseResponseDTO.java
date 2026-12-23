@@ -75,6 +75,9 @@ public class DispenseResponseDTO {
      */
     private BigDecimal patientDueAmount;
     private String unit;
+    /** R116-P5-03: the packs of the order this fill gives (« 3 » « plaquette ») when it was counted in units. */
+    private BigDecimal orderQuantity;
+    private String orderUnit;
     private boolean substitution;
     private String substitutionReason;
     private String status;

@@ -27,9 +27,14 @@ public final class PackQuantity {
         if (perPack == null || perPack < 2) {
             throw new FieldBusinessException(field, "pharmacy.pack.noPackSize");
         }
-        if (!WholeUnitQuantity.isWhole(quantity)) {
+        return toUnits(quantity, perPack, field);
+    }
+
+    /** {@code packs} whole packs of {@code perPack} units each, in units; a fraction of a pack is refused. */
+    static BigDecimal toUnits(BigDecimal packs, int perPack, String field) {
+        if (!WholeUnitQuantity.isWhole(packs)) {
             throw new FieldBusinessException(field, "pharmacy.pack.wholePacksOnly");
         }
-        return quantity.multiply(BigDecimal.valueOf(perPack.longValue()));
+        return packs.multiply(BigDecimal.valueOf(perPack));
     }
 }

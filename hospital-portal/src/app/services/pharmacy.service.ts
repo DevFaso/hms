@@ -395,6 +395,17 @@ export interface StockLotResponse {
    * « plaquette de 10 comprimés »). The dispensable-lots read's only.
    */
   unitFits?: boolean | null;
+  /**
+   * R116-P5-03: the lot is counted in packs of the order's unit. SIZE_NEEDED: its pack size is set once, then it
+   * is dispensed in units. CONTROLLED: kept as received, the prescriber writes the order in its unit.
+   */
+  packStanding?: 'SIZE_NEEDED' | 'CONTROLLED' | null;
+  /** R116-P5-03: the fewest units this pack may be said to hold: 1 for a box of a single vial, else 2. */
+  smallestPack?: number | null;
+  /** R116-P5-03: the order is written in the pack this stock was converted from: units leaving per pack ordered. */
+  unitsPerOrderedPack?: number | null;
+  /** R116-P5-03: how many units the stock's unit says one pack holds (« plaquette de 10 comprimés »). */
+  unitsInPack?: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -673,6 +684,9 @@ export type DispenseCheck = 'PATIENT' | 'DRUG' | 'EXPIRY';
  */
 export interface DispenseResponse {
   id: string;
+  /** R116-P5-03: the packs of the order this fill gives, when it was counted in units. */
+  orderQuantity?: number | null;
+  orderUnit?: string | null;
   prescriptionId: string;
   /** An inpatient order's fill from the hospital's own store: its cancel may carry the closed-circuit sign-off. */
   closedCircuitEligible?: boolean;

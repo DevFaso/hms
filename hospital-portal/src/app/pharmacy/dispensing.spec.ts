@@ -3369,6 +3369,101 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       expect(lotFitsOrderUnit({ unitFits: false })).toBeFalse();
     });
 
+    it('R116-P5-03: a lot counted in packs asks for its pack size, then is offered', async () => {
+      await openWithLots();
+      component.orderUnit.set('comprimé');
+      component.form.stockLotId = '';
+      const packs = {
+        ...lot('pq', '2099-01-31', 30),
+        unit: 'plaquette',
+        unitFits: false,
+        packStanding: 'SIZE_NEEDED' as const,
+      };
+      component.stockLots.set([packs]);
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+      expect(host.querySelector('app-pack-size-step')).not.toBeNull();
+      expect(exists('other-form-lots')).toBeFalse();
+      expect(component.dispensableLots()).toEqual([]);
+
+      pharmacySvc.listDispensableLots.and.returnValue(
+        of({
+          data: [
+            {
+              ...packs,
+              remainingQuantity: 300,
+              unit: 'comprimé',
+              unitFits: true,
+              packStanding: null,
+            },
+          ],
+        }) as never,
+      );
+      pharmacySvc.listInventoryByPharmacy.calls.reset();
+      component.onPackSizeSet();
+      fixture.detectChanges();
+      expect(component.form.stockLotId).toBe('pq');
+      expect(host.querySelector('app-pack-size-step')).toBeNull();
+      // The price of one unit changed with it.
+      expect(pharmacySvc.listInventoryByPharmacy).toHaveBeenCalled();
+    });
+
+    it('review of #1777: a controlled pack listed first does not hide one the pharmacist can open', async () => {
+      await openWithLots();
+      const inPacks = (id: string, packStanding: 'SIZE_NEEDED' | 'CONTROLLED') => ({
+        ...lot(id, '2099-01-31', 30),
+        unit: 'plaquette',
+        unitFits: false,
+        packStanding,
+      });
+      component.stockLots.set([inPacks('ctl', 'CONTROLLED'), inPacks('pq', 'SIZE_NEEDED')]);
+      expect(component.packLot()?.id).toBe('pq');
+      component.stockLots.set([inPacks('ctl', 'CONTROLLED')]);
+      expect(component.packLot()?.id).toBe('ctl');
+    });
+
+    it('review of #1777: an order in packs says the units that leave, prices them and is not split', async () => {
+      await openWithLots();
+      component.orderUnit.set('plaquette');
+      component.stockLots.set([
+        {
+          ...lot('a', '2099-01-31', 20),
+          unit: 'comprimé',
+          unitFits: true,
+          unitsPerOrderedPack: 10,
+        },
+        {
+          ...lot('b', '2099-03-31', 50),
+          unit: 'comprimé',
+          unitFits: true,
+          unitsPerOrderedPack: 10,
+        },
+      ]);
+      component.form.stockLotId = 'a';
+      component.onLotChange();
+      component.form.quantityDispensed = 3;
+      fixture.detectChanges();
+      expect(component.unitsLeaving()).toBe(30);
+      expect(exists('pack-order-units')).toBeTrue();
+      component.form.quantityDispensed = 30;
+      expect(component.fefoSplit()).toEqual([]);
+      const itemId = component.selectedLot()!.inventoryItemId;
+      component.inventoryItems.set([{ id: itemId, unitPrice: 25 } as never]);
+      component.form.quantityDispensed = 3;
+      expect(component.oneStepCharge()).toBe(750);
+    });
+
+    it('R116-P5-03: a verifier dispenses and does not set a pack size', async () => {
+      await openWithLots();
+      const roles = TestBed.inject(RoleContextService);
+      roles.setRoles(['ROLE_PHARMACY_VERIFIER']);
+      roles.activeRole = 'ROLE_PHARMACY_VERIFIER';
+      expect(component.canSetPackSize()).toBeFalse();
+      roles.setRoles(['ROLE_PHARMACIST']);
+      roles.activeRole = 'ROLE_PHARMACIST';
+      expect(component.canSetPackSize()).toBeTrue();
+    });
+
     it('QA D3949: a « plaquette » order is offered the lot the server accepts, counted in « plaquette de 10 comprimés »', async () => {
       await openWithLots();
       component.orderUnit.set('plaquette');
