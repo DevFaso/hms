@@ -81,6 +81,49 @@ public class LabOrderRoutingNotifier {
         TransactionCallbacks.afterCommit(() -> deliver(routing));
     }
 
+    static final String REFLEX_NO_LONGER_INDICATED_KEY = "lab.order.reflexNoLongerIndicated.notification";
+
+    /**
+     * R116-P2-02: a reflex order's rule is no longer met by the validated parent result, but a specimen was
+     * already collected for it, so it is not cancelled automatically. The laboratory that performs it is told
+     * (its lab users, in-app), naming the order and its parent by number, to decide whether to run it.
+     */
+    public void notifyReflexNoLongerIndicated(LabOrder reflexOrder) {
+        if (reflexOrder == null) {
+            return;
+        }
+        UUID orderId = reflexOrder.getId();
+        UUID laboratoryId = reflexOrder.resolvePerformingHospitalId();
+        if (laboratoryId == null) {
+            return;
+        }
+        Object[] args = {
+            LabResultReleaseNotifier.testNameOf(reflexOrder),
+            com.example.hms.mapper.LabOrderMapper.orderCodeOf(reflexOrder),
+            LabResultReleaseNotifier.parentOrderCodeOf(reflexOrder)};
+        TransactionCallbacks.afterCommit(() -> {
+            TransactionTemplate ownTransaction = new TransactionTemplate(transactionManager);
+            ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            Set<String> recipients;
+            try {
+                recipients = ownTransaction.execute(status -> resolveRecipients(laboratoryId));
+            } catch (RuntimeException ex) {
+                log.warn("Could not resolve the lab users of hospital {} for reflex order {}: {}",
+                    laboratoryId, orderId, ex.getClass().getSimpleName());
+                return;
+            }
+            for (String username : recipients == null ? Set.<String>of() : recipients) {
+                try {
+                    ownTransaction.executeWithoutResult(status -> notificationService.createNotification(
+                        REFLEX_NO_LONGER_INDICATED_KEY, args, username, NOTIFICATION_TYPE));
+                } catch (RuntimeException ex) {
+                    log.warn("Reflex-order lab notification for lab order {} failed for one recipient: {}",
+                        orderId, ex.getClass().getSimpleName());
+                }
+            }
+        });
+    }
+
     /** What the notification needs, as plain values detached from the session. */
     private record Routing(UUID orderId, UUID performingHospitalId, String orderingHospitalName, String testName) { }
 

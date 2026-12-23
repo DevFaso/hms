@@ -84,6 +84,8 @@ class LabResultServiceImplWorkflowTest {
 
     /** r63 D2304: the QC release gate; a mock answers "not blocked". */
     @Mock private com.example.hms.service.LabQcReleaseGate qcReleaseGate;
+    /** R116-P2-02: a release reconciles the order's reflex rules; a mock has none. */
+    @Mock private com.example.hms.repository.LabReflexRuleRepository labReflexRuleRepository;
 
     @InjectMocks
     private LabResultServiceImpl labResultService;

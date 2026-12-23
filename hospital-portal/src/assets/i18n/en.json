@@ -5271,6 +5271,11 @@
     },
     "SPECIMEN_ORDER_CLOSED": "This order already has a result or is cancelled: it takes no new specimen. A repeat test is a new order.",
     "PRESCRIBER": "Prescriber",
+    "REFLEX_ORDER": {
+      "AUTOMATIC": "Automatic addition (reflex rule)",
+      "AFTER_ORDER": "After the validated result of order {{code}}",
+      "AFTER_OTHER_ORDER": "After the validated result of another order"
+    },
     "MRN": "MRN",
     "VIEW_FULL_RESULT": "View full result",
     "TURNAROUND": "Turnaround time",

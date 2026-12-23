@@ -1216,6 +1216,31 @@ public class LabOrderServiceImpl implements LabOrderService {
         return labOrderMapper.toLabOrderResponseDTO(saved);
     }
 
+    @Override
+    @Transactional
+    public boolean cancelReflexOrderNoLongerIndicated(UUID id, String reason) {
+        LabOrder labOrder = labOrderRepository.findWithLockById(id).orElse(null);
+        if (labOrder == null || labOrder.getReflexParentOrderId() == null) {
+            return false;
+        }
+        LabOrderStatus committed = labOrderRepository.findStatusById(id);
+        if (committed != null) {
+            labOrder.setStatus(committed);
+        }
+        if (!BEFORE_COLLECTION.contains(labOrder.getStatus())) {
+            return false;
+        }
+        String cancelReason = normalizeOptionalText(reason);
+        labOrder.setCancellationReason(cancelReason != null && cancelReason.length() > MAX_CANCELLATION_REASON
+            ? cancelReason.substring(0, MAX_CANCELLATION_REASON) : cancelReason);
+        // The cancel's own steps: CANCELLED with its reason (it then leaves every bill, LabOrderChargeSource),
+        // and the prescriber told (QA D4149); no person cancelled it, so they are always told.
+        labOrder.setStatus(LabOrderStatus.CANCELLED);
+        LabOrder saved = labOrderRepository.save(labOrder);
+        resultReleaseNotifier.prescriberOrderWithdrawn(saved, false, null);
+        return true;
+    }
+
     /** QA D4148: the states of an order nothing was collected for yet. */
     private static final Set<LabOrderStatus> BEFORE_COLLECTION = EnumSet.of(LabOrderStatus.ORDERED, LabOrderStatus.PENDING);
 

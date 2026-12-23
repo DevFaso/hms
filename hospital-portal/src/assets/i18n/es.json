@@ -5271,6 +5271,11 @@
     },
     "SPECIMEN_ORDER_CLOSED": "Esta solicitud ya tiene un resultado o está anulada: no admite una nueva muestra. Una repetición es una nueva solicitud.",
     "PRESCRIBER": "Prescriptor",
+    "REFLEX_ORDER": {
+      "AUTOMATIC": "Adición automática (regla refleja)",
+      "AFTER_ORDER": "Tras el resultado validado de la orden {{code}}",
+      "AFTER_OTHER_ORDER": "Tras el resultado validado de otra orden"
+    },
     "MRN": "N.º de historia",
     "VIEW_FULL_RESULT": "Ver el resultado completo",
     "TURNAROUND": "Tiempo de respuesta",

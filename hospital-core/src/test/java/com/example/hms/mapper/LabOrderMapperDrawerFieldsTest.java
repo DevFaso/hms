@@ -90,4 +90,30 @@ class LabOrderMapperDrawerFieldsTest {
         assertThat(dto.getOrderingStaffName()).isNull();
         assertThat(dto.getPatientMrn()).isNull();
     }
+
+    @Test
+    void r116p202_aReflexOrderIsLabelledWithItsParentsNumberNeverItsId() {
+        UUID parentId = UUID.randomUUID();
+        UUID ruleId = UUID.randomUUID();
+        order.setReflexParentOrderId(parentId);
+        order.setReflexParentOrderNumber("LAB-000037");
+        order.setReflexRuleId(ruleId);
+
+        LabOrderResponseDTO dto = mapper.toLabOrderResponseDTO(order);
+
+        assertThat(dto.isReflexOrder()).isTrue();
+        assertThat(dto.getReflexParentOrderCode()).isEqualTo("LAB-000037");
+        assertThat(dto.getReflexParentOrderId()).isEqualTo(parentId.toString());
+        assertThat(dto.getReflexRuleId()).isEqualTo(ruleId.toString());
+        // The prescriber stays the responsible clinician.
+        assertThat(dto.getOrderingStaffName()).contains("Traoré");
+    }
+
+    @Test
+    void r116p202_anOrderAPersonPlacedIsNotAReflexOrder() {
+        LabOrderResponseDTO dto = mapper.toLabOrderResponseDTO(order);
+
+        assertThat(dto.isReflexOrder()).isFalse();
+        assertThat(dto.getReflexParentOrderCode()).isNull();
+    }
 }

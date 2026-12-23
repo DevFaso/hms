@@ -4678,4 +4678,10 @@
         <sqlFile path="V700__lab_result_return.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V725 (R116-P2-02): a reflex lab order keeps its parent order, the parent's number and its rule as data;
+         legacy English « Reflex from order: <uuid> » indications are backfilled. Additive. -->
+    <changeSet id="V725-lab-reflex-order-provenance" author="hms-team" runOnChange="false">
+        <sqlFile path="V725__lab_reflex_order_provenance.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

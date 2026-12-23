@@ -91,6 +91,16 @@ public interface LabOrderService {
      */
     LabOrderResponseDTO voidLabOrder(UUID id, String reason, Locale locale);
 
+    /**
+     * R116-P2-02: a reflex order whose rule the validated parent result no longer meets is cancelled the way
+     * any order is (status CANCELLED with its reason, the prescriber told; a cancelled order is never billed),
+     * but by the system rather than a person, so no one's cancel authority is asked. Decided under the order's
+     * lock on its committed status: only while nothing was collected for it (ORDERED or PENDING). Answers
+     * false, changing nothing, once a specimen exists or the order is already closed; the caller then flags
+     * it for the laboratory.
+     */
+    boolean cancelReflexOrderNoLongerIndicated(UUID id, String reason);
+
     /** B1: the laboratories the caller may route an order to — every active hospital but the acting one. */
     List<com.example.hms.payload.dto.PerformingLabOptionDTO> listPerformingLabs();
 

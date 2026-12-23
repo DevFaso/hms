@@ -67,7 +67,9 @@ class LabOrderWithdrawalNoticeGuardTest {
         String source = Files.readString(MAIN.resolve("service/LabOrderServiceImpl.java"), StandardCharsets.UTF_8)
             .replace("\r\n", "\n");
         for (String method : List.of("public LabOrderResponseDTO voidLabOrder(",
-                "public LabOrderResponseDTO transitionLabOrderStatus(")) {
+                "public LabOrderResponseDTO transitionLabOrderStatus(",
+                // R116-P2-02: the reflex order a validated result no longer justifies.
+                "public boolean cancelReflexOrderNoLongerIndicated(")) {
             int start = source.indexOf(method);
             assertThat(start).as(method).isPositive();
             int end = source.indexOf("\n    }\n", start);

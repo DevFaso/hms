@@ -105,6 +105,8 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, UUID>, LabOr
     List<LabOrder> findByLabTestDefinition_Id(UUID labTestDefinitionId);
     boolean existsByLabTestDefinition_Id(UUID labTestDefinitionId);
     List<LabOrder> findByStatus(LabOrderStatus status);
+    /** R116-P2-02: the orders reflex rules added on this order's results (V725). */
+    List<LabOrder> findByReflexParentOrderId(UUID reflexParentOrderId);
 
     // Hospital-scoped queries for tenant isolation
     List<LabOrder> findByHospital_Id(UUID hospitalId);
