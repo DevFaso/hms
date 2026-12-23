@@ -106,6 +106,14 @@ class OrderWithoutVisitChargePostgresIT {
     @Autowired private ProcedureOrderService procedures;
     @Autowired private ApplicationEventPublisher events;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private EncounterRepository encounters;
+    @Autowired private BillingInvoiceRepository invoices;
+    @Autowired private TreatmentRepository treatments;
+    @Autowired private UserRoleHospitalAssignmentRepository assignments;
+    @Autowired private InvoiceNumberAllocator numbers;
+    @Autowired private TariffResolver tariffs;
+    @Autowired private LabOrderChargeSource labSource;
+    @Autowired private ProcedureOrderChargeSource actSource;
     @Autowired private PlatformTransactionManager transactions;
 
     @MockitoBean private RoleValidator roleValidator;
@@ -275,6 +283,72 @@ class OrderWithoutVisitChargePostgresIT {
         assertThat(linesOf(before)).isEmpty();
         assertThat(linesOf(after)).hasSize(1);
         assertThat(listed(hospital)).isEmpty();
+    }
+
+    /** A checkout that bills the orders of the visit (its other lines are not this test's). */
+    private void checkOut(UUID visit, LocalDateTime at) {
+        jdbc.update("UPDATE clinical.encounters SET status = 'COMPLETED', checkout_timestamp = ? WHERE id = ?", at, visit);
+        var checkout = new com.example.hms.service.billing.EncounterCheckoutChargeListener(encounters, invoices,
+            treatments, assignments, numbers, tariffs, List.of(labSource, actSource));
+        new TransactionTemplate(transactions).executeWithoutResult(status -> checkout.chargeVisit(
+            new com.example.hms.event.EncounterCheckedOutEvent(visit, "ENC-" + tag(visit), patient, hospital, null, null,
+                "OUTPATIENT", at)));
+    }
+
+    @Test
+    @DisplayName("review of #1767: a lab order dated after its visit's checkout is billed once, and never listed")
+    void aLabOrderDatedAfterTheCheckoutIsBilledOnce() {
+        UUID visit = visit("IN_PROGRESS", null);
+        UUID test = UUID.randomUUID();
+        UUID order = UUID.randomUUID();
+        LocalDateTime checkout = LocalDateTime.now().minusHours(1);
+        seeded(() -> {
+            jdbc.update("""
+                INSERT INTO lab.lab_test_definitions (id, test_code, name, hospital_id, is_active, created_at, updated_at)
+                VALUES (?, ?, 'Glycemie', ?, true, now(), now())
+                """, test, "GLY-" + tag(test), hospital);
+            jdbc.update("""
+                INSERT INTO lab.lab_orders (id, hospital_id, patient_id, encounter_id, lab_test_definition_id,
+                    ordering_staff_id, assignment_id, status, order_datetime, priority, clinical_indication,
+                    medical_necessity_note, primary_diagnosis_code, order_channel, documentation_shared_with_lab,
+                    standing_order, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'RESULTED', ?, 'ROUTINE', 'Test', 'Test', 'R73', 'PORTAL', false, false,
+                    now(), now())
+                """, order, hospital, patient, visit, test, doctorStaff, doctorAssignment, checkout.plusDays(1));
+        });
+
+        checkOut(visit, checkout);
+
+        assertThat(linesOf(order)).hasSize(1);
+        assertThat(listed(hospital)).isEmpty();
+        assertThat(charges.charge(BillableOrderType.LAB_ORDER, order, hospital)).isEmpty();
+        assertThat(linesOf(order)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("review of #1767: an act planned for a later day is billed when carried out, not at today's checkout")
+    void anActPlannedForLaterIsBilledWhenCarriedOut() {
+        LocalDateTime checkout = LocalDateTime.now().minusMinutes(1);
+        UUID visit = visit("IN_PROGRESS", null);
+        UUID later = act("Biopsie", ProcedureOrderStatus.SCHEDULED, visit, checkout.minusHours(2));
+        UUID today = act("Suture", ProcedureOrderStatus.ORDERED, visit, checkout.minusHours(2));
+        jdbc.update("UPDATE clinical.procedure_orders SET scheduled_datetime = ? WHERE id = ?", checkout.plusDays(7), later);
+
+        checkOut(visit, checkout);
+
+        assertThat(linesOf(today)).hasSize(1);
+        assertThat(linesOf(later)).isEmpty();
+        assertThat(listed(hospital)).isEmpty();
+
+        jdbc.update("UPDATE clinical.procedure_orders SET status = 'IN_PROGRESS' WHERE id = ?", later);
+        complete(later);
+        assertThat(linesOf(later)).hasSize(1);
+        assertThat(listed(hospital)).isEmpty();
+
+        // Carried out with nobody billing it: the cashier sees it.
+        UUID missed = act("Ponction", ProcedureOrderStatus.COMPLETED, visit, checkout.minusHours(2));
+        jdbc.update("UPDATE clinical.procedure_orders SET scheduled_datetime = ? WHERE id = ?", checkout.plusDays(7), missed);
+        assertThat(listed(hospital)).containsExactly(missed);
     }
 
     @Test

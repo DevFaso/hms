@@ -60,13 +60,11 @@ public class LabOrderChargeSource implements OrderChargeSource {
             .map(LabOrderChargeSource::served);
     }
 
-    /** QA r115: the line names its order, so it is not billed twice. */
     @Override
     public Optional<VisitCharge> chargeOf(UUID orderId, UUID hospitalId, Visit pricing) {
         return labOrderRepository.findById(orderId)
             .filter(order -> order.getHospital() != null && hospitalId.equals(order.getHospital().getId()))
-            .flatMap(order -> lineOf(order, pricing))
-            .map(line -> line.forOrder(orderId, null));
+            .flatMap(order -> lineOf(order, pricing));
     }
 
     @Override
@@ -100,6 +98,8 @@ public class LabOrderChargeSource implements OrderChargeSource {
             }
         }
         return Optional.of(tariff.map(t -> VisitCharge.tariffed(t, ItemCategory.LAB_TEST, 1))
-            .orElseGet(() -> VisitCharge.of(test, ItemCategory.LAB_TEST, 1, visit.prices().sameName(test))));
+            .orElseGet(() -> VisitCharge.of(test, ItemCategory.LAB_TEST, 1, visit.prices().sameName(test)))
+            // Review of #1767: the line names its order, at checkout too, so a test is never billed twice.
+            .forOrder(order.getId(), null));
     }
 }

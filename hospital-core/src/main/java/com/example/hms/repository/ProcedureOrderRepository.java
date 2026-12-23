@@ -67,7 +67,8 @@ public interface ProcedureOrderRepository extends JpaRepository<ProcedureOrder, 
               AND o.status = com.example.hms.enums.ProcedureOrderStatus.COMPLETED
               AND (e.id IS NULL OR e.status IN (com.example.hms.enums.EncounterStatus.CANCELLED,
                                   com.example.hms.enums.EncounterStatus.LEFT_WITHOUT_BEING_SEEN)
-                   OR (e.status = com.example.hms.enums.EncounterStatus.COMPLETED AND o.orderedAt > e.checkoutTimestamp))
+                   OR (e.status = com.example.hms.enums.EncounterStatus.COMPLETED AND (o.orderedAt > e.checkoutTimestamp
+                       OR o.scheduledDatetime > e.checkoutTimestamp)))
               AND NOT EXISTS (SELECT 1 FROM InvoiceItem i WHERE i.sourceOrderType = :type AND i.sourceOrderId = o.id
                                  AND i.billingInvoice.status <> com.example.hms.enums.InvoiceStatus.CANCELLED)
               AND NOT EXISTS (SELECT 1 FROM OrderChargeSetAside s WHERE s.hospitalId = :hospitalId

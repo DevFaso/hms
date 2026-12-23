@@ -6,11 +6,13 @@ import com.example.hms.enums.ItemCategory;
 import com.example.hms.enums.ProcedureOrderStatus;
 import com.example.hms.model.ProcedureOrder;
 import com.example.hms.repository.ProcedureOrderRepository;
+import com.example.hms.service.support.PlannedActs;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -38,7 +40,9 @@ public class ProcedureOrderChargeSource implements OrderChargeSource {
             return lines;
         }
         for (ProcedureOrder order : procedureOrderRepository.findAllById(ids)) {
-            lineOf(order, visit).ifPresent(lines::add);
+            if (!stillToCome(order, visit)) {
+                lineOf(order, visit).ifPresent(lines::add);
+            }
         }
         return lines;
     }
@@ -64,9 +68,23 @@ public class ProcedureOrderChargeSource implements OrderChargeSource {
             .map(ProcedureOrderChargeSource::served);
     }
 
+    /** Review of #1767: planned for a day after the checkout and not started: billed when it is carried out. */
+    private static boolean stillToCome(ProcedureOrder order, Visit visit) {
+        return order.getStatus() != ProcedureOrderStatus.IN_PROGRESS
+            && order.getStatus() != ProcedureOrderStatus.COMPLETED
+            && PlannedActs.onALaterDay(order.getScheduledDatetime(), visit.checkedOutAt(), order.getHospital());
+    }
+
+    /** The day it was planned for, when later, is what the checkout compared it with. */
+    private static LocalDateTime enteredAt(ProcedureOrder order) {
+        LocalDateTime planned = order.getScheduledDatetime();
+        return planned != null && order.getOrderedAt() != null && planned.isAfter(order.getOrderedAt())
+            ? planned : order.getOrderedAt();
+    }
+
     private static ServedOrder served(ProcedureOrder order) {
         return new ServedOrder(order.getId(), order.getPatient().getId(), order.getPatient().getFullName(),
-            order.getEncounter() != null ? order.getEncounter().getId() : null, order.getOrderedAt(),
+            order.getEncounter() != null ? order.getEncounter().getId() : null, enteredAt(order),
             order.getCompletedAt() != null ? order.getCompletedAt() : order.getOrderedAt(),
             order.getOrderingProvider() != null && order.getOrderingProvider().getUser() != null
                 ? order.getOrderingProvider().getUser().getId() : null,

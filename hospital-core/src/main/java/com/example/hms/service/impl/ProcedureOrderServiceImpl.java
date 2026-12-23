@@ -20,6 +20,7 @@ import com.example.hms.repository.ProcedureOrderRepository;
 import com.example.hms.repository.StaffRepository;
 import com.example.hms.service.support.OpenVisits;
 import com.example.hms.service.support.PatientSafeView;
+import com.example.hms.service.support.PlannedActs;
 import com.example.hms.service.support.ProcedureConsentToStart;
 import com.example.hms.service.ProcedureOrderService;
 import com.example.hms.service.PatientSubjectReadGuard;
@@ -94,8 +95,10 @@ public class ProcedureOrderServiceImpl implements ProcedureOrderService {
             encounter = encounterRepository.findById(request.getEncounterId())
                 .filter(e -> belongsTo(e, patient, hospital))
                 .orElseThrow(() -> new ResourceNotFoundException("encounter.notfound", request.getEncounterId()));
-        } else {
-            // QA r115: the page names no visit; the act is filed (and billed) on the patient's open one.
+        } else if (!PlannedActs.onALaterDay(request.getScheduledDatetime(),
+                LocalDateTime.now(java.time.ZoneId.systemDefault()), hospital)) {
+            // QA r115: the page names no visit; the act is filed (and billed) on the patient's open one. One planned for
+            // a later day is not today's visit's: it is filed when it is carried out (fileOnTheOpenVisit).
             encounter = OpenVisits.latestOf(encounterRepository, patient.getId(), hospital.getId()).orElse(null);
         }
 

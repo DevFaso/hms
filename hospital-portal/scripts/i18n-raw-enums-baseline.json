@@ -253,6 +253,7 @@
     "src/app/procedure-orders/procedure-orders.html::o.anesthesiaType",
     "src/app/procedure-orders/procedure-orders.html::o.cancellationReason",
     "src/app/procedure-orders/procedure-orders.html::o.sedationType",
+    "src/app/procedure-orders/procedure-orders.html::o.startWithoutConsentReason",
     "src/app/profile/profile.html::event.eventType",
     "src/app/profile/profile.html::mfa.channel",
     "src/app/reception/insurance-issues-panel/insurance-issues-panel.component.html::issue.issueType",

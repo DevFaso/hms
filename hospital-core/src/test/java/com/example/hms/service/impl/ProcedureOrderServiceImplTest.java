@@ -730,6 +730,37 @@ class ProcedureOrderServiceImplTest {
         assertThat(service.createProcedureOrder(r, staffId).getEncounterId()).isEqualTo(visit.getId());
     }
 
+    @Test void anActPlannedForALaterDayIsNotTodaysVisits_oneLaterTodayIs() {
+        com.example.hms.model.Encounter visit = new com.example.hms.model.Encounter();
+        visit.setId(UUID.randomUUID());
+        visit.setEncounterDate(LocalDateTime.now());
+        org.mockito.Mockito.lenient().when(encounterRepository.findByPatient_IdAndHospital_IdAndStatusNotIn(any(), any(),
+            any())).thenReturn(List.of(visit));
+        when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(procedureOrderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        ProcedureOrderRequestDTO r = new ProcedureOrderRequestDTO();
+        r.setPatientId(patientId); r.setHospitalId(hospitalId); r.setProcedureName("Suture");
+
+        r.setScheduledDatetime(LocalDateTime.now().plusDays(7));
+        assertThat(service.createProcedureOrder(r, staffId).getEncounterId()).isNull();
+        r.setScheduledDatetime(LocalDateTime.now());
+        assertThat(service.createProcedureOrder(r, staffId).getEncounterId()).isEqualTo(visit.getId());
+    }
+
+    @Test void theDayAnActIsPlannedForIsReadOnTheHospitalsCalendar() {
+        hospital.setTimeZone("Pacific/Kiritimati");
+        java.time.ZoneId there = java.time.ZoneId.of("Pacific/Kiritimati");
+        LocalDateTime beforeMidnight = java.time.LocalDate.of(2026, 12, 23).atTime(23, 30).atZone(there)
+            .withZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDateTime();
+
+        assertThat(com.example.hms.service.support.PlannedActs.onALaterDay(beforeMidnight.plusHours(1), beforeMidnight,
+            hospital)).isTrue();
+        assertThat(com.example.hms.service.support.PlannedActs.onALaterDay(beforeMidnight.plusMinutes(10), beforeMidnight,
+            hospital)).isFalse();
+    }
+
     @Test void aCompletedActIsHandedToBilling() {
         var events = mock(org.springframework.context.ApplicationEventPublisher.class);
         service.setEventPublisher(events);
