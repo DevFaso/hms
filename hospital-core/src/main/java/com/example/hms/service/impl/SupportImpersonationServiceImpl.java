@@ -267,9 +267,9 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
         // whose token could not be revoked has not ended.
         revokePresentedSupportToken(bearerJwt);
 
+        String jti = jtiOrNull(bearerJwt);
         if (actor != null && target != null) {
-            emitBoundaryAudit(actor, target, AuditEventType.IMPERSONATION_ENDED,
-                ENDED_IMPERSONATION_OF);
+            recordEnd(actor, target, ENDED_IMPERSONATION_OF, jti);
         } else {
             log.warn("[IMPERSONATION] stop() called but actor or target could not be resolved (actor={}, target={})",
                 ctx.impersonatorUserId(), SecurityUtils.getCurrentUsername());
@@ -279,7 +279,7 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
         // can mint a fresh super-admin access token from the surviving
         // refresh cookie. Only the session of the token presented: a session
         // started since under the same super admin is another one, left alone.
-        releaseSessionOf(ctx.impersonatorUserId(), jtiOrNull(bearerJwt));
+        releaseSessionOf(ctx.impersonatorUserId(), jti);
 
         return ImpersonationActiveResponseDTO.builder()
             .impersonating(false)
@@ -338,29 +338,81 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
         if (!sessionTracker.unregister(info.impersonatorUserId(), info)) {
             return false;
         }
+        recordEndOf(info, reason);
+        return true;
+    }
+
+    /**
+     * The IMPERSONATION_ENDED row of a tracked session ({@link #recordEnd}).
+     *
+     * @return false when the row could not be written and is worth another try
+     */
+    private boolean recordEndOf(ImpersonationSessionTracker.ImpersonationSessionInfo info, String reason) {
         User actor = userRepository.findById(info.impersonatorUserId()).orElse(null);
         User target = userRepository.findById(info.targetUserId()).orElse(null);
-        if (actor != null && target != null) {
-            emitBoundaryAudit(actor, target, AuditEventType.IMPERSONATION_ENDED,
-                ENDED_IMPERSONATION_OF + " (" + reason + ")");
-        } else {
+        if (actor == null || target == null) {
             log.warn("[IMPERSONATION] Ending a tracked session whose actor or target could not be resolved (actor={}, target={})",
                 info.impersonatorUserId(), info.targetUserId());
+            return true;
         }
-        return true;
+        return recordEnd(actor, target, ENDED_IMPERSONATION_OF + " (" + reason + ")", info.impersonationTokenJti());
+    }
+
+    /** The store key of a support session whose end is recorded: never a jti, never a session's own key. */
+    private static final String END_RECORDED_PREFIX = "support-ended:";
+
+    /**
+     * Writes the IMPERSONATION_ENDED row of the support session whose token is {@code jti}, once
+     * however many ways it is ended at the same time (atomic across instances:
+     * {@link TokenBlacklistService#claim}). A row that could not be written gives the claim back, so
+     * another try writes it. A session without a token id, or a store that cannot answer, gets its
+     * row: one too many, never an end left out.
+     *
+     * @return whether the end is recorded, by this call or another
+     */
+    private boolean recordEnd(User actor, User target, String description, String jti) {
+        String key = jti == null || jti.isBlank() ? null : END_RECORDED_PREFIX + jti;
+        if (key != null) {
+            try {
+                // No token of the session outlives this.
+                if (!tokenBlacklistService.claim(key, System.currentTimeMillis() + impersonationTtlMs)) {
+                    return true;
+                }
+            } catch (RuntimeException storeDown) {
+                log.warn("[IMPERSONATION] Could not tell whether this end is recorded: {}",
+                    storeDown.getClass().getSimpleName());
+            }
+        }
+        if (emitBoundaryAudit(actor, target, AuditEventType.IMPERSONATION_ENDED, description)) {
+            return true;
+        }
+        if (key != null) {
+            try {
+                tokenBlacklistService.release(key);
+            } catch (RuntimeException storeDown) {
+                log.warn("[IMPERSONATION] Could not give the claim on an unrecorded end back: {}",
+                    storeDown.getClass().getSimpleName());
+            }
+        }
+        return false;
     }
 
     /**
      * A support session that could not be ended because the token store was away: its token's
      * revocation was held, and is in the store now, so the session ends here with its
      * IMPERSONATION_ENDED row. Nothing when it has ended meanwhile. The registry and the held
-     * revocations are both of this instance.
+     * revocations are both of this instance. The row comes first: when it cannot be written the
+     * session stays registered and this throws, so the event is published again.
      */
     @org.springframework.context.event.EventListener
     @Transactional
     public void endOnceItsRevocationIsWritten(TokenBlacklistService.HeldRevocationWritten written) {
-        sessionTracker.findByTokenJti(written.jti())
-            .ifPresent(info -> endTracked(info, REASON_INTERRUPTED, true));
+        sessionTracker.findByTokenJti(written.jti()).ifPresent(info -> {
+            if (!recordEndOf(info, REASON_INTERRUPTED)) {
+                throw new IllegalStateException("The end of a support session is not recorded yet");
+            }
+            sessionTracker.unregister(info.impersonatorUserId(), info);
+        });
     }
 
     /** Withdraws the super admin's registered session when it is the one {@code jti} belongs to. */
@@ -412,8 +464,7 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
         User actor = userRepository.findById(verified.impersonatorUserId()).orElse(null);
         User target = targetUsername == null ? null : userRepository.findByUsername(targetUsername).orElse(null);
         if (actor != null && target != null) {
-            emitBoundaryAudit(actor, target, AuditEventType.IMPERSONATION_ENDED,
-                ENDED_IMPERSONATION_OF + " (" + reason + ")");
+            recordEnd(actor, target, ENDED_IMPERSONATION_OF + " (" + reason + ")", impersonationTokenJti);
         }
     }
 
@@ -563,9 +614,10 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
         return false;
     }
 
-    private void emitBoundaryAudit(User actor, User target, AuditEventType type, String description) {
+    /** Best effort. Returns whether the row was written. */
+    private boolean emitBoundaryAudit(User actor, User target, AuditEventType type, String description) {
         try {
-            auditEventLogService.logEvent(AuditEventRequestDTO.builder()
+            return auditEventLogService.logEvent(AuditEventRequestDTO.builder()
                 .userId(actor.getId())
                 .userName(actor.getUsername())
                 .eventType(type)
@@ -577,9 +629,10 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
                 .status(AuditStatus.SUCCESS)
                 .impersonatorUserId(actor.getId())
                 .impersonatorUsername(actor.getUsername())
-                .build());
+                .build()) != null;
         } catch (RuntimeException ex) {
             log.error("[IMPERSONATION] Failed to emit boundary audit event {}", type, ex);
+            return false;
         }
     }
 }

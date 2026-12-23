@@ -477,6 +477,24 @@ class SupportSessionSignOutTest {
     }
 
     @Test
+    @DisplayName("S1771-3: a store that cannot be read but takes the revocation: a session still registered ends now")
+    void anUnreadableStoreThatTakesTheRevocationEndsTheSession() throws Exception {
+        when(tokenBlacklistService.isBlacklisted("support-jti"))
+            .thenThrow(new IllegalStateException("blacklist store down"));
+        when(refreshTokenCookieService.read(any())).thenReturn(null);
+        when(impersonationSessionTracker.get(admin.getId())).thenReturn(Optional.of(
+            new ImpersonationSessionTracker.ImpersonationSessionInfo(admin.getId(), target.getId(), "support-jti",
+                java.time.Instant.now().plusSeconds(60), "sid-admin")));
+
+        signOut(SUPPORT_TOKEN);
+
+        InOrder order = inOrder(tokenBlacklistService, supportImpersonationService);
+        order.verify(tokenBlacklistService, atLeastOnce()).blacklist(eq("support-jti"), anyLong());
+        order.verify(supportImpersonationService).endSignedOut(verified, target.getUsername(), "support-jti",
+            SupportImpersonationService.REASON_SIGNED_OUT);
+    }
+
+    @Test
     @DisplayName("a store that cannot be read: the token's revocation is held all the same")
     void anUnreadableStoreStillHoldsTheRevocation() throws Exception {
         when(tokenBlacklistService.isBlacklisted("support-jti"))

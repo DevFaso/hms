@@ -964,7 +964,7 @@ public class AuthController {
     private void signOutOfSupportSession(com.example.hms.security.context.ImpersonationContext supportSession,
                                          String targetUsername, String jti, long expMs, SignOutOwner owner) {
         Objects.requireNonNull(supportSession, "supportSession");
-        if (jti != null && knownRevoked(jti, expMs) && !supportSessionUnfinished(supportSession, jti)) {
+        if (jti != null && knownRevoked(supportSession, jti, expMs) && !supportSessionUnfinished(supportSession, jti)) {
             // A support session that already ended (stopped, expired from the
             // registry, signed out): its token ends nothing a second time and
             // names nobody. A refresh token presented with it is still revoked.
@@ -991,14 +991,19 @@ public class AuthController {
     /**
      * Whether the store says this support-session token is revoked. A store that cannot be read
      * does not say whether the session has ended: the token is revoked (or its revocation held)
-     * all the same, and the sign-out answers that it is to be tried again.
+     * all the same. Once it is revoked, a session still registered here has not ended, so this
+     * sign-out goes on and ends it; otherwise it answers that it is to be tried again.
      */
-    private boolean knownRevoked(String jti, long expMs) {
+    private boolean knownRevoked(com.example.hms.security.context.ImpersonationContext supportSession,
+                                 String jti, long expMs) {
         try {
             return tokenBlacklistService.isBlacklisted(jti);
         } catch (RuntimeException unreadable) {
             log.warn("[LOGOUT] Could not read the token store: {}", unreadable.getClass().getSimpleName());
             revokeSupportSessionToken(jti, expMs);
+            if (supportSessionUnfinished(supportSession, jti)) {
+                return false;
+            }
             throw new com.example.hms.exception.SupportSessionNotEndedException(unreadable);
         }
     }

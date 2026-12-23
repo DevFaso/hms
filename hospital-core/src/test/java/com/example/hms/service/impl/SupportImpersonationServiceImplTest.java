@@ -4,6 +4,7 @@ import com.example.hms.enums.AuditEventType;
 import com.example.hms.exception.BusinessException;
 import com.example.hms.exception.MfaStepUpRefusedException;
 import com.example.hms.model.User;
+import com.example.hms.payload.dto.AuditEventLogResponseDTO;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
 import com.example.hms.payload.dto.superadmin.ImpersonationActiveResponseDTO;
 import com.example.hms.payload.dto.superadmin.ImpersonationStartRequestDTO;
@@ -101,6 +102,13 @@ class SupportImpersonationServiceImplTest {
         when(tokenProvider.getJtiFromToken("original.super-admin.jwt")).thenReturn("orig-jti");
         when(tokenProvider.getExpiration("original.super-admin.jwt"))
             .thenReturn(new java.util.Date(System.currentTimeMillis() + 600_000L));
+
+        // The store's single-use keys, and an audit trail that takes its rows.
+        java.util.Set<String> claimed = new java.util.HashSet<>();
+        when(tokenBlacklistService.claim(any(), anyLong())).thenAnswer(call -> claimed.add(call.getArgument(0)));
+        org.mockito.Mockito.doAnswer(call -> claimed.remove(call.<String>getArgument(0)))
+            .when(tokenBlacklistService).release(any());
+        when(auditEventLogService.logEvent(any())).thenReturn(new AuditEventLogResponseDTO());
 
         authenticateSuperAdmin();
     }
@@ -926,6 +934,86 @@ class SupportImpersonationServiceImplTest {
         verify(auditEventLogService).logEvent(captor.capture());
         assertThat(captor.getValue().getEventType()).isEqualTo(AuditEventType.IMPERSONATION_ENDED);
         assertThat(captor.getValue().getUserId()).isEqualTo(actorId);
+    }
+
+    @Test
+    @DisplayName("S1771-1: a session ended by the writer while its sign-out was on its way leaves one row")
+    void aSignOutThatCrossesTheWriterLeavesOneRow() {
+        when(userRepository.findByUsername("nurse.alice")).thenReturn(Optional.of(target));
+        sessionTracker.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(900), "sid-admin");
+
+        service.endOnceItsRevocationIsWritten(new TokenBlacklistService.HeldRevocationWritten("imp-jti"));
+        // Decided to end it before the writer did: the registry no longer holds it.
+        service.endSignedOut(ImpersonationContext.of(actorId, "super.admin"), "nurse.alice", "imp-jti",
+            SupportImpersonationService.REASON_SIGNED_OUT);
+
+        verify(auditEventLogService, times(1)).logEvent(any());
+        // Another support session's end is its own row.
+        service.endSignedOut(ImpersonationContext.of(actorId, "super.admin"), "nurse.alice", "other-jti",
+            SupportImpersonationService.REASON_SIGNED_OUT);
+        verify(auditEventLogService, times(2)).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("S1771-1: stopping a session whose end is recorded already leaves one row")
+    void aStopThatCrossesAnotherEndLeavesOneRow() {
+        when(userRepository.findByUsername("nurse.alice")).thenReturn(Optional.of(target));
+        when(tokenProvider.getExpiration("impersonation.jwt"))
+            .thenReturn(new java.util.Date(System.currentTimeMillis() + 600_000L));
+        sessionTracker.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(900), "sid-admin");
+        service.endForImpersonator(actorId, SupportImpersonationService.REASON_INTERRUPTED);
+        ImpersonationContextHolder.set(ImpersonationContext.of(actorId, "super.admin"));
+        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("nurse.alice", "n/a"));
+
+        service.stop("impersonation.jwt");
+
+        verify(auditEventLogService, times(1)).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("S1771-1: a store that cannot say whether the end is recorded still leaves a row")
+    void anUnansweredClaimStillRecordsTheEnd() {
+        when(tokenBlacklistService.claim(any(), anyLong())).thenThrow(new IllegalStateException("store down"));
+        sessionTracker.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(900), "sid-admin");
+
+        assertThat(service.endForImpersonator(actorId, SupportImpersonationService.REASON_INTERRUPTED)).isTrue();
+
+        verify(auditEventLogService).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("S1771-2: an end whose row cannot be written keeps the session, and the next try records it")
+    void anUnrecordedEndIsTriedAgain() {
+        when(auditEventLogService.logEvent(any()))
+            .thenReturn(null)
+            .thenThrow(new IllegalStateException("database down"))
+            .thenReturn(new AuditEventLogResponseDTO());
+        sessionTracker.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(900), "sid-admin");
+        var written = new TokenBlacklistService.HeldRevocationWritten("imp-jti");
+
+        assertThatThrownBy(() -> service.endOnceItsRevocationIsWritten(written))
+            .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.endOnceItsRevocationIsWritten(written))
+            .isInstanceOf(IllegalStateException.class);
+        assertThat(sessionTracker.hasActive(actorId)).isTrue();
+
+        service.endOnceItsRevocationIsWritten(written);
+        service.endOnceItsRevocationIsWritten(written);
+
+        assertThat(sessionTracker.hasActive(actorId)).isFalse();
+        verify(auditEventLogService, times(3)).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("S1771-2: an unrecorded end whose claim cannot be given back is still tried again")
+    void aClaimThatCannotBeGivenBackIsNotTheAnswer() {
+        when(auditEventLogService.logEvent(any())).thenReturn(null);
+        doThrow(new IllegalStateException("store down")).when(tokenBlacklistService).release(any());
+        sessionTracker.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(900), "sid-admin");
+        var written = new TokenBlacklistService.HeldRevocationWritten("imp-jti");
+
+        assertThatThrownBy(() -> service.endOnceItsRevocationIsWritten(written))
+            .hasMessageContaining("not recorded yet");
     }
 
     @Test

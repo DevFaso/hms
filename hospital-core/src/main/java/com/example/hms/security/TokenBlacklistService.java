@@ -37,7 +37,11 @@ public interface TokenBlacklistService {
         return false;
     }
 
-    /** A held revocation ({@link #holdRevocation}) is in the store now: what waited for it can be finished. */
+    /**
+     * A held revocation ({@link #holdRevocation}) is in the store now: what waited for it can be
+     * finished. A listener that throws has not finished: the event is published again on the next
+     * run, until the revocation expires.
+     */
     record HeldRevocationWritten(String jti) {
     }
 

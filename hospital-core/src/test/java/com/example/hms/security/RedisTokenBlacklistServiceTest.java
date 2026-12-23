@@ -195,24 +195,70 @@ class RedisTokenBlacklistServiceTest {
         assertThat(meters.get(RedisTokenBlacklistService.HELD_METRIC).gauge().value()).isZero();
     }
 
-    @Test
-    void oneFailingFollowUpLeavesNoOtherHeldRevocationUnwritten() {
-        when(redisTemplate.opsForValue()).thenReturn(valueOps);
-        service = new RedisTokenBlacklistService(redisTemplate,
+    /** A service whose follow-ups fail while {@code databaseDown} says so. */
+    private RedisTokenBlacklistService withFollowUpsThatFailWhile(java.util.function.BooleanSupplier databaseDown) {
+        return new RedisTokenBlacklistService(redisTemplate,
             new org.springframework.beans.factory.support.StaticListableBeanFactory()
                 .getBeanProvider(io.micrometer.core.instrument.MeterRegistry.class),
             event -> {
                 published.add(event);
-                throw new IllegalStateException("database down");
+                if (databaseDown.getAsBoolean()) {
+                    throw new IllegalStateException("database down");
+                }
             }, 10);
+    }
+
+    @Test
+    void aFollowUpThatFailsIsPublishedAgainUntilItIsDone() {
+        when(redisTemplate.opsForValue()).thenReturn(valueOps);
+        service = withFollowUpsThatFailWhile(() -> published.size() == 1);
         service.holdRevocation("jti-a", System.currentTimeMillis() + 60_000);
-        service.holdRevocation("jti-b", System.currentTimeMillis() + 60_000);
+
+        service.writeHeldRevocations();
+        assertThat(service.isRevocationHeld("jti-a")).isTrue();
+
+        service.writeHeldRevocations();
+        assertThat(service.isRevocationHeld("jti-a")).isFalse();
+        service.writeHeldRevocations();
+        assertThat(published).hasSize(2)
+            .containsOnly(new TokenBlacklistService.HeldRevocationWritten("jti-a"));
+    }
+
+    @Test
+    void failingFollowUpsLeaveNoHeldRevocationUnwrittenAndWaitForTheNextRun() {
+        when(redisTemplate.opsForValue()).thenReturn(valueOps);
+        service = withFollowUpsThatFailWhile(() -> true);
+        for (int i = 0; i < 6; i++) {
+            service.holdRevocation("jti-" + i, System.currentTimeMillis() + 60_000);
+        }
 
         service.writeHeldRevocations();
 
-        assertThat(published).hasSize(2);
-        assertThat(service.isRevocationHeld("jti-a")).isFalse();
-        assertThat(service.isRevocationHeld("jti-b")).isFalse();
+        // Every one is in Redis; the follow-ups stopped after three failures in a row.
+        for (int i = 0; i < 6; i++) {
+            verify(valueOps).set(org.mockito.ArgumentMatchers.eq("hms:blacklist:jti:jti-" + i),
+                anyString(), any(Duration.class));
+        }
+        assertThat(published).hasSize(3);
+    }
+
+    @Test
+    void whenFullTheOneThatExpiresSoonestGivesItsPlace() {
+        service = holdingAtMost(2);
+        long now = System.currentTimeMillis();
+        service.holdRevocation("jti-soon", now + 60_000);
+        service.holdRevocation("jti-later", now + 120_000);
+
+        service.holdRevocation("jti-last", now + 180_000);
+        // Expires before both that are held: this one is let go.
+        service.holdRevocation("jti-short", now + 30_000);
+
+        assertThat(service.isRevocationHeld("jti-soon")).isFalse();
+        assertThat(service.isRevocationHeld("jti-later")).isTrue();
+        assertThat(service.isRevocationHeld("jti-last")).isTrue();
+        assertThat(service.isRevocationHeld("jti-short")).isFalse();
+        assertThat(meters.get(RedisTokenBlacklistService.HELD_METRIC).gauge().value()).isEqualTo(2);
+        assertThat(meters.get(RedisTokenBlacklistService.HELD_REFUSED_METRIC).functionCounter().count()).isEqualTo(2);
     }
 
     @Test
