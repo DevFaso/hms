@@ -1185,6 +1185,7 @@
       "ASK": "Vérifiez encore avant que je l’enregistre.",
       "UNDECIDED": "Pas encore de réponse : la fonction n’a pas été assez utilisée depuis.",
       "REPEATED": "Vérifié : le problème est toujours là.",
+      "FAILED_ACTION": "Vérifié : l’action a échoué, même si personne ne l’a refaite.",
       "GONE": "Vérifié : le problème ne s’est pas reproduit.",
       "CONFIRMED": "Confirmé et enregistré.",
       "DISMISSED": "Classé sans suite. Rien n’est enregistré dans le fichier Excel.",

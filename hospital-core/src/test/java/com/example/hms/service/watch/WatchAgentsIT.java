@@ -92,11 +92,11 @@ class WatchAgentsIT {
 
     @Test
     void aRepeatedFailureGoesFromReportToWorkbookToFixed() throws IOException {
-        activityLog.record(WatchFunction.STOCK, "POST", "/pharmacy/stock-counts", 500, 40);
+        activityLog.note(WatchFunction.STOCK, "GET", "/pharmacy/stock-counts", 500, 40);
         mainAgent.round();
-        assertThat(state(WatchFunction.STOCK)).as("one failure is not confirmed by itself").isEqualTo(State.CHECKING);
+        assertThat(state(WatchFunction.STOCK)).as("one failed read is not confirmed by itself").isEqualTo(State.CHECKING);
 
-        activityLog.record(WatchFunction.STOCK, "POST", "/pharmacy/stock-counts", 500, 40);
+        activityLog.note(WatchFunction.STOCK, "GET", "/pharmacy/stock-counts", 500, 40);
         mainAgent.round();
 
         WatchFinding finding = confirmed(WatchFunction.STOCK);
@@ -119,10 +119,10 @@ class WatchAgentsIT {
         }
         assertThat(sheets).hasSize(4);
         assertThat(text).contains("Critique", "Élevée", "Moyenne", "Faible", "F-%03d".formatted(finding.getFindingNumber()),
-            "Stock de pharmacie", "POST /pharmacy/stock-counts");
+            "Stock de pharmacie", "GET /pharmacy/stock-counts");
 
         console.resolve(finding.getId());
-        activityLog.record(WatchFunction.STOCK, "POST", "/pharmacy/stock-counts", 200, 40);
+        activityLog.note(WatchFunction.STOCK, "GET", "/pharmacy/stock-counts", 200, 40);
         assertThat(state(WatchFunction.STOCK)).isEqualTo(State.WORKING);
 
         // What a round read before the fix was marked cannot bring the issue back.
@@ -137,9 +137,9 @@ class WatchAgentsIT {
 
     @Test
     void aFixMarkedOnWhatARoundHasSinceChangedIsRefused() {
-        activityLog.record(WatchFunction.PHARMACY_SALES, "POST", "/pharmacy-sales", 500, 40);
+        activityLog.note(WatchFunction.PHARMACY_SALES, "POST", "/pharmacy-sales", 500, 40);
         mainAgent.round();
-        activityLog.record(WatchFunction.PHARMACY_SALES, "POST", "/pharmacy-sales", 500, 40);
+        activityLog.note(WatchFunction.PHARMACY_SALES, "POST", "/pharmacy-sales", 500, 40);
         mainAgent.round();
         UUID id = confirmed(WatchFunction.PHARMACY_SALES).getId();
         TransactionTemplate marking = new TransactionTemplate(transactions);

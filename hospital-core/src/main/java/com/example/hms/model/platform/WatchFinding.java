@@ -14,6 +14,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -22,7 +23,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * One issue a watch agent reported (V720). It names the route pattern, the response code and at most the id of a
+ * One issue a watch agent reported (V745). It names the route pattern, the response code and at most the id of a
  * record: never a patient, a user, a request body or a query string.
  */
 @Entity
@@ -36,6 +37,7 @@ import java.util.UUID;
 )
 @Getter
 @Setter
+@EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder

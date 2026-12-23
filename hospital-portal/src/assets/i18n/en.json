@@ -1185,6 +1185,7 @@
       "ASK": "Check this again before I save it.",
       "UNDECIDED": "No answer yet: the function has not been used enough since.",
       "REPEATED": "Checked: the issue is still there.",
+      "FAILED_ACTION": "Checked: the action failed, even if nobody tried it again.",
       "GONE": "Checked: the issue did not come back.",
       "CONFIRMED": "Confirmed and saved.",
       "DISMISSED": "Closed. Nothing is saved to the Excel file.",

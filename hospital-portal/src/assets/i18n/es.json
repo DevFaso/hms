@@ -1185,6 +1185,7 @@
       "ASK": "Compruébelo de nuevo antes de que lo guarde.",
       "UNDECIDED": "Aún sin respuesta: la función no se ha usado lo suficiente desde entonces.",
       "REPEATED": "Comprobado: el problema sigue ahí.",
+      "FAILED_ACTION": "Comprobado: la acción falló, aunque nadie la haya repetido.",
       "GONE": "Comprobado: el problema no se repitió.",
       "CONFIRMED": "Confirmado y guardado.",
       "DISMISSED": "Cerrado. No se guarda nada en el archivo Excel.",

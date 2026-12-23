@@ -8,6 +8,7 @@ import com.example.hms.enums.WatchRule;
 import com.example.hms.model.platform.WatchFinding;
 import com.example.hms.repository.watch.WatchFindingRepository;
 import com.example.hms.repository.watch.WatchFindingRepository.PaymentRow;
+import com.example.hms.utility.ElapsedTime;
 import lombok.RequiredArgsConstructor;
 
 import java.time.Duration;
@@ -34,7 +35,7 @@ public abstract class WatchAgent {
     static final Duration DOUBLE_CLICK = Duration.ofSeconds(15);
     /** Successes needed since the report before a problem that did not come back is closed. */
     static final int CLEAN_REQUESTS = 3;
-    /** A closed error that returns within this time is confirmed at its second check. */
+    /** A closed read error that returns within this time is confirmed at its second check. */
     static final Duration RETURNS_WITHIN = Duration.ofHours(24);
 
     protected final WatchFindingRepository findings;
@@ -72,8 +73,10 @@ public abstract class WatchAgent {
     }
 
     private WatchVerdict checkErrorAgain(WatchFinding finding, LocalDateTime now) {
+        // A failed action is confirmed even if nobody tries it again.
         // The count is on the finding, so it outlives the request log: a restart or a busy day forgets no repeat.
-        if (finding.getOccurrences() > 1
+        if (!"GET".equals(finding.getHttpMethod())
+            || finding.getOccurrences() > 1
             || findings.existsByRuleAndHttpMethodAndRouteAndStatusAndDecidedAtAfter(finding.getRule(),
                 finding.getHttpMethod(), finding.getRoute(), WatchFindingStatus.DISMISSED, now.minus(RETURNS_WITHIN))) {
             return WatchVerdict.REPEATED;
@@ -125,7 +128,7 @@ public abstract class WatchAgent {
             }
             LocalDateTime previous = last.put(new Same(payment.ownerId(), payment.amount().stripTrailingZeros(),
                 payment.method(), payment.recordedBy()), payment.createdAt());
-            if (previous != null && Duration.between(previous, payment.createdAt()).compareTo(DOUBLE_CLICK) <= 0) {
+            if (previous != null && ElapsedTime.between(previous, payment.createdAt()).compareTo(DOUBLE_CLICK) <= 0) {
                 signals.add(new WatchSignal(WatchRule.DUPLICATE_PAYMENT, function, null, null, null, payment.id(),
                     payment.createdAt()));
             }

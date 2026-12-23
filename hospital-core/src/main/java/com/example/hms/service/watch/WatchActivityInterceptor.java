@@ -43,6 +43,6 @@ public class WatchActivityInterceptor implements HandlerInterceptor {
         int status = ex != null ? HttpServletResponse.SC_INTERNAL_SERVER_ERROR : response.getStatus();
         long durationMs = (System.nanoTime() - started) / 1_000_000;
         WatchFunction.ofRoute(pattern.toString()).ifPresent(function ->
-            activityLog.record(function, request.getMethod(), pattern.toString(), status, durationMs));
+            activityLog.note(function, request.getMethod(), pattern.toString(), status, durationMs));
     }
 }

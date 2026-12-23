@@ -222,9 +222,14 @@ export class WatchComponent {
         { speaker: 'MAIN', textKey: 'WATCH.STEP.DISMISSED' },
       ];
     }
+    const failedOnce =
+      finding.rule === 'SERVER_ERROR' && finding.httpMethod !== 'GET' && finding.occurrences === 1;
     return [
       ...steps,
-      { speaker: 'WATCH', textKey: 'WATCH.STEP.REPEATED' },
+      {
+        speaker: 'WATCH',
+        textKey: failedOnce ? 'WATCH.STEP.FAILED_ACTION' : 'WATCH.STEP.REPEATED',
+      },
       { speaker: 'MAIN', textKey: `WATCH.STEP.${finding.status}` },
     ];
   }

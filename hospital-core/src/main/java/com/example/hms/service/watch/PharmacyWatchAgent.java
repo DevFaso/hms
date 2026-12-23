@@ -7,6 +7,7 @@ import com.example.hms.enums.WatchRule;
 import com.example.hms.repository.watch.WatchFindingRepository;
 import com.example.hms.repository.watch.WatchFindingRepository.FillRow;
 import com.example.hms.repository.watch.WatchFindingRepository.MovementRow;
+import com.example.hms.utility.ElapsedTime;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -52,7 +53,7 @@ public class PharmacyWatchAgent extends WatchAgent {
         List<MovementRow> movements = findings.dispenseMovements(lots, from.minus(SAME_ACTION), to.plus(SAME_ACTION));
         return fills.stream()
             .filter(fill -> movements.stream().noneMatch(movement -> movement.lotId().equals(fill.lotId())
-                && Duration.between(movement.createdAt(), fill.createdAt()).abs().compareTo(SAME_ACTION) <= 0))
+                && ElapsedTime.between(movement.createdAt(), fill.createdAt()).abs().compareTo(SAME_ACTION) <= 0))
             .map(fill -> new WatchSignal(WatchRule.DISPENSE_WITHOUT_STOCK_MOVEMENT, WatchFunction.DISPENSING, null, null,
                 null, fill.id(), fill.createdAt()))
             .toList();

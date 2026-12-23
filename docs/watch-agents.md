@@ -16,7 +16,8 @@ A second check only reads. It never repeats a person's action, so it cannot crea
 
 | Rule | Reported when | Confirmed when | Severity |
 | --- | --- | --- | --- |
-| Server error | a request answers 5xx | it fails again, or had been dismissed in the last 24 hours | High (write), Medium (read) |
+| Failed action | a write answers 5xx | at the second check, whether or not anybody repeats it | High |
+| Failed read | a read (GET) answers 5xx | it fails again, or had been dismissed in the last 24 hours | Medium |
 | Slow response | a success takes over 8 seconds | most of 3 or more later requests are slow too | Low |
 | Dispense without stock movement | a fill from a lot has no dispense movement of that lot within 30 seconds | still so when read again | High |
 | Duplicate payment | same invoice or fill, amount, method and person within 15 seconds | still so when read again | Critical |
@@ -32,5 +33,5 @@ These are fixed rules. No AI model is called and nothing leaves the server.
 
 ## Turning it on in production
 
-Set `WATCH_AGENTS_ENABLED=true` on the backend service. The table (V720) is already there; the page shows that the agents
+Set `WATCH_AGENTS_ENABLED=true` on the backend service. The table (V745) is already there; the page shows that the agents
 are off until then.

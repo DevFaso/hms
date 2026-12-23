@@ -131,6 +131,16 @@ describe('WatchComponent', () => {
     fixture.destroy();
   }));
 
+  it('says a failed action counts without a repeat, and a failed read only once it repeats', () => {
+    const page = TestBed.createComponent(WatchComponent).componentInstance;
+    const said = (overrides: Partial<WatchFinding>) =>
+      page.steps(finding({ rule: 'SERVER_ERROR', ...overrides })).map((step) => step.textKey);
+
+    expect(said({ httpMethod: 'POST', occurrences: 1 })).toContain('WATCH.STEP.FAILED_ACTION');
+    expect(said({ httpMethod: 'POST', occurrences: 2 })).toContain('WATCH.STEP.REPEATED');
+    expect(said({ httpMethod: 'GET', occurrences: 1 })).toContain('WATCH.STEP.REPEATED');
+  });
+
   it('marks an issue as fixed only after the question is confirmed', fakeAsync(() => {
     service.overview.and.returnValue(of(overview()));
     service.resolve.and.returnValue(of(finding({ status: 'RESOLVED' })));
