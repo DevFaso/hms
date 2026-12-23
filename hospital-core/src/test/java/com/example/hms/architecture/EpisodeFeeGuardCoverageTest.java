@@ -74,7 +74,10 @@ class EpisodeFeeGuardCoverageTest {
             "episodeFee.lockVisitOf(", "episodeFee.requireInvoiceNotReliedOn(", "invoiceRepository.deleteById(");
         String lines = code("service/InvoiceItemServiceImpl.java");
         assertThat(SourceScan.methodBody(lines, "updateInvoiceItem")).containsSubsequence(
-            "episodeFee.lockVisitOf(", "episodeFee.requireLineNotReliedOn(", "invoiceItemRepository.save(");
+            // Loaded before the locks: the lock of the loaded invoice says whether it was moved since.
+            "episodeFee.lockVisitOf(invoice)", "episodeFee.requireLineNotReliedOn(", "invoiceItemRepository.save(");
+        assertThat(lines).as("a line write that loaded the invoice locks it as loaded")
+            .doesNotContain("episodeFee.lockVisitOf(invoiceId");
         assertThat(lines).containsSubsequence("episodeFee.requireLineNotReliedOn(", "recordRemoval(item, invoice, reason)",
             "invoiceItemRepository.delete(item)");
     }

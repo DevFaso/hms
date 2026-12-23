@@ -218,7 +218,7 @@ class InvoiceItemServiceImplTest {
             .isInstanceOf(BusinessException.class).extracting("messageKey")
             .isEqualTo("billing.invoice.episodeFeeReliedOn");
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(episodeFee);
-        order.verify(episodeFee).lockVisitOf(invoice.getId(), HOSPITAL_ID);
+        order.verify(episodeFee).lockVisitOf(invoice);
         order.verify(episodeFee).requireLineNotReliedOn(item, invoice);
     }
 
@@ -307,6 +307,7 @@ class InvoiceItemServiceImplTest {
         stay.setId(UUID.randomUUID());
         stay.setCode("ENC-2");
         invoice.setEncounter(desk);
+        when(invoiceRepository.findEncounterIdOf(invoice.getId(), HOSPITAL_ID)).thenReturn(Optional.of(desk.getId()));
         InvoiceItem item = InvoiceItem.builder().billingInvoice(invoice).itemDescription("Consultation").quantity(1)
             .unitPrice(new BigDecimal("2500")).totalPrice(new BigDecimal("2500")).itemCategory(ItemCategory.SERVICE)
             .coverageCategory(com.example.hms.enums.PriceListCategory.CONSULTATION).build();

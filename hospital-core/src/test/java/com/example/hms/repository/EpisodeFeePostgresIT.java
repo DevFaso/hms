@@ -328,8 +328,8 @@ class EpisodeFeePostgresIT {
 
     /** What the line service does on a removal: the locks, the question, the line; answers whether it was the last. */
     private boolean removeConsultation(UUID invoiceId) {
-        guard.lockVisitOf(invoiceId, hospital);
         BillingInvoice invoice = invoices.findById(invoiceId).orElseThrow();
+        guard.lockVisitOf(invoice);
         var line = invoice.getInvoiceItems().iterator().next();
         guard.requireLineNotReliedOn(line, invoice);
         boolean last = guard.isLastOfTheEpisode(line, invoice);
@@ -392,6 +392,20 @@ class EpisodeFeePostgresIT {
 
         assertThat(second(() -> cancelled(invoice), () -> removeConsultation(replacement)).get(30, TimeUnit.SECONDS))
             .isTrue();
+    }
+
+    @Test
+    @DisplayName("race: an invoice moved after a line edit loaded it, before the locks: a conflict")
+    void anInvoiceMovedAfterItWasLoadedIsAConflict() {
+        UUID id = bill(visit(null, today.plusHours(8), today.plusHours(9)));
+        UUID other = visit(null, today.plusHours(8), today.plusHours(9));
+
+        assertThatThrownBy(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            BillingInvoice loaded = invoices.findById(id).orElseThrow();
+            CompletableFuture.runAsync(() -> jdbc.update(
+                "UPDATE billing.billing_invoices SET encounter_id = ? WHERE id = ?", other, id)).join();
+            guard.lockVisitOf(loaded);
+        })).isInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class);
     }
 
     @Test
