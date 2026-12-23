@@ -45,14 +45,16 @@ public interface ImagingOrderRepository extends JpaRepository<ImagingOrder, UUID
     /**
      * The duplicate-order check: this patient's orders AT this hospital (QA
      * D1920: another hospital's orders are never a duplicate the caller may
-     * see), same modality and region, not cancelled, placed since the cutoff.
+     * see), same modality and region, not cancelled, placed since the cutoff. QA R116 RT1-L1: an order with no
+     * region is a candidate too; the service then compares the exams (ImagingStudyIdentity).
      * {@code hospitalId} is required; the caller bounds the window.
      */
     @Query("SELECT o FROM ImagingOrder o " +
         "WHERE o.patient.id = :patientId " +
         "AND o.hospital.id = :hospitalId " +
         "AND o.modality = :modality " +
-        "AND (:bodyRegion IS NULL OR LOWER(o.bodyRegion) = LOWER(CAST(:bodyRegion AS string))) " +
+        "AND (:bodyRegion IS NULL OR o.bodyRegion IS NULL OR TRIM(o.bodyRegion) = '' " +
+        "     OR LOWER(o.bodyRegion) = LOWER(CAST(:bodyRegion AS string))) " +
         "AND o.status <> com.example.hms.enums.ImagingOrderStatus.CANCELLED " +
         "AND o.orderedAt >= :orderedAfter " +
         "ORDER BY o.orderedAt DESC")

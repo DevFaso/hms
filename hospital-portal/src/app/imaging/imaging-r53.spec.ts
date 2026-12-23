@@ -372,6 +372,27 @@ describe('ImagingComponent — r53 imaging', () => {
       expect(q('[data-testid="imaging-duplicate-warning"]')).not.toBeNull();
     });
 
+    it('Rex #1776: an edit refused as a duplicate never lists the edited order itself', () => {
+      setUp(['ROLE_DOCTOR']);
+      imaging.checkDuplicates.and.returnValue(of([{ ...MATCH, orderId: 'o-edit' }, MATCH]));
+      imaging.updateOrder.and.returnValue(
+        throwError(() => ({
+          status: 400,
+          error: {
+            message: 'Choisissez pourquoi…',
+            fieldErrors: { duplicateOverrideReason: 'Choisissez pourquoi…' },
+          },
+        })),
+      );
+      component.openEdit(order({ id: 'o-edit' }));
+      component.form.studyType = 'Radiographie du thorax';
+      component.submitForm();
+      fixture.detectChanges();
+
+      expect(imaging.updateOrder).toHaveBeenCalledTimes(1);
+      expect(component.duplicateMatches()).toEqual([MATCH]);
+    });
+
     it('an edit is not previewed', () => {
       setUp(['ROLE_DOCTOR']);
       imaging.updateOrder.and.returnValue(of(order()));

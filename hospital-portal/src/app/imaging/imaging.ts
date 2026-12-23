@@ -1117,6 +1117,16 @@ export class ImagingComponent implements OnInit {
     ].join('|');
   }
 
+  /**
+   * The preview's matches other than the order being edited: an edit that changes the exam is asked
+   * again (QA R116 RT1-L1), and the order itself is never its own duplicate (the server leaves it out too).
+   */
+  private otherOrders(found: ImagingDuplicateMatch[] | null | undefined): ImagingDuplicateMatch[] {
+    return Array.isArray(found)
+      ? found.filter((match) => !this.editId || match.orderId !== this.editId)
+      : [];
+  }
+
   /** QA R116 RT1-L1: the exam being ordered, which tells two studies apart when no region is given. */
   private examOrdered(): { studyType?: string; catalogueItemId?: string } {
     return { studyType: this.form.studyType, catalogueItemId: this.form.catalogueItemId };
@@ -1192,10 +1202,11 @@ export class ImagingComponent implements OnInit {
         this.examOrdered(),
       )
       .subscribe({
-        next: (matches) => {
+        next: (found) => {
           this.previewSub = null;
           if (!current()) return;
-          if (Array.isArray(matches) && matches.length > 0) {
+          const matches = this.otherOrders(found);
+          if (matches.length > 0) {
             this.duplicateWarningKey = key;
             this.duplicateMatches.set(matches);
             this.saving.set(false);
@@ -1350,11 +1361,12 @@ export class ImagingComponent implements OnInit {
         this.examOrdered(),
       )
       .subscribe({
-        next: (matches) => {
+        next: (found) => {
           if (session !== this.dialogSession || !this.showModal() || key !== this.duplicateKey()) {
             return;
           }
-          if (Array.isArray(matches) && matches.length > 0) {
+          const matches = this.otherOrders(found);
+          if (matches.length > 0) {
             this.duplicateWarningKey = key;
             this.duplicateMatches.set(matches);
           }

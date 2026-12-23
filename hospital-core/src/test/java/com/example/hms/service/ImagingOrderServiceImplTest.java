@@ -886,6 +886,30 @@ class ImagingOrderServiceImplTest {
             .hasSize(2);
     }
 
+    /** Rex on #1776: an order naming a region still finds the same exam ordered earlier without one. */
+    @Test
+    void r116_aRegionedOrderFindsTheSameExamOrderedWithoutARegion() {
+        UUID pelvisItem = UUID.randomUUID();
+        ImagingOrder earlierPelvis = new ImagingOrder();
+        earlierPelvis.setId(UUID.randomUUID());
+        earlierPelvis.setModality(ImagingModality.XRAY);
+        earlierPelvis.setCatalogueItemId(pelvisItem);
+        ImagingOrder earlierChest = new ImagingOrder();
+        earlierChest.setId(UUID.randomUUID());
+        earlierChest.setModality(ImagingModality.XRAY);
+        earlierChest.setCatalogueItemId(UUID.randomUUID());
+        when(imagingOrderRepository.findPotentialDuplicates(eq(patientId), eq(hospitalId), eq(ImagingModality.XRAY),
+            eq("Bassin"), any(LocalDateTime.class))).thenReturn(List.of(earlierPelvis, earlierChest));
+        when(imagingOrderMapper.toDuplicateMatchDTO(any(ImagingOrder.class)))
+            .thenAnswer(call -> ImagingOrderDuplicateMatchDTO.builder()
+                .orderId(((ImagingOrder) call.getArgument(0)).getId()).build());
+
+        assertThat(imagingOrderService.previewDuplicatesOfExam(patientId, hospitalId, ImagingModality.XRAY, "Bassin",
+            "Radiographie du bassin", pelvisItem, 30))
+            .extracting(ImagingOrderDuplicateMatchDTO::getOrderId)
+            .containsExactly(earlierPelvis.getId());
+    }
+
     // ── QA D1920: the duplicate preview is the caller's hospital, bounded ──
 
     @Test
