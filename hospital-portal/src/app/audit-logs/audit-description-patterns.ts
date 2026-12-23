@@ -2370,6 +2370,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Pharmacy refund cancelled$/,
     params: [],
   },
+  // R116-P5-03: with its terms and the reason given; rows written before carry neither (next pattern).
+  {
+    key: 'AUDIT.DESC.PHARMACY_PACK_SIZE_TERMS',
+    re: /^Pack size set on an inventory item: 1 (.+?) = (\d+) (.+?); reason: (.*)$/,
+    params: ['packUnit', 'count', 'unit', 'reason'],
+  },
   {
     key: 'AUDIT.DESC.PHARMACY_PACK_SIZE_SET',
     re: /^Pack size set on an inventory item$/,

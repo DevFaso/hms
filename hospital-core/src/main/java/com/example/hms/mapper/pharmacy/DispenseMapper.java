@@ -56,6 +56,8 @@ public class DispenseMapper {
             .quantityRequested(entity.getQuantityRequested())
             .quantityDispensed(entity.getQuantityDispensed())
             .unit(entity.getUnit())
+            .orderQuantity(entity.getOrderQuantity())
+            .orderUnit(entity.getOrderUnit())
             .substitution(entity.isSubstitution())
             .substitutionReason(entity.getSubstitutionReason())
             .status(entity.getStatus() != null ? entity.getStatus().name() : null)
