@@ -1916,6 +1916,13 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
       translationKey: 'NAV.INTEGRATION_MESSAGES',
       route: '/super-admin/integration-messages',
     });
+    // Says so on the page where the agents are off (every environment but dev).
+    items.push({
+      icon: 'monitoring',
+      label: 'Live watch',
+      translationKey: 'NAV.LIVE_WATCH',
+      route: '/super-admin/watch',
+    });
     // QA D876: the ADT auto-create defaults had a route and no menu entry
     // (SUPER_ADMIN only, as AdtIntakeProviderConfigController).
     items.push({

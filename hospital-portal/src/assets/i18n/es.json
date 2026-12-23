@@ -1129,6 +1129,76 @@
       "GDPR_PORTABILITY": "Portabilidad RGPD"
     }
   },
+  "WATCH": {
+    "TITLE": "Vigilancia en directo",
+    "SUBTITLE": "Los agentes siguen la farmacia y la facturación, y comprueban cada problema antes de guardarlo.",
+    "DOWNLOAD": "Descargar el archivo Excel",
+    "LOAD_ERROR": "No se pudo actualizar la vigilancia. Se está reintentando.",
+    "ACTION_ERROR": "La acción no se completó. Inténtelo de nuevo.",
+    "OFF": "Los agentes de vigilancia no están activados en este entorno.",
+    "GRAPH": "Agentes y funciones que siguen",
+    "USES": "Solicitudes hoy: {{ count }}",
+    "NO_REPORT": "Ningún problema notificado.",
+    "PRIVACY": "Los agentes no leen el nombre del paciente, ni el del usuario, ni lo que se escribe.",
+    "FINDINGS": "Problemas confirmados",
+    "NO_FINDING": "Ningún problema confirmado.",
+    "RESOLVE": "Marcar como corregido",
+    "RESOLVE_TITLE": "¿Marcar {{ number }} como corregido?",
+    "RESOLVE_MESSAGE": "Si el problema vuelve, los agentes abrirán uno nuevo.",
+    "AGENT": {
+      "MAIN": "Agente principal",
+      "PHARMACY": "Farmacia",
+      "BILLING": "Facturación"
+    },
+    "FUNCTION": {
+      "DISPENSING": "Dispensación",
+      "STOCK": "Existencias de farmacia",
+      "PHARMACY_SALES": "Ventas de farmacia",
+      "INVOICES": "Facturas",
+      "CASH_DESK": "Caja",
+      "INSURER_CLAIMS": "Reclamaciones a aseguradoras"
+    },
+    "STATE": {
+      "WORKING": "Funciona",
+      "CHECKING": "En comprobación",
+      "ISSUE": "Problema confirmado",
+      "NOT_USED": "Sin uso hoy"
+    },
+    "SEVERITY": {
+      "ALL": "Todas",
+      "CRITICAL": "Crítica",
+      "HIGH": "Alta",
+      "MEDIUM": "Media",
+      "LOW": "Baja"
+    },
+    "RULE": {
+      "SERVER_ERROR": "Una acción falló por un error del servidor.",
+      "SLOW_RESPONSE": "Una acción se completó, pero con demasiada lentitud.",
+      "DISPENSE_WITHOUT_STOCK_MOVEMENT": "Se guardó una dispensación, pero no se registró ninguna salida de existencias.",
+      "DUPLICATE_PAYMENT": "El mismo pago se registró dos veces en pocos segundos."
+    },
+    "SPEAKER": {
+      "WATCH": "Agente de vigilancia",
+      "MAIN": "Agente principal"
+    },
+    "STEP": {
+      "ASK": "Compruébelo de nuevo antes de que lo guarde.",
+      "UNDECIDED": "Aún sin respuesta: la función no se ha usado lo suficiente desde entonces.",
+      "REPEATED": "Comprobado: el problema sigue ahí.",
+      "GONE": "Comprobado: el problema no se repitió.",
+      "CONFIRMED": "Confirmado y guardado.",
+      "DISMISSED": "Cerrado. No se guarda nada en el archivo Excel.",
+      "RESOLVED": "Marcado como corregido."
+    },
+    "COLUMN": {
+      "NUMBER": "N.º",
+      "SEVERITY": "Gravedad",
+      "FUNCTION": "Función",
+      "ISSUE": "Problema",
+      "OCCURRENCES": "Veces",
+      "LAST_SEEN": "Visto por última vez"
+    }
+  },
   "INTEGRATION_MESSAGES": {
     "TITLE": "Registro de mensajes de integración",
     "SUBTITLE": "Consulte los mensajes de los socios y los errores. Esta página registra un evento; no reenvía el mensaje al socio.",
@@ -6090,6 +6160,7 @@
     "PHARMACY_CLAIMS": "Reclamaciones de farmacia",
     "PHARMACY_CHECKOUT": "Caja de farmacia",
     "MTM_REVIEW": "Revisión MTM",
+    "LIVE_WATCH": "Vigilancia en directo",
     "INTEGRATION_MESSAGES": "Mensajes de integración",
     "COST_CHARGEBACK": "Costos / Refacturación",
     "DRUG_INTERACTIONS": "Interacciones medicamentosas",

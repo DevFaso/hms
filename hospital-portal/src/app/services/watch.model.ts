@@ -1,0 +1,42 @@
+/** Mirrors WatchOverviewDTO / WatchFindingDTO (GET /super-admin/watch). */
+export type WatchAgentName = 'PHARMACY' | 'BILLING';
+export type WatchFunctionName =
+  'DISPENSING' | 'STOCK' | 'PHARMACY_SALES' | 'INVOICES' | 'CASH_DESK' | 'INSURER_CLAIMS';
+export type WatchState = 'WORKING' | 'CHECKING' | 'ISSUE' | 'NOT_USED';
+export type WatchSeverity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+export type WatchFindingStatus = 'REPORTED' | 'CHECKING' | 'CONFIRMED' | 'DISMISSED' | 'RESOLVED';
+export type WatchRule =
+  'SERVER_ERROR' | 'SLOW_RESPONSE' | 'DISPENSE_WITHOUT_STOCK_MOVEMENT' | 'DUPLICATE_PAYMENT';
+
+export interface WatchFunctionState {
+  agent: WatchAgentName;
+  function: WatchFunctionName;
+  state: WatchState;
+  usesToday: number;
+}
+
+export interface WatchFinding {
+  id: string;
+  findingNumber: number | null;
+  agent: WatchAgentName;
+  function: WatchFunctionName;
+  rule: WatchRule;
+  severity: WatchSeverity;
+  status: WatchFindingStatus;
+  httpMethod: string | null;
+  route: string | null;
+  responseCode: number | null;
+  referenceId: string | null;
+  occurrences: number;
+  checks: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  decidedAt: string | null;
+}
+
+export interface WatchOverview {
+  enabled: boolean;
+  since: string | null;
+  functions: WatchFunctionState[];
+  findings: WatchFinding[];
+}

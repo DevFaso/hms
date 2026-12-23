@@ -1129,6 +1129,76 @@
       "GDPR_PORTABILITY": "GDPR portability"
     }
   },
+  "WATCH": {
+    "TITLE": "Live watch",
+    "SUBTITLE": "The agents follow pharmacy and billing, and check each issue again before saving it.",
+    "DOWNLOAD": "Download the Excel file",
+    "LOAD_ERROR": "The live watch could not be refreshed. Trying again.",
+    "ACTION_ERROR": "The action did not go through. Try again.",
+    "OFF": "The watch agents are not turned on in this environment.",
+    "GRAPH": "Agents and the functions they follow",
+    "USES": "Requests today: {{ count }}",
+    "NO_REPORT": "No issue reported.",
+    "PRIVACY": "The agents never read the patient’s name, the user’s name or what was typed.",
+    "FINDINGS": "Confirmed issues",
+    "NO_FINDING": "No confirmed issue.",
+    "RESOLVE": "Mark as fixed",
+    "RESOLVE_TITLE": "Mark {{ number }} as fixed?",
+    "RESOLVE_MESSAGE": "If the issue comes back, the agents will open a new one.",
+    "AGENT": {
+      "MAIN": "Main agent",
+      "PHARMACY": "Pharmacy",
+      "BILLING": "Billing"
+    },
+    "FUNCTION": {
+      "DISPENSING": "Dispensing",
+      "STOCK": "Pharmacy stock",
+      "PHARMACY_SALES": "Pharmacy sales",
+      "INVOICES": "Invoices",
+      "CASH_DESK": "Cash desk",
+      "INSURER_CLAIMS": "Insurer claims"
+    },
+    "STATE": {
+      "WORKING": "Working",
+      "CHECKING": "Being checked",
+      "ISSUE": "Confirmed issue",
+      "NOT_USED": "Not used today"
+    },
+    "SEVERITY": {
+      "ALL": "All",
+      "CRITICAL": "Critical",
+      "HIGH": "High",
+      "MEDIUM": "Medium",
+      "LOW": "Low"
+    },
+    "RULE": {
+      "SERVER_ERROR": "An action failed because of a server error.",
+      "SLOW_RESPONSE": "An action succeeded, but too slowly.",
+      "DISPENSE_WITHOUT_STOCK_MOVEMENT": "A dispense was saved, but no stock movement was recorded with it.",
+      "DUPLICATE_PAYMENT": "The same payment was recorded twice within seconds."
+    },
+    "SPEAKER": {
+      "WATCH": "Watch agent",
+      "MAIN": "Main agent"
+    },
+    "STEP": {
+      "ASK": "Check this again before I save it.",
+      "UNDECIDED": "No answer yet: the function has not been used enough since.",
+      "REPEATED": "Checked: the issue is still there.",
+      "GONE": "Checked: the issue did not come back.",
+      "CONFIRMED": "Confirmed and saved.",
+      "DISMISSED": "Closed. Nothing is saved to the Excel file.",
+      "RESOLVED": "Marked as fixed."
+    },
+    "COLUMN": {
+      "NUMBER": "No.",
+      "SEVERITY": "Severity",
+      "FUNCTION": "Function",
+      "ISSUE": "Issue",
+      "OCCURRENCES": "Times seen",
+      "LAST_SEEN": "Last seen"
+    }
+  },
   "INTEGRATION_MESSAGES": {
     "TITLE": "Integration message log",
     "SUBTITLE": "Review partner messages and failures. This page records an event in the log; it does not resend the message to the partner.",
@@ -6090,6 +6160,7 @@
     "PHARMACY_CLAIMS": "Pharmacy Claims",
     "PHARMACY_CHECKOUT": "Pharmacy Checkout",
     "MTM_REVIEW": "MTM Review",
+    "LIVE_WATCH": "Live watch",
     "INTEGRATION_MESSAGES": "Integration Messages",
     "COST_CHARGEBACK": "Cost / Chargeback",
     "DRUG_INTERACTIONS": "Drug Interactions",

@@ -2086,6 +2086,14 @@ export const routes: Routes = [
           ),
       },
 
+      // The watch agents: live state of pharmacy and billing, confirmed issues (docs/watch-agents.md)
+      {
+        path: 'super-admin/watch',
+        canActivate: [RoleGuard],
+        data: { roles: ['ROLE_SUPER_ADMIN'] },
+        loadComponent: () => import('./super-admin/watch/watch').then((m) => m.WatchComponent),
+      },
+
       // Super-Admin Cross-Tenant Audit Search (MVP-8 — see docs/super-admin-gaps.md)
       {
         path: 'super-admin/audit-search',

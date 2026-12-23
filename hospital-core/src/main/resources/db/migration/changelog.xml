@@ -4678,4 +4678,11 @@
         <sqlFile path="V700__lab_result_return.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+
+    <!-- V720: the watch agents' findings (platform.watch_findings). New table only; empty where app.watch.enabled is
+         false. V717-V719 are left free for branches in flight. -->
+    <changeSet id="V720-watch-findings" author="hms-team" runOnChange="false">
+        <sqlFile path="V720__watch_findings.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>
