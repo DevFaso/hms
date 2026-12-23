@@ -1129,6 +1129,79 @@
       "GDPR_PORTABILITY": "GDPR portability"
     }
   },
+  "WATCH": {
+    "TITLE": "Live watch",
+    "SUBTITLE": "The agents follow pharmacy and billing, and check each issue again before saving it.",
+    "DOWNLOAD": "Download the Excel file",
+    "LOAD_ERROR": "The live watch could not be refreshed. Trying again.",
+    "ACTION_ERROR": "The action did not go through. Try again.",
+    "OFF": "The watch agents are not turned on in this environment.",
+    "GRAPH": "Agents and the functions they follow",
+    "USES": "Successful requests today: {{ count }}",
+    "NO_REPORT": "No issue reported.",
+    "NOT_SHOWN": "Reports not shown here: {{ count }}",
+    "PRIVACY": "The agents never read the patient’s name, the user’s name or what was typed.",
+    "FINDINGS": "Confirmed issues",
+    "NO_FINDING": "No confirmed issue.",
+    "RESOLVE": "Mark as fixed",
+    "RESOLVE_TITLE": "Mark {{ number }} as fixed?",
+    "RESOLVE_MESSAGE": "If the issue comes back, the agents will open a new one.",
+    "RESOLVE_RECORD_MESSAGE": "Correct the record first: the agents will not report it again.",
+    "AGENT": {
+      "MAIN": "Main agent",
+      "PHARMACY": "Pharmacy",
+      "BILLING": "Billing"
+    },
+    "FUNCTION": {
+      "DISPENSING": "Dispensing",
+      "STOCK": "Pharmacy stock",
+      "PHARMACY_SALES": "Pharmacy sales",
+      "INVOICES": "Invoices",
+      "CASH_DESK": "Cash desk",
+      "INSURER_CLAIMS": "Insurer claims"
+    },
+    "STATE": {
+      "WORKING": "Working",
+      "CHECKING": "Being checked",
+      "ISSUE": "Confirmed issue",
+      "NOT_USED": "No successful use today"
+    },
+    "SEVERITY": {
+      "ALL": "All",
+      "CRITICAL": "Critical",
+      "HIGH": "High",
+      "MEDIUM": "Medium",
+      "LOW": "Low"
+    },
+    "RULE": {
+      "SERVER_ERROR": "An action failed because of a server error.",
+      "SLOW_RESPONSE": "An action succeeded, but too slowly.",
+      "DISPENSE_WITHOUT_STOCK_MOVEMENT": "A dispense was saved, but no stock movement was recorded with it.",
+      "DUPLICATE_PAYMENT": "The same payment was recorded twice within seconds."
+    },
+    "SPEAKER": {
+      "WATCH": "Watch agent",
+      "MAIN": "Main agent"
+    },
+    "STEP": {
+      "ASK": "Check this again before I save it.",
+      "UNDECIDED": "No answer yet: the function has not been used enough since.",
+      "REPEATED": "Checked: the issue is still there.",
+      "FAILED_ACTION": "Checked: the action failed, even if nobody tried it again.",
+      "GONE": "Checked: the issue did not come back.",
+      "CONFIRMED": "Confirmed and saved.",
+      "DISMISSED": "Closed. Nothing is saved to the Excel file.",
+      "RESOLVED": "Marked as fixed."
+    },
+    "COLUMN": {
+      "NUMBER": "No.",
+      "SEVERITY": "Severity",
+      "FUNCTION": "Function",
+      "ISSUE": "Issue",
+      "OCCURRENCES": "Times seen",
+      "LAST_SEEN": "Last seen"
+    }
+  },
   "INTEGRATION_MESSAGES": {
     "TITLE": "Integration message log",
     "SUBTITLE": "Review partner messages and failures. This page records an event in the log; it does not resend the message to the partner.",
@@ -2624,6 +2697,7 @@
       "PHARMACY_REFUND_REJECTED": "Pharmacy refund rejected",
       "PHARMACY_REFUND_PAID": "Pharmacy refund paid out",
       "PHARMACY_REFUND_CANCELLED": "Pharmacy refund cancelled",
+      "PHARMACY_PACK_SIZE_TERMS": "Pack size set on an inventory item: 1 “{{packUnit}}” = {{count}} “{{unit}}”. Reason: {{reason}}",
       "PHARMACY_PACK_SIZE_SET": "Pack size set on an inventory item",
       "PHARMACY_PRICE_CHANGED": "Pharmacy selling price changed",
       "REVERSAL_EVENT": "{{what}}: reversal {{refund}} on invoice {{invoice}}",
@@ -6153,6 +6227,7 @@
     "PHARMACY_CLAIMS": "Pharmacy Claims",
     "PHARMACY_CHECKOUT": "Pharmacy Checkout",
     "MTM_REVIEW": "MTM Review",
+    "LIVE_WATCH": "Live watch",
     "INTEGRATION_MESSAGES": "Integration Messages",
     "COST_CHARGEBACK": "Cost / Chargeback",
     "DRUG_INTERACTIONS": "Drug Interactions",
@@ -9492,7 +9567,8 @@
         "IMAGING_CATALOGUE_EXAM": "Imaging catalogue exam",
         "DISPENSE_BILLING_DEFERRAL": "Deferred pharmacy billing",
         "HOSPITAL_RULE_SIGNOFF": "Clinical rule sign-off",
-        "PLATFORM_REQUEST": "Request to the platform"
+        "PLATFORM_REQUEST": "Request to the platform",
+        "WATCH": "Live watch issue"
       },
       "TIMELINE_CATEGORY": {
         "ALLERGY": "Allergy",
@@ -12901,7 +12977,18 @@
       "HINT": "A serious interaction stops this fill: give the reason to dispense anyway. It is recorded with the dispense."
     },
     "ALERT_OVERRIDDEN": "Alert overridden by the prescriber: see the reason on the prescription",
-    "LOTS_OTHER_FORM": "{{count}} lots of this drug in another form are not offered: the order is written in \"{{unit}}\".",
+    "LOTS_OTHER_FORM": "{{count}} lots of this medicine are not offered: they are counted in another unit than the order (\"{{unit}}\"). Check the item’s unit in the inventory, or ask the prescriber to change the order.",
+    "PACK_ORDER_UNITS": "{{packs}} ordered: {{units}} leave the stock.",
+    "PACK_STEP": {
+      "EXPLAIN": "Lot {{lot}} is counted in \"{{packUnit}}\", the order in \"{{unit}}\". Say how many units one pack holds: all the stock of this item will be counted in \"{{unit}}\", and priced so. This is done once.",
+      "ASK_PHARMACIST": "Lot {{lot}} is counted in \"{{packUnit}}\", the order in \"{{unit}}\". Ask a pharmacist to say how many units one pack holds, so that it can be dispensed.",
+      "CONTROLLED": "Lot {{lot}} of this controlled substance is kept in \"{{packUnit}}\", as received, and the order is in \"{{unit}}\". Ask the prescriber to write it in \"{{packUnit}}\".",
+      "UNITS": "Number of \"{{unit}}\" in 1 \"{{packUnit}}\"",
+      "REASON_DEFAULT": "Stock counted in \"{{unit}}\" for dispensing",
+      "PREVIEW": "Lot {{lot}}: {{packs}} → {{units}}. Check the pack before you confirm.",
+      "INVALID": "Enter a whole number of units per pack, from {{min}} to 10,000.",
+      "SAVE": "Count the stock in \"{{unit}}\""
+    },
     "SAVE_PRICE": "Save the price",
     "WRITE_OFF_REMOVES_ONLY": "Damage and expiry only take stock off: enter a negative quantity.",
     "WRITE_OFF_SIGN_HINT": "This reason takes stock off: enter a negative quantity (for example −2).",
@@ -12973,7 +13060,7 @@
     "TRIGGER_ALERTS_HINT": "Sends an alert now to the pharmacists and the store manager for each item under its threshold that was not reported yet.",
     "STOCK_PER_STORE_HINT": "The total adds up the hospital’s stores; a fill is taken from one store.",
     "REFILL_REMAINING_ONE": "{{count}} refill left",
-    "LOTS_OTHER_FORM_ONE": "{{count}} lot of this drug in another form is not offered: the order is written in \"{{unit}}\".",
+    "LOTS_OTHER_FORM_ONE": "{{count}} lot of this medicine is not offered: it is counted in another unit than the order (\"{{unit}}\"). Check the item’s unit in the inventory, or ask the prescriber to change the order.",
     "OFFLINE_SYNCED_ONE": "{{count}} dispense synced",
     "OFFLINE_SYNCED_WITH_PENDING_ONE": "{{count}} dispense synced — still queued: {{failed}}",
     "OFFLINE_SYNC_FAILED_ONE": "Sync failed — {{count}} dispense still queued",

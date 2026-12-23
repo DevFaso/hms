@@ -63,6 +63,7 @@ import { GoodsReceiptComponent } from '../pharmacy/goods-receipt';
 import { InventoryDashboardComponent } from '../pharmacy/inventory-dashboard';
 import { MedicationCatalogComponent } from '../pharmacy/medication-catalog';
 import { MtmReviewComponent } from '../pharmacy/mtm-review';
+import { PackSizeStepComponent } from '../pharmacy/pack-size-step/pack-size-step.component';
 import { PharmacyCheckoutComponent } from '../pharmacy/pharmacy-checkout';
 import { PharmacyClaimsComponent } from '../pharmacy/pharmacy-claims';
 import { PharmacyReconciliationComponent } from '../pharmacy/pharmacy-reconciliation';
@@ -370,6 +371,11 @@ export const FORM_BEHAVIOUR_COMPONENTS: readonly {
     type: MedicationCatalogComponent,
   },
   { name: 'MtmReviewComponent', file: 'pharmacy/mtm-review', type: MtmReviewComponent },
+  {
+    name: 'PackSizeStepComponent',
+    file: 'pharmacy/pack-size-step/pack-size-step.component',
+    type: PackSizeStepComponent,
+  },
   {
     name: 'PharmacyCheckoutComponent',
     file: 'pharmacy/pharmacy-checkout',

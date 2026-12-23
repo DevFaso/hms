@@ -10,13 +10,16 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerMapping;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -83,6 +86,61 @@ class GlobalViewAuditInterceptorTest {
         interceptor.afterCompletion(request, response, new Object(), new IllegalStateException()); // failed
 
         verify(audit, never()).recordGlobalViewRequest(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("a page that refreshes itself writes one row per super-admin, not one per refresh")
+    void aPolledViewIsRecordedOnce() throws NoSuchMethodException {
+        HandlerMethod polled = new HandlerMethod(new Views(), "polled");
+        when(audit.recordGlobalViewRequest(any(), any(), any(), any())).thenReturn(true);
+        UUID other = UUID.randomUUID();
+        for (int refresh = 0; refresh < 3; refresh++) {
+            for (UUID admin : List.of(ADMIN, other)) {
+                ActingScopeTestSupport.globalSuperAdmin(admin);
+                HospitalContextHolder.seal();
+                interceptor.afterCompletion(request, response, polled, null);
+            }
+        }
+
+        verify(audit).recordGlobalViewRequest(ADMIN, null, "GET", "/patients");
+        verify(audit).recordGlobalViewRequest(other, null, "GET", "/patients");
+    }
+
+    @Test
+    @DisplayName("a visit whose row could not be written is tried again at the next refresh")
+    void aPolledViewThatWasNotWrittenIsTriedAgain() throws NoSuchMethodException {
+        HandlerMethod polled = new HandlerMethod(new Views(), "polled");
+        when(audit.recordGlobalViewRequest(any(), any(), any(), any())).thenReturn(false, true);
+        ActingScopeTestSupport.globalSuperAdmin(ADMIN);
+        HospitalContextHolder.seal();
+        for (int refresh = 0; refresh < 4; refresh++) {
+            interceptor.afterCompletion(request, response, polled, null);
+        }
+
+        verify(audit, times(2)).recordGlobalViewRequest(ADMIN, null, "GET", "/patients");
+    }
+
+    @Test
+    @DisplayName("any other page writes one row per request")
+    void aPlainViewIsRecordedEachTime() throws NoSuchMethodException {
+        HandlerMethod plain = new HandlerMethod(new Views(), "plain");
+        ActingScopeTestSupport.globalSuperAdmin(ADMIN);
+        HospitalContextHolder.seal();
+        interceptor.afterCompletion(request, response, plain, null);
+        interceptor.afterCompletion(request, response, plain, null);
+
+        verify(audit, times(2)).recordGlobalViewRequest(ADMIN, null, "GET", "/patients");
+    }
+
+    static class Views {
+        @PolledView
+        public void polled() {
+            // Only its declaration is read.
+        }
+
+        public void plain() {
+            // Only its declaration is read.
+        }
     }
 
     @Test

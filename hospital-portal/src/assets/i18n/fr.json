@@ -1129,6 +1129,79 @@
       "GDPR_PORTABILITY": "Portabilité RGPD"
     }
   },
+  "WATCH": {
+    "TITLE": "Surveillance en direct",
+    "SUBTITLE": "Les agents suivent la pharmacie et la facturation, puis vérifient chaque problème avant de l’enregistrer.",
+    "DOWNLOAD": "Télécharger le fichier Excel",
+    "LOAD_ERROR": "Impossible d’actualiser la surveillance. Nouvel essai en cours.",
+    "ACTION_ERROR": "L’action n’a pas abouti. Réessayez.",
+    "OFF": "Les agents de surveillance ne sont pas activés dans cet environnement.",
+    "GRAPH": "Agents et fonctions suivies",
+    "USES": "Requêtes réussies aujourd’hui : {{ count }}",
+    "NO_REPORT": "Aucun problème signalé.",
+    "NOT_SHOWN": "Signalements non affichés ici : {{ count }}",
+    "PRIVACY": "Les agents ne lisent ni le nom du patient, ni celui de l’utilisateur, ni le contenu saisi.",
+    "FINDINGS": "Problèmes confirmés",
+    "NO_FINDING": "Aucun problème confirmé.",
+    "RESOLVE": "Marquer comme corrigé",
+    "RESOLVE_TITLE": "Marquer {{ number }} comme corrigé ?",
+    "RESOLVE_MESSAGE": "Si le problème revient, les agents en ouvriront un nouveau.",
+    "RESOLVE_RECORD_MESSAGE": "Corrigez d’abord l’enregistrement : les agents ne le signaleront plus.",
+    "AGENT": {
+      "MAIN": "Agent principal",
+      "PHARMACY": "Pharmacie",
+      "BILLING": "Facturation"
+    },
+    "FUNCTION": {
+      "DISPENSING": "Dispensation",
+      "STOCK": "Stock de pharmacie",
+      "PHARMACY_SALES": "Ventes de pharmacie",
+      "INVOICES": "Factures",
+      "CASH_DESK": "Caisse",
+      "INSURER_CLAIMS": "Bordereaux assureurs"
+    },
+    "STATE": {
+      "WORKING": "Fonctionne",
+      "CHECKING": "En vérification",
+      "ISSUE": "Problème confirmé",
+      "NOT_USED": "Aucune réussite aujourd’hui"
+    },
+    "SEVERITY": {
+      "ALL": "Toutes",
+      "CRITICAL": "Critique",
+      "HIGH": "Élevée",
+      "MEDIUM": "Moyenne",
+      "LOW": "Faible"
+    },
+    "RULE": {
+      "SERVER_ERROR": "Une action a échoué à cause d’une erreur du serveur.",
+      "SLOW_RESPONSE": "Une action a réussi, mais trop lentement.",
+      "DISPENSE_WITHOUT_STOCK_MOVEMENT": "Une dispensation a été enregistrée, mais aucune sortie de stock ne l’accompagne.",
+      "DUPLICATE_PAYMENT": "Le même paiement a été enregistré deux fois en quelques secondes."
+    },
+    "SPEAKER": {
+      "WATCH": "Agent de surveillance",
+      "MAIN": "Agent principal"
+    },
+    "STEP": {
+      "ASK": "Vérifiez encore avant que je l’enregistre.",
+      "UNDECIDED": "Pas encore de réponse : la fonction n’a pas été assez utilisée depuis.",
+      "REPEATED": "Vérifié : le problème est toujours là.",
+      "FAILED_ACTION": "Vérifié : l’action a échoué, même si personne ne l’a refaite.",
+      "GONE": "Vérifié : le problème ne s’est pas reproduit.",
+      "CONFIRMED": "Confirmé et enregistré.",
+      "DISMISSED": "Classé sans suite. Rien n’est enregistré dans le fichier Excel.",
+      "RESOLVED": "Marqué comme corrigé."
+    },
+    "COLUMN": {
+      "NUMBER": "N°",
+      "SEVERITY": "Gravité",
+      "FUNCTION": "Fonction",
+      "ISSUE": "Problème",
+      "OCCURRENCES": "Nombre de fois",
+      "LAST_SEEN": "Vu la dernière fois"
+    }
+  },
   "INTEGRATION_MESSAGES": {
     "TITLE": "Journal des messages d’intégration",
     "SUBTITLE": "Consultez les messages des partenaires et les échecs. Cette page enregistre une demande dans le journal ; elle ne renvoie pas le message au partenaire.",
@@ -2622,6 +2695,7 @@
       "PHARMACY_REFUND_REJECTED": "Remboursement pharmacie refusé",
       "PHARMACY_REFUND_PAID": "Remboursement pharmacie remis au patient",
       "PHARMACY_REFUND_CANCELLED": "Remboursement pharmacie annulé",
+      "PHARMACY_PACK_SIZE_TERMS": "Conditionnement défini pour un article de stock : 1 « {{packUnit}} » = {{count}} « {{unit}} ». Motif : {{reason}}",
       "PHARMACY_PACK_SIZE_SET": "Conditionnement fixé sur un article d’inventaire",
       "PHARMACY_PRICE_CHANGED": "Prix de vente de la pharmacie modifié",
       "REVERSAL_EVENT": "{{what}} : contre-passation {{refund}} sur la facture {{invoice}}",
@@ -6153,6 +6227,7 @@
     "PHARMACY_CLAIMS": "Demandes de prise en charge",
     "PHARMACY_CHECKOUT": "Caisse pharmacie",
     "MTM_REVIEW": "Revue MTM",
+    "LIVE_WATCH": "Surveillance en direct",
     "INTEGRATION_MESSAGES": "Messages d’intégration",
     "COST_CHARGEBACK": "Coûts / Refacturation",
     "DRUG_INTERACTIONS": "Interactions médicamenteuses",
@@ -9458,7 +9533,8 @@
         "IMAGING_CATALOGUE_EXAM": "Examen du catalogue d’imagerie",
         "DISPENSE_BILLING_DEFERRAL": "Report « à facturer »",
         "HOSPITAL_RULE_SIGNOFF": "Validation de règle clinique",
-        "PLATFORM_REQUEST": "Demande à la plateforme"
+        "PLATFORM_REQUEST": "Demande à la plateforme",
+        "WATCH": "Problème de la surveillance en direct"
       },
       "TIMELINE_CATEGORY": {
         "ALLERGY": "Allergie",
@@ -12901,7 +12977,18 @@
       "HINT": "Une interaction grave arrête cette délivrance : indiquez le motif pour délivrer malgré tout. Il est enregistré avec la délivrance."
     },
     "ALERT_OVERRIDDEN": "Alerte outrepassée par le prescripteur : voir le motif sur l’ordonnance",
-    "LOTS_OTHER_FORM": "{{count}} lots de ce médicament sous une autre forme ne sont pas proposés : l’ordonnance est rédigée en « {{unit}} ».",
+    "LOTS_OTHER_FORM": "{{count}} lots de ce médicament ne sont pas proposés : ils sont comptés dans une autre unité que l’ordonnance (« {{unit}} »). Vérifiez l’unité de l’article dans l’inventaire, ou demandez au prescripteur de modifier l’ordonnance.",
+    "PACK_ORDER_UNITS": "{{packs}} sur l’ordonnance : {{units}} sortent du stock.",
+    "PACK_STEP": {
+      "EXPLAIN": "Le lot {{lot}} est compté en « {{packUnit}} », l’ordonnance en « {{unit}} ». Indiquez combien d’unités contient un conditionnement : tout le stock de cet article sera compté en « {{unit}} », son prix aussi. Cela se fait une seule fois.",
+      "ASK_PHARMACIST": "Le lot {{lot}} est compté en « {{packUnit}} », l’ordonnance en « {{unit}} ». Demandez à un pharmacien d’indiquer combien d’unités contient un conditionnement pour pouvoir le délivrer.",
+      "CONTROLLED": "Le lot {{lot}} de cette substance contrôlée est tenu en « {{packUnit}} », tel que reçu, et l’ordonnance est en « {{unit}} ». Demandez au prescripteur de la rédiger en « {{packUnit}} ».",
+      "UNITS": "Nombre de « {{unit}} » dans 1 « {{packUnit}} »",
+      "REASON_DEFAULT": "Stock compté en « {{unit}} » pour la dispensation",
+      "PREVIEW": "Lot {{lot}} : {{packs}} → {{units}}. Vérifiez sur la boîte avant de confirmer.",
+      "INVALID": "Indiquez un nombre entier d’unités par conditionnement, de {{min}} à 10 000.",
+      "SAVE": "Compter le stock en « {{unit}} »"
+    },
     "SAVE_PRICE": "Enregistrer le prix",
     "WRITE_OFF_REMOVES_ONLY": "La détérioration et la péremption ne font que retirer du stock : saisissez une quantité négative.",
     "WRITE_OFF_SIGN_HINT": "Ce motif retire du stock : saisissez une quantité négative (par exemple −2).",
@@ -12973,7 +13060,7 @@
     "TRIGGER_ALERTS_HINT": "Envoie maintenant une alerte aux pharmaciens et au gestionnaire de stock pour chaque article sous son seuil qui n’a pas encore été signalé.",
     "STOCK_PER_STORE_HINT": "Le total additionne les magasins de l’établissement ; une délivrance se fait depuis un seul magasin.",
     "REFILL_REMAINING_ONE": "{{count}} renouvellement restant",
-    "LOTS_OTHER_FORM_ONE": "{{count}} lot de ce médicament sous une autre forme n’est pas proposé : l’ordonnance est rédigée en « {{unit}} ».",
+    "LOTS_OTHER_FORM_ONE": "{{count}} lot de ce médicament n’est pas proposé : il est compté dans une autre unité que l’ordonnance (« {{unit}} »). Vérifiez l’unité de l’article dans l’inventaire, ou demandez au prescripteur de modifier l’ordonnance.",
     "OFFLINE_SYNCED_ONE": "{{count}} dispensation synchronisée",
     "OFFLINE_SYNCED_WITH_PENDING_ONE": "{{count}} dispensation synchronisée — encore en attente : {{failed}}",
     "OFFLINE_SYNC_FAILED_ONE": "Échec de la synchronisation — {{count}} dispensation reste en file d’attente",

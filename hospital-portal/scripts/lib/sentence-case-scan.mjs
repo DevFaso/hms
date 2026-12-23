@@ -49,6 +49,7 @@ export const PROPER_NOUNS = new Set([
   'Google',
   'Authenticator',
   'Authy',
+  'Excel',
   'Bridges',
   'Cerner',
   'Java',

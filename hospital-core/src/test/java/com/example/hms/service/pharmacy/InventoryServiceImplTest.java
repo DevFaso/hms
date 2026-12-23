@@ -67,6 +67,8 @@ class InventoryServiceImplTest {
     @Mock private InventoryItemRepository inventoryItemRepository;
     @Mock private StockLotRepository stockLotRepository;
     @Mock private StockTransactionRepository stockTransactionRepository;
+    /** Review of #1777: whether a preparation taken from the item still waits. */
+    @Mock private com.example.hms.repository.pharmacy.DispenseRepository dispenseRepository;
     @Mock private PharmacyRepository pharmacyRepository;
     @Mock private MedicationCatalogItemRepository medicationCatalogItemRepository;
     @Mock private UserRepository userRepository;
@@ -1909,6 +1911,13 @@ class InventoryServiceImplTest {
                 .extracting("messageKey").isEqualTo("pharmacy.pack.noPackSize");
     }
 
+    private String auditedDescription() {
+        org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> row =
+                org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(auditEventLogService).logEvent(row.capture());
+        return row.getValue().getEventDescription();
+    }
+
     private void stubPackSizeLock() {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         when(inventoryItemRepository.findById(inventoryItemId)).thenReturn(Optional.of(inventoryItem));
@@ -1929,6 +1938,106 @@ class InventoryServiceImplTest {
         assertThatThrownBy(() -> service.setPackSize(inventoryItemId, measured))
                 .extracting("messageKey").isEqualTo("pharmacy.pack.unitMeasured");
         verify(stockLotRepository, never()).scaleQuantitiesOfItem(any(), any(), any());
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("R116-P5-03: a box of a single vial is counted in vials: the unit's name changes, no figure does")
+    void aPackOfOneOnlyChangesTheUnitsName() { // the ledger has no row for it: the audit row keeps its terms
+        inventoryItem.setUnit("boîte");
+        inventoryItem.setUnitPrice(new BigDecimal("1500"));
+        BigDecimal onHand = inventoryItem.getQuantityOnHand();
+        stubPackSizeLock();
+        when(roleValidator.getCurrentUserId()).thenReturn(userId);
+        when(inventoryItemRepository.save(any(InventoryItem.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.setPackSize(inventoryItemId, com.example.hms.payload.dto.pharmacy.PackSizeRequestDTO.builder()
+                .unitsPerPack(1).unit("flacon").reason("Une boîte, un flacon").alreadyInUnits(false).build());
+
+        assertThat(inventoryItem.getUnit()).isEqualTo("flacon");
+        assertThat(inventoryItem.getUnitsPerPack()).isNull();
+        assertThat(inventoryItem.getPackUnit()).isEqualTo("boîte");
+        assertThat(auditedDescription()).isEqualTo(
+                "Pack size set on an inventory item: 1 boîte = 1 flacon; reason: Une boîte, un flacon");
+        assertThat(inventoryItem.getUnitPrice()).isEqualByComparingTo("1500");
+        assertThat(inventoryItem.getQuantityOnHand()).isEqualByComparingTo(onHand);
+        verify(stockLotRepository, never()).scaleQuantitiesOfItem(any(), any(), any());
+        verify(stockTransactionRepository, never()).save(any());
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("R116-P5-03: a pack that says it holds several is never a pack of one, nor is stock already in units")
+    void aPackOfOneIsRefusedWhenTheUnitSaysOtherwise() {
+        stubPackSizeLock();
+        com.example.hms.payload.dto.pharmacy.PackSizeRequestDTO one = com.example.hms.payload.dto.pharmacy
+                .PackSizeRequestDTO.builder().unitsPerPack(1).unit("comprimé").reason("x").alreadyInUnits(false).build();
+        inventoryItem.setUnit("plaquette de 10 comprimés");
+        assertThatThrownBy(() -> service.setPackSize(inventoryItemId, one))
+                .extracting("messageKey").isEqualTo("pharmacy.pack.sizeInvalid");
+        inventoryItem.setUnit("plaquette");
+        for (Boolean inUnits : new Boolean[] {true, false, null}) {
+            // Review of #1777: a blister of one tablet would turn 20 blisters into 20 tablets at a blister's price.
+            one.setAlreadyInUnits(inUnits);
+            assertThatThrownBy(() -> service.setPackSize(inventoryItemId, one))
+                    .extracting("messageKey").isEqualTo("pharmacy.pack.sizeInvalid");
+        }
+        // The unit it already has: a pack size of one would then lock the real conversion out.
+        inventoryItem.setUnit("flacon");
+        one.setUnit("flacon");
+        one.setAlreadyInUnits(null);
+        assertThatThrownBy(() -> service.setPackSize(inventoryItemId, one))
+                .extracting("messageKey").isEqualTo("pharmacy.pack.sizeInvalid");
+        verify(inventoryItemRepository, never()).save(any());
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("Review of #1777: a box that says 10 tablets is never recorded as 12, converted or already in units")
+    void aPackSizeIsNotAgainstItsOwnLabel() {
+        stubPackSizeLock();
+        inventoryItem.setUnit("boîte de 10 comprimés");
+        com.example.hms.payload.dto.pharmacy.PackSizeRequestDTO dto = com.example.hms.payload.dto.pharmacy
+                .PackSizeRequestDTO.builder().unitsPerPack(12).unit("comprimé").reason("x").build();
+        assertThatThrownBy(() -> service.setPackSize(inventoryItemId, dto))
+                .hasFieldOrPropertyWithValue("field", "unitsPerPack")
+                .extracting("messageKey").isEqualTo("pharmacy.pack.sizeNotAsLabelled");
+        inventoryItem.setUnit("comprimé");
+        dto.setPackUnit("boîte de 10 comprimés");
+        dto.setAlreadyInUnits(true);
+        assertThatThrownBy(() -> service.setPackSize(inventoryItemId, dto))
+                .extracting("messageKey").isEqualTo("pharmacy.pack.sizeNotAsLabelled");
+        verify(stockLotRepository, never()).scaleQuantitiesOfItem(any(), any(), any());
+        verify(inventoryItemRepository, never()).save(any());
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("Review of #1777: a shorter name typed for the pack does not hide what the stock's own label says")
+    void theStocksOwnLabelDecidesWhateverNameTheRequestGivesThePack() {
+        stubPackSizeLock();
+        inventoryItem.setUnit("boîte de 10 gélules");
+        com.example.hms.payload.dto.pharmacy.PackSizeRequestDTO dto = com.example.hms.payload.dto.pharmacy
+                .PackSizeRequestDTO.builder().unitsPerPack(12).unit("gélule").packUnit("boîte").reason("x").build();
+        assertThatThrownBy(() -> service.setPackSize(inventoryItemId, dto))
+                .extracting("messageKey").isEqualTo("pharmacy.pack.sizeNotAsLabelled");
+        dto.setUnitsPerPack(10);
+        dto.setUnit("comprimé");
+        assertThatThrownBy(() -> service.setPackSize(inventoryItemId, dto))
+                .hasFieldOrPropertyWithValue("field", "unit")
+                .extracting("messageKey").isEqualTo("pharmacy.pack.unitNotAsLabelled");
+        verify(stockLotRepository, never()).scaleQuantitiesOfItem(any(), any(), any());
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("Review of #1777: stock is not recounted while a preparation taken in packs waits for its patient")
+    void aPreparedFillWaitingHoldsTheConversion() {
+        stubPackSizeLock();
+        inventoryItem.setUnit("plaquette");
+        when(dispenseRepository.existsByStockLot_InventoryItem_IdAndStatus(inventoryItemId,
+                com.example.hms.enums.DispenseStatus.PENDING)).thenReturn(true);
+        com.example.hms.payload.dto.pharmacy.PackSizeRequestDTO dto = com.example.hms.payload.dto.pharmacy
+                .PackSizeRequestDTO.builder().unitsPerPack(10).unit("comprimé").reason("x").build();
+        assertThatThrownBy(() -> service.setPackSize(inventoryItemId, dto))
+                .extracting("messageKey").isEqualTo("pharmacy.pack.fillPrepared");
+        verify(stockLotRepository, never()).scaleQuantitiesOfItem(any(), any(), any());
+        verify(inventoryItemRepository, never()).save(any());
     }
 
     @org.junit.jupiter.api.Test
