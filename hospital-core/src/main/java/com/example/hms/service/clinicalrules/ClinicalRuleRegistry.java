@@ -133,7 +133,8 @@ public final class ClinicalRuleRegistry {
             "service.billing.ConsultationFeeDecision"),
         // 2026-12-12 (.1), QA R97-31 (owner decision): the episode also begins at a walk-in or an outpatient
         // consultation still open when the patient is admitted; its fee is not repeated on the stay.
-        rule(ClinicalRuleSetKey.EMERGENCY_EPISODE_CONSULTATION, "2026-12-12.1",
+        // 2026-12-23, R116-P1-01: or at one of that day already closed, when its live invoice carries the fee.
+        rule(ClinicalRuleSetKey.EMERGENCY_EPISODE_CONSULTATION, "2026-12-23",
             "service.billing.EmergencyEpisodeConsultation", "service.billing.ConsultationFeeDecision"),
         // 2026-12-14, QA R101-04 (owner decision): a newborn is billed bed days only for the days in a cot of
         // their own; rooming in with the mother, none. Every other stay is billed as before.

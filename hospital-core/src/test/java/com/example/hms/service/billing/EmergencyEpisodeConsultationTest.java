@@ -116,6 +116,25 @@ class EmergencyEpisodeConsultationTest {
     }
 
     @Test
+    @DisplayName("review of #1775: an emergency visit of an earlier stay that day, or of another admission, is not this one's")
+    void anEmergencyVisitOfAnotherEpisode() {
+        rule.setAdmissionRepository(admissions);
+        Encounter visit = emergencyVisit(ADMITTED.minusHours(6), ADMITTED.minusHours(5), true);
+        Admission stay = stay(AdmissionType.EMERGENCY);
+        assertThat(rule.alreadyBilledOnTheEmergencyVisit(stay)).isTrue();
+
+        when(admissions.findLastDischargeBefore(patientId, hospitalId, stay.getId(), ADMITTED,
+            EpisodeOrigin.NOT_AN_EPISODE))
+            .thenReturn(ADMITTED.minusHours(2));
+        assertThat(rule.alreadyBilledOnTheEmergencyVisit(stay)).as("before an earlier stay's discharge").isFalse();
+
+        when(admissions.findLastDischargeBefore(patientId, hospitalId, stay.getId(), ADMITTED,
+            EpisodeOrigin.NOT_AN_EPISODE)).thenReturn(null);
+        visit.setLedToAdmissionId(UUID.randomUUID());
+        assertThat(rule.alreadyBilledOnTheEmergencyVisit(stay)).as("ended by another admission").isFalse();
+    }
+
+    @Test
     @DisplayName("an emergency visit never billed, cancelled, or of another episode does not take the stay's line away")
     void onlyABilledVisitOfTheSameEpisode() {
         Admission stay = stay(AdmissionType.EMERGENCY);

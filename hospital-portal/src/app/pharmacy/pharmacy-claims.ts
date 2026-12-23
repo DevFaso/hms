@@ -23,6 +23,7 @@ import { ToastService } from '../core/toast.service';
 import { CfaPipe } from '../shared/pipes/cfa.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { PatientIdLineComponent } from '../shared/patient-id-line/patient-id-line.component';
+import { ConfirmDialogComponent } from '../shared/confirm-dialog/confirm-dialog.component';
 import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.component';
 import { refusalReason } from '../shared/refusal-reason';
 import { saveBlob } from '../shared/download-file';
@@ -44,6 +45,7 @@ interface StatusOption {
   imports: [
     DateTimePipe,
     ReasonDialogComponent,
+    ConfirmDialogComponent,
     ServerTimePipe,
     CommonModule,
     FormsModule,
@@ -119,16 +121,26 @@ export class PharmacyClaimsComponent implements OnInit {
     return key ? this.translate.instant(key) : s;
   }
 
+  /** R116-P1-02: the claim about to be sent; the shared dialog asks first. */
+  submitting = signal<PharmacyClaimResponse | null>(null);
+  submitBusy = signal(false);
+
   submit(c: PharmacyClaimResponse): void {
+    if (this.submitBusy()) return;
+    this.submitBusy.set(true);
     this.pharmacy.submitClaim(c.id).subscribe({
       next: () => {
         this.toast.success(this.translate.instant('PHARMACY.CLAIM_SUBMITTED'));
+        this.submitBusy.set(false);
+        this.submitting.set(null);
         this.load();
       },
-      error: (err: unknown) =>
+      error: (err: unknown) => {
+        this.submitBusy.set(false);
         this.toast.error(
           refusalReason(err) ?? this.translate.instant('PHARMACY.CLAIM_SUBMIT_FAILED'),
-        ),
+        );
+      },
     });
   }
 

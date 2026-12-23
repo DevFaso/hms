@@ -69,6 +69,14 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         this.coverageService = coverageService;
     }
 
+    /** Review of #1775: the consultation fee of an episode is never lost with its invoice. Optional like the above. */
+    private com.example.hms.service.billing.EpisodeFeeGuard episodeFee;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEpisodeFee(com.example.hms.service.billing.EpisodeFeeGuard episodeFee) {
+        this.episodeFee = episodeFee;
+    }
+
     /** PR 10 review (V309, QA D2703): the lines taken off drafts, kept for the day report. Optional like the above. */
     private com.example.hms.repository.InvoiceLineRemovalRepository lineRemovalRepository;
 
@@ -292,6 +300,11 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
             ? item.getRelatedService()
             : resolveRelatedService(dto.getRelatedServiceId(), invoice);
 
+        if (episodeFee != null) {
+            episodeFee.lockVisitOf(invoiceId);
+        }
+        boolean wasConsultation = episodeFee != null && episodeFee.isConsultation(item, invoice);
+
         // QA D4857 (r82): an unpriced line given its price-list item is linked as a line typed with one is: at the
         // grid price it is a TARIFF line of that act (no reason), at another price an override.
         boolean linking = dto.getPriceListItemId() != null && item.getPriceListItemId() == null;
@@ -342,6 +355,9 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         }
         item.setAssignment(assignment);
         item.setRelatedService(related);
+        if (wasConsultation && !episodeFee.isConsultation(item, invoice)) {
+            episodeFee.requireLineNotReliedOn(item, invoice);
+        }
         // totalPrice recalculated by @PreUpdate
 
         InvoiceItem saved = invoiceItemRepository.save(item);
@@ -524,6 +540,12 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
                 OVERRIDE_REASON_MAX);
         }
         com.example.hms.utility.CardNumbers.requireNone(reason, FIELD_DELETE_REASON);
+        if (episodeFee != null) {
+            episodeFee.lockVisitOf(invoiceId);
+            if (episodeFee.isConsultation(item, invoice)) {
+                episodeFee.requireLineNotReliedOn(item, invoice);
+            }
+        }
         UUID priceVersion = item.getPriceListPriceId();
         recordRemoval(item, invoice, reason);
         invoice.getInvoiceItems().remove(item);

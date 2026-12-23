@@ -413,7 +413,8 @@ class OrderWithoutVisitChargePostgresIT {
         bag(request);
         bag(request);
         assertThat(rows(BillableOrderType.TRANSFUSION, hospital)).singleElement()
-            .satisfies(row -> assertThat(row.label()).isNotBlank().doesNotContain("productType"));
+            .satisfies(row -> assertThat(row.label()).isNotBlank().doesNotContain("productType")
+                .matches(label -> Character.isUpperCase(label.charAt(0)), "starts with a capital (R116-P1-03)"));
 
         charges.billFromTheList(BillableOrderType.TRANSFUSION, request, hospital);
         bag(request);

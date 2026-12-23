@@ -761,6 +761,7 @@ class ReceptionServiceImplTest {
 
             assertThat(result).hasSize(1);
             assertThat(result.get(0).isHasInsuranceIssue()).isTrue();
+            assertThat(result.get(0).getInsuranceIssueType()).as("R116-P1-09").isEqualTo("MISSING_INSURANCE");
             assertThat(result.get(0).isHasOutstandingBalance()).isFalse();
         }
 
@@ -784,6 +785,7 @@ class ReceptionServiceImplTest {
 
             assertThat(result).hasSize(1);
             assertThat(result.get(0).isHasInsuranceIssue()).isFalse();
+            assertThat(result.get(0).getInsuranceIssueType()).isNull();
             assertThat(result.get(0).isHasOutstandingBalance()).isTrue();
         }
 

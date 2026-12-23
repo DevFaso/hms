@@ -948,7 +948,11 @@ class DispenseReadyForCollectionTest {
             org.mockito.Mockito.lenient().when(cover.planReceivable(any(), eq(hospitalId), any()))
                     .thenReturn(new BigDecimal("1000").subtract(new BigDecimal(paid)).min(new BigDecimal("750")));
             service.setFillCoverShare(cover);
-            service.setHandOverInsurerReceivable(new HandOverInsurerReceivable(claimRepository, support));
+            HandOverInsurerReceivable receivable = new HandOverInsurerReceivable(claimRepository, support);
+            receivable.setFillCoverShare(cover);
+            org.mockito.Mockito.lenient().when(cover.insurerNameAtHandOver(any(), eq(hospitalId)))
+                    .thenReturn(Optional.of("Mutuelle Test"));
+            service.setHandOverInsurerReceivable(receivable);
             return d;
         }
 
@@ -971,6 +975,7 @@ class DispenseReadyForCollectionTest {
             assertThat(drafted.getValue().getAmount()).isEqualByComparingTo("750");
             assertThat(drafted.getValue().getDispense()).isSameAs(d);
             assertThat(drafted.getValue().getSubmittedAt()).isNull();
+            assertThat(drafted.getValue().getCoverageReference()).as("R116-P1-02").isEqualTo("Mutuelle Test");
             assertThat(d.getInsurerShareAtHandOver()).isEqualByComparingTo("750");
         }
 

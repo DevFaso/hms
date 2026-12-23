@@ -62,6 +62,8 @@ public class HandOverInsurerReceivable {
                 .dispense(fill)
                 .patient(fill.getPatient())
                 .hospital(fill.getPharmacy().getHospital())
+                .coverageReference(fillCoverShare == null ? null
+                        : fillCoverShare.insurerNameAtHandOver(fill, fill.getPharmacy().getHospital().getId()).orElse(null))
                 .claimStatus(PharmacyClaimStatus.DRAFT)
                 .amount(amount)
                 .currency("XOF")
@@ -75,6 +77,14 @@ public class HandOverInsurerReceivable {
                         + " for dispense " + fill.getId(),
                 saved.getId() != null ? saved.getId().toString() : null,
                 AUDIT_ENTITY);
+    }
+
+    /** R116-P1-02: who the claim is asked of. Optional: a unit test built by hand may omit it. */
+    private FillCoverShare fillCoverShare;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setFillCoverShare(FillCoverShare fillCoverShare) {
+        this.fillCoverShare = fillCoverShare;
     }
 
     /** QA D5041 (r83): what returns take off a claim. Optional: a unit test built by hand may omit it. */

@@ -33,6 +33,10 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
     @Query("SELECT bi FROM BillingInvoice bi WHERE bi.id = :id")
     Optional<BillingInvoice> findLockedById(@Param("id") UUID id);
 
+    /** The visit an invoice bills, without loading the invoice: the visit is locked before it. */
+    @Query("SELECT bi.encounter.id FROM BillingInvoice bi WHERE bi.id = :id")
+    Optional<UUID> findEncounterIdOf(@Param("id") UUID id);
+
     @EntityGraph(attributePaths = {"patient", "hospital"})
     Page<BillingInvoice> findByPatient_Id(UUID patientId, Pageable pageable);
 
