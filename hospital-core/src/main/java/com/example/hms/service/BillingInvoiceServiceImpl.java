@@ -146,6 +146,14 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         this.coverageService = coverageService;
     }
 
+    /** QA R116-P2-01: refuses issuing a draft that still bills a withdrawn order; null in a hand-built unit test. */
+    private com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCancelledOrderBilling(com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling) {
+        this.cancelledOrderBilling = cancelledOrderBilling;
+    }
+
     private void attachCreator(BillingInvoice invoice, UUID creatorId) {
         if (creatorId != null && userRepository != null) {
             userRepository.findById(creatorId).ifPresent(invoice::setCreatedByUser);
@@ -1212,6 +1220,10 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         // QA D91: amountPaid is never taken from the form.
         if (wasDraft) {
             requireIssuableTotal(nextStatus, invoice.getTotalAmount());
+            // QA R116-P2-01: a line of an order cancelled meanwhile is never issued.
+            if (nextStatus == InvoiceStatus.SENT && cancelledOrderBilling != null) {
+                cancelledOrderBilling.requireNoWithdrawnOrderLines(invoice);
+            }
             requireUnpricedLinesConfirmed(invoice, nextStatus, dto);
         }
         boolean cancelling = nextStatus == InvoiceStatus.CANCELLED && invoice.getStatus() != InvoiceStatus.CANCELLED;

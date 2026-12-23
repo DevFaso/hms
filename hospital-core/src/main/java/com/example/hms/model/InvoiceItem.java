@@ -168,6 +168,15 @@ public class InvoiceItem extends BaseEntity {
     private java.time.LocalDateTime preAuthorisationRecordedAt;
 
     /**
+     * QA R116-P2-01 (V720): when the order this line bills ({@link #sourceOrderId}) was cancelled or voided while the
+     * line stood on an invoice already issued. The issued invoice is never rewritten: the line keeps its amount and
+     * this stamp shows billing it is owed a credit note, under the existing refund rules. Null otherwise; a draft's
+     * line of a cancelled order is taken off instead ({@code CancelledOrderBilling}).
+     */
+    @Column(name = "source_order_cancelled_at")
+    private java.time.LocalDateTime sourceOrderCancelledAt;
+
+    /**
      * QA D72: this ran on update only, so a NEW line reached the insert with
      * no total and bean validation refused it ("totalPrice must not be null").
      */

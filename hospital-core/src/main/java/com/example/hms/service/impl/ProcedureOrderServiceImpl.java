@@ -330,6 +330,9 @@ public class ProcedureOrderServiceImpl implements ProcedureOrderService {
         }
 
         ProcedureOrder saved = procedureOrderRepository.save(procedureOrder);
+        if (cancelling) {
+            releaseInvoiceLines(saved.getId(), saved.getHospital());
+        }
         if (updateDTO.getStatus() == ProcedureOrderStatus.COMPLETED && eventPublisher != null
                 && saved.getHospital() != null) {
             // QA r115: billed after the commit when no visit bills it.
@@ -389,6 +392,7 @@ public class ProcedureOrderServiceImpl implements ProcedureOrderService {
         procedureOrder.setCancellationReason(reason);
 
         ProcedureOrder saved = procedureOrderRepository.save(procedureOrder);
+        releaseInvoiceLines(saved.getId(), saved.getHospital());
         log.info("Procedure order {} cancelled: {}", orderId, cancellationReason);
 
         return toResponseDTO(saved);
@@ -598,6 +602,22 @@ public class ProcedureOrderServiceImpl implements ProcedureOrderService {
             order.setOperativeNote(update.getOperativeNote().strip());
         } else if (hasChecklist) {
             order.setChecklistConfirmed(true);
+        }
+    }
+
+    /** QA R116-P2-01: takes a cancelled order's lines off a draft invoice, or flags them; null in a hand-built unit test. */
+    private com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCancelledOrderBilling(com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling) {
+        this.cancelledOrderBilling = cancelledOrderBilling;
+    }
+
+    /** QA R116-P2-01: in this transaction, the withdrawn order leaves its draft invoice, or is flagged on an issued one. */
+    private void releaseInvoiceLines(UUID orderId, com.example.hms.model.Hospital hospital) {
+        if (cancelledOrderBilling != null && orderId != null && hospital != null) {
+            cancelledOrderBilling.orderWithdrawn(com.example.hms.service.billing.BillableOrderType.PROCEDURE_ORDER, orderId,
+                hospital.getId());
         }
     }
 }

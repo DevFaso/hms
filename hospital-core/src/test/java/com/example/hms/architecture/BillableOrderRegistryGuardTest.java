@@ -143,6 +143,32 @@ class BillableOrderRegistryGuardTest {
     }
 
     @Test
+    @DisplayName("S1767-1: a source whose order has a planned day leaves one planned for later out of today's checkout")
+    void aPlannedDayIsReadAtCheckout() throws Exception {
+        Set<BillableOrderType> planned = new TreeSet<>();
+        List<String> problems = new ArrayList<>();
+        for (VisitChargeSource source : allSources()) {
+            boolean hasPlannedDay = source instanceof com.example.hms.service.billing.OrderChargeSource
+                && source.type().entities().stream().flatMap(entity -> Stream.of(entity.getDeclaredFields()))
+                    .anyMatch(field -> field.getName().matches("(scheduled|planned).*")
+                        && java.time.temporal.Temporal.class.isAssignableFrom(field.getType()));
+            if (!hasPlannedDay) {
+                continue;
+            }
+            planned.add(source.type());
+            String code = SourceScan.stripComments(Files.readString(
+                BILLING.resolve(source.getClass().getSimpleName() + ".java"), StandardCharsets.UTF_8));
+            if (!code.contains("PlannedActs.onALaterDay(")) {
+                problems.add(source.type() + " has a planned day its charge source never reads");
+            }
+        }
+        assertThat(planned).as("the scan found the orders with a planned day")
+            .contains(BillableOrderType.PROCEDURE_ORDER, BillableOrderType.IMAGING_ORDER);
+        assertThat(problems).as("an order planned for a later day would be billed with today's visit"
+            + SourceScan.MANDATE).isEmpty();
+    }
+
+    @Test
     @DisplayName("QA r115: an act and a transfusion finished hand their order to billing, and are filed on the open visit")
     void theClinicHandsServedOrdersToBilling() throws IOException {
         for (String[] path : new String[][] {
