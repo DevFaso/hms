@@ -196,6 +196,23 @@ class EpisodeFeePostgresIT {
     }
 
     @Test
+    @DisplayName("a visit linked to a stay closed in error, or cancelled, belongs to the stay that replaced it: one fee; "
+        + "linked to a stay that stands, it does not")
+    void aStayClosedInErrorIsNoEpisode() {
+        UUID desk = visit(null, today.plusHours(8), today.plusHours(9));
+        bill(desk);
+        UUID first = admission(today.plusHours(9), today.plusHours(10));
+        jdbc.update("UPDATE clinical.encounters SET led_to_admission_id = ? WHERE id = ?", first, desk);
+        UUID second = visit(admission(today.plusHours(11), today.plusHours(20)), today.plusHours(11), today.plusHours(20));
+
+        assertThat(due(second)).as("the first stay stands").isTrue();
+        for (String notAnEpisode : java.util.List.of("CLOSED_IN_ERROR", "CANCELLED")) {
+            jdbc.update("UPDATE public.admissions SET status = ? WHERE id = ?", notAnEpisode, first);
+            assertThat(due(second)).as(notAnEpisode).isFalse();
+        }
+    }
+
+    @Test
     @DisplayName("a 25-hour day: closed at 00:15, admitted at 23:45 the same day, 24 h 30 later: one fee")
     void aDayWithAClockChangeIsOneDay() {
         jdbc.update("UPDATE hospital.hospitals SET time_zone = 'Europe/Paris' WHERE id = ?", hospital);
@@ -245,6 +262,10 @@ class EpisodeFeePostgresIT {
         assertThatThrownBy(() -> cancel(invoice)).isInstanceOf(BusinessException.class)
             .extracting("messageKey").as("the stay has no invoice yet")
             .isEqualTo("billing.invoice.episodeFeeReliedOnNoInvoice");
+
+        // The stay's own invoice, cancelled to be corrected, does not release it: the care was given.
+        jdbc.update("UPDATE billing.billing_invoices SET status = 'CANCELLED' WHERE id = ?", bill(stay));
+        assertThatThrownBy(() -> cancel(invoice)).as("the stay bills nothing").isInstanceOf(BusinessException.class);
 
         bill(stay);
         cancel(invoice);

@@ -189,6 +189,10 @@ class PharmacyClaimServiceImplTest {
         when(cover.claimRuleShare(dispense, hospitalId)).thenReturn(Optional.of(new BigDecimal("4500")));
         when(cover.insurerName(dispense, hospitalId)).thenReturn(Optional.of("Mutuelle Test"));
         claimable();
+        org.mockito.Mockito.doAnswer(inv -> PharmacyClaim.builder()
+                .amount(new BigDecimal("4500")).currency("XOF").claimStatus(PharmacyClaimStatus.DRAFT).hospital(hospital)
+                .coverageReference(inv.<PharmacyClaimRequestDTO>getArgument(0).getCoverageReference()).build())
+                .when(claimMapper).toEntity(any(), any(), any(), any());
         PharmacyClaimRequestDTO untyped = request();
         untyped.setAmount(null);
         untyped.setCoverageReference("COV-1");
