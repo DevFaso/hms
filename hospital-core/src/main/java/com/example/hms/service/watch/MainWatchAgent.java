@@ -92,7 +92,7 @@ public class MainWatchAgent {
 
     private void open(WatchSignal signal, LocalDateTime now) {
         findings.save(WatchFinding.builder()
-            .function(signal.function()).rule(signal.rule()).severity(signal.rule().severity(signal.method()))
+            .function(signal.function()).rule(signal.rule()).severity(signal.rule().severity(signal.readsOnly()))
             .status(WatchFindingStatus.REPORTED)
             .httpMethod(signal.method()).route(signal.route()).responseCode(signal.responseCode())
             .referenceId(signal.referenceId()).occurrences(1).checks(0)

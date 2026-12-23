@@ -54,8 +54,8 @@ public class PharmacyWatchAgent extends WatchAgent {
         return fills.stream()
             .filter(fill -> movements.stream().noneMatch(movement -> movement.lotId().equals(fill.lotId())
                 && ElapsedTime.between(movement.createdAt(), fill.createdAt()).abs().compareTo(SAME_ACTION) <= 0))
-            .map(fill -> new WatchSignal(WatchRule.DISPENSE_WITHOUT_STOCK_MOVEMENT, WatchFunction.DISPENSING, null, null,
-                null, fill.id(), fill.createdAt()))
+            .map(fill -> new WatchSignal(WatchRule.DISPENSE_WITHOUT_STOCK_MOVEMENT, WatchFunction.DISPENSING, null, false,
+                null, null, fill.id(), fill.createdAt()))
             .toList();
     }
 }

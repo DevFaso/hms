@@ -92,11 +92,11 @@ class WatchAgentsIT {
 
     @Test
     void aRepeatedFailureGoesFromReportToWorkbookToFixed() throws IOException {
-        activityLog.note(WatchFunction.STOCK, "GET", "/pharmacy/stock-counts", 500, 40);
+        activityLog.note(WatchFunction.STOCK, "GET", true, "/pharmacy/stock-counts", 500, 40);
         mainAgent.round();
         assertThat(state(WatchFunction.STOCK)).as("one failed read is not confirmed by itself").isEqualTo(State.CHECKING);
 
-        activityLog.note(WatchFunction.STOCK, "GET", "/pharmacy/stock-counts", 500, 40);
+        activityLog.note(WatchFunction.STOCK, "GET", true, "/pharmacy/stock-counts", 500, 40);
         mainAgent.round();
 
         WatchFinding finding = confirmed(WatchFunction.STOCK);
@@ -122,7 +122,7 @@ class WatchAgentsIT {
             "Stock de pharmacie", "GET /pharmacy/stock-counts");
 
         console.resolve(finding.getId());
-        activityLog.note(WatchFunction.STOCK, "GET", "/pharmacy/stock-counts", 200, 40);
+        activityLog.note(WatchFunction.STOCK, "GET", true, "/pharmacy/stock-counts", 200, 40);
         assertThat(state(WatchFunction.STOCK)).isEqualTo(State.WORKING);
 
         // What a round read before the fix was marked cannot bring the issue back.
@@ -137,9 +137,9 @@ class WatchAgentsIT {
 
     @Test
     void aFixMarkedOnWhatARoundHasSinceChangedIsRefused() {
-        activityLog.note(WatchFunction.PHARMACY_SALES, "POST", "/pharmacy-sales", 500, 40);
+        activityLog.note(WatchFunction.PHARMACY_SALES, "POST", false, "/pharmacy-sales", 500, 40);
         mainAgent.round();
-        activityLog.note(WatchFunction.PHARMACY_SALES, "POST", "/pharmacy-sales", 500, 40);
+        activityLog.note(WatchFunction.PHARMACY_SALES, "POST", false, "/pharmacy-sales", 500, 40);
         mainAgent.round();
         UUID id = confirmed(WatchFunction.PHARMACY_SALES).getId();
         TransactionTemplate marking = new TransactionTemplate(transactions);

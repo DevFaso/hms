@@ -11,12 +11,15 @@ public enum WatchRule {
     /** Two identical payments by the same person within seconds. */
     DUPLICATE_PAYMENT;
 
+    /** What a server error on an action gets, and so how one is told from a failed read afterwards. */
+    public static final WatchSeverity FAILED_ACTION = WatchSeverity.HIGH;
+
     /** The severity a confirmed finding of this rule gets; a failed write outranks a failed read. */
-    public WatchSeverity severity(String method) {
+    public WatchSeverity severity(boolean readsOnly) {
         return switch (this) {
             case DUPLICATE_PAYMENT -> WatchSeverity.CRITICAL;
             case DISPENSE_WITHOUT_STOCK_MOVEMENT -> WatchSeverity.HIGH;
-            case SERVER_ERROR -> "GET".equals(method) ? WatchSeverity.MEDIUM : WatchSeverity.HIGH;
+            case SERVER_ERROR -> readsOnly ? WatchSeverity.MEDIUM : FAILED_ACTION;
             case SLOW_RESPONSE -> WatchSeverity.LOW;
         };
     }

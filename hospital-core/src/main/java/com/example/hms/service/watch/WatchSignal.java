@@ -7,6 +7,6 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /** What a watch agent reports to the main agent. */
-public record WatchSignal(WatchRule rule, WatchFunction function, String method, String route, Integer responseCode,
-                          UUID referenceId, LocalDateTime at) {
+public record WatchSignal(WatchRule rule, WatchFunction function, String method, boolean readsOnly, String route,
+                          Integer responseCode, UUID referenceId, LocalDateTime at) {
 }

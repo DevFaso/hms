@@ -111,12 +111,12 @@ class MainWatchAgentTest {
     }
 
     private void request(int status, long durationMs) {
-        request("GET", status, durationMs);
+        request("GET", true, status, durationMs);
     }
 
-    private void request(String method, int status, long durationMs) {
+    private void request(String method, boolean readsOnly, int status, long durationMs) {
         clock.move(Duration.ofSeconds(1));
-        activityLog.note(WatchFunction.INVOICES, method, ROUTE, status, durationMs);
+        activityLog.note(WatchFunction.INVOICES, method, readsOnly, ROUTE, status, durationMs);
     }
 
     private void roundAfter(int seconds) {
@@ -157,17 +157,30 @@ class MainWatchAgentTest {
 
     @Test
     void aFailedActionIsConfirmedAtItsSecondCheckEvenIfNobodyRepeatsIt() {
-        request("POST", 500, 50);
+        request("POST", false, 500, 50);
         roundAfter(1);
         assertThat(only().getStatus()).as("still checked again first").isEqualTo(WatchFindingStatus.REPORTED);
 
         for (int i = 0; i < 3; i++) {
-            request("POST", 200, 50);
+            request("POST", false, 200, 50);
         }
         roundAfter(30);
         assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
         assertThat(only().getSeverity()).isEqualTo(WatchSeverity.HIGH);
         assertThat(only().getOccurrences()).isEqualTo(1);
+    }
+
+    @Test
+    void aSearchSentAsAPostIsAReadAndHasToFailAgain() {
+        request("POST", true, 500, 50);
+        roundAfter(1);
+        assertThat(only().getSeverity()).isEqualTo(WatchSeverity.MEDIUM);
+
+        for (int i = 0; i < 3; i++) {
+            request("POST", true, 200, 50);
+        }
+        roundAfter(30);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.DISMISSED);
     }
 
     @Test
@@ -229,7 +242,7 @@ class MainWatchAgentTest {
         request(500, 50);
         roundAfter(1);
         for (int i = 0; i < WatchActivityLog.CAPACITY; i++) {
-            activityLog.note(WatchFunction.INVOICES, "GET", ROUTE, 200, 50);
+            activityLog.note(WatchFunction.INVOICES, "GET", true, ROUTE, 200, 50);
         }
         roundAfter(31);
         assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);

@@ -75,7 +75,7 @@ public abstract class WatchAgent {
     private WatchVerdict checkErrorAgain(WatchFinding finding, LocalDateTime now) {
         // A failed action is confirmed even if nobody tries it again.
         // The count is on the finding, so it outlives the request log: a restart or a busy day forgets no repeat.
-        if (!"GET".equals(finding.getHttpMethod())
+        if (finding.getSeverity() == WatchRule.FAILED_ACTION
             || finding.getOccurrences() > 1
             || findings.existsByRuleAndHttpMethodAndRouteAndStatusAndDecidedAtAfter(finding.getRule(),
                 finding.getHttpMethod(), finding.getRoute(), WatchFindingStatus.DISMISSED, now.minus(RETURNS_WITHIN))) {
@@ -112,8 +112,8 @@ public abstract class WatchAgent {
     }
 
     private static WatchSignal ofRequest(WatchRule rule, WatchActivity activity) {
-        return new WatchSignal(rule, activity.function(), activity.method(), activity.route(), activity.status(), null,
-            activity.at());
+        return new WatchSignal(rule, activity.function(), activity.method(), activity.readsOnly(), activity.route(),
+            activity.status(), null, activity.at());
     }
 
     /** The later payment of each identical pair: same invoice or fill, amount, method and person, seconds apart. */
@@ -129,7 +129,7 @@ public abstract class WatchAgent {
             LocalDateTime previous = last.put(new Same(payment.ownerId(), payment.amount().stripTrailingZeros(),
                 payment.method(), payment.recordedBy()), payment.createdAt());
             if (previous != null && ElapsedTime.between(previous, payment.createdAt()).compareTo(DOUBLE_CLICK) <= 0) {
-                signals.add(new WatchSignal(WatchRule.DUPLICATE_PAYMENT, function, null, null, null, payment.id(),
+                signals.add(new WatchSignal(WatchRule.DUPLICATE_PAYMENT, function, null, false, null, null, payment.id(),
                     payment.createdAt()));
             }
         }

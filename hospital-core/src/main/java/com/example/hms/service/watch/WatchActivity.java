@@ -5,8 +5,8 @@ import com.example.hms.enums.WatchFunction;
 import java.time.LocalDateTime;
 
 /** One finished request on a watched route: no user, no patient, no body, no query string. */
-public record WatchActivity(WatchFunction function, String method, String route, int status, long durationMs,
-                            LocalDateTime at) {
+public record WatchActivity(WatchFunction function, String method, boolean readsOnly, String route, int status,
+                            long durationMs, LocalDateTime at) {
 
     boolean failed() {
         return status >= 500;

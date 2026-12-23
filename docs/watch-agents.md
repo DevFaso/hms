@@ -17,7 +17,7 @@ A second check only reads. It never repeats a person's action, so it cannot crea
 | Rule | Reported when | Confirmed when | Severity |
 | --- | --- | --- | --- |
 | Failed action | a write answers 5xx | at the second check, whether or not anybody repeats it | High |
-| Failed read | a read (GET) answers 5xx | it fails again, or had been dismissed in the last 24 hours | Medium |
+| Failed read | a read (GET, or a search the endpoint declares `@ReadsOnly`) answers 5xx | it fails again, or had been dismissed in the last 24 hours | Medium |
 | Slow response | a success takes over 8 seconds | most of 3 or more later requests are slow too | Low |
 | Dispense without stock movement | a fill from a lot has no dispense movement of that lot within 30 seconds | still so when read again | High |
 | Duplicate payment | same invoice or fill, amount, method and person within 15 seconds | still so when read again | Critical |

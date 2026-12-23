@@ -1,11 +1,14 @@
 package com.example.hms.service.watch;
 
 import com.example.hms.enums.WatchFunction;
+import com.example.hms.security.ReadsOnly;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpMethod;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Component;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.HandlerMapping;
 
@@ -43,6 +46,13 @@ public class WatchActivityInterceptor implements HandlerInterceptor {
         int status = ex != null ? HttpServletResponse.SC_INTERNAL_SERVER_ERROR : response.getStatus();
         long durationMs = (System.nanoTime() - started) / 1_000_000;
         WatchFunction.ofRoute(pattern.toString()).ifPresent(function ->
-            activityLog.note(function, request.getMethod(), pattern.toString(), status, durationMs));
+            activityLog.note(function, request.getMethod(), readsOnly(request, handler), pattern.toString(), status,
+                durationMs));
+    }
+
+    /** A search sent as a POST changes nothing either: the endpoint says so itself. */
+    private static boolean readsOnly(HttpServletRequest request, Object handler) {
+        return HttpMethod.GET.matches(request.getMethod()) || HttpMethod.HEAD.matches(request.getMethod())
+            || handler instanceof HandlerMethod method && method.hasMethodAnnotation(ReadsOnly.class);
     }
 }

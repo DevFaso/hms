@@ -223,7 +223,7 @@ export class WatchComponent {
       ];
     }
     const failedOnce =
-      finding.rule === 'SERVER_ERROR' && finding.httpMethod !== 'GET' && finding.occurrences === 1;
+      finding.rule === 'SERVER_ERROR' && finding.severity === 'HIGH' && finding.occurrences === 1;
     return [
       ...steps,
       {

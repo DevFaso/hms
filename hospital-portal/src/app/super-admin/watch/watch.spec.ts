@@ -136,9 +136,9 @@ describe('WatchComponent', () => {
     const said = (overrides: Partial<WatchFinding>) =>
       page.steps(finding({ rule: 'SERVER_ERROR', ...overrides })).map((step) => step.textKey);
 
-    expect(said({ httpMethod: 'POST', occurrences: 1 })).toContain('WATCH.STEP.FAILED_ACTION');
-    expect(said({ httpMethod: 'POST', occurrences: 2 })).toContain('WATCH.STEP.REPEATED');
-    expect(said({ httpMethod: 'GET', occurrences: 1 })).toContain('WATCH.STEP.REPEATED');
+    expect(said({ severity: 'HIGH', occurrences: 1 })).toContain('WATCH.STEP.FAILED_ACTION');
+    expect(said({ severity: 'HIGH', occurrences: 2 })).toContain('WATCH.STEP.REPEATED');
+    expect(said({ severity: 'MEDIUM', occurrences: 1 })).toContain('WATCH.STEP.REPEATED');
   });
 
   it('marks an issue as fixed only after the question is confirmed', fakeAsync(() => {

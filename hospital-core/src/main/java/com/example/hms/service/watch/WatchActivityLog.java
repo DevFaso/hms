@@ -37,13 +37,14 @@ public class WatchActivityLog {
         this.day = startedAt.toLocalDate();
     }
 
-    public synchronized void note(WatchFunction function, String method, String route, int status, long durationMs) {
+    public synchronized void note(WatchFunction function, String method, boolean readsOnly, String route, int status,
+                                  long durationMs) {
         LocalDateTime now = now(clock);
         rollDay(now.toLocalDate());
         if (recent.size() == CAPACITY) {
             recent.removeFirst();
         }
-        WatchActivity activity = new WatchActivity(function, method, route, status, durationMs, now);
+        WatchActivity activity = new WatchActivity(function, method, readsOnly, route, status, durationMs, now);
         recent.addLast(activity);
         if (activity.succeeded()) {
             usesToday.merge(function, 1, Integer::sum);
