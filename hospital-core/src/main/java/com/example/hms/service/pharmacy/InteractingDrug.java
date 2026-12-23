@@ -6,6 +6,7 @@ import com.example.hms.model.medication.DrugInteraction;
 import com.example.hms.model.medication.MedicationCatalogItem;
 import com.example.hms.repository.MedicationCatalogItemRepository;
 import com.example.hms.service.allergy.DrugClassAllergy;
+import com.example.hms.service.allergy.SameSubstance;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -37,29 +38,6 @@ public record InteractingDrug(Set<String> codes, Set<String> ingredients, boolea
     private static final Pattern IN_BRACKETS = Pattern.compile("\\([^)]*\\)");
 
     private static final Pattern NOT_A_WORD = Pattern.compile("[^a-z0-9]+");
-
-    private static final Set<String> COTRIMOXAZOLE = Set.of("trimetoprim", "sulfametoxazol");
-
-    /**
-     * One substance under two names, in the spelling {@link OrderedDrugIdentity#ingredientsOf} gives: the INN beside
-     * the United States name or the chemical one, and the words of the salts the list names.
-     */
-    private static final Map<String, Set<String>> SAME_SUBSTANCE = Map.ofEntries(
-        Map.entry("acetilsalicilic", Set.of("aspirin")),
-        Map.entry("acetilsalicilat", Set.of("aspirin")),
-        Map.entry("rifampin", Set.of("rifampicin")),
-        Map.entry("acetaminofen", Set.of("paracetamol")),
-        Map.entry("albuterol", Set.of("salbutamol")),
-        Map.entry("gliburid", Set.of("glibenclamid")),
-        Map.entry("epinefrin", Set.of("adrenalin")),
-        Map.entry("chlorur", Set.of("clorid")),
-        Map.entry("clorur", Set.of("clorid")),
-        Map.entry("chlorid", Set.of("clorid")),
-        Map.entry("potasic", Set.of("potasium")),
-        Map.entry("potasi", Set.of("potasium")),
-        Map.entry("fenoximetilpenicilin", Set.of("penicilin", "v")),
-        Map.entry("cotrimoxazol", COTRIMOXAZOLE),
-        Map.entry("trimoxazol", COTRIMOXAZOLE));
 
     /** What an order names: its typed name and code, the catalogue item behind it, and any other code of the drug. */
     public static InteractingDrug of(String typedName, String orderCode, MedicationCatalogItem item, String rxnorm) {
@@ -208,7 +186,7 @@ public record InteractingDrug(Set<String> codes, Set<String> ingredients, boolea
     }
 
     private static void addWord(Set<String> ingredients, String word) {
-        ingredients.addAll(SAME_SUBSTANCE.getOrDefault(word, Set.of(word)));
+        ingredients.addAll(SameSubstance.namesOf(word));
     }
 
     private static void addCode(Set<String> codes, String code) {

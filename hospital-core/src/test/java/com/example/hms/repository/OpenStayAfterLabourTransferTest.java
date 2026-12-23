@@ -63,8 +63,10 @@ class OpenStayAfterLabourTransferTest {
         for (LaborStatus left : List.of(LaborStatus.TRANSFERRED_OUT, LaborStatus.LEFT_WITHOUT_HANDOVER)) {
             episode.setStatus(left);
             episode.setTransferredAt(admitted.plusHours(2));
+            episode.setTransferHospital(receiving);
             entities.flush();
             assertThat(blockedAt(receiving)).as(left.name()).isFalse();
+            assertThat(blockedAt(hospital("X" + left.ordinal()))).as(left + ", a third hospital").isTrue();
         }
     }
 
@@ -128,6 +130,6 @@ class OpenStayAfterLabourTransferTest {
 
     private LaborEpisode episode(LaborStatus status, LocalDateTime transferredAt) {
         return entities.persistAndFlush(LaborEpisode.builder().patient(patient).hospital(sending).admittedAt(admitted)
-            .status(status).transferredAt(transferredAt).build());
+            .status(status).transferredAt(transferredAt).transferHospital(transferredAt == null ? null : receiving).build());
     }
 }

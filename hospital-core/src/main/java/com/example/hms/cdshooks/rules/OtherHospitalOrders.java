@@ -9,6 +9,7 @@ import com.example.hms.service.recordaccess.CrossHospitalReachRecorder;
 import com.example.hms.service.recordaccess.NeverSentRule;
 import com.example.hms.service.recordaccess.RecordAccessPolicy;
 import com.example.hms.service.recordaccess.RestrictedVisitScope;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -40,7 +42,10 @@ import java.util.stream.Collectors;
 public class OtherHospitalOrders {
 
     static final String REACH_DESCRIPTION = "Medicine check showed an order of another hospital";
-    private static final Pageable NEWEST = PageRequest.of(0, 200, Sort.by(Sort.Direction.DESC, "createdAt"));
+    private static final int PAGE = 200;
+    /** Every sent order is read, a page at a time: a long-term medicine may be older than the newest page. */
+    private static final int MOST_PAGES = 25;
+    private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt");
 
     private final PrescriptionRepository prescriptions;
     private final RecordAccessPolicy recordAccess;
@@ -69,12 +74,21 @@ public class OtherHospitalOrders {
         }
         RestrictedVisitScope restricted =
             RestrictedVisitScope.of(recordAccess.withheldVisits(actor, patientId, hospitalId));
-        List<Prescription> sent = (restricted.isEmpty()
-            ? prescriptions.findSentAcrossHospitals(patientId, others, hospitalId,
-                NeverSentRule.NEVER_SENT_PRESCRIPTION, NEWEST)
-            : prescriptions.findSentAcrossHospitalsOutsideVisits(patientId, others, hospitalId,
-                NeverSentRule.NEVER_SENT_PRESCRIPTION, restricted.visitIdsForQuery(), NEWEST)).getContent();
-        return sent.stream().filter(CdsRuleEngine::inForce).filter(OtherHospitalOrders::stillRunning).toList();
+        List<Prescription> running = new ArrayList<>();
+        for (int number = 0; number < MOST_PAGES; number++) {
+            Pageable page = PageRequest.of(number, PAGE, NEWEST_FIRST);
+            Page<Prescription> sent = restricted.isEmpty()
+                ? prescriptions.findSentAcrossHospitals(patientId, others, hospitalId,
+                    NeverSentRule.NEVER_SENT_PRESCRIPTION, page)
+                : prescriptions.findSentAcrossHospitalsOutsideVisits(patientId, others, hospitalId,
+                    NeverSentRule.NEVER_SENT_PRESCRIPTION, restricted.visitIdsForQuery(), page);
+            sent.getContent().stream().filter(CdsRuleEngine::inForce).filter(OtherHospitalOrders::stillRunning)
+                .forEach(running::add);
+            if (!sent.hasNext()) {
+                break;
+            }
+        }
+        return running;
     }
 
     /** Accounts for the orders a card named, as every read across hospitals is accounted for. */
@@ -86,12 +100,12 @@ public class OtherHospitalOrders {
     }
 
     static boolean stillRunning(Prescription order) {
-        LocalDateTime written = order.getCreatedAt();
-        if (written == null) {
+        LocalDateTime written = DrugDrugInteractionRule.lastStarted(order);
+        if (written == null || (order.getRefillsRemaining() != null && order.getRefillsRemaining() > 0)) {
             return true;
         }
         LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
-        LocalDate end = ParacetamolFactsReader.endDate(order, written.toLocalDate());
+        LocalDate end = DrugDrugInteractionRule.courseEnd(order);
         return end != null ? !end.isBefore(now.toLocalDate())
             : !written.isBefore(now.minus(DuplicateMedicationOrderRule.LOOKBACK));
     }

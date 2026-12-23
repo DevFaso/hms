@@ -15,6 +15,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Period;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -130,22 +131,48 @@ public class DrugDrugInteractionRule implements CdsRule {
         if (!isProposal(order)) {
             return isLongOver(order);
         }
-        return order.getCreatedAt() != null && order.getCreatedAt()
+        LocalDateTime started = lastStarted(order);
+        return started != null && started
             .isBefore(LocalDateTime.now(ZoneId.systemDefault()).minus(DuplicateMedicationOrderRule.LOOKBACK));
     }
 
     /**
      * QA R117-D-01: a course whose stated end is more than {@link #AFTER_THE_END} behind, with no refill left. Its
      * status stays "dispensed" for ever; now that the list reads every medicine by name, five days of ibuprofen last
-     * year would hold each new warfarin order. A course that states no duration is never over here.
+     * year would hold each new warfarin order. A course that states no duration is never over here, nor one waiting
+     * at the pharmacy; the course is counted from the last time the order changed, so a refill released or dispensed
+     * since it was written starts it again.
      */
     public static boolean isLongOver(Prescription order) {
-        LocalDateTime written = order == null ? null : order.getCreatedAt();
-        if (written == null || (order.getRefillsRemaining() != null && order.getRefillsRemaining() > 0)) {
+        LocalDateTime started = lastStarted(order);
+        if (started == null || (order.getRefillsRemaining() != null && order.getRefillsRemaining() > 0)
+                || order.getStatus() == com.example.hms.enums.PrescriptionStatus.SIGNED) {
             return false;
         }
-        LocalDate end = ParacetamolFactsReader.endDate(order, written.toLocalDate());
+        LocalDate end = courseEnd(order);
         return end != null && end.plus(AFTER_THE_END).isBefore(LocalDate.now(ZoneId.systemDefault()));
+    }
+
+    /** The stated end of the course counted from {@link #lastStarted}; {@code null} when it states none. */
+    public static LocalDate courseEnd(Prescription order) {
+        LocalDateTime written = order == null ? null : order.getCreatedAt();
+        LocalDateTime started = lastStarted(order);
+        if (started == null) {
+            return null;
+        }
+        LocalDate from = written == null ? started.toLocalDate() : written.toLocalDate();
+        LocalDate end = ParacetamolFactsReader.endDate(order, from);
+        return end == null ? null : end.plusDays(ChronoUnit.DAYS.between(from, started.toLocalDate()));
+    }
+
+    /** When the order was written, or last changed if that is later: a refill is released on the same order. */
+    public static LocalDateTime lastStarted(Prescription order) {
+        if (order == null) {
+            return null;
+        }
+        LocalDateTime written = order.getCreatedAt();
+        LocalDateTime changed = order.getUpdatedAt();
+        return written == null || (changed != null && changed.isAfter(written)) ? changed : written;
     }
 
     private static boolean isProposal(Prescription order) {

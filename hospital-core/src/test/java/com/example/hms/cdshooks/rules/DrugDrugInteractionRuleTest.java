@@ -230,5 +230,14 @@ class DrugDrugInteractionRuleTest {
         com.example.hms.model.Prescription refillable = dispensed("Ibuprofène 400 mg", 300, "5 jours");
         refillable.setRefillsRemaining(1);
         assertThat(proposeWarfarineBeside(refillable)).hasSize(1);
+        // The last refill, released on the same order: waiting at the pharmacy, then dispensed last week.
+        com.example.hms.model.Prescription released = dispensed("Ibuprofène 400 mg", 300, "5 jours");
+        released.setRefillsRemaining(0);
+        released.setStatus(com.example.hms.enums.PrescriptionStatus.SIGNED);
+        released.setUpdatedAt(java.time.LocalDateTime.now().minusDays(1));
+        assertThat(proposeWarfarineBeside(released)).hasSize(1);
+        released.setStatus(com.example.hms.enums.PrescriptionStatus.DISPENSED);
+        released.setUpdatedAt(java.time.LocalDateTime.now().minusDays(7));
+        assertThat(proposeWarfarineBeside(released)).hasSize(1);
     }
 }
