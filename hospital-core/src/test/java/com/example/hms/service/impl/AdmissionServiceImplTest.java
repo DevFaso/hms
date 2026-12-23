@@ -287,15 +287,20 @@ class AdmissionServiceImplTest {
         when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
-        when(admissionRepository.existsOpenAdmissionForPatient(patientId)).thenReturn(true);
+        when(admissionRepository.existsOpenAdmissionBlocking(patientId, hospitalId)).thenReturn(true);
+        when(admissionRepository.existsOpenAdmissionAt(patientId, hospitalId)).thenReturn(true, false);
 
         assertThatThrownBy(() -> service.admitPatient(request))
             .isInstanceOf(com.example.hms.exception.ConflictException.class)
             .hasMessageContaining("already has an open admission");
+        // QA R117-I-01: this hospital has nothing to close when the open stay is another hospital's.
+        assertThatThrownBy(() -> service.admitPatient(request))
+            .isInstanceOf(com.example.hms.exception.ConflictException.class)
+            .hasMessageContaining("another facility");
         // The check runs under the patient row lock, so two concurrent admits serialise.
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(patientRepository, admissionRepository);
         order.verify(patientRepository).lockByIdUnscoped(patientId);
-        order.verify(admissionRepository).existsOpenAdmissionForPatient(patientId);
+        order.verify(admissionRepository).existsOpenAdmissionBlocking(patientId, hospitalId);
         verify(admissionRepository, never()).save(any());
     }
 

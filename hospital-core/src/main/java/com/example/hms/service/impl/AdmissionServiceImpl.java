@@ -221,9 +221,11 @@ public class AdmissionServiceImpl implements AdmissionService {
         // QA D304: one open stay per patient. The patient row lock serialises two
         // concurrent admissions, so the second one sees the first and is refused.
         patientRepository.lockByIdUnscoped(patient.getId());
-        if (admissionRepository.existsOpenAdmissionForPatient(patient.getId())) {
-            throw new com.example.hms.exception.ConflictException(
-                com.example.hms.utility.MessageUtil.resolveOrRaw("admission.patient.alreadyAdmitted"));
+        if (admissionRepository.existsOpenAdmissionBlocking(patient.getId(), hospital.getId())) {
+            // QA R117-I-01: "close it first" is no help to a hospital that has no stay to close.
+            throw new com.example.hms.exception.ConflictException(com.example.hms.utility.MessageUtil.resolveOrRaw(
+                admissionRepository.existsOpenAdmissionAt(patient.getId(), hospital.getId())
+                    ? "admission.patient.alreadyAdmitted" : "admission.patient.alreadyAdmittedElsewhere"));
         }
 
         Admission admission = new Admission();
