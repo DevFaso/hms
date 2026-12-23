@@ -234,7 +234,9 @@ public class ImagingCriticalNotificationService {
     /** The incident of a finding a clinician has since acknowledged is closed, with that clinician's name on it. */
     private void closeAnsweredIncidents() {
         for (UrgentAlertIncident incident : ladder.openIncidents(UrgentAlertIncident.SOURCE_IMAGING_REPORT)) {
-            Optional<ImagingReport> source = imagingReportRepository.findById(incident.getSourceId());
+            // R117-D-09: the sweep has no hospital context, and findById of a tenant-scoped entity then answers
+            // nothing: no incident was ever closed. The report is read by the id the incident stored.
+            Optional<ImagingReport> source = imagingReportRepository.findByIdUnscoped(incident.getSourceId());
             if (source.filter(this::handedOverToANewerVersion).isPresent()
                     && source.get().getCriticalResultAcknowledgedAt() == null) {
                 // QA D4157 (r81): a newer signed version carries the critical finding on its own ladder.
@@ -244,14 +246,23 @@ public class ImagingCriticalNotificationService {
             }
             source
                 .filter(report -> report.getCriticalResultAcknowledgedAt() != null)
-                .ifPresent(report -> {
-                    User by = report.getCriticalResultAcknowledgedBy() == null
-                        ? null : report.getCriticalResultAcknowledgedBy().getUser();
-                    ladder.closeIncident(UrgentAlertIncident.SOURCE_IMAGING_REPORT, report.getId(),
-                        UrgentAlertIncident.RESOLVED_ACKNOWLEDGED, by == null ? null : by.getId(),
-                        report.getCriticalResultAcknowledgedAt());
-                });
+                .ifPresent(this::closeAcknowledgedIncident);
         }
+    }
+
+    /**
+     * R117-D-09: closes the open incident of a finding just acknowledged, with the acknowledging clinician on it, in
+     * the transaction of the acknowledgement, as a critical laboratory result does. The sweep stays the safety net.
+     */
+    public void closeAcknowledgedIncident(ImagingReport report) {
+        if (report.getCriticalResultAcknowledgedAt() == null) {
+            return;
+        }
+        User by = report.getCriticalResultAcknowledgedBy() == null
+            ? null : report.getCriticalResultAcknowledgedBy().getUser();
+        ladder.closeIncident(UrgentAlertIncident.SOURCE_IMAGING_REPORT, report.getId(),
+            UrgentAlertIncident.RESOLVED_ACKNOWLEDGED, by == null ? null : by.getId(),
+            report.getCriticalResultAcknowledgedAt());
     }
 
     /**

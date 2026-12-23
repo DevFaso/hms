@@ -462,7 +462,7 @@ class ImagingCriticalNotificationServiceTest {
         ImagingReport v1 = supersededBy(draft);
         when(ladder.openIncidents(com.example.hms.model.UrgentAlertIncident.SOURCE_IMAGING_REPORT)).thenReturn(List.of(
             com.example.hms.model.UrgentAlertIncident.builder().sourceId(v1.getId()).build()));
-        when(imagingReportRepository.findById(v1.getId())).thenReturn(Optional.of(v1));
+        when(imagingReportRepository.findByIdUnscoped(v1.getId())).thenReturn(Optional.of(v1));
         when(imagingReportRepository.findCriticalAwaitingEscalation(any())).thenReturn(List.of());
 
         service.escalateOverdue();
@@ -484,13 +484,32 @@ class ImagingCriticalNotificationServiceTest {
         report.setCriticalResultAcknowledgedAt(acknowledgedAt);
         when(ladder.openIncidents(com.example.hms.model.UrgentAlertIncident.SOURCE_IMAGING_REPORT)).thenReturn(List.of(
             com.example.hms.model.UrgentAlertIncident.builder().sourceId(report.getId()).build()));
-        when(imagingReportRepository.findById(report.getId())).thenReturn(Optional.of(report));
+        when(imagingReportRepository.findByIdUnscoped(report.getId())).thenReturn(Optional.of(report));
         when(imagingReportRepository.findCriticalAwaitingEscalation(any())).thenReturn(List.of());
 
         service.escalateOverdue();
 
         verify(ladder).closeIncident(com.example.hms.model.UrgentAlertIncident.SOURCE_IMAGING_REPORT, report.getId(),
             com.example.hms.model.UrgentAlertIncident.RESOLVED_ACKNOWLEDGED, null, acknowledgedAt);
+    }
+
+    @Test
+    void r117_theIncidentClosesInTheNameOfWhoAcknowledged_andNotBeforeAnybodyDid() {
+        ImagingReport report = flagged();
+        service.closeAcknowledgedIncident(report);
+        verify(ladder, never()).closeIncident(any(), any(), any(), any(), any());
+
+        User clinician = new User();
+        clinician.setId(UUID.randomUUID());
+        com.example.hms.model.Staff staff = new com.example.hms.model.Staff();
+        staff.setUser(clinician);
+        LocalDateTime at = LocalDateTime.now();
+        report.setCriticalResultAcknowledgedBy(staff);
+        report.setCriticalResultAcknowledgedAt(at);
+        service.closeAcknowledgedIncident(report);
+
+        verify(ladder).closeIncident(com.example.hms.model.UrgentAlertIncident.SOURCE_IMAGING_REPORT, report.getId(),
+            com.example.hms.model.UrgentAlertIncident.RESOLVED_ACKNOWLEDGED, clinician.getId(), at);
     }
 
     @Test

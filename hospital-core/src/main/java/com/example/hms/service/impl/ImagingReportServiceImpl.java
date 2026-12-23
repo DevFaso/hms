@@ -452,7 +452,10 @@ public class ImagingReportServiceImpl implements ImagingReportService {
                 roleValidator.getCurrentUserId(), report.getCriticalResultAcknowledgedAt());
         }
 
-        return imagingReportMapper.toResponseDTO(imagingReportRepository.save(report));
+        ImagingReport saved = imagingReportRepository.save(report);
+        // R117-D-09: the incident of the unanswered finding ends with the acknowledgement, not at a later sweep.
+        criticalNotificationService.closeAcknowledgedIncident(saved);
+        return imagingReportMapper.toResponseDTO(saved);
     }
 
     @Override

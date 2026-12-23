@@ -674,6 +674,16 @@ class ImagingReportServiceImplTest {
     }
 
     @Test
+    void r117_acknowledgingTheFindingClosesItsIncidentAtOnce() {
+        ImagingReport report = persistedReport();
+        report.setCriticalResultFlaggedAt(LocalDateTime.now().minusMinutes(5));
+
+        imagingReportService.acknowledgeCriticalResult(reportId);
+
+        verify(criticalNotificationService).closeAcknowledgedIncident(report);
+    }
+
+    @Test
     void r117_acknowledgingTheFindingClosesEveryInBasketCopy() {
         com.example.hms.repository.InBasketItemRepository items =
             org.mockito.Mockito.mock(com.example.hms.repository.InBasketItemRepository.class);
