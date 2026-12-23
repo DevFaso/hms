@@ -135,6 +135,8 @@ class SupportSessionSignOutTest {
     private ImpersonationContext verified;
     /** The impersonator each audit row was written under (the request-scoped context at that moment). */
     private final List<Optional<ImpersonationContext>> contextAtEachRow = new java.util.ArrayList<>();
+    /** The single-use keys claimed so far: the store's {@link TokenBlacklistService#claim}. */
+    private final java.util.Set<String> signedOutBefore = new java.util.HashSet<>();
 
     @BeforeEach
     void aSuperAdminInASupportSession() {
@@ -173,6 +175,9 @@ class SupportSessionSignOutTest {
         when(jwtTokenProvider.getUsernameFromJWT(ADMIN_REFRESH)).thenReturn(admin.getUsername());
         when(jwtTokenProvider.getSessionId(ADMIN_REFRESH)).thenReturn("sid-admin");
         when(refreshTokenCookieService.read(any())).thenReturn(ADMIN_REFRESH);
+        signedOutBefore.clear();
+        when(tokenBlacklistService.claim(anyString(), anyLong()))
+            .thenAnswer(call -> signedOutBefore.add(call.getArgument(0)));
 
         doAnswer(call -> {
             contextAtEachRow.add(ImpersonationContextHolder.get());
@@ -396,6 +401,115 @@ class SupportSessionSignOutTest {
         verify(userRepository).purgeMobileDevices(admin.getId());
         assertThat(auditRows()).anyMatch(row -> row.getEventType() == AuditEventType.LOGOUT
             && admin.getUsername().equals(row.getUserName()));
+    }
+
+    @Test
+    @DisplayName("S1756-3: the refresh token the store refuses does not leave its sign-in session untried")
+    void theSessionIsRevokedWhenTheRefreshTokenCannotBe() throws Exception {
+        doThrow(new IllegalStateException("blacklist store down"))
+            .when(tokenBlacklistService).blacklist(eq("admin-refresh-jti"), anyLong());
+
+        signOut(SUPPORT_TOKEN, status().isServiceUnavailable());
+
+        verify(tokenBlacklistService).holdRevocation(eq("admin-refresh-jti"), anyLong());
+        verify(tokenBlacklistService).revokeSession(eq("sid-admin"), anyLong());
+        verify(supportImpersonationService, atLeastOnce())
+            .endForOriginSession("sid-admin", SupportImpersonationService.REASON_SIGNED_OUT);
+    }
+
+    @Test
+    @DisplayName("S1756-3: a sign-in session the store refuses is held too, and not recorded as revoked")
+    void aSessionThatCannotBeRevokedIsHeld() throws Exception {
+        doThrow(new IllegalStateException("blacklist store down"))
+            .when(tokenBlacklistService).revokeSession(eq("sid-admin"), anyLong());
+
+        signOut(SUPPORT_TOKEN, status().isServiceUnavailable());
+
+        verify(tokenBlacklistService, times(2)).revokeSession(eq("sid-admin"), anyLong());
+        verify(tokenBlacklistService)
+            .holdRevocation(eq(TokenBlacklistService.SESSION_KEY_PREFIX + "sid-admin"), anyLong());
+        verify(refreshTokenCookieService, never()).clear(any());
+        assertThat(auditRows()).noneMatch(row -> row.getEventDescription() != null
+            && row.getEventDescription().startsWith("Session revoked"));
+    }
+
+    @Test
+    @DisplayName("S1756-1: signing out again while the revocation is held ends the session, with its audit row")
+    void aRetryWhileTheRevocationIsHeldEndsTheSession() throws Exception {
+        when(tokenBlacklistService.isBlacklisted("support-jti")).thenReturn(true);
+        when(tokenBlacklistService.isRevocationHeld("support-jti")).thenReturn(true);
+        when(refreshTokenCookieService.read(any())).thenReturn(null);
+
+        signOut(SUPPORT_TOKEN);
+
+        verify(tokenBlacklistService).blacklist(eq("support-jti"), anyLong());
+        verify(supportImpersonationService).endSignedOut(verified, target.getUsername(), "support-jti",
+            SupportImpersonationService.REASON_SIGNED_OUT);
+    }
+
+    @Test
+    @DisplayName("S1756-1: signing out again while the store is still away is not answered as done")
+    void aRetryWhileTheStoreIsStillAwayIsNotDone() throws Exception {
+        when(tokenBlacklistService.isBlacklisted("support-jti")).thenReturn(true);
+        when(tokenBlacklistService.isRevocationHeld("support-jti")).thenReturn(true);
+        when(refreshTokenCookieService.read(any())).thenReturn(null);
+        doThrow(new IllegalStateException("blacklist store down"))
+            .when(tokenBlacklistService).blacklist(eq("support-jti"), anyLong());
+
+        signOut(SUPPORT_TOKEN, status().isServiceUnavailable());
+
+        verify(supportImpersonationService, never()).endSignedOut(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("S1756-1: a revoked token whose session is still registered ends it")
+    void aRevokedTokenWhoseSessionIsStillRegisteredEndsIt() throws Exception {
+        when(tokenBlacklistService.isBlacklisted("support-jti")).thenReturn(true);
+        when(refreshTokenCookieService.read(any())).thenReturn(null);
+        when(impersonationSessionTracker.get(admin.getId())).thenReturn(Optional.of(
+            new ImpersonationSessionTracker.ImpersonationSessionInfo(admin.getId(), target.getId(), "support-jti",
+                java.time.Instant.now().plusSeconds(60), "sid-admin")));
+
+        signOut(SUPPORT_TOKEN);
+
+        verify(supportImpersonationService).endSignedOut(verified, target.getUsername(), "support-jti",
+            SupportImpersonationService.REASON_SIGNED_OUT);
+    }
+
+    @Test
+    @DisplayName("a store that cannot be read: the token's revocation is held all the same")
+    void anUnreadableStoreStillHoldsTheRevocation() throws Exception {
+        when(tokenBlacklistService.isBlacklisted("support-jti"))
+            .thenThrow(new IllegalStateException("blacklist store down"));
+        doThrow(new IllegalStateException("blacklist store down"))
+            .when(tokenBlacklistService).blacklist(eq("support-jti"), anyLong());
+
+        signOut(SUPPORT_TOKEN, status().isServiceUnavailable());
+
+        verify(tokenBlacklistService).holdRevocation(eq("support-jti"), anyLong());
+    }
+
+    @Test
+    @DisplayName("R116-P4-L2: a sign-out sent twice for one session is one row, another session's its own")
+    void aRepeatedSignOutIsOneRow() throws Exception {
+        signOut(ADMIN_ACCESS);
+        signOut(null);
+        assertThat(auditRows().stream().filter(row -> row.getEventType() == AuditEventType.LOGOUT)).hasSize(1);
+
+        when(jwtTokenProvider.getSessionId(ADMIN_REFRESH)).thenReturn("sid-next");
+        signOut(null);
+        assertThat(auditRows().stream().filter(row -> row.getEventType() == AuditEventType.LOGOUT)).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("R116-P4-L2: a store that cannot say whether the session signed out before still leaves a row")
+    void anUnansweredClaimStillLeavesARow() throws Exception {
+        when(tokenBlacklistService.claim(anyString(), anyLong()))
+            .thenThrow(new IllegalStateException("blacklist store down"));
+
+        signOut(ADMIN_ACCESS);
+
+        assertThat(auditRows()).anyMatch(row -> row.getEventType() == AuditEventType.LOGOUT);
     }
 
     @Test

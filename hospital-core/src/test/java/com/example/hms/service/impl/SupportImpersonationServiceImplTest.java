@@ -910,6 +910,25 @@ class SupportImpersonationServiceImplTest {
     }
 
     @Test
+    @DisplayName("S1756-1: once a held revocation is written, its session ends with one audit row")
+    void aWrittenHeldRevocationEndsItsSession() {
+        sessionTracker.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(900), "sid-admin");
+
+        service.endOnceItsRevocationIsWritten(new TokenBlacklistService.HeldRevocationWritten("other-jti"));
+        assertThat(sessionTracker.hasActive(actorId)).isTrue();
+
+        service.endOnceItsRevocationIsWritten(new TokenBlacklistService.HeldRevocationWritten("imp-jti"));
+        service.endOnceItsRevocationIsWritten(new TokenBlacklistService.HeldRevocationWritten("imp-jti"));
+
+        assertThat(sessionTracker.hasActive(actorId)).isFalse();
+        verify(tokenBlacklistService, never()).blacklist(any(), anyLong());
+        ArgumentCaptor<AuditEventRequestDTO> captor = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(auditEventLogService).logEvent(captor.capture());
+        assertThat(captor.getValue().getEventType()).isEqualTo(AuditEventType.IMPERSONATION_ENDED);
+        assertThat(captor.getValue().getUserId()).isEqualTo(actorId);
+    }
+
+    @Test
     @DisplayName("two browsers: a late notice of the first session never ends the second")
     void endForImpersonatorTokenNeverEndsANewerSession() {
         // Browser A's session ended; the same super admin opened this one since, in browser B.
