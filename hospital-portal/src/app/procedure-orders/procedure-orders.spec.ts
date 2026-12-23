@@ -231,6 +231,38 @@ describe('ProcedureOrdersComponent', () => {
     });
   });
 
+  it('QA r115: an act that needs a consent starts with none recorded only with a reason', () => {
+    component.viewedOrder.set({ ...order, status: 'SCHEDULED', consentRequiredToStart: true });
+    component.openAction('start');
+    component.startWithoutConsentReason = '  short    ';
+    component.confirmStep();
+    expect(service.update).not.toHaveBeenCalled();
+    expect(component.consentReasonTooShort()).toBeTrue();
+
+    component.startWithoutConsentReason = ' Life-threatening emergency ';
+    component.confirmStep();
+    expect(service.update).toHaveBeenCalledOnceWith(
+      order.id,
+      jasmine.objectContaining({
+        status: 'IN_PROGRESS',
+        startWithoutConsentReason: 'Life-threatening emergency',
+      }),
+    );
+  });
+
+  it('QA r115: with the consent recorded, or on an act that needs none, no reason is asked nor sent', () => {
+    for (const act of [
+      { ...order, status: 'SCHEDULED', consentRequiredToStart: true, consentObtained: true },
+      { ...order, status: 'SCHEDULED', consentRequiredToStart: false },
+    ] as ProcedureOrderResponse[]) {
+      service.update.calls.reset();
+      component.viewedOrder.set(act);
+      component.openAction('start');
+      component.confirmStep();
+      expect(service.update.calls.mostRecent().args[1].startWithoutConsentReason).toBeUndefined();
+    }
+  });
+
   it("QA D857: the server's refusal reason is shown, not the generic error", () => {
     const toast = TestBed.inject(ToastService);
     spyOn(toast, 'error');
@@ -340,6 +372,19 @@ describe('ProcedureOrdersComponent — inline steps keep Escape (QA D1155)', () 
       alsoMarked: ['proc-note'],
     });
     expect(cmp.detailAction()).toBe('finish');
+  });
+
+  it('QA r115: the start step warns that no consent is recorded, and marks the missing reason', () => {
+    const cmp = fixture.componentInstance;
+    cmp.openOrder({ ...order, status: 'SCHEDULED', consentRequiredToStart: true });
+    cmp.openAction('start');
+    fixture.detectChanges();
+    expect(host().querySelector('[data-testid="start-without-consent"]')).not.toBeNull();
+    expectEmptySubmitRefusal(fixture, {
+      button: '[data-testid="procedure-step-submit"]',
+      alsoMarked: ['proc-no-consent'],
+    });
+    expect(cmp.detailAction()).toBe('start');
   });
 
   it('shows consent as not recorded before cancellation rather than pending', () => {
