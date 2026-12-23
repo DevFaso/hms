@@ -79,6 +79,18 @@ class EpisodeFeeGuardCoverageTest {
             "invoiceItemRepository.delete(item)");
     }
 
+    @Test
+    @DisplayName("every question locks the visit before it reads an invoice of it")
+    void theLockComesFirst() throws IOException {
+        String guard = code("service/billing/EpisodeFeeGuard.java");
+        assertThat(SourceScan.methodBody(guard, "requireInvoiceNotReliedOn")).containsSubsequence(
+            "lockJudgedVisit(", "isConsultationOn(", "anotherInvoiceStands(", "requireNotReliedOn(");
+        assertThat(SourceScan.methodBody(guard, "requireLineNotReliedOn")).containsSubsequence(
+            "lockJudgedVisit(", "requireNotReliedOn(");
+        assertThat(SourceScan.methodBody(guard, "lockVisitOf")).containsSubsequence(
+            "admissionRepository::lockById", "encounterRepository.lockById(", "findConsultationFeeVisitIdOf(");
+    }
+
     private static String code(String file) throws IOException {
         return SourceScan.stripComments(Files.readString(MAIN.resolve(file), StandardCharsets.UTF_8));
     }

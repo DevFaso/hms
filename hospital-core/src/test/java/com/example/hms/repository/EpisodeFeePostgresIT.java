@@ -326,6 +326,91 @@ class EpisodeFeePostgresIT {
         assertThat(checkout.get(30, TimeUnit.SECONDS)).as("the stay bills its own").isTrue();
     }
 
+    /** What the line service does on a removal: the locks, the question, the line; answers whether it was the last. */
+    private boolean removeConsultation(UUID invoiceId) {
+        guard.lockVisitOf(invoiceId, hospital);
+        BillingInvoice invoice = invoices.findById(invoiceId).orElseThrow();
+        var line = invoice.getInvoiceItems().iterator().next();
+        guard.requireLineNotReliedOn(line, invoice);
+        boolean last = guard.isLastOfTheEpisode(line, invoice);
+        jdbc.update("DELETE FROM billing.invoice_items WHERE id = ?", line.getId());
+        return last;
+    }
+
+    /** Runs the first, holds its commit, checks that the second waits, then lets both end. */
+    private <A, B> CompletableFuture<B> second(java.util.function.Supplier<A> first,
+                                                java.util.function.Supplier<B> then) throws Exception {
+        CountDownLatch done = new CountDownLatch(1);
+        CountDownLatch mayCommit = new CountDownLatch(1);
+        CompletableFuture<A> one = CompletableFuture.supplyAsync(() ->
+            new TransactionTemplate(transactions).execute(status -> {
+                A answer = first.get();
+                done.countDown();
+                await(mayCommit);
+                return answer;
+            }));
+        CompletableFuture<B> two;
+        try {
+            assertThat(done.await(30, TimeUnit.SECONDS)).isTrue();
+            two = CompletableFuture.supplyAsync(() -> new TransactionTemplate(transactions).execute(s -> then.get()));
+            CompletableFuture<B> waiting = two;
+            assertThatThrownBy(() -> waiting.get(2, TimeUnit.SECONDS)).as("it waits")
+                .isInstanceOf(TimeoutException.class);
+        } finally {
+            mayCommit.countDown();
+        }
+        one.get(30, TimeUnit.SECONDS);
+        return two;
+    }
+
+    private Boolean cancelled(UUID invoiceId) {
+        cancelInTransaction(invoiceId);
+        return true;
+    }
+
+    @Test
+    @DisplayName("race: the desk invoice cancelled while the stay's consultation is removed waits, then is refused")
+    void aCancellationDuringTheRemovalOfTheReplacementIsRefused() throws Exception {
+        UUID invoice = bill(visit(null, today.plusHours(8), today.plusHours(9)));
+        UUID stay = visit(admission(today.plusHours(10), today.plusHours(20)), today.plusHours(10), today.plusHours(20));
+        assertThat(due(stay)).isFalse();
+        UUID replacement = bill(stay);
+
+        CompletableFuture<Boolean> cancellation = second(() -> removeConsultation(replacement),
+            () -> cancelled(invoice));
+
+        assertThatThrownBy(() -> cancellation.get(30, TimeUnit.SECONDS)).hasCauseInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @DisplayName("race: the stay's consultation removed while the desk invoice is cancelled waits, then is the last one")
+    void aRemovalDuringTheCancellationIsTheLastConsultation() throws Exception {
+        UUID invoice = bill(visit(null, today.plusHours(8), today.plusHours(9)));
+        UUID stay = visit(admission(today.plusHours(10), today.plusHours(20)), today.plusHours(10), today.plusHours(20));
+        assertThat(due(stay)).isFalse();
+        UUID replacement = bill(stay);
+
+        assertThat(second(() -> cancelled(invoice), () -> removeConsultation(replacement)).get(30, TimeUnit.SECONDS))
+            .isTrue();
+    }
+
+    @Test
+    @DisplayName("race: an invoice moved to another visit while its cancellation waits: a conflict, nothing cancelled")
+    void anInvoiceMovedDuringItsCancellationIsAConflict() throws Exception {
+        UUID invoice = bill(visit(null, today.plusHours(8), today.plusHours(9)));
+        UUID other = visit(null, today.plusHours(8), today.plusHours(9));
+
+        CompletableFuture<Boolean> cancellation = second(() -> {
+            guard.lockVisitOf(invoice, hospital);
+            return jdbc.update("UPDATE billing.billing_invoices SET encounter_id = ? WHERE id = ?", other, invoice);
+        }, () -> cancelled(invoice));
+
+        assertThatThrownBy(() -> cancellation.get(30, TimeUnit.SECONDS))
+            .hasCauseInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class);
+        assertThat(jdbc.queryForObject("SELECT status FROM billing.billing_invoices WHERE id = ?", String.class, invoice))
+            .isEqualTo("DRAFT");
+    }
+
     private static void await(CountDownLatch latch) {
         try {
             if (!latch.await(60, TimeUnit.SECONDS)) {

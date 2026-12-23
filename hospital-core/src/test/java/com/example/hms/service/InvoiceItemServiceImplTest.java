@@ -297,7 +297,8 @@ class InvoiceItemServiceImplTest {
     void rewritingTheEpisodesConsultationIsRefusedAsAConsultation() {
         com.example.hms.repository.EncounterRepository encounters =
             mock(com.example.hms.repository.EncounterRepository.class);
-        service.setEpisodeFee(new com.example.hms.service.billing.EpisodeFeeGuard(encounters, invoiceRepository,
+        service.setEpisodeFee(new com.example.hms.service.billing.EpisodeFeeGuard(
+            mock(com.example.hms.repository.AdmissionRepository.class), encounters, invoiceRepository,
             new com.example.hms.service.billing.ConsultationFeeDecision(null, encounters, invoiceRepository, null, null,
                 null)));
         com.example.hms.model.Encounter desk = new com.example.hms.model.Encounter();
