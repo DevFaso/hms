@@ -223,7 +223,8 @@ class CashSessionLockPostgresIT {
         HospitalContextHolder.clear();
         ActingScopeTestSupport.actingAt(user.getId(), hospital.getId());
         SecurityContextHolder.getContext().setAuthentication(
-            new UsernamePasswordAuthenticationToken(user, null, List.of()));
+            new UsernamePasswordAuthenticationToken(user, null, List.of(
+                new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_PHARMACIST"))));
     }
 
     private BillingInvoice invoiceOf(String total, String paid, InvoiceStatus status) {

@@ -87,8 +87,19 @@ class StockTransactionServiceImplTest {
     private StockLot stockLot;
     private User user;
 
+    private static void actAs(String... roles) {
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.TestingAuthenticationToken("caller", null, roles));
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void signOut() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
     @BeforeEach
     void setUp() {
+        actAs("ROLE_PHARMACIST");
         // MessageUtil is static: without its own source this class only passed when an
         // earlier test had installed one, and asserted on raw keys when run alone.
         MessageUtil.setMessageSource(TestMessageSources.bundles());
@@ -1146,6 +1157,32 @@ class StockTransactionServiceImplTest {
             verify(stockTransactionRepository).save(org.mockito.ArgumentMatchers.argThat(
                     row -> row.getTransactionType() == StockTransactionType.QUARANTINE
                             && row.getQuantity().compareTo(new BigDecimal("4")) == 0));
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"ROLE_HOSPITAL_ADMIN", "ROLE_SUPER_ADMIN", "ROLE_ADMIN"})
+        @DisplayName("R1754-03: an administrator alone takes back neither a customer's sale nor a patient's fill")
+        void anAdministratorAloneTakesNothingBackFromAPatient(String role) {
+            actAs(role);
+            var sale = saleOf("10", com.example.hms.enums.PharmacySaleStatus.COMPLETED, stockLot);
+            StockTransactionRequestDTO ofSale = returnOfSale(sale, "4");
+            when(inventoryItemRepository.findById(inventoryItemId)).thenReturn(Optional.of(inventoryItem));
+            when(stockLotRepository.findById(stockLotId)).thenReturn(Optional.of(stockLot));
+            when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            assertThatThrownBy(() -> service.recordTransaction(ofSale))
+                    .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class)
+                    .hasMessage("error.access.patientReturnRoleRequired");
+
+            com.example.hms.model.pharmacy.Dispense fill = new com.example.hms.model.pharmacy.Dispense();
+            fill.setId(UUID.randomUUID());
+            fill.setStatus(com.example.hms.enums.DispenseStatus.COMPLETED);
+            when(dispenseRepository.findLockedById(fill.getId())).thenReturn(Optional.of(fill));
+            StockTransactionRequestDTO ofFill = buildRequest(StockTransactionType.RETURN, new BigDecimal("1.00"));
+            ofFill.setReferenceId(fill.getId());
+            assertThatThrownBy(() -> service.recordTransaction(ofFill))
+                    .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class)
+                    .hasMessage("error.access.patientReturnRoleRequired");
+            verify(stockTransactionRepository, never()).save(any());
         }
 
         @Test

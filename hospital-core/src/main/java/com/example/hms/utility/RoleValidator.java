@@ -399,12 +399,12 @@ public class RoleValidator {
 
     /**
      * Policy rule 6 (provisional; QA D2675): who may hand a fill over unpaid on a logged « urgence » override, with a
-     * reason that finance reviews afterwards: a pharmacist or a hospital admin assignment at {@code hospitalId}
-     * (never a verifier or the super-admin alone). This is the ONLY way the counter lets an unpaid fill go on its
+     * reason that finance reviews afterwards: a pharmacist assignment at {@code hospitalId}
+     * (never a verifier, nor an administrator alone: R1754-03). This is the ONLY way the counter lets an unpaid fill go on its
      * own word; every other deferral is approved by somebody else first.
      */
     public boolean canOverrideDispenseBillingForUrgency(UUID userId, UUID hospitalId) {
-        return hasAnyCode(userId, hospitalId, PHARMACIST_ROLE, HOSPITAL_ADMIN_ROLE);
+        return hasAnyCode(userId, hospitalId, PHARMACIST_ROLE);
     }
 
     /**

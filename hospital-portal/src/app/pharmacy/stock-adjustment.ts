@@ -1,4 +1,5 @@
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { RoleContextService } from '../core/role-context.service';
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { AuthService } from '../auth/auth.service';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
@@ -23,7 +24,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Observable, combineLatest, map } from 'rxjs';
+import { Observable, combineLatest, map, of } from 'rxjs';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { earlierLotWithStock, fefoFirstLot } from './fefo-lots';
 import { ToastService } from '../core/toast.service';
@@ -200,6 +201,18 @@ export class StockAdjustmentComponent implements OnInit {
    * hospital (the server gates them with ClinicalActor.actsWithOwnRole), so they are not offered.
    */
   readonly readsOnly = () => !this.capabilities.canWrite('stockWrite');
+  private readonly roleContext = inject(RoleContextService);
+  /**
+   * R1754-03: what a patient was given is taken back by the pharmacy or its stores (the server's
+   * ClinicalActor.requirePatientReturnRole); an administrator alone is not offered the fills.
+   */
+  readonly canReturnFill = () =>
+    this.roleContext.hasAnyActiveRole([
+      'ROLE_PHARMACIST',
+      'ROLE_PHARMACY_VERIFIER',
+      'ROLE_INVENTORY_CLERK',
+      'ROLE_STORE_MANAGER',
+    ]);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   pharmacies = signal<PharmacyResponse[]>([]);
@@ -701,7 +714,9 @@ export class StockAdjustmentComponent implements OnInit {
     }
     this.returnableLoading.set(true);
     combineLatest({
-      dispenses: this.svc.listReturnableDispenses(itemId, lotId || undefined),
+      dispenses: this.canReturnFill()
+        ? this.svc.listReturnableDispenses(itemId, lotId || undefined)
+        : of(null),
       transfers: this.svc.listReturnableTransfers(itemId, lotId || undefined),
     }).subscribe({
       next: (res) => {

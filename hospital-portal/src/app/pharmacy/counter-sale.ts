@@ -15,6 +15,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../auth/auth.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import {
   InventoryItemResponse,
@@ -135,6 +137,15 @@ export class CounterSaleComponent implements OnInit {
   private readonly pharmacySvc = inject(PharmacyService);
   private readonly saleSvc = inject(PharmacySaleService);
   private readonly auth = inject(AuthService);
+  private readonly capabilities = inject(ActingCapabilitiesService);
+  private readonly roleContext = inject(RoleContextService);
+  /**
+   * R1754-03: selling a medicine takes the pharmacist's role (POST /pharmacy-sales). An
+   * administrator reads the day's sales and is not offered the sale.
+   */
+  readonly canSell = () =>
+    this.capabilities.canWrite('dispensingWrite') &&
+    this.roleContext.hasAnyActiveRole(['ROLE_PHARMACIST']);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -456,6 +467,7 @@ export class CounterSaleComponent implements OnInit {
   // ── Submit ──
 
   submit(): void {
+    if (!this.canSell()) return;
     if (this.saving()) return;
     this.serverError.set(null);
     const unsettled = this.unsettledRequest();

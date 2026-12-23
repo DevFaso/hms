@@ -1367,6 +1367,10 @@ public class GlobalExceptionHandler {
             return localized("error.access.clinicalRoleRequired",
                 "This is a clinical action: it needs a clinical role you hold at this hospital.");
         }
+        if (com.example.hms.security.ClinicalActor.REFUSED_DISPENSING.equals(reason)) {
+            return localized("error.access.dispensingRoleRequired",
+                "Dispensing a medicine needs a pharmacy role you hold at this hospital.");
+        }
         if (com.example.hms.security.ClinicalActor.REFUSED_IMPERSONATION_ACT.equals(reason)) {
             return localized("error.access.supportSessionAct",
                 "This action is not possible during a support session.");

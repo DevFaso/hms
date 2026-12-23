@@ -140,7 +140,7 @@
         </button>
       </div>
     </section>
-  } @else if (selectedPharmacyId) {
+  } @else if (selectedPharmacyId && canSell()) {
     <!-- ===== The sale form ===== -->
     <form class="sale-layout" novalidate data-submit-scope (ngSubmit)="submit()">
       <section
