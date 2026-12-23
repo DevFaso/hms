@@ -1351,6 +1351,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Autoverification on entry$/,
     params: [],
   },
+  // R116-P2-02: the validated result no longer meets the reflex rule that added the order.
+  {
+    key: 'AUDIT.DESC.LAB_REFLEX_ORDER_CANCELLED',
+    re: /^Reflex lab order cancelled: the validated result no longer meets its rule$/,
+    params: [],
+  },
   {
     key: 'AUDIT.DESC.LAB_AUTOVERIFICATION',
     re: /^Autoverification on analyzer flag N via (.+)$/,

@@ -2446,6 +2446,7 @@
       "LAB_AUTOVERIFICATION": "Validación automática (indicador N del analizador) vía {{source}}",
       "LAB_ORDER_COMPLETED_LATE": "Orden de laboratorio completada: sus resultados ya estaban publicados",
       "LAB_AUTOVERIFICATION_ENTRY": "Validación automática al registrar el resultado",
+      "LAB_REFLEX_ORDER_CANCELLED": "Orden de laboratorio refleja cancelada: el resultado validado ya no cumple su regla",
       "HL7_ORU_INGESTED": "Mensaje de resultado (ORU^R01) recibido vía {{source}}",
       "HL7_ADT": "Mensaje de admisión (ADT^{{type}}): {{what}} — {{details}}",
       "DICOM_LOOKUP_AUDIT_ONLY": "Búsqueda del estudio de imagen {{study}} (solo registrada: no hay servidor de imágenes configurado)",
