@@ -42,9 +42,8 @@ import java.util.stream.Collectors;
 public class OtherHospitalOrders {
 
     static final String REACH_DESCRIPTION = "Medicine check showed an order of another hospital";
-    private static final int PAGE = 200;
     /** Every sent order is read, a page at a time: a long-term medicine may be older than the newest page. */
-    private static final int MOST_PAGES = 25;
+    private static final int PAGE = 200;
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
 
     private final PrescriptionRepository prescriptions;
@@ -75,7 +74,7 @@ public class OtherHospitalOrders {
         RestrictedVisitScope restricted =
             RestrictedVisitScope.of(recordAccess.withheldVisits(actor, patientId, hospitalId));
         List<Prescription> running = new ArrayList<>();
-        for (int number = 0; number < MOST_PAGES; number++) {
+        for (int number = 0; ; number++) {
             Pageable page = PageRequest.of(number, PAGE, NEWEST_FIRST);
             Page<Prescription> sent = restricted.isEmpty()
                 ? prescriptions.findSentAcrossHospitals(patientId, others, hospitalId,
@@ -104,7 +103,7 @@ public class OtherHospitalOrders {
         // An order still waiting at the pharmacy has not started: its duration has not begun to run, and the
         // interaction rule keeps one of this hospital the same way (DrugDrugInteractionRule#isLongOver).
         if (written == null || (order.getRefillsRemaining() != null && order.getRefillsRemaining() > 0)
-            || order.getStatus() == com.example.hms.enums.PrescriptionStatus.SIGNED) {
+            || (order.getStatus() != null && order.getStatus().isAwaitingSupply())) {
             return true;
         }
         LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());

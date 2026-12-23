@@ -146,7 +146,7 @@ public class DrugDrugInteractionRule implements CdsRule {
     public static boolean isLongOver(Prescription order) {
         LocalDateTime started = lastStarted(order);
         if (started == null || (order.getRefillsRemaining() != null && order.getRefillsRemaining() > 0)
-                || order.getStatus() == com.example.hms.enums.PrescriptionStatus.SIGNED) {
+                || (order.getStatus() != null && order.getStatus().isAwaitingSupply())) {
             return false;
         }
         LocalDate end = courseEnd(order);

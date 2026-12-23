@@ -193,9 +193,11 @@ class OtherHospitalOrdersTest {
     void anOrderStillWaitingAtTheOtherHospitalsPharmacyIsNotOverWhenItsDurationHasPassed() {
         Prescription waiting = order("Warfarine", ELSEWHERE, 20, "3 jours");
         waiting.setStatus(PrescriptionStatus.SIGNED);
+        Prescription outOfStock = order("Méthotrexate", ELSEWHERE, 20, "3 jours");
+        outOfStock.setStatus(PrescriptionStatus.PENDING_STOCK);
         Prescription taken = order("Ibuprofène", ELSEWHERE, 20, "3 jours");
-        sentElsewhere(waiting, taken);
+        sentElsewhere(waiting, outOfStock, taken);
 
-        assertThat(orders.read(PATIENT, HERE)).containsExactly(waiting);
+        assertThat(orders.read(PATIENT, HERE)).containsExactly(waiting, outOfStock);
     }
 }
