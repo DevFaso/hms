@@ -218,6 +218,32 @@ class MicroCultureServiceImplTest {
         sequence.verify(labOrderRepository).updateStatusFromInHospital(orderId, hospitalId, LabOrderStatus.COMPLETED, LabOrderStatus.RESULTED);
     }
 
+    /** R116 RT2-L5 class: a culture specimen is not collected before its order, on create or on update. */
+    @Test
+    void r116_aCollectionBeforeTheOrderIsRefused() {
+        java.time.LocalDateTime orderedAt = java.time.LocalDateTime.now().withSecond(0).withNano(0).minusHours(2);
+        order.setOrderDatetime(orderedAt);
+        MicroCultureRequestDTO request = MicroCultureRequestDTO.builder()
+            .labOrderId(orderId).collectedAt(orderedAt.minusMinutes(1)).build();
+        assertThatThrownBy(() -> service.createCulture(hospitalId, null, request))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("field").isEqualTo("collectedAt");
+
+        com.example.hms.payload.dto.MicroCultureUpdateDTO update =
+            new com.example.hms.payload.dto.MicroCultureUpdateDTO();
+        update.setCollectedAt(orderedAt.minusMinutes(30));
+        assertThatThrownBy(() -> service.updateCulture(cultureId, hospitalId, update))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("field").isEqualTo("collectedAt");
+        verify(cultureRepository, never()).save(any());
+
+        // The same minute as the order is not « before » it: a form time carries no seconds.
+        MicroCultureRequestDTO sameMinute = MicroCultureRequestDTO.builder()
+            .labOrderId(orderId).collectedAt(orderedAt).build();
+        order.setOrderDatetime(orderedAt.plusSeconds(42));
+        assertThat(service.createCulture(hospitalId, null, sameMinute).getLabOrderId()).isEqualTo(orderId);
+    }
+
     @Test
     void createAttachesTheCultureToTheOrder() {
         MicroCultureRequestDTO request = MicroCultureRequestDTO.builder()

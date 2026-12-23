@@ -5330,7 +5330,9 @@
     "REFLEX_ORDER": {
       "AUTOMATIC": "Ajout automatique (règle réflexe)",
       "AFTER_ORDER": "Suite au résultat validé de la demande {{code}}",
-      "AFTER_OTHER_ORDER": "Suite au résultat validé d’une autre demande"
+      "AFTER_OTHER_ORDER": "Suite au résultat validé d’une autre demande",
+      "FOLLOWS_ORDER": "Suite à la demande {{code}}",
+      "FOLLOWS_OTHER_ORDER": "Suite à une autre demande"
     },
     "MRN": "N° de dossier",
     "VIEW_FULL_RESULT": "Voir le résultat complet",
@@ -8980,6 +8982,8 @@
         "CRITICAL_LAB_RESULT_ESCALATION": "Escalade — résultat d’analyse critique",
         "DISCHARGE_SUMMARY": "Compte rendu de sortie",
         "LAB_ORDER_RECEIVED": "Demande d’analyse reçue",
+        "LAB_REFLEX_ORDER_ADDED": "Analyse réflexe ajoutée",
+        "LAB_REFLEX_NO_LONGER_INDICATED": "Analyse réflexe plus indiquée",
         "LAB_RESULT": "Résultat d’analyse",
         "LAB_SPECIMEN_REJECTED": "Échantillon rejeté",
         "LICENSE_EXPIRY": "Expiration de licence",

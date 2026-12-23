@@ -2686,6 +2686,7 @@ public class LabResultServiceImpl implements LabResultService {
             .reflexParentOrderId(parent.getId())
             .reflexParentOrderNumber(parent.getOrderNumber())
             .reflexRuleId(rule.getId())
+            .reflexAfterValidation(Boolean.TRUE)
             .orderChannel(parent.getOrderChannel())
             .orderChannelOther(parent.getOrderChannelOther())
             // A reflex order is the parent order continued (B12): the same
@@ -2716,6 +2717,9 @@ public class LabResultServiceImpl implements LabResultService {
         // reflex order is still an order arriving at that laboratory, and it
         // is announced the way createLabOrder announces one.
         routingNotifier.notifyPerformingLab(saved);
+        // R116 RT2-L4: and a reflex order performed here is announced to this laboratory, which found it only
+        // on its worklist.
+        routingNotifier.notifyReflexOrderAdded(saved);
         // R116-P2-02: the clinician the order is filed under is told a test was added in their name.
         if (releaseNotifier != null) {
             releaseNotifier.prescriberReflexOrderAdded(saved);

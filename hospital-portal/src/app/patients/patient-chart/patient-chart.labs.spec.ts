@@ -374,6 +374,13 @@ describe('PatientChartComponent — labs section', () => {
           reflexOrder: true,
           reflexParentOrderId: parentId,
           reflexParentOrderCode: 'LAB-000037',
+          reflexAfterValidatedResult: true,
+        }),
+        order({
+          id: 'o-3',
+          labOrderCode: 'LAB-0003',
+          reflexOrder: true,
+          reflexParentOrderCode: 'LAB-000020',
         }),
       ],
     });
@@ -385,6 +392,12 @@ describe('PatientChartComponent — labs section', () => {
     expect(reflex).withContext('the reflex order is labelled').not.toBeNull();
     expect(reflex.textContent).toContain('LAB.REFLEX_ORDER.AUTOMATIC');
     expect(reflex.textContent).toContain('LAB.REFLEX_ORDER.AFTER_ORDER');
+    // R116 RT2-L1: an order added before the fix (it fired on a result only typed) never says « validé ».
+    const legacy = fixture.nativeElement.querySelector(
+      '[data-testid="chart-lab-reflex-o-3"]',
+    ) as HTMLElement;
+    expect(legacy.textContent).toContain('LAB.REFLEX_ORDER.FOLLOWS_ORDER');
+    expect(legacy.textContent).not.toContain('LAB.REFLEX_ORDER.AFTER_ORDER');
     expect(fixture.nativeElement.querySelector('[data-testid="chart-lab-reflex-o-2"]'))
       .withContext('an order a person placed carries no reflex label')
       .toBeNull();

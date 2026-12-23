@@ -51,6 +51,10 @@ const NO_DESTINATION = {
   CRITICAL_IMAGING_FINDING_ESCALATION:
     'staff only (escalation chain); the staff bell expands the message',
   LAB_ORDER_RECEIVED: 'staff only (performing laboratory); the staff bell expands the message',
+  LAB_REFLEX_NO_LONGER_INDICATED:
+    'staff only (performing laboratory and its director); the staff bell expands the message',
+  LAB_REFLEX_ORDER_ADDED:
+    'staff only (performing laboratory and its director); the staff bell expands the message',
   LAB_SPECIMEN_REJECTED: 'staff only (ordering clinician); the staff bell expands the message',
   LICENSE_EXPIRY: 'staff only (credentialing); the staff bell expands the message',
   MATERNITY_ALERT: 'staff only (maternity team); the staff bell expands the message',

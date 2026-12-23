@@ -11,10 +11,19 @@ import { refusalReason } from '../shared/refusal-reason';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PluralPipe } from '../shared/i18n/plural';
 
+import { UnbrokenIdsPipe } from '../shared/identifiers/unbroken-ids.pipe';
 @Component({
   selector: 'app-notification-list',
   standalone: true,
-  imports: [PluralPipe, DateTimePipe, ServerTimePipe, CommonModule, RouterLink, TranslateModule],
+  imports: [
+    PluralPipe,
+    DateTimePipe,
+    ServerTimePipe,
+    CommonModule,
+    RouterLink,
+    TranslateModule,
+    UnbrokenIdsPipe,
+  ],
   templateUrl: './notification-list.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './notification-list.scss',

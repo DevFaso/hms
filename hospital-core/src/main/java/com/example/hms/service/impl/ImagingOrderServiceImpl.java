@@ -1,5 +1,6 @@
 package com.example.hms.service.impl;
 
+import com.example.hms.service.imaging.ImagingStudyIdentity;
 import com.example.hms.service.recordaccess.RestrictedVisitScope;
 import com.example.hms.enums.ImagingModality;
 import com.example.hms.enums.ImagingOrderStatus;
@@ -127,8 +128,8 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         // QA D3903: the server finds the duplicate itself, over at least the default window (a
         // client cannot narrow it away), and a duplicate is placed only with its reason, flag or no flag.
         List<ImagingOrder> duplicateMatches = loadDuplicateMatches(patient.getId(), hospital.getId(),
-            imagingOrder.getModality(), imagingOrder.getBodyRegion(),
-            enforcedLookback(request.getDuplicateLookbackDays()));
+            imagingOrder.getModality(), imagingOrder.getBodyRegion(), imagingOrder.getStudyType(),
+            imagingOrder.getCatalogueItemId(), enforcedLookback(request.getDuplicateLookbackDays()));
         com.example.hms.service.imaging.ImagingDuplicateOverride.requireReasonForDuplicate(request, duplicateMatches);
         if (!duplicateMatches.isEmpty()) {
             imagingOrder.setDuplicateOfRecentOrder(true);
@@ -1077,6 +1078,14 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
     @Override
     @Transactional(readOnly = true)
     public List<ImagingOrderDuplicateMatchDTO> previewDuplicates(UUID patientId, UUID hospitalId, ImagingModality modality, String bodyRegion, Integer lookbackDays) {
+        return previewDuplicatesOfExam(patientId, hospitalId, modality, bodyRegion, null, null, lookbackDays);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ImagingOrderDuplicateMatchDTO> previewDuplicatesOfExam(UUID patientId, UUID hospitalId, ImagingModality modality,
+                                                                 String bodyRegion, String studyType, UUID catalogueItemId,
+                                                                 Integer lookbackDays) {
         if (patientId == null || modality == null) {
             return Collections.emptyList();
         }
@@ -1101,7 +1110,16 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         if (!registrationRepository.existsByPatientIdAndHospitalId(patientId, targetHospitalId)) {
             throw new ResourceNotFoundException("patient.notFound", patientId);
         }
-        List<ImagingOrder> matches = loadDuplicateMatches(patientId, targetHospitalId, modality, bodyRegion, lookbackDays);
+        // Review of #1776: a typed exam is resolved to its catalogue item as submission resolves it (label or
+        // code), so the preview warns about what the order will be compared on.
+        // ...and a picked exam takes the catalogue's modality, and its region when the form's is empty, as at
+        // submission: the preview compares the study the server will.
+        com.example.hms.service.imaging.ImagingCatalogueService.ExamPreview exam = imagingCatalogueService == null
+            ? new com.example.hms.service.imaging.ImagingCatalogueService.ExamPreview(modality, bodyRegion, studyType,
+                catalogueItemId)
+            : imagingCatalogueService.previewOf(modality, bodyRegion, studyType, catalogueItemId, targetHospitalId);
+        List<ImagingOrder> matches = loadDuplicateMatches(patientId, targetHospitalId, exam.modality(),
+            exam.bodyRegion(), exam.studyType(), exam.catalogueItemId(), lookbackDays);
         return matches.stream()
             .map(imagingOrderMapper::toDuplicateMatchDTO)
             .toList();
@@ -1162,15 +1180,26 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
     /**
      * This patient's possible duplicates at {@code hospitalId} only (QA D1920),
      * inside the requested window clamped to {@link #MAX_DUPLICATE_LOOKBACK_DAYS}.
-     * No hospital, no matches: an order without one duplicates nothing.
+     * No hospital, no matches: an order without one duplicates nothing. QA R116 RT1-L1: without a region,
+     * the modality alone no longer decides; the exam ordered does ({@link ImagingStudyIdentity}).
      */
-    private List<ImagingOrder> loadDuplicateMatches(UUID patientId, UUID hospitalId, ImagingModality modality, String bodyRegion, Integer lookbackDays) {
+    private List<ImagingOrder> loadDuplicateMatches(UUID patientId, UUID hospitalId, ImagingModality modality,
+                                                    String bodyRegion, String studyType, UUID catalogueItemId,
+                                                    Integer lookbackDays) {
         if (patientId == null || hospitalId == null || modality == null) {
             return Collections.emptyList();
         }
         LocalDateTime orderedAfter = LocalDateTime.now().minusDays(duplicateWindowDays(lookbackDays));
         String normalizedBodyRegion = normalizeBodyRegion(bodyRegion);
-        return imagingOrderRepository.findPotentialDuplicates(patientId, hospitalId, modality, normalizedBodyRegion, orderedAfter);
+        List<ImagingOrder> sameModality = imagingOrderRepository.findPotentialDuplicates(patientId, hospitalId,
+            modality, normalizedBodyRegion, orderedAfter);
+        if (sameModality == null) {
+            return Collections.emptyList();
+        }
+        return sameModality.stream()
+            .filter(candidate -> ImagingStudyIdentity.sameStudy(candidate, normalizedBodyRegion, studyType,
+                catalogueItemId))
+            .toList();
     }
 
     /**
@@ -1187,6 +1216,8 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
             order.getHospital() != null ? order.getHospital().getId() : null,
             order.getModality(),
             order.getBodyRegion(),
+            order.getStudyType(),
+            order.getCatalogueItemId(),
             enforcedLookback(request.getDuplicateLookbackDays())
         ).stream().filter(match -> order.getId() == null || !order.getId().equals(match.getId())).toList();
         boolean studyChanged = !java.util.Objects.equals(studyKeyBefore, duplicateKeyOf(order));
@@ -1217,7 +1248,10 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         return (order.getPatient() != null ? order.getPatient().getId() : null) + "|"
             + (order.getHospital() != null ? order.getHospital().getId() : null) + "|"
             + order.getModality() + "|" + java.util.Optional.ofNullable(normalizeBodyRegion(order.getBodyRegion()))
-                .map(region -> region.toLowerCase(java.util.Locale.ROOT)).orElse(null);
+                .map(region -> region.toLowerCase(java.util.Locale.ROOT)).orElse(null)
+            // QA R116 RT1-L1: without a region the exam names the study, so changing it is a new decision.
+            + "|" + order.getCatalogueItemId() + "|" + java.util.Optional.ofNullable(order.getStudyType())
+                .map(study -> study.trim().toLowerCase(java.util.Locale.ROOT)).orElse(null);
     }
 
     /** The window in days: the default when none or a non-positive one is asked, never above the cap. */

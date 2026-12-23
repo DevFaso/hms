@@ -2449,6 +2449,8 @@ class LabResultServiceImplLifecycleTest {
         assertThat(reflex.getReflexParentOrderId()).isEqualTo(order.getId());
         assertThat(reflex.getReflexParentOrderNumber()).isEqualTo("LAB-000037");
         assertThat(reflex.getReflexRuleId()).isEqualTo(nfsRule.getId());
+        // QA R116 RT2-L1: the order says it followed a validated result (V725's legacy rows do not).
+        assertThat(reflex.getReflexAfterValidation()).isTrue();
         assertThat(reflex.getOrderingStaff()).isSameAs(order.getOrderingStaff());
         // The clinician's own words, no English sentence and no raw id.
         assertThat(reflex.getClinicalIndication()).isEqualTo("Insuffisance rénale suivie");
@@ -2456,6 +2458,8 @@ class LabResultServiceImplLifecycleTest {
         assertThat(UUID_TEXT.matcher(reflex.getClinicalIndication()).find()).isFalse();
         // The prescriber is told a test was added in their name.
         verify(releaseNotifier).prescriberReflexOrderAdded(reflex);
+        // QA R116 RT2-L4: and its laboratory is told the test was added.
+        verify(routingNotifier).notifyReflexOrderAdded(reflex);
     }
 
     @Test

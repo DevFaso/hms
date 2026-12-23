@@ -102,6 +102,7 @@ public class LabOrderMapper {
             // The number, never the id: an order numbered before V205 shows the label without one.
             .reflexParentOrderCode(labOrder.getReflexParentOrderNumber())
             .reflexRuleId(labOrder.getReflexRuleId() != null ? labOrder.getReflexRuleId().toString() : null)
+            .reflexAfterValidatedResult(Boolean.TRUE.equals(labOrder.getReflexAfterValidation()))
             .medicalNecessityNote(labOrder.getMedicalNecessityNote())
         .notes(labOrder.getNotes())
         .cancellationReason(labOrder.getCancellationReason())

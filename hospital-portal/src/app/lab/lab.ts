@@ -59,6 +59,7 @@ import {
 } from './shared/lab-order-state';
 import { labSeverityFlag, labSeverityTone, LabSeverityFlag } from './shared/lab-severity';
 import { formatLabReferenceRange } from './shared/reference-range-text';
+import { reflexOrigin } from './shared/reflex-origin';
 import { LabValuePipe } from './shared/lab-value.pipe';
 import { ResultRangeComponent } from './shared/result-range.component';
 import { LabCorrectionBadgeComponent } from './shared/lab-correction-badge.component';
@@ -404,6 +405,8 @@ export class LabComponent implements OnInit {
    * (LabOrderServiceImpl.LAB_PRIORITIES). ASAP was offered and refused with a 400.
    * Labelled through the labOrderPriority enum domain, never shown raw.
    */
+  /** QA R116 RT2-L1: which order a reflex order follows, « validé » only when it followed a validated result. */
+  readonly reflexOrigin = reflexOrigin;
   readonly priorities = ['ROUTINE', 'URGENT', 'STAT'];
 
   /** QA D963: LabOrderChannel, labelled through the labOrderChannel enum domain. */

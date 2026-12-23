@@ -909,6 +909,9 @@ public class AuthController {
         String jti = jwtTokenProvider.getJtiFromToken(jwt);
         long expMs = jwtTokenProvider.getExpiration(jwt).getTime();
         String subject = jwtTokenProvider.getUsernameFromJWT(jwt);
+        // R116 RT1-L3: read before this sign-out revokes it. A token a first sign-out already killed is
+        // revoked by nobody a second time: no further « Jeton révoqué » row (it named no user either).
+        boolean alreadyRevoked = tokenKnownRevoked(jti);
         com.example.hms.security.context.ImpersonationContext supportSession = verifiedSupportSession(jwt, jti, expMs);
         if (supportSession == null) {
             owner.username = subject;
@@ -926,7 +929,7 @@ public class AuthController {
         String sessionId = jwtTokenProvider.getSessionId(jwt);
         revokeSession(sessionId, owner.username, com.example.hms.security.ClientAddress.of(request), occasion);
         endedSessionIds.add(sessionId);
-        if (jti != null) {
+        if (jti != null && !alreadyRevoked) {
             if (!owner.supportTokenRevoked) {
                 // A support-session token was revoked above already.
                 tokenBlacklistService.blacklist(jti, expMs);
@@ -1133,6 +1136,7 @@ public class AuthController {
             // session read from it); the refresh token names the session too.
             String sessionId = jwtTokenProvider.getSessionId(refreshToken);
             String jti = jwtTokenProvider.getJtiFromToken(refreshToken);
+            boolean alreadyRevoked = tokenKnownRevoked(jti);
             long refreshExpMs = jti == null ? 0L : jwtTokenProvider.getExpiration(refreshToken).getTime();
             endedSessionIds.add(sessionId);
             if (owner.supportSession) {
@@ -1141,6 +1145,10 @@ public class AuthController {
                 revokeSession(sessionId, subject, ip, occasion);
             }
             if (jti == null) {
+                return subject;
+            }
+            if (alreadyRevoked) {
+                // R116 RT1-L3: revoked by an earlier sign-out; nothing is revoked, nothing recorded, again.
                 return subject;
             }
             if (!owner.supportSession) {
@@ -1199,6 +1207,23 @@ public class AuthController {
         }
         if (notRevoked != null) {
             throw notRevoked;
+        }
+    }
+
+    /**
+     * R116 RT1-L3: whether the store says this token is revoked already. A revocation only HELD (the store
+     * did not take it; S1756-1) is not done yet: this sign-out does it, and records it. A store that cannot
+     * be read says nothing: the token is revoked, and recorded, as if it were live.
+     */
+    private boolean tokenKnownRevoked(String jti) {
+        if (jti == null) {
+            return false;
+        }
+        try {
+            return tokenBlacklistService.isBlacklisted(jti) && !tokenBlacklistService.isRevocationHeld(jti);
+        } catch (RuntimeException unreadable) {
+            log.warn("[LOGOUT] Could not read the token store: {}", unreadable.getClass().getSimpleName());
+            return false;
         }
     }
 

@@ -52,6 +52,7 @@ import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { RangePagerComponent } from '../../shared/range-pager/range-pager.component';
 import { RestrictedRowsComponent } from '../restricted-rows/restricted-rows.component';
 import { shortOrderCode } from '../../shared/lab/order-code';
+import { reflexOrigin } from '../../lab/shared/reflex-origin';
 import { DialogFocusDirective } from '../../shared/a11y/dialog-focus.directive';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { LabCorrectionBadgeComponent } from '../../lab/shared/lab-correction-badge.component';
@@ -107,6 +108,8 @@ const UNSCOPED_KEY = 'UNSCOPED';
 export class PatientChartComponent implements OnInit, OnChanges {
   /** QA D227: a readable order code, not the raw id. */
   readonly shortOrderCode = shortOrderCode;
+  /** QA R116 RT2-L1: which order a reflex order follows, « validé » only when it followed a validated result. */
+  readonly reflexOrigin = reflexOrigin;
   @Input({ required: true }) patientId = '';
   /**
    * E9 #64 — bumped by the host when a break-the-glass session is declared

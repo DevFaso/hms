@@ -108,7 +108,9 @@
                 tabindex="0"
               >
                 <td>{{ culture.createdAt | serverTime | dateTime }}</td>
-                <td>{{ shortOrderCode(culture.labOrderCode) || '—' }}</td>
+                <td>
+                  <span class="id-nowrap">{{ shortOrderCode(culture.labOrderCode) || '—' }}</span>
+                </td>
                 <td>{{ culture.patientName || '—' }}</td>
                 <td>{{ culture.labTestName || '—' }}</td>
                 <td>{{ culture.specimenSource || '—' }}</td>

@@ -239,6 +239,32 @@ class ImagingReportServiceImplTest {
         assertThat(created.getInterpretingProvider()).isSameAs(caller);
     }
 
+    /** R116 RT2-L5 class: a study is not performed before it was ordered; on create and on revision. */
+    @Test
+    void r116_aPerformedTimeBeforeTheOrderIsRefused() {
+        java.time.LocalDateTime orderedAt = java.time.LocalDateTime.now().withSecond(0).withNano(0).minusHours(1);
+        imagingOrder.setOrderedAt(orderedAt);
+        when(imagingReportRepository.findTopByImagingOrder_IdOrderByReportVersionDesc(orderId)).thenReturn(Optional.empty());
+        when(imagingReportRepository.findFirstByImagingOrder_IdAndLatestVersionIsTrue(orderId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> imagingReportService.createReport(ImagingReportUpsertRequestDTO.builder()
+            .imagingOrderId(orderId)
+            .findings("No acute intracranial abnormality.")
+            .performedAt(orderedAt.minusMinutes(1))
+            .build()))
+            .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
+                ex -> assertThat(ex.getField()).isEqualTo("performedAt"));
+
+        persistedReport();
+        assertThatThrownBy(() -> imagingReportService.updateReport(reportId, ImagingReportUpsertRequestDTO.builder()
+            .findings("No acute intracranial abnormality.")
+            .performedAt(orderedAt.minusDays(1))
+            .build()))
+            .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
+                ex -> assertThat(ex.getField()).isEqualTo("performedAt"));
+        verify(imagingReportRepository, never()).save(any(ImagingReport.class));
+    }
+
     @Test
     void qaD6104_aReportWrittenWithoutANumberIsNumberedAndAGivenNumberIsKept() {
         when(imagingReportRepository.findTopByImagingOrder_IdOrderByReportVersionDesc(orderId)).thenReturn(Optional.empty());
