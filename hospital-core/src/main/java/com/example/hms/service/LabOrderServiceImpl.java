@@ -1246,6 +1246,8 @@ public class LabOrderServiceImpl implements LabOrderService {
         // and the prescriber told (QA D4149); no person cancelled it, so they are always told.
         labOrder.setStatus(LabOrderStatus.CANCELLED);
         LabOrder saved = labOrderRepository.save(labOrder);
+        // QA R116-P2-01: a reflex order billed before its parent's correction leaves the invoice too.
+        releaseInvoiceLines(saved.getId(), saved.getHospital());
         resultReleaseNotifier.prescriberOrderWithdrawn(saved, false, null);
         return true;
     }

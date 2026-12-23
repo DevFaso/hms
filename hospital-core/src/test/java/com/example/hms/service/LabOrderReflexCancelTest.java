@@ -36,6 +36,7 @@ class LabOrderReflexCancelTest {
 
     @Mock private LabOrderRepository labOrderRepository;
     @Mock private LabResultReleaseNotifier resultReleaseNotifier;
+    @Mock private com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling;
 
     @InjectMocks
     private LabOrderServiceImpl labOrderService;
@@ -48,6 +49,10 @@ class LabOrderReflexCancelTest {
         reflex.setId(UUID.randomUUID());
         reflex.setReflexParentOrderId(UUID.randomUUID());
         reflex.setReflexParentOrderNumber("LAB-000037");
+        com.example.hms.model.Hospital hospital = new com.example.hms.model.Hospital();
+        hospital.setId(UUID.randomUUID());
+        reflex.setHospital(hospital);
+        labOrderService.setCancelledOrderBilling(cancelledOrderBilling);
         org.mockito.Mockito.lenient().when(labOrderRepository.findWithLockById(reflex.getId()))
             .thenReturn(Optional.of(reflex));
     }
@@ -67,6 +72,9 @@ class LabOrderReflexCancelTest {
         verify(labOrderRepository).save(reflex);
         // No person cancelled it, so the prescriber is always told.
         verify(resultReleaseNotifier).prescriberOrderWithdrawn(same(reflex), anyBoolean(), isNull());
+        // QA R116-P2-01: in the same transaction, the order leaves its invoice.
+        verify(cancelledOrderBilling).orderWithdrawn(com.example.hms.service.billing.BillableOrderType.LAB_ORDER,
+            reflex.getId(), reflex.getHospital().getId());
     }
 
     @ParameterizedTest
@@ -83,6 +91,7 @@ class LabOrderReflexCancelTest {
         assertThat(reflex.getCancellationReason()).isNull();
         verify(labOrderRepository, never()).save(any());
         verify(resultReleaseNotifier, never()).prescriberOrderWithdrawn(any(), anyBoolean(), any());
+        verify(cancelledOrderBilling, never()).orderWithdrawn(any(), any(), any());
     }
 
     @Test
