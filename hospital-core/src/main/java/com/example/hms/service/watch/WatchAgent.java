@@ -107,8 +107,14 @@ public abstract class WatchAgent {
         LocalDateTime at = finding.getFirstSeenAt();
         boolean stillThere = readRecords(at.minus(DOUBLE_CLICK), at.plus(DOUBLE_CLICK)).stream()
             .anyMatch(signal -> signal.rule() == finding.getRule()
-                && Objects.equals(signal.referenceId(), finding.getReferenceId()));
+                && Objects.equals(signal.referenceId(), finding.getReferenceId())
+                && repeatsTheSame(finding, signal));
         return stillThere ? WatchVerdict.REPEATED : WatchVerdict.GONE;
+    }
+
+    /** Another pair is another report. One made before V754 did not store its pair. */
+    private static boolean repeatsTheSame(WatchFinding finding, WatchSignal signal) {
+        return finding.getPairedWithId() == null || finding.getPairedWithId().equals(signal.pairedWithId());
     }
 
     private List<WatchActivity> successesSince(WatchFinding finding, LocalDateTime now) {

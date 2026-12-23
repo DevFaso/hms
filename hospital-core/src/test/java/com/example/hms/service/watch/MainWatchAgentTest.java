@@ -279,6 +279,21 @@ class MainWatchAgentTest {
     }
 
     @Test
+    void aRepeatIsNotHiddenByABurstOfFailuresInOneRound() {
+        request(500, 50);
+        clock.move(Duration.ofSeconds(11));
+        for (int i = 0; i < WatchActivityLog.FAILURES_PER_ROUTE; i++) {
+            activityLog.note(WatchFunction.INVOICES, "GET", true, ROUTE, 500, 50);
+        }
+        roundAfter(1);
+        assertThat(only().getOccurrences()).isEqualTo(WatchActivityLog.FAILURES_PER_ROUTE);
+        workingRequests();
+        roundAfter(31);
+        assertThat(only().getOccurrences()).as("read once").isEqualTo(WatchActivityLog.FAILURES_PER_ROUTE);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
+    }
+
+    @Test
     void aDismissedFailureThatComesBackIsConfirmed() {
         aFailureNobodyMeetsAgainIsDismissedOnceTheFunctionWorked();
         request(500, 50);
@@ -437,6 +452,41 @@ class MainWatchAgentTest {
         assertThat(saved.get(1).getReferenceId()).isEqualTo(third.id());
         assertThat(saved.get(1).getPairedWithId()).isEqualTo(first.id());
         assertThat(saved.get(1).getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
+    }
+
+    @Test
+    void aPaymentThatRepeatsAnotherOneByItsSecondCheckIsReportedWithThatOne() {
+        UUID cashier = UUID.randomUUID();
+        UUID invoice = UUID.randomUUID();
+        LocalDateTime now = LocalDateTime.now(clock);
+        PaymentRow reversed = transfer(invoice, null, cashier, now);
+        PaymentRow confirmedLate = transfer(invoice, null, cashier, now.plusSeconds(2));
+        PaymentRow repeated = transfer(invoice, null, cashier, now.plusSeconds(4));
+        payments.addAll(List.of(reversed, repeated));
+        roundAfter(20);
+        assertThat(only().getPairedWithId()).isEqualTo(reversed.id());
+
+        payments.remove(reversed);
+        payments.add(confirmedLate);
+        roundAfter(31);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.DISMISSED);
+        roundAfter(15);
+        roundAfter(31);
+        assertThat(saved).hasSize(2);
+        assertThat(saved.get(1).getPairedWithId()).isEqualTo(confirmedLate.id());
+        assertThat(saved.get(1).getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
+    }
+
+    @Test
+    void aDuplicateReportedBeforeItsPairWasStoredIsStillCheckedAgain() {
+        UUID cashier = UUID.randomUUID();
+        UUID invoice = UUID.randomUUID();
+        LocalDateTime now = LocalDateTime.now(clock);
+        payments.addAll(List.of(transfer(invoice, null, cashier, now), transfer(invoice, null, cashier, now.plusSeconds(4))));
+        roundAfter(20);
+        only().setPairedWithId(null);
+        roundAfter(31);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
     }
 
     @Test

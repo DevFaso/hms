@@ -37,6 +37,7 @@ public class MainWatchAgent {
 
     private final Map<WatchAgentName, WatchAgent> agents;
     private final WatchFindingRepository findings;
+    private final WatchActivityLog activityLog;
     private final WatchAgentsProperties properties;
     private final Clock clock;
     private final TransactionTemplate transaction;
@@ -46,6 +47,7 @@ public class MainWatchAgent {
                           WatchAgentsProperties properties, Clock clock, PlatformTransactionManager transactions) {
         this.agents = agents.stream().collect(Collectors.toMap(WatchAgent::name, Function.identity()));
         this.findings = findings;
+        this.activityLog = activityLog;
         this.properties = properties;
         this.clock = clock;
         this.transaction = new TransactionTemplate(transactions);
@@ -58,6 +60,7 @@ public class MainWatchAgent {
         transaction.executeWithoutResult(status -> readAndDecide(now));
         // Only once committed: after a round that failed, the next one reads the same requests again.
         requestsReadUntil = now;
+        activityLog.failuresRead(now);
     }
 
     private void readAndDecide(LocalDateTime now) {

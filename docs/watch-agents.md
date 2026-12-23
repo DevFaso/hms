@@ -39,8 +39,8 @@ These are fixed rules. No AI model is called and nothing leaves the server.
   pharmacy or billing route is neither watched nor listed here.
 - A repeat the cashier confirmed on purpose within 15 seconds is listed too: the confirmation is not stored.
 - A stock movement has no link to its dispense, so two dispenses of one lot within 30 seconds can hide a missing one.
-- When rounds stop for a while, the log keeps the last 100 failures of each route and the last 5,000 other requests: no
-  failing route is lost, but an older slow response can be.
+- When rounds stop for a while, the log keeps the first and the last 99 unread failures of each route, and the last 5,000
+  other requests: no failing route is lost, but an older slow response can be.
 - Request counts live in one instance's memory and restart with it. Move them to a shared store before turning the agents
   on where more than one instance runs.
 

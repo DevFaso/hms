@@ -19,8 +19,8 @@ import java.util.stream.Stream;
 
 /**
  * The recent requests on watched routes, in this instance's memory, and how often each function worked today. Bounded,
- * so a busy day cannot grow it. Failures are kept apart, so requests that work never push one out before a round has
- * read it. Empty after a restart. A second instance would keep its own: a shared store comes before the agents run on
+ * so a busy day cannot grow it. Failures are kept apart until a round has read them, so requests that work never push
+ * one out. Empty after a restart. A second instance would keep its own: a shared store comes before the agents run on
  * more than one.
  */
 @Component
@@ -28,13 +28,13 @@ import java.util.stream.Stream;
 public class WatchActivityLog {
 
     static final int CAPACITY = 5000;
-    /** The latest failures kept of each method and route; the routes themselves are a fixed list. */
+    /** The unread failures kept of each method and route, the first and the latest; the routes are a fixed list. */
     static final int FAILURES_PER_ROUTE = 100;
 
     private final Clock clock;
     private final LocalDateTime startedAt;
     private final Deque<WatchActivity> recent = new ArrayDeque<>();
-    private final Map<String, Deque<WatchActivity>> failures = new HashMap<>();
+    private final Map<String, Deque<WatchActivity>> unreadFailures = new HashMap<>();
     private final Map<WatchFunction, Integer> usesToday = new EnumMap<>(WatchFunction.class);
     private LocalDate day;
 
@@ -50,20 +50,31 @@ public class WatchActivityLog {
         rollDay(now.toLocalDate());
         WatchActivity activity = new WatchActivity(function, method, readsOnly, route, status, durationMs, now);
         if (activity.failed()) {
-            keep(failures.computeIfAbsent(method + " " + route, key -> new ArrayDeque<>()), activity, FAILURES_PER_ROUTE);
+            keepFailure(unreadFailures.computeIfAbsent(method + " " + route, key -> new ArrayDeque<>()), activity);
         } else {
-            keep(recent, activity, CAPACITY);
+            if (recent.size() == CAPACITY) {
+                recent.removeFirst();
+            }
+            recent.addLast(activity);
         }
         if (activity.succeeded()) {
             usesToday.merge(function, 1, Integer::sum);
         }
     }
 
-    private static void keep(Deque<WatchActivity> latest, WatchActivity activity, int capacity) {
-        if (latest.size() == capacity) {
-            latest.removeFirst();
+    /** The first one stays: with the latest, it shows whether the problem came back or was one moment. */
+    private static void keepFailure(Deque<WatchActivity> unread, WatchActivity failure) {
+        if (unread.size() == FAILURES_PER_ROUTE) {
+            WatchActivity first = unread.removeFirst();
+            unread.removeFirst();
+            unread.addFirst(first);
         }
-        latest.addLast(activity);
+        unread.addLast(failure);
+    }
+
+    /** A round that read the failures up to {@code until} is committed: the findings remember them from here. */
+    synchronized void failuresRead(LocalDateTime until) {
+        unreadFailures.values().forEach(unread -> unread.removeIf(failure -> !failure.at().isAfter(until)));
     }
 
     /** The time as the database keeps it, so a finding read back is never earlier than the request it came from. */
@@ -71,9 +82,9 @@ public class WatchActivityLog {
         return LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
     }
 
-    /** The requests finished after {@code after} and no later than {@code until}, oldest first. */
+    /** The requests finished after {@code after} and no later than {@code until}, oldest first; failures only unread. */
     public synchronized List<WatchActivity> between(LocalDateTime after, LocalDateTime until) {
-        return Stream.concat(recent.stream(), failures.values().stream().flatMap(Deque::stream))
+        return Stream.concat(recent.stream(), unreadFailures.values().stream().flatMap(Deque::stream))
             .filter(activity -> activity.at().isAfter(after) && !activity.at().isAfter(until))
             .sorted(Comparator.comparing(WatchActivity::at)).toList();
     }
