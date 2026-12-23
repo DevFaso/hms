@@ -93,6 +93,23 @@ describe('MtmReviewComponent (QA D886)', () => {
     expect(component.showForm()).toBeFalse();
   });
 
+  it('R116-RT1-L2: a reader who cannot act is told so and gets no empty column of actions', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('th.col-actions')).not.toBeNull();
+    TestBed.inject(RoleContextService).hasAnyActiveRole = () => false;
+    const readOnly = TestBed.createComponent(MtmReviewComponent);
+    readOnly.detectChanges();
+    const el = readOnly.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="mtm-subtitle"]')?.textContent).toContain(
+      'PHARMACY.MTM_SUBTITLE_READ_ONLY',
+    );
+    expect(el.querySelector('[data-testid="mtm-patient-r-draft"]')).not.toBeNull();
+    expect(el.querySelector('th.col-actions')).toBeNull();
+    expect(el.querySelectorAll('tbody tr:first-child td').length).toBe(
+      el.querySelectorAll('thead th').length,
+    );
+  });
+
   it('does not offer DRAFT for a referred review', () => {
     component.openEdit(review('r-ref', 'REFERRED', '2026-11-09'));
     fixture.detectChanges();
