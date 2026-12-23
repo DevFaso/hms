@@ -1137,7 +1137,7 @@
     "ACTION_ERROR": "L’action n’a pas abouti. Réessayez.",
     "OFF": "Les agents de surveillance ne sont pas activés dans cet environnement.",
     "GRAPH": "Agents et fonctions suivies",
-    "USES": "Requêtes aujourd’hui : {{ count }}",
+    "USES": "Requêtes réussies aujourd’hui : {{ count }}",
     "NO_REPORT": "Aucun problème signalé.",
     "PRIVACY": "Les agents ne lisent ni le nom du patient, ni celui de l’utilisateur, ni le contenu saisi.",
     "FINDINGS": "Problèmes confirmés",
@@ -1162,7 +1162,7 @@
       "WORKING": "Fonctionne",
       "CHECKING": "En vérification",
       "ISSUE": "Problème confirmé",
-      "NOT_USED": "Pas utilisée aujourd’hui"
+      "NOT_USED": "Aucune réussite aujourd’hui"
     },
     "SEVERITY": {
       "ALL": "Toutes",

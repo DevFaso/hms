@@ -18,6 +18,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionSystemException;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -36,7 +38,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
 /** The whole exchange, on a clock the test moves: report, second check, decision. */
@@ -49,6 +51,8 @@ class MainWatchAgentTest {
 
     @Mock
     private WatchFindingRepository repository;
+    @Mock
+    private PlatformTransactionManager transactions;
 
     private final List<WatchFinding> saved = new ArrayList<>();
     private final List<FillRow> fills = new ArrayList<>();
@@ -89,7 +93,7 @@ class MainWatchAgentTest {
             .filter(payment -> within(payment.createdAt(), call.getArgument(0), call.getArgument(1))).toList());
         when(repository.pharmacyPayments(any(), any())).thenReturn(List.of());
         mainAgent = new MainWatchAgent(List.of(new PharmacyWatchAgent(repository, activityLog, properties),
-            new BillingWatchAgent(repository, activityLog, properties)), repository, activityLog, properties, clock);
+            new BillingWatchAgent(repository, activityLog, properties)), repository, activityLog, properties, clock, transactions);
     }
 
     private WatchFinding keep(WatchFinding finding) {
@@ -150,11 +154,10 @@ class MainWatchAgentTest {
     @Test
     void aRoundThatFailsLosesNoReport() {
         request(500, 50);
-        when(repository.findByStatusInOrderByFirstSeenAtAsc(any())).thenThrow(new IllegalStateException("database away"));
-        assertThatThrownBy(() -> roundAfter(1)).isInstanceOf(IllegalStateException.class);
+        doThrow(new TransactionSystemException("commit refused")).doNothing().when(transactions).commit(any());
+        assertThatThrownBy(() -> roundAfter(1)).isInstanceOf(TransactionSystemException.class);
         saved.clear(); // rolled back
 
-        doReturn(List.of()).when(repository).findByStatusInOrderByFirstSeenAtAsc(any());
         roundAfter(15);
         assertThat(only().getRule()).isEqualTo(WatchRule.SERVER_ERROR);
     }
@@ -172,6 +175,30 @@ class MainWatchAgentTest {
         roundAfter(31);
         assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.DISMISSED);
         assertThat(only().getFindingNumber()).isNull();
+    }
+
+    @Test
+    void refusalsDoNotProveThatAFailureIsGone() {
+        request(500, 50);
+        roundAfter(1);
+        for (int i = 0; i < 5; i++) {
+            request(403, 50);
+        }
+        roundAfter(31);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CHECKING);
+        assertThat(activityLog.usesToday(WatchFunction.INVOICES)).isZero();
+    }
+
+    @Test
+    void aRepeatIsRememberedWhenTheRequestLogNoLongerHoldsIt() {
+        request(500, 50);
+        request(500, 50);
+        roundAfter(1);
+        for (int i = 0; i < WatchActivityLog.CAPACITY; i++) {
+            activityLog.record(WatchFunction.INVOICES, "POST", ROUTE, 200, 50);
+        }
+        roundAfter(31);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
     }
 
     @Test

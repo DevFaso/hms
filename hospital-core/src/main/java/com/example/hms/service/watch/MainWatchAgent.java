@@ -8,7 +8,8 @@ import com.example.hms.repository.watch.WatchFindingRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -37,21 +38,28 @@ public class MainWatchAgent {
     private final WatchFindingRepository findings;
     private final WatchAgentsProperties properties;
     private final Clock clock;
+    private final TransactionTemplate transaction;
     private LocalDateTime requestsReadUntil;
 
     public MainWatchAgent(List<WatchAgent> agents, WatchFindingRepository findings, WatchActivityLog activityLog,
-                          WatchAgentsProperties properties, Clock clock) {
+                          WatchAgentsProperties properties, Clock clock, PlatformTransactionManager transactions) {
         this.agents = agents.stream().collect(Collectors.toMap(WatchAgent::name, Function.identity()));
         this.findings = findings;
         this.properties = properties;
         this.clock = clock;
+        this.transaction = new TransactionTemplate(transactions);
         this.requestsReadUntil = activityLog.startedAt().minusNanos(1);
     }
 
     /** One round: take the new reports, then have the reports that are due checked again. */
-    @Transactional
     public void round() {
         LocalDateTime now = WatchActivityLog.now(clock);
+        transaction.executeWithoutResult(status -> readAndDecide(now));
+        // Only once committed: after a round that failed, the next one reads the same requests again.
+        requestsReadUntil = now;
+    }
+
+    private void readAndDecide(LocalDateTime now) {
         for (WatchAgent agent : agents.values()) {
             agent.observe(requestsReadUntil, now).forEach(signal -> take(signal, now));
         }
@@ -60,8 +68,6 @@ public class MainWatchAgent {
                 decide(finding, now);
             }
         }
-        // Last: a round that fails is rolled back, and the next one reads the same requests again.
-        requestsReadUntil = now;
     }
 
     private void take(WatchSignal signal, LocalDateTime now) {

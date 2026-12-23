@@ -1,7 +1,17 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { catchError, exhaustMap, filter, finalize, of, timer } from 'rxjs';
+import {
+  catchError,
+  exhaustMap,
+  filter,
+  finalize,
+  of,
+  startWith,
+  Subject,
+  switchMap,
+  timer,
+} from 'rxjs';
 
 import { ToastService } from '../../core/toast.service';
 import {
@@ -72,6 +82,8 @@ export class WatchComponent {
   readonly failed = signal(false);
   readonly busy = signal(false);
   readonly sheet = signal<WatchSeverity | 'ALL'>('ALL');
+  /** Asks again at once and drops the answer still on its way, which may predate the change. */
+  private readonly reload = new Subject<void>();
   private readonly picked = signal<WatchFunctionName | null>(null);
 
   readonly totals = computed(() =>
@@ -163,10 +175,15 @@ export class WatchComponent {
   );
 
   constructor() {
-    timer(0, WATCH_REFRESH_MS)
+    this.reload
       .pipe(
-        filter(() => !document.hidden && this.overview()?.enabled !== false),
-        exhaustMap(() => this.service.overview().pipe(catchError(() => of(null)))),
+        startWith(undefined),
+        switchMap(() =>
+          timer(0, WATCH_REFRESH_MS).pipe(
+            filter(() => !document.hidden && this.overview()?.enabled !== false),
+            exhaustMap(() => this.service.overview().pipe(catchError(() => of(null)))),
+          ),
+        ),
         takeUntilDestroyed(),
       )
       .subscribe((overview) => {
@@ -238,11 +255,7 @@ export class WatchComponent {
       .resolve(finding.id)
       .pipe(finalize(() => this.busy.set(false)))
       .subscribe({
-        next: () =>
-          this.service.overview().subscribe({
-            next: (overview) => this.overview.set(overview),
-            error: () => this.failed.set(true),
-          }),
+        next: () => this.reload.next(),
         error: () => this.refused(),
       });
   }

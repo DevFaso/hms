@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The recent requests on watched routes, in this instance's memory, and how often each function was used today. Bounded,
+ * The recent requests on watched routes, in this instance's memory, and how often each function worked today. Bounded,
  * so a busy day cannot grow it; empty after a restart. A second instance would keep its own: a shared store comes
  * before the agents run on more than one.
  */
@@ -43,8 +43,11 @@ public class WatchActivityLog {
         if (recent.size() == CAPACITY) {
             recent.removeFirst();
         }
-        recent.addLast(new WatchActivity(function, method, route, status, durationMs, now));
-        usesToday.merge(function, 1, Integer::sum);
+        WatchActivity activity = new WatchActivity(function, method, route, status, durationMs, now);
+        recent.addLast(activity);
+        if (activity.succeeded()) {
+            usesToday.merge(function, 1, Integer::sum);
+        }
     }
 
     /** The time as the database keeps it, so a finding read back is never earlier than the request it came from. */
@@ -57,6 +60,7 @@ public class WatchActivityLog {
         return recent.stream().filter(activity -> activity.at().isAfter(after) && !activity.at().isAfter(until)).toList();
     }
 
+    /** The requests that succeeded today. */
     public synchronized int usesToday(WatchFunction function) {
         rollDay(LocalDate.now(clock));
         return usesToday.getOrDefault(function, 0);

@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -114,6 +115,12 @@ class WatchAgentsIT {
             "Stock de pharmacie", "POST /pharmacy/stock-counts");
 
         console.resolve(finding.getId());
+        activityLog.record(WatchFunction.STOCK, "POST", "/pharmacy/stock-counts", 200, 40);
+        assertThat(state(WatchFunction.STOCK)).isEqualTo(State.WORKING);
+
+        // What a round read before the fix was marked cannot bring the issue back.
+        finding.setOccurrences(9);
+        assertThatThrownBy(() -> findings.saveAndFlush(finding)).isInstanceOf(OptimisticLockingFailureException.class);
         assertThat(state(WatchFunction.STOCK)).isEqualTo(State.WORKING);
         UUID id = finding.getId();
         assertThatThrownBy(() -> console.resolve(id)).isInstanceOf(BusinessException.class);

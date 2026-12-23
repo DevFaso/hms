@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS platform.watch_findings (
     next_check_at TIMESTAMP,
     decided_at TIMESTAMP,
     resolved_at TIMESTAMP,
+    version BIGINT NOT NULL DEFAULT 0,
     created_at TIMESTAMP NOT NULL,
     updated_at TIMESTAMP NOT NULL,
     CONSTRAINT uq_watch_finding_number UNIQUE (finding_number)

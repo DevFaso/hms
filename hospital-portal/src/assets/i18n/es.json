@@ -1137,7 +1137,7 @@
     "ACTION_ERROR": "La acción no se completó. Inténtelo de nuevo.",
     "OFF": "Los agentes de vigilancia no están activados en este entorno.",
     "GRAPH": "Agentes y funciones que siguen",
-    "USES": "Solicitudes hoy: {{ count }}",
+    "USES": "Solicitudes correctas hoy: {{ count }}",
     "NO_REPORT": "Ningún problema notificado.",
     "PRIVACY": "Los agentes no leen el nombre del paciente, ni el del usuario, ni lo que se escribe.",
     "FINDINGS": "Problemas confirmados",
@@ -1162,7 +1162,7 @@
       "WORKING": "Funciona",
       "CHECKING": "En comprobación",
       "ISSUE": "Problema confirmado",
-      "NOT_USED": "Sin uso hoy"
+      "NOT_USED": "Sin uso correcto hoy"
     },
     "SEVERITY": {
       "ALL": "Todas",

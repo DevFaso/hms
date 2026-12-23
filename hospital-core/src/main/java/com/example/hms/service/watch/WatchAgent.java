@@ -32,7 +32,7 @@ public abstract class WatchAgent {
     static final Duration SETTLE = Duration.ofSeconds(10);
     /** Two identical payments closer than this look like one action recorded twice. */
     static final Duration DOUBLE_CLICK = Duration.ofSeconds(15);
-    /** Requests needed since the report before a problem that did not come back is closed. */
+    /** Successes needed since the report before a problem that did not come back is closed. */
     static final int CLEAN_REQUESTS = 3;
     /** A closed error that returns within this time is confirmed at its second check. */
     static final Duration RETURNS_WITHIN = Duration.ofHours(24);
@@ -55,7 +55,7 @@ public abstract class WatchAgent {
             }
             if (activity.failed()) {
                 signals.add(ofRequest(WatchRule.SERVER_ERROR, activity));
-            } else if (slow(activity)) {
+            } else if (activity.succeeded() && slow(activity)) {
                 signals.add(ofRequest(WatchRule.SLOW_RESPONSE, activity));
             }
         }
@@ -72,18 +72,17 @@ public abstract class WatchAgent {
     }
 
     private WatchVerdict checkErrorAgain(WatchFinding finding, LocalDateTime now) {
-        List<WatchActivity> since = requestsSince(finding, now);
-        if (since.stream().anyMatch(WatchActivity::failed)
+        // The count is on the finding, so it outlives the request log: a restart or a busy day forgets no repeat.
+        if (finding.getOccurrences() > 1
             || findings.existsByRuleAndHttpMethodAndRouteAndStatusAndDecidedAtAfter(finding.getRule(),
                 finding.getHttpMethod(), finding.getRoute(), WatchFindingStatus.DISMISSED, now.minus(RETURNS_WITHIN))) {
             return WatchVerdict.REPEATED;
         }
-        return since.size() >= CLEAN_REQUESTS ? WatchVerdict.GONE : WatchVerdict.UNDECIDED;
+        return successesSince(finding, now).size() >= CLEAN_REQUESTS ? WatchVerdict.GONE : WatchVerdict.UNDECIDED;
     }
 
     private WatchVerdict checkSlowAgain(WatchFinding finding, LocalDateTime now) {
-        List<WatchActivity> since = requestsSince(finding, now).stream()
-            .filter(activity -> !activity.failed()).toList();
+        List<WatchActivity> since = successesSince(finding, now);
         if (since.size() < CLEAN_REQUESTS) {
             return WatchVerdict.UNDECIDED;
         }
@@ -99,9 +98,10 @@ public abstract class WatchAgent {
         return stillThere ? WatchVerdict.REPEATED : WatchVerdict.GONE;
     }
 
-    private List<WatchActivity> requestsSince(WatchFinding finding, LocalDateTime now) {
+    private List<WatchActivity> successesSince(WatchFinding finding, LocalDateTime now) {
         return activityLog.between(finding.getFirstSeenAt(), now).stream()
-            .filter(activity -> activity.sameRoute(finding.getHttpMethod(), finding.getRoute())).toList();
+            .filter(activity -> activity.succeeded()
+                && activity.sameRoute(finding.getHttpMethod(), finding.getRoute())).toList();
     }
 
     private boolean slow(WatchActivity activity) {

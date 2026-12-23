@@ -12,6 +12,11 @@ public record WatchActivity(WatchFunction function, String method, String route,
         return status >= 500;
     }
 
+    /** A refusal (4xx) is neither: the request may have stopped before the part that fails. */
+    boolean succeeded() {
+        return status < 400;
+    }
+
     boolean sameRoute(String otherMethod, String otherRoute) {
         return method.equals(otherMethod) && route.equals(otherRoute);
     }

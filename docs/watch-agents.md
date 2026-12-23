@@ -10,7 +10,7 @@ environment only (`app.watch.enabled`, variable `WATCH_AGENTS_ENABLED`). Page: `
 2. Every 15 seconds the watch agents (`PharmacyWatchAgent`, `BillingWatchAgent`) report what looks wrong.
 3. The main agent (`MainWatchAgent`) asks the agent that reported it to check again after 30 seconds.
 4. Found again: confirmed, numbered, in the Excel file under its severity. Not found again: dismissed. Not used enough
-   since: asked again later, and the function stays orange.
+   since: asked again later, and the function stays orange. A refused request (4xx) counts neither way.
 
 A second check only reads. It never repeats a person's action, so it cannot create a payment or a dispense.
 

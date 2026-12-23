@@ -11,6 +11,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -39,6 +40,11 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 public class WatchFinding extends BaseEntity {
+
+    /** A round and « Mark as fixed » can meet on one row: the later write fails instead of undoing the first. */
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
 
     /** Given when the finding is confirmed; the number people quote. */
     @Column(name = "finding_number", unique = true)

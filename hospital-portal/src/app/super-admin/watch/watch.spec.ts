@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { EMPTY, of, throwError } from 'rxjs';
+import { EMPTY, of, Subject, throwError } from 'rxjs';
 
 import { WatchFinding, WatchOverview } from '../../services/watch.model';
 import { WatchService } from '../../services/watch.service';
@@ -145,6 +145,24 @@ describe('WatchComponent', () => {
     void fixture.componentInstance.resolve(finding());
     tick();
     expect(service.resolve).toHaveBeenCalledOnceWith('f-1');
+    fixture.destroy();
+  }));
+
+  it('drops an answer asked for before the issue was marked as fixed', fakeAsync(() => {
+    service.overview.and.returnValue(of(overview()));
+    service.resolve.and.returnValue(of(finding({ status: 'RESOLVED' })));
+    confirm.ask.and.resolveTo(true);
+    open();
+    const late = new Subject<WatchOverview>();
+    service.overview.and.returnValue(late);
+    tick(WATCH_REFRESH_MS);
+
+    service.overview.and.returnValue(of(overview({ findings: [] })));
+    void fixture.componentInstance.resolve(finding());
+    tick();
+    late.next(overview());
+
+    expect(fixture.componentInstance.overview()?.findings).toEqual([]);
     fixture.destroy();
   }));
 
