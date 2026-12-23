@@ -14,6 +14,14 @@ import java.util.UUID;
 @Repository
 public interface ImagingReportRepository extends JpaRepository<ImagingReport, UUID> {
 
+    /**
+     * QA R116-P5-01: a report by id WITHOUT the repository tenant filter, as
+     * {@code ImagingOrderRepository#findByIdUnscoped}. Only the by-id READ falls back to it, after
+     * the scoped finder, and then applies the cross-hospital read rule itself.
+     */
+    @org.springframework.data.jpa.repository.Query("SELECT r FROM ImagingReport r WHERE r.id = :id")
+    Optional<ImagingReport> findByIdUnscoped(@org.springframework.data.repository.query.Param("id") UUID id);
+
     Optional<ImagingReport> findFirstByImagingOrder_IdAndLatestVersionIsTrue(UUID imagingOrderId);
 
     Optional<ImagingReport> findTopByImagingOrder_IdOrderByReportVersionDesc(UUID imagingOrderId);

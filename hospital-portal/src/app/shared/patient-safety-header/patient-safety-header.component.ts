@@ -88,6 +88,13 @@ export class PatientSafetyHeaderComponent implements OnChanges, OnDestroy {
 
   protected readonly patient = computed(() => this.summary()?.patient ?? null);
   protected readonly allergies = computed(() => this.summary()?.allergies ?? []);
+  /**
+   * QA R116-P5-04: other hospitals' records are withheld from this read: no « none recorded » statement (allergies,
+   * blood group, weight) is made as if nothing existed elsewhere.
+   */
+  protected readonly withheld = computed(
+    () => !!this.summary()?.allergiesWithheld || !!this.summary()?.recordsWithheld,
+  );
   protected readonly hasSevereAllergy = computed(() =>
     this.allergies().some((a) => !!a.severity && SEVERE.has(a.severity)),
   );

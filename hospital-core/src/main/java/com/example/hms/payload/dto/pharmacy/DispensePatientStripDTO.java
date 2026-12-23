@@ -20,6 +20,8 @@ public record DispensePatientStripDTO(
     String gender,
     Double latestWeightKg,
     LocalDateTime latestWeightRecordedAt,
+    @Schema(description = "The hospital the latest weight was taken at, when it is not the dispensing one; else null.")
+    String latestWeightHospitalName,
     List<Allergy> allergies,
     @Schema(description = "The patient's sharing opt-out holds back allergies recorded at other hospitals.")
     boolean allergiesWithheld) {

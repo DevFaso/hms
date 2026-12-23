@@ -27,6 +27,8 @@ export interface StoryboardPatientHeader {
   /** QA r70 D3220: the latest recorded weight (kg) and when it was taken. */
   latestWeightKg?: number | null;
   latestWeightRecordedAt?: string | null;
+  /** QA R116-P5-07: the hospital that weighed the patient, when it is not the one reading. */
+  latestWeightHospitalName?: string | null;
 }
 
 export type AllergySeverity = 'MILD' | 'MODERATE' | 'SEVERE' | 'LIFE_THREATENING' | 'UNKNOWN';
@@ -115,6 +117,8 @@ export interface DispensePatientStrip {
   gender?: string | null;
   latestWeightKg?: number | null;
   latestWeightRecordedAt?: string | null;
+  /** QA R116-P5-07: the hospital the weight was taken at, when not the dispensing one. */
+  latestWeightHospitalName?: string | null;
   allergies: Pick<StoryboardAllergy, 'id' | 'allergenDisplay' | 'severity'>[];
   allergiesWithheld: boolean;
 }
@@ -122,7 +126,7 @@ export interface DispensePatientStrip {
 /** The part of the storyboard the patient-safety header shows. */
 export type PatientSafetySummary = Pick<
   PatientStoryboard,
-  'patient' | 'allergies' | 'allergiesWithheld'
+  'patient' | 'allergies' | 'allergiesWithheld' | 'recordsWithheld'
 >;
 
 /**
@@ -163,6 +167,7 @@ export class StoryboardService {
             gender: data.gender,
             latestWeightKg: data.latestWeightKg,
             latestWeightRecordedAt: data.latestWeightRecordedAt,
+            latestWeightHospitalName: data.latestWeightHospitalName ?? null,
           },
           allergies: data.allergies,
           allergiesWithheld: data.allergiesWithheld,

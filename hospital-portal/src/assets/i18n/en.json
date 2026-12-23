@@ -1438,6 +1438,7 @@
     "PATIENT_UNNAMED": "Patient (no name on file)"
   },
   "STORYBOARD": {
+    "EMPTY_HERE_WITHHELD": "Nothing is recorded at this hospital, and records from other hospitals are withheld (the patient opted out of sharing): allergies, a blood group or medications may exist elsewhere. Do not conclude there are none.",
     "ARIA_LABEL": "Patient storyboard banner",
     "LOADING": "Loading patient summary…",
     "ERROR": "Could not load the patient summary. Refresh to retry.",
@@ -1476,6 +1477,16 @@
     }
   },
   "CHART_REVIEW": {
+    "SHARED_IMAGING": {
+      "TITLE": "Imaging report from another hospital",
+      "SOURCE": "Source hospital",
+      "READ_ONLY": "Read only: this study belongs to {{hospital}}. Contact that hospital for any change.",
+      "LOADING": "Loading the report…",
+      "NO_REPORT": "No signed report for this study.",
+      "FAILED": "The report could not be loaded.",
+      "SIGNED": "Signed by {{name}} on {{date}}"
+    },
+    "RECORDED_AT": "Recorded at {{hospital}}",
     "WITHHELD_EXPLANATION": "Value available to authorized clinical staff.",
     "ARIA_LABEL": "Chart review tabbed viewer",
     "TABS_ARIA": "Chart review sections",
@@ -2334,6 +2345,7 @@
       "CROSS_HOSPITAL_READ_LAB": "Lab order of another hospital read by the performing laboratory",
       "CROSS_HOSPITAL_READ_LAB_RESULT": "Lab result of another hospital read by the performing laboratory",
       "CROSS_HOSPITAL_READ_DISPENSE_ALLERGIES": "Allergies recorded at another hospital read while dispensing",
+      "CROSS_HOSPITAL_READ_DISPENSE_WEIGHT": "Weight recorded at another hospital read while dispensing",
       "CROSS_HOSPITAL_ANTIBODY_FLAG": "Allo-immunisation flag of another hospital read (transfusion safety, shown whatever the record-sharing choice)",
       "CROSS_HOSPITAL_SEVERE_REACTION": "Severe transfusion reaction recorded at another hospital read (transfusion safety, shown whatever the record-sharing choice)",
       "CROSS_HOSPITAL_RHD_EXPOSURE_FLAG": "RhD positive exposure flag of another hospital read (transfusion safety, shown whatever the record-sharing choice)",
@@ -4926,6 +4938,7 @@
     "NEW_REPORT_HINT": "Images added now go on the study. Save the report first to attach them to it."
   },
   "IMAGING": {
+    "OTHER_HOSPITAL_ORDER": "This study belongs to another hospital: open it from the patient’s chart, read only.",
     "ADDENDUM_ORIGINAL": "Signed report being supplemented",
     "REVISE_SIGNED_REPORT": "Revise signed report",
     "REVISION_ORIGINAL": "Signed report being revised",
@@ -6917,6 +6930,9 @@
     "NOT_MET": "rule not met yet"
   },
   "PATIENTS": {
+    "OPEN_CHART_REVIEW": "Open the chart review",
+    "NO_ENCOUNTERS_HERE_OTHERS": "No encounter at this hospital. Encounters at other hospitals: {{count}}, listed in the chart review.",
+    "ACTIVE_MEDICATIONS_EMPTY_WITHHELD": "No current medication at this hospital. Medications from other hospitals are withheld (the patient opted out of sharing): this list may be incomplete.",
     "DECEASED": "Deceased",
     "DECEASED_ON": "Deceased on {{date}}",
     "DOB_NOT_PAST": "The date of birth must be in the past.",
@@ -18335,6 +18351,8 @@
     "VERSION_PROVISIONAL": " · provisional"
   },
   "PATIENT_SAFETY": {
+    "WEIGHED_AT": "(weighed {{date}} at {{hospital}})",
+    "NOT_WEIGHED_MAY_BE_ELSEWHERE": "No weight recorded here: another hospital may hold one (records withheld)",
     "ARIA_LABEL": "Patient safety header",
     "LOADING": "Loading the patient safety details…",
     "UNAVAILABLE": "Patient safety details unavailable: check the chart before acting.",
@@ -18356,6 +18374,9 @@
     "HISTORY_EDIT": "Edit the medical history"
   },
   "BLOOD_GROUP": {
+    "MISSING_MAY_BE_ELSEWHERE": "Not recorded here: another hospital may hold it (records withheld)",
+    "TYPED_ELSEWHERE": "typed at {{lab}} on {{date}}, re-check before any transfusion",
+    "TYPED_ELSEWHERE_UNDATED": "typed at {{lab}}, re-check before any transfusion",
     "CONFIRMED_SHORT": "confirmed by the laboratory",
     "CONFIRMED_BY_LAB": "confirmed by the laboratory ({{lab}}, {{date}})",
     "THE_LAB": "laboratory",

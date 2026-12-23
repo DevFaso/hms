@@ -1438,6 +1438,7 @@
     "PATIENT_UNNAMED": "Patient (sans nom au dossier)"
   },
   "STORYBOARD": {
+    "EMPTY_HERE_WITHHELD": "Rien n’est enregistré dans cet hôpital, et les données des autres hôpitaux ne sont pas affichées (le patient a refusé le partage) : des allergies, un groupe sanguin ou des médicaments peuvent exister ailleurs. Ne concluez pas à leur absence.",
     "ARIA_LABEL": "Bandeau récapitulatif du patient",
     "LOADING": "Chargement du résumé patient…",
     "ERROR": "Impossible de charger le résumé patient. Actualisez pour réessayer.",
@@ -1476,6 +1477,16 @@
     }
   },
   "CHART_REVIEW": {
+    "SHARED_IMAGING": {
+      "TITLE": "Compte rendu d’imagerie d’un autre hôpital",
+      "SOURCE": "Hôpital d’origine",
+      "READ_ONLY": "Lecture seule : cet examen appartient à {{hospital}}. Adressez-vous à cet hôpital pour toute modification.",
+      "LOADING": "Chargement du compte rendu…",
+      "NO_REPORT": "Aucun compte rendu signé pour cet examen.",
+      "FAILED": "Le compte rendu n’a pas pu être chargé.",
+      "SIGNED": "Signé par {{name}} le {{date}}"
+    },
+    "RECORDED_AT": "Enregistré à {{hospital}}",
     "WITHHELD_EXPLANATION": "Valeur réservée au personnel clinique autorisé.",
     "ARIA_LABEL": "Visualiseur de revue de dossier en onglets",
     "TABS_ARIA": "Sections de la revue de dossier",
@@ -2332,6 +2343,7 @@
       "CROSS_HOSPITAL_READ_LAB": "Demande d’analyses d’un autre hôpital consultée par le laboratoire exécutant",
       "CROSS_HOSPITAL_READ_LAB_RESULT": "Résultat d’analyses d’un autre hôpital consulté par le laboratoire exécutant",
       "CROSS_HOSPITAL_READ_DISPENSE_ALLERGIES": "Allergies d’un autre hôpital consultées lors d’une dispensation",
+      "CROSS_HOSPITAL_READ_DISPENSE_WEIGHT": "Poids d’un autre hôpital consulté lors d’une dispensation",
       "CROSS_HOSPITAL_ANTIBODY_FLAG": "Alerte d’allo-immunisation d’un autre hôpital consultée (sécurité transfusionnelle, affichée quel que soit le choix de partage du dossier)",
       "CROSS_HOSPITAL_SEVERE_REACTION": "Réaction transfusionnelle grave d’un autre hôpital consultée (sécurité transfusionnelle, affichée quel que soit le choix de partage du dossier)",
       "CROSS_HOSPITAL_RHD_EXPOSURE_FLAG": "Mention d’exposition au RhD positif d’un autre hôpital consultée (sécurité transfusionnelle, affichée quel que soit le choix de partage du dossier)",
@@ -4926,6 +4938,7 @@
     "NEW_REPORT_HINT": "Les images ajoutées maintenant vont sur l’examen. Enregistrez d’abord le compte rendu pour les y joindre."
   },
   "IMAGING": {
+    "OTHER_HOSPITAL_ORDER": "Cet examen appartient à un autre hôpital : ouvrez-le depuis le dossier du patient, en lecture seule.",
     "ADDENDUM_ORIGINAL": "Compte rendu signé complété par cet addendum",
     "REVISE_SIGNED_REPORT": "Réviser le compte rendu signé",
     "REVISION_ORIGINAL": "Compte rendu signé faisant l’objet de la révision",
@@ -6917,6 +6930,9 @@
     "NOT_MET": "règle pas encore respectée"
   },
   "PATIENTS": {
+    "OPEN_CHART_REVIEW": "Ouvrir la revue de dossier",
+    "NO_ENCOUNTERS_HERE_OTHERS": "Aucune consultation dans cet hôpital. Consultations dans d’autres hôpitaux : {{count}}, à lire dans la revue de dossier.",
+    "ACTIVE_MEDICATIONS_EMPTY_WITHHELD": "Aucun médicament en cours dans cet hôpital. Ceux des autres hôpitaux ne sont pas affichés (le patient a refusé le partage) : cette liste peut être incomplète.",
     "DECEASED": "Décédé",
     "DECEASED_ON": "Décédé le {{date}}",
     "DOB_NOT_PAST": "La date de naissance doit être une date passée.",
@@ -18335,6 +18351,8 @@
     "VERSION_PROVISIONAL": " · provisoire"
   },
   "PATIENT_SAFETY": {
+    "WEIGHED_AT": "(pesé le {{date}} à {{hospital}})",
+    "NOT_WEIGHED_MAY_BE_ELSEWHERE": "Aucun poids enregistré ici : un autre hôpital peut en détenir un (données non partagées)",
     "ARIA_LABEL": "Bandeau de sécurité du patient",
     "LOADING": "Chargement du bandeau de sécurité…",
     "UNAVAILABLE": "Bandeau de sécurité indisponible : vérifiez le dossier avant d’agir.",
@@ -18356,6 +18374,9 @@
     "HISTORY_EDIT": "Modifier les antécédents"
   },
   "BLOOD_GROUP": {
+    "MISSING_MAY_BE_ELSEWHERE": "Non renseigné ici : un autre hôpital peut le détenir (données non partagées)",
+    "TYPED_ELSEWHERE": "typé à {{lab}} le {{date}}, à recontrôler avant toute transfusion",
+    "TYPED_ELSEWHERE_UNDATED": "typé à {{lab}}, à recontrôler avant toute transfusion",
     "CONFIRMED_SHORT": "confirmé par le laboratoire",
     "CONFIRMED_BY_LAB": "confirmé par le laboratoire ({{lab}}, {{date}})",
     "THE_LAB": "laboratoire",

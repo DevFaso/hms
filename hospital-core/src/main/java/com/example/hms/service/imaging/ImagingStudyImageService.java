@@ -91,6 +91,29 @@ public class ImagingStudyImageService {
     private final PatientSubjectReadGuard subjectReadGuard;
     private final AuditEventLogService auditEventLogService;
 
+    /**
+     * QA R116-P5-01: the cross-hospital read (setter-injected: absent in a hand-built instance, which
+     * then reads its own hospital only, as before).
+     */
+    private com.example.hms.service.recordaccess.RecordAccessPolicy recordAccessPolicy;
+    private com.example.hms.service.recordaccess.CrossHospitalReachRecorder reachRecorder;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setRecordAccessPolicy(com.example.hms.service.recordaccess.RecordAccessPolicy recordAccessPolicy) {
+        this.recordAccessPolicy = recordAccessPolicy;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setReachRecorder(com.example.hms.service.recordaccess.CrossHospitalReachRecorder reachRecorder) {
+        this.reachRecorder = reachRecorder;
+    }
+
+    private ImagingSharedReach sharedReach() {
+        return new ImagingSharedReach(roleValidator, recordAccessPolicy, reachRecorder);
+    }
+
+    static final String SHARED_IMAGES_READ = "Cross-hospital imaging key images read on the treatment relationship";
+
     /** The bytes of one image, opened; the caller (the response body) closes them. */
     public record ImageContent(StoredObject object, String contentType, UUID imageId) {
     }
@@ -139,7 +162,7 @@ public class ImagingStudyImageService {
             case TECHNICIAN_ADMIN -> WorklistCount.STUDY_OR_RELEASED_REPORT;
             case TECHNICIAN -> performedByCaller(order)
                 ? WorklistCount.STUDY_OR_RELEASED_REPORT : WorklistCount.STUDY_ONLY;
-            case ADMIN, AS_PATIENT -> WorklistCount.RELEASED;
+            case ADMIN, AS_PATIENT, SHARED -> WorklistCount.RELEASED;
         };
     }
 
@@ -219,21 +242,28 @@ public class ImagingStudyImageService {
 
     @Transactional(readOnly = true)
     public List<ImagingStudyImageDTO> list(UUID orderId) {
+        // QA R116-P5-01: another hospital's study is loaded too; reachOf then decides who reads it.
         ImagingOrder order = orderRepository.findById(orderId)
+            .or(() -> orderRepository.findByIdUnscoped(orderId))
             .orElseThrow(() -> new ResourceNotFoundException(MSG_ORDER_NOT_FOUND, orderId));
         Reach reach = reachOf(order, MSG_ORDER_NOT_FOUND, orderId);
         List<ImagingReport> reports = reportRepository.findByImagingOrder_IdOrderByReportVersionDesc(orderId);
         boolean studyReleased = reports.stream().anyMatch(ImagingReport::isReleasedToPatient);
         // What the technician may still edit is decided once, for the screen's flags (never a refusal).
-        boolean technicianWriter = reach != Reach.AS_PATIENT && order.getHospital() != null
+        boolean technicianWriter = reach != Reach.AS_PATIENT && reach != Reach.SHARED && order.getHospital() != null
             && roles().technicianWriterAt(order.getHospital().getId());
-        return imageRepository.findByImagingOrder_IdOrderByCreatedAtAsc(orderId).stream()
+        List<ImagingStudyImageDTO> images = imageRepository.findByImagingOrder_IdOrderByCreatedAtAsc(orderId).stream()
             // QA D2464: a withdrawn image is kept for the record and shown to no reader.
             .filter(image -> !image.isWithdrawn())
             .filter(image -> readable(reach, image, studyReleased, order))
-            .map(image -> reach == Reach.AS_PATIENT ? toPatientDto(image)
+            // QA R116-P5-01: another hospital's reader gets the read-only copy, as the patient does.
+            .map(image -> reach == Reach.AS_PATIENT || reach == Reach.SHARED ? toPatientDto(image)
                 : toStaffDto(image, reach == Reach.ADMIN, technicianWriter, reports))
             .toList();
+        if (reach == Reach.SHARED && !images.isEmpty()) {
+            sharedReach().record(order, roleValidator.requireActiveHospitalId(), SHARED_IMAGES_READ);
+        }
+        return images;
     }
 
     /** Open one image's bytes for its reader; audited as a read every time. */
@@ -257,6 +287,9 @@ public class ImagingStudyImageService {
             FileUploadService.IMAGING_IMAGES_PATH);
         audit(AuditEventType.DATA_ACCESS, order, image.getId(),
             "Imaging image " + image.getId() + " of imaging order " + order.getId() + " viewed");
+        if (reach == Reach.SHARED) {
+            sharedReach().record(order, roleValidator.requireActiveHospitalId(), SHARED_IMAGES_READ);
+        }
         return new ImageContent(object, image.getContentType(), image.getId());
     }
 
@@ -416,7 +449,11 @@ public class ImagingStudyImageService {
      * How the caller reads a study: clinically, as an administrator, as its patient, or (policy
      * rule 3) as an imaging technician, alone or beside an administrative role.
      */
-    enum Reach { CLINICAL, ADMIN, AS_PATIENT, TECHNICIAN, TECHNICIAN_ADMIN }
+    /**
+     * {@code SHARED} (QA R116-P5-01): the care team of another hospital, on the patient's
+     * record-access policy ({@link ImagingSharedReach}). It reads the released images, read-only.
+     */
+    enum Reach { CLINICAL, ADMIN, AS_PATIENT, TECHNICIAN, TECHNICIAN_ADMIN, SHARED }
 
     /**
      * Whether this reader sees the image. The care team sees every image; an administrator and
@@ -470,10 +507,14 @@ public class ImagingStudyImageService {
         }
         if (!orderInScope(order, scope.hospitalId())) {
             // Ownership belongs to each order, never to the cached staff role.
-            if (!subjectReadGuard.ownsAsItsPatient(order.getPatient())) {
-                throw new ResourceNotFoundException(missingKey, requestedId);
+            if (subjectReadGuard.ownsAsItsPatient(order.getPatient())) {
+                return Reach.AS_PATIENT;
             }
-            return Reach.AS_PATIENT;
+            // QA R116-P5-01: the chart of another hospital that lists the study reads its released images.
+            if (sharedReach().admits(order, scope.hospitalId())) {
+                return Reach.SHARED;
+            }
+            throw new ResourceNotFoundException(missingKey, requestedId);
         }
         UUID hospitalId = order.getHospital() != null && order.getHospital().getId() != null
             ? order.getHospital().getId() : scope.hospitalId();
