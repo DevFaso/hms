@@ -317,4 +317,14 @@ public interface PatientHospitalRegistrationRepository
         )
     """)
     List<MultiHospitalRegistrationRow> findMultiHospitalRegistrationRows();
+
+    /**
+     * QA r115: this patient's registration here, locked until the caller's transaction ends, so two orders carried out
+     * without a visit are billed one after the other.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM PatientHospitalRegistration r WHERE r.patient.id = :patientId AND r.hospital.id = :hospitalId "
+        + "ORDER BY r.id")
+    List<PatientHospitalRegistration> lockForBilling(@Param("patientId") UUID patientId,
+                                                     @Param("hospitalId") UUID hospitalId);
 }

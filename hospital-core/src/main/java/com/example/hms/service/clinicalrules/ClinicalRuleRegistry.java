@@ -267,7 +267,11 @@ public final class ClinicalRuleRegistry {
         // catalogue marks point-of-care (V550 seeds the bedside rapid tests); cultures, grouping and compatibility
         // are always the laboratory's. Each hospital's laboratory director confirms the list.
         rule(ClinicalRuleSetKey.LAB_RESULT_ENTRY_POINT_OF_CARE, "2026-12-06.1",
-            "service.lab.LabResultEntryGuard"));
+            "service.lab.LabResultEntryGuard"),
+        // QA r115 (platform decision 2026-12-23): sedation, regional or general anaesthesia, or surgery starts with a
+        // recorded consent or a documented reason; every other act is unchanged.
+        rule(ClinicalRuleSetKey.PROCEDURE_CONSENT_TO_START, "2026-12-23.1",
+            "service.support.ProcedureConsentToStart"));
 
     private static final Map<ClinicalRuleSetKey, ClinicalRuleSet> BY_KEY = index();
 

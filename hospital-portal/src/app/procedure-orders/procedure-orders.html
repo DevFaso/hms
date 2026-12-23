@@ -306,6 +306,15 @@
             </p>
           }
         </div>
+        @if (o.startWithoutConsentReason) {
+          <div class="view-section">
+            <h3>{{ 'PROCEDURES.STARTED_NO_CONSENT' | translate }}</h3>
+            <p>{{ o.startWithoutConsentReason }}</p>
+            @if (o.startWithoutConsentAt) {
+              <p class="muted">{{ o.startWithoutConsentAt | serverTime | dateTime }}</p>
+            }
+          </div>
+        }
         @if (o.cancellationReason) {
           <div class="view-section">
             <h3>{{ 'PROCEDURES.CANCELLATION_REASON' | translate }}</h3>
@@ -339,6 +348,22 @@
                 <label for="proc-check">{{ 'PROCEDURES.CHECKLIST_DONE' | translate }} *</label>
                 <input type="checkbox" required id="proc-check" [(ngModel)]="checklistConfirmed" />
               }
+              @if (startsWithoutConsent(o)) {
+                <p role="alert" class="consent-warning" data-testid="start-without-consent">
+                  {{ 'PROCEDURES.START_NO_CONSENT' | translate }}
+                </p>
+                <label for="proc-no-consent">
+                  {{ 'PROCEDURES.START_NO_CONSENT_REASON' | translate }} *
+                </label>
+                <textarea
+                  id="proc-no-consent"
+                  required
+                  rows="2"
+                  maxlength="2000"
+                  [(ngModel)]="startWithoutConsentReason"
+                ></textarea>
+                <small class="muted">{{ 'CLINICAL_OVERRIDE.MIN_REASON_HINT' | translate }}</small>
+              }
             }
             <div class="modal-actions">
               <button type="button" class="btn-secondary" (click)="cancelAction()">
@@ -348,8 +373,14 @@
                 type="button"
                 class="btn-primary"
                 [disabled]="actionBusy()"
-                [appSubmitGuard]="stepIncomplete()"
-                [submitGuardFields]="detailAction() === 'finish' ? ['proc-note'] : ['proc-check']"
+                [appSubmitGuard]="
+                  consentReasonTooShort()
+                    ? ('CLINICAL_OVERRIDE.MIN_REASON_HINT' | translate)
+                    : stepIncomplete()
+                "
+                [submitGuardFields]="
+                  detailAction() === 'finish' ? ['proc-note'] : ['proc-check', 'proc-no-consent']
+                "
                 data-testid="procedure-step-submit"
                 (click)="confirmStep()"
               >

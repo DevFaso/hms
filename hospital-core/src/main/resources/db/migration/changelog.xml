@@ -4678,4 +4678,14 @@
         <sqlFile path="V700__lab_result_return.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V740-V741 (QA r115): an order carried out without a visit reaches an invoice or the cashier's list, and the
+         reason an act starts without a recorded consent. V742-V744 stay reserved for the same branch. -->
+    <changeSet id="V740-order-charge-set-asides" author="hms-team">
+        <sqlFile path="V740__order_charge_set_asides.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V741-procedure-start-without-consent" author="hms-team">
+        <sqlFile path="V741__procedure_start_without_consent.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>
