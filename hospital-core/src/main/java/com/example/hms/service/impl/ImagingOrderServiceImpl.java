@@ -1120,12 +1120,14 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         }
         // Review of #1776: a typed exam is resolved to its catalogue item as submission resolves it (label or
         // code), so the preview warns about what the order will be compared on.
-        UUID examItemId = catalogueItemId;
-        if (examItemId == null && imagingCatalogueService != null) {
-            examItemId = imagingCatalogueService.catalogueItemNamed(studyType, modality, targetHospitalId);
-        }
-        List<ImagingOrder> matches = loadDuplicateMatches(patientId, targetHospitalId, modality, bodyRegion, studyType,
-            examItemId, lookbackDays);
+        // ...and a picked exam takes the catalogue's modality, and its region when the form's is empty, as at
+        // submission: the preview compares the study the server will.
+        com.example.hms.service.imaging.ImagingCatalogueService.ExamPreview exam = imagingCatalogueService == null
+            ? new com.example.hms.service.imaging.ImagingCatalogueService.ExamPreview(modality, bodyRegion, studyType,
+                catalogueItemId)
+            : imagingCatalogueService.previewOf(modality, bodyRegion, studyType, catalogueItemId, targetHospitalId);
+        List<ImagingOrder> matches = loadDuplicateMatches(patientId, targetHospitalId, exam.modality(),
+            exam.bodyRegion(), exam.studyType(), exam.catalogueItemId(), lookbackDays);
         return matches.stream()
             .map(imagingOrderMapper::toDuplicateMatchDTO)
             .toList();

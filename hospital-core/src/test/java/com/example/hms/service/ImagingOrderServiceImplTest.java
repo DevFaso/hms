@@ -916,7 +916,9 @@ class ImagingOrderServiceImplTest {
         UUID pelvisItem = UUID.randomUUID();
         com.example.hms.service.imaging.ImagingCatalogueService catalogue =
             org.mockito.Mockito.mock(com.example.hms.service.imaging.ImagingCatalogueService.class);
-        when(catalogue.catalogueItemNamed("RX-BASSIN", ImagingModality.XRAY, hospitalId)).thenReturn(pelvisItem);
+        when(catalogue.previewOf(ImagingModality.XRAY, null, "RX-BASSIN", null, hospitalId)).thenReturn(
+            new com.example.hms.service.imaging.ImagingCatalogueService.ExamPreview(ImagingModality.XRAY, null,
+                "RX-BASSIN", pelvisItem));
         imagingOrderService.setImagingCatalogueService(catalogue);
         ImagingOrder earlierPelvis = new ImagingOrder();
         earlierPelvis.setId(UUID.randomUUID());
@@ -933,6 +935,26 @@ class ImagingOrderServiceImplTest {
             "RX-BASSIN", null, 30))
             .extracting(ImagingOrderDuplicateMatchDTO::getOrderId)
             .containsExactly(earlierPelvis.getId());
+    }
+
+    /** Review of #1776: a picked exam whose region the form cleared is previewed with the catalogue's region. */
+    @Test
+    void r116_aClearedRegionIsPreviewedAsTheCataloguesRegion() {
+        UUID chestItem = UUID.randomUUID();
+        com.example.hms.service.imaging.ImagingCatalogueService catalogue =
+            org.mockito.Mockito.mock(com.example.hms.service.imaging.ImagingCatalogueService.class);
+        when(catalogue.previewOf(ImagingModality.XRAY, null, "Radiographie du thorax", chestItem, hospitalId))
+            .thenReturn(new com.example.hms.service.imaging.ImagingCatalogueService.ExamPreview(ImagingModality.XRAY,
+                "Thorax", "Radiographie du thorax", chestItem));
+        imagingOrderService.setImagingCatalogueService(catalogue);
+        when(imagingOrderRepository.findPotentialDuplicates(eq(patientId), eq(hospitalId), eq(ImagingModality.XRAY),
+            eq("Thorax"), any(LocalDateTime.class))).thenReturn(Collections.emptyList());
+
+        imagingOrderService.previewDuplicatesOfExam(patientId, hospitalId, ImagingModality.XRAY, null,
+            "Radiographie du thorax", chestItem, 30);
+
+        verify(imagingOrderRepository).findPotentialDuplicates(eq(patientId), eq(hospitalId), eq(ImagingModality.XRAY),
+            eq("Thorax"), any(LocalDateTime.class));
     }
 
     // ── QA D1920: the duplicate preview is the caller's hospital, bounded ──

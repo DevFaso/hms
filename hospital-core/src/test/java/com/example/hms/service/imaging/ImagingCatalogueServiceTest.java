@@ -108,6 +108,28 @@ class ImagingCatalogueServiceTest {
     }
 
     @Test
+    @DisplayName("review of #1776: the duplicate preview sees the study as submission stores it")
+    void thePreviewSeesTheOrderAsSubmissionStoresIt() {
+        chest.setImagingBodyRegion("Thorax");
+        // A picked exam whose region the form cleared: the catalogue's region and modality, as applyTo.
+        ImagingCatalogueService.ExamPreview picked =
+            service.previewOf(ImagingModality.CT, "  ", "x", chest.getId(), hospitalId);
+        assertThat(picked.bodyRegion()).isEqualTo("Thorax");
+        assertThat(picked.modality()).isEqualTo(ImagingModality.XRAY);
+        assertThat(picked.studyType()).isEqualTo("Radiographie du thorax (face)");
+        assertThat(picked.catalogueItemId()).isEqualTo(chest.getId());
+        // A typed code is that exam; a region the orderer typed is kept.
+        ImagingCatalogueService.ExamPreview typed =
+            service.previewOf(ImagingModality.XRAY, "Hémithorax gauche", "rx-thorax", null, hospitalId);
+        assertThat(typed.catalogueItemId()).isEqualTo(chest.getId());
+        assertThat(typed.bodyRegion()).isEqualTo("Hémithorax gauche");
+        // An exam the hospital does not have is compared as given (submission refuses it).
+        UUID unknown = UUID.randomUUID();
+        assertThat(service.previewOf(ImagingModality.XRAY, null, "x", unknown, hospitalId).catalogueItemId())
+            .isEqualTo(unknown);
+    }
+
+    @Test
     @DisplayName("a body region the orderer typed is kept; a name longer than the order's column is cut")
     void typedRegionIsKeptAndLongNamesAreCut() {
         chest.setImagingBodyRegion("Thorax");
