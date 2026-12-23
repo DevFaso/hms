@@ -383,7 +383,27 @@ public class DispenseVerificationService {
     /** The same dosage form, both stated. */
     private static boolean sameForm(MedicationCatalogItem a, MedicationCatalogItem b) {
         String formA = fold(normalize(a.getForm()));
-        return !formA.isEmpty() && formA.equals(fold(normalize(b.getForm())));
+        String formB = fold(normalize(b.getForm()));
+        if (formA.isEmpty() || formB.isEmpty()) {
+            return false;
+        }
+        com.example.hms.enums.DosageForm named = plainForm(formA);
+        return formA.equals(formB) || (named != null && named == plainForm(formB));
+    }
+
+    /**
+     * R116-P5-03: the form a plain word names in English, French or Spanish (« TABLET » is « comprimé »). A qualified
+     * one (« comprimé effervescent ») is not it: that product stays a substitute, with its reason.
+     */
+    private static com.example.hms.enums.DosageForm plainForm(String folded) {
+        com.example.hms.enums.DosageForm form = com.example.hms.enums.DosageForm.of(folded);
+        if (form == null) {
+            return null;
+        }
+        boolean plain = form.name().equalsIgnoreCase(folded)
+            || java.util.stream.Stream.of(form.english(), form.french(), form.spanish())
+                .flatMap(java.util.List::stream).anyMatch(word -> fold(normalize(word)).equals(folded));
+        return plain ? form : null;
     }
 
     /**

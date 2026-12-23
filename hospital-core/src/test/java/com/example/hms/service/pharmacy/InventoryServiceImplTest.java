@@ -1932,6 +1932,43 @@ class InventoryServiceImplTest {
     }
 
     @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("R116-P5-03: a box of a single vial is counted in vials: the unit's name changes, no figure does")
+    void aPackOfOneOnlyChangesTheUnitsName() {
+        inventoryItem.setUnit("boîte");
+        inventoryItem.setUnitPrice(new BigDecimal("1500"));
+        BigDecimal onHand = inventoryItem.getQuantityOnHand();
+        stubPackSizeLock();
+        when(roleValidator.getCurrentUserId()).thenReturn(userId);
+        when(inventoryItemRepository.save(any(InventoryItem.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.setPackSize(inventoryItemId, com.example.hms.payload.dto.pharmacy.PackSizeRequestDTO.builder()
+                .unitsPerPack(1).unit("flacon").reason("Une boîte, un flacon").alreadyInUnits(false).build());
+
+        assertThat(inventoryItem.getUnit()).isEqualTo("flacon");
+        assertThat(inventoryItem.getUnitsPerPack()).isNull();
+        assertThat(inventoryItem.getUnitPrice()).isEqualByComparingTo("1500");
+        assertThat(inventoryItem.getQuantityOnHand()).isEqualByComparingTo(onHand);
+        verify(stockLotRepository, never()).scaleQuantitiesOfItem(any(), any(), any());
+        verify(stockTransactionRepository, never()).save(any());
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("R116-P5-03: a pack that says it holds several is never a pack of one, nor is stock already in units")
+    void aPackOfOneIsRefusedWhenTheUnitSaysOtherwise() {
+        stubPackSizeLock();
+        com.example.hms.payload.dto.pharmacy.PackSizeRequestDTO one = com.example.hms.payload.dto.pharmacy
+                .PackSizeRequestDTO.builder().unitsPerPack(1).unit("comprimé").reason("x").alreadyInUnits(false).build();
+        inventoryItem.setUnit("plaquette de 10 comprimés");
+        assertThatThrownBy(() -> service.setPackSize(inventoryItemId, one))
+                .extracting("messageKey").isEqualTo("pharmacy.pack.sizeInvalid");
+        inventoryItem.setUnit("plaquette");
+        one.setAlreadyInUnits(true);
+        assertThatThrownBy(() -> service.setPackSize(inventoryItemId, one))
+                .extracting("messageKey").isEqualTo("pharmacy.pack.sizeInvalid");
+        verify(inventoryItemRepository, never()).save(any());
+    }
+
+    @org.junit.jupiter.api.Test
     @org.junit.jupiter.api.DisplayName("QA D2674: a controlled item keeps its register as received: no pack size")
     void packSizeRefusedForAControlledItem() {
         com.example.hms.model.medication.MedicationCatalogItem morphine =

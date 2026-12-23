@@ -202,7 +202,7 @@ class R23BackendClassGuardsTest {
             "private FillContext validateFill(");
         int verify = body.indexOf("dispenseVerificationService.verify(");
         assertThat(verify).isPositive()
-            .isLessThan(body.indexOf("DispenseUnitForms.requireCompatible("))
+            .isLessThan(body.indexOf("DispenseUnitForms.requireLotFor("))
             .isLessThan(body.indexOf("requireWholeUnitsOfFill("))
             .isLessThan(body.indexOf("recordFefoOverride("));
     }

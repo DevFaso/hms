@@ -60,6 +60,13 @@ public class StockLotResponseDTO {
      * ({@code DispenseUnitForms#fits}). The dispensable-lots read's only; the panel does not compare units itself.
      */
     private Boolean unitFits;
+    /**
+     * R116-P5-03: the lot is counted in packs of the order's unit: SIZE_NEEDED (its pack size is set once, then it
+     * is dispensed in units) or CONTROLLED (kept as received). Null for any other lot; the same read only.
+     */
+    private String packStanding;
+    /** R116-P5-03: how many units the stock's unit says one pack holds (« plaquette de 10 comprimés »), or null. */
+    private Integer unitsInPack;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

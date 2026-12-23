@@ -1,6 +1,9 @@
 package com.example.hms.service.pharmacy;
 
 import com.example.hms.exception.BusinessException;
+import com.example.hms.exception.FieldBusinessException;
+import com.example.hms.model.medication.MedicationCatalogItem;
+import com.example.hms.model.pharmacy.InventoryItem;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -103,6 +106,111 @@ class DispenseUnitFormsTest {
         assertThat((System.nanoTime() - start) / 1_000_000).isLessThan(500);
     }
 
+    /** R116-P5-03: a count of packs never stands for a count of what is in them: 10 ampoules are not 10 boxes. */
+    @Test
+    void anOuterPackNeverCountsAsWhatItHolds() {
+        List<String> packs = List.of("boîte", "Boîtes", "box", "boxes", "caja", "plaquette", "blister", "strip", "carton",
+            "étui", "paquet", "pack", "boîte de 10 ampoules", "plaquette de 10 comprimés");
+        List<String> units = List.of("ampoule", "flacon", "vial", "sachet", "tube", "seringue", "poche", "comprimé",
+            "gélule", "suppositoire", "sirop", "ml");
+        List<String> wrong = new ArrayList<>();
+        for (String pack : packs) {
+            for (String unit : units) {
+                if (DispenseUnitForms.fits(unit, pack) || DispenseUnitForms.fits(pack, unit)
+                    || DispenseUnitForms.isSingleDoseSubstitute(unit, pack)) {
+                    wrong.add(unit + " / " + pack);
+                }
+            }
+        }
+        assertThat(wrong).isEmpty();
+        assertThat(DispenseUnitForms.fits("boîte", "plaquette")).as("a box is not a blister").isFalse();
+        assertThat(DispenseUnitForms.fits("box", "boîte")).isTrue();
+        assertThat(DispenseUnitForms.fits("blister", "plaquette")).isTrue();
+    }
+
+    /** R116-P5-03: the same unit written another way is the same unit. */
+    @ParameterizedTest(name = "{0} from a {1} lot is accepted")
+    @CsvSource({"comprimé, comprimé(s)", "comprimé, comprimé pelliculé", "comprimés sécables, cp", "comprimé, film-coated tablets",
+        "blister (10 cp), plaquette de 10 comprimés", "box of 20 tablets, boîte de 20 comprimés"})
+    void anEquivalentWordingFits(String fill, String lot) {
+        assertThat(DispenseUnitForms.fits(fill, lot)).isTrue();
+        assertThat(DispenseUnitForms.fits(lot, fill)).isTrue();
+    }
+
+    /** A half tablet is not a tablet, and a box named with its tablets is not one either. */
+    @ParameterizedTest(name = "{0} from a {1} lot is refused")
+    @CsvSource({"demi comprimé, comprimé", "comprimé, boîte comprimés", "comprimé, 1/2 comprimé"})
+    void aWordNobodyKnowsIsNotReadAsOneDose(String fill, String lot) {
+        assertThat(DispenseUnitForms.fits(fill, lot)).isFalse();
+    }
+
+    /** R116-P5-03: the packs the pharmacist may open, and how many units their own name says they hold. */
+    @ParameterizedTest(name = "a {1} lot is a pack of {0} (product form {2}), holding {3}")
+    @CsvSource({"comprimé, plaquette, TABLET, ", "comprimé, plaquette de 10 comprimés, TABLET, 10", "Comprimés, blister (10 cp), , 10",
+        "gélule, boîte de 24, CAPSULE, 24", "comprimé, boîte de 3 plaquettes de 10, TABLET, ",
+        "comprimé, flacon de 100 comprimés, TABLET, 100", "comprimé, flacon, TABLET, ", "gélule, pot de 30 gélules, CAPSULE, 30",
+        "ampoule, boîte, INJECTION, ", "ampoule, boîte de 10 ampoules, INJECTION, 10", "flacon, boîte de 10 flacons de 1 g, INJECTION, 10",
+        "sachet, boîte de 30 sachets, POWDER, 30"})
+    void aPackOfTheOrdersUnitIsSaidSo(String order, String lot, String form, Integer holds) {
+        assertThat(DispenseUnitForms.fits(order, lot)).isFalse();
+        assertThat(DispenseUnitForms.isPackOfOrderUnit(order, lot, form)).isTrue();
+        assertThat(DispenseUnitForms.unitsInPack(lot).orElse(null)).isEqualTo(holds);
+    }
+
+    @ParameterizedTest(name = "a {1} lot is no pack of {0} (product form {2})")
+    @CsvSource({"comprimé, flacon, SYRUP", "comprimé, flacon, ", "comprimé, flacon de 100 ml, TABLET", "comprimé, boîte, INJECTION",
+        "comprimé, boîte de 10 ampoules, TABLET", "ampoule, boîte de 10 flacons, INJECTION", "comprimé, sirop, SYRUP",
+        "plaquette de 10 comprimés, boîte, TABLET", "comprimé, comprimé, TABLET", "ml, boîte, SYRUP", "flacon, comprimé, TABLET"})
+    void anythingElseIsNoPackOfIt(String order, String lot, String form) {
+        assertThat(DispenseUnitForms.isPackOfOrderUnit(order, lot, form)).isFalse();
+    }
+
+    @ParameterizedTest(name = "one {1} for one {0} as a substitution: {2}")
+    @CsvSource({"comprimé, sachet, true", "sachets, gélule, true", "comprimé, sobre, true", "comprimé, gélule, false",
+        "comprimé, flacon, false", "comprimé, ampoule, false", "comprimé, plaquette, false", "sirop, sachet, false",
+        "comprimé, sachet de 5 g, false"})
+    void onlyASingleDoseReplacesASingleDose(String order, String lot, boolean expected) {
+        assertThat(DispenseUnitForms.isSingleDoseSubstitute(order, lot)).isEqualTo(expected);
+    }
+
+    private static InventoryItem stock(String unit, boolean controlled) {
+        MedicationCatalogItem drug = new MedicationCatalogItem();
+        drug.setForm("TABLET");
+        drug.setControlled(controlled);
+        return InventoryItem.builder().unit(unit).medicationCatalogItem(drug).build();
+    }
+
+    private static void assertRefused(String key, String field, String order, String fill, InventoryItem item,
+                                      boolean substitution) {
+        assertThatThrownBy(() -> DispenseUnitForms.requireLotFor(order, fill, item, substitution))
+            .isInstanceOf(FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", key).hasFieldOrPropertyWithValue("field", field);
+    }
+
+    /** R116-P5-03: each refusal says what to do next, and a substitution never opens a pack. */
+    @Test
+    void theFillsRefusalSaysTheNextStep() {
+        assertRefused("pharmacy.dispense.unitPack", "stockLotId", "comprimé", "comprimé", stock("plaquette", false), true);
+        assertRefused("pharmacy.dispense.unitPackControlled", "stockLotId", "comprimé", "comprimé", stock("plaquette", true), true);
+        assertRefused("pharmacy.dispense.unitSubstitution", "substitutionReason", "comprimé", "comprimé",
+            stock("sachet", false), false);
+        assertRefused("pharmacy.dispense.unitMismatch", "unit", "comprimé", "comprimé", stock("ml", false), true);
+        assertThatCode(() -> DispenseUnitForms.requireLotFor("comprimé", "comprimé", stock("sachet", false), true))
+            .doesNotThrowAnyException();
+        assertThatCode(() -> DispenseUnitForms.requireLotFor(null, "comprimé", stock("cp", false), false))
+            .doesNotThrowAnyException();
+        InventoryItem sized = stock("plaquette", false);
+        sized.setUnitsPerPack(10);
+        assertRefused("pharmacy.dispense.unitMismatch", "unit", "comprimé", "comprimé", sized, false);
+    }
+
+    /** R116-P5-03: retyping the fill's unit as the lot's never releases a lot the order's unit refuses. */
+    @Test
+    void theOrdersUnitIsCheckedWhateverTheFillSays() {
+        assertRefused("pharmacy.dispense.unitPack", "stockLotId", "comprimé", "plaquette", stock("plaquette", false), false);
+        assertRefused("pharmacy.dispense.unitPack", "stockLotId", null, "comprimé", stock("plaquette", false), false);
+    }
+
     @Test
     void aBlankUnitFitsAnyLot() {
         assertThat(DispenseUnitForms.fits(null, "comprimé")).isTrue();
@@ -120,6 +228,7 @@ class DispenseUnitFormsTest {
         sample.put(DispenseUnitForms.Form.LIQUID_PREPARATION, "sirop");
         sample.put(DispenseUnitForms.Form.DOSE_MEASURE, "gouttes");
         sample.put(DispenseUnitForms.Form.CONTAINER, "flacon");
+        sample.put(DispenseUnitForms.Form.OUTER_PACK, "boîte");
         sample.put(DispenseUnitForms.Form.MEASURED, "ml");
         assertThat(sample).as("a sample unit for every group").hasSize(DispenseUnitForms.Form.values().length);
 

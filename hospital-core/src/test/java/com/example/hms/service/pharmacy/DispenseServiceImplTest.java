@@ -3892,6 +3892,49 @@ class DispenseServiceImplTest {
             assertThat(dto.getMedicationName()).isEqualTo("Amoxicilline 500 mg comprimé");
         }
 
+        /** R116-P5-03: the order is in tablets, the stock in {@code lotUnit}; the fill names {@code fillUnit}. */
+        private DispenseRequestDTO tabletFill(String lotUnit, String fillUnit) {
+            prescription.setQuantityUnit("comprimé");
+            stockLot.getInventoryItem().setUnit(lotUnit);
+            DispenseRequestDTO dto = buildRequest();
+            dto.setStockLotId(stockLotId);
+            dto.setUnit(fillUnit);
+            stubUpToVerification();
+            return dto;
+        }
+
+        @Test
+        @DisplayName("R116-P5-03: a blister lot is not taken one blister per tablet, whatever unit the fill names")
+        void aBlisterLotIsNotTakenForTablets() {
+            for (String fillUnit : List.of("comprimé", "plaquette")) {
+                DispenseRequestDTO dto = tabletFill("plaquette", fillUnit);
+                dto.setSubstitution(true);
+                dto.setSubstitutionReason("Rupture");
+
+                assertThatThrownBy(() -> service.createDispense(dto)).as(fillUnit)
+                        .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                        .hasFieldOrPropertyWithValue("messageKey", "pharmacy.dispense.unitPack");
+                assertNothingMoved();
+            }
+        }
+
+        @Test
+        @DisplayName("R116-P5-03: a sachet leaves for a tablet order with a recorded reason, never without")
+        void aSachetLeavesForATabletAsARecordedSubstitution() {
+            DispenseRequestDTO dto = tabletFill("sachet", "comprimé");
+            assertThatThrownBy(() -> service.createDispense(dto))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                    .hasFieldOrPropertyWithValue("messageKey", "pharmacy.dispense.unitSubstitution");
+            assertNothingMoved();
+
+            dto.setSubstitution(true);
+            dto.setSubstitutionReason("Comprimés en rupture");
+            Dispense entity = buildDispense(DispenseStatus.COMPLETED);
+            stubThroughSave(dto, entity);
+            service.createDispense(dto);
+            assertThat(stockLot.getRemainingQuantity()).isEqualByComparingTo(BigDecimal.valueOf(40));
+        }
+
         @Test
         @DisplayName("QA D3940: a substitute without the flag is refused")
         void aSubstituteWithoutTheFlagIsRefused() {
@@ -4309,6 +4352,35 @@ class DispenseServiceImplTest {
                         .isEqualTo(lots.stream().filter(l -> l.getLotNumber().equals(each.getLotNumber()))
                                 .findFirst().orElseThrow().getUnitFits());
             }
+        }
+
+        /** R116-P5-03: a lot left out for its unit says why: a pack to open, a controlled pack, or another unit. */
+        @Test
+        void aLotCountedInPacksSaysSoAndASachetComesAsASubstitute() {
+            prescription.setMedicationName("Paracétamol 500 mg comprimé");
+            prescription.setQuantityUnit("comprimé");
+            List<StockLot> all = new java.util.ArrayList<>();
+            for (String unit : List.of("sachet", "plaquette de 10 comprimés", "boîte", "ml", "comprimé")) {
+                StockLot each = lot("paracetamol", unit, BigDecimal.TEN);
+                each.getInventoryItem().setUnit(unit);
+                each.setExpiryDate(java.time.LocalDate.now().plusMonths(2L + all.size()));
+                all.add(each);
+            }
+            all.get(2).getInventoryItem().getMedicationCatalogItem().setControlled(true);
+            when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            when(prescriptionRepository.findById(prescriptionId)).thenReturn(Optional.of(prescription));
+            when(pharmacyRepository.findById(pharmacyId)).thenReturn(Optional.of(pharmacy));
+            when(stockLotRepository.findByInventoryItemPharmacyId(eq(pharmacyId), any()))
+                    .thenReturn(new PageImpl<>(all));
+
+            assertThat(service.listDispensableLots(prescriptionId, pharmacyId))
+                    .extracting("lotNumber", "productMatch", "unitFits", "packStanding", "unitsInPack")
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple("plaquette de 10 comprimés", "PRESCRIBED", false, "SIZE_NEEDED", 10),
+                            org.assertj.core.groups.Tuple.tuple("boîte", "PRESCRIBED", false, "CONTROLLED", null),
+                            org.assertj.core.groups.Tuple.tuple("ml", "PRESCRIBED", false, null, null),
+                            org.assertj.core.groups.Tuple.tuple("comprimé", "PRESCRIBED", true, null, null),
+                            org.assertj.core.groups.Tuple.tuple("sachet", "SUBSTITUTE", true, null, null));
         }
 
         @Test

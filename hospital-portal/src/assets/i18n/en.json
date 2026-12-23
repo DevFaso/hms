@@ -12880,7 +12880,17 @@
       "HINT": "A serious interaction stops this fill: give the reason to dispense anyway. It is recorded with the dispense."
     },
     "ALERT_OVERRIDDEN": "Alert overridden by the prescriber: see the reason on the prescription",
-    "LOTS_OTHER_FORM": "{{count}} lots of this drug in another form are not offered: the order is written in \"{{unit}}\".",
+    "LOTS_OTHER_FORM": "{{count}} lots of this medicine are not offered: they are counted in another unit than the order (\"{{unit}}\"). Check the item’s unit in the inventory, or ask the prescriber to change the order.",
+    "PACK_STEP": {
+      "EXPLAIN": "Lot {{lot}} is counted in \"{{packUnit}}\", the order in \"{{unit}}\". Say how many units one pack holds: all the stock of this item will be counted in \"{{unit}}\", and priced so. This is done once.",
+      "ASK_PHARMACIST": "Lot {{lot}} is counted in \"{{packUnit}}\", the order in \"{{unit}}\". Ask a pharmacist to say how many units one pack holds, so that it can be dispensed.",
+      "CONTROLLED": "Lot {{lot}} of this controlled substance is kept in \"{{packUnit}}\", as received, and the order is in \"{{unit}}\". Ask the prescriber to write it in \"{{packUnit}}\".",
+      "UNITS": "Number of \"{{unit}}\" in 1 \"{{packUnit}}\"",
+      "REASON_DEFAULT": "Stock counted in \"{{unit}}\" for dispensing",
+      "PREVIEW": "Lot {{lot}}: {{packs}} → {{units}}. Check the pack before you confirm.",
+      "INVALID": "Enter a whole number of units per pack (10,000 at most) and a reason.",
+      "SAVE": "Count the stock in \"{{unit}}\""
+    },
     "SAVE_PRICE": "Save the price",
     "WRITE_OFF_REMOVES_ONLY": "Damage and expiry only take stock off: enter a negative quantity.",
     "WRITE_OFF_SIGN_HINT": "This reason takes stock off: enter a negative quantity (for example −2).",
@@ -12952,7 +12962,7 @@
     "TRIGGER_ALERTS_HINT": "Sends an alert now to the pharmacists and the store manager for each item under its threshold that was not reported yet.",
     "STOCK_PER_STORE_HINT": "The total adds up the hospital’s stores; a fill is taken from one store.",
     "REFILL_REMAINING_ONE": "{{count}} refill left",
-    "LOTS_OTHER_FORM_ONE": "{{count}} lot of this drug in another form is not offered: the order is written in \"{{unit}}\".",
+    "LOTS_OTHER_FORM_ONE": "{{count}} lot of this medicine is not offered: it is counted in another unit than the order (\"{{unit}}\"). Check the item’s unit in the inventory, or ask the prescriber to change the order.",
     "OFFLINE_SYNCED_ONE": "{{count}} dispense synced",
     "OFFLINE_SYNCED_WITH_PENDING_ONE": "{{count}} dispense synced — still queued: {{failed}}",
     "OFFLINE_SYNC_FAILED_ONE": "Sync failed — {{count}} dispense still queued",

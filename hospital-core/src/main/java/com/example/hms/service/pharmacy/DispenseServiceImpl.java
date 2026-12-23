@@ -1338,7 +1338,9 @@ public class DispenseServiceImpl implements DispenseService {
                 allergyAck);
         // QA D1163 (round 21): a "flacon" order is not filled from a tablet lot.
         if (stockLot != null && stockLot.getInventoryItem() != null) {
-            DispenseUnitForms.requireCompatible(dto.getUnit(), stockLot.getInventoryItem().getUnit());
+            // R116-P5-03: the order's own unit too, as the lot picker reads it.
+            DispenseUnitForms.requireLotFor(prescription.getQuantityUnit(), dto.getUnit(),
+                    stockLot.getInventoryItem(), isRecordedSubstitution(dto));
         }
         requireWholeUnitsOfFill(dto, stockLot, prescription);
         // QA D4181 (r81): a fill that names no product is the order's own item (a dispensary that keeps no lots).
@@ -2097,26 +2099,39 @@ public class DispenseServiceImpl implements DispenseService {
                         && lot.getExpiryDate().isAfter(java.time.LocalDate.now(java.time.ZoneId.systemDefault())))
                 .filter(lot -> lot.getInventoryItem() != null && lot.getInventoryItem().isActive()
                         && lot.getInventoryItem().getMedicationCatalogItem() != null)
-                .map(lot -> java.util.Map.entry(lot, DispenseVerificationService.classify(prescription, prescribed,
-                        lot.getInventoryItem().getMedicationCatalogItem())))
+                .map(lot -> java.util.Map.entry(lot, asOffered(prescription.getQuantityUnit(), lot.getInventoryItem(),
+                        DispenseVerificationService.classify(prescription, prescribed,
+                                lot.getInventoryItem().getMedicationCatalogItem()))))
                 .filter(e -> e.getValue().mayBeDispensed(true))
                 .sorted(java.util.Comparator.<Map.Entry<StockLot, DispensedProductMatch>, Boolean>comparing(
                                 e -> !e.getValue().isPrescribedProduct())
                         .thenComparing(e -> e.getKey().getExpiryDate())
                         .thenComparing(e -> e.getKey().getLotNumber(), java.util.Comparator.nullsLast(String::compareTo)))
                 .map(e -> withProduct(stockLotMapper.toResponseDTO(e.getKey()),
-                        e.getKey().getInventoryItem().getMedicationCatalogItem(), e.getValue(),
-                        // QA D3949: the fill's unit rule, decided here for the order's unit (the panel's default).
-                        DispenseUnitForms.fits(prescription.getQuantityUnit(), e.getKey().getInventoryItem().getUnit())))
+                        e.getKey().getInventoryItem(), e.getValue(), prescription.getQuantityUnit()))
                 .toList();
+    }
+
+    /** R116-P5-03: a single dose of another kind (a sachet for a tablet) is offered as a substitute, never first. */
+    private static DispensedProductMatch asOffered(String orderUnit, InventoryItem item, DispensedProductMatch match) {
+        return match.isPrescribedProduct() && DispenseUnitForms.isSingleDoseSubstitute(orderUnit, item.getUnit())
+                ? DispensedProductMatch.SUBSTITUTE : match;
     }
 
     /** QA D3940: the lot's product, strength, form and match, so the picker shows what it offers. */
     private static com.example.hms.payload.dto.pharmacy.StockLotResponseDTO withProduct(
-            com.example.hms.payload.dto.pharmacy.StockLotResponseDTO dto, MedicationCatalogItem item,
-            DispensedProductMatch match, boolean unitFits) {
+            com.example.hms.payload.dto.pharmacy.StockLotResponseDTO dto, InventoryItem stock,
+            DispensedProductMatch match, String orderUnit) {
+        MedicationCatalogItem item = stock.getMedicationCatalogItem();
+        // QA D3949: the fill's unit rule, decided here for the order's unit (the panel's default).
+        dto.setUnitFits(DispenseUnitForms.fits(orderUnit, stock.getUnit())
+                || DispenseUnitForms.isSingleDoseSubstitute(orderUnit, stock.getUnit()));
+        DispenseUnitForms.PackStanding pack = DispenseUnitForms.packStanding(orderUnit, stock);
+        if (pack != null) {
+            dto.setPackStanding(pack.name());
+            dto.setUnitsInPack(DispenseUnitForms.unitsInPack(stock.getUnit()).orElse(null));
+        }
         dto.setProductName(DispenseVerificationService.describeProduct(item));
-        dto.setUnitFits(unitFits);
         dto.setStrength(ProductStrength.labelOf(item).orElse(null));
         dto.setForm(item.getForm());
         dto.setProductMatch(match.name());

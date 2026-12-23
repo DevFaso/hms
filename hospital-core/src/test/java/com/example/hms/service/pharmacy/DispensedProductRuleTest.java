@@ -110,6 +110,22 @@ class DispensedProductRuleTest {
         }
 
         @Test
+        @DisplayName("R116-P5-03: a form named in another language is the same form; one made another way is not")
+        void aFormInAnotherLanguageIsTheSameForm() {
+            MedicationCatalogItem tablet = item("Paracétamol 500 mg", "Paracétamol", "N02BE01", "TABLET", "500", "mg");
+            for (String form : new String[] {"comprimé", "Comprimés", "tablet", "comprimido"}) {
+                MedicationCatalogItem same = item("Doliprane 500 mg", "Paracétamol", "N02BE01", form, "500", "mg");
+                assertThat(DispenseVerificationService.classify(linkedTo(tablet), tablet, same)).as(form)
+                    .isEqualTo(DispensedProductMatch.EQUIVALENT);
+            }
+            for (String form : new String[] {"comprimé effervescent", "gélule", "suppositoire", "", null}) {
+                MedicationCatalogItem other = item("Doliprane 500 mg", "Paracétamol", "N02BE01", form, "500", "mg");
+                assertThat(DispenseVerificationService.classify(linkedTo(tablet), tablet, other)).as("form %s", form)
+                    .isEqualTo(DispensedProductMatch.SUBSTITUTE);
+            }
+        }
+
+        @Test
         @DisplayName("a strength nobody recorded cannot be shown to be the same dose")
         void anUnrecordedStrengthIsNotASubstitute() {
             MedicationCatalogItem noStrength = item("Amoxicilline", "Amoxicilline", "J01CA04", "CAPSULE", null, null);

@@ -263,7 +263,7 @@
               }}</small>
             }
             @if (otherFormLots() > 0) {
-              <!-- QA D1163: lots of another form than the order are not offered. -->
+              <!-- QA D1163: lots counted in another unit than the order are not offered. -->
               {{ ' '
               }}<small class="field-hint" data-testid="other-form-lots">{{
                 'PHARMACY.LOTS_OTHER_FORM'
@@ -272,6 +272,17 @@
               }}</small>
             }
           </div>
+          @if (packLot(); as pack) {
+            <!-- R116-P5-03: stock still counted in packs is brought to the order's unit here. -->
+            <div class="field full-width">
+              <app-pack-size-step
+                [lot]="pack"
+                [orderUnit]="orderUnit() ?? ''"
+                [canSet]="canSetPackSize()"
+                (converted)="onPackSizeSet()"
+              />
+            </div>
+          }
           <!-- QA D964: first expired, first out. Taking a later-dated lot while a
                shorter-dated one could serve the fill needs a reason. -->
           @if (earlierLot(); as earlier) {

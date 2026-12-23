@@ -395,6 +395,13 @@ export interface StockLotResponse {
    * « plaquette de 10 comprimés »). The dispensable-lots read's only.
    */
   unitFits?: boolean | null;
+  /**
+   * R116-P5-03: the lot is counted in packs of the order's unit. SIZE_NEEDED: its pack size is set once, then it
+   * is dispensed in units. CONTROLLED: kept as received, the prescriber writes the order in its unit.
+   */
+  packStanding?: 'SIZE_NEEDED' | 'CONTROLLED' | null;
+  /** R116-P5-03: how many units the stock's unit says one pack holds (« plaquette de 10 comprimés »). */
+  unitsInPack?: number | null;
   createdAt: string;
   updatedAt: string;
 }

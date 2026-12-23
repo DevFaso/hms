@@ -192,6 +192,7 @@ export function lotFitsOrderUnit(lot: Pick<StockLotResponse, 'unitFits'>): boole
   return lot.unitFits !== false;
 }
 
+import { PackSizeStepComponent } from './pack-size-step/pack-size-step.component';
 import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.component';
 import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 import { unreadableNumberIn } from '../shared/forms/number-entry';
@@ -204,6 +205,7 @@ import { unreadableNumberIn } from '../shared/forms/number-entry';
     MedicationRoutePipe,
     PharmacyEyebrowComponent,
     HospitalOfPipe,
+    PackSizeStepComponent,
     WitnessConfirmComponent,
     CountUnitPipe,
     PatientSafetyHeaderComponent,
@@ -966,11 +968,42 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
   /** QA D1163: the unit the open order was written in ("flacon", "comprimé"). */
   readonly orderUnit = signal<string | null>(null);
 
-  /** QA D1163: lots of the drug in another form than the order, kept off the list. */
+  /** QA D1163: lots of the drug counted in another unit than the order, kept off the list. */
   readonly otherFormLots = computed(
     () =>
-      this.stockLots().filter((lot) => lot.remainingQuantity > 0 && !lotFitsOrderUnit(lot)).length,
+      this.stockLots().filter(
+        (lot) => lot.remainingQuantity > 0 && !lotFitsOrderUnit(lot) && !lot.packStanding,
+      ).length,
   );
+
+  /** R116-P5-03: the first lot still counted in packs of the order's unit; its pack size is set in the form. */
+  readonly packLot = computed(() =>
+    this.stockLots().find(
+      (lot) =>
+        lot.remainingQuantity > 0 &&
+        !this.isExpired(lot) &&
+        !lotFitsOrderUnit(lot) &&
+        !!lot.packStanding,
+    ),
+  );
+
+  /** R116-P5-03: who may set a pack size (InventoryController#setPackSize); a verifier dispenses and may not. */
+  canSetPackSize(): boolean {
+    return (
+      this.capabilities.canWrite('stockWrite') &&
+      this.roleContext.hasAnyActiveRoleExactly([
+        'ROLE_PHARMACIST',
+        'ROLE_STORE_MANAGER',
+        'ROLE_HOSPITAL_ADMIN',
+      ])
+    );
+  }
+
+  /** R116-P5-03: the stock is counted in units now: the lots, and the price of one unit, are read again. */
+  onPackSizeSet(): void {
+    this.loadInventory();
+    this.loadStockLots();
+  }
 
   /**
    * QA D964 / D1029: first expired, first out. The shortest-dated usable lot,

@@ -448,6 +448,9 @@ public class InventoryServiceImpl implements InventoryService {
         dto.setInPacks(false);
     }
 
+    /** The audit sentence of a pack size, read by the portal's audit log. */
+    private static final String PACK_SIZE_SET = "Pack size set on an inventory item";
+
     /**
      * The pack size asked for, checked: units per pack, the new unit, the pack's name, the reason, and whether the
      * stock is already counted in that unit (QA D3400) or in packs (converted).
@@ -489,7 +492,8 @@ public class InventoryServiceImpl implements InventoryService {
         String unit = trimmedOrEmpty(dto != null ? dto.getUnit() : null);
         String reason = trimmedOrEmpty(dto != null ? dto.getReason() : null);
         com.example.hms.exception.RequiredFields.check()
-                .require(perPack != null && perPack >= 2 && perPack <= 10000, "unitsPerPack", "pharmacy.pack.sizeInvalid")
+                .require(perPack != null && perPack <= 10000 && (perPack >= 2 || holdsOne(item, dto, perPack)),
+                        "unitsPerPack", "pharmacy.pack.sizeInvalid")
                 .require(!unit.isEmpty(), "unit", "pharmacy.pack.unitRequired")
                 .require(!reason.isEmpty(), "reason", "stockTransaction.reason.required")
                 .orThrow();
@@ -509,6 +513,16 @@ public class InventoryServiceImpl implements InventoryService {
         }
         return new PackSize(perPack, unit, packUnit.length() > 60 ? packUnit.substring(0, 60) : packUnit, reason,
                 alreadyInUnits(item, unit, dto.getAlreadyInUnits()));
+    }
+
+    /**
+     * R116-P5-03: a box that holds a single vial is « 1 boîte = 1 flacon »: only the name of the unit changes. Never
+     * for stock said to be in units already, nor for a unit that says it holds several.
+     */
+    private static boolean holdsOne(InventoryItem item, com.example.hms.payload.dto.pharmacy.PackSizeRequestDTO dto,
+                                    int perPack) {
+        return perPack == 1 && !Boolean.TRUE.equals(dto.getAlreadyInUnits())
+                && DispenseUnitForms.unitsInPack(item.getUnit()).isEmpty();
     }
 
     private static BigDecimal nzQuantity(BigDecimal value) {
@@ -546,6 +560,13 @@ public class InventoryServiceImpl implements InventoryService {
         if (quarantined.signum() > 0) {
             throw new com.example.hms.exception.FieldBusinessException("unitsPerPack", "pharmacy.pack.quarantineHeld");
         }
+        if (perPack == 1) {
+            // One unit to a pack: every figure is already right, and a pack size of one is not kept.
+            item.setUnit(unit);
+            InventoryItem renamed = inventoryItemRepository.save(item);
+            logAudit(AuditEventType.STOCK_ADJUSTMENT, PACK_SIZE_SET, renamed.getId().toString());
+            return inventoryItemMapper.toResponseDTO(renamed);
+        }
         java.util.List<StockLot> lots = stockLotRepository.findAllByInventoryItemIdOrderByExpiryDateAsc(item.getId());
         BigDecimal onHandBefore = item.getQuantityOnHand() != null ? item.getQuantityOnHand() : BigDecimal.ZERO;
         stockLotRepository.scaleQuantitiesOfItem(item.getId(), factor, now);
@@ -568,7 +589,7 @@ public class InventoryServiceImpl implements InventoryService {
             priceHistory.keep(saved, priceBefore, saved.getUnitPrice(), conversionReason, resolveCurrentUser().getId(),
                     now);
         }
-        logAudit(AuditEventType.STOCK_ADJUSTMENT, "Pack size set on an inventory item", saved.getId().toString());
+        logAudit(AuditEventType.STOCK_ADJUSTMENT, PACK_SIZE_SET, saved.getId().toString());
         return inventoryItemMapper.toResponseDTO(saved);
     }
 
@@ -582,7 +603,7 @@ public class InventoryServiceImpl implements InventoryService {
         item.setPackUnit(size.packUnit());
         item.setUnit(size.unit());
         InventoryItem saved = inventoryItemRepository.save(item);
-        logAudit(AuditEventType.STOCK_ADJUSTMENT, "Pack size set on an inventory item", saved.getId().toString());
+        logAudit(AuditEventType.STOCK_ADJUSTMENT, PACK_SIZE_SET, saved.getId().toString());
         return inventoryItemMapper.toResponseDTO(saved);
     }
 
