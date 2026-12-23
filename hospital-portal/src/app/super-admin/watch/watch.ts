@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { catchError, exhaustMap, filter, of, timer } from 'rxjs';
+import { catchError, exhaustMap, filter, finalize, of, timer } from 'rxjs';
 
 import { ToastService } from '../../core/toast.service';
 import {
@@ -17,6 +17,7 @@ import { WatchService } from '../../services/watch.service';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { saveResponse } from '../../shared/download-file';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 
 export const WATCH_REFRESH_MS = 5000;
@@ -56,7 +57,7 @@ interface Step {
 @Component({
   selector: 'app-super-admin-watch',
   standalone: true,
-  imports: [TranslateModule, DateTimePipe, ServerTimePipe],
+  imports: [TranslateModule, DateTimePipe, KeyLabelPipe, ServerTimePipe],
   templateUrl: './watch.html',
   styleUrl: './watch.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -214,13 +215,13 @@ export class WatchComponent {
   download(): void {
     if (this.busy()) return;
     this.busy.set(true);
-    this.service.workbook().subscribe({
-      next: (response) => {
-        this.busy.set(false);
-        saveResponse(response, 'HMS-findings.xlsx');
-      },
-      error: () => this.refused(),
-    });
+    this.service
+      .workbook()
+      .pipe(finalize(() => this.busy.set(false)))
+      .subscribe({
+        next: (response) => saveResponse(response, 'HMS-findings.xlsx'),
+        error: () => this.refused(),
+      });
   }
 
   async resolve(finding: WatchFinding): Promise<void> {
@@ -233,17 +234,20 @@ export class WatchComponent {
     });
     if (!agreed || this.busy()) return;
     this.busy.set(true);
-    this.service.resolve(finding.id).subscribe({
-      next: () => {
-        this.busy.set(false);
-        this.service.overview().subscribe((overview) => this.overview.set(overview));
-      },
-      error: () => this.refused(),
-    });
+    this.service
+      .resolve(finding.id)
+      .pipe(finalize(() => this.busy.set(false)))
+      .subscribe({
+        next: () =>
+          this.service.overview().subscribe({
+            next: (overview) => this.overview.set(overview),
+            error: () => this.failed.set(true),
+          }),
+        error: () => this.refused(),
+      });
   }
 
   private refused(): void {
-    this.busy.set(false);
     this.toast.error(this.translate.instant('WATCH.ACTION_ERROR'));
   }
 }

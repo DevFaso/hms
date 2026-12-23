@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { EMPTY, of, throwError } from 'rxjs';
 
 import { WatchFinding, WatchOverview } from '../../services/watch.model';
 import { WatchService } from '../../services/watch.service';
@@ -145,6 +145,17 @@ describe('WatchComponent', () => {
     void fixture.componentInstance.resolve(finding());
     tick();
     expect(service.resolve).toHaveBeenCalledOnceWith('f-1');
+    fixture.destroy();
+  }));
+
+  it('is ready again when a download is cancelled', fakeAsync(() => {
+    service.overview.and.returnValue(of(overview()));
+    service.workbook.and.returnValue(EMPTY);
+    open();
+    fixture.componentInstance.download();
+
+    expect(fixture.componentInstance.busy()).toBeFalse();
+    expect(toast.error).not.toHaveBeenCalled();
     fixture.destroy();
   }));
 

@@ -39,6 +39,9 @@ import { PORTAL_DIR } from './template-gate.mjs';
  * host page that owns the subject and calls subjectChanged() for it (checked).
  */
 const NO_IN_PAGE_SUBJECT = {
+  'src/app/super-admin/watch/watch.ts': {
+    why: "the watch agents' findings workbook: no patient, no selected record",
+  },
   'src/app/billing/cash-session/cash-session.component.ts': {
     why: "the till's cash sheets: no patient; each sheet is asked from its own row",
   },
