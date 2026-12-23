@@ -3,6 +3,7 @@ package com.example.hms.service.pharmacy;
 import com.example.hms.enums.DosageForm;
 import com.example.hms.exception.FieldBusinessException;
 import com.example.hms.model.medication.MedicationCatalogItem;
+import com.example.hms.model.Prescription;
 import com.example.hms.model.pharmacy.InventoryItem;
 
 import java.text.Normalizer;
@@ -78,6 +79,8 @@ public final class DispenseUnitForms {
     }
 
     private static final String TABLET = "comprime";
+    private static final String CAPSULE = "gelule";
+    private static final String SUPPOSITORY = "suppositoire";
     private static final String BLISTER = "plaquette";
     private static final String BOX = "boite";
     private static final String PACKET = "paquet";
@@ -86,31 +89,32 @@ public final class DispenseUnitForms {
     private static final String BOTTLE = "flacon";
 
     /** The catalogue forms counted one by one, whatever they come in. */
-    private static final Set<DosageForm> SOLID_PRODUCTS =
-        Set.of(DosageForm.TABLET, DosageForm.CAPSULE, DosageForm.SUPPOSITORY);
+    private static final Map<DosageForm, String> DOSE_OF_PRODUCT = Map.of(DosageForm.TABLET, TABLET,
+        DosageForm.CAPSULE, CAPSULE, DosageForm.SUPPOSITORY, SUPPOSITORY);
+    private static final Set<DosageForm> SOLID_PRODUCTS = DOSE_OF_PRODUCT.keySet();
 
     private static final Map<String, Form> FORMS = Map.ofEntries(
-        Map.entry("comprime", Form.SOLID_DOSE), Map.entry("cp", Form.SOLID_DOSE),
+        Map.entry(TABLET, Form.SOLID_DOSE), Map.entry("cp", Form.SOLID_DOSE),
         Map.entry("cpr", Form.SOLID_DOSE), Map.entry("tablet", Form.SOLID_DOSE),
         Map.entry("tab", Form.SOLID_DOSE), Map.entry("comprimido", Form.SOLID_DOSE),
-        Map.entry("gelule", Form.SOLID_DOSE), Map.entry("capsule", Form.SOLID_DOSE),
+        Map.entry(CAPSULE, Form.SOLID_DOSE), Map.entry("capsule", Form.SOLID_DOSE),
         Map.entry("caps", Form.SOLID_DOSE), Map.entry("capsula", Form.SOLID_DOSE),
         Map.entry("cachet", Form.SOLID_DOSE), Map.entry("ovule", Form.SOLID_DOSE),
-        Map.entry("suppositoire", Form.SOLID_DOSE), Map.entry("suppository", Form.SOLID_DOSE),
-        Map.entry("flacon", Form.CONTAINER), Map.entry("bottle", Form.CONTAINER),
+        Map.entry(SUPPOSITORY, Form.SOLID_DOSE), Map.entry("suppository", Form.SOLID_DOSE),
+        Map.entry(BOTTLE, Form.CONTAINER), Map.entry("bottle", Form.CONTAINER),
         Map.entry("frasco", Form.CONTAINER), Map.entry("vial", Form.CONTAINER),
-        Map.entry("ampoule", Form.CONTAINER), Map.entry("ampule", Form.CONTAINER),
+        Map.entry(AMPOULE, Form.CONTAINER), Map.entry("ampule", Form.CONTAINER),
         Map.entry("ampolla", Form.CONTAINER), Map.entry("amp", Form.CONTAINER),
-        Map.entry("sachet", Form.CONTAINER), Map.entry("tube", Form.CONTAINER),
+        Map.entry(SACHET, Form.CONTAINER), Map.entry("tube", Form.CONTAINER),
         Map.entry("tubo", Form.CONTAINER), Map.entry("poche", Form.CONTAINER),
         Map.entry("bag", Form.CONTAINER), Map.entry("seringue", Form.CONTAINER),
         Map.entry("syringe", Form.CONTAINER), Map.entry("sobre", Form.CONTAINER),
-        Map.entry("boite", Form.OUTER_PACK), Map.entry("box", Form.OUTER_PACK),
+        Map.entry(BOX, Form.OUTER_PACK), Map.entry("box", Form.OUTER_PACK),
         Map.entry("boxe", Form.OUTER_PACK), Map.entry("caja", Form.OUTER_PACK),
-        Map.entry("plaquette", Form.OUTER_PACK), Map.entry("blister", Form.OUTER_PACK),
+        Map.entry(BLISTER, Form.OUTER_PACK), Map.entry("blister", Form.OUTER_PACK),
         Map.entry("strip", Form.OUTER_PACK), Map.entry("carton", Form.OUTER_PACK),
         Map.entry("etui", Form.OUTER_PACK), Map.entry("estuche", Form.OUTER_PACK),
-        Map.entry("paquet", Form.OUTER_PACK), Map.entry("paquete", Form.OUTER_PACK),
+        Map.entry(PACKET, Form.OUTER_PACK), Map.entry("paquete", Form.OUTER_PACK),
         Map.entry("pack", Form.OUTER_PACK), Map.entry("packet", Form.OUTER_PACK),
         Map.entry("sirop", Form.LIQUID_PREPARATION), Map.entry("syrup", Form.LIQUID_PREPARATION),
         Map.entry("jarabe", Form.LIQUID_PREPARATION), Map.entry("suspension", Form.LIQUID_PREPARATION),
@@ -130,8 +134,9 @@ public final class DispenseUnitForms {
     /** R116-P5-03: the same pack or the same dose in another language or as an abbreviation. */
     private static final Map<String, String> SAME_WORD = Map.ofEntries(
         Map.entry("cp", TABLET), Map.entry("cpr", TABLET), Map.entry("tab", TABLET), Map.entry("tablet", TABLET),
-        Map.entry("comprimido", TABLET), Map.entry("capsule", "gelule"), Map.entry("caps", "gelule"),
-        Map.entry("cap", "gelule"), Map.entry("capsula", "gelule"), Map.entry("blister", BLISTER),
+        Map.entry("comprimido", TABLET), Map.entry("capsule", CAPSULE), Map.entry("caps", CAPSULE),
+        Map.entry("cap", CAPSULE), Map.entry("capsula", CAPSULE), Map.entry("suppository", SUPPOSITORY),
+        Map.entry("supositorio", SUPPOSITORY), Map.entry("blister", BLISTER),
         Map.entry("strip", BLISTER), Map.entry("box", BOX), Map.entry("boxe", BOX), Map.entry("caja", BOX),
         Map.entry("estuche", "etui"), Map.entry("paquete", PACKET), Map.entry("pack", PACKET),
         Map.entry("packet", PACKET), Map.entry("sobre", SACHET), Map.entry("ampule", AMPOULE),
@@ -163,7 +168,7 @@ public final class DispenseUnitForms {
 
     private static void requireLotCounts(String unit, InventoryItem item, boolean recordedSubstitution) {
         String lotUnit = item.getUnit();
-        if (isSingleDoseSubstitute(unit, lotUnit)) {
+        if (substitutes(unit, item)) {
             if (!recordedSubstitution) {
                 throw new FieldBusinessException("substitutionReason", "pharmacy.dispense.unitSubstitution",
                     unit.trim(), lotUnit.trim());
@@ -176,6 +181,57 @@ public final class DispenseUnitForms {
                 ? "pharmacy.dispense.unitPackControlled" : "pharmacy.dispense.unitPack", unit.trim(), lotUnit.trim());
         }
         requireCompatible(unit, lotUnit);
+    }
+
+    /**
+     * R116-P5-03: how many of the item's units one pack of the order holds, for an order written in the pack the
+     * item was converted from (« 3 plaquettes » once the stock counts tablets); null for any other order. The item's
+     * own conversion says it, so the pack must be that one: a box is not a blister, a pack said to hold 14 is not
+     * the pack of 10, and an order with no quantity of its own has no packs to count.
+     */
+    public static Integer unitsPerOrderedPack(Prescription order, InventoryItem item) {
+        return order.getQuantity() == null ? null : unitsPerPackNamed(order.getQuantityUnit(), item);
+    }
+
+    /** How many of the item's units {@code unit} holds when it names the pack the item was converted from, or null. */
+    static Integer unitsPerPackNamed(String unit, InventoryItem item) {
+        String converted = item.getPackUnit();
+        if (unit == null || unit.isBlank() || converted == null || converted.isBlank()
+            || fits(unit, item.getUnit()) || ControlledStockWitness.isControlled(item)) {
+            return null;
+        }
+        Integer perPack = item.getUnitsPerPack();
+        if (perPack == null) {
+            perPack = isPackOfOne(converted, item.getUnit(), item.getMedicationCatalogItem()) ? 1 : 0;
+        }
+        PackUnit named = packUnit(unit);
+        PackUnit pack = packUnit(converted);
+        return perPack > 0 && canonical(named.name()).equals(canonical(pack.name()))
+            && holdsAsConverted(unit, named, pack, perPack, item.getUnit()) ? perPack : null;
+    }
+
+    /** Whether what the order's pack says it holds, if anything, is what the conversion recorded. */
+    private static boolean holdsAsConverted(String unit, PackUnit named, PackUnit pack, int perPack, String itemUnit) {
+        if (named.contents() == null || samePack(named, pack)) {
+            return true;
+        }
+        String held = heldBy(named);
+        return unitsInPack(unit).filter(units -> units == perPack).isPresent()
+            && (held.isEmpty() || (formOf(held) == Form.SOLID_DOSE ? sameDose(held, itemUnit) : fits(held, itemUnit)));
+    }
+
+    /**
+     * Whether {@code packUnit} may hold a single {@code unit}: an outer pack around one ampoule, vial or other
+     * container, that does not say it holds several. Never a tablet or a capsule: a blister of one tablet would
+     * turn 20 blisters into 20 tablets at the price of a blister.
+     */
+    public static boolean isPackOfOne(String packUnit, String unit, MedicationCatalogItem product) {
+        DosageForm form = product == null ? null : DosageForm.of(product.getForm());
+        PackUnit pack = packUnit(packUnit);
+        return formOf(pack.name()) == Form.OUTER_PACK && pack.contents() == null
+            && formOf(unit) == Form.CONTAINER && packUnit(unit).contents() == null
+            && !SACHET.equals(canonical(key(unit)))
+            && (form == null || !SOLID_PRODUCTS.contains(form));
     }
 
     /** R116-P5-03: a lot counted in packs of the order's unit: whether its pack size may be set. */
@@ -209,7 +265,7 @@ public final class DispenseUnitForms {
         DosageForm product = DosageForm.of(productForm);
         boolean solidProduct = product != null && SOLID_PRODUCTS.contains(product);
         if ((order != Form.SOLID_DOSE && order != Form.CONTAINER)
-            || (order == Form.SOLID_DOSE && product != null && !solidProduct)) {
+            || (order == Form.SOLID_DOSE && product != null && (!solidProduct || namesAnotherDose(orderUnit, product)))) {
             return false;
         }
         PackUnit lot = packUnit(lotUnit);
@@ -224,8 +280,29 @@ public final class DispenseUnitForms {
         if (heldForm == Form.OUTER_PACK) {
             return pack == Form.OUTER_PACK;
         }
-        return order == Form.SOLID_DOSE ? heldForm == Form.SOLID_DOSE
+        return order == Form.SOLID_DOSE ? sameDose(held, orderUnit)
             : canonical(key(held)).equals(canonical(key(orderUnit)));
+    }
+
+    /**
+     * Whether two units name the same solid dose (« cp » and « comprimé pelliculé »). A tablet may stand in for a
+     * capsule when it is dispensed, with its reason; a pack of capsules is never counted as tablets.
+     */
+    private static boolean sameDose(String a, String b) {
+        String dose = doseWord(a);
+        return dose != null && dose.equals(doseWord(b));
+    }
+
+    /** The one word of a unit that names a solid dose (« comprime », « gelule »), or null. */
+    private static String doseWord(String unit) {
+        return Arrays.stream(singularWords(key(unit)).split(" ")).filter(word -> FORMS.get(word) == Form.SOLID_DOSE)
+            .map(DispenseUnitForms::canonical).findFirst().orElse(null);
+    }
+
+    /** Whether the unit names a tablet, a capsule or a suppository while the product is another of the three. */
+    private static boolean namesAnotherDose(String unit, DosageForm product) {
+        String dose = doseWord(unit);
+        return dose != null && DOSE_OF_PRODUCT.containsValue(dose) && !dose.equals(DOSE_OF_PRODUCT.get(product));
     }
 
     /** How many units {@code lotUnit} says one pack holds (« plaquette de 10 comprimés » is 10), when it says so. */
@@ -258,6 +335,11 @@ public final class DispenseUnitForms {
      */
     public static boolean isSingleDoseSubstitute(String orderUnit, String lotUnit) {
         return !fits(orderUnit, lotUnit) && isSingleDose(orderUnit) && isSingleDose(lotUnit);
+    }
+
+    /** As above for a stock item: a controlled substance never replaces another dose, whatever reason is given. */
+    public static boolean substitutes(String orderUnit, InventoryItem item) {
+        return isSingleDoseSubstitute(orderUnit, item.getUnit()) && !ControlledStockWitness.isControlled(item);
     }
 
     private static boolean isSingleDose(String unit) {

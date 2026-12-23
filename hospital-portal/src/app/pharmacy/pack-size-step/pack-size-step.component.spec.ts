@@ -5,6 +5,11 @@ import { of, throwError } from 'rxjs';
 import { ToastService } from '../../core/toast.service';
 import { PharmacyMoneyService } from '../../services/pharmacy-money.service';
 import { StockLotResponse } from '../../services/pharmacy.service';
+import {
+  expectEmptySubmitRefusal,
+  expectFieldsMarked,
+  fieldErrorsResponse,
+} from '../../testing/form-refusal-behaviour';
 import { PackSizeStepComponent } from './pack-size-step.component';
 
 describe('PackSizeStepComponent (R116-P5-03)', () => {
@@ -59,6 +64,41 @@ describe('PackSizeStepComponent (R116-P5-03)', () => {
     expect(converted).toBe(1);
   });
 
+  it('an empty submit marks both boxes, each with its reason, and sends nothing', () => {
+    const host = render({});
+    document.body.appendChild(host);
+    fixture.componentInstance.reason.set('');
+    fixture.detectChanges();
+    expectEmptySubmitRefusal(fixture, {
+      button: '[data-testid="pack-step-save"]',
+      alsoMarked: ['packStepUnits', 'packStepReason'],
+      sent: money.setPackSize,
+    });
+  });
+
+  it('puts the server\u2019s reason under the box it names', () => {
+    const host = render({ unitsInPack: 10 });
+    document.body.appendChild(host);
+    for (const [field, id] of Object.entries({
+      unitsPerPack: 'packStepUnits',
+      unit: 'packStepUnits',
+      reason: 'packStepReason',
+    })) {
+      money.setPackSize.and.returnValue(
+        throwError(() => fieldErrorsResponse({ [field]: `refus ${field}` })),
+      );
+      save(host);
+      expectFieldsMarked(fixture, { [id]: `refus ${field}` });
+    }
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(converted).toBe(0);
+  });
+
+  it('is never required by the dispense form around it', () => {
+    const host = render({});
+    expect(host.querySelector('[required], [aria-required="true"]')).toBeNull();
+  });
+
   it('never guesses the size: nothing is sent until a whole number is given', () => {
     const host = render({});
     expect(fixture.componentInstance.unitsPerPack()).toBeNull();
@@ -68,13 +108,14 @@ describe('PackSizeStepComponent (R116-P5-03)', () => {
     }
     fixture.detectChanges();
     expect(money.setPackSize).not.toHaveBeenCalled();
-    expect(host.querySelector('[role="alert"]')).not.toBeNull();
-    // A box of a single vial is a pack of one; a pack that says it holds ten is not.
+    expect(host.querySelector('#packStepUnits')?.getAttribute('aria-invalid')).toBe('true');
+    // The server says when one is a pack: a box of a single vial, never a blister of tablets.
+    fixture.componentInstance.unitsPerPack.set(1);
+    save(host);
+    expect(money.setPackSize).not.toHaveBeenCalled();
+    fixture.componentRef.setInput('lot', { ...fixture.componentInstance.lot(), smallestPack: 1 });
     fixture.componentInstance.unitsPerPack.set(1);
     expect(fixture.componentInstance.sizeReads()).toBeTrue();
-    fixture.componentRef.setInput('lot', { ...fixture.componentInstance.lot(), unitsInPack: 10 });
-    fixture.componentInstance.unitsPerPack.set(1);
-    expect(fixture.componentInstance.sizeReads()).toBeFalse();
   });
 
   it('refuses text that is not a number, by the button and by Enter', () => {

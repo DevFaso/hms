@@ -110,6 +110,21 @@ class DispensedProductRuleTest {
         }
 
         @Test
+        @DisplayName("review of #1777: a strength nobody stated is not shown, though the molecule alone is dispensable")
+        void aStrengthIsShownOnlyWhenTheOrderStatesIt() {
+            Prescription text = new Prescription();
+            text.setMedicationName("Amoxicilline");
+            assertThat(DispenseVerificationService.classify(text, null, AMOX_500)).isEqualTo(DispensedProductMatch.PRESCRIBED);
+            assertThat(DispenseVerificationService.strengthIsShown(text, null, AMOX_500)).isFalse();
+            text.setMedicationName("Amoxicilline 500 mg");
+            assertThat(DispenseVerificationService.strengthIsShown(text, null, AMOX_500)).isTrue();
+            assertThat(DispenseVerificationService.strengthIsShown(text, null, AMOX_250)).isFalse();
+            assertThat(DispenseVerificationService.strengthIsShown(linkedTo(AMOX_500), AMOX_500, AMOX_500)).isTrue();
+            assertThat(DispenseVerificationService.strengthIsShown(linkedTo(AMOX_500), AMOX_500, AMOX_500_TABLET)).isTrue();
+            assertThat(DispenseVerificationService.strengthIsShown(linkedTo(AMOX_500), AMOX_500, AMOX_250)).isFalse();
+        }
+
+        @Test
         @DisplayName("R116-P5-03: a form named in another language is the same form; one made another way is not")
         void aFormInAnotherLanguageIsTheSameForm() {
             MedicationCatalogItem tablet = item("Paracétamol 500 mg", "Paracétamol", "N02BE01", "TABLET", "500", "mg");

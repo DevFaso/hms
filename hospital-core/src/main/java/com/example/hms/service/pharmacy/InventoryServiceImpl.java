@@ -504,7 +504,8 @@ public class InventoryServiceImpl implements InventoryService {
         if (WholeUnitQuantity.isMeasured(unit)) {
             throw new com.example.hms.exception.FieldBusinessException("unit", "pharmacy.pack.unitMeasured");
         }
-        String packUnit = trimmedOrEmpty(dto.getPackUnit());
+        // A pack of one is the stock's own unit, which the check above read.
+        String packUnit = perPack == 1 ? "" : trimmedOrEmpty(dto.getPackUnit());
         if (packUnit.isEmpty()) {
             packUnit = trimmedOrEmpty(item.getUnit());
         }
@@ -516,13 +517,22 @@ public class InventoryServiceImpl implements InventoryService {
     }
 
     /**
-     * R116-P5-03: a box that holds a single vial is « 1 boîte = 1 flacon »: only the name of the unit changes. Never
-     * for stock said to be in units already, nor for a unit that says it holds several.
+     * R116-P5-03: a box that holds a single vial is « 1 boîte = 1 flacon »: only the name of the unit changes
+     * ({@link DispenseUnitForms#isPackOfOne}). Never for stock said to be in units already.
      */
     private static boolean holdsOne(InventoryItem item, com.example.hms.payload.dto.pharmacy.PackSizeRequestDTO dto,
                                     int perPack) {
         return perPack == 1 && !Boolean.TRUE.equals(dto.getAlreadyInUnits())
-                && DispenseUnitForms.unitsInPack(item.getUnit()).isEmpty();
+                && DispenseUnitForms.isPackOfOne(item.getUnit(), dto.getUnit(), item.getMedicationCatalogItem());
+    }
+
+    /**
+     * What was set and why. A pack of one, and stock already in units, write no ledger row: this is where the old
+     * unit, the new one and the reason given are kept.
+     */
+    private static String packSizeSet(PackSize size) {
+        return PACK_SIZE_SET + ": 1 " + size.packUnit() + " = " + size.perPack() + " " + size.unit()
+                + "; reason: " + size.reason();
     }
 
     private static BigDecimal nzQuantity(BigDecimal value) {
@@ -561,10 +571,12 @@ public class InventoryServiceImpl implements InventoryService {
             throw new com.example.hms.exception.FieldBusinessException("unitsPerPack", "pharmacy.pack.quarantineHeld");
         }
         if (perPack == 1) {
-            // One unit to a pack: every figure is already right, and a pack size of one is not kept.
+            // One unit to a pack: every figure is already right. The pack's name is kept, with no size, so an
+            // order still written in it is dispensed (DispenseUnitForms#unitsPerPackNamed).
             item.setUnit(unit);
+            item.setPackUnit(packUnit);
             InventoryItem renamed = inventoryItemRepository.save(item);
-            logAudit(AuditEventType.STOCK_ADJUSTMENT, PACK_SIZE_SET, renamed.getId().toString());
+            logAudit(AuditEventType.STOCK_ADJUSTMENT, packSizeSet(size), renamed.getId().toString());
             return inventoryItemMapper.toResponseDTO(renamed);
         }
         java.util.List<StockLot> lots = stockLotRepository.findAllByInventoryItemIdOrderByExpiryDateAsc(item.getId());
@@ -589,7 +601,7 @@ public class InventoryServiceImpl implements InventoryService {
             priceHistory.keep(saved, priceBefore, saved.getUnitPrice(), conversionReason, resolveCurrentUser().getId(),
                     now);
         }
-        logAudit(AuditEventType.STOCK_ADJUSTMENT, PACK_SIZE_SET, saved.getId().toString());
+        logAudit(AuditEventType.STOCK_ADJUSTMENT, packSizeSet(size), saved.getId().toString());
         return inventoryItemMapper.toResponseDTO(saved);
     }
 
@@ -603,7 +615,7 @@ public class InventoryServiceImpl implements InventoryService {
         item.setPackUnit(size.packUnit());
         item.setUnit(size.unit());
         InventoryItem saved = inventoryItemRepository.save(item);
-        logAudit(AuditEventType.STOCK_ADJUSTMENT, PACK_SIZE_SET, saved.getId().toString());
+        logAudit(AuditEventType.STOCK_ADJUSTMENT, packSizeSet(size), saved.getId().toString());
         return inventoryItemMapper.toResponseDTO(saved);
     }
 

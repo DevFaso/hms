@@ -67,6 +67,13 @@ public class StockLotResponseDTO {
     private String packStanding;
     /** R116-P5-03: how many units the stock's unit says one pack holds (« plaquette de 10 comprimés »), or null. */
     private Integer unitsInPack;
+    /** R116-P5-03: the fewest units a pack of this lot may be said to hold: 1 for a box of a single vial, else 2. */
+    private Integer smallestPack;
+    /**
+     * R116-P5-03: the order is written in the pack this stock was converted from: how many units leave the shelf for
+     * each pack ordered. Null for any other order; the same read only.
+     */
+    private Integer unitsPerOrderedPack;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

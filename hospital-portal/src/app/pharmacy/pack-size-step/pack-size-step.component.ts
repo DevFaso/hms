@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   inject,
   input,
   linkedSignal,
@@ -15,7 +16,13 @@ import { StockLotResponse } from '../../services/pharmacy.service';
 import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { CountUnitPipe } from '../../shared/pipes/count-unit.pipe';
-import { refusalReason } from '../../shared/refusal-reason';
+import { FieldRefusal, refuseFields } from '../../shared/forms/invalid-fields';
+import { refusalReason, refusedFieldReasons } from '../../shared/refusal-reason';
+
+const UNITS = 'packStepUnits';
+const REASON = 'packStepReason';
+/** The boxes the server's field names are shown under (PackSizeRequestDTO); the units are the order's and the lot's. */
+const FIELD_IDS = { unitsPerPack: UNITS, unit: UNITS, packUnit: UNITS, reason: REASON };
 
 /**
  * R116-P5-03: a lot counted in packs (« plaquette », « boîte ») against an order written in units. The pharmacist
@@ -29,6 +36,7 @@ import { refusalReason } from '../../shared/refusal-reason';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PackSizeStepComponent {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly money = inject(PharmacyMoneyService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -47,10 +55,14 @@ export class PackSizeStepComponent {
     this.translate.instant('PHARMACY.PACK_STEP.REASON_DEFAULT', { unit: this.orderUnit() }),
   );
   readonly saving = signal(false);
-  readonly invalid = signal(false);
+  /**
+   * What this step refuses and marks itself. Never `required` in the template: the step sits inside the dispense
+   * form, whose own button would then ask for a pack size to dispense any other lot.
+   */
+  readonly fields = [UNITS, REASON];
 
-  /** 1 is a pack that holds a single unit, never offered when the unit itself says it holds several. */
-  readonly smallest = () => (this.lot().unitsInPack ? 2 : 1);
+  /** The server says when a pack may hold one unit (a box of a single vial); a blister of tablets never does. */
+  readonly smallest = () => this.lot().smallestPack ?? 2;
 
   sizeReads(): boolean {
     const n = Number(this.unitsPerPack());
@@ -65,9 +77,19 @@ export class PackSizeStepComponent {
 
   save(): void {
     if (this.saving() || !this.canSet()) return;
-    const missing = !this.sizeReads() || !this.reason().trim();
-    this.invalid.set(missing);
-    if (missing) return;
+    const refused: FieldRefusal[] = [];
+    if (!this.sizeReads()) {
+      const min = this.smallest();
+      refused.push({
+        id: UNITS,
+        message: this.translate.instant('PHARMACY.PACK_STEP.INVALID', { min }),
+      });
+    }
+    if (!this.reason().trim()) {
+      refused.push({ id: REASON, message: this.translate.instant('COMMON.FIELD_REQUIRED') });
+    }
+    refuseFields(this.host.nativeElement, refused, this.fields);
+    if (refused.length > 0) return;
     this.saving.set(true);
     this.money
       .setPackSize(this.lot().inventoryItemId, {
@@ -85,6 +107,15 @@ export class PackSizeStepComponent {
         },
         error: (err: unknown) => {
           this.saving.set(false);
+          // The server's reason goes under the box it is about; a refusal that names neither is said aloud.
+          const named = refusedFieldReasons(err, FIELD_IDS).map(([id, message]) => ({
+            id,
+            message,
+          }));
+          if (named.length > 0) {
+            refuseFields(this.host.nativeElement, named, this.fields);
+            return;
+          }
           this.toast.error(
             refusalReason(err) ?? this.translate.instant('PHARMACY_MONEY.PACK.FAILED'),
           );

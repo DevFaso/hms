@@ -4700,4 +4700,9 @@
         <sqlFile path="V720__cancelled_order_invoice_lines.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V735 (R116-P5-03): a fill counted in units keeps the packs it gives of an order written in packs. Additive. -->
+    <changeSet id="V735-dispense-ordered-packs" author="hms-team">
+        <sqlFile path="V735__dispense_ordered_packs.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

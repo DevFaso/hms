@@ -307,6 +307,29 @@ public class DispenseVerificationService {
         return compareWithOrderText(rx, prescribedCode, codeNamesItem, item);
     }
 
+    /**
+     * R116-P5-03: whether {@code item} is shown to be the prescribed strength. {@link #classify} lets a free-text
+     * order that states none compare the molecule alone; that is not enough to replace a tablet by a sachet.
+     */
+    public static boolean strengthIsShown(Prescription rx, MedicationCatalogItem prescribed, MedicationCatalogItem item) {
+        if (!classify(rx, prescribed, item).mayBeDispensed(true)) {
+            return false;
+        }
+        String code = normalize(rx.getMedicationCode());
+        boolean namesItem = (rx.getMedicationCatalogItemId() != null && rx.getMedicationCatalogItemId().equals(item.getId()))
+            || (!code.isEmpty() && code.equals(normalize(item.getCode())));
+        if (namesItem || (prescribed != null && !OrderedDrugIdentity.contradicts(rx.getMedicationName(), prescribed))) {
+            return true;
+        }
+        return ProductStrength.compare(orderedStrengthText(rx), item) == ProductStrength.Relation.SAME;
+    }
+
+    /** The order's text that states a strength: its name, else its display name. */
+    private static String orderedStrengthText(Prescription rx) {
+        return ProductStrength.statesStrength(rx.getMedicationName())
+            ? rx.getMedicationName() : rx.getMedicationDisplayName();
+    }
+
     /** An order written from {@code prescribed}: the other item is compared product to product. */
     private static DispensedProductMatch compareProducts(MedicationCatalogItem prescribed, MedicationCatalogItem item) {
         if (prescribed.getId() != null && prescribed.getId().equals(item.getId())) {
@@ -356,8 +379,7 @@ public class DispenseVerificationService {
         // combination not fully written) is not shown to be it. Only an order that states none compares the
         // molecule alone, as before.
         // A strength stated but not understood (« 500 mg/400 UI ») is never read as none: it is refused.
-        String text = ProductStrength.statesStrength(rx.getMedicationName())
-            ? rx.getMedicationName() : rx.getMedicationDisplayName();
+        String text = orderedStrengthText(rx);
         if (!ProductStrength.statesStrength(text)) {
             return DispensedProductMatch.PRESCRIBED;
         }

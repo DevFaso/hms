@@ -2612,6 +2612,7 @@
       "PHARMACY_REFUND_REJECTED": "Pharmacy refund rejected",
       "PHARMACY_REFUND_PAID": "Pharmacy refund paid out",
       "PHARMACY_REFUND_CANCELLED": "Pharmacy refund cancelled",
+      "PHARMACY_PACK_SIZE_TERMS": "Pack size set on an inventory item: 1 “{{packUnit}}” = {{count}} “{{unit}}”. Reason: {{reason}}",
       "PHARMACY_PACK_SIZE_SET": "Pack size set on an inventory item",
       "PHARMACY_PRICE_CHANGED": "Pharmacy selling price changed",
       "REVERSAL_EVENT": "{{what}}: reversal {{refund}} on invoice {{invoice}}",
@@ -12881,6 +12882,7 @@
     },
     "ALERT_OVERRIDDEN": "Alert overridden by the prescriber: see the reason on the prescription",
     "LOTS_OTHER_FORM": "{{count}} lots of this medicine are not offered: they are counted in another unit than the order (\"{{unit}}\"). Check the item’s unit in the inventory, or ask the prescriber to change the order.",
+    "PACK_ORDER_UNITS": "{{packs}} ordered: {{units}} leave the stock.",
     "PACK_STEP": {
       "EXPLAIN": "Lot {{lot}} is counted in \"{{packUnit}}\", the order in \"{{unit}}\". Say how many units one pack holds: all the stock of this item will be counted in \"{{unit}}\", and priced so. This is done once.",
       "ASK_PHARMACIST": "Lot {{lot}} is counted in \"{{packUnit}}\", the order in \"{{unit}}\". Ask a pharmacist to say how many units one pack holds, so that it can be dispensed.",
@@ -12888,7 +12890,7 @@
       "UNITS": "Number of \"{{unit}}\" in 1 \"{{packUnit}}\"",
       "REASON_DEFAULT": "Stock counted in \"{{unit}}\" for dispensing",
       "PREVIEW": "Lot {{lot}}: {{packs}} → {{units}}. Check the pack before you confirm.",
-      "INVALID": "Enter a whole number of units per pack (10,000 at most) and a reason.",
+      "INVALID": "Enter a whole number of units per pack, from {{min}} to 10,000.",
       "SAVE": "Count the stock in \"{{unit}}\""
     },
     "SAVE_PRICE": "Save the price",

@@ -48,9 +48,9 @@ class DispenseLotUnitRuleGuardTest {
         assertThat(readAt).as("the dispensable-lots read").isGreaterThanOrEqualTo(0);
         String read = service.substring(readAt, SourceScan.closingBrace(service, service.indexOf('{', readAt)));
         assertThat(read).as("each lot is decided by the fill's rule for the order's unit")
-            .contains("e.getKey().getInventoryItem(), e.getValue(), prescription.getQuantityUnit()))");
+            .contains("e.getKey().getInventoryItem(), e.getValue(), prescription,");
         assertThat(service).contains("dto.setUnitFits(DispenseUnitForms.fits(orderUnit, stock.getUnit())")
-            .contains("|| DispenseUnitForms.isSingleDoseSubstitute(orderUnit, stock.getUnit()));")
+            .contains("|| (strengthShown && DispenseUnitForms.substitutes(orderUnit, stock)));")
             // R116-P5-03: the fill reads the order's unit, as the picker does, not only the unit typed on it.
             .containsPattern("DispenseUnitForms\\.requireLotFor\\(prescription\\.getQuantityUnit\\(\\), dto\\.getUnit\\(\\),"
                 + "\\s+stockLot\\.getInventoryItem\\(\\), isRecordedSubstitution\\(dto\\)\\);");
@@ -58,6 +58,29 @@ class DispenseLotUnitRuleGuardTest {
         int comparesAt = rule.indexOf("static boolean compatible(String fillUnit, String lotUnit)");
         assertThat(comparesAt).isGreaterThanOrEqualTo(0);
         assertThat(rule.substring(comparesAt)).doesNotContain("unitsPerPack", "UnitsPerPack");
+    }
+
+    /**
+     * R116-P5-03: an order written in packs is filled in units, so an order's total never adds the units: 30 tablets
+     * would close an order of 3 blisters ten times over. The list and the fill read the same conversion.
+     */
+    @Test
+    void anOrdersTotalCountsWhatTheFillGivesOfTheOrder() throws IOException {
+        List<String> found = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
+            for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                String code = SourceScan.stripComments(Files.readString(file));
+                if (code.contains("SUM(d.quantityDispensed") || code.contains("SUM(d.quantity_dispensed")) {
+                    found.add(file.getFileName().toString());
+                }
+            }
+        }
+        assertThat(found).as("SUM(COALESCE(d.orderQuantity, d.quantityDispensed))").isEmpty();
+        String service = SourceScan.stripComments(Files.readString(SERVICE));
+        assertThat(service).contains("DispenseUnitForms.unitsPerOrderedPack(prescription, stockLot.getInventoryItem())")
+            .contains("DispenseUnitForms.unitsPerOrderedPack(order, stock)");
+        assertThat(service.split("fill\\.stampOrderedPacks\\(dispense\\);", -1)).as("every fill written keeps its packs")
+            .hasSameSizeAs(service.split("dispenseMapper\\.toEntity\\(", -1));
     }
 
     /** R116-P5-03: no other fill path checks the typed unit alone. */

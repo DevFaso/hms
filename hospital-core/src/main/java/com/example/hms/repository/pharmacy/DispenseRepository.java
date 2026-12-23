@@ -185,12 +185,13 @@ public interface DispenseRepository extends JpaRepository<Dispense, UUID> {
             @Param("excludedStatuses") Collection<DispenseStatus> excludedStatuses);
 
     /**
-     * Sum of dispensed quantities for a prescription, excluding the given
+     * Sum of dispensed quantities for a prescription, in the order's unit (R116-P5-03: a fill counted in units of an
+     * order written in packs counts its packs), excluding the given
      * statuses (always {@link #NOT_A_FILL} in production). Returns
      * {@code BigDecimal.ZERO} when no rows match, never {@code null}, thanks
      * to the {@code COALESCE(..., 0)} in the query.
      */
-    @Query("SELECT COALESCE(SUM(d.quantityDispensed), 0) FROM Dispense d "
+    @Query("SELECT COALESCE(SUM(COALESCE(d.orderQuantity, d.quantityDispensed)), 0) FROM Dispense d "
          + "WHERE d.prescription.id = :prescriptionId AND d.status NOT IN :excludedStatuses")
     BigDecimal sumQuantityDispensedForPrescription(
             @Param("prescriptionId") UUID prescriptionId,
@@ -209,7 +210,7 @@ public interface DispenseRepository extends JpaRepository<Dispense, UUID> {
      * queue page in one query, as {@code [prescriptionId, committed]} rows; a
      * prescription with no fill has no row.
      */
-    @Query("SELECT d.prescription.id, COALESCE(SUM(d.quantityDispensed), 0) FROM Dispense d "
+    @Query("SELECT d.prescription.id, COALESCE(SUM(COALESCE(d.orderQuantity, d.quantityDispensed)), 0) FROM Dispense d "
          + "WHERE d.prescription.id IN :prescriptionIds "
          + "AND d.status <> com.example.hms.enums.DispenseStatus.CANCELLED "
          + "GROUP BY d.prescription.id")
@@ -221,7 +222,7 @@ public interface DispenseRepository extends JpaRepository<Dispense, UUID> {
      * MAR in one query, as {@code [prescriptionId, dispensed]} rows; a
      * prescription with no fill has no row. What the MAR row says was supplied.
      */
-    @Query("SELECT d.prescription.id, COALESCE(SUM(d.quantityDispensed), 0) FROM Dispense d "
+    @Query("SELECT d.prescription.id, COALESCE(SUM(COALESCE(d.orderQuantity, d.quantityDispensed)), 0) FROM Dispense d "
          + "WHERE d.prescription.id IN :prescriptionIds AND d.status NOT IN :excludedStatuses "
          + "GROUP BY d.prescription.id")
     List<Object[]> sumQuantityDispensedByPrescriptionIds(

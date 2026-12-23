@@ -1909,6 +1909,13 @@ class InventoryServiceImplTest {
                 .extracting("messageKey").isEqualTo("pharmacy.pack.noPackSize");
     }
 
+    private String auditedDescription() {
+        org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> row =
+                org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(auditEventLogService).logEvent(row.capture());
+        return row.getValue().getEventDescription();
+    }
+
     private void stubPackSizeLock() {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         when(inventoryItemRepository.findById(inventoryItemId)).thenReturn(Optional.of(inventoryItem));
@@ -1933,7 +1940,7 @@ class InventoryServiceImplTest {
 
     @org.junit.jupiter.api.Test
     @org.junit.jupiter.api.DisplayName("R116-P5-03: a box of a single vial is counted in vials: the unit's name changes, no figure does")
-    void aPackOfOneOnlyChangesTheUnitsName() {
+    void aPackOfOneOnlyChangesTheUnitsName() { // the ledger has no row for it: the audit row keeps its terms
         inventoryItem.setUnit("boîte");
         inventoryItem.setUnitPrice(new BigDecimal("1500"));
         BigDecimal onHand = inventoryItem.getQuantityOnHand();
@@ -1946,6 +1953,9 @@ class InventoryServiceImplTest {
 
         assertThat(inventoryItem.getUnit()).isEqualTo("flacon");
         assertThat(inventoryItem.getUnitsPerPack()).isNull();
+        assertThat(inventoryItem.getPackUnit()).isEqualTo("boîte");
+        assertThat(auditedDescription()).isEqualTo(
+                "Pack size set on an inventory item: 1 boîte = 1 flacon; reason: Une boîte, un flacon");
         assertThat(inventoryItem.getUnitPrice()).isEqualByComparingTo("1500");
         assertThat(inventoryItem.getQuantityOnHand()).isEqualByComparingTo(onHand);
         verify(stockLotRepository, never()).scaleQuantitiesOfItem(any(), any(), any());
@@ -1962,7 +1972,16 @@ class InventoryServiceImplTest {
         assertThatThrownBy(() -> service.setPackSize(inventoryItemId, one))
                 .extracting("messageKey").isEqualTo("pharmacy.pack.sizeInvalid");
         inventoryItem.setUnit("plaquette");
-        one.setAlreadyInUnits(true);
+        for (Boolean inUnits : new Boolean[] {true, false, null}) {
+            // Review of #1777: a blister of one tablet would turn 20 blisters into 20 tablets at a blister's price.
+            one.setAlreadyInUnits(inUnits);
+            assertThatThrownBy(() -> service.setPackSize(inventoryItemId, one))
+                    .extracting("messageKey").isEqualTo("pharmacy.pack.sizeInvalid");
+        }
+        // The unit it already has: a pack size of one would then lock the real conversion out.
+        inventoryItem.setUnit("flacon");
+        one.setUnit("flacon");
+        one.setAlreadyInUnits(null);
         assertThatThrownBy(() -> service.setPackSize(inventoryItemId, one))
                 .extracting("messageKey").isEqualTo("pharmacy.pack.sizeInvalid");
         verify(inventoryItemRepository, never()).save(any());

@@ -3408,6 +3408,37 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       expect(pharmacySvc.listInventoryByPharmacy).toHaveBeenCalled();
     });
 
+    it('review of #1777: an order in packs says the units that leave, prices them and is not split', async () => {
+      await openWithLots();
+      component.orderUnit.set('plaquette');
+      component.stockLots.set([
+        {
+          ...lot('a', '2099-01-31', 20),
+          unit: 'comprimé',
+          unitFits: true,
+          unitsPerOrderedPack: 10,
+        },
+        {
+          ...lot('b', '2099-03-31', 50),
+          unit: 'comprimé',
+          unitFits: true,
+          unitsPerOrderedPack: 10,
+        },
+      ]);
+      component.form.stockLotId = 'a';
+      component.onLotChange();
+      component.form.quantityDispensed = 3;
+      fixture.detectChanges();
+      expect(component.unitsLeaving()).toBe(30);
+      expect(exists('pack-order-units')).toBeTrue();
+      component.form.quantityDispensed = 30;
+      expect(component.fefoSplit()).toEqual([]);
+      const itemId = component.selectedLot()!.inventoryItemId;
+      component.inventoryItems.set([{ id: itemId, unitPrice: 25 } as never]);
+      component.form.quantityDispensed = 3;
+      expect(component.oneStepCharge()).toBe(750);
+    });
+
     it('R116-P5-03: a verifier dispenses and does not set a pack size', async () => {
       await openWithLots();
       const roles = TestBed.inject(RoleContextService);

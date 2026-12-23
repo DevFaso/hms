@@ -987,6 +987,15 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
     ),
   );
 
+  /**
+   * R116-P5-03: the units that leave the chosen lot for an order written in packs (« 3 plaquettes » is
+   * 30 tablets), as the server will count them; null for any other order.
+   */
+  unitsLeaving(): number | null {
+    const perPack = this.selectedLot()?.unitsPerOrderedPack;
+    return perPack ? (Number(this.form.quantityDispensed) || 0) * perPack : null;
+  }
+
   /** R116-P5-03: who may set a pack size (InventoryController#setPackSize); a verifier dispenses and may not. */
   canSetPackSize(): boolean {
     return (
@@ -1025,6 +1034,9 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
     const chosen = this.selectedLot();
     const qty = Number(this.form.quantityDispensed) || 0;
     if (!chosen || chosen.id !== this.fefoLot()?.id || qty <= chosen.remainingQuantity) return [];
+    // R116-P5-03: whole packs of the order do not empty a lot counted in units, so its next lot would need a
+    // reason: such a fill is given lot by lot.
+    if (chosen.unitsPerOrderedPack) return [];
     // An order with no stated quantity (or 0) counts one complete fill as the whole
     // order (the server's rule), so a first part would close it and refuse
     // the rest: such a fill is not split (the shortest lot, or a reason).
@@ -1083,7 +1095,7 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
             i.medicationCatalogItemId === this.form.medicationCatalogItemId,
         );
     const price = Number(item?.unitPrice ?? 0);
-    const quantity = Number(this.form.quantityDispensed ?? 0);
+    const quantity = this.unitsLeaving() ?? Number(this.form.quantityDispensed ?? 0);
     return price > 0 && quantity > 0 ? Math.round(price * quantity) : 0;
   }
 

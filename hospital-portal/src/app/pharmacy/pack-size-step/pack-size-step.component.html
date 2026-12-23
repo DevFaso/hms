@@ -26,7 +26,6 @@
             step="1"
             max="10000"
             [min]="smallest()"
-            [attr.aria-invalid]="invalid() && !sizeReads()"
             [ngModel]="unitsPerPack()"
             (ngModelChange)="unitsPerPack.set($event)"
             (keydown.enter)="onEnter($event, packSave)"
@@ -38,7 +37,6 @@
             id="packStepReason"
             type="text"
             maxlength="300"
-            [attr.aria-invalid]="invalid() && !reason().trim()"
             [ngModel]="reason()"
             (ngModelChange)="reason.set($event)"
             (keydown.enter)="onEnter($event, packSave)"
@@ -59,13 +57,11 @@
           }}
         </p>
       }
-      @if (invalid()) {
-        <p class="field-hint" role="alert">{{ 'PHARMACY.PACK_STEP.INVALID' | translate }}</p>
-      }
       <button
         #packSave
         type="button"
         appSubmitGuard
+        [submitGuardFields]="fields"
         class="btn-secondary btn-sm"
         data-testid="pack-step-save"
         [disabled]="saving()"
