@@ -127,4 +127,28 @@ describe('BloodGroupStatusComponent', () => {
     expect(shownBloodGroup(null, 'O-')).toBe('O-');
     expect(shownBloodGroup(undefined)).toBeNull();
   });
+  describe('QA R116-P5-04 / P5-06: across hospitals', () => {
+    it("never says « not documented » when other hospitals' records are withheld", () => {
+      fixture.componentRef.setInput('withheld', true);
+      const el = show(null);
+      expect(text(el, 'blood-group-missing')).toBe('BLOOD_GROUP.MISSING_MAY_BE_ELSEWHERE');
+      expect(el.textContent).not.toContain('PATIENT_SAFETY.NOT_DOCUMENTED');
+    });
+
+    it('still says « not documented » when nothing is withheld', () => {
+      const el = show(null);
+      expect(text(el, 'blood-group-missing')).toBe('PATIENT_SAFETY.NOT_DOCUMENTED');
+    });
+
+    it('labels a group typed at another hospital as such', () => {
+      const el = show({
+        confirmed: 'O+',
+        confirmedAt: '2026-12-17T09:30:00',
+        confirmedHospitalName: 'Clinique Test Nongr-Maasem',
+        confirmedElsewhere: true,
+      });
+      expect(text(el, 'blood-group-confirmed')).toBe('O+');
+      expect(text(el, 'blood-group-typed-elsewhere')).toBe('BLOOD_GROUP.TYPED_ELSEWHERE');
+    });
+  });
 });

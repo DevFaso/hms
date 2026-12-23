@@ -650,6 +650,44 @@ class GeneralReferralServiceImplTest {
                 eq(Map.of(otherHospitalId.toString(), 1L)), anyString());
     }
 
+    /**
+     * QA R116-P5-11: the patient closed sharing; the referral hospital B received (and is handling) vanished from
+     * B's patient view while it stayed on B's queue. Addressed to B, it stays on B's patient list too, and is not
+     * accounted as a read of another hospital's record; a referral of a third hospital stays withheld.
+     */
+    @Test
+    @DisplayName("getReferralsByPatient keeps a referral addressed to this hospital when sharing is closed")
+    void aReferralAddressedHereStaysOnThePatientListWhenSharingIsClosed() {
+        UUID sendingHospitalId = UUID.randomUUID();
+        Hospital sending = new Hospital();
+        sending.setId(sendingHospitalId);
+        Hospital here = new Hospital();
+        here.setId(hospitalId);
+        GeneralReferral addressedHere = buildReferral();
+        addressedHere.setId(UUID.randomUUID());
+        addressedHere.setHospital(sending);
+        addressedHere.setReceivingHospital(here);
+        addressedHere.setStatus(ReferralStatus.ACKNOWLEDGED);
+        addressedHere.setSubmittedAt(java.time.LocalDateTime.now());
+        GeneralReferral draftAddressedHere = buildReferral();
+        draftAddressedHere.setId(UUID.randomUUID());
+        draftAddressedHere.setHospital(sending);
+        draftAddressedHere.setReceivingHospital(here);
+        draftAddressedHere.setStatus(ReferralStatus.DRAFT);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        // The patient opted out: the readable set is this hospital alone.
+        when(recordAccessPolicy.readableHospitalIds(any(), eq(patientId), eq(hospitalId))).thenReturn(Set.of(hospitalId));
+        when(referralRepository.findByPatient_IdAndHospital_IdInOrderByCreatedAtDesc(patientId, Set.of(hospitalId)))
+                .thenReturn(List.of());
+        when(referralRepository.findByPatient_IdAndReceivingHospital_IdOrderByCreatedAtDesc(patientId, hospitalId))
+                .thenReturn(List.of(addressedHere, draftAddressedHere));
+
+        List<GeneralReferralResponseDTO> result = service.getReferralsByPatient(patientId);
+
+        assertThat(result).extracting(GeneralReferralResponseDTO::getId).containsExactly(addressedHere.getId());
+        verify(reachRecorder).recordReach(eq(patientId), eq(hospitalId), any(), isNull(), eq(Map.of()), anyString());
+    }
+
     @Test
     @DisplayName("getReferralsByReferringProvider delegates to repository")
     void getReferralsByReferringProvider() {

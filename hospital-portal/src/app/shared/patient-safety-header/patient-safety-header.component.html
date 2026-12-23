@@ -41,7 +41,17 @@
               {{
                 'PATIENT_SAFETY.WEIGHT_KG' | translate: { kg: (p.latestWeightKg | number: '1.0-1') }
               }}
-              @if (p.latestWeightRecordedAt) {
+              @if (p.latestWeightRecordedAt && p.latestWeightHospitalName) {
+                <!-- QA R116-P5-07: weighed at another hospital, named. -->
+                <span class="psh-muted" data-testid="patient-safety-weight-elsewhere">{{
+                  'PATIENT_SAFETY.WEIGHED_AT'
+                    | translate
+                      : {
+                          date: (p.latestWeightRecordedAt | serverTime | dateTime: 'tableDate'),
+                          hospital: p.latestWeightHospitalName,
+                        }
+                }}</span>
+              } @else if (p.latestWeightRecordedAt) {
                 <span class="psh-muted">{{
                   'PATIENT_SAFETY.WEIGHED_ON'
                     | translate
@@ -49,7 +59,13 @@
                 }}</span>
               }
             } @else {
-              <span class="psh-muted">{{ 'PATIENT_SAFETY.NOT_WEIGHED' | translate }}</span>
+              <!-- QA R116-P5-04: with other hospitals withheld, never « no weight » as if none existed. -->
+              <span class="psh-muted">{{
+                (withheld()
+                  ? 'PATIENT_SAFETY.NOT_WEIGHED_MAY_BE_ELSEWHERE'
+                  : 'PATIENT_SAFETY.NOT_WEIGHED'
+                ) | translate
+              }}</span>
             }
           </dd>
         </div>
@@ -61,7 +77,11 @@
           >
             <dt>{{ 'PATIENT_SAFETY.BLOOD_GROUP' | translate }}</dt>
             <dd data-testid="patient-safety-blood-group">
-              <app-blood-group-status [status]="p.bloodGroup" [declared]="p.bloodType" />
+              <app-blood-group-status
+                [status]="p.bloodGroup"
+                [declared]="p.bloodType"
+                [withheld]="withheld()"
+              />
             </dd>
             @if (bloodRequest()) {
               <app-blood-request-link [patientId]="patientId()" />
@@ -84,10 +104,10 @@
                   </li>
                 }
               </ul>
-            } @else if (!summary()?.allergiesWithheld) {
+            } @else if (!withheld()) {
               {{ 'PATIENT_SAFETY.NO_KNOWN_ALLERGIES' | translate }}
             }
-            @if (summary()?.allergiesWithheld) {
+            @if (withheld()) {
               <span class="psh-muted">{{ 'CHART.ALLERGIES_WITHHELD' | translate }}</span>
             }
           </dd>

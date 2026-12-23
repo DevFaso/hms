@@ -141,6 +141,13 @@ public interface GeneralReferralRepository extends JpaRepository<GeneralReferral
      */
     List<GeneralReferral> findByReceivingHospitalIdOrderByCreatedAtDesc(UUID receivingHospitalId);
 
+    /**
+     * QA R116-P5-11: the patient's referrals ADDRESSED to a hospital, for that hospital's by-patient list: the
+     * receiving hospital is a party to the referral, as on its queue and on the by-id read.
+     */
+    List<GeneralReferral> findByPatient_IdAndReceivingHospital_IdOrderByCreatedAtDesc(UUID patientId,
+                                                                                      UUID receivingHospitalId);
+
     List<GeneralReferral> findByReceivingHospitalIdAndStatusOrderByCreatedAtDesc(UUID receivingHospitalId, ReferralStatus status);
 
     /**

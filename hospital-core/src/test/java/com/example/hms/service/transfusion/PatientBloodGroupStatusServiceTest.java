@@ -321,4 +321,78 @@ class PatientBloodGroupStatusServiceTest {
         assertThat(PatientBloodGroupStatusService.label(AboGroup.O, RhFactor.POSITIVE)).isEqualTo("O+");
         assertThat(PatientBloodGroupStatusService.label(null, RhFactor.POSITIVE)).isNull();
     }
+
+    /**
+     * QA R116-P5-06: a group hospital A's laboratory confirmed read « Non renseigné » at hospital B. The chart read
+     * at B shows it, flagged as typed elsewhere, when the sharing rules open A to B, and accounts the read; a
+     * closed sharing shows nothing, and a grouping here always wins.
+     */
+    @org.junit.jupiter.api.Nested
+    class SharedAcrossHospitals {
+
+        @SuppressWarnings("unchecked")
+        private final ObjectProvider<com.example.hms.service.recordaccess.RecordAccessPolicy> policyProvider =
+            mock(ObjectProvider.class);
+        @SuppressWarnings("unchecked")
+        private final ObjectProvider<com.example.hms.service.recordaccess.CrossHospitalReachRecorder> recorderProvider =
+            mock(ObjectProvider.class);
+        private final com.example.hms.service.recordaccess.RecordAccessPolicy policy =
+            mock(com.example.hms.service.recordaccess.RecordAccessPolicy.class);
+        private final com.example.hms.service.recordaccess.CrossHospitalReachRecorder recorder =
+            mock(com.example.hms.service.recordaccess.CrossHospitalReachRecorder.class);
+        private final UUID elsewhereId = UUID.randomUUID();
+
+        @BeforeEach
+        void groupedAtAnotherHospital() {
+            when(policyProvider.getIfAvailable()).thenReturn(policy);
+            when(recorderProvider.getIfAvailable()).thenReturn(recorder);
+            service.setRecordAccessPolicy(policyProvider);
+            service.setReachRecorder(recorderProvider);
+            when(repository.findCurrentWithHospital(patient.getId(), hospitalId)).thenReturn(Optional.empty());
+            Hospital elsewhere = new Hospital();
+            elsewhere.setId(elsewhereId);
+            elsewhere.setName("Clinique Test Nongr-Maasem");
+            PatientBloodGroup group = PatientBloodGroup.builder().patient(patient).hospital(elsewhere)
+                .aboGroup(AboGroup.O).rhFactor(RhFactor.POSITIVE).performedAt(groupedAt).build();
+            when(repository.findCurrentAtEveryHospital(patient.getId())).thenReturn(java.util.List.of(group));
+        }
+
+        @Test
+        void anOpenSharingShowsTheGroupTypedElsewhereAndAccountsIt() {
+            when(policy.readableHospitalIds(any(), any(), org.mockito.ArgumentMatchers.eq(hospitalId)))
+                .thenReturn(java.util.Set.of(hospitalId, elsewhereId));
+
+            BloodGroupStatusDTO status = service.withAntibodies(patient, hospitalId);
+
+            assertThat(status.getConfirmed()).isEqualTo("O+");
+            assertThat(status.getConfirmedHospitalName()).isEqualTo("Clinique Test Nongr-Maasem");
+            assertThat(status.getConfirmedAt()).isEqualTo(groupedAt);
+            assertThat(status.getConfirmedElsewhere()).isTrue();
+            org.mockito.Mockito.verify(recorder).recordReach(org.mockito.ArgumentMatchers.eq(patient.getId()),
+                org.mockito.ArgumentMatchers.eq(hospitalId), any(), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq(java.util.Map.of(elsewhereId.toString(), 1L)), any());
+        }
+
+        @Test
+        void aClosedSharingShowsNoGroupFromElsewhere() {
+            when(policy.readableHospitalIds(any(), any(), org.mockito.ArgumentMatchers.eq(hospitalId)))
+                .thenReturn(java.util.Set.of(hospitalId));
+
+            BloodGroupStatusDTO status = service.withAntibodies(patient, hospitalId);
+
+            assertThat(status.getConfirmed()).isNull();
+            assertThat(status.getConfirmedElsewhere()).isNull();
+        }
+
+        @Test
+        void aGroupingHereAlwaysWins() {
+            labGrouped(AboGroup.B, RhFactor.POSITIVE);
+            when(policy.readableHospitalIds(any(), any(), any())).thenReturn(java.util.Set.of(hospitalId, elsewhereId));
+
+            BloodGroupStatusDTO status = service.withAntibodies(patient, hospitalId);
+
+            assertThat(status.getConfirmed()).isEqualTo("B+");
+            assertThat(status.getConfirmedElsewhere()).isNull();
+        }
+    }
 }

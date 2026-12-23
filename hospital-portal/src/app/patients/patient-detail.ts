@@ -86,6 +86,7 @@ import { RuleStatusComponent } from '../shared/rule-status/rule-status.component
 import { PatientPortalActivationComponent } from './portal-activation/patient-portal-activation.component';
 import { BloodGroupStatusComponent } from '../shared/blood-group-status/blood-group-status.component';
 import { hasBloodGroupContent } from '../shared/blood-group-status/blood-group-status';
+import { ChartReviewService } from '../services/chart-review.service';
 import { NurseStationRecordAction, PatientRecordTab, RECORD_TAB_CREATE } from './record-tab-create';
 
 /** The chart-restriction reason box: the server names it `reason` in a 400. */
@@ -153,6 +154,7 @@ export class PatientDetailComponent implements OnInit {
   private readonly patientService = inject(PatientService);
   private readonly vitalService = inject(VitalSignService);
   private readonly encounterService = inject(EncounterService);
+  private readonly chartReviewService = inject(ChartReviewService);
   private readonly appointmentService = inject(AppointmentService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -308,6 +310,11 @@ export class PatientDetailComponent implements OnInit {
   encountersLoading = signal(false);
   /** QA D504 — other hospitals' encounters are held back by the patient's opt-out. */
   encountersWithheld = signal(false);
+  /**
+   * QA R116-P5-10: with no visit at this hospital, the visits other hospitals share (the chart review's count),
+   * so « Aucune consultation » points to them instead of reading as « never seen ». 0 when none or not readable.
+   */
+  otherHospitalEncounters = signal(0);
   appointments = signal<AppointmentResponse[]>([]);
   appointmentsLoading = signal(false);
 
@@ -1022,12 +1029,29 @@ export class PatientDetailComponent implements OnInit {
         this.encounters.set(result.items);
         this.encountersWithheld.set(result.withheld);
         this.encountersLoading.set(false);
+        this.otherHospitalEncounters.set(0);
+        if (result.items.length === 0 && this.canViewChartReview()) this.countSharedEncounters();
       },
       error: () => {
         this.toast.error(this.translate.instant('PATIENTS.ENCOUNTERS_LOAD_FAILED'));
         this.encountersLoading.set(false);
       },
     });
+  }
+
+  /** QA R116-P5-10: how many of the visits the chart review lists were recorded at another hospital. */
+  private countSharedEncounters(): void {
+    this.chartReviewService
+      .getChartReview(this.patientId, this.recordHospitalId(), 100, 'ENCOUNTERS')
+      .subscribe({
+        next: (chart) =>
+          this.otherHospitalEncounters.set(
+            (chart?.encounters ?? []).filter(
+              (e) => !!e.hospitalId && !!chart.hospitalId && e.hospitalId !== chart.hospitalId,
+            ).length,
+          ),
+        error: () => this.otherHospitalEncounters.set(0),
+      });
   }
 
   private loadAppointments(): void {

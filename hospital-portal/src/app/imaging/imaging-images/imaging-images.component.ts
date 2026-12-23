@@ -91,6 +91,11 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
   /** A heading level fitting where the strip sits. */
   @Input() compact = false;
   /**
+   * QA R116-P5-01: another hospital's study, read on the sharing rules: its released images only, no
+   * withdrawal record (that hospital's own) and no action.
+   */
+  @Input() readOnly = false;
+  /**
    * QA R115: the study's images changed (one sent, removed or withdrawn). The host's list shows a
    * count of them per order, which stayed at its old value until the page was reloaded.
    */
@@ -191,7 +196,7 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
         for (const image of images) {
           if (this.isImage(image)) this.fetchThumb(image);
         }
-        this.loadWithdrawn();
+        if (!this.readOnly) this.loadWithdrawn();
       },
       error: () => {
         this.loading.set(false);
