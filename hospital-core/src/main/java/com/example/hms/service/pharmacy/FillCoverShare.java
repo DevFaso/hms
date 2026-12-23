@@ -108,6 +108,12 @@ public class FillCoverShare {
                 .map(InvoiceCoverageService.CoverageQuote::payerShare);
     }
 
+    /** R116-P1-02: the insurer a claim for this fill is asked of, by name; empty when no coverage is in force. */
+    public Optional<String> insurerName(Dispense fill, UUID hospitalId) {
+        return fill == null || fill.getPatient() == null ? Optional.empty()
+                : invoiceCoverage.insurerNameOn(fill.getPatient().getId(), hospitalId, serviceDay(fill));
+    }
+
     /** The day a fill's insurer share is read on: its hand-over day once it left, else today. */
     public LocalDate serviceDay(Dispense fill) {
         boolean handedOver = fill != null && (fill.getStatus() == DispenseStatus.COMPLETED

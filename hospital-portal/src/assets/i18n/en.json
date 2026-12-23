@@ -16488,6 +16488,8 @@
     "RETURNED_ADJUSTMENT": "{{returned}} taken off after a patient return (first asked: {{asked}})",
     "COL_STATUS": "Status",
     "SUBMIT": "Submit",
+    "SUBMIT_TITLE": "Send this claim to the insurer?",
+    "SUBMIT_MESSAGE": "{{patient}}: {{amount}}. Once sent, the claim can no longer go back to draft.",
     "ACCEPT": "Accept",
     "REJECT": "Reject",
     "MARK_PAID": "Mark paid",

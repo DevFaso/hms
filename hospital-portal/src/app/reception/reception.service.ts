@@ -52,6 +52,8 @@ export interface ReceptionQueueItem {
   waitMinutes: number;
   encounterId: string | null;
   hasInsuranceIssue: boolean;
+  /** R116-P1-09: which one, as the worklist names it: a patient with no insurance is not « a problem ». */
+  insuranceIssueType?: InsuranceIssue['issueType'] | null;
   hasOutstandingBalance: boolean;
   /** QA D4236: on the « Paiements en attente » rows, what the patient owes here and on which invoice. */
   openInvoiceCount?: number | null;

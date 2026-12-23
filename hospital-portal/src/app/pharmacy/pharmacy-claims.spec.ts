@@ -29,6 +29,7 @@ describe('PharmacyClaimsComponent', () => {
   async function render(rows: PharmacyClaimResponse[]): Promise<HTMLElement> {
     pharmacy = jasmine.createSpyObj<PharmacyService>('PharmacyService', [
       'listClaimsByHospital',
+      'submitClaim',
       'rejectClaim',
       'acceptClaim',
       'clearClaimCredit',
@@ -50,6 +51,26 @@ describe('PharmacyClaimsComponent', () => {
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
+
+  it('R116-P1-02: sending a claim asks first; cancelling sends nothing', async () => {
+    const el = await render([claim({ patientName: 'Awa Test' })]);
+    pharmacy.submitClaim.and.returnValue(of({ data: claim() }) as never);
+    const press = (id: string) => {
+      (el.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement).click();
+      fixture.detectChanges();
+    };
+
+    press('claim-submit-c-1');
+    expect(pharmacy.submitClaim).not.toHaveBeenCalled();
+    press('confirm-dialog-cancel');
+    expect(el.querySelector('[data-testid="confirm-dialog"]')).toBeNull();
+    expect(pharmacy.submitClaim).not.toHaveBeenCalled();
+
+    press('claim-submit-c-1');
+    press('confirm-dialog-confirm');
+    expect(pharmacy.submitClaim).toHaveBeenCalledOnceWith('c-1');
+    expect(el.querySelector('[data-testid="confirm-dialog"]')).toBeNull();
+  });
 
   it('QA D992 class: names the patient, never a slice of the patient id', async () => {
     const el = await render([claim({ patientName: 'Awa Test' })]);

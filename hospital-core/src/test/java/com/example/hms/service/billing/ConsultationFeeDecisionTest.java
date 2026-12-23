@@ -170,15 +170,107 @@ class ConsultationFeeDecisionTest {
         assertThat(row.getValue().getResourceName()).isNull();
     }
 
-    @Test
-    @DisplayName("a visit already closed before the admission is not the episode: the stay bills its consultation")
-    void aClosedVisitThenAdmissionBillsNormally() {
-        // The admission ends only the visits still open; a visit checked out before it is never linked (V675).
-        Encounter closedEarlier = walkIn();
-        billed(closedEarlier, invoiceWith(PriceListCategory.CONSULTATION));
+    /** The desk visits of the days around the admission, as the database reads them (never linked, V690). */
+    private void seenAtTheDesk(Encounter... visits) {
+        when(encounters.findDeskVisitsBegunBetween(patientId, hospitalId, ADMITTED.minusDays(1), ADMITTED))
+            .thenReturn(List.of(visits));
+    }
 
-        assertThat(stayLines(stay(AdmissionType.EMERGENCY, null))).hasSize(1);
+    @ParameterizedTest
+    @EnumSource(value = AdmissionType.class, names = {"EMERGENCY", "URGENT", "OBSERVATION", "PSYCHIATRIC"})
+    @DisplayName("R116-P1-01: a visit billed and closed, then an admission the same day: one fee, on the visit")
+    void aVisitClosedTheSameDayCarriesTheFee(AdmissionType type) {
+        Encounter closed = walkIn();
+        closed.setCheckoutTimestamp(ADMITTED.minusMinutes(30));
+        closed.setCode("ENC-20261212-CLOSED");
+        billed(closed, invoiceWith(PriceListCategory.CONSULTATION));
+        seenAtTheDesk(closed);
+
+        assertThat(stayLines(stay(type, null))).isEmpty();
+        ArgumentCaptor<AuditEventRequestDTO> row = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(audit).logEvent(row.capture());
+        assertThat(row.getValue().getEventDescription()).endsWith("already billed on visit ENC-20261212-CLOSED");
+    }
+
+    @Test
+    @DisplayName("R116-P1-01: a visit closed the day before, or entered after the admission, leaves the stay its fee")
+    void aVisitOfAnotherDayBillsNormally() {
+        Encounter dayBefore = walkIn();
+        dayBefore.setEncounterDate(ADMITTED.minusHours(20));
+        billed(dayBefore, invoiceWith(PriceListCategory.CONSULTATION));
+        Encounter enteredLater = walkIn();
+        enteredLater.setCreatedAt(ADMITTED.plusHours(5));
+        billed(enteredLater, invoiceWith(PriceListCategory.CONSULTATION));
+        seenAtTheDesk(dayBefore, enteredLater);
+        Admission stay = stay(AdmissionType.EMERGENCY, null);
+        stay.setCreatedAt(ADMITTED);
+
+        assertThat(stayLines(stay)).hasSize(1);
         verify(audit, never()).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("R116-P1-01: the closed visit's fee cancelled, removed, never billed, or the visit unseen: the stay bills")
+    void aClosedVisitWithNoLiveFeeBillsNormally() {
+        decision.setEncounterTreatmentRepository(treatments);
+        Encounter closed = walkIn();
+        seenAtTheDesk(closed);
+        Admission stay = stay(AdmissionType.EMERGENCY, null);
+
+        BillingInvoice cancelled = invoiceWith(PriceListCategory.CONSULTATION);
+        cancelled.setStatus(InvoiceStatus.CANCELLED);
+        billed(closed, cancelled);
+        assertThat(stayLines(stay)).as("invoice cancelled").hasSize(1);
+
+        billed(closed, invoiceWith(PriceListCategory.LAB_TEST));
+        assertThat(stayLines(stay)).as("consultation line removed").hasSize(1);
+
+        billed(closed);
+        recordConsultation(closed);
+        assertThat(stayLines(stay)).as("a consultation recorded and never billed is no fee").hasSize(1);
+
+        billed(closed, invoiceWith(PriceListCategory.CONSULTATION));
+        closed.setStatus(EncounterStatus.LEFT_WITHOUT_BEING_SEEN);
+        assertThat(stayLines(stay)).as("nobody saw the patient").hasSize(1);
+    }
+
+    @Test
+    @DisplayName("R116-P1-01: a second desk visit still open at the admission, after one closed with the fee that day: "
+        + "neither it nor the stay repeats the fee")
+    void aSecondOpenVisitOfTheDayDoesNotRepeatTheFee() {
+        Encounter closed = walkIn();
+        closed.setEncounterDate(ADMITTED.minusHours(4));
+        billed(closed, invoiceWith(PriceListCategory.CONSULTATION));
+        Encounter open = walkIn();
+        Admission stay = stay(AdmissionType.EMERGENCY, open);
+        endedBy(stay, open);
+        when(admissions.findEpisodeRow(stay.getId())).thenReturn(Optional.of(
+            com.example.hms.repository.AdmissionEpisodeRow.of(stay)));
+        seenAtTheDesk(closed, open);
+
+        assertThat(decision.defaultConsultationDue(open)).as("the second visit").isFalse();
+        assertThat(stayLines(stay)).as("the stay").isEmpty();
+        assertThat(decision.defaultConsultationDue(closed)).as("a visit of no admission is billed as before").isTrue();
+    }
+
+    @Test
+    @DisplayName("R116-P1-01: the same day is the hospital's, not the server's")
+    void theDayIsTheHospitals() {
+        hospital.setTimeZone("Pacific/Kiritimati");
+        java.time.ZoneId there = java.time.ZoneId.of("Pacific/Kiritimati");
+        java.util.function.Function<LocalDateTime, LocalDateTime> server = at -> at.atZone(there)
+            .withZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDateTime();
+        LocalDateTime admittedThere = LocalDateTime.of(2026, 12, 12, 15, 0);
+        Admission stay = stay(AdmissionType.EMERGENCY, null);
+        stay.setAdmissionDateTime(server.apply(admittedThere));
+        Encounter visit = walkIn();
+        billed(visit, invoiceWith(PriceListCategory.CONSULTATION));
+        when(encounters.findDeskVisitsBegunBetween(any(), any(), any(), any())).thenReturn(List.of(visit));
+
+        visit.setEncounterDate(server.apply(admittedThere.withHour(1)));
+        assertThat(stayLines(stay)).as("01:00 there, the same day").isEmpty();
+        visit.setEncounterDate(server.apply(admittedThere.minusDays(1).withHour(23)));
+        assertThat(stayLines(stay)).as("23:00 there, the day before").hasSize(1);
     }
 
     @Test

@@ -16488,6 +16488,8 @@
     "RETURNED_ADJUSTMENT": "{{returned}} retirés après un retour patient (demandé au départ : {{asked}})",
     "COL_STATUS": "Statut",
     "SUBMIT": "Soumettre",
+    "SUBMIT_TITLE": "Envoyer cette demande à l’assureur ?",
+    "SUBMIT_MESSAGE": "{{patient}} : {{amount}}. Une fois envoyée, la demande ne revient plus en brouillon.",
     "ACCEPT": "Accepter",
     "REJECT": "Rejeter",
     "MARK_PAID": "Marquer comme payée",

@@ -16488,6 +16488,8 @@
     "RETURNED_ADJUSTMENT": "{{returned}} descontados tras una devolución del paciente (solicitado al inicio: {{asked}})",
     "COL_STATUS": "Estado",
     "SUBMIT": "Enviar",
+    "SUBMIT_TITLE": "¿Enviar esta solicitud al seguro?",
+    "SUBMIT_MESSAGE": "{{patient}}: {{amount}}. Una vez enviada, la solicitud no vuelve a borrador.",
     "ACCEPT": "Aceptar",
     "REJECT": "Rechazar",
     "MARK_PAID": "Marcar como pagada",

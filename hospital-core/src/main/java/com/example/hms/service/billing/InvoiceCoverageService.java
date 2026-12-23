@@ -779,6 +779,25 @@ public class InvoiceCoverageService {
     }
 
     /**
+     * R116-P1-02: the insurer a pharmacy claim is asked of on {@code day}: the payer of the coverage its share is
+     * measured on ({@link #recordedCoverageOn}), else the insurer named by the coverage in force here (no plan, so the
+     * claim's amount was typed). The name alone, never the policy number: it is encrypted at rest, and who dispenses
+     * does not read it. Empty when the patient has no coverage in force here.
+     */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public Optional<String> insurerNameOn(UUID patientId, UUID hospitalId, LocalDate day) {
+        if (patientId == null || hospitalId == null || day == null) {
+            return Optional.empty();
+        }
+        Optional<String> payer = recordedCoverageOn(patientId, hospitalId, day)
+            .map(coverage -> coverage.plan().getPayerId())
+            .flatMap(payerId -> payerRepository.findByIdAndHospitalId(payerId, hospitalId)).map(Payer::getName);
+        return payer.isPresent() ? payer : CoverageOrder.first(
+            insuranceRepository.findByPatient_IdAndAssignment_Hospital_Id(patientId, hospitalId), day)
+            .map(PatientInsurance::getProviderName);
+    }
+
+    /**
      * What the patient's coverage would pay of one charge of {@code amount} on {@code day}, by the rule an invoice
      * uses ({@link CoverageCalculator}: the plan's terms and rules, the per-invoice and annual ceilings). Read-only:
      * an estimate the desk and the pharmacy show and record (QA D3258: the check-in's suggested copay; QA D3408: the

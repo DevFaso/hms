@@ -466,6 +466,17 @@ public interface EncounterRepository
     /** E8 #48 — every encounter of this patient here; the resolver applies the status/decay rule. */
     List<Encounter> findByPatient_IdAndHospital_Id(UUID patientId, UUID hospitalId);
 
+    /**
+     * R116-P1-01: the visits of this patient here begun between two times, a stay's own left out. Read only by the one
+     * assembly of an admission's episode ({@code ConsultationFeeDecision#episodeMembers}).
+     */
+    @Query("SELECT e FROM Encounter e WHERE e.patient.id = :patientId AND e.hospital.id = :hospitalId "
+        + "AND e.admissionId IS NULL AND e.encounterDate BETWEEN :from AND :to AND " + NOT_PRESCRIPTION_ANCHOR
+        + " ORDER BY e.encounterDate, e.id")
+    List<Encounter> findDeskVisitsBegunBetween(@Param("patientId") UUID patientId, @Param("hospitalId") UUID hospitalId,
+                                               @Param("from") java.time.LocalDateTime from,
+                                               @Param("to") java.time.LocalDateTime to);
+
 
     /** QA CX-002: visits per department (the same definition as {@link #countVisits}). */
     @Query("SELECT e.department.id AS ownerId, COUNT(e) AS total FROM Encounter e "

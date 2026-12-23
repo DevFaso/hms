@@ -490,6 +490,25 @@ class InvoiceCoverageServiceTest {
     }
 
     @Test
+    @DisplayName("R116-P1-02: a pharmacy claim is asked of the payer, else of the insurer the coverage names; never the "
+        + "policy number, never another hospital's coverage")
+    void theInsurerOfAPharmacyClaim() {
+        UUID patientId = invoice.getPatient().getId();
+        LocalDate day = LocalDate.of(2026, 11, 22);
+        String payer = payers.findByIdAndHospitalId(plan.getPayerId(), HOSPITAL_A).orElseThrow().getName();
+        assertThat(service.insurerNameOn(patientId, HOSPITAL_A, day)).contains(payer);
+
+        coverage.setPayerPlanId(null);
+        coverage.setProviderName("Mutuelle Test A");
+        assertThat(service.insurerNameOn(patientId, HOSPITAL_A, day)).contains("Mutuelle Test A");
+        assertThat(service.insurerNameOn(patientId, HOSPITAL_B, day)).isEmpty();
+        assertThat(service.insurerNameOn(patientId, null, day)).isEmpty();
+
+        coverage.setExpirationDate(day.minusDays(1));
+        assertThat(service.insurerNameOn(patientId, HOSPITAL_A, day)).as("lapsed").isEmpty();
+    }
+
+    @Test
     @DisplayName("BC2 issued with RAMU 80 %, lab excluded: payers 5 600 (1 600 + 0 + 4 000), patient 2 900")
     void issuingAppliesTheCoverage() {
         BigDecimal applied = service.applyAtIssue(invoice, BILLING_A);
