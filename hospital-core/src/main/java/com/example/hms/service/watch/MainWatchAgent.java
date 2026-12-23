@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -72,8 +73,10 @@ public class MainWatchAgent {
 
     private void take(WatchSignal signal, LocalDateTime now) {
         if (signal.referenceId() != null) {
-            // One record is one finding, whatever became of it.
-            if (!findings.existsByRuleAndReferenceId(signal.rule(), signal.referenceId())) {
+            // One record is one finding. Dismissed, it is looked at again only if it now repeats another payment.
+            if (findings.findByRuleAndReferenceId(signal.rule(), signal.referenceId()).stream()
+                .allMatch(known -> known.getStatus() == WatchFindingStatus.DISMISSED
+                    && !Objects.equals(known.getPairedWithId(), signal.pairedWithId()))) {
                 open(signal, now);
             }
             return;
@@ -97,7 +100,7 @@ public class MainWatchAgent {
             .function(signal.function()).rule(signal.rule()).severity(signal.rule().severity(signal.readsOnly()))
             .status(WatchFindingStatus.REPORTED)
             .httpMethod(signal.method()).route(signal.route()).responseCode(signal.responseCode())
-            .referenceId(signal.referenceId()).occurrences(1).checks(0)
+            .referenceId(signal.referenceId()).pairedWithId(signal.pairedWithId()).occurrences(1).checks(0)
             .firstSeenAt(signal.at()).lastSeenAt(signal.at()).nextCheckAt(now.plus(properties.recheckDelay()))
             .build());
     }

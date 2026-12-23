@@ -123,7 +123,7 @@ public abstract class WatchAgent {
 
     private static WatchSignal ofRequest(WatchRule rule, WatchActivity activity) {
         return new WatchSignal(rule, activity.function(), activity.method(), activity.readsOnly(), activity.route(),
-            activity.status(), null, activity.at());
+            activity.status(), null, null, activity.at());
     }
 
     /**
@@ -134,17 +134,17 @@ public abstract class WatchAgent {
         record Same(UUID owner, BigDecimal amount, String method, String reference, UUID by) {
         }
         List<WatchSignal> signals = new ArrayList<>();
-        Map<Same, LocalDateTime> last = new HashMap<>();
+        Map<Same, PaymentRow> last = new HashMap<>();
         for (PaymentRow payment : payments.stream()
             .sorted(Comparator.comparing(PaymentRow::createdAt).thenComparing(PaymentRow::id)).toList()) {
             if (payment.recordedBy() == null) {
                 continue;
             }
-            LocalDateTime previous = last.put(new Same(payment.ownerId(), payment.amount().stripTrailingZeros(),
-                payment.method(), asTheTillReadsIt(payment.reference()), payment.recordedBy()), payment.createdAt());
-            if (previous != null && ElapsedTime.between(previous, payment.createdAt()).compareTo(window) <= 0) {
+            PaymentRow previous = last.put(new Same(payment.ownerId(), payment.amount().stripTrailingZeros(),
+                payment.method(), asTheTillReadsIt(payment.reference()), payment.recordedBy()), payment);
+            if (previous != null && ElapsedTime.between(previous.createdAt(), payment.createdAt()).compareTo(window) <= 0) {
                 signals.add(new WatchSignal(WatchRule.DUPLICATE_PAYMENT, function, null, false, null, null, payment.id(),
-                    payment.createdAt()));
+                    previous.id(), payment.createdAt()));
             }
         }
         return signals;

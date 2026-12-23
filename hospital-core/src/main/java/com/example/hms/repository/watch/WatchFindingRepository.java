@@ -47,7 +47,7 @@ public interface WatchFindingRepository extends JpaRepository<WatchFinding, UUID
     boolean existsByRuleAndHttpMethodAndRouteAndResolvedAtGreaterThanEqual(
         WatchRule rule, String httpMethod, String route, LocalDateTime at);
 
-    boolean existsByRuleAndReferenceId(WatchRule rule, UUID referenceId);
+    List<WatchFinding> findByRuleAndReferenceId(WatchRule rule, UUID referenceId);
 
     @Query("SELECT COALESCE(MAX(f.findingNumber), 0) FROM WatchFinding f")
     int highestNumber();

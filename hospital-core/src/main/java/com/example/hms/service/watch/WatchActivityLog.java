@@ -9,25 +9,32 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayDeque;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /**
  * The recent requests on watched routes, in this instance's memory, and how often each function worked today. Bounded,
- * so a busy day cannot grow it; empty after a restart. A second instance would keep its own: a shared store comes
- * before the agents run on more than one.
+ * so a busy day cannot grow it. Failures are kept apart, so requests that work never push one out before a round has
+ * read it. Empty after a restart. A second instance would keep its own: a shared store comes before the agents run on
+ * more than one.
  */
 @Component
 @ConditionalOnProperty(name = "app.watch.enabled", havingValue = "true")
 public class WatchActivityLog {
 
     static final int CAPACITY = 5000;
+    /** The latest failures kept of each method and route; the routes themselves are a fixed list. */
+    static final int FAILURES_PER_ROUTE = 100;
 
     private final Clock clock;
     private final LocalDateTime startedAt;
     private final Deque<WatchActivity> recent = new ArrayDeque<>();
+    private final Map<String, Deque<WatchActivity>> failures = new HashMap<>();
     private final Map<WatchFunction, Integer> usesToday = new EnumMap<>(WatchFunction.class);
     private LocalDate day;
 
@@ -41,14 +48,22 @@ public class WatchActivityLog {
                                   long durationMs) {
         LocalDateTime now = now(clock);
         rollDay(now.toLocalDate());
-        if (recent.size() == CAPACITY) {
-            recent.removeFirst();
-        }
         WatchActivity activity = new WatchActivity(function, method, readsOnly, route, status, durationMs, now);
-        recent.addLast(activity);
+        if (activity.failed()) {
+            keep(failures.computeIfAbsent(method + " " + route, key -> new ArrayDeque<>()), activity, FAILURES_PER_ROUTE);
+        } else {
+            keep(recent, activity, CAPACITY);
+        }
         if (activity.succeeded()) {
             usesToday.merge(function, 1, Integer::sum);
         }
+    }
+
+    private static void keep(Deque<WatchActivity> latest, WatchActivity activity, int capacity) {
+        if (latest.size() == capacity) {
+            latest.removeFirst();
+        }
+        latest.addLast(activity);
     }
 
     /** The time as the database keeps it, so a finding read back is never earlier than the request it came from. */
@@ -58,7 +73,9 @@ public class WatchActivityLog {
 
     /** The requests finished after {@code after} and no later than {@code until}, oldest first. */
     public synchronized List<WatchActivity> between(LocalDateTime after, LocalDateTime until) {
-        return recent.stream().filter(activity -> activity.at().isAfter(after) && !activity.at().isAfter(until)).toList();
+        return Stream.concat(recent.stream(), failures.values().stream().flatMap(Deque::stream))
+            .filter(activity -> activity.at().isAfter(after) && !activity.at().isAfter(until))
+            .sorted(Comparator.comparing(WatchActivity::at)).toList();
     }
 
     /** The requests that succeeded today. */
