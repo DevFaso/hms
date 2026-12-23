@@ -4730,4 +4730,22 @@
         <sqlFile path="V735__dispense_ordered_packs.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V750 to V753: indexes for the reads the watch agents (#1765) repeat every 15 seconds. One changeSet per table,
+         so none holds a table while waiting for another: together they deadlock with a dispense cancellation. -->
+    <changeSet id="V750-payment-recent-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V750__payment_recent_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V751-pharmacy-payment-recent-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V751__pharmacy_payment_recent_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V752-counter-sale-recent-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V752__counter_sale_recent_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V753-dispense-recent-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V753__dispense_recent_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>
