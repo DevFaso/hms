@@ -61,6 +61,7 @@ public class InventoryServiceImpl implements InventoryService {
     private final InventoryItemRepository inventoryItemRepository;
     private final StockLotRepository stockLotRepository;
     private final StockTransactionRepository stockTransactionRepository;
+    private final com.example.hms.repository.pharmacy.DispenseRepository dispenseRepository;
     private final PharmacyRepository pharmacyRepository;
     private final MedicationCatalogItemRepository medicationCatalogItemRepository;
     private final UserRepository userRepository;
@@ -448,6 +449,9 @@ public class InventoryServiceImpl implements InventoryService {
         dto.setInPacks(false);
     }
 
+    /** The audit sentence of a pack size, read by the portal's audit log. */
+    private static final String PACK_SIZE_SET = "Pack size set on an inventory item";
+
     /**
      * The pack size asked for, checked: units per pack, the new unit, the pack's name, the reason, and whether the
      * stock is already counted in that unit (QA D3400) or in packs (converted).
@@ -489,7 +493,8 @@ public class InventoryServiceImpl implements InventoryService {
         String unit = trimmedOrEmpty(dto != null ? dto.getUnit() : null);
         String reason = trimmedOrEmpty(dto != null ? dto.getReason() : null);
         com.example.hms.exception.RequiredFields.check()
-                .require(perPack != null && perPack >= 2 && perPack <= 10000, "unitsPerPack", "pharmacy.pack.sizeInvalid")
+                .require(perPack != null && perPack <= 10000 && (perPack >= 2 || holdsOne(item, dto, perPack)),
+                        "unitsPerPack", "pharmacy.pack.sizeInvalid")
                 .require(!unit.isEmpty(), "unit", "pharmacy.pack.unitRequired")
                 .require(!reason.isEmpty(), "reason", "stockTransaction.reason.required")
                 .orThrow();
@@ -500,15 +505,53 @@ public class InventoryServiceImpl implements InventoryService {
         if (WholeUnitQuantity.isMeasured(unit)) {
             throw new com.example.hms.exception.FieldBusinessException("unit", "pharmacy.pack.unitMeasured");
         }
-        String packUnit = trimmedOrEmpty(dto.getPackUnit());
+        // A pack of one is the stock's own unit, which the check above read.
+        String packUnit = perPack == 1 ? "" : trimmedOrEmpty(dto.getPackUnit());
         if (packUnit.isEmpty()) {
             packUnit = trimmedOrEmpty(item.getUnit());
         }
         if (packUnit.isEmpty()) {
             packUnit = "pack";
         }
+        boolean alreadyInUnits = alreadyInUnits(item, unit, dto.getAlreadyInUnits());
+        requireAsLabelled(packUnit, unit, perPack);
+        if (!alreadyInUnits) {
+            // Stock counted in packs: its own label decides, not only the name the request gives the pack.
+            requireAsLabelled(trimmedOrEmpty(item.getUnit()), unit, perPack);
+        }
         return new PackSize(perPack, unit, packUnit.length() > 60 ? packUnit.substring(0, 60) : packUnit, reason,
-                alreadyInUnits(item, unit, dto.getAlreadyInUnits()));
+                alreadyInUnits);
+    }
+
+    /** A pack is recounted as its label says: that number, of that thing. */
+    private static void requireAsLabelled(String label, String unit, int perPack) {
+        if (DispenseUnitForms.contradictsLabel(label, unit, perPack)) {
+            throw new com.example.hms.exception.FieldBusinessException("unitsPerPack", "pharmacy.pack.sizeNotAsLabelled",
+                    label, DispenseUnitForms.unitsInPack(label).orElseThrow(), perPack);
+        }
+        if (DispenseUnitForms.holdsSomethingElse(label, unit)) {
+            throw new com.example.hms.exception.FieldBusinessException("unit", "pharmacy.pack.unitNotAsLabelled",
+                    label, unit);
+        }
+    }
+
+    /**
+     * R116-P5-03: a box that holds a single vial is « 1 boîte = 1 flacon »: only the name of the unit changes
+     * ({@link DispenseUnitForms#isPackOfOne}). Never for stock said to be in units already.
+     */
+    private static boolean holdsOne(InventoryItem item, com.example.hms.payload.dto.pharmacy.PackSizeRequestDTO dto,
+                                    int perPack) {
+        return perPack == 1 && !Boolean.TRUE.equals(dto.getAlreadyInUnits())
+                && DispenseUnitForms.isPackOfOne(item.getUnit(), dto.getUnit(), item.getMedicationCatalogItem());
+    }
+
+    /**
+     * What was set and why. A pack of one, and stock already in units, write no ledger row: this is where the old
+     * unit, the new one and the reason given are kept.
+     */
+    private static String packSizeSet(PackSize size) {
+        return PACK_SIZE_SET + ": 1 " + size.packUnit() + " = " + size.perPack() + " " + size.unit()
+                + "; reason: " + size.reason();
     }
 
     private static BigDecimal nzQuantity(BigDecimal value) {
@@ -546,6 +589,21 @@ public class InventoryServiceImpl implements InventoryService {
         if (quarantined.signum() > 0) {
             throw new com.example.hms.exception.FieldBusinessException("unitsPerPack", "pharmacy.pack.quarantineHeld");
         }
+        if (perPack == 1) {
+            // One unit to a pack: every figure is already right. The pack's name is kept, with no size, so an
+            // order still written in it is dispensed (DispenseUnitForms#unitsPerPackNamed).
+            item.setUnit(unit);
+            item.setPackUnit(packUnit);
+            InventoryItem renamed = inventoryItemRepository.save(item);
+            logAudit(AuditEventType.STOCK_ADJUSTMENT, packSizeSet(size), renamed.getId().toString());
+            return inventoryItemMapper.toResponseDTO(renamed);
+        }
+        // A prepared fill gives back what it took, in the unit it was taken in: 3 blisters returned after the
+        // conversion would come back as 3 tablets. It is handed over or cancelled first, as the quarantine is emptied.
+        if (dispenseRepository.existsByStockLot_InventoryItem_IdAndStatus(item.getId(),
+                com.example.hms.enums.DispenseStatus.PENDING)) {
+            throw new com.example.hms.exception.FieldBusinessException("unitsPerPack", "pharmacy.pack.fillPrepared");
+        }
         java.util.List<StockLot> lots = stockLotRepository.findAllByInventoryItemIdOrderByExpiryDateAsc(item.getId());
         BigDecimal onHandBefore = item.getQuantityOnHand() != null ? item.getQuantityOnHand() : BigDecimal.ZERO;
         stockLotRepository.scaleQuantitiesOfItem(item.getId(), factor, now);
@@ -568,7 +626,7 @@ public class InventoryServiceImpl implements InventoryService {
             priceHistory.keep(saved, priceBefore, saved.getUnitPrice(), conversionReason, resolveCurrentUser().getId(),
                     now);
         }
-        logAudit(AuditEventType.STOCK_ADJUSTMENT, "Pack size set on an inventory item", saved.getId().toString());
+        logAudit(AuditEventType.STOCK_ADJUSTMENT, packSizeSet(size), saved.getId().toString());
         return inventoryItemMapper.toResponseDTO(saved);
     }
 
@@ -582,7 +640,7 @@ public class InventoryServiceImpl implements InventoryService {
         item.setPackUnit(size.packUnit());
         item.setUnit(size.unit());
         InventoryItem saved = inventoryItemRepository.save(item);
-        logAudit(AuditEventType.STOCK_ADJUSTMENT, "Pack size set on an inventory item", saved.getId().toString());
+        logAudit(AuditEventType.STOCK_ADJUSTMENT, packSizeSet(size), saved.getId().toString());
         return inventoryItemMapper.toResponseDTO(saved);
     }
 

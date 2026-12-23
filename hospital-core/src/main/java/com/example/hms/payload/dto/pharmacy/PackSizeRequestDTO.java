@@ -22,8 +22,9 @@ import lombok.Setter;
 @Builder
 public class PackSizeRequestDTO {
 
+    /** R116-P5-03: 1 when a pack holds a single unit (a box of one vial): only the unit's name changes. */
     @NotNull
-    @Min(2)
+    @Min(1)
     @Max(10000)
     private Integer unitsPerPack;
 

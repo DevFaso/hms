@@ -4712,6 +4712,11 @@
         <sqlFile path="V746__lab_reflex_after_validation.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V735 (R116-P5-03): a fill counted in units keeps the packs it gives of an order written in packs. Additive. -->
+    <changeSet id="V735-dispense-ordered-packs" author="hms-team">
+        <sqlFile path="V735__dispense_ordered_packs.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
     <!-- V750 to V753: indexes for the reads the watch agents (#1765) repeat every 15 seconds. One changeSet per table,
          so none holds a table while waiting for another: together they deadlock with a dispense cancellation. -->
     <changeSet id="V750-payment-recent-index" author="hms-team" runOnChange="false">
