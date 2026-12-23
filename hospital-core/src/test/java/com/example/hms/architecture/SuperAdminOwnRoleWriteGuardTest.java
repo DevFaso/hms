@@ -199,6 +199,7 @@ class SuperAdminOwnRoleWriteGuardTest {
         Map.entry("SuperAdminSecurityRuleController", PLATFORM),
         Map.entry("SuperAdminSubscriptionController", PLATFORM),
         Map.entry("SuperAdminUserGovernanceController", PLATFORM),
+        Map.entry("SuperAdminWatchController", PLATFORM),
         Map.entry("TenantProvisioningController", PLATFORM),
         Map.entry("TenantSchemaCacheController", PLATFORM),
         Map.entry("EmpiController", "the master patient index across hospitals (platform administration)"),
