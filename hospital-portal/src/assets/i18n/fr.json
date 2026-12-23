@@ -16483,7 +16483,7 @@
     "EMPTY": "Aucune demande à afficher.",
     "COL_CREATED": "Créée le",
     "COL_PATIENT": "Patient",
-    "COL_COVERAGE_REF": "Référence couverture",
+    "COL_COVERAGE_REF": "Assureur",
     "COL_AMOUNT": "Montant",
     "RETURNED_ADJUSTMENT": "{{returned}} retirés après un retour patient (demandé au départ : {{asked}})",
     "COL_STATUS": "Statut",
@@ -16613,6 +16613,7 @@
     "CLAIMS_TITLE": "Demandes de prise en charge",
     "NO_CLAIMS": "Aucune demande de prise en charge pour le moment.",
     "REF": "Réf : {{ref}}",
+    "INSURER": "Assureur : {{name}}",
     "VOIDED": "Annulé avec la délivrance : à rembourser"
   },
   "VITAL_LIMITS": {

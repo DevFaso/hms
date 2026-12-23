@@ -81,7 +81,7 @@
             <span class="method">{{ statusLabel(c.claimStatus) }}</span>
             @if (c.coverageReference) {
               <span class="ref">{{
-                'MY_PHARMACY_INVOICES.REF' | translate: { ref: c.coverageReference }
+                'MY_PHARMACY_INVOICES.INSURER' | translate: { name: c.coverageReference }
               }}</span>
             }
           </div>

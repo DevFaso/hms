@@ -49,6 +49,20 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     List<UUID> findIdsByExternalVisit(@Param("app") String app, @Param("facility") String facility,
                                       @Param("visit") String visit, @Param("hospitalId") UUID hospitalId);
 
+    /**
+     * Review of #1775: when the patient's last earlier stay here ended, null when there was none. A stay cancelled or
+     * closed in error is no earlier episode.
+     */
+    @Query("SELECT MAX(a.actualDischargeDateTime) FROM Admission a WHERE a.patient.id = :patientId"
+        + " AND a.hospital.id = :hospitalId AND a.id <> :id AND a.admissionDateTime < :admittedAt"
+        + " AND a.status NOT IN (com.example.hms.enums.AdmissionStatus.CANCELLED,"
+        + " com.example.hms.enums.AdmissionStatus.CLOSED_IN_ERROR)")
+    java.time.LocalDateTime findLastDischargeBefore(@Param("patientId") UUID patientId,
+        @Param("hospitalId") UUID hospitalId, @Param("id") UUID id,
+        @Param("admittedAt") java.time.LocalDateTime admittedAt);
+
+    boolean existsByIdAndStatus(UUID id, com.example.hms.enums.AdmissionStatus status);
+
     /** Owner decision 2026-12-12 (#1683): the admission's episode row, without its entity graph. */
     @Query("SELECT new com.example.hms.repository.AdmissionEpisodeRow(a.id, a.hospital.id, a.patient.id,"
         + " a.admissionType, a.admissionDateTime, a.createdAt, a.originatingEncounterId)"

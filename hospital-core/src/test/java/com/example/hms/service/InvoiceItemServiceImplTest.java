@@ -188,6 +188,40 @@ class InvoiceItemServiceImplTest {
         verify(itemRepository, never()).delete(any());
     }
 
+    /** Review of #1775: the consultation another visit relied on is not taken off the draft, nor rewritten as something else. */
+    @Test
+    void theConsultationAnEpisodeReliesOnStaysOnItsInvoice() {
+        com.example.hms.service.billing.EpisodeFeeGuard episodeFee =
+            org.mockito.Mockito.mock(com.example.hms.service.billing.EpisodeFeeGuard.class);
+        service.setEpisodeFee(episodeFee);
+        InvoiceItem item = InvoiceItem.builder().billingInvoice(invoice).itemDescription("Consultation").quantity(1)
+            .unitPrice(new BigDecimal("2500")).totalPrice(new BigDecimal("2500")).itemCategory(ItemCategory.SERVICE)
+            .coverageCategory(com.example.hms.enums.PriceListCategory.CONSULTATION).build();
+        item.setId(UUID.randomUUID());
+        when(itemRepository.findById(item.getId())).thenReturn(Optional.of(item));
+        when(episodeFee.isConsultation(item, invoice)).thenAnswer(call ->
+            item.getCoverageCategory() == com.example.hms.enums.PriceListCategory.CONSULTATION);
+        org.mockito.Mockito.doThrow(new BusinessException("billing.invoice.episodeFeeReliedOn", "ENC-1"))
+            .when(episodeFee).requireLineNotReliedOn(item, invoice);
+        UUID id = item.getId();
+
+        assertThatThrownBy(() -> service.deleteInvoiceItem(id, "Erreur", Locale.FRENCH))
+            .isInstanceOf(BusinessException.class).extracting("messageKey")
+            .isEqualTo("billing.invoice.episodeFeeReliedOn");
+        verify(itemRepository, never()).delete(any());
+
+        InvoiceItemRequestDTO rewritten = line();
+        rewritten.setItemDescription("Pansement");
+        rewritten.setQuantity(1);
+        rewritten.setItemCategory(ItemCategory.SERVICE);
+        assertThatThrownBy(() -> service.updateInvoiceItem(id, rewritten, Locale.FRENCH))
+            .isInstanceOf(BusinessException.class).extracting("messageKey")
+            .isEqualTo("billing.invoice.episodeFeeReliedOn");
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(episodeFee);
+        order.verify(episodeFee).lockVisitOf(invoice.getId());
+        order.verify(episodeFee).requireLineNotReliedOn(item, invoice);
+    }
+
     @Test
     void deletingALineOfAnotherHospitalIsNotFound() {
         InvoiceItem item = InvoiceItem.builder().billingInvoice(invoice).build();

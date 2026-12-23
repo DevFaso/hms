@@ -4694,4 +4694,10 @@
         <sqlFile path="V720__cancelled_order_invoice_lines.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V742 (QA R116-P1-01, review of #1775): the visit whose invoice carries the consultation fee this visit left
+         off, so that invoice is not cancelled while nobody else bills it. Additive. -->
+    <changeSet id="V742-encounter-consultation-fee-visit" author="hms-team">
+        <sqlFile path="V742__encounter_consultation_fee_visit.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

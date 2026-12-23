@@ -16483,7 +16483,7 @@
     "EMPTY": "No claims to show.",
     "COL_CREATED": "Created",
     "COL_PATIENT": "Patient",
-    "COL_COVERAGE_REF": "Coverage reference",
+    "COL_COVERAGE_REF": "Insurer",
     "COL_AMOUNT": "Amount",
     "RETURNED_ADJUSTMENT": "{{returned}} taken off after a patient return (first asked: {{asked}})",
     "COL_STATUS": "Status",
@@ -16613,6 +16613,7 @@
     "CLAIMS_TITLE": "Insurance claims",
     "NO_CLAIMS": "No pharmacy claims yet.",
     "REF": "Ref: {{ref}}",
+    "INSURER": "Insurer: {{name}}",
     "VOIDED": "Cancelled with the dispense: to be refunded"
   },
   "VITAL_LIMITS": {

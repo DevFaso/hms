@@ -172,7 +172,8 @@ class ConsultationFeeDecisionTest {
 
     /** The desk visits of the days around the admission, as the database reads them (never linked, V690). */
     private void seenAtTheDesk(Encounter... visits) {
-        when(encounters.findDeskVisitsBegunBetween(patientId, hospitalId, ADMITTED.minusDays(1), ADMITTED))
+        when(encounters.findDeskVisitsClosedBetween(org.mockito.ArgumentMatchers.eq(patientId),
+            org.mockito.ArgumentMatchers.eq(hospitalId), any(), any()))
             .thenReturn(List.of(visits));
     }
 
@@ -197,6 +198,7 @@ class ConsultationFeeDecisionTest {
     void aVisitOfAnotherDayBillsNormally() {
         Encounter dayBefore = walkIn();
         dayBefore.setEncounterDate(ADMITTED.minusHours(20));
+        dayBefore.setCheckoutTimestamp(ADMITTED.minusHours(19));
         billed(dayBefore, invoiceWith(PriceListCategory.CONSULTATION));
         Encounter enteredLater = walkIn();
         enteredLater.setCreatedAt(ADMITTED.plusHours(5));
@@ -254,6 +256,72 @@ class ConsultationFeeDecisionTest {
     }
 
     @Test
+    @DisplayName("review of #1775: begun at 23:30, closed at 00:20, admitted at 01:00: one fee")
+    void aVisitClosedAfterMidnightCarriesTheFee() {
+        LocalDateTime admitted = ADMITTED.toLocalDate().atTime(1, 0);
+        Encounter visit = walkIn();
+        visit.setEncounterDate(admitted.toLocalDate().minusDays(1).atTime(23, 30));
+        visit.setCheckoutTimestamp(admitted.toLocalDate().atTime(0, 20));
+        billed(visit, invoiceWith(PriceListCategory.CONSULTATION));
+        seenAtTheDesk(visit);
+        Admission stay = stay(AdmissionType.URGENT, null);
+        stay.setAdmissionDateTime(admitted);
+
+        assertThat(stayLines(stay)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("review of #1775: a second admission the same day is another episode: the visit before the first stay "
+        + "does not take its fee away, one after that discharge does")
+    void aSecondAdmissionTheSameDayIsAnotherEpisode() {
+        Encounter beforeTheFirstStay = walkIn();
+        beforeTheFirstStay.setEncounterDate(ADMITTED.minusHours(8));
+        beforeTheFirstStay.setCheckoutTimestamp(ADMITTED.minusHours(7));
+        billed(beforeTheFirstStay, invoiceWith(PriceListCategory.CONSULTATION));
+        seenAtTheDesk(beforeTheFirstStay);
+        Admission second = stay(AdmissionType.EMERGENCY, null);
+        assertThat(stayLines(second)).as("the first stay").isEmpty();
+
+        when(admissions.findLastDischargeBefore(patientId, hospitalId, second.getId(), ADMITTED))
+            .thenReturn(ADMITTED.minusHours(4));
+        assertThat(stayLines(second)).as("the second stay").hasSize(1);
+
+        beforeTheFirstStay.setEncounterDate(ADMITTED.minusHours(3));
+        assertThat(stayLines(second)).as("seen again after the discharge").isEmpty();
+    }
+
+    @Test
+    @DisplayName("review of #1775: a visit another admission ended is that admission's, unless it was cancelled")
+    void aVisitOfAnotherAdmissionBillsNormally() {
+        Encounter visit = walkIn();
+        UUID other = UUID.randomUUID();
+        visit.setLedToAdmissionId(other);
+        billed(visit, invoiceWith(PriceListCategory.CONSULTATION));
+        seenAtTheDesk(visit);
+        Admission stay = stay(AdmissionType.EMERGENCY, null);
+
+        assertThat(stayLines(stay)).hasSize(1);
+        when(admissions.existsByIdAndStatus(other, com.example.hms.enums.AdmissionStatus.CANCELLED)).thenReturn(true);
+        assertThat(stayLines(stay)).as("admitted by mistake, then again").isEmpty();
+    }
+
+    @Test
+    @DisplayName("review of #1775: the visit relied on is locked before its invoices are read, then recorded")
+    void theVisitReliedOnIsLockedAndRecorded() {
+        Encounter visit = walkIn();
+        billed(visit, invoiceWith(PriceListCategory.CONSULTATION));
+        seenAtTheDesk(visit);
+        Encounter stayVisit = stayVisit(stay(AdmissionType.EMERGENCY, null));
+
+        assertThat(decision.defaultConsultationDue(stayVisit)).isFalse();
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(encounters, invoices);
+        order.verify(encounters).lockById(visit.getId());
+        order.verify(invoices).findByEncounter_IdAndStatusNot(visit.getId(), InvoiceStatus.CANCELLED);
+        order.verify(encounters).recordConsultationFeeVisit(stayVisit.getId(), visit.getId());
+    }
+
+    @Test
     @DisplayName("R116-P1-01: the same day is the hospital's, not the server's")
     void theDayIsTheHospitals() {
         hospital.setTimeZone("Pacific/Kiritimati");
@@ -265,12 +333,13 @@ class ConsultationFeeDecisionTest {
         stay.setAdmissionDateTime(server.apply(admittedThere));
         Encounter visit = walkIn();
         billed(visit, invoiceWith(PriceListCategory.CONSULTATION));
-        when(encounters.findDeskVisitsBegunBetween(any(), any(), any(), any())).thenReturn(List.of(visit));
+        when(encounters.findDeskVisitsClosedBetween(any(), any(), any(), any())).thenReturn(List.of(visit));
 
-        visit.setEncounterDate(server.apply(admittedThere.withHour(1)));
-        assertThat(stayLines(stay)).as("01:00 there, the same day").isEmpty();
         visit.setEncounterDate(server.apply(admittedThere.minusDays(1).withHour(23)));
-        assertThat(stayLines(stay)).as("23:00 there, the day before").hasSize(1);
+        visit.setCheckoutTimestamp(server.apply(admittedThere.withHour(1)));
+        assertThat(stayLines(stay)).as("begun at 23:00 the day before, closed at 01:00 there: the same day").isEmpty();
+        visit.setCheckoutTimestamp(server.apply(admittedThere.minusDays(1).withHour(23)));
+        assertThat(stayLines(stay)).as("closed at 23:00 there, the day before").hasSize(1);
     }
 
     @Test

@@ -33,7 +33,7 @@ class EpisodeMemberSetGuardTest {
     /** A read that finds members of an admission's episode. */
     private static final Pattern MEMBER_READ = Pattern.compile(
         "\\b(findByLedToAdmissionIdAndHospital_Id|findByAdmissionIdAndHospital_Id|visitsThatLedToTheStay"
-            + "|findDeskVisitsBegunBetween)\\s*\\(");
+            + "|findDeskVisitsClosedBetween)\\s*\\(");
 
     /** Where each read may appear: the one assembly, the reads' own declarations, and the emergency billed check. */
     private static final Map<String, Integer> ALLOWED = Map.of(

@@ -25,6 +25,29 @@ public final class EpisodeOrigin {
         return enteredBy(visit, stay == null ? null : stay.getCreatedAt());
     }
 
+    /**
+     * Review of #1775: whether the visit belongs to another admission's episode, so its fee is not this stay's: an
+     * admission ended it (V690), or it began before an earlier stay of the patient here was discharged. An admission
+     * cancelled since never was an episode. {@code admissions} is null only in a hand-built unit test.
+     */
+    static boolean ofAnotherAdmission(Encounter visit, com.example.hms.repository.AdmissionEpisodeRow stay,
+                                      com.example.hms.repository.AdmissionRepository admissions) {
+        java.util.UUID ledTo = visit.getLedToAdmissionId();
+        if (ledTo != null && ledTo.equals(stay.id())) {
+            return false;
+        }
+        if (ledTo != null && (admissions == null
+            || !admissions.existsByIdAndStatus(ledTo, com.example.hms.enums.AdmissionStatus.CANCELLED))) {
+            return true;
+        }
+        if (admissions == null || stay.id() == null || stay.admittedAt() == null || visit.getEncounterDate() == null) {
+            return false;
+        }
+        java.time.LocalDateTime discharged = admissions.findLastDischargeBefore(stay.patientId(), stay.hospitalId(),
+            stay.id(), stay.admittedAt());
+        return discharged != null && visit.getEncounterDate().isBefore(discharged);
+    }
+
     /** The same rule against the admission's recording time ({@code AdmissionEpisodeRow#recordedAt}). */
     public static boolean enteredBy(Encounter visit, java.time.LocalDateTime admissionRecordedAt) {
         if (visit == null) {

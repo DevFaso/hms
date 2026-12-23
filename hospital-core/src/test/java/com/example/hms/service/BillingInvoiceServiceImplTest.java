@@ -888,6 +888,39 @@ class BillingInvoiceServiceImplTest {
 
         verify(invoiceRepository).deleteById(invoice.getId());
     }
+    /** Review of #1775: an invoice whose consultation another visit relied on is not cancelled, moved or deleted. */
+    @Test
+    void theInvoiceAnEpisodeReliesOnIsNotCancelledMovedOrDeleted() {
+        com.example.hms.service.billing.EpisodeFeeGuard episodeFee =
+            mock(com.example.hms.service.billing.EpisodeFeeGuard.class);
+        billingInvoiceService.setEpisodeFee(episodeFee);
+        BillingInvoice invoice = existingInvoice(InvoiceStatus.DRAFT, "0");
+        com.example.hms.model.Encounter visit = new com.example.hms.model.Encounter();
+        visit.setId(UUID.randomUUID());
+        visit.setPatient(invoice.getPatient());
+        invoice.setEncounter(visit);
+        org.mockito.Mockito.doThrow(new com.example.hms.exception.BusinessException(
+            "billing.invoice.episodeFeeReliedOn", "ENC-1")).when(episodeFee).requireInvoiceNotReliedOn(invoice);
+        UUID id = invoice.getId();
+        BillingInvoiceRequestDTO cancel = editOf().status(InvoiceStatus.CANCELLED).cancelReason("Erreur").build();
+        BillingInvoiceRequestDTO unlink = editOf().status(InvoiceStatus.DRAFT).encounterReference(" ").build();
+
+        for (org.junit.jupiter.api.function.Executable act : List.<org.junit.jupiter.api.function.Executable>of(
+                () -> billingInvoiceService.updateInvoice(id, cancel, Locale.FRENCH),
+                () -> billingInvoiceService.updateInvoice(id, unlink, Locale.FRENCH),
+                () -> billingInvoiceService.deleteInvoice(id, Locale.FRENCH))) {
+            assertEquals("billing.invoice.episodeFeeReliedOn",
+                assertThrows(com.example.hms.exception.BusinessException.class, act).getMessageKey());
+        }
+
+        assertEquals(InvoiceStatus.DRAFT, invoice.getStatus());
+        verify(invoiceRepository, never()).deleteById(any());
+        // The visit before the invoice, the order a checkout locks them in.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(episodeFee, invoiceRepository);
+        order.verify(episodeFee).lockVisitOf(id);
+        order.verify(invoiceRepository).findLockedById(id);
+    }
+
     /** QA D613: HOSPITAL_ADMIN_A sent DELETE on SENT invoice RHA23EEA-2026-000016 and got 200. */
     @Test
     void deleteInvoice_anIssuedInvoiceIsRefusedSoItsNumberStays_D613() {

@@ -1,0 +1,107 @@
+package com.example.hms.service.billing;
+
+import com.example.hms.enums.EncounterStatus;
+import com.example.hms.enums.InvoiceStatus;
+import com.example.hms.exception.BusinessException;
+import com.example.hms.model.BillingInvoice;
+import com.example.hms.model.Encounter;
+import com.example.hms.model.InvoiceItem;
+import com.example.hms.repository.BillingInvoiceRepository;
+import com.example.hms.repository.EncounterRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.function.Predicate;
+
+/**
+ * Review of #1775: one consultation fee per episode, and never none. A stay (or a later visit) billed without its
+ * consultation relies on the invoice of the visit that has it (V742, {@link ConsultationFeeDecision}). That invoice is
+ * not cancelled, deleted or moved to another visit, and its consultation line is not removed or rewritten, until the
+ * one that relied on it bills a consultation itself: else nobody pays the fee.
+ *
+ * <p><b>Locking.</b> {@link #lockVisitOf} takes the row lock of the visit the fee is on, the one the decision takes
+ * before it reads that visit's invoices. It comes before the invoice's own lock, the order a checkout uses. Whichever
+ * runs second sees what the first one wrote.
+ *
+ * <p>{@code EpisodeFeeGuardCoverageTest} fails when an invoice is cancelled, or a line taken off, without asking here.
+ */
+@Component
+@RequiredArgsConstructor
+public class EpisodeFeeGuard {
+
+    static final String RELIED_ON_KEY = "billing.invoice.episodeFeeReliedOn";
+
+    private final EncounterRepository encounterRepository;
+    private final BillingInvoiceRepository invoiceRepository;
+    private final ConsultationFeeDecision consultationFee;
+
+    /** Locks the visit this invoice bills, until the caller's transaction ends. Called before the invoice is read. */
+    public void lockVisitOf(UUID invoiceId) {
+        invoiceRepository.findEncounterIdOf(invoiceId).ifPresent(encounterRepository::lockById);
+    }
+
+    /** The invoice is about to be cancelled, deleted, or moved off its visit. */
+    public void requireInvoiceNotReliedOn(BillingInvoice invoice) {
+        requireNotReliedOn(invoice, line -> line.getBillingInvoice() != null && line.getBillingInvoice().getId() != null
+            && line.getBillingInvoice().getId().equals(invoice.getId()));
+    }
+
+    /** Whether the line bills a consultation now: asked before and after an edit of the line. */
+    public boolean isConsultation(InvoiceItem line, BillingInvoice invoice) {
+        return invoice.getHospital() != null
+            && BillingLineCategory.isConsultation(line, consultationFee.itemCategoryAt(invoice.getHospital().getId()));
+    }
+
+    /** The consultation line is about to be removed, or no longer bills a consultation. */
+    public void requireLineNotReliedOn(InvoiceItem removed, BillingInvoice invoice) {
+        requireNotReliedOn(invoice, line -> line.getId() != null && line.getId().equals(removed.getId()));
+    }
+
+    private void requireNotReliedOn(BillingInvoice invoice, Predicate<InvoiceItem> goes) {
+        Encounter visit = invoice.getEncounter();
+        if (visit == null || visit.getId() == null || invoice.getHospital() == null || invoice.isCheckInCopay()) {
+            return;
+        }
+        UUID hospitalId = invoice.getHospital().getId();
+        List<Encounter> waiting = encounterRepository
+            .findByConsultationFeeVisitIdAndHospital_Id(visit.getId(), hospitalId).stream()
+            .filter(relying -> billsNoConsultation(relying, hospitalId))
+            .toList();
+        if (waiting.isEmpty() || consultationFee.carriesALine(visit.getId(),
+                line -> !goes.test(line) && isConsultation(line, invoice))) {
+            return;
+        }
+        throw new BusinessException(RELIED_ON_KEY, waiting.get(0).getCode());
+    }
+
+    /**
+     * Whether the visit that left its fee off still bills none. One that ended unseen or was cancelled owes none, and
+     * neither does one whose own invoices were all cancelled; one that never had an invoice does.
+     */
+    private boolean billsNoConsultation(Encounter relying, UUID hospitalId) {
+        if (EncounterStatus.ENDED_UNSEEN.contains(relying.getStatus())) {
+            return false;
+        }
+        List<BillingInvoice> bills = invoiceRepository.findByEncounter_Id(relying.getId()).stream()
+            .filter(bill -> !bill.isCheckInCopay()).toList();
+        if (!bills.isEmpty() && bills.stream().allMatch(bill -> bill.getStatus() == InvoiceStatus.CANCELLED)) {
+            return false;
+        }
+        var itemCategory = consultationFee.itemCategoryAt(hospitalId);
+        return !consultationFee.carriesALine(relying.getId(), line ->
+            BillingLineCategory.isConsultation(line, itemCategory) || typedAsAConsultation(line, itemCategory));
+    }
+
+    /** A line the cashier typed with no price-list act has no category: its words say what it bills. */
+    private static boolean typedAsAConsultation(InvoiceItem line,
+            java.util.function.Function<UUID, com.example.hms.enums.PriceListCategory> itemCategory) {
+        if (BillingLineCategory.of(line, itemCategory) != null || line.getItemDescription() == null) {
+            return false;
+        }
+        String words = line.getItemDescription().toLowerCase(Locale.ROOT);
+        return ConsultationChargeSource.CONSULTATION_WORDS.stream().anyMatch(words::contains);
+    }
+}

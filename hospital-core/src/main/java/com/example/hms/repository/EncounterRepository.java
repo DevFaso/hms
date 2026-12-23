@@ -467,15 +467,23 @@ public interface EncounterRepository
     List<Encounter> findByPatient_IdAndHospital_Id(UUID patientId, UUID hospitalId);
 
     /**
-     * R116-P1-01: the visits of this patient here begun between two times, a stay's own left out. Read only by the one
-     * assembly of an admission's episode ({@code ConsultationFeeDecision#episodeMembers}).
+     * R116-P1-01: the visits of this patient here closed between two times (begun, for one not closed), a stay's own
+     * left out. Read only by the one assembly of an admission's episode ({@code ConsultationFeeDecision#episodeMembers}).
      */
     @Query("SELECT e FROM Encounter e WHERE e.patient.id = :patientId AND e.hospital.id = :hospitalId "
-        + "AND e.admissionId IS NULL AND e.encounterDate BETWEEN :from AND :to AND " + NOT_PRESCRIPTION_ANCHOR
+        + "AND e.admissionId IS NULL AND COALESCE(e.checkoutTimestamp, e.encounterDate) BETWEEN :from AND :to AND " + NOT_PRESCRIPTION_ANCHOR
         + " ORDER BY e.encounterDate, e.id")
-    List<Encounter> findDeskVisitsBegunBetween(@Param("patientId") UUID patientId, @Param("hospitalId") UUID hospitalId,
-                                               @Param("from") java.time.LocalDateTime from,
-                                               @Param("to") java.time.LocalDateTime to);
+    List<Encounter> findDeskVisitsClosedBetween(@Param("patientId") UUID patientId, @Param("hospitalId") UUID hospitalId,
+                                                @Param("from") java.time.LocalDateTime from,
+                                                @Param("to") java.time.LocalDateTime to);
+
+    /** V742: {@code id} was billed without a consultation because {@code feeVisitId}'s invoice carries the fee. */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("UPDATE Encounter e SET e.consultationFeeVisitId = :feeVisitId WHERE e.id = :id")
+    void recordConsultationFeeVisit(@Param("id") UUID id, @Param("feeVisitId") UUID feeVisitId);
+
+    /** V742: the visits here billed without a consultation because this one's invoice carries it. */
+    List<Encounter> findByConsultationFeeVisitIdAndHospital_Id(UUID feeVisitId, UUID hospitalId);
 
 
     /** QA CX-002: visits per department (the same definition as {@link #countVisits}). */
