@@ -39,6 +39,7 @@ import com.example.hms.utility.StaffJobTitles;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -86,6 +87,9 @@ public class StaffInvitationService {
     public static final int MAX_PER_HOUR = 10;
     /** The invitations one admin may send in a day, matched or not. */
     public static final int MAX_PER_DAY = 30;
+
+    /** Rows read per round of the expiry sweep; the sweep runs rounds until none is left. */
+    static final int EXPIRY_BATCH = 200;
     /** The in-app notification type of an invitation. */
     public static final String NOTIFICATION_TYPE = "STAFF_INVITATION";
 
@@ -239,19 +243,29 @@ public class StaffInvitationService {
 
     /**
      * Marks every invitation still pending past its date as expired, one audit row each at its hospital. The same
-     * row for an invitation nobody could answer as for one its person ignored.
+     * row for an invitation nobody could answer as for one its person ignored. Reads in batches until none is
+     * left: an expired row leaves the pending set, so each batch starts again at the first page.
      *
      * @return how many expired (boxed: called from a locked scheduled job)
      */
     @Transactional
     public Integer expireOverdue() {
         LocalDateTime now = LocalDateTime.now();
-        List<StaffInvitation> overdue = invitations.findTop200ByStatusAndExpiresAtBeforeOrderByExpiresAtAsc(
-            StaffInvitationStatus.PENDING, now);
-        for (StaffInvitation invitation : overdue) {
-            expire(invitation, now);
+        int expired = 0;
+        List<StaffInvitation> batch = overdueBatch(now);
+        while (!batch.isEmpty()) {
+            for (StaffInvitation invitation : batch) {
+                expire(invitation, now);
+            }
+            expired += batch.size();
+            batch = overdueBatch(now);
         }
-        return overdue.size();
+        return expired;
+    }
+
+    private List<StaffInvitation> overdueBatch(LocalDateTime now) {
+        return invitations.findByStatusAndExpiresAtBeforeOrderByExpiresAtAsc(StaffInvitationStatus.PENDING, now,
+            PageRequest.of(0, EXPIRY_BATCH));
     }
 
     // ── The checks ──────────────────────────────────────────────────────────

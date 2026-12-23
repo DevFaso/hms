@@ -42,9 +42,9 @@ public interface StaffInvitationRepository extends JpaRepository<StaffInvitation
     boolean existsByInviteeUserIdAndHospitalIdAndRoleIdAndStatusAndExpiresAtAfter(
         UUID inviteeUserId, UUID hospitalId, UUID roleId, StaffInvitationStatus status, LocalDateTime now);
 
-    /** The expiry sweep: invitations still pending past their date, oldest first. */
-    List<StaffInvitation> findTop200ByStatusAndExpiresAtBeforeOrderByExpiresAtAsc(
-        StaffInvitationStatus status, LocalDateTime now);
+    /** The expiry sweep: one batch of the invitations still pending past their date, oldest first. */
+    List<StaffInvitation> findByStatusAndExpiresAtBeforeOrderByExpiresAtAsc(
+        StaffInvitationStatus status, LocalDateTime now, Pageable batch);
 
     /** The notice sweep: open invitations to an account whose notice has not gone out yet. */
     @Query("select i.id from StaffInvitation i where i.notifiedAt is null and i.inviteeUserId is not null "

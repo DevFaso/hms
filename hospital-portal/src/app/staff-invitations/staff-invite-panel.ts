@@ -15,6 +15,8 @@ import { refusalReason } from '../shared/refusal-reason';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
+import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
+import { allRows } from '../shared/all-pages';
 
 /** The translation key of each state of a sent invitation (no key is built by concatenation). */
 const STATUS_KEYS: Readonly<Record<StaffInvitationStatus, string>> = {
@@ -40,6 +42,7 @@ const STATUS_KEYS: Readonly<Record<StaffInvitationStatus, string>> = {
     RoleLabelPipe,
     DateTimePipe,
     ModalDialogDirective,
+    FormControlStyleDirective,
   ],
   templateUrl: './staff-invite-panel.html',
   styleUrl: './staff-invite-panel.scss',
@@ -135,9 +138,9 @@ export class StaffInvitePanelComponent {
   loadSent(): void {
     this.sentLoading.set(true);
     this.sentError.set(false);
-    this.service.listSent(0, 50).subscribe({
-      next: (page) => {
-        this.sent.set(page?.content ?? []);
+    allRows((page, size) => this.service.listSent(page, size)).subscribe({
+      next: ({ rows }) => {
+        this.sent.set(rows);
         this.sentLoading.set(false);
       },
       error: () => {

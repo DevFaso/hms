@@ -140,4 +140,20 @@ describe('StaffInvitePanelComponent (V730)', () => {
     expect(table.textContent).toContain('Awa Traoré');
     expect(fixture.componentInstance.statusKey('EXPIRED')).toBe('STAFF_INVITE.STATUS.EXPIRED');
   });
+
+  it('reads every page of the sent list, not only the first', () => {
+    service.listSent.and.callFake((page: number) =>
+      of({
+        content: [{ id: `i-${page}`, roleName: 'ROLE_NURSE', status: 'PENDING' }],
+        totalElements: 2,
+        totalPages: 2,
+        number: page,
+        size: 1,
+      }),
+    );
+    const fixture = setup(['ROLE_HOSPITAL_ADMIN'], 'h-c');
+    fixture.componentInstance.toggleSent();
+    expect(service.listSent).toHaveBeenCalledTimes(2);
+    expect(fixture.componentInstance.sent().map((row) => row.id)).toEqual(['i-0', 'i-1']);
+  });
 });

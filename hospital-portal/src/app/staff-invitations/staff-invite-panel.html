@@ -83,6 +83,7 @@
         <label class="form-field">
           <span>{{ 'STAFF_INVITE.IDENTIFIER' | translate }} *</span>
           <input
+            appFormControl
             required
             type="text"
             autocomplete="off"
@@ -95,6 +96,7 @@
         <label class="form-field">
           <span>{{ 'STAFF_INVITE.ROLE' | translate }} *</span>
           <select
+            appFormControl
             required
             data-testid="staff-invite-role"
             [ngModel]="roleId()"
@@ -109,6 +111,7 @@
         <label class="form-field">
           <span>{{ 'STAFF_INVITE.DEPARTMENT' | translate }}</span>
           <select
+            appFormControl
             data-testid="staff-invite-department"
             [ngModel]="departmentId()"
             (ngModelChange)="departmentId.set($event)"

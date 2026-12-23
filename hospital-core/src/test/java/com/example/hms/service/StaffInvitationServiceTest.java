@@ -401,8 +401,9 @@ class StaffInvitationServiceTest {
             .invitedByUserId(adminId).status(StaffInvitationStatus.PENDING)
             .expiresAt(LocalDateTime.now().minusMinutes(1)).build();
         unmatched.setId(UUID.randomUUID());
-        when(invitations.findTop200ByStatusAndExpiresAtBeforeOrderByExpiresAtAsc(eq(StaffInvitationStatus.PENDING),
-            any())).thenReturn(List.of(matched, unmatched));
+        // Two rounds then nothing left: the sweep keeps reading until the pending set is empty.
+        when(invitations.findByStatusAndExpiresAtBeforeOrderByExpiresAtAsc(eq(StaffInvitationStatus.PENDING),
+            any(), any())).thenReturn(List.of(matched), List.of(unmatched), List.of());
 
         assertThat(service.expireOverdue()).isEqualTo(2);
 
