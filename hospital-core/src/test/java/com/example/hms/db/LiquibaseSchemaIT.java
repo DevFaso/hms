@@ -1,6 +1,8 @@
 package com.example.hms.db;
 
 import liquibase.Liquibase;
+import liquibase.Scope;
+import liquibase.changelog.FastCheckService;
 import liquibase.database.Database;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
@@ -15,11 +17,16 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
-
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.awaitility.Awaitility.await;
 
 /**
  * Runs the full Liquibase changelog against a real PostgreSQL instance.
@@ -562,6 +569,76 @@ class LiquibaseSchemaIT {
             }).as("duplicate hospital-scoped code must be rejected by uq_mci_code_hospital")
                 .isInstanceOf(java.sql.SQLException.class);
         }
+    }
+
+    /**
+     * V750 to V753: the watch agents read the last minutes of these tables every 15 seconds. Sequential scans are switched off
+     * because the tables are empty here: PostgreSQL then uses an index if one serves the read, and only then.
+     */
+    @Test
+    void v750RecentRowsAreReadThroughAnIndex() throws Exception {
+        runLiquibaseUpdate();
+
+        String recent = " >= now() - interval '30 minutes'";
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute("SET enable_seqscan = off");
+            assertThat(plan(stmt, "billing.payment_transactions WHERE created_at" + recent + " OR confirmed_at" + recent))
+                .contains("idx_pt_created_at", "idx_pt_confirmed_at");
+            assertThat(plan(stmt, "billing.pharmacy_payments WHERE created_at" + recent)).contains("idx_pp_created_at");
+            assertThat(plan(stmt, "clinical.pharmacy_sales WHERE created_at" + recent)).contains("idx_psale_created_at");
+            assertThat(plan(stmt, "clinical.dispenses WHERE created_at" + recent)).contains("idx_disp_created_at");
+        }
+    }
+
+    /**
+     * V750 to V753 during a rolling deploy: a dispense cancellation changes the dispense, then its payments, while the
+     * migration waits for the dispenses. Built in one transaction, the indexes would hold the payments meanwhile and
+     * PostgreSQL would stop one of the two. An UPDATE that matches no row takes the same table lock.
+     */
+    @Test
+    void v750ToV753DoNotDeadlockWithADispenseCancellation() throws Exception {
+        runLiquibaseUpdate();
+        ExecutorService deploy = Executors.newSingleThreadExecutor();
+        try (Connection cancellation = newConnection(); Statement cancel = cancellation.createStatement();
+             Connection other = newConnection(); Statement stmt = other.createStatement()) {
+            stmt.execute("DROP INDEX billing.idx_pt_created_at, billing.idx_pt_confirmed_at, billing.idx_pp_created_at, "
+                + "clinical.idx_psale_created_at, clinical.idx_disp_created_at");
+            assertThat(stmt.executeUpdate("DELETE FROM public.databasechangelog WHERE id ~ '^V75[0-3]-'")).isEqualTo(4);
+            // Liquibase remembers, for the whole JVM, that this database was up to date.
+            Scope.getCurrentScope().getSingleton(FastCheckService.class).clearCache();
+
+            cancellation.setAutoCommit(false);
+            cancel.executeUpdate("UPDATE clinical.dispenses SET notes = notes WHERE false");
+            Future<?> migration = deploy.submit(() -> {
+                runLiquibaseUpdate();
+                return null;
+            });
+            await().atMost(Duration.ofSeconds(60)).until(() -> waitsForTheDispenses(stmt));
+
+            assertThatCode(() -> cancel.executeUpdate("UPDATE billing.pharmacy_payments SET notes = notes WHERE false"))
+                .as("the cancellation").doesNotThrowAnyException();
+            cancellation.commit();
+            assertThatCode(() -> migration.get(60, TimeUnit.SECONDS)).as("the migration").doesNotThrowAnyException();
+        } finally {
+            deploy.shutdownNow();
+        }
+    }
+
+    private static boolean waitsForTheDispenses(Statement stmt) throws Exception {
+        try (ResultSet rs = stmt.executeQuery("SELECT count(*) FROM pg_locks WHERE NOT granted "
+            + "AND mode = 'ShareLock' AND relation = 'clinical.dispenses'::regclass")) {
+            return rs.next() && rs.getInt(1) > 0;
+        }
+    }
+
+    private static String plan(Statement stmt, String fromAndWhere) throws Exception {
+        StringBuilder plan = new StringBuilder();
+        try (ResultSet rs = stmt.executeQuery("EXPLAIN SELECT * FROM " + fromAndWhere)) {
+            while (rs.next()) {
+                plan.append(rs.getString(1)).append('\n');
+            }
+        }
+        return plan.toString();
     }
 
     private static void assertColumnNullable(Statement stmt, String schema, String table, String column) throws Exception {
