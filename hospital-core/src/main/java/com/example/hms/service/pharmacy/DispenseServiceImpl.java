@@ -1859,6 +1859,8 @@ public class DispenseServiceImpl implements DispenseService {
         // witness, whatever the prescription's own flag says.
         User witness = ControlledStockWitness.isControlled(inventoryItem)
                 ? controlledStockWitness.resolve(dto.getWitnessedBy(), inventoryItem, performer) : null;
+        String checkedUnit = inventoryItem.getUnit();
+        Integer checkedPack = inventoryItem.getUnitsPerPack();
         LocalDateTime now = LocalDateTime.now(clock);
         if (stockLotRepository.decrementRemaining(stockLot.getId(), requested, now) == 0) {
             // No figure for what remains: the managed copy was read before the
@@ -1870,6 +1872,11 @@ public class DispenseServiceImpl implements DispenseService {
         }
         refreshIfManaged(stockLot);
         refreshIfManaged(inventoryItem);
+        // The rows are ours now. A pack size set since the unit was checked would take « 3 » tablets for 3 blisters.
+        if (!java.util.Objects.equals(checkedUnit, inventoryItem.getUnit())
+                || !java.util.Objects.equals(checkedPack, inventoryItem.getUnitsPerPack())) {
+            throw new com.example.hms.exception.FieldBusinessException("stockLotId", "pharmacy.dispense.stockRecounted");
+        }
 
         StockTransaction tx = StockTransaction.builder()
                 .inventoryItem(inventoryItem)

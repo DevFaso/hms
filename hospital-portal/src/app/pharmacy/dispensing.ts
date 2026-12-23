@@ -976,16 +976,20 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
       ).length,
   );
 
-  /** R116-P5-03: the first lot still counted in packs of the order's unit; its pack size is set in the form. */
-  readonly packLot = computed(() =>
-    this.stockLots().find(
+  /**
+   * R116-P5-03: the first lot still counted in packs of the order's unit; its pack size is set in the form.
+   * One the pharmacist can act on comes before a controlled one, which only the prescriber can resolve.
+   */
+  readonly packLot = computed(() => {
+    const inPacks = this.stockLots().filter(
       (lot) =>
         lot.remainingQuantity > 0 &&
         !this.isExpired(lot) &&
         !lotFitsOrderUnit(lot) &&
         !!lot.packStanding,
-    ),
-  );
+    );
+    return inPacks.find((lot) => lot.packStanding === 'SIZE_NEEDED') ?? inPacks[0];
+  });
 
   /**
    * R116-P5-03: the units that leave the chosen lot for an order written in packs (« 3 plaquettes » is

@@ -3408,6 +3408,20 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       expect(pharmacySvc.listInventoryByPharmacy).toHaveBeenCalled();
     });
 
+    it('review of #1777: a controlled pack listed first does not hide one the pharmacist can open', async () => {
+      await openWithLots();
+      const inPacks = (id: string, packStanding: 'SIZE_NEEDED' | 'CONTROLLED') => ({
+        ...lot(id, '2099-01-31', 30),
+        unit: 'plaquette',
+        unitFits: false,
+        packStanding,
+      });
+      component.stockLots.set([inPacks('ctl', 'CONTROLLED'), inPacks('pq', 'SIZE_NEEDED')]);
+      expect(component.packLot()?.id).toBe('pq');
+      component.stockLots.set([inPacks('ctl', 'CONTROLLED')]);
+      expect(component.packLot()?.id).toBe('ctl');
+    });
+
     it('review of #1777: an order in packs says the units that leave, prices them and is not split', async () => {
       await openWithLots();
       component.orderUnit.set('plaquette');

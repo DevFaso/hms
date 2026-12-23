@@ -3986,6 +3986,24 @@ class DispenseServiceImplTest {
         }
 
         @Test
+        @DisplayName("review of #1777: a pack size set while the fill was being checked refuses it: 3 blisters are not 3 tablets")
+        void aFillCheckedBeforeARecountIsRefused() {
+            DispenseRequestDTO dto = tabletFill("plaquette", "plaquette");
+            prescription.setQuantityUnit("plaquette");
+            // The other session's conversion commits just before this fill takes the rows.
+            org.mockito.Mockito.doAnswer(call -> {
+                stockLot.getInventoryItem().setUnitsPerPack(10);
+                stockLot.getInventoryItem().setUnit("comprimé");
+                return 1;
+            }).when(stockLotRepository).decrementRemaining(eq(stockLotId), any(), any());
+
+            assertThatThrownBy(() -> service.createDispense(dto))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                    .hasFieldOrPropertyWithValue("messageKey", "pharmacy.dispense.stockRecounted");
+            verify(dispenseRepository, never()).save(any());
+        }
+
+        @Test
         @DisplayName("review of #1777: tablets typed on an order of blisters never count as blisters; half a pack is refused")
         void anOrderInPacksIsGivenInPacks() {
             DispenseRequestDTO tablets = blisterOrderOnTabletStock("comprimé");

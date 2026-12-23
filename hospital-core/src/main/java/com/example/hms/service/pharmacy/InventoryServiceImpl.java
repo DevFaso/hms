@@ -61,6 +61,7 @@ public class InventoryServiceImpl implements InventoryService {
     private final InventoryItemRepository inventoryItemRepository;
     private final StockLotRepository stockLotRepository;
     private final StockTransactionRepository stockTransactionRepository;
+    private final com.example.hms.repository.pharmacy.DispenseRepository dispenseRepository;
     private final PharmacyRepository pharmacyRepository;
     private final MedicationCatalogItemRepository medicationCatalogItemRepository;
     private final UserRepository userRepository;
@@ -512,12 +513,26 @@ public class InventoryServiceImpl implements InventoryService {
         if (packUnit.isEmpty()) {
             packUnit = "pack";
         }
-        if (DispenseUnitForms.contradictsLabel(packUnit, unit, perPack)) {
-            throw new com.example.hms.exception.FieldBusinessException("unitsPerPack", "pharmacy.pack.sizeNotAsLabelled",
-                    packUnit, DispenseUnitForms.unitsInPack(packUnit).orElseThrow(), perPack);
+        boolean alreadyInUnits = alreadyInUnits(item, unit, dto.getAlreadyInUnits());
+        requireAsLabelled(packUnit, unit, perPack);
+        if (!alreadyInUnits) {
+            // Stock counted in packs: its own label decides, not only the name the request gives the pack.
+            requireAsLabelled(trimmedOrEmpty(item.getUnit()), unit, perPack);
         }
         return new PackSize(perPack, unit, packUnit.length() > 60 ? packUnit.substring(0, 60) : packUnit, reason,
-                alreadyInUnits(item, unit, dto.getAlreadyInUnits()));
+                alreadyInUnits);
+    }
+
+    /** A pack is recounted as its label says: that number, of that thing. */
+    private static void requireAsLabelled(String label, String unit, int perPack) {
+        if (DispenseUnitForms.contradictsLabel(label, unit, perPack)) {
+            throw new com.example.hms.exception.FieldBusinessException("unitsPerPack", "pharmacy.pack.sizeNotAsLabelled",
+                    label, DispenseUnitForms.unitsInPack(label).orElseThrow(), perPack);
+        }
+        if (DispenseUnitForms.holdsSomethingElse(label, unit)) {
+            throw new com.example.hms.exception.FieldBusinessException("unit", "pharmacy.pack.unitNotAsLabelled",
+                    label, unit);
+        }
     }
 
     /**
@@ -582,6 +597,12 @@ public class InventoryServiceImpl implements InventoryService {
             InventoryItem renamed = inventoryItemRepository.save(item);
             logAudit(AuditEventType.STOCK_ADJUSTMENT, packSizeSet(size), renamed.getId().toString());
             return inventoryItemMapper.toResponseDTO(renamed);
+        }
+        // A prepared fill gives back what it took, in the unit it was taken in: 3 blisters returned after the
+        // conversion would come back as 3 tablets. It is handed over or cancelled first, as the quarantine is emptied.
+        if (dispenseRepository.existsByStockLot_InventoryItem_IdAndStatus(item.getId(),
+                com.example.hms.enums.DispenseStatus.PENDING)) {
+            throw new com.example.hms.exception.FieldBusinessException("unitsPerPack", "pharmacy.pack.fillPrepared");
         }
         java.util.List<StockLot> lots = stockLotRepository.findAllByInventoryItemIdOrderByExpiryDateAsc(item.getId());
         BigDecimal onHandBefore = item.getQuantityOnHand() != null ? item.getQuantityOnHand() : BigDecimal.ZERO;

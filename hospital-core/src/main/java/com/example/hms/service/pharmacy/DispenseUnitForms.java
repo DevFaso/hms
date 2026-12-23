@@ -148,6 +148,9 @@ public final class DispenseUnitForms {
         "orodispersible", "enrobe", "gastroresistant", "film", "coated", "scored", "recubierto", "efervescente",
         "dispersable");
 
+    /** Solid doses given by another route than the mouth: a sachet never stands in for one, nor the reverse. */
+    private static final Set<String> NOT_SWALLOWED = Set.of(SUPPOSITORY, "ovule");
+
     /** The most units one pack may hold, as {@code InventoryService#setPackSize} accepts it. */
     private static final int MAX_UNITS_IN_PACK = 10_000;
 
@@ -204,6 +207,10 @@ public final class DispenseUnitForms {
         if (perPack == null) {
             perPack = isPackOfOne(converted, item.getUnit(), item.getMedicationCatalogItem()) ? 1 : 0;
         }
+        if (contradictsLabel(converted, item.getUnit(), perPack)) {
+            // A pack recorded with a size its own label denies counts nothing, however the order names it.
+            return null;
+        }
         PackUnit named = packUnit(unit);
         PackUnit pack = packUnit(converted);
         return perPack > 0 && canonical(named.name()).equals(canonical(pack.name()))
@@ -239,6 +246,22 @@ public final class DispenseUnitForms {
             && unitsInPack(packUnit).filter(units -> units != perPack).isPresent();
     }
 
+    /**
+     * Whether {@code packUnit} says it holds another dose or container than {@code unit}: a « boîte de 10 gélules »
+     * is never recounted in tablets, nor 10 ampoules in vials. A « boîte de 5 flacons » may be recounted in the
+     * tablets its bottles hold, and a word no group knows says nothing.
+     */
+    public static boolean holdsSomethingElse(String packUnit, String unit) {
+        PackUnit pack = packUnit(packUnit);
+        Form counted = formOf(unit);
+        if (pack.contents() == null || counted == null) {
+            return false;
+        }
+        Form held = formOf(heldBy(pack));
+        return (held == Form.SOLID_DOSE || (held == Form.CONTAINER && counted == Form.CONTAINER))
+            && !namesTheUnit(heldBy(pack), unit);
+    }
+
     /** Whether what a pack says it holds is {@code unit} itself: a tablet is no capsule, an ampoule is no vial. */
     private static boolean namesTheUnit(String held, String unit) {
         return formOf(held) == Form.SOLID_DOSE ? sameDose(held, unit)
@@ -247,13 +270,17 @@ public final class DispenseUnitForms {
 
     /**
      * Whether {@code packUnit} may hold a single {@code unit}: an outer pack around one ampoule, vial or other
-     * container, that does not say it holds several. Never a tablet or a capsule: a blister of one tablet would
-     * turn 20 blisters into 20 tablets at the price of a blister.
+     * container, that does not say it holds several. Never a bare pack of tablets or capsules: a blister taken for
+     * one tablet would turn 20 blisters into 20 tablets at the price of a blister. A label that says one (« boîte de
+     * 1 ampoule ») is taken at its word.
      */
     public static boolean isPackOfOne(String packUnit, String unit, MedicationCatalogItem product) {
         DosageForm form = product == null ? null : DosageForm.of(product.getForm());
         PackUnit pack = packUnit(packUnit);
-        return formOf(pack.name()) == Form.OUTER_PACK && pack.contents() == null
+        if (pack.contents() != null) {
+            return namesTheUnit(heldBy(pack), unit) && unitsInPack(packUnit).filter(units -> units == 1).isPresent();
+        }
+        return formOf(pack.name()) == Form.OUTER_PACK
             && formOf(unit) == Form.CONTAINER && packUnit(unit).contents() == null
             && !SACHET.equals(canonical(key(unit)))
             && (form == null || !SOLID_PRODUCTS.contains(form));
@@ -270,6 +297,11 @@ public final class DispenseUnitForms {
     /** How {@code item}, counted in packs of {@code orderUnit}, is brought to that unit; null when it is no such pack. */
     public static PackStanding packStanding(String orderUnit, InventoryItem item) {
         MedicationCatalogItem product = item.getMedicationCatalogItem();
+        if (ControlledStockWitness.isControlled(item) && SACHET.equals(canonical(packUnit(item.getUnit()).name()))
+            && isSingleDoseSubstitute(orderUnit, item.getUnit())) {
+            // Never a substitute (substitutes()), nor recounted: the order names the sachet itself.
+            return PackStanding.CONTROLLED;
+        }
         if (item.getUnitsPerPack() != null
             || !isPackOfOrderUnit(orderUnit, item.getUnit(), product == null ? null : product.getForm())) {
             return null;
@@ -297,14 +329,17 @@ public final class DispenseUnitForms {
         Form pack = formOf(lot.name());
         // A bare box of tablets holds no sachet: an order wrongly written in sachets never recounts it as such.
         boolean holdsUnsaid = (pack == Form.OUTER_PACK && (order == Form.SOLID_DOSE || !solidProduct))
-            || (pack == Form.CONTAINER && order == Form.SOLID_DOSE && solidProduct);
+            // A bare sachet is one dose (isSingleDoseSubstitute), never also a pack of tablets to recount.
+            || (pack == Form.CONTAINER && order == Form.SOLID_DOSE && solidProduct
+                && !SACHET.equals(canonical(lot.name())));
         String held = lot.contents() == null ? "" : heldBy(lot);
         if (held.isEmpty()) {
             return holdsUnsaid;
         }
         Form heldForm = formOf(held);
         if (heldForm == Form.OUTER_PACK) {
-            return pack == Form.OUTER_PACK;
+            // A box of blisters says nothing of what a blister holds: the product decides, as for a bare box.
+            return pack == Form.OUTER_PACK && holdsUnsaid;
         }
         return namesTheUnit(held, orderUnit);
     }
@@ -341,7 +376,7 @@ public final class DispenseUnitForms {
             return Optional.empty();
         }
         int units = Integer.parseInt(amount);
-        return units >= 2 && units <= MAX_UNITS_IN_PACK ? Optional.of(units) : Optional.empty();
+        return units >= 1 && units <= MAX_UNITS_IN_PACK ? Optional.of(units) : Optional.empty();
     }
 
     /** What a pack's contents name, without how many: « 10 comprime » is « comprime », « 24 » is empty. */
@@ -369,7 +404,8 @@ public final class DispenseUnitForms {
 
     private static boolean isSingleDose(String unit) {
         return packUnit(unit).contents() == null
-            && (formOf(unit) == Form.SOLID_DOSE || SACHET.equals(canonical(singularWords(key(unit)))));
+            && ((formOf(unit) == Form.SOLID_DOSE && !NOT_SWALLOWED.contains(doseWord(unit)))
+                || SACHET.equals(canonical(singularWords(key(unit)))));
     }
 
     /** One word for the same thing: « cp » and « tablet » are « comprime », « box » is « boite ». */

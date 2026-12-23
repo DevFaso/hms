@@ -123,6 +123,9 @@ public interface DispenseRepository extends JpaRepository<Dispense, UUID> {
             @Param("inventoryItemId") UUID inventoryItemId,
             @Param("statuses") Collection<DispenseStatus> statuses);
 
+    /** R116-P5-03: whether a fill in this state was taken from any lot of the item (a preparation still waiting). */
+    boolean existsByStockLot_InventoryItem_IdAndStatus(UUID inventoryItemId, DispenseStatus status);
+
     /** QA D653: the fills taken from one lot in the given states, newest first. */
     List<Dispense> findByStockLot_IdAndStatusInOrderByCreatedAtDesc(UUID stockLotId,
                                                                     Collection<DispenseStatus> statuses);
