@@ -519,6 +519,7 @@
       "CONTINUES": "Suite de son épisode de travail à {{hospital}}",
       "PREVIOUS_PARTOGRAPH": "Partogramme à {{hospital}} avant le transfert, lecture seule",
       "CLOSED_TRANSFERRED": "Travail transféré vers {{hospital}}",
+      "STAY_TO_CLOSE": "Si elle était hospitalisée ici, son séjour reste ouvert : un médecin doit le clôturer.",
       "CLOSED_LEFT": "Elle est arrivée à {{hospital}} sans transmission ; cet hôpital a repris son travail"
     },
     "ARRIVAL": {
@@ -2343,6 +2344,7 @@
       "CROSS_HOSPITAL_READ_LAB": "Demande d’analyses d’un autre hôpital consultée par le laboratoire exécutant",
       "CROSS_HOSPITAL_READ_LAB_RESULT": "Résultat d’analyses d’un autre hôpital consulté par le laboratoire exécutant",
       "CROSS_HOSPITAL_READ_DISPENSE_ALLERGIES": "Allergies d’un autre hôpital consultées lors d’une dispensation",
+      "CROSS_HOSPITAL_READ_MEDICINE_CHECK": "Prescription d’un autre hôpital signalée par le contrôle des médicaments",
       "CROSS_HOSPITAL_READ_DISPENSE_WEIGHT": "Poids d’un autre hôpital consulté lors d’une dispensation",
       "CROSS_HOSPITAL_ANTIBODY_FLAG": "Alerte d’allo-immunisation d’un autre hôpital consultée (sécurité transfusionnelle, affichée quel que soit le choix de partage du dossier)",
       "CROSS_HOSPITAL_SEVERE_REACTION": "Réaction transfusionnelle grave d’un autre hôpital consultée (sécurité transfusionnelle, affichée quel que soit le choix de partage du dossier)",
@@ -12109,6 +12111,7 @@
     "ADD_PROBLEM": "Ajouter un diagnostic",
     "ADD_SECTION": "Ajouter une section",
     "ALLERGEN": "Allergène",
+    "ALLERGEN_HINT": "Pour un médicament, écrivez son nom ou sa famille (ibuprofène, anti-inflammatoire, pénicilline) : le contrôle des prescriptions lit ce texte.",
     "ALLERGEN_REQUIRED": "Le nom de l’allergène est requis",
     "ALLERGIES": "Allergies",
     "ALLERGIES_LOAD_ERROR": "Échec du chargement des allergies",

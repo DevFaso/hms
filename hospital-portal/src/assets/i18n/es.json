@@ -519,6 +519,7 @@
       "CONTINUES": "Continúa su episodio de trabajo de parto en {{hospital}}",
       "PREVIOUS_PARTOGRAPH": "Partograma en {{hospital}} antes del traslado, solo lectura",
       "CLOSED_TRANSFERRED": "Trabajo de parto trasladado a {{hospital}}",
+      "STAY_TO_CLOSE": "Si estaba ingresada aquí, su ingreso sigue abierto: un médico debe cerrarlo.",
       "CLOSED_LEFT": "Llegó a {{hospital}} sin traspaso; ese hospital asumió su trabajo de parto"
     },
     "ARRIVAL": {
@@ -2345,6 +2346,7 @@
       "CROSS_HOSPITAL_READ_LAB": "Solicitud de laboratorio de otro hospital consultada por el laboratorio que la realiza",
       "CROSS_HOSPITAL_READ_LAB_RESULT": "Resultado de laboratorio de otro hospital consultado por el laboratorio que lo realiza",
       "CROSS_HOSPITAL_READ_DISPENSE_ALLERGIES": "Alergias de otro hospital consultadas durante una dispensación",
+      "CROSS_HOSPITAL_READ_MEDICINE_CHECK": "El control de medicamentos mostró una prescripción de otro hospital",
       "CROSS_HOSPITAL_READ_DISPENSE_WEIGHT": "Peso de otro hospital consultado durante una dispensación",
       "CROSS_HOSPITAL_ANTIBODY_FLAG": "Alerta de aloinmunización de otro hospital consultada (seguridad transfusional, mostrada sea cual sea la elección de compartir el expediente)",
       "CROSS_HOSPITAL_SEVERE_REACTION": "Reacción transfusional grave de otro hospital consultada (seguridad transfusional, mostrada sea cual sea la elección de compartir el expediente)",
@@ -12109,6 +12111,7 @@
     "ADD_PROBLEM": "Agregar diagnóstico",
     "ADD_SECTION": "Agregar sección",
     "ALLERGEN": "Alérgeno",
+    "ALLERGEN_HINT": "Para un medicamento, escriba su nombre o su familia (ibuprofeno, AINE, penicilina): el control de las recetas lee este texto.",
     "ALLERGEN_REQUIRED": "El nombre del alérgeno es obligatorio",
     "ALLERGIES": "Alergias",
     "ALLERGIES_LOAD_ERROR": "Error al cargar las alergias",

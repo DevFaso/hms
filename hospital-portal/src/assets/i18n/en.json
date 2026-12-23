@@ -519,6 +519,7 @@
       "CONTINUES": "Continues her labour episode at {{hospital}}",
       "PREVIOUS_PARTOGRAPH": "Partograph at {{hospital}} before the transfer, read only",
       "CLOSED_TRANSFERRED": "Labour transferred to {{hospital}}",
+      "STAY_TO_CLOSE": "If she was admitted here, her stay is still open: a doctor must discharge it.",
       "CLOSED_LEFT": "She arrived at {{hospital}} without a handover; that hospital took over her labour"
     },
     "ARRIVAL": {
@@ -2345,6 +2346,7 @@
       "CROSS_HOSPITAL_READ_LAB": "Lab order of another hospital read by the performing laboratory",
       "CROSS_HOSPITAL_READ_LAB_RESULT": "Lab result of another hospital read by the performing laboratory",
       "CROSS_HOSPITAL_READ_DISPENSE_ALLERGIES": "Allergies recorded at another hospital read while dispensing",
+      "CROSS_HOSPITAL_READ_MEDICINE_CHECK": "An order of another hospital was shown by the medicine check",
       "CROSS_HOSPITAL_READ_DISPENSE_WEIGHT": "Weight recorded at another hospital read while dispensing",
       "CROSS_HOSPITAL_ANTIBODY_FLAG": "Allo-immunisation flag of another hospital read (transfusion safety, shown whatever the record-sharing choice)",
       "CROSS_HOSPITAL_SEVERE_REACTION": "Severe transfusion reaction recorded at another hospital read (transfusion safety, shown whatever the record-sharing choice)",
@@ -12109,6 +12111,7 @@
     "ADD_PROBLEM": "Add diagnosis",
     "ADD_SECTION": "Add section",
     "ALLERGEN": "Allergen",
+    "ALLERGEN_HINT": "For a medicine, write its name or its family (ibuprofen, NSAID, penicillin): the prescription check reads this text.",
     "ALLERGEN_REQUIRED": "Allergen name is required",
     "ALLERGIES": "Allergies",
     "ALLERGIES_LOAD_ERROR": "Failed to load allergies",

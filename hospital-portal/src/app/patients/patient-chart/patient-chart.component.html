@@ -796,7 +796,15 @@
       <div class="modal-body">
         <div class="field">
           <label for="allergy-name">{{ 'CHART.ALLERGEN' | translate }} *</label>
-          <input required id="allergy-name" type="text" [(ngModel)]="allergyForm.allergenDisplay" />
+          <input
+            required
+            id="allergy-name"
+            type="text"
+            aria-describedby="allergy-name-hint"
+            [(ngModel)]="allergyForm.allergenDisplay"
+          />
+          <!-- QA R117-D-08: the prescribing check reads this text. -->
+          <small id="allergy-name-hint">{{ 'CHART.ALLERGEN_HINT' | translate }}</small>
         </div>
         <div class="form-row">
           <div class="field">

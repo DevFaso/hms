@@ -693,6 +693,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Cross-hospital allergies read while dispensing$/,
   },
   {
+    // QA R117-J-09 / D-01: the duplicate and interaction checks name another hospital's order.
+    key: 'AUDIT.DESC.CROSS_HOSPITAL_READ_MEDICINE_CHECK',
+    re: /^Medicine check showed an order of another hospital$/,
+  },
+  {
     // QA R116-P5-07: the weight on the dispense strip follows the patient across hospitals.
     key: 'AUDIT.DESC.CROSS_HOSPITAL_READ_DISPENSE_WEIGHT',
     re: /^Cross-hospital weight read while dispensing$/,
