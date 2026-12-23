@@ -6,11 +6,14 @@ import com.example.hms.enums.ImagingOrderStatus;
 import com.example.hms.enums.ItemCategory;
 import com.example.hms.model.ImagingOrder;
 import com.example.hms.repository.ImagingOrderRepository;
+import com.example.hms.service.support.PlannedActs;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -48,7 +51,9 @@ public class ImagingOrderChargeSource implements OrderChargeSource {
             return lines;
         }
         for (ImagingOrder order : orders) {
-            lineOf(order, visit).ifPresent(lines::add);
+            if (!stillToCome(order, visit)) {
+                lineOf(order, visit).ifPresent(lines::add);
+            }
         }
         return lines;
     }
@@ -74,9 +79,29 @@ public class ImagingOrderChargeSource implements OrderChargeSource {
             .map(ImagingOrderChargeSource::served);
     }
 
+    /**
+     * S1767-1: planned for a day after the checkout, the patient not arrived and the examination not started: it is not
+     * billed with today's visit; once carried out, the cashier's list shows it.
+     */
+    private static boolean stillToCome(ImagingOrder order, Visit visit) {
+        return !SERVED.contains(order.getStatus()) && order.getStatus() != ImagingOrderStatus.IN_PROGRESS
+            && order.getCheckedInAt() == null
+            && PlannedActs.onALaterDay(order.getScheduledDate(), visit.checkedOutAt(), order.getHospital());
+    }
+
+    /**
+     * The end of the day it is planned for, when that is later: one planned for the day of the checkout or after may
+     * have been left out of it. {@code findUnbilled} compares the same way; a line that names the order excludes it.
+     */
+    private static LocalDateTime enteredAt(ImagingOrder order) {
+        LocalDateTime planned = order.getScheduledDate() == null ? null : order.getScheduledDate().atTime(LocalTime.MAX);
+        return planned != null && order.getOrderedAt() != null && planned.isAfter(order.getOrderedAt())
+            ? planned : order.getOrderedAt();
+    }
+
     private static ServedOrder served(ImagingOrder order) {
         return new ServedOrder(order.getId(), order.getPatient().getId(), order.getPatient().getFullName(),
-            order.getEncounterId(), order.getOrderedAt(),
+            order.getEncounterId(), enteredAt(order),
             order.getCompletedAt() != null ? order.getCompletedAt() : order.getOrderedAt(), null,
             order.getStudyType(), null);
     }
