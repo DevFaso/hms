@@ -16493,11 +16493,13 @@
     "EMPTY": "No hay solicitudes para mostrar.",
     "COL_CREATED": "Creada el",
     "COL_PATIENT": "Paciente",
-    "COL_COVERAGE_REF": "Referencia de cobertura",
+    "COL_COVERAGE_REF": "Aseguradora",
     "COL_AMOUNT": "Importe",
     "RETURNED_ADJUSTMENT": "{{returned}} descontados tras una devolución del paciente (solicitado al inicio: {{asked}})",
     "COL_STATUS": "Estado",
     "SUBMIT": "Enviar",
+    "SUBMIT_TITLE": "¿Enviar esta solicitud al seguro?",
+    "SUBMIT_MESSAGE": "{{patient}}: {{amount}}. Una vez enviada, la solicitud no vuelve a borrador.",
     "ACCEPT": "Aceptar",
     "REJECT": "Rechazar",
     "MARK_PAID": "Marcar como pagada",
@@ -16621,6 +16623,7 @@
     "CLAIMS_TITLE": "Reclamaciones al seguro",
     "NO_CLAIMS": "Aún no hay reclamaciones de farmacia.",
     "REF": "Ref.: {{ref}}",
+    "INSURER": "Aseguradora: {{name}}",
     "VOIDED": "Anulado con la dispensación: a reembolsar"
   },
   "VITAL_LIMITS": {

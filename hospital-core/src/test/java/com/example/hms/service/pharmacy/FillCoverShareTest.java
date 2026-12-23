@@ -322,4 +322,23 @@ class FillCoverShareTest {
         assertThat(share.claimRuleShare(fill, hospitalId)).isEmpty();
         assertThat(share.insurerShare(fill, hospitalId)).isEqualByComparingTo("0");
     }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("review of #1775: the insurer named is chosen by the rule the claim's amount is: "
+            + "new at the counter and at the hand-over, recorded afterwards")
+    void theInsurerFollowsTheShare() {
+        UUID hospital = UUID.randomUUID();
+        com.example.hms.model.Patient who = new com.example.hms.model.Patient();
+        who.setId(UUID.randomUUID());
+        com.example.hms.model.pharmacy.Dispense fill = new com.example.hms.model.pharmacy.Dispense();
+        fill.setPatient(who);
+        when(coverage.insurerNameOn(eq(who.getId()), eq(hospital), any(), eq(true))).thenReturn(Optional.of("Nouvel"));
+        when(coverage.insurerNameOn(eq(who.getId()), eq(hospital), any(), eq(false))).thenReturn(Optional.of("Ancien"));
+
+        fill.setStatus(com.example.hms.enums.DispenseStatus.PENDING);
+        assertThat(share.insurerName(fill, hospital)).contains("Nouvel");
+        fill.setStatus(com.example.hms.enums.DispenseStatus.COMPLETED);
+        assertThat(share.insurerName(fill, hospital)).contains("Ancien");
+        assertThat(share.insurerNameAtHandOver(fill, hospital)).contains("Nouvel");
+    }
 }

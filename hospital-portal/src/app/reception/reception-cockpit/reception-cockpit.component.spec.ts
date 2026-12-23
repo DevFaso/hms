@@ -288,6 +288,27 @@ describe('ReceptionCockpitComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('R116-P1-09: a patient with no insurance is not called a problem; an expired one still is', () => {
+    const row = (type: string) =>
+      ({
+        patientId: type,
+        patientName: type,
+        status: 'ARRIVED',
+        queueFilters: ['ARRIVED'],
+        encounterId: type,
+        hasInsuranceIssue: true,
+        insuranceIssueType: type,
+        hasOutstandingBalance: false,
+        waitMinutes: 0,
+      }) as unknown as ReceptionQueueItem;
+    component.queueItems.set([row('MISSING_INSURANCE'), row('EXPIRED_INSURANCE')]);
+    fixture.detectChanges();
+    const flags = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="insurance-flag"]'),
+    ).map((flag) => flag.textContent?.trim());
+    expect(flags).toEqual(['RECEPTION.NO_INSURANCE', 'RECEPTION.INSURANCE_ISSUE']);
+  });
+
   describe('QA D1400 + D1401: every card opens rows equal to its number', () => {
     // A mixed day as the server answers it: each row carries the filters that open it.
     const row = (status: string, walkIn: boolean, filters: string[]): ReceptionQueueItem =>

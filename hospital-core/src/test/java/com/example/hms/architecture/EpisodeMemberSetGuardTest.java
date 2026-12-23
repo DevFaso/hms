@@ -32,12 +32,13 @@ class EpisodeMemberSetGuardTest {
 
     /** A read that finds members of an admission's episode. */
     private static final Pattern MEMBER_READ = Pattern.compile(
-        "\\b(findByLedToAdmissionIdAndHospital_Id|findByAdmissionIdAndHospital_Id|visitsThatLedToTheStay)\\s*\\(");
+        "\\b(findByLedToAdmissionIdAndHospital_Id|findByAdmissionIdAndHospital_Id|visitsThatLedToTheStay"
+            + "|findDeskVisitsClosedBetween)\\s*\\(");
 
     /** Where each read may appear: the one assembly, the reads' own declarations, and the emergency billed check. */
     private static final Map<String, Integer> ALLOWED = Map.of(
-        "service/billing/ConsultationFeeDecision.java", 3,
-        "repository/EncounterRepository.java", 2,
+        "service/billing/ConsultationFeeDecision.java", 4,
+        "repository/EncounterRepository.java", 3,
         "service/billing/EmergencyEpisodeConsultation.java", 2);
 
     @Test
@@ -71,7 +72,7 @@ class EpisodeMemberSetGuardTest {
         int end = code.indexOf("\n    }\n", start);
         String assembly = code.substring(start, end);
         String outside = code.substring(0, start) + code.substring(end);
-        assertThat(MEMBER_READ.matcher(assembly).results().count()).isEqualTo(3);
+        assertThat(MEMBER_READ.matcher(assembly).results().count()).isEqualTo(4);
         assertThat(MEMBER_READ.matcher(outside).find()).as("a member read outside episodeMembers").isFalse();
     }
 }
