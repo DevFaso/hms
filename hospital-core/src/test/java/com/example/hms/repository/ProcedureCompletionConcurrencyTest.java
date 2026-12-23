@@ -51,7 +51,7 @@ class ProcedureCompletionConcurrencyTest {
     void overlappingCompletionsPreserveTheWinningNote() throws Exception {
         TransactionTemplate tx = new TransactionTemplate(transactions);
         UUID id = tx.execute(status -> createOrder());
-        var service = new ProcedureOrderServiceImpl(orders, null, null, null, null,
+        var service = new ProcedureOrderServiceImpl(orders, null, null, null, mock(EncounterRepository.class),
             mock(RoleValidator.class), null, null, null, null);
         CyclicBarrier started = new CyclicBarrier(2);
         try (var pool = Executors.newFixedThreadPool(2)) {

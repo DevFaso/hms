@@ -3013,6 +3013,29 @@
     }
   },
   "BILLING": {
+    "UNBILLED": {
+      "TITLE": "Actos por facturar ({{count}})",
+      "HINT": "Realizados sin visita que los facture; no figuran en ninguna factura.",
+      "PATIENT": "Paciente",
+      "ORDER": "Acto",
+      "SERVED_AT": "Realizado el",
+      "BILL": "Facturar",
+      "SET_ASIDE": "Quitar de la lista",
+      "BILLED": "Añadido a una factura en borrador.",
+      "SET_ASIDE_DONE": "Quitado de la lista.",
+      "FAILED": "No se pudo completar. Inténtelo de nuevo.",
+      "LOAD_FAILED": "No se pudo cargar la lista de actos por facturar.",
+      "TYPES": {
+        "PROCEDURE_ORDER": "Acto",
+        "TRANSFUSION": "Transfusión",
+        "LAB_ORDER": "Análisis",
+        "IMAGING_ORDER": "Imagen"
+      },
+      "REASONS": {
+        "BILLED_BY_HAND": "Ya facturado a mano",
+        "NOT_CHARGED": "No se cobra al paciente"
+      }
+    },
     "ADJUSTMENTS": "Descuentos, exenciones y notas de crédito",
     "ADD_ADJUSTMENT": "Añadir un descuento o una nota de crédito",
     "ADJUSTMENT_AMOUNT": "Importe (F CFA)",
@@ -12159,6 +12182,8 @@
     "DEACTIVATION_REASON": "Motivo"
   },
   "PHARMACY": {
+    "FORMULARY_UNKNOWN": "Formulario no conocido",
+    "FORMULARY_UNKNOWN_NOTICE": "No se conoce el formulario de esta farmacia: nada indica si tiene este medicamento. Llámela antes de enviar al paciente.",
     "ANSWER_FOR_ORDER": "{{ order }}: {{ message }}",
     "HOLD_FOR_ORDER": "{{ order }}: la dispensación está retenida por una alergia. Vuelva a abrir la receta para ver el detalle.",
     "ORDER_WRITTEN": "prescrita el {{ date }}",
@@ -12329,7 +12354,6 @@
     "NEW_PHARMACY": "Nueva farmacia",
     "NEW_TRANSACTION": "Nueva transacción",
     "NOTES": "Notas",
-    "NOT_ON_FORMULARY": "Fuera del formulario",
     "NOT_SCANNED": "Sin escanear",
     "NO_ALERTS": "Sin alertas",
     "NO_DISPENSES_YET": "Sin dispensaciones registradas todavía",
@@ -13241,6 +13265,9 @@
     "DEPLETION": "Agotamiento estimado"
   },
   "PROCEDURES": {
+    "START_NO_CONSENT": "No hay consentimiento registrado para este acto con sedación, anestesia o quirúrgico. Regístrelo o indique por qué el acto se inicia sin él.",
+    "START_NO_CONSENT_REASON": "Motivo para iniciar sin consentimiento",
+    "STARTED_NO_CONSENT": "Iniciado sin consentimiento registrado",
     "CHECKLIST_DONE": "He completado la lista de verificación preoperatoria",
     "CONFIRM_FINISH": "¿Finalizar esta intervención?",
     "CONFIRM_START": "¿Iniciar esta intervención?",
@@ -16684,7 +16711,6 @@
     "FILE": "Elija primero un archivo.",
     "LOADING": "Espere: cargando.",
     "MESSAGE": "Escriba primero un mensaje (o adjunte un archivo).",
-    "NOT_ON_FORMULARY": "Esta farmacia asociada no dispone de este medicamento.",
     "NOT_ROUTABLE": "Esta receta no puede derivarse en su estado actual.",
     "NO_CHANGES": "No hay cambios que guardar.",
     "OVERRIDE_REASON": "Indique primero el motivo de la excepción.",

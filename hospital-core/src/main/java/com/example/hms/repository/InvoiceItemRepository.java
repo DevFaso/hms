@@ -102,4 +102,16 @@ public interface InvoiceItemRepository extends JpaRepository<InvoiceItem, UUID> 
                                @org.springframework.data.repository.query.Param("recordedBy") UUID recordedBy,
                                @org.springframework.data.repository.query.Param("recordedAt")
                                java.time.LocalDateTime recordedAt);
+
+    /** QA r115: how many units of one order are on live invoice lines at one hospital. */
+    @Query("""
+           SELECT COALESCE(SUM(i.quantity), 0) FROM InvoiceItem i
+            WHERE i.sourceOrderType = :type
+              AND i.sourceOrderId = :orderId
+              AND i.billingInvoice.hospital.id = :hospitalId
+              AND i.billingInvoice.status <> com.example.hms.enums.InvoiceStatus.CANCELLED
+           """)
+    long sumLiveQuantityOfOrder(@org.springframework.data.repository.query.Param("type") String type,
+                                @org.springframework.data.repository.query.Param("orderId") UUID orderId,
+                                @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
 }
