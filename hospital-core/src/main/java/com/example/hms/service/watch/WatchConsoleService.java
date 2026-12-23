@@ -99,7 +99,7 @@ public class WatchConsoleService {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (Workbook workbook = new Workbook(out, "HMS", "1.0")) {
             for (WatchSeverity severity : WatchSeverity.values()) {
-                Worksheet sheet = workbook.newWorksheet(label(locale, "severity", severity.name()));
+                Worksheet sheet = workbook.newWorksheet(MessageUtil.resolve(locale, "watch.severity." + severity.name()));
                 writeHeader(sheet, locale);
                 int row = 1;
                 for (WatchFinding finding : confirmed) {
@@ -116,7 +116,7 @@ public class WatchConsoleService {
 
     private static void writeHeader(Worksheet sheet, Locale locale) {
         for (int column = 0; column < COLUMNS.size(); column++) {
-            sheet.value(0, column, label(locale, "column", COLUMNS.get(column)));
+            sheet.value(0, column, MessageUtil.resolve(locale, "watch.column." + COLUMNS.get(column)));
             sheet.width(column, WIDTHS[column]);
         }
         sheet.range(0, 0, 0, COLUMNS.size() - 1).style().bold().fillColor("CCEBE4").set();
@@ -125,8 +125,8 @@ public class WatchConsoleService {
 
     private static void writeRow(Worksheet sheet, int row, WatchFinding finding, Locale locale) {
         sheet.value(row, 0, "F-%03d".formatted(finding.getFindingNumber()));
-        sheet.value(row, 1, label(locale, "function", finding.getFunction().name()));
-        sheet.value(row, 2, label(locale, "rule", finding.getRule().name()));
+        sheet.value(row, 1, MessageUtil.resolve(locale, "watch.function." + finding.getFunction().name()));
+        sheet.value(row, 2, MessageUtil.resolve(locale, "watch.rule." + finding.getRule().name()));
         sheet.value(row, 3, finding.getRoute() == null ? "" : finding.getHttpMethod() + " " + finding.getRoute());
         if (finding.getResponseCode() != null) {
             sheet.value(row, 4, finding.getResponseCode());
@@ -137,10 +137,6 @@ public class WatchConsoleService {
         sheet.value(row, 8, finding.getFirstSeenAt());
         sheet.value(row, 9, finding.getLastSeenAt());
         sheet.range(row, 8, row, 9).style().format("yyyy-mm-dd hh:mm").set();
-        sheet.value(row, 10, label(locale, "status", finding.getStatus().name()));
-    }
-
-    private static String label(Locale locale, String kind, String code) {
-        return MessageUtil.resolve(locale, "watch." + kind + "." + code);
+        sheet.value(row, 10, MessageUtil.resolve(locale, "watch.status." + finding.getStatus().name()));
     }
 }

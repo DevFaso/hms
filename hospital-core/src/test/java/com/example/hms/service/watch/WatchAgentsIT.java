@@ -11,6 +11,7 @@ import com.example.hms.payload.dto.watch.WatchOverviewDTO.State;
 import com.example.hms.repository.watch.WatchFindingRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -24,16 +25,18 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
+import java.util.zip.ZipFile;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -67,6 +70,8 @@ class WatchAgentsIT {
         registry.add("app.watch.round", () -> "PT1H");
     }
 
+    @TempDir
+    private Path folder;
     @Autowired
     private MainWatchAgent mainAgent;
     @Autowired
@@ -94,12 +99,14 @@ class WatchAgentsIT {
 
         List<String> sheets = new ArrayList<>();
         StringBuilder text = new StringBuilder();
-        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(console.workbook(Locale.FRENCH)))) {
-            for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+        // Through its index, as a spreadsheet program opens it.
+        Path workbook = Files.write(folder.resolve("findings.xlsx"), console.workbook(Locale.FRENCH));
+        try (ZipFile zip = new ZipFile(workbook.toFile())) {
+            for (ZipEntry entry : Collections.list(zip.entries())) {
                 if (entry.getName().startsWith("xl/worksheets/sheet")) {
                     sheets.add(entry.getName());
                 }
-                text.append(new String(zip.readAllBytes(), StandardCharsets.UTF_8));
+                text.append(new String(zip.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8));
             }
         }
         assertThat(sheets).hasSize(4);

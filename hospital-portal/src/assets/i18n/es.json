@@ -9494,7 +9494,8 @@
         "IMAGING_CATALOGUE_EXAM": "Examen del catálogo de imagen",
         "DISPENSE_BILLING_DEFERRAL": "Deferred pharmacy billing",
         "HOSPITAL_RULE_SIGNOFF": "Validación de regla clínica",
-        "PLATFORM_REQUEST": "Solicitud a la plataforma"
+        "PLATFORM_REQUEST": "Solicitud a la plataforma",
+        "WATCH": "Problema de la vigilancia en directo"
       },
       "TIMELINE_CATEGORY": {
         "ALLERGY": "Alergia",

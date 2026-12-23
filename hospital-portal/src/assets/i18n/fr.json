@@ -9460,7 +9460,8 @@
         "IMAGING_CATALOGUE_EXAM": "Examen du catalogue d’imagerie",
         "DISPENSE_BILLING_DEFERRAL": "Report « à facturer »",
         "HOSPITAL_RULE_SIGNOFF": "Validation de règle clinique",
-        "PLATFORM_REQUEST": "Demande à la plateforme"
+        "PLATFORM_REQUEST": "Demande à la plateforme",
+        "WATCH": "Problème de la surveillance en direct"
       },
       "TIMELINE_CATEGORY": {
         "ALLERGY": "Allergie",
