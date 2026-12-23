@@ -2544,9 +2544,9 @@ public class LabResultServiceImpl implements LabResultService {
                 .patientId(child.getPatient() != null ? child.getPatient().getId() : null)
                 .eventDescription("Reflex lab order cancelled: the validated result no longer meets its rule")
                 .entityType("LAB_ORDER")
+                // No details: lab audit details are a reviewed allow-list (LabAuditDetails); the order row
+                // itself keeps its parent and rule.
                 .resourceId(String.valueOf(child.getId()))
-                .details(java.util.Map.of("reflexParentOrderId", String.valueOf(child.getReflexParentOrderId()),
-                    "triggeringResultId", String.valueOf(result.getId())))
                 .build());
             LOG.info("Reflex order {} cancelled: result {} no longer meets its rule", child.getId(), result.getId());
             return;
