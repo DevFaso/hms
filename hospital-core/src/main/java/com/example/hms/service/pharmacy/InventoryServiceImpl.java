@@ -512,6 +512,10 @@ public class InventoryServiceImpl implements InventoryService {
         if (packUnit.isEmpty()) {
             packUnit = "pack";
         }
+        if (DispenseUnitForms.contradictsLabel(packUnit, unit, perPack)) {
+            throw new com.example.hms.exception.FieldBusinessException("unitsPerPack", "pharmacy.pack.sizeNotAsLabelled",
+                    packUnit, DispenseUnitForms.unitsInPack(packUnit).orElseThrow(), perPack);
+        }
         return new PackSize(perPack, unit, packUnit.length() > 60 ? packUnit.substring(0, 60) : packUnit, reason,
                 alreadyInUnits(item, unit, dto.getAlreadyInUnits()));
     }

@@ -163,7 +163,8 @@ class DispenseUnitFormsTest {
         "comprimé, boîte de 10 ampoules, TABLET", "ampoule, boîte de 10 flacons, INJECTION", "comprimé, sirop, SYRUP",
         "plaquette de 10 comprimés, boîte, TABLET", "comprimé, boîte de 10 gélules, CAPSULE",
         "comprimé, boîte de 10 gélules, ", "gélule, plaquette de 10 comprimés, TABLET", "comprimé, boîte, CAPSULE",
-        "comprimé, plaquette, SUPPOSITORY", "comprimé, flacon de 100 gélules, TABLET", "comprimé, comprimé, TABLET", "ml, boîte, SYRUP", "flacon, comprimé, TABLET"})
+        "comprimé, plaquette, SUPPOSITORY", "comprimé, flacon de 100 gélules, TABLET", "comprimé, comprimé, TABLET", "ml, boîte, SYRUP", "flacon, comprimé, TABLET",
+        "sachet, boîte, TABLET", "ampoule, étui, CAPSULE"})
     void anythingElseIsNoPackOfIt(String order, String lot, String form) {
         assertThat(DispenseUnitForms.isPackOfOrderUnit(order, lot, form)).isFalse();
     }
@@ -232,11 +233,23 @@ class DispenseUnitFormsTest {
         "flacon de 100 comprimés, comprimé, flacon de 100 comprimés, 100, TABLET, 100",
         "boîte, flacon, boîte, , INJECTION, 1",
         "boîte, comprimé, plaquette, 10, TABLET, ", "plaquette de 14 comprimés, comprimé, plaquette, 10, TABLET, ",
-        "boîte de 10 ampoules, comprimé, boîte, 10, TABLET, ", "boîte de 10 gélules, comprimé, boîte, 10, TABLET, ", "comprimé, comprimé, plaquette, 10, TABLET, ",
+        "boîte de 10 ampoules, comprimé, boîte, 10, TABLET, ", "boîte de 10 gélules, comprimé, boîte, 10, TABLET, ",
+        "boîte de 10 ampoules, flacon, boîte, 10, INJECTION, ", "boîte de 10 vials, flacon, boîte, 10, INJECTION, 10",
+        "boîte de 10 comprimés, comprimé, boîte de 10 comprimés, 12, TABLET, ", "boîte de 5 flacons, comprimé, boîte de 5 flacons, 500, TABLET, 500",
+        "comprimé, comprimé, plaquette, 10, TABLET, ",
         "plaquette, comprimé, , 10, TABLET, ", "plaquette, comprimé, plaquette, , TABLET, ", ", comprimé, plaquette, 10, TABLET, "})
     void anOrderInTheConvertedPackIsReadInUnits(String order, String unit, String pack, Integer perPack, String form,
                                                 Integer expected) {
         assertThat(DispenseUnitForms.unitsPerPackNamed(order, converted(unit, pack, perPack, form))).isEqualTo(expected);
+    }
+
+    /** Review of #1777: the number typed for a pack is the one its label says, when the label names the unit. */
+    @ParameterizedTest(name = "1 {0} = {2} {1} contradicts the label: {3}")
+    @CsvSource({"boîte de 10 comprimés, comprimé, 12, true", "boîte de 10 comprimés, cp, 10, false", "boîte de 24, gélule, 12, true",
+        "boîte de 24, plaquette, 2, false", "boîte de 5 flacons, comprimé, 500, false", "boîte de 10 ampoules, flacon, 5, false",
+        "boîte de 3 plaquettes de 10, comprimé, 30, false", "boîte, comprimé, 12, false"})
+    void aSizeIsCheckedAgainstTheLabel(String pack, String unit, int perPack, boolean expected) {
+        assertThat(DispenseUnitForms.contradictsLabel(pack, unit, perPack)).isEqualTo(expected);
     }
 
     /** With no quantity of its own the order has no packs to count: its ceiling is read from the regimen, in doses. */

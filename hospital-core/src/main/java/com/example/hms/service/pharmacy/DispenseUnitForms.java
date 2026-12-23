@@ -212,12 +212,37 @@ public final class DispenseUnitForms {
 
     /** Whether what the order's pack says it holds, if anything, is what the conversion recorded. */
     private static boolean holdsAsConverted(String unit, PackUnit named, PackUnit pack, int perPack, String itemUnit) {
-        if (named.contents() == null || samePack(named, pack)) {
+        if (named.contents() == null) {
             return true;
         }
+        // The same label is no proof: « boîte de 10 comprimés » once recorded as 12 would give 12 for 10.
+        if (contradictsLabel(unit, itemUnit, perPack)) {
+            return false;
+        }
         String held = heldBy(named);
-        return unitsInPack(unit).filter(units -> units == perPack).isPresent()
-            && (held.isEmpty() || (formOf(held) == Form.SOLID_DOSE ? sameDose(held, itemUnit) : fits(held, itemUnit)));
+        return samePack(named, pack) || (unitsInPack(unit).filter(units -> units == perPack).isPresent()
+            && (held.isEmpty() || namesTheUnit(held, itemUnit)));
+    }
+
+    /**
+     * Whether {@code packUnit} says it holds another number of {@code unit} than {@code perPack}: « boîte de 10
+     * comprimés » said to hold 12 tablets. A pack that names something else (« boîte de 5 flacons », counted in
+     * tablets) or whose number may count inner packs says nothing about it.
+     */
+    public static boolean contradictsLabel(String packUnit, String unit, int perPack) {
+        PackUnit pack = packUnit(packUnit);
+        if (pack.contents() == null) {
+            return false;
+        }
+        String held = heldBy(pack);
+        return (held.isEmpty() ? formOf(unit) != Form.OUTER_PACK : namesTheUnit(held, unit))
+            && unitsInPack(packUnit).filter(units -> units != perPack).isPresent();
+    }
+
+    /** Whether what a pack says it holds is {@code unit} itself: a tablet is no capsule, an ampoule is no vial. */
+    private static boolean namesTheUnit(String held, String unit) {
+        return formOf(held) == Form.SOLID_DOSE ? sameDose(held, unit)
+            : canonical(key(held)).equals(canonical(key(unit)));
     }
 
     /**
@@ -270,7 +295,8 @@ public final class DispenseUnitForms {
         }
         PackUnit lot = packUnit(lotUnit);
         Form pack = formOf(lot.name());
-        boolean holdsUnsaid = pack == Form.OUTER_PACK
+        // A bare box of tablets holds no sachet: an order wrongly written in sachets never recounts it as such.
+        boolean holdsUnsaid = (pack == Form.OUTER_PACK && (order == Form.SOLID_DOSE || !solidProduct))
             || (pack == Form.CONTAINER && order == Form.SOLID_DOSE && solidProduct);
         String held = lot.contents() == null ? "" : heldBy(lot);
         if (held.isEmpty()) {
@@ -280,8 +306,7 @@ public final class DispenseUnitForms {
         if (heldForm == Form.OUTER_PACK) {
             return pack == Form.OUTER_PACK;
         }
-        return order == Form.SOLID_DOSE ? sameDose(held, orderUnit)
-            : canonical(key(held)).equals(canonical(key(orderUnit)));
+        return namesTheUnit(held, orderUnit);
     }
 
     /**

@@ -1988,6 +1988,25 @@ class InventoryServiceImplTest {
     }
 
     @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("Review of #1777: a box that says 10 tablets is never recorded as 12, converted or already in units")
+    void aPackSizeIsNotAgainstItsOwnLabel() {
+        stubPackSizeLock();
+        inventoryItem.setUnit("boîte de 10 comprimés");
+        com.example.hms.payload.dto.pharmacy.PackSizeRequestDTO dto = com.example.hms.payload.dto.pharmacy
+                .PackSizeRequestDTO.builder().unitsPerPack(12).unit("comprimé").reason("x").build();
+        assertThatThrownBy(() -> service.setPackSize(inventoryItemId, dto))
+                .hasFieldOrPropertyWithValue("field", "unitsPerPack")
+                .extracting("messageKey").isEqualTo("pharmacy.pack.sizeNotAsLabelled");
+        inventoryItem.setUnit("comprimé");
+        dto.setPackUnit("boîte de 10 comprimés");
+        dto.setAlreadyInUnits(true);
+        assertThatThrownBy(() -> service.setPackSize(inventoryItemId, dto))
+                .extracting("messageKey").isEqualTo("pharmacy.pack.sizeNotAsLabelled");
+        verify(stockLotRepository, never()).scaleQuantitiesOfItem(any(), any(), any());
+        verify(inventoryItemRepository, never()).save(any());
+    }
+
+    @org.junit.jupiter.api.Test
     @org.junit.jupiter.api.DisplayName("QA D2674: a controlled item keeps its register as received: no pack size")
     void packSizeRefusedForAControlledItem() {
         com.example.hms.model.medication.MedicationCatalogItem morphine =
