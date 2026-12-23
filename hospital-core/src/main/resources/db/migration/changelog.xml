@@ -4712,4 +4712,9 @@
         <sqlFile path="V746__lab_reflex_after_validation.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V750: indexes for the reads the watch agents (#1765) repeat every 15 seconds. Additive. -->
+    <changeSet id="V750-watch-agent-read-indexes" author="hms-team" runOnChange="false">
+        <sqlFile path="V750__watch_agent_read_indexes.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

@@ -564,6 +564,35 @@ class LiquibaseSchemaIT {
         }
     }
 
+    /**
+     * V750: the watch agents read the last minutes of these tables every 15 seconds. Sequential scans are switched off
+     * because the tables are empty here: PostgreSQL then uses an index if one serves the read, and only then.
+     */
+    @Test
+    void v750RecentRowsAreReadThroughAnIndex() throws Exception {
+        runLiquibaseUpdate();
+
+        String recent = " >= now() - interval '30 minutes'";
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute("SET enable_seqscan = off");
+            assertThat(plan(stmt, "billing.payment_transactions WHERE created_at" + recent + " OR confirmed_at" + recent))
+                .contains("idx_pt_created_at", "idx_pt_confirmed_at");
+            assertThat(plan(stmt, "billing.pharmacy_payments WHERE created_at" + recent)).contains("idx_pp_created_at");
+            assertThat(plan(stmt, "clinical.pharmacy_sales WHERE created_at" + recent)).contains("idx_psale_created_at");
+            assertThat(plan(stmt, "clinical.dispenses WHERE created_at" + recent)).contains("idx_disp_created_at");
+        }
+    }
+
+    private static String plan(Statement stmt, String fromAndWhere) throws Exception {
+        StringBuilder plan = new StringBuilder();
+        try (ResultSet rs = stmt.executeQuery("EXPLAIN SELECT * FROM " + fromAndWhere)) {
+            while (rs.next()) {
+                plan.append(rs.getString(1)).append('\n');
+            }
+        }
+        return plan.toString();
+    }
+
     private static void assertColumnNullable(Statement stmt, String schema, String table, String column) throws Exception {
         try (ResultSet rs = stmt.executeQuery(
             "SELECT is_nullable FROM information_schema.columns "
