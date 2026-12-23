@@ -8,27 +8,32 @@ import com.example.hms.enums.InteractionSeverity;
 import com.example.hms.model.Prescription;
 import com.example.hms.model.medication.DrugInteraction;
 import com.example.hms.repository.DrugInteractionRepository;
+import com.example.hms.service.pharmacy.InteractingDrug;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.Period;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * Pairs the proposed prescription's RxNorm with each other order on the
+ * Pairs the proposed prescription with each other order on the
  * patient (in force, or a proposal the patient may soon be on, written in
  * the duplicate check's look-back, QA D1523, whose status the card then
- * names), looks up
- * {@code clinical.drug_interactions}, and emits one card per hit.
+ * names), reads
+ * {@code clinical.drug_interactions}, and emits one card per interaction.
  *
- * <p>RxNorm is the join key. When either side has no resolved RxNorm
- * (freetext prescription, no catalog match) the rule cannot reason and
- * stays silent — the allergy/duplicate rules cover the freetext path.
+ * <p>QA R117-D-01: a drug is matched by its code or by its name
+ * ({@link InteractingDrug}). The RxNorm alone was the key, and no medicine
+ * registered on the catalogue screen has one, so the rule was silent for all.
  *
  * <p>Severity → CDS Hooks Indicator:
  * <ul>
@@ -44,6 +49,9 @@ public class DrugDrugInteractionRule implements CdsRule {
 
     private static final String ID = "drug-drug-interaction";
     private static final String SOURCE_LABEL = "HMS Drug-Drug Interaction Check";
+
+    /** A month past the stated end, for a medicine taken late or whose effect lasts. */
+    private static final Period AFTER_THE_END = Period.ofDays(30);
 
     /** Card wording in the caller's language (D61); English when built outside Spring. */
     private com.example.hms.cdshooks.CdsCardText text = com.example.hms.cdshooks.CdsCardText.ENGLISH;
@@ -66,11 +74,8 @@ public class DrugDrugInteractionRule implements CdsRule {
 
     @Override
     public List<CdsCard> evaluate(CdsRuleContext context) {
-        String proposed = context.proposedRxnormCode();
-        if (proposed == null || proposed.isBlank()) return List.of();
-
         List<CdsCard> cards = new ArrayList<>();
-        for (Found found : interactions(context, proposed)) {
+        for (Found found : interactions(context)) {
             cards.add(buildCard(found.interaction(), found.other(), context));
         }
         return cards;
@@ -78,65 +83,73 @@ public class DrugDrugInteractionRule implements CdsRule {
 
     @Override
     public List<Prescription> ordersNamed(CdsRuleContext context) {
-        String proposed = context.proposedRxnormCode();
-        return proposed == null || proposed.isBlank() ? List.of()
-            : interactions(context, proposed).stream().map(Found::other).filter(Objects::nonNull).toList();
+        return interactions(context).stream().map(Found::other).filter(Objects::nonNull).toList();
     }
 
     /** An interaction of the proposed drug, and the order it is with ({@code null} at a position with none). */
     private record Found(DrugInteraction interaction, Prescription other) {
-    }
 
-    private List<Found> interactions(CdsRuleContext context, String proposed) {
-        List<Found> found = new ArrayList<>();
-        for (Map.Entry<String, Prescription> other : otherOrders(context, proposed).entrySet()) {
-            // proposed is always one side of the pair; findInteractionBetween is bidirectional.
-            String pairKey = canonicalPair(proposed, other.getKey());
-            int sep = pairKey.indexOf('|');
-            repository.findInteractionBetween(pairKey.substring(0, sep), pairKey.substring(sep + 1))
-                .filter(DrugInteraction::isActive)
-                .ifPresent(di -> found.add(new Found(di, other.getValue())));
+        /** The same interaction met again: an order in force is named before a proposal, the first one found otherwise. */
+        private static Found merge(Found first, Found second) {
+            return new Found(InteractingDrug.moreSevere(first.interaction(), second.interaction()),
+                isProposal(first.other()) && !isProposal(second.other()) ? second.other() : first.other());
         }
-        return found;
     }
 
     /**
-     * The other orders by RxNorm, in their order, each once: an order in force before a proposal (a draft, an
-     * order waiting for its signature), whose card says it is not signed yet (QA D1523), and this hospital's before
-     * another's. A proposal older than the duplicate check's look-back is left out: an abandoned draft is not an
-     * order the patient may soon be on, and must not hold every later order on a critical interaction. A position
-     * with no order beside it counts as in force, as before.
+     * Each interaction once, with one order: an order in force before a proposal (a draft, an order waiting for its
+     * signature), whose card says it is not signed yet (QA D1523), and this hospital's before another's, which come
+     * last in the context.
      */
-    private static Map<String, Prescription> otherOrders(CdsRuleContext context, String proposed) {
-        Map<String, Prescription> others = new LinkedHashMap<>();
-        List<Prescription> orders = context.activePrescriptions();
-        List<String> rxnorms = context.activePrescriptionRxnorms();
-        LocalDateTime cutoff = LocalDateTime.now(ZoneId.systemDefault()).minus(DuplicateMedicationOrderRule.LOOKBACK);
-        for (int i = 0; i < rxnorms.size(); i++) {
-            String rx = rxnorms.get(i);
-            if (rx == null || rx.isBlank() || rx.equals(proposed)) {
+    private Collection<Found> interactions(CdsRuleContext context) {
+        int others = Math.max(context.activePrescriptions().size(), context.activePrescriptionRxnorms().size());
+        if (others == 0) {
+            return List.of();
+        }
+        List<DrugInteraction> list = repository.findByActiveTrue();
+        InteractingDrug proposed = context.proposedDrug();
+        Map<Set<Set<String>>, Found> found = new LinkedHashMap<>();
+        for (int i = 0; i < others; i++) {
+            Prescription order = i < context.activePrescriptions().size() ? context.activePrescriptions().get(i) : null;
+            if (isLeftOut(order)) {
                 continue;
             }
-            Prescription order = i < orders.size() ? orders.get(i) : null;
-            // containsKey: a null value is a position with no order, in force, and is not replaced.
-            boolean first = !others.containsKey(rx);
-            if (!isProposal(order)) {
-                if (first || isProposal(others.get(rx))) {
-                    others.put(rx, order);
-                }
-            } else if (first && (order.getCreatedAt() == null || !order.getCreatedAt().isBefore(cutoff))) {
-                others.put(rx, order);
+            for (DrugInteraction row : proposed.interactionsWith(context.activeDrug(i), list)) {
+                found.merge(InteractingDrug.pairOf(row), new Found(row, order), Found::merge);
             }
         }
-        return others;
+        return found.values();
+    }
+
+    /**
+     * A proposal older than the duplicate check's look-back is left out: an abandoned draft is not an order the
+     * patient may soon be on, and must not hold every later order on a critical interaction. So is a course that
+     * is long over. A position with no order beside it counts as in force, as before.
+     */
+    private static boolean isLeftOut(Prescription order) {
+        if (!isProposal(order)) {
+            return isLongOver(order);
+        }
+        return order.getCreatedAt() != null && order.getCreatedAt()
+            .isBefore(LocalDateTime.now(ZoneId.systemDefault()).minus(DuplicateMedicationOrderRule.LOOKBACK));
+    }
+
+    /**
+     * QA R117-D-01: a course whose stated end is more than {@link #AFTER_THE_END} behind, with no refill left. Its
+     * status stays "dispensed" for ever; now that the list reads every medicine by name, five days of ibuprofen last
+     * year would hold each new warfarin order. A course that states no duration is never over here.
+     */
+    public static boolean isLongOver(Prescription order) {
+        LocalDateTime written = order == null ? null : order.getCreatedAt();
+        if (written == null || (order.getRefillsRemaining() != null && order.getRefillsRemaining() > 0)) {
+            return false;
+        }
+        LocalDate end = ParacetamolFactsReader.endDate(order, written.toLocalDate());
+        return end != null && end.plus(AFTER_THE_END).isBefore(LocalDate.now(ZoneId.systemDefault()));
     }
 
     private static boolean isProposal(Prescription order) {
         return order != null && order.getStatus() != null && order.getStatus().isProposal();
-    }
-
-    private static String canonicalPair(String a, String b) {
-        return a.compareTo(b) <= 0 ? a + "|" + b : b + "|" + a;
     }
 
     private CdsCard buildCard(DrugInteraction di, Prescription other, CdsRuleContext context) {

@@ -3,6 +3,7 @@ package com.example.hms.cdshooks.rules;
 import com.example.hms.model.Patient;
 import com.example.hms.model.Prescription;
 import com.example.hms.model.medication.MedicationCatalogItem;
+import com.example.hms.service.pharmacy.InteractingDrug;
 import com.example.hms.persistence.JpaProxyUtils;
 
 import java.util.List;
@@ -66,6 +67,8 @@ import java.util.UUID;
  *                                 null and never the catalogue item's route standing in
  *                                 for it; {@link OrderedRoute#NOT_STATED} when none was
  *                                 given, which a dose rule reads as "cannot assess"
+ * @param activeCatalogItems       QA R117-D-01: the catalogue item of each order of
+ *                                 {@code activePrescriptions}, in the same order, null where none is known
  */
 public record CdsRuleContext(
     Patient patient,
@@ -83,8 +86,23 @@ public record CdsRuleContext(
     java.time.LocalDateTime patientWeightRecordedAt,
     Double proposedPrnDosesPerDay,
     ParacetamolFacts paracetamolFacts,
-    OrderedRoute proposedRoute
+    OrderedRoute proposedRoute,
+    List<MedicationCatalogItem> activeCatalogItems
 ) {
+
+    /** A context whose other orders have no known catalogue item. */
+    public CdsRuleContext(Patient patient, UUID hospitalId, String proposedMedicationName,
+                          String proposedMedicationCode, String proposedRxnormCode, Double proposedDoseMg,
+                          MedicationCatalogItem proposedCatalogItem, Double patientWeightKg,
+                          List<Prescription> activePrescriptions, List<String> activePrescriptionRxnorms,
+                          String proposedFrequency, Double proposedDoseUnits,
+                          java.time.LocalDateTime patientWeightRecordedAt, Double proposedPrnDosesPerDay,
+                          ParacetamolFacts paracetamolFacts, OrderedRoute proposedRoute) {
+        this(patient, hospitalId, proposedMedicationName, proposedMedicationCode, proposedRxnormCode,
+            proposedDoseMg, proposedCatalogItem, patientWeightKg, activePrescriptions,
+            activePrescriptionRxnorms, proposedFrequency, proposedDoseUnits, patientWeightRecordedAt,
+            proposedPrnDosesPerDay, paracetamolFacts, proposedRoute, List.of());
+    }
 
     /** A context with no route: {@link OrderedRoute#NOT_STATED}, so no route-bound limit is judged. */
     public CdsRuleContext(Patient patient, UUID hospitalId, String proposedMedicationName,
@@ -118,7 +136,7 @@ public record CdsRuleContext(
         return new CdsRuleContext(patient, hospitalId, proposedMedicationName, proposedMedicationCode,
             proposedRxnormCode, proposedDoseMg, proposedCatalogItem, patientWeightKg, activePrescriptions,
             activePrescriptionRxnorms, proposedFrequency, proposedDoseUnits, patientWeightRecordedAt,
-            proposedPrnDosesPerDay, paracetamolFacts, OrderedRoute.of(route, formulation));
+            proposedPrnDosesPerDay, paracetamolFacts, OrderedRoute.of(route, formulation), activeCatalogItems);
     }
 
     /** The context of an order the adult paracetamol check does not read. */
@@ -165,6 +183,22 @@ public record CdsRuleContext(
         activePrescriptionRxnorms = activePrescriptionRxnorms == null
             ? List.of() : java.util.Collections.unmodifiableList(
                 new java.util.ArrayList<>(activePrescriptionRxnorms));
+        activeCatalogItems = activeCatalogItems == null
+            ? List.of() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(activeCatalogItems));
+    }
+
+    /** QA R117-D-01: the proposed drug as the interaction list reads it. */
+    InteractingDrug proposedDrug() {
+        return InteractingDrug.of(proposedMedicationName, proposedMedicationCode, proposedCatalogItem, proposedRxnormCode);
+    }
+
+    /** The drug of the other order at {@code index}; its RxNorm alone at a position with no order. */
+    InteractingDrug activeDrug(int index) {
+        Prescription order = index < activePrescriptions.size() ? activePrescriptions.get(index) : null;
+        return InteractingDrug.of(order == null ? null : order.getMedicationName(),
+            order == null ? null : order.getMedicationCode(),
+            index < activeCatalogItems.size() ? activeCatalogItems.get(index) : null,
+            index < activePrescriptionRxnorms.size() ? activePrescriptionRxnorms.get(index) : null);
     }
 
     /** Convenience: lower-cased medication name for substring comparisons. */

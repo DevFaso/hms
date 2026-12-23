@@ -39,7 +39,7 @@ import java.util.stream.Collectors;
 @Service
 public class OtherHospitalOrders {
 
-    static final String REACH_DESCRIPTION = "Prescribing check showed an order of another hospital";
+    static final String REACH_DESCRIPTION = "Medicine check showed an order of another hospital";
     private static final Pageable NEWEST = PageRequest.of(0, 200, Sort.by(Sort.Direction.DESC, "createdAt"));
 
     private final PrescriptionRepository prescriptions;

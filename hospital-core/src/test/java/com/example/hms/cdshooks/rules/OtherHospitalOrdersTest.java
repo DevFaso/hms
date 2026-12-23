@@ -136,7 +136,7 @@ class OtherHospitalOrdersTest {
             .thenReturn(Optional.of(MedicationCatalogItem.builder().code("SIMVA").rxnormCode("36567").build()));
         when(catalogue.findByHospitalIdAndCodeIn(eq(ELSEWHERE), anyCollection())).thenReturn(
             List.of(MedicationCatalogItem.builder().code("C-Clarithromycine").rxnormCode("2551").build()));
-        when(interactions.findInteractionBetween("2551", "36567")).thenReturn(Optional.of(DrugInteraction.builder()
+        when(interactions.findByActiveTrue()).thenReturn(List.of(DrugInteraction.builder()
             .drug1Code("2551").drug1Name("clarithromycin").drug2Code("36567").drug2Name("simvastatin")
             .severity(InteractionSeverity.CONTRAINDICATED).active(true).build()));
 

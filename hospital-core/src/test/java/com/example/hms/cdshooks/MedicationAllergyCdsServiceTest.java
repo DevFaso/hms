@@ -395,7 +395,7 @@ class MedicationAllergyCdsServiceTest {
     @Test
     @DisplayName("QA D1183 safety net: no class allergy, no card")
     void qaD1183UnknownNameWithoutAClassAllergyIsQuiet() {
-        assertThat(signFor("Aspirine", "Zorbalix 500 mg").cards()).isEmpty();
+        assertThat(signFor("Latex", "Zorbalix 500 mg").cards()).isEmpty();
     }
 
     /** An active catalogue item at the patient's hospital or on the national list. */
