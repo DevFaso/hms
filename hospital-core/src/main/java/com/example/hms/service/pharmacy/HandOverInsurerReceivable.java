@@ -63,7 +63,7 @@ public class HandOverInsurerReceivable {
                 .patient(fill.getPatient())
                 .hospital(fill.getPharmacy().getHospital())
                 .coverageReference(fillCoverShare == null ? null
-                        : fillCoverShare.insurerName(fill, fill.getPharmacy().getHospital().getId()).orElse(null))
+                        : fillCoverShare.insurerNameAtHandOver(fill, fill.getPharmacy().getHospital().getId()).orElse(null))
                 .claimStatus(PharmacyClaimStatus.DRAFT)
                 .amount(amount)
                 .currency("XOF")

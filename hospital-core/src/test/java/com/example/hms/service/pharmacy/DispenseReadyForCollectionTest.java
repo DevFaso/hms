@@ -950,7 +950,7 @@ class DispenseReadyForCollectionTest {
             service.setFillCoverShare(cover);
             HandOverInsurerReceivable receivable = new HandOverInsurerReceivable(claimRepository, support);
             receivable.setFillCoverShare(cover);
-            org.mockito.Mockito.lenient().when(cover.insurerName(any(), eq(hospitalId)))
+            org.mockito.Mockito.lenient().when(cover.insurerNameAtHandOver(any(), eq(hospitalId)))
                     .thenReturn(Optional.of("Mutuelle Test"));
             service.setHandOverInsurerReceivable(receivable);
             return d;

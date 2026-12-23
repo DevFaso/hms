@@ -496,16 +496,50 @@ class InvoiceCoverageServiceTest {
         UUID patientId = invoice.getPatient().getId();
         LocalDate day = LocalDate.of(2026, 11, 22);
         String payer = payers.findByIdAndHospitalId(plan.getPayerId(), HOSPITAL_A).orElseThrow().getName();
-        assertThat(service.insurerNameOn(patientId, HOSPITAL_A, day)).contains(payer);
+        assertThat(service.insurerNameOn(patientId, HOSPITAL_A, day, true)).contains(payer);
 
         coverage.setPayerPlanId(null);
         coverage.setProviderName("Mutuelle Test A");
-        assertThat(service.insurerNameOn(patientId, HOSPITAL_A, day)).contains("Mutuelle Test A");
-        assertThat(service.insurerNameOn(patientId, HOSPITAL_B, day)).isEmpty();
-        assertThat(service.insurerNameOn(patientId, null, day)).isEmpty();
+        assertThat(service.insurerNameOn(patientId, HOSPITAL_A, day, true)).contains("Mutuelle Test A");
+        assertThat(service.insurerNameOn(patientId, HOSPITAL_B, day, true)).isEmpty();
+        assertThat(service.insurerNameOn(patientId, null, day, true)).isEmpty();
 
         coverage.setExpirationDate(day.minusDays(1));
-        assertThat(service.insurerNameOn(patientId, HOSPITAL_A, day)).as("lapsed").isEmpty();
+        assertThat(service.insurerNameOn(patientId, HOSPITAL_A, day, true)).as("lapsed").isEmpty();
+    }
+
+    @Test
+    @DisplayName("review of #1775: a new share passes over a deactivated payer, and the claim names the insurer it chose; a "
+        + "recorded one keeps the first")
+    void theInsurerIsTheOneTheShareWasMeasuredOn() {
+        UUID patientId = invoice.getPatient().getId();
+        LocalDate day = LocalDate.of(2026, 11, 22);
+        Payer first = payers.findByIdAndHospitalId(plan.getPayerId(), HOSPITAL_A).orElseThrow();
+        first.setActive(false);
+        Payer second = Payer.builder().hospitalId(HOSPITAL_A).code("MUT-TEST-A").name("Mutuelle Test A").build();
+        second.setId(UUID.randomUUID());
+        when(payers.findByIdAndHospitalId(second.getId(), HOSPITAL_A)).thenReturn(Optional.of(second));
+        when(payers.findByHospitalIdOrderByCodeAsc(HOSPITAL_A)).thenReturn(List.of(second, first));
+        PayerPlan secondPlan = org.mockito.Mockito.spy(plan);
+        secondPlan.setId(UUID.randomUUID());
+        secondPlan.setPayerId(second.getId());
+        when(plans.findByIdAndHospitalId(secondPlan.getId(), HOSPITAL_A)).thenReturn(Optional.of(secondPlan));
+        List<PayerPlanTerms> sameTerms = terms.findByPlanIdAndHospitalIdOrderByEffectiveFromAscCreatedAtAsc(
+            plan.getId(), HOSPITAL_A);
+        when(terms.findByPlanIdAndHospitalIdOrderByEffectiveFromAscCreatedAtAsc(secondPlan.getId(), HOSPITAL_A))
+            .thenReturn(sameTerms);
+        coverage.setPrimary(true);
+        PatientInsurance other = PatientInsurance.builder().patient(coverage.getPatient())
+            .assignment(coverage.getAssignment()).payerCode("MUT-TEST-A").providerName("Mutuelle Test A")
+            .payerPlanId(secondPlan.getId()).build();
+        other.setId(UUID.randomUUID());
+        when(insurances.findByPatient_IdAndAssignment_Hospital_Id(patientId, HOSPITAL_A))
+            .thenReturn(List.of(coverage, other));
+
+        assertThat(service.quoteForPrescription(patientId, HOSPITAL_A, day, new BigDecimal("2000"), null))
+            .hasValueSatisfying(quote -> assertThat(quote.payerName()).isEqualTo("Mutuelle Test A"));
+        assertThat(service.insurerNameOn(patientId, HOSPITAL_A, day, true)).contains("Mutuelle Test A");
+        assertThat(service.insurerNameOn(patientId, HOSPITAL_A, day, false)).contains(first.getName());
     }
 
     @Test

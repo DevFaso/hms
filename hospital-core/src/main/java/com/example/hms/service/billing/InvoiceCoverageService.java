@@ -780,19 +780,24 @@ public class InvoiceCoverageService {
 
     /**
      * R116-P1-02: the insurer a pharmacy claim is asked of on {@code day}: the payer of the coverage its share is
-     * measured on ({@link #recordedCoverageOn}), else the insurer named by the coverage in force here (no plan, so the
+     * measured on, by the same rule as the share (review of #1775): {@link #coverageOn} for a new one, which passes
+     * over a deactivated payer, {@link #recordedCoverageOn} for one already recorded. Else the insurer named by the coverage in force here (no plan, so the
      * claim's amount was typed). The name alone, never the policy number: it is encrypted at rest, and who dispenses
      * does not read it. Empty when the patient has no coverage in force here.
      */
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
-    public Optional<String> insurerNameOn(UUID patientId, UUID hospitalId, LocalDate day) {
+    public Optional<String> insurerNameOn(UUID patientId, UUID hospitalId, LocalDate day, boolean newShare) {
         if (patientId == null || hospitalId == null || day == null) {
             return Optional.empty();
         }
-        Optional<String> payer = recordedCoverageOn(patientId, hospitalId, day)
-            .map(coverage -> coverage.plan().getPayerId())
-            .flatMap(payerId -> payerRepository.findByIdAndHospitalId(payerId, hospitalId)).map(Payer::getName);
-        return payer.isPresent() ? payer : CoverageOrder.first(
+        Optional<Coverage> measuredOn = newShare ? coverageOn(patientId, hospitalId, day)
+            : recordedCoverageOn(patientId, hospitalId, day);
+        if (measuredOn.isPresent()) {
+            return measuredOn.map(coverage -> coverage.plan().getPayerId())
+                .flatMap(payerId -> payerRepository.findByIdAndHospitalId(payerId, hospitalId)).map(Payer::getName)
+                .or(() -> measuredOn.map(coverage -> coverage.insurance().getProviderName()));
+        }
+        return CoverageOrder.first(
             insuranceRepository.findByPatient_IdAndAssignment_Hospital_Id(patientId, hospitalId), day)
             .map(PatientInsurance::getProviderName);
     }
