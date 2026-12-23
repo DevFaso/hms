@@ -2188,6 +2188,7 @@
       "INVOICE_LINE_PRICE_OVERRIDDEN": "Prix de la grille {{version}} modifié sur la ligne {{line}} de la facture brouillon {{invoice}}",
       "INVOICE_LINE_PRICE_RESTORED": "Prix de la grille {{version}} rétabli sur la ligne {{line}} de la facture brouillon {{invoice}}",
       "INVOICE_LINE_DELETED": "Ligne {{line}} de la facture brouillon {{invoice}} supprimée",
+      "INVOICE_LINE_ORDER_CANCELLED": "Ligne {{line}} de la facture {{invoice}} signalée : sa commande a été annulée",
       "INVOICE_LINE_DELETED_TARIFF": "Ligne {{line}} de la facture brouillon {{invoice}} supprimée (prix de la grille {{version}})",
       "NEWBORN_REGISTERED_FROM_DELIVERY": "Nouveau-né enregistré à partir d’un accouchement",
       "NEWBORN_REGISTRATION_PENDING": "Enregistrement du nouveau-né en attente après un accouchement",
@@ -3012,6 +3013,22 @@
     "EVENTS_TOTAL_OTHER": "{{displayCount}} événements au total"
   },
   "BILLING": {
+    "CANCELLED_ORDER": {
+      "REMOVED_TITLE": "Lignes retirées : commande annulée",
+      "REMOVED_HINT": "Ces lignes ont quitté ce brouillon automatiquement, car leur commande a été annulée. Elles ne sont pas facturées au patient.",
+      "REMOVED_ON": "retirée le {{at}}",
+      "FLAG": "Commande annulée après l’émission de la facture",
+      "FLAG_HINT": "Le montant reste dû tant qu’il n’est pas régularisé. Établissez un avoir sur cette ligne, selon les règles de remboursement.",
+      "TO_CREDIT_TITLE": "Commandes annulées à régulariser ({{count}})",
+      "TO_CREDIT_HINT": "Ces lignes de factures émises facturent une commande annulée. Ouvrez la facture et établissez un avoir sur la ligne.",
+      "OPEN_INVOICE": "Facture {{number}}",
+      "TYPE": {
+        "LAB_ORDER": "Examen de laboratoire",
+        "IMAGING_ORDER": "Examen d’imagerie",
+        "PROCEDURE_ORDER": "Acte",
+        "TRANSFUSION": "Transfusion"
+      }
+    },
     "ADJUSTMENTS": "Remises, exonérations et avoirs",
     "ADD_ADJUSTMENT": "Ajouter une remise ou un avoir",
     "ADJUSTMENT_AMOUNT": "Montant (F CFA)",
@@ -8716,6 +8733,7 @@
         "PRICE_VERSION_ADDED": "Nouveau prix ajouté",
         "INVOICE_LINE_PRICE_RESTORED": "Prix de la grille rétabli",
         "INVOICE_LINE_DELETED": "Ligne de facture supprimée",
+        "INVOICE_LINE_ORDER_CANCELLED": "Ligne de facture signalée : commande annulée",
         "INVOICE_LINE_PRICE_OVERRIDDEN": "Prix de la grille modifié",
         "PRICE_LIST_IMPORTED": "Grille tarifaire importée",
         "REFUND_REQUESTED": "Remboursement demandé",

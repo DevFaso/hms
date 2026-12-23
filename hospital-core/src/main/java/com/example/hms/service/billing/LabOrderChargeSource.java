@@ -52,8 +52,10 @@ public class LabOrderChargeSource implements VisitChargeSource {
                         break;
                     }
                 }
+                // QA R116-P2-01: the line names its order, so cancelling the order takes it off (or flags it).
                 lines.add(tariff.map(t -> VisitCharge.tariffed(t, ItemCategory.LAB_TEST, 1))
-                    .orElseGet(() -> VisitCharge.of(test, ItemCategory.LAB_TEST, 1, visit.prices().sameName(test))));
+                    .orElseGet(() -> VisitCharge.of(test, ItemCategory.LAB_TEST, 1, visit.prices().sameName(test)))
+                    .forOrder(order.getId(), null));
             }
         }
         return lines;

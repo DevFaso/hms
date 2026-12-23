@@ -721,6 +721,7 @@ public class TransfusionServiceImpl implements TransfusionService {
         request.setStatus(TransfusionRequestStatus.CANCELLED);
         request.setCancelReason(reason);
         TransfusionRequest saved = requestRepository.save(request);
+        releaseInvoiceLines(saved.getId(), saved.getHospital());
         if (!outOfTheLab.isEmpty()) {
             notifySafely(() -> fileBagsToRecoverAfterCommit(saved, outOfTheLab), requestId);
         }
@@ -2637,5 +2638,21 @@ public class TransfusionServiceImpl implements TransfusionService {
 
     private static boolean hasText(String value) {
         return value != null && !value.isBlank();
+    }
+
+    /** QA R116-P2-01: takes a cancelled order's lines off a draft invoice, or flags them; null in a hand-built unit test. */
+    private com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCancelledOrderBilling(com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling) {
+        this.cancelledOrderBilling = cancelledOrderBilling;
+    }
+
+    /** QA R116-P2-01: in this transaction, the withdrawn order leaves its draft invoice, or is flagged on an issued one. */
+    private void releaseInvoiceLines(UUID orderId, com.example.hms.model.Hospital hospital) {
+        if (cancelledOrderBilling != null && orderId != null && hospital != null) {
+            cancelledOrderBilling.orderWithdrawn(com.example.hms.service.billing.BillableOrderType.TRANSFUSION, orderId,
+                hospital.getId());
+        }
     }
 }

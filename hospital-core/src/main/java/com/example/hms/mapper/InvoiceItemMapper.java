@@ -88,6 +88,7 @@ public class InvoiceItemMapper {
         dto.setPreAuthorisationNumber(item.getPreAuthorisationNumber());
         dto.setPreAuthorisationRecordedAt(item.getPreAuthorisationRecordedAt());
         dto.setSourceOrderType(item.getSourceOrderType());
+        dto.setSourceOrderCancelledAt(item.getSourceOrderCancelledAt());
 
         dto.setCreatedAt(item.getCreatedAt());
         dto.setUpdatedAt(item.getUpdatedAt());

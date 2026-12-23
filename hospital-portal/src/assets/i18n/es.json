@@ -2190,6 +2190,7 @@
       "INVOICE_LINE_PRICE_OVERRIDDEN": "Precio de la lista {{version}} modificado en la línea {{line}} de la factura borrador {{invoice}}",
       "INVOICE_LINE_PRICE_RESTORED": "Precio de la lista {{version}} restablecido en la línea {{line}} de la factura borrador {{invoice}}",
       "INVOICE_LINE_DELETED": "Línea {{line}} de la factura borrador {{invoice}} eliminada",
+      "INVOICE_LINE_ORDER_CANCELLED": "Línea {{line}} de la factura {{invoice}} señalada: su orden fue anulada",
       "INVOICE_LINE_DELETED_TARIFF": "Línea {{line}} de la factura borrador {{invoice}} eliminada (precio de la lista {{version}})",
       "NEWBORN_REGISTERED_FROM_DELIVERY": "Recién nacido registrado a partir de un parto",
       "NEWBORN_REGISTRATION_PENDING": "Registro del recién nacido pendiente tras un parto",
@@ -3012,6 +3013,22 @@
     }
   },
   "BILLING": {
+    "CANCELLED_ORDER": {
+      "REMOVED_TITLE": "Líneas retiradas: orden anulada",
+      "REMOVED_HINT": "Estas líneas salieron de este borrador automáticamente porque su orden fue anulada. No se facturan al paciente.",
+      "REMOVED_ON": "retirada el {{at}}",
+      "FLAG": "Orden anulada después de emitir la factura",
+      "FLAG_HINT": "El importe sigue vigente. Emita una nota de crédito sobre esta línea, según las reglas de reembolso.",
+      "TO_CREDIT_TITLE": "Órdenes anuladas por regularizar ({{count}})",
+      "TO_CREDIT_HINT": "Estas líneas de facturas emitidas facturan una orden anulada. Abra la factura y emita una nota de crédito sobre la línea.",
+      "OPEN_INVOICE": "Factura {{number}}",
+      "TYPE": {
+        "LAB_ORDER": "Análisis de laboratorio",
+        "IMAGING_ORDER": "Estudio de imagen",
+        "PROCEDURE_ORDER": "Procedimiento",
+        "TRANSFUSION": "Transfusión"
+      }
+    },
     "ADJUSTMENTS": "Descuentos, exenciones y notas de crédito",
     "ADD_ADJUSTMENT": "Añadir un descuento o una nota de crédito",
     "ADJUSTMENT_AMOUNT": "Importe (F CFA)",
@@ -8750,6 +8767,7 @@
         "PRICE_VERSION_ADDED": "Nuevo precio añadido",
         "INVOICE_LINE_PRICE_RESTORED": "Precio de la lista restablecido",
         "INVOICE_LINE_DELETED": "Línea de factura eliminada",
+        "INVOICE_LINE_ORDER_CANCELLED": "Línea de factura señalada: orden anulada",
         "INVOICE_LINE_PRICE_OVERRIDDEN": "Precio de la lista modificado",
         "PRICE_LIST_IMPORTED": "Lista de precios importada",
         "REFUND_REQUESTED": "Refund requested",

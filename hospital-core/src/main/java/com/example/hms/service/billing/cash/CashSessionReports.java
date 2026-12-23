@@ -224,6 +224,8 @@ public class CashSessionReports {
                 .reason(row.getReason())
                 .removedByName(names.get(row.getRemovedBy()))
                 .removedAt(row.getRemovedAt())
+                // QA R116-P2-01: a line its order's cancellation took off says so.
+                .cancelledOrderType(row.getSourceOrderType())
                 .build());
         }
         return lines;

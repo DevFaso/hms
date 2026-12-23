@@ -72,11 +72,11 @@ public class TransfusionChargeSource implements VisitChargeSource {
             // PR 3: the tariff linked to the product first, else the service named as the product.
             Optional<TariffResolver.Tariff> tariff =
                 visit.tariff(PriceListLinkType.TRANSFUSION_PRODUCT, request.getProductType().name());
-            if (tariff.isPresent()) {
-                lines.add(VisitCharge.tariffed(tariff.get(), ItemCategory.SERVICE, units));
-            } else {
-                lines.add(VisitCharge.worded(text, ItemCategory.SERVICE, units, priceOf(visit, productCode, text)));
-            }
+            // QA R116-P2-01: the line names its request, so cancelling the request takes it off (or flags it).
+            VisitCharge charge = tariff.isPresent()
+                ? VisitCharge.tariffed(tariff.get(), ItemCategory.SERVICE, units)
+                : VisitCharge.worded(text, ItemCategory.SERVICE, units, priceOf(visit, productCode, text));
+            lines.add(charge.forOrder(request.getId(), null));
         }
         return lines;
     }

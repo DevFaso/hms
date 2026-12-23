@@ -363,11 +363,15 @@ class TransfusionServiceImplTest {
         BloodUnit held = unit(AboGroup.O, RhFactor.NEGATIVE, BloodProductType.PACKED_RED_CELLS,
             BloodUnitStatus.CROSSMATCHED);
         when(unitRepository.findByRequest_IdOrderByUnitNumberAsc(req.getId())).thenReturn(List.of(held));
+        com.example.hms.service.billing.CancelledOrderBilling billing = mock(com.example.hms.service.billing.CancelledOrderBilling.class);
+        service.setCancelledOrderBilling(billing);
 
         service.cancelRequest(req.getId(), "Patient stabilised");
 
         assertThat(req.getStatus()).isEqualTo(TransfusionRequestStatus.CANCELLED);
         assertThat(held.getStatus()).isEqualTo(BloodUnitStatus.RETURNED);
+        // QA R116-P2-01: the cancelled request leaves its draft invoice in the same transaction.
+        verify(billing).orderWithdrawn(com.example.hms.service.billing.BillableOrderType.TRANSFUSION, req.getId(), hospitalId);
     }
 
     @Test

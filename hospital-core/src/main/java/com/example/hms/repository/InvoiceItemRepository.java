@@ -84,6 +84,24 @@ public interface InvoiceItemRepository extends JpaRepository<InvoiceItem, UUID> 
                                       @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
 
     /**
+     * QA R116-P2-01: the lines of one hospital's issued invoices whose order was cancelled after issue, newest first,
+     * until a credit note still in force names the line (or the invoice is cancelled).
+     */
+    @Query("""
+           SELECT i FROM InvoiceItem i
+            WHERE i.billingInvoice.hospital.id = :hospitalId
+              AND i.sourceOrderCancelledAt IS NOT NULL
+              AND i.billingInvoice.status <> com.example.hms.enums.InvoiceStatus.CANCELLED
+              AND NOT EXISTS (SELECT a.id FROM InvoiceAdjustment a
+                               WHERE a.invoiceItem = i
+                                 AND a.type = com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE
+                                 AND a.reversedAt IS NULL)
+            ORDER BY i.sourceOrderCancelledAt DESC
+           """)
+    List<InvoiceItem> findCancelledOrderLinesToCredit(
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
+
+    /**
      * Records the insurer's pre-authorisation number on these lines of one hospital, with who and when. A plain
      * UPDATE: the line's amounts and its lifecycle checks are not touched. Returns the number of lines written.
      */

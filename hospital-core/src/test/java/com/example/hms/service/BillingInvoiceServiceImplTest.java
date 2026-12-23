@@ -3841,6 +3841,39 @@ class BillingInvoiceServiceImplTest {
         assertEquals(InvoiceStatus.DRAFT, invoice.getStatus());
     }
 
+    /** QA R116-P2-01: a draft still billing an order cancelled meanwhile is never issued; the line is named. */
+    @Test
+    void issuing_aDraftBillingACancelledOrder_isRefused_namingTheLine_R116() {
+        BillingInvoice invoice = draftWithLines("Consultation=5000");
+        UUID labOrderId = UUID.randomUUID();
+        com.example.hms.model.InvoiceItem lab = new com.example.hms.model.InvoiceItem();
+        lab.setItemDescription("Glycémie à jeun");
+        lab.setTotalPrice(new BigDecimal("3850"));
+        lab.setSourceOrderType("LAB_ORDER");
+        lab.setSourceOrderId(labOrderId);
+        List<com.example.hms.model.InvoiceItem> lines = new java.util.ArrayList<>(
+            invoiceItemRepository.findByBillingInvoiceId(invoice.getId()));
+        lines.add(lab);
+        when(invoiceItemRepository.findByBillingInvoiceId(invoice.getId())).thenReturn(lines);
+        com.example.hms.repository.LabOrderRepository labOrders = mock(com.example.hms.repository.LabOrderRepository.class);
+        when(labOrders.findStatusById(labOrderId)).thenReturn(com.example.hms.enums.LabOrderStatus.CANCELLED);
+        billingInvoiceService.setCancelledOrderBilling(new com.example.hms.service.billing.CancelledOrderBilling(
+            invoiceItemRepository, invoiceRepository, mock(com.example.hms.repository.InvoiceLineRemovalRepository.class),
+            mock(com.example.hms.service.AuditEventLogService.class), new com.example.hms.mapper.InvoiceItemMapper(), roleValidator,
+            java.time.Clock.systemDefaultZone(), labOrders, mock(com.example.hms.repository.ImagingOrderRepository.class),
+            mock(com.example.hms.repository.ProcedureOrderRepository.class),
+            mock(com.example.hms.repository.TransfusionRequestRepository.class)));
+        BillingInvoiceRequestDTO issue = editOf().status(InvoiceStatus.SENT).build();
+
+        com.example.hms.exception.FieldBusinessException refused = assertThrows(
+            com.example.hms.exception.FieldBusinessException.class,
+            () -> billingInvoiceService.updateInvoice(invoice.getId(), issue, Locale.ENGLISH));
+
+        assertEquals("billing.invoice.cancelledOrderLines", refused.getMessageKey());
+        assertEquals("Glycémie à jeun", refused.getArgs()[0]);
+        assertEquals(InvoiceStatus.DRAFT, invoice.getStatus());
+    }
+
     @Test
     void issuing_withALineAtZero_onTheClerksWord_goesThrough_aFreeLineStaysPossible_D1467() {
         BillingInvoice invoice = draftWithLines("Consultation=5000", "Certificat offert=0");

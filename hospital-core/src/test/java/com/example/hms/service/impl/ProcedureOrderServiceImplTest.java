@@ -254,8 +254,12 @@ class ProcedureOrderServiceImplTest {
         u.setOperativeNote("Review complete");
         when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.IN_PROGRESS)));
         when(procedureOrderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        com.example.hms.service.billing.CancelledOrderBilling billing = mock(com.example.hms.service.billing.CancelledOrderBilling.class);
+        service.setCancelledOrderBilling(billing);
         ProcedureOrderResponseDTO r = service.updateProcedureOrder(orderId, u);
         assertThat(r.getStatus()).isEqualTo(ProcedureOrderStatus.COMPLETED);
+        // QA R116-P2-01: only a cancellation touches the invoice.
+        org.mockito.Mockito.verifyNoInteractions(billing);
     }
 
     @Test void updateProcedureOrder_completedOrder_throws() {
@@ -353,9 +357,13 @@ class ProcedureOrderServiceImplTest {
     @Test void cancelProcedureOrder_success() {
         when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.ORDERED)));
         when(procedureOrderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        com.example.hms.service.billing.CancelledOrderBilling billing = mock(com.example.hms.service.billing.CancelledOrderBilling.class);
+        service.setCancelledOrderBilling(billing);
         ProcedureOrderResponseDTO r = service.cancelProcedureOrder(orderId, "No longer needed");
         assertThat(r.getStatus()).isEqualTo(ProcedureOrderStatus.CANCELLED);
         assertThat(r.getCancellationReason()).isEqualTo("No longer needed");
+        // QA R116-P2-01: the cancelled order leaves its draft invoice in the same transaction.
+        verify(billing).orderWithdrawn(com.example.hms.service.billing.BillableOrderType.PROCEDURE_ORDER, orderId, hospitalId);
     }
 
     @Test void cancelProcedureOrder_alreadyCompleted_throws() {
@@ -617,9 +625,12 @@ class ProcedureOrderServiceImplTest {
         ProcedureOrderUpdateDTO u = new ProcedureOrderUpdateDTO();
         u.setStatus(ProcedureOrderStatus.CANCELLED);
         u.setCancellationReason("Patient declined");
+        com.example.hms.service.billing.CancelledOrderBilling billing = mock(com.example.hms.service.billing.CancelledOrderBilling.class);
+        service.setCancelledOrderBilling(billing);
 
         ProcedureOrderResponseDTO r = service.updateProcedureOrder(orderId, u);
 
+        verify(billing).orderWithdrawn(com.example.hms.service.billing.BillableOrderType.PROCEDURE_ORDER, orderId, hospitalId);
         assertThat(r.getStatus()).isEqualTo(ProcedureOrderStatus.CANCELLED);
         assertThat(r.getCancelledAt()).isNotNull();
         assertThat(r.getCancellationReason()).isEqualTo("Patient declined");
