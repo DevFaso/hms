@@ -4678,6 +4678,12 @@
         <sqlFile path="V700__lab_result_return.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V725 (R116-P2-02): a reflex lab order keeps its parent order, the parent's number and its rule as data;
+         legacy English « Reflex from order: <uuid> » indications are backfilled. Additive. -->
+    <changeSet id="V725-lab-reflex-order-provenance" author="hms-team" runOnChange="false">
+        <sqlFile path="V725__lab_reflex_order_provenance.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
     <!-- V740-V741 (QA r115): an order carried out without a visit reaches an invoice or the cashier's list, and the
          reason an act starts without a recorded consent. V742-V744 stay reserved for the same branch. -->
     <changeSet id="V740-order-charge-set-asides" author="hms-team">

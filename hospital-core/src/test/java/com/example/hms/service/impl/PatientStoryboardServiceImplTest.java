@@ -119,6 +119,50 @@ class PatientStoryboardServiceImplTest {
         assertThat(dto.getPatient().getLatestWeightRecordedAt()).isEqualTo(weighedAt);
     }
 
+    /** R116-RT1-M1: the dispense form's strip, under the summary's own access and sharing rules. */
+    @Test
+    void dispenseStripCarriesWeightAndActiveAllergiesOnly() {
+        LocalDateTime weighedAt = LocalDateTime.now().minusDays(2);
+        com.example.hms.model.PatientVitalSign weighing = new com.example.hms.model.PatientVitalSign();
+        weighing.setWeightKg(12.0);
+        weighing.setRecordedAt(weighedAt);
+        when(vitalSignRepo.findFirstByPatient_IdAndHospital_IdAndWeightKgIsNotNullOrderByRecordedAtDesc(
+            PATIENT_ID, HOSPITAL_ID)).thenReturn(Optional.of(weighing));
+        UUID elsewhere = UUID.randomUUID();
+        PatientAllergy foreign = allergy("Penicillin", AllergySeverity.LIFE_THREATENING, true);
+        Hospital other = Hospital.builder().name("Autre").build();
+        other.setId(elsewhere);
+        foreign.setHospital(other);
+        when(allergyRepo.findVisibleAt(eq(PATIENT_ID), any())).thenReturn(List.of(
+            allergy("Sulfa", AllergySeverity.MILD, true), foreign, allergy("Latex", AllergySeverity.SEVERE, false)));
+
+        com.example.hms.payload.dto.pharmacy.DispensePatientStripDTO strip =
+            service.getDispenseStrip(PATIENT_ID, HOSPITAL_ID);
+
+        verify(patientChartAccess).require(PATIENT_ID, HOSPITAL_ID);
+        assertThat(strip.ageYears()).isPositive();
+        assertThat(strip.gender()).isEqualTo(patient.getGender());
+        assertThat(strip.latestWeightKg()).isEqualTo(12.0);
+        assertThat(strip.latestWeightRecordedAt()).isEqualTo(weighedAt);
+        assertThat(strip.allergies())
+            .extracting(com.example.hms.payload.dto.pharmacy.DispensePatientStripDTO.Allergy::allergenDisplay)
+            .containsExactly("Penicillin", "Sulfa");
+        assertThat(strip.allergies().get(0).severity()).isEqualTo("LIFE_THREATENING");
+        // The allergy recorded elsewhere is accounted, as the summary accounts it.
+        verify(reachRecorder).recordReach(eq(PATIENT_ID), eq(HOSPITAL_ID), any(), any(),
+            eq(Map.of(elsewhere.toString(), 1L)), anyString());
+        org.mockito.Mockito.verifyNoInteractions(problemRepo, encounterRepo, directiveRepo);
+    }
+
+    @Test
+    void dispenseStripIsRefusedWithTheChart() {
+        when(patientChartAccess.require(PATIENT_ID, HOSPITAL_ID))
+            .thenThrow(new ResourceNotFoundException("patient.notFound", PATIENT_ID));
+        assertThatThrownBy(() -> service.getDispenseStrip(PATIENT_ID, HOSPITAL_ID))
+            .isInstanceOf(ResourceNotFoundException.class);
+        org.mockito.Mockito.verifyNoInteractions(allergyRepo, vitalSignRepo);
+    }
+
     @Test
     void headerWithoutAWeighingHasNoWeight() {
         when(vitalSignRepo.findFirstByPatient_IdAndHospital_IdAndWeightKgIsNotNullOrderByRecordedAtDesc(

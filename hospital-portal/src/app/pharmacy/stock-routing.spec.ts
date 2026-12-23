@@ -759,6 +759,16 @@ describe('StockRoutingComponent', () => {
     expect(el.querySelector('[data-testid="open-back-order"]')).toBeNull();
     expect(el.querySelector('[data-testid="print-for-patient"]')).toBeNull();
     expect(el.querySelector('[data-testid="route-here-partner-1"]')).toBeNull();
+    // R116-RT1-L2: the page says so, and the history has no empty column of actions.
+    expect(el.querySelector('[data-testid="routing-subtitle"]')?.textContent).toContain(
+      'PHARMACY.STOCK_ROUTING_DESC_READ_ONLY',
+    );
+    expect(readOnly.componentInstance.decisions().length).toBe(1);
+    expect(el.textContent).toContain('PHARMACY.ROUTING_HISTORY');
+    expect(el.querySelector('th.col-actions')).toBeNull();
+    expect(el.querySelectorAll('tbody tr td').length % el.querySelectorAll('thead th').length).toBe(
+      0,
+    );
   });
 
   it('should return expected badge classes', () => {

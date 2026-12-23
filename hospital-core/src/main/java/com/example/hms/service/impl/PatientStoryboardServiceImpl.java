@@ -14,6 +14,7 @@ import com.example.hms.model.Hospital;
 import com.example.hms.model.Patient;
 import com.example.hms.model.PatientAllergy;
 import com.example.hms.model.PatientProblem;
+import com.example.hms.payload.dto.pharmacy.DispensePatientStripDTO;
 import com.example.hms.payload.dto.storyboard.PatientStoryboardDTO;
 import com.example.hms.payload.dto.storyboard.PatientStoryboardDTO.ActiveEncounterDTO;
 import com.example.hms.payload.dto.storyboard.PatientStoryboardDTO.AllergySummaryDTO;
@@ -96,6 +97,37 @@ public class PatientStoryboardServiceImpl implements PatientStoryboardService {
         return assemble(patientId, hospitalId, true);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public DispensePatientStripDTO getDispenseStrip(UUID patientId, UUID hospitalId) {
+        java.util.Objects.requireNonNull(hospitalId, "dispensing hospital");
+        Patient patient = patientChartAccess.require(patientId, hospitalId);
+        UUID requesterUserId = HospitalContextHolder.getContextOrEmpty().getPrincipalUserId();
+        List<AllergySummaryDTO> allergies = loadAllergies(patientId, hospitalId, false);
+        reachRecorder.recordReach(patientId, hospitalId, requesterUserId, null,
+            CrossHospitalReachRecorder.reachOf(
+                allergies.stream().map(AllergySummaryDTO::getHospitalId).toList(), hospitalId),
+            "Cross-hospital allergies read while dispensing");
+        Optional<com.example.hms.model.PatientVitalSign> weighing = latestWeighing(patientId, hospitalId);
+        return new DispensePatientStripDTO(
+            patient.getId(),
+            patient.getDateOfBirth(),
+            ageYearsOf(patient),
+            patient.getGender(),
+            weighing.map(com.example.hms.model.PatientVitalSign::getWeightKg).orElse(null),
+            weighing.map(com.example.hms.model.PatientVitalSign::getRecordedAt).orElse(null),
+            allergies.stream()
+                .map(a -> new DispensePatientStripDTO.Allergy(a.getId(), a.getAllergenDisplay(), a.getSeverity()))
+                .toList(),
+            com.example.hms.service.allergy.AllergySharingVisibility.foreignRowsWithheld(
+                allergyRepository, recordAccessPolicy, requesterUserId, patientId, hospitalId));
+    }
+
+    private static Integer ageYearsOf(Patient patient) {
+        LocalDate dob = patient.getDateOfBirth();
+        return dob != null ? Period.between(dob, LocalDate.now()).getYears() : null;
+    }
+
     private PatientStoryboardDTO assemble(UUID patientId, UUID hospitalId, boolean release) {
         // See PatientChartAccess: the tenant-scoped findById 404'd the whole
         // storyboard for cross-hospital patients ("Impossible de charger le
@@ -175,8 +207,6 @@ public class PatientStoryboardServiceImpl implements PatientStoryboardService {
     }
 
     private PatientHeaderDTO buildHeader(Patient patient, UUID hospitalId, boolean release) {
-        LocalDate dob = patient.getDateOfBirth();
-        Integer age = dob != null ? Period.between(dob, LocalDate.now()).getYears() : null;
         String mrn = hospitalId != null ? patient.getMrnForHospital(hospitalId) : null;
         UUID mrnHospitalId = mrn != null ? hospitalId : null;
         if (mrn == null) {
@@ -196,8 +226,8 @@ public class PatientStoryboardServiceImpl implements PatientStoryboardService {
             .fullName(patient.getFullName())
             .mrn(mrn)
             .mrnHospitalId(mrnHospitalId)
-            .dateOfBirth(dob)
-            .ageYears(age)
+            .dateOfBirth(patient.getDateOfBirth())
+            .ageYears(ageYearsOf(patient))
             .gender(patient.getGender())
             .bloodType(patient.getBloodType())
             // QA D3901: a release copy carries this hospital's groups only; a chart read adds the antibody flag,

@@ -95,6 +95,9 @@ class ClinicalDocumentAuthorGuardTest {
         Map.entry("LabOrderServiceImpl.updateLabOrder",
             "an edit keeps the ordering clinician (a nurse corrects a doctor's order, keptOrderingStaff); "
                 + "naming another clinician goes through the placing rule, which requires the caller"),
+        Map.entry("LabOrderServiceImpl.cancelReflexOrderNoLongerIndicated",
+            "system path (R116-P2-02): called only by the validated-result reflex reconciliation, never from a "
+                + "request; no person acts, the reflex rule that added the order is no longer met"),
         Map.entry("LabOrderServiceImpl.voidLabOrder",
             "supervisor path: entered-in-error is a lab manager's or director's decision "
                 + "(requireOrderDecisionAuthority), whoever ordered it"));

@@ -688,6 +688,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Cross-hospital lab result read at the performing laboratory$/,
   },
   {
+    // R116-RT1-M1: the patient strip of the dispense form.
+    key: 'AUDIT.DESC.CROSS_HOSPITAL_READ_DISPENSE_ALLERGIES',
+    re: /^Cross-hospital allergies read while dispensing$/,
+  },
+  {
     // Owner decision 2026-11-22: another hospital's policy, identity only, read to verify or taken over.
     key: 'AUDIT.DESC.CROSS_HOSPITAL_INSURANCE_READ',
     re: /^Cross-hospital insurance policy identity read to verify at the desk$/,
@@ -1349,6 +1354,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   {
     key: 'AUDIT.DESC.LAB_AUTOVERIFICATION_ENTRY',
     re: /^Autoverification on entry$/,
+    params: [],
+  },
+  // R116-P2-02: the validated result no longer meets the reflex rule that added the order.
+  {
+    key: 'AUDIT.DESC.LAB_REFLEX_ORDER_CANCELLED',
+    re: /^Reflex lab order cancelled: the validated result no longer meets its rule$/,
     params: [],
   },
   {

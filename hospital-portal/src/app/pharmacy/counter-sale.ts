@@ -143,9 +143,9 @@ export class CounterSaleComponent implements OnInit {
    * R1754-03: selling a medicine takes the pharmacist's role (POST /pharmacy-sales). An
    * administrator reads the day's sales and is not offered the sale.
    */
-  readonly canSell = () =>
-    this.capabilities.canWrite('dispensingWrite') &&
-    this.roleContext.hasAnyActiveRole(['ROLE_PHARMACIST']);
+  readonly canSell = () => this.capabilities.canWrite('dispensingWrite') && !this.readsOnly();
+  /** R116-RT1-L2: the page says « consultation seule » to a role that never sells. */
+  readonly readsOnly = () => !this.roleContext.hasAnyActiveRole(['ROLE_PHARMACIST']);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);

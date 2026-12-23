@@ -48,9 +48,17 @@ public class RedisTokenBlacklistService implements TokenBlacklistService {
      */
     private final java.util.Map<String, Long> heldRevocations = new java.util.concurrent.ConcurrentHashMap<>();
 
+    /**
+     * Held revocations Redis has taken since, whose follow-up ({@link HeldRevocationWritten}) is
+     * still to be finished, in the order they are tried; one that fails goes to the end. They take
+     * no place among the held ones, and there are never more than {@link #maxHeld} either.
+     */
+    private final java.util.Map<String, Long> toFinish =
+        java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>());
+
     /** Gauge: the revocations this instance holds until Redis takes them. */
     public static final String HELD_METRIC = "hms.token.revocations.held";
-    /** Counter: the revocations not held because {@link #maxHeld} were already waiting. */
+    /** Counter: the revocations let go before they were written because {@link #maxHeld} were waiting. */
     public static final String HELD_REFUSED_METRIC = "hms.token.revocations.held.refused";
 
     private final org.springframework.context.ApplicationEventPublisher events;
@@ -75,9 +83,9 @@ public class RedisTokenBlacklistService implements TokenBlacklistService {
     /**
      * {@inheritDoc}
      *
-     * <p>When {@link #maxHeld} are waiting, the expired ones are let go first; if it is still
-     * full, this one is not held (counted, and logged as an error). Its caller already answers
-     * that the session has not ended.
+     * <p>When {@link #maxHeld} are waiting, the expired ones make room first, then the one that
+     * expires soonest, this one included (counted, and logged as an error). The caller already
+     * answers that the session has not ended.
      */
     @Override
     public synchronized void holdRevocation(String jti, long expirationMs) {
@@ -87,10 +95,7 @@ public class RedisTokenBlacklistService implements TokenBlacklistService {
         }
         if (heldRevocations.size() >= maxHeld && !heldRevocations.containsKey(jti)) {
             heldRevocations.values().removeIf(until -> until <= now);
-            if (heldRevocations.size() >= maxHeld) {
-                refusedHolds.incrementAndGet();
-                log.error("[BLACKLIST-REDIS] A revocation Redis did not take is not held: {} are already waiting",
-                    heldRevocations.size());
+            if (heldRevocations.size() >= maxHeld && !letGoOfOneExpiringBefore(expirationMs)) {
                 return;
             }
         }
@@ -98,9 +103,38 @@ public class RedisTokenBlacklistService implements TokenBlacklistService {
         log.warn("[BLACKLIST-REDIS] A revocation Redis did not take is held by this instance until Redis takes it");
     }
 
-    /** Writes the held revocations to Redis; stops at the first failure and tries again on the next run. */
+    /**
+     * Full: lets the held revocation that expires soonest go, when that is before {@code expirationMs}.
+     *
+     * @return whether there is a place now for the one that expires at {@code expirationMs}
+     */
+    private boolean letGoOfOneExpiringBefore(long expirationMs) {
+        refusedHolds.incrementAndGet();
+        log.error("[BLACKLIST-REDIS] A revocation Redis did not take is let go: {} are already waiting",
+            heldRevocations.size());
+        var soonest = heldRevocations.entrySet().stream().min(java.util.Map.Entry.comparingByValue()).orElse(null);
+        if (soonest == null || soonest.getValue() >= expirationMs) {
+            return false;
+        }
+        heldRevocations.remove(soonest.getKey(), soonest.getValue());
+        return true;
+    }
+
+    /** In a row, after which the follow-ups wait for the next run: the database is away, not one of them bad. */
+    private static final int MAX_FAILED_FOLLOW_UPS = 3;
+
+    /**
+     * Writes the held revocations to Redis; stops at the first failure and tries again on the next
+     * run. Only then is what waited for the written ones finished: a slow or failing follow-up never
+     * keeps a revocation from being written.
+     */
     @org.springframework.scheduling.annotation.Scheduled(fixedDelayString = "${app.redis.token-blacklist.held-retry-ms:5000}")
     public void writeHeldRevocations() {
+        writeToRedis();
+        finishWhatWaited();
+    }
+
+    private void writeToRedis() {
         long now = System.currentTimeMillis();
         for (var held : heldRevocations.entrySet()) {
             String jti = held.getKey();
@@ -116,20 +150,54 @@ public class RedisTokenBlacklistService implements TokenBlacklistService {
                     heldRevocations.size(), storeDown.getClass().getSimpleName());
                 return;
             }
-            heldRevocations.remove(jti, expirationMs);
-            try {
-                events.publishEvent(new HeldRevocationWritten(jti));
-            } catch (RuntimeException notFinished) {
-                // The revocation stands; the others are still to be written.
-                log.warn("[BLACKLIST-REDIS] A held revocation is written, but what waited for it failed: {}",
-                    notFinished.getClass().getSimpleName());
+            if (toFinish.size() < maxHeld) {
+                toFinish.put(jti, expirationMs);
+            } else {
+                log.warn("[BLACKLIST-REDIS] A held revocation is written; {} follow-ups are waiting, its own is not kept",
+                    maxHeld);
             }
+            heldRevocations.remove(jti, expirationMs);
+        }
+    }
+
+    private void finishWhatWaited() {
+        java.util.Map<String, Long> waiting;
+        synchronized (toFinish) {
+            waiting = new java.util.LinkedHashMap<>(toFinish);
+        }
+        int failedInARow = 0;
+        for (var next : waiting.entrySet()) {
+            String jti = next.getKey();
+            if (failedInARow >= MAX_FAILED_FOLLOW_UPS) {
+                return;
+            }
+            if (next.getValue() > System.currentTimeMillis() && !isFinished(jti)) {
+                failedInARow++;
+                // Behind the others, so that it never keeps them waiting.
+                toFinish.remove(jti);
+                toFinish.put(jti, next.getValue());
+            } else {
+                failedInARow = 0;
+                toFinish.remove(jti);
+            }
+        }
+    }
+
+    /** Publishes that {@code jti} is written. Whether its listeners finished what waited for it. */
+    private boolean isFinished(String jti) {
+        try {
+            events.publishEvent(new HeldRevocationWritten(jti));
+            return true;
+        } catch (RuntimeException notFinished) {
+            log.warn("[BLACKLIST-REDIS] A held revocation is written, but what waited for it failed: {}",
+                notFinished.getClass().getSimpleName());
+            return false;
         }
     }
 
     @Override
     public boolean isRevocationHeld(String jti) {
-        return jti != null && isHeld(jti);
+        return jti != null && (isHeld(jti) || toFinish.containsKey(jti));
     }
 
     /** Held by this instance and not yet expired: refused without asking Redis. */

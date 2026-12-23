@@ -6,7 +6,11 @@
         ><span>{{ 'PHARMACY_DASH.WORKSPACE' | translate }}</span>
       </p>
       <h1 class="page-title">{{ 'PHARMACY_SALE.TITLE' | translate }}</h1>
-      <p class="page-subtitle">{{ 'PHARMACY_SALE.SUBTITLE' | translate }}</p>
+      <p class="page-subtitle" data-testid="sale-subtitle">
+        {{
+          (readsOnly() ? 'PHARMACY_SALE.SUBTITLE_READ_ONLY' : 'PHARMACY_SALE.SUBTITLE') | translate
+        }}
+      </p>
     </div>
     <div class="header-actions">
       @if (pharmaciesLoaded() && pharmacies().length === 0) {

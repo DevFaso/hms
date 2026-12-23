@@ -86,6 +86,8 @@ class LabResultDeleteTransactionTest {
     @MockitoBean private InBasketService inBasketService;
     @MockitoBean private LabResultReleaseNotifier releaseNotifier;
     @MockitoBean private LabQcReleaseGate qcReleaseGate;
+    /** R116-P2-02: the reflex cancel collaborator; the delete never reaches it. */
+    @MockitoBean private com.example.hms.service.LabOrderService labOrderService;
 
     private UUID hospitalId;
     private final UUID orderId = UUID.randomUUID();
