@@ -98,11 +98,6 @@ class PrescriptionQueueClaimServiceTest {
                 new org.springframework.security.authentication.TestingAuthenticationToken("caller", null, roles));
     }
 
-    @org.junit.jupiter.api.AfterEach
-    void signOut() {
-        org.springframework.security.core.context.SecurityContextHolder.clearContext();
-    }
-
     @Test
     @DisplayName("R1754-03: an administrator alone claims, takes over and releases nothing")
     void anAdministratorAloneClaimsNothing() {
@@ -141,6 +136,7 @@ class PrescriptionQueueClaimServiceTest {
 
     @AfterEach
     void tearDown() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
         LocaleContextHolder.resetLocaleContext();
     }
 
