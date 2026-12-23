@@ -142,7 +142,7 @@
                 }
                 @if (row.labOrderCode) {
                   {{ ' '
-                  }}<span class="order-code mono" [title]="row.labOrderCode">{{
+                  }}<span class="order-code mono id-nowrap" [title]="row.labOrderCode">{{
                     shortOrderCode(row.labOrderCode)
                   }}</span>
                 }
@@ -496,7 +496,9 @@
       tabindex="-1"
     >
       <h2 id="return-title">{{ 'LAB_RELEASE.RETURN' | translate }}</h2>
-      <p>{{ target.labTestName }} · {{ target.labOrderCode }}</p>
+      <p>
+        {{ target.labTestName }} · <span class="id-nowrap">{{ target.labOrderCode }}</span>
+      </p>
       <div class="field">
         <label for="return-reason">{{ 'LAB_RELEASE.RETURN_REASON' | translate }} *</label>
         <textarea

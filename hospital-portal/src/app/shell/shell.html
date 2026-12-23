@@ -419,7 +419,15 @@
                 <span class="sr-only">{{ 'NOTIFICATIONS.CRITICAL_ALERT' | translate }}</span>
               }
               <div class="notif-content">
-                <p class="notif-msg">{{ n.message }}</p>
+                <p class="notif-msg">
+                  @for (part of n.message | unbrokenIds; track $index) {
+                    @if (part.id) {
+                      <span class="id-nowrap">{{ part.text }}</span>
+                    } @else {
+                      <ng-container>{{ part.text }}</ng-container>
+                    }
+                  }
+                </p>
                 <span class="notif-time">{{
                   n.createdAt | serverTime | dateTime: 'dateTime'
                 }}</span>

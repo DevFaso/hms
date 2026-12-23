@@ -214,7 +214,11 @@ describe('ImagingComponent — r53 imaging', () => {
       component.submitForm();
       fixture.detectChanges();
 
-      expect(imaging.checkDuplicates).toHaveBeenCalledOnceWith('p1', 'XRAY', 'Bassin');
+      // QA R116 RT1-L1: the exam goes with the preview, so a study with no region is told apart by it.
+      expect(imaging.checkDuplicates).toHaveBeenCalledOnceWith('p1', 'XRAY', 'Bassin', {
+        studyType: 'Radiographie bassin',
+        catalogueItemId: undefined,
+      });
       expect(imaging.createOrder).not.toHaveBeenCalled();
       const warning = q('[data-testid="imaging-duplicate-warning"]')!;
       expect(warning.textContent).toContain('Demande possiblement en double');
@@ -253,7 +257,29 @@ describe('ImagingComponent — r53 imaging', () => {
       imaging.checkDuplicates.and.returnValue(of([]));
       component.orderAnyway();
       expect(imaging.checkDuplicates).toHaveBeenCalledTimes(2);
-      expect(imaging.checkDuplicates.calls.mostRecent().args).toEqual(['p1', 'XRAY', 'Thorax']);
+      expect(imaging.checkDuplicates.calls.mostRecent().args).toEqual([
+        'p1',
+        'XRAY',
+        'Thorax',
+        { studyType: 'Radiographie bassin', catalogueItemId: undefined },
+      ]);
+      expect(imaging.createOrder).toHaveBeenCalledTimes(1);
+    });
+
+    it('R116 RT1-L1: another exam is asked again, the exam going with the preview', () => {
+      setUp(['ROLE_DOCTOR']);
+      imaging.checkDuplicates.and.returnValue(of([MATCH]));
+      fillNewOrder();
+      component.form.bodyRegion = '';
+      component.submitForm();
+      component.form.studyType = 'Radiographie du thorax';
+      imaging.checkDuplicates.and.returnValue(of([]));
+      component.orderAnyway();
+      expect(imaging.checkDuplicates).toHaveBeenCalledTimes(2);
+      expect(imaging.checkDuplicates.calls.mostRecent().args[3]).toEqual({
+        studyType: 'Radiographie du thorax',
+        catalogueItemId: undefined,
+      });
       expect(imaging.createOrder).toHaveBeenCalledTimes(1);
     });
 

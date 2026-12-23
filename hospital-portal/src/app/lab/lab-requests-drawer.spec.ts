@@ -196,6 +196,8 @@ describe('LabComponent — lab requests list and drawer', () => {
             AUTOMATIC: 'Automatic addition (reflex rule)',
             AFTER_ORDER: 'After the validated result of order {{code}}',
             AFTER_OTHER_ORDER: 'After the validated result of another order',
+            FOLLOWS_ORDER: 'Following order {{code}}',
+            FOLLOWS_OTHER_ORDER: 'Following another order',
           },
         },
       },
@@ -402,6 +404,7 @@ describe('LabComponent — lab requests list and drawer', () => {
         reflexOrder: true,
         reflexParentOrderId: parentId,
         reflexParentOrderCode: 'LAB-000037',
+        reflexAfterValidatedResult: true,
       });
       await setup([order({ id: 'o-1' }), reflex], { detail: reflex });
       expect(q('lab-prescriber-o-9')?.textContent).toContain('Dr Awa Traoré');
@@ -413,6 +416,22 @@ describe('LabComponent — lab requests list and drawer', () => {
       expect(label).toContain('Automatic addition (reflex rule)');
       expect(label).toContain('After the validated result of order LAB-000037');
       expect(host.textContent).not.toContain(parentId);
+    });
+
+    it('R116 RT2-L1: a reflex order from before the fix names its parent without « validated »', async () => {
+      const legacy = order({
+        id: 'o-7',
+        labOrderCode: 'LAB-000021',
+        reflexOrder: true,
+        reflexParentOrderCode: 'LAB-000020',
+        reflexAfterValidatedResult: false,
+      });
+      await setup([legacy], { detail: legacy });
+      open(legacy);
+      const label = q('detail-reflex')?.textContent ?? '';
+      expect(label).toContain('Automatic addition (reflex rule)');
+      expect(label).toContain('Following order LAB-000020');
+      expect(label).not.toContain('validated');
     });
 
     it('shows the code alone when no label is recorded', async () => {

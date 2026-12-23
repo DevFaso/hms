@@ -5315,7 +5315,9 @@
     "REFLEX_ORDER": {
       "AUTOMATIC": "Automatic addition (reflex rule)",
       "AFTER_ORDER": "After the validated result of order {{code}}",
-      "AFTER_OTHER_ORDER": "After the validated result of another order"
+      "AFTER_OTHER_ORDER": "After the validated result of another order",
+      "FOLLOWS_ORDER": "Following order {{code}}",
+      "FOLLOWS_OTHER_ORDER": "Following another order"
     },
     "MRN": "MRN",
     "VIEW_FULL_RESULT": "View full result",
@@ -8996,6 +8998,8 @@
         "CRITICAL_LAB_RESULT_ESCALATION": "Critical Lab Result Escalation",
         "DISCHARGE_SUMMARY": "Discharge Summary",
         "LAB_ORDER_RECEIVED": "Lab order received",
+        "LAB_REFLEX_ORDER_ADDED": "Reflex test added",
+        "LAB_REFLEX_NO_LONGER_INDICATED": "Reflex test no longer indicated",
         "LAB_RESULT": "Lab result",
         "LAB_SPECIMEN_REJECTED": "Specimen rejected",
         "LICENSE_EXPIRY": "License Expiry",

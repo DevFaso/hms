@@ -4700,4 +4700,10 @@
         <sqlFile path="V720__cancelled_order_invoice_lines.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V746 (QA R116 RT2-L1): a reflex order added on a validated result says so; one from before V725's fix
+         (column NULL) names its parent neutrally. Additive. V747-V749 stay reserved for the same branch. -->
+    <changeSet id="V746-lab-reflex-after-validation" author="hms-team" runOnChange="false">
+        <sqlFile path="V746__lab_reflex_after_validation.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

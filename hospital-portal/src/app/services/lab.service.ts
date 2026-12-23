@@ -56,6 +56,11 @@ export interface LabOrderResponse {
   reflexParentOrderId?: string | null;
   reflexParentOrderCode?: string | null;
   reflexRuleId?: string | null;
+  /**
+   * QA R116 RT2-L1: true when the reflex order followed a VALIDATED result of its parent; false for one added
+   * before that fix (it fired on a result only typed), which is named without « validé ».
+   */
+  reflexAfterValidatedResult?: boolean;
   medicalNecessityNote: string;
   notes: string;
   primaryDiagnosisCode: string;

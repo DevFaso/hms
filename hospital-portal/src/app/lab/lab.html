@@ -148,7 +148,7 @@
           @for (order of pagedOrders(); track order.id) {
             <tr class="data-row">
               <td class="order-code" [title]="order.labOrderCode || ''">
-                {{ shortOrderCode(order.labOrderCode) }}
+                <span class="id-nowrap">{{ shortOrderCode(order.labOrderCode) }}</span>
               </td>
               <td>
                 <div class="cell-primary">{{ order.patientFullName || '—' }}</div>
@@ -315,7 +315,8 @@
       >
         <div class="panel-header">
           <h2 id="lab-dialog-title-1">
-            {{ 'LAB.ORDER' | translate }} {{ shortOrderCode(o.labOrderCode) }}
+            {{ 'LAB.ORDER' | translate }}
+            <span class="id-nowrap">{{ shortOrderCode(o.labOrderCode) }}</span>
           </h2>
           <button
             class="close-btn"
@@ -380,12 +381,7 @@
               <div class="detail-field" data-testid="detail-reflex">
                 <span class="field-label">{{ 'LAB.REFLEX_ORDER.AUTOMATIC' | translate }}</span><span
                   class="field-value"
-                  >{{
-                    o.reflexParentOrderCode
-                      ? ('LAB.REFLEX_ORDER.AFTER_ORDER'
-                        | translate: { code: o.reflexParentOrderCode })
-                      : ('LAB.REFLEX_ORDER.AFTER_OTHER_ORDER' | translate)
-                  }}</span
+                  >{{ reflexOrigin(o).key | translate: reflexOrigin(o).params }}</span
                 >
               </div>
             }
@@ -879,7 +875,7 @@
           <ul>
             @for (d of duplicateMatches(); track d.orderId) {
               <li>
-                {{ d.labOrderCode }} · {{ d.labTestName }} ·
+                <span class="id-nowrap">{{ d.labOrderCode }}</span> · {{ d.labTestName }} ·
                 {{ d.status | enumLabel: 'labOrderStatus' }}
                 @if (d.orderDatetime) {
                   · {{ d.orderDatetime | serverTime | dateTime }}
@@ -986,7 +982,7 @@
       <div class="modal-body">
         <p class="delete-warning">
           {{ 'LAB.VOID.EXPLAIN' | translate }}
-          <strong>{{ shortOrderCode(vo.labOrderCode) }}</strong>
+          <strong class="id-nowrap">{{ shortOrderCode(vo.labOrderCode) }}</strong>
         </p>
         <div class="field">
           <label for="lab-void-reason">{{ 'LAB.VOID.REASON' | translate }} *</label>
@@ -1053,7 +1049,7 @@
       <div class="modal-body">
         <p class="delete-warning">
           {{ 'LAB.DELETE_CONFIRM' | translate }}
-          <strong>{{ shortOrderCode(deletingOrder()?.labOrderCode) }}</strong>
+          <strong class="id-nowrap">{{ shortOrderCode(deletingOrder()?.labOrderCode) }}</strong>
           {{ 'COMMON.CANNOT_UNDO' | translate }}
         </p>
       </div>
@@ -1091,7 +1087,8 @@
     >
       <div class="modal-header">
         <h2 id="lab-dialog-title-4">
-          {{ 'LAB.SPECIMENS' | translate }} — {{ shortOrderCode(specimensOrder()?.labOrderCode) }}
+          {{ 'LAB.SPECIMENS' | translate }} —
+          <span class="id-nowrap">{{ shortOrderCode(specimensOrder()?.labOrderCode) }}</span>
         </h2>
         <button
           [attr.aria-label]="'COMMON.CLOSE' | translate"

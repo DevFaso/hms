@@ -848,6 +848,44 @@ class ImagingOrderServiceImplTest {
         verify(imagingOrderRepository).findPotentialDuplicates(eq(patientId), eq(hospitalId), eq(ImagingModality.CT), isNull(), any(LocalDateTime.class));
     }
 
+    /**
+     * QA R116 RT1-L1: a pelvis X-ray picked from a catalogue whose exams carry no region was flagged as a
+     * duplicate of a chest X-ray. Without a region the exam decides: another catalogue exam (or another exam
+     * name) is no duplicate; the same exam still is.
+     */
+    @Test
+    void r116_withoutARegionTheExamNotTheModalityDecidesADuplicate() {
+        UUID chestItem = UUID.randomUUID();
+        UUID pelvisItem = UUID.randomUUID();
+        ImagingOrder chest = new ImagingOrder();
+        chest.setId(UUID.randomUUID());
+        chest.setModality(ImagingModality.XRAY);
+        chest.setStudyType("Radiographie du thorax (face)");
+        chest.setCatalogueItemId(chestItem);
+        ImagingOrder typedChest = new ImagingOrder();
+        typedChest.setId(UUID.randomUUID());
+        typedChest.setModality(ImagingModality.XRAY);
+        typedChest.setStudyType("Radiographie  du thorax (face)");
+        when(imagingOrderRepository.findPotentialDuplicates(eq(patientId), eq(hospitalId), eq(ImagingModality.XRAY),
+            isNull(), any(LocalDateTime.class))).thenReturn(List.of(chest, typedChest));
+        when(imagingOrderMapper.toDuplicateMatchDTO(any(ImagingOrder.class)))
+            .thenAnswer(call -> ImagingOrderDuplicateMatchDTO.builder()
+                .orderId(((ImagingOrder) call.getArgument(0)).getId()).build());
+
+        assertThat(imagingOrderService.previewDuplicatesOfExam(patientId, hospitalId, ImagingModality.XRAY, null,
+            "Radiographie du bassin", pelvisItem, 30)).as("a pelvis X-ray is not a chest X-ray").isEmpty();
+
+        assertThat(imagingOrderService.previewDuplicatesOfExam(patientId, hospitalId, ImagingModality.XRAY, null,
+            "Radiographie du thorax (face)", chestItem, 30))
+            .extracting(ImagingOrderDuplicateMatchDTO::getOrderId)
+            .as("the same exam is: by its catalogue item, and by its name for a typed order")
+            .containsExactly(chest.getId(), typedChest.getId());
+
+        // Nothing named on the new order: the modality alone still warns (shown rather than missed).
+        assertThat(imagingOrderService.previewDuplicates(patientId, hospitalId, ImagingModality.XRAY, null, 30))
+            .hasSize(2);
+    }
+
     // ── QA D1920: the duplicate preview is the caller's hospital, bounded ──
 
     @Test

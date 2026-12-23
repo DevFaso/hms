@@ -196,6 +196,14 @@ public class LabOrder extends BaseEntity {
     @Column(name = "reflex_rule_id")
     private UUID reflexRuleId;
 
+    /**
+     * QA R116 RT2-L1 (V746): TRUE on a reflex order added on a VALIDATED result, the only way one is added since
+     * R116-P2-02. NULL on a reflex order from before (backfilled by V725), which fired on a result only typed:
+     * the portal then names its parent without saying « validé ».
+     */
+    @Column(name = "reflex_after_validation")
+    private Boolean reflexAfterValidation;
+
     /** Context (role@hospital) of the ordering user. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "assignment_id", nullable = false,

@@ -166,7 +166,7 @@
                 </td>
               }
               <td class="order-code" [title]="r.labOrderCode || r.labOrderId || ''">
-                {{ shortOrderCode(r.labOrderCode || r.labOrderId) }}
+                <span class="id-nowrap">{{ shortOrderCode(r.labOrderCode || r.labOrderId) }}</span>
               </td>
               <td>
                 <div class="cell-primary">{{ r.patientFullName || '—' }}</div>
@@ -431,7 +431,7 @@
         <div class="panel-header">
           <h2 id="lab-results-dialog-title-1">
             {{ 'LAB_RESULTS.DETAIL_TITLE' | translate }} —
-            {{ shortOrderCode(r.labOrderCode || r.labOrderId) }}
+            <span class="id-nowrap">{{ shortOrderCode(r.labOrderCode || r.labOrderId) }}</span>
           </h2>
           <button
             class="close-btn"
@@ -514,7 +514,9 @@
                     'LAB_RESULTS.OPEN_REQUEST'
                       | translate: { code: shortOrderCode(r.labOrderCode || r.labOrderId) }
                   "
-                  >{{ shortOrderCode(r.labOrderCode || r.labOrderId) }}</a
+                  ><span class="id-nowrap">{{
+                    shortOrderCode(r.labOrderCode || r.labOrderId)
+                  }}</span></a
                 >
               </div>
             }
@@ -1199,9 +1201,10 @@
           {{ 'LAB_RESULTS.DELETE_CONFIRM' | translate }}
           <strong
             >{{ deletingResult()?.labTestName || '—' }} —
-            {{ deletingResult()?.patientFullName || '—' }} ({{
+            {{ deletingResult()?.patientFullName || '—' }} (<span class="id-nowrap">{{
               shortOrderCode(deletingResult()?.labOrderCode)
-            }})</strong
+            }}</span
+            >)</strong
           >
           {{ 'COMMON.CANNOT_UNDO' | translate }}
         </p>
@@ -1235,7 +1238,7 @@
       <div class="modal-header">
         <h2 id="lab-results-dialog-title-4">
           {{ 'LAB_RESULTS.SIGN_TITLE' | translate }} —
-          {{ shortOrderCode(signTarget()?.labOrderCode) }}
+          <span class="id-nowrap">{{ shortOrderCode(signTarget()?.labOrderCode) }}</span>
         </h2>
         <button
           [attr.aria-label]="'COMMON.CLOSE' | translate"

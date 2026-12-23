@@ -1112,7 +1112,14 @@ export class ImagingComponent implements OnInit {
       this.form.hospitalId,
       this.form.modality,
       (this.form.bodyRegion ?? '').trim().toLowerCase(),
+      this.form.catalogueItemId ?? '',
+      (this.form.studyType ?? '').trim().toLowerCase(),
     ].join('|');
+  }
+
+  /** QA R116 RT1-L1: the exam being ordered, which tells two studies apart when no region is given. */
+  private examOrdered(): { studyType?: string; catalogueItemId?: string } {
+    return { studyType: this.form.studyType, catalogueItemId: this.form.catalogueItemId };
   }
 
   private clearDuplicateWarning(): void {
@@ -1178,7 +1185,12 @@ export class ImagingComponent implements OnInit {
     };
     this.saving.set(true);
     this.previewSub = this.imagingService
-      .checkDuplicates(this.form.patientId, this.form.modality, this.form.bodyRegion)
+      .checkDuplicates(
+        this.form.patientId,
+        this.form.modality,
+        this.form.bodyRegion,
+        this.examOrdered(),
+      )
       .subscribe({
         next: (matches) => {
           this.previewSub = null;
@@ -1331,7 +1343,12 @@ export class ImagingComponent implements OnInit {
     const key = this.duplicateKey();
     const session = this.dialogSession;
     this.imagingService
-      .checkDuplicates(this.form.patientId, this.form.modality, this.form.bodyRegion)
+      .checkDuplicates(
+        this.form.patientId,
+        this.form.modality,
+        this.form.bodyRegion,
+        this.examOrdered(),
+      )
       .subscribe({
         next: (matches) => {
           if (session !== this.dialogSession || !this.showModal() || key !== this.duplicateKey()) {

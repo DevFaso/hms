@@ -114,6 +114,14 @@ textarea:focus-visible {
   border: 0;
 }
 
+/* QA R116 RT2-L2: an identifier (an order number, « LAB-000038 ») is read in one piece. At 390 px the
+   line broke at its hyphen, « LAB- » on one line and « 000038 » on the next. Every element that shows one
+   carries this class (guard: scripts/identifiers-unbroken.test.mjs); inside running text, such as a
+   notification, the unbrokenIds pipe wraps each identifier in it. */
+.id-nowrap {
+  white-space: nowrap;
+}
+
 /* ── Reduced motion (WCAG 2.3.3, task 23) ───────────────────────────
    Users who set "reduce motion" at the OS level get near-instant
    animations and transitions everywhere. Durations are forced to
@@ -1392,7 +1400,12 @@ textarea {
      `white-space: nowrap` on a name, a description or a badge (sized for a
      wide table column) is not inherited from the cell's `normal`, and kept
      the organisation's name and description past the card's edge. */
-  #{$sel} > :is(tbody, tfoot) > tr > :is(td, th) :not(.material-symbols-outlined, .material-icons) {
+  /* An identifier (.id-nowrap, QA R116 RT2-L2) stays in one piece in the card too. */
+  #{$sel}
+    > :is(tbody, tfoot)
+    > tr
+    > :is(td, th)
+    :not(.material-symbols-outlined, .material-icons, .id-nowrap) {
     white-space: normal !important;
     overflow-wrap: anywhere;
   }
