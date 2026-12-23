@@ -182,6 +182,25 @@ class PharmacyClaimServiceImplTest {
     }
 
     @Test
+    @DisplayName("R116-P1-02: a claim made with no reference names the insurer it is asked of")
+    void theClaimNamesTheInsurer() {
+        FillCoverShare cover = mock(FillCoverShare.class);
+        service.setFillCoverShare(cover);
+        when(cover.claimRuleShare(dispense, hospitalId)).thenReturn(Optional.of(new BigDecimal("4500")));
+        when(cover.insurerName(dispense, hospitalId)).thenReturn(Optional.of("Mutuelle Test"));
+        claimable();
+        PharmacyClaimRequestDTO untyped = request();
+        untyped.setAmount(null);
+        untyped.setCoverageReference(null);
+
+        service.createClaim(untyped);
+
+        org.mockito.ArgumentCaptor<PharmacyClaim> saved = org.mockito.ArgumentCaptor.forClass(PharmacyClaim.class);
+        verify(claimRepository).save(saved.capture());
+        assertThat(saved.getValue().getCoverageReference()).isEqualTo("Mutuelle Test");
+    }
+
+    @Test
     @DisplayName("QA D3408 (r70): a typed amount that is not the insurer share by the plan is refused, naming it")
     void d3408_aTypedAmountOtherThanThePlanShareIsRefused() {
         FillCoverShare cover = mock(FillCoverShare.class);

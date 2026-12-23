@@ -42,6 +42,8 @@ public class ReceptionQueueItemDTO {
     private int waitMinutes;
     private UUID encounterId;
     private boolean hasInsuranceIssue;
+    /** R116-P1-09: which one, as the worklist names it (SelfPayStanding): no insurance is not called a problem. */
+    private String insuranceIssueType;
     private boolean hasOutstandingBalance;
     /**
      * QA D4236 (r81): on the « Paiements en attente » rows only, what the patient owes here (the patient's share of

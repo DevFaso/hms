@@ -70,7 +70,8 @@ class DispensePatientStripGuardTest {
     @DisplayName("the strip carries what a fill needs and nothing else of the record")
     void theStripStaysMinimal() {
         assertThat(componentsOf(DispensePatientStripDTO.class)).containsExactlyInAnyOrder("patientId", "dateOfBirth",
-            "ageYears", "gender", "latestWeightKg", "latestWeightRecordedAt", "allergies", "allergiesWithheld");
+            "ageYears", "gender", "latestWeightKg", "latestWeightRecordedAt", "latestWeightHospitalName", "allergies",
+            "allergiesWithheld");
         assertThat(componentsOf(DispensePatientStripDTO.Allergy.class))
             .containsExactlyInAnyOrder("id", "allergenDisplay", "severity");
     }

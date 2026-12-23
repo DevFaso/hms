@@ -248,6 +248,12 @@ public class OrderChargeService {
     }
 
     private static String labelOf(OrderChargeSource.ServedOrder order) {
-        return order.labelCode() != null ? MessageUtil.resolveOrRaw(order.labelCode()) : order.label();
+        if (order.labelCode() == null) {
+            return order.label();
+        }
+        // R116-P1-03: worded for the middle of a sentence (« Transfusion : plasma … »); alone, it starts one.
+        String words = MessageUtil.resolveOrRaw(order.labelCode());
+        return words == null || words.isEmpty() ? words : words.substring(0, 1).toUpperCase(java.util.Locale.ROOT)
+            + words.substring(1);
     }
 }

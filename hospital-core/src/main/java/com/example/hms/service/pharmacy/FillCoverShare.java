@@ -108,6 +108,29 @@ public class FillCoverShare {
                 .map(InvoiceCoverageService.CoverageQuote::payerShare);
     }
 
+    /**
+     * R116-P1-02: the insurer a claim for this fill is asked of, by name, on the coverage {@link #claimRuleShare} takes
+     * the claim's amount from; empty when no coverage is in force.
+     */
+    public Optional<String> insurerName(Dispense fill, UUID hospitalId) {
+        boolean handedOver = fill != null && (fill.getStatus() == DispenseStatus.COMPLETED
+                || fill.getStatus() == DispenseStatus.PARTIAL);
+        return insurerName(fill, hospitalId, !handedOver && coverShare(fill, hospitalId).isEmpty());
+    }
+
+    /**
+     * The same at the hand-over itself (review of #1775): the share was chosen as a new one just before the fill left
+     * ({@link #planReceivable}), so the insurer is the one that rule chose, though the fill now reads as handed over.
+     */
+    public Optional<String> insurerNameAtHandOver(Dispense fill, UUID hospitalId) {
+        return insurerName(fill, hospitalId, true);
+    }
+
+    private Optional<String> insurerName(Dispense fill, UUID hospitalId, boolean newShare) {
+        return fill == null || fill.getPatient() == null ? Optional.empty()
+                : invoiceCoverage.insurerNameOn(fill.getPatient().getId(), hospitalId, serviceDay(fill), newShare);
+    }
+
     /** The day a fill's insurer share is read on: its hand-over day once it left, else today. */
     public LocalDate serviceDay(Dispense fill) {
         boolean handedOver = fill != null && (fill.getStatus() == DispenseStatus.COMPLETED

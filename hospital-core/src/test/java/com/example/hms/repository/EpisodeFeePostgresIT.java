@@ -1,0 +1,278 @@
+package com.example.hms.repository;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.example.hms.exception.BusinessException;
+import com.example.hms.model.BillingInvoice;
+import com.example.hms.service.AuditEventLogService;
+import com.example.hms.service.billing.ConsultationFeeDecision;
+import com.example.hms.service.billing.EmergencyEpisodeConsultation;
+import com.example.hms.service.billing.EpisodeFeeGuard;
+import com.example.hms.service.billing.HospitalBillingPolicyService;
+import com.example.hms.service.billing.TariffResolver;
+import java.time.LocalDateTime;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+/**
+ * Review of #1775 on PostgreSQL built by Liquibase (V742): the consultation fee of an episode is billed once, and never
+ * lost: two admissions the same day are two episodes, and the invoice a stay relied on is not cancelled, whichever of
+ * the two runs first.
+ */
+@Testcontainers
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@ActiveProfiles("test")
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Import({com.example.hms.security.EncryptionKeyHolder.class, ConsultationFeeDecision.class,
+    EmergencyEpisodeConsultation.class, EpisodeFeeGuard.class})
+@org.junit.jupiter.api.Timeout(180)
+class EpisodeFeePostgresIT {
+
+    @Container
+    @SuppressWarnings("resource")
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine")
+        .withDatabaseName("hms_episode_fee")
+        .withUsername("hms_test_user")
+        .withPassword("hms_test_pass");
+
+    @DynamicPropertySource
+    static void realDatabase(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
+        registry.add("spring.jpa.database-platform", () -> "org.hibernate.dialect.PostgreSQLDialect");
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "none");
+        registry.add("spring.liquibase.enabled", () -> "true");
+        registry.add("spring.sql.init.mode", () -> "never");
+    }
+
+    @Autowired private ConsultationFeeDecision decision;
+    @Autowired private EpisodeFeeGuard guard;
+    @Autowired private EncounterRepository encounters;
+    @Autowired private BillingInvoiceRepository invoices;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private PlatformTransactionManager transactions;
+
+    @MockitoBean private AuditEventLogService audit;
+    @MockitoBean private HospitalBillingPolicyService billingPolicy;
+    @MockitoBean private TariffResolver tariffResolver;
+
+    private final LocalDateTime today = LocalDateTime.now().toLocalDate().atStartOfDay();
+    private UUID hospital;
+    private UUID patient;
+    private UUID staff;
+    private UUID assignment;
+
+    @BeforeEach
+    void seed() {
+        hospital = UUID.randomUUID();
+        patient = UUID.randomUUID();
+        staff = UUID.randomUUID();
+        assignment = UUID.randomUUID();
+        UUID user = UUID.randomUUID();
+        seeded(() -> {
+            jdbc.update("""
+                INSERT INTO hospital.hospitals (id, code, name, active, created_at, updated_at)
+                VALUES (?, ?, 'Hopital Test', true, now(), now())
+                """, hospital, "FEE-" + tag(hospital));
+            jdbc.update("""
+                INSERT INTO clinical.patients (id, user_id, first_name, last_name, date_of_birth, phone_number_primary,
+                    is_active, created_at, updated_at)
+                VALUES (?, ?, 'Awa', 'Fixture', DATE '1990-06-15', ?, true, now(), now())
+                """, patient, UUID.randomUUID(), "+226 70 " + tag(patient));
+            jdbc.update("""
+                INSERT INTO hospital.staff (id, user_id, hospital_id, assignment_id, active, employment_type, job_title,
+                    created_at, updated_at)
+                VALUES (?, ?, ?, ?, true, 'FULL_TIME', 'PHYSICIAN', now(), now())
+                """, staff, user, hospital, assignment);
+        });
+    }
+
+    private static String tag(UUID id) {
+        return id.toString().substring(0, 8);
+    }
+
+    /** Rows whose foreign keys say nothing here are written with the constraint triggers off. */
+    private void seeded(Runnable inserts) {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            inserts.run();
+        });
+    }
+
+    private UUID visit(UUID admission, LocalDateTime began, LocalDateTime closed) {
+        UUID id = UUID.randomUUID();
+        seeded(() -> jdbc.update("""
+            INSERT INTO clinical.encounters (id, patient_id, staff_id, hospital_id, assignment_id, encounter_type,
+                encounter_date, status, checkout_timestamp, admission_id, code, version, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, 'OUTPATIENT', ?, 'COMPLETED', ?, ?, ?, 0, ?, ?)
+            """, id, patient, staff, hospital, assignment, began, closed, admission, "ENC-" + tag(id), began, began));
+        return id;
+    }
+
+    private UUID admission(LocalDateTime admitted, LocalDateTime discharged) {
+        UUID id = UUID.randomUUID();
+        seeded(() -> jdbc.update("""
+            INSERT INTO public.admissions (id, patient_id, hospital_id, admitting_provider_id, admission_type, status,
+                acuity_level, admission_date_time, actual_discharge_date_time, chief_complaint, created_at, updated_at)
+            VALUES (?, ?, ?, ?, 'EMERGENCY', 'DISCHARGED', 'LEVEL_3_MAJOR', ?, ?, 'Test', ?, ?)
+            """, id, patient, hospital, staff, admitted, discharged, admitted, admitted));
+        return id;
+    }
+
+    /** A draft with one consultation line. */
+    private UUID bill(UUID visit) {
+        UUID id = UUID.randomUUID();
+        seeded(() -> {
+            jdbc.update("""
+                INSERT INTO billing.billing_invoices (id, patient_id, hospital_id, encounter_id, invoice_number,
+                    invoice_date, due_date, total_amount, amount_paid, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, current_date, current_date, 5000, 0, 'DRAFT', now(), now())
+                """, id, patient, hospital, visit, "FEE-" + tag(id));
+            jdbc.update("""
+                INSERT INTO billing.invoice_items (id, billing_invoice_id, item_description, quantity, unit_price,
+                    total_price, item_category, coverage_category, assignment_id, created_at, updated_at)
+                VALUES (?, ?, 'Consultation', 1, 5000, 5000, 'SERVICE', 'CONSULTATION', ?, now(), now())
+                """, UUID.randomUUID(), id, assignment);
+        });
+        return id;
+    }
+
+    private boolean due(UUID stayVisit) {
+        return Boolean.TRUE.equals(new TransactionTemplate(transactions).execute(status ->
+            decision.defaultConsultationDue(encounters.findById(stayVisit).orElseThrow())));
+    }
+
+    /** What the invoice service does on a cancellation: the visit's lock, the question, the status. */
+    private void cancel(UUID invoiceId) {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> cancelInTransaction(invoiceId));
+    }
+
+    private void cancelInTransaction(UUID invoiceId) {
+        guard.lockVisitOf(invoiceId);
+        BillingInvoice invoice = invoices.findLockedById(invoiceId).orElseThrow();
+        guard.requireInvoiceNotReliedOn(invoice);
+        jdbc.update("UPDATE billing.billing_invoices SET status = 'CANCELLED' WHERE id = ?", invoiceId);
+    }
+
+    @Test
+    @DisplayName("08:00 visit billed, 09:00 stay: one fee; discharged 11:00, 15:00 stay: its own fee")
+    void twoAdmissionsTheSameDayAreTwoEpisodes() {
+        UUID desk = visit(null, today.plusHours(8), today.plusHours(8).plusMinutes(30));
+        bill(desk);
+        UUID first = visit(admission(today.plusHours(9), today.plusHours(11)), today.plusHours(9), today.plusHours(11));
+        UUID second = visit(admission(today.plusHours(15), today.plusHours(18)), today.plusHours(15),
+            today.plusHours(18));
+
+        assertThat(due(first)).as("the first stay").isFalse();
+        assertThat(due(second)).as("the second stay").isTrue();
+        assertThat(jdbc.queryForObject("SELECT consultation_fee_visit_id FROM clinical.encounters WHERE id = ?",
+            UUID.class, first)).isEqualTo(desk);
+    }
+
+    @Test
+    @DisplayName("the invoice a stay relied on is not cancelled until the stay bills a consultation")
+    void theInvoiceReliedOnStays() {
+        UUID desk = visit(null, today.plusHours(8), today.plusHours(9));
+        UUID invoice = bill(desk);
+        UUID stay = visit(admission(today.plusHours(10), today.plusHours(20)), today.plusHours(10), today.plusHours(20));
+        assertThat(due(stay)).isFalse();
+
+        assertThatThrownBy(() -> cancel(invoice)).isInstanceOf(BusinessException.class)
+            .extracting("messageKey").isEqualTo("billing.invoice.episodeFeeReliedOn");
+
+        bill(stay);
+        cancel(invoice);
+        assertThat(jdbc.queryForObject("SELECT status FROM billing.billing_invoices WHERE id = ?", String.class, invoice))
+            .isEqualTo("CANCELLED");
+    }
+
+    @Test
+    @DisplayName("race: a cancellation made while the stay is being billed waits for it, then is refused")
+    void aCancellationDuringTheStaysCheckoutIsRefused() throws Exception {
+        UUID invoice = bill(visit(null, today.plusHours(8), today.plusHours(9)));
+        UUID stay = visit(admission(today.plusHours(10), today.plusHours(20)), today.plusHours(10), today.plusHours(20));
+        CountDownLatch decided = new CountDownLatch(1);
+        CountDownLatch mayCommit = new CountDownLatch(1);
+        CompletableFuture<Boolean> checkout = CompletableFuture.supplyAsync(() ->
+            new TransactionTemplate(transactions).execute(status -> {
+                boolean fee = decision.defaultConsultationDue(encounters.findById(stay).orElseThrow());
+                decided.countDown();
+                await(mayCommit);
+                return fee;
+            }));
+        assertThat(decided.await(30, TimeUnit.SECONDS)).isTrue();
+        CompletableFuture<Void> cancellation = CompletableFuture.runAsync(() -> cancel(invoice));
+        try {
+            assertThatThrownBy(() -> cancellation.get(2, TimeUnit.SECONDS)).as("it waits")
+                .isInstanceOf(TimeoutException.class);
+        } finally {
+            mayCommit.countDown();
+        }
+
+        assertThat(checkout.get(30, TimeUnit.SECONDS)).isFalse();
+        assertThatThrownBy(() -> cancellation.get(30, TimeUnit.SECONDS)).hasCauseInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @DisplayName("race: a stay billed while the invoice is being cancelled waits for it, then bills its own fee")
+    void aCheckoutDuringTheCancellationBillsItsFee() throws Exception {
+        UUID invoice = bill(visit(null, today.plusHours(8), today.plusHours(9)));
+        UUID stay = visit(admission(today.plusHours(10), today.plusHours(20)), today.plusHours(10), today.plusHours(20));
+        CountDownLatch cancelled = new CountDownLatch(1);
+        CountDownLatch mayCommit = new CountDownLatch(1);
+        CompletableFuture<Void> cancellation = CompletableFuture.runAsync(() ->
+            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                cancelInTransaction(invoice);
+                cancelled.countDown();
+                await(mayCommit);
+            }));
+        assertThat(cancelled.await(30, TimeUnit.SECONDS)).isTrue();
+        CompletableFuture<Boolean> checkout = CompletableFuture.supplyAsync(() -> due(stay));
+        try {
+            assertThatThrownBy(() -> checkout.get(2, TimeUnit.SECONDS)).as("it waits")
+                .isInstanceOf(TimeoutException.class);
+        } finally {
+            mayCommit.countDown();
+        }
+
+        cancellation.get(30, TimeUnit.SECONDS);
+        assertThat(checkout.get(30, TimeUnit.SECONDS)).as("the stay bills its own").isTrue();
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(60, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("not released");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
+        }
+    }
+}

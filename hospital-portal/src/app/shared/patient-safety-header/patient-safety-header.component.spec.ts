@@ -210,4 +210,40 @@ describe('PatientSafetyHeaderComponent', () => {
     expect(value).toContain('CHART.ALLERGIES_WITHHELD');
     expect(value).not.toContain('PATIENT_SAFETY.NO_KNOWN_ALLERGIES');
   });
+  describe('QA R116-P5-04 / P5-07: across hospitals', () => {
+    function withheldSummary(): PatientStoryboard {
+      return {
+        ...summary({ bloodType: null, latestWeightKg: null, latestWeightRecordedAt: null }),
+        allergies: [],
+        hasHighSeverityAllergy: false,
+        recordsWithheld: true,
+      };
+    }
+
+    it('says nothing is « none » while other hospitals are withheld', () => {
+      storyboard.getStoryboard.and.returnValue(of(withheldSummary()));
+      const el = show('p-1');
+      expect(text(el, 'patient-safety-allergies')).toContain('CHART.ALLERGIES_WITHHELD');
+      expect(el.textContent).not.toContain('PATIENT_SAFETY.NO_KNOWN_ALLERGIES');
+      expect(text(el, 'patient-safety-weight')).toBe('PATIENT_SAFETY.NOT_WEIGHED_MAY_BE_ELSEWHERE');
+      expect(text(el, 'blood-group-missing')).toBe('BLOOD_GROUP.MISSING_MAY_BE_ELSEWHERE');
+    });
+
+    it('still says « none » when nothing is withheld', () => {
+      storyboard.getStoryboard.and.returnValue(
+        of({ ...withheldSummary(), recordsWithheld: false }),
+      );
+      const el = show('p-1');
+      expect(text(el, 'patient-safety-allergies')).toContain('PATIENT_SAFETY.NO_KNOWN_ALLERGIES');
+      expect(text(el, 'patient-safety-weight')).toBe('PATIENT_SAFETY.NOT_WEIGHED');
+    });
+
+    it('names the hospital a weight taken elsewhere comes from', () => {
+      storyboard.getStoryboard.and.returnValue(
+        of(summary({ latestWeightHospitalName: 'Clinique Test Nongr-Maasem' })),
+      );
+      const el = show('p-1');
+      expect(text(el, 'patient-safety-weight-elsewhere')).toBe('PATIENT_SAFETY.WEIGHED_AT');
+    });
+  });
 });

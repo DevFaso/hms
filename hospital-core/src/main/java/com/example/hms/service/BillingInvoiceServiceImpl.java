@@ -154,6 +154,14 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         this.cancelledOrderBilling = cancelledOrderBilling;
     }
 
+    /** Review of #1775: the consultation fee of an episode is never lost with its invoice. Optional like the above. */
+    private com.example.hms.service.billing.EpisodeFeeGuard episodeFee;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEpisodeFee(com.example.hms.service.billing.EpisodeFeeGuard episodeFee) {
+        this.episodeFee = episodeFee;
+    }
+
     private void attachCreator(BillingInvoice invoice, UUID creatorId) {
         if (creatorId != null && userRepository != null) {
             userRepository.findById(creatorId).ifPresent(invoice::setCreatedByUser);
@@ -1163,6 +1171,10 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
     @Override
     @Transactional
     public BillingInvoiceResponseDTO updateInvoice(UUID id, BillingInvoiceRequestDTO dto, Locale locale) {
+        // Review of #1775: the visit before the invoice, the order a checkout locks them in.
+        if (episodeFee != null && (dto.getStatus() == InvoiceStatus.CANCELLED || dto.getEncounterReference() != null)) {
+            episodeFee.lockVisitOf(id);
+        }
         // Locked like a payment declaration, so a declaration cannot slip in
         // between the patient-lock check and the reassignment.
         BillingInvoice invoice = invoiceRepository.findLockedById(id)
@@ -1207,7 +1219,12 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         // QA D303/D308: a body without an encounter reference keeps the visit
         // link (the QA's PUT and older clients omit it); a blank one unlinks.
         if (dto.getEncounterReference() != null) {
-            invoice.setEncounter(resolveEncounter(dto, hospitalId));
+            com.example.hms.model.Encounter named = resolveEncounter(dto, hospitalId);
+            if (episodeFee != null && invoice.getEncounter() != null
+                && (named == null || !invoice.getEncounter().getId().equals(named.getId()))) {
+                episodeFee.requireInvoiceNotReliedOn(invoice);
+            }
+            invoice.setEncounter(named);
         }
         // QA D403: checked after both moves, so a new patient with the kept
         // visit, or a new visit with the kept patient, is refused alike.
@@ -1228,6 +1245,9 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         }
         boolean cancelling = nextStatus == InvoiceStatus.CANCELLED && invoice.getStatus() != InvoiceStatus.CANCELLED;
         if (cancelling) {
+            if (episodeFee != null) {
+                episodeFee.requireInvoiceNotReliedOn(invoice);
+            }
             recordCancellation(invoice, dto.getCancelReason(), wasDraft);
         }
         invoice.setStatus(nextStatus);
@@ -1435,6 +1455,9 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
     @Override
     @Transactional
     public void deleteInvoice(UUID id, Locale locale) {
+        if (episodeFee != null) {
+            episodeFee.lockVisitOf(id);
+        }
         BillingInvoice invoice = invoiceRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, id));
         // ── Tenant isolation ──
@@ -1454,6 +1477,9 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         // one is cancelled (status CANCELLED), which keeps its number.
         if (invoice.getStatus() != InvoiceStatus.DRAFT) {
             throw new BusinessException("billing.invoice.deleteOnlyDraft");
+        }
+        if (episodeFee != null) {
+            episodeFee.requireInvoiceNotReliedOn(invoice);
         }
         invoiceRepository.deleteById(id);
     }

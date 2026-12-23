@@ -89,6 +89,13 @@ public interface PatientVitalSignRepository extends JpaRepository<PatientVitalSi
     Optional<PatientVitalSign> findFirstByPatient_IdAndHospital_IdAndWeightKgIsNotNullOrderByRecordedAtDesc(
         UUID patientId, UUID hospitalId);
 
+    /**
+     * QA R116-P5-07: the newest weighings across the readable hospitals, for the safety header and the
+     * dispense strip (the vitals tab reads the same set).
+     */
+    List<PatientVitalSign> findByPatient_IdAndHospital_IdInAndWeightKgIsNotNullOrderByRecordedAtDesc(
+        UUID patientId, java.util.Collection<UUID> hospitalIds, Pageable pageable);
+
     /** Round 18 (QA D935): as above, without a hospital scope (the CDS hooks' unscoped calls). */
     Optional<PatientVitalSign> findFirstByPatient_IdAndWeightKgIsNotNullOrderByRecordedAtDesc(UUID patientId);
 
