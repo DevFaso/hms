@@ -328,6 +328,8 @@ class ImagingOrderServiceImplTest {
         com.example.hms.model.User sessionUser = signer(sessionUserId, "Ada", "Session");
         org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
             new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(sessionUser, null, List.of()));
+        com.example.hms.service.billing.CancelledOrderBilling billing = mock(com.example.hms.service.billing.CancelledOrderBilling.class);
+        imagingOrderService.setCancelledOrderBilling(billing);
         ImagingOrderResponseDTO result;
         try {
             result = imagingOrderService.updateOrderStatus(orderId, request);
@@ -335,6 +337,8 @@ class ImagingOrderServiceImplTest {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
         }
 
+        // QA R116-P2-01: the cancelled order leaves its draft invoice in the same transaction.
+        verify(billing).orderWithdrawn(com.example.hms.service.billing.BillableOrderType.IMAGING_ORDER, orderId, hospitalId);
         assertThat(order.getStatus()).isEqualTo(ImagingOrderStatus.CANCELLED);
         assertThat(order.getCancellationReason()).isEqualTo("Duplicate order");
         assertThat(order.getCancelledByUserId()).isEqualTo(sessionUserId).isNotEqualTo(performerId);
@@ -3004,8 +3008,11 @@ class ImagingOrderServiceImplTest {
             .isInstanceOf(com.example.hms.exception.BusinessException.class);
         assertThat(order.getStatus()).isEqualTo(ImagingOrderStatus.DRAFT);
 
+        com.example.hms.service.billing.CancelledOrderBilling billing = mock(com.example.hms.service.billing.CancelledOrderBilling.class);
+        imagingOrderService.setCancelledOrderBilling(billing);
         imagingOrderService.withdrawPendingRequest(orderId, "Demande saisie pour le mauvais patient");
 
+        verify(billing).orderWithdrawn(com.example.hms.service.billing.BillableOrderType.IMAGING_ORDER, orderId, hospitalId);
         assertThat(order.getStatus()).isEqualTo(ImagingOrderStatus.CANCELLED);
         assertThat(order.getCancelledByUserId()).isEqualTo(nurse);
         assertThat(order.getCancelledByName()).isEqualTo("Awa Infirmière");

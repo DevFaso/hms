@@ -171,6 +171,12 @@
               </td>
               <td [attr.data-testid]="'lab-prescriber-' + order.id">
                 {{ order.orderingStaffName || '—' }}
+                @if (order.reflexOrder) {
+                  <!-- R116-P2-02: a reflex rule, not the prescriber, added this order. -->
+                  <div class="cell-secondary" [attr.data-testid]="'lab-reflex-' + order.id">
+                    {{ 'LAB.REFLEX_ORDER.AUTOMATIC' | translate }}
+                  </div>
+                }
               </td>
               @if (showHospitalColumn()) {
                 <td>
@@ -369,6 +375,20 @@
                 >{{ o.orderingStaffName || '—' }}</span
               >
             </div>
+            @if (o.reflexOrder) {
+              <!-- R116-P2-02: added by a reflex rule; the parent is named by its number, never its id. -->
+              <div class="detail-field" data-testid="detail-reflex">
+                <span class="field-label">{{ 'LAB.REFLEX_ORDER.AUTOMATIC' | translate }}</span><span
+                  class="field-value"
+                  >{{
+                    o.reflexParentOrderCode
+                      ? ('LAB.REFLEX_ORDER.AFTER_ORDER'
+                        | translate: { code: o.reflexParentOrderCode })
+                      : ('LAB.REFLEX_ORDER.AFTER_OTHER_ORDER' | translate)
+                  }}</span
+                >
+              </div>
+            }
             <div class="detail-field">
               <span class="field-label">{{ 'LAB.ORDER_DATE' | translate }}</span><span
                 class="field-value"

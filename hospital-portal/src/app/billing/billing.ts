@@ -18,6 +18,7 @@ import {
   BillingService,
   BillingInvoiceResponse,
   BillingInvoiceRequest,
+  CancelledOrderRemoval,
   InvoiceItemCategory,
   InvoiceItemResponse,
   InvoiceMailRecipientOptions,
@@ -45,6 +46,7 @@ import { CashSessionComponent } from './cash-session/cash-session.component';
 import { InvoiceRefundsComponent } from './refunds/invoice-refunds.component';
 import { InvoicePayerSharesComponent } from './payer-shares/invoice-payer-shares.component';
 import { RefundQueueComponent } from './refunds/refund-queue.component';
+import { UnbilledOrdersComponent } from './unbilled-orders/unbilled-orders.component';
 import { formatCfa } from '../shared/i18n/app-locale';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { DashPipe } from '../shared/pipes/dash.pipe';
@@ -130,6 +132,9 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
   return Number.isInteger(value) && value >= 1 ? null : 'BILLING.LINE_QUANTITY_POSITIVE';
 }
 
+/** QA R116-P2-01: the kinds of order whose cancellation can take a line off or flag it. */
+const CANCELLED_ORDER_TYPES = ['LAB_ORDER', 'IMAGING_ORDER', 'PROCEDURE_ORDER', 'TRANSFUSION'];
+
 @Component({
   selector: 'app-billing',
   standalone: true,
@@ -153,6 +158,7 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
     InvoiceRefundsComponent,
     InvoicePayerSharesComponent,
     RefundQueueComponent,
+    UnbilledOrdersComponent,
     RouterLink,
     FiscalNoticeComponent,
     LinePreAuthorisationComponent,
@@ -194,6 +200,43 @@ export class BillingComponent implements OnInit {
     'ROLE_BILLING_SPECIALIST',
     'ROLE_RECEPTIONIST',
   ]);
+
+  /**
+   * QA R116-P2-01: issued lines of cancelled orders still waiting for a credit note, for the roles that issue one
+   * (the server checks again).
+   */
+  // rbac-inline-ok: the readers of GET /invoice-items/order-cancellations/to-credit
+  readonly canSeeCancelledOrderLines = this.roleContext.hasAnyActiveRole([
+    'ROLE_SUPER_ADMIN',
+    'ROLE_HOSPITAL_ADMIN',
+    'ROLE_ACCOUNTANT',
+    'ROLE_BILLING_SPECIALIST',
+  ]);
+  readonly cancelledOrderLinesToCredit = signal<InvoiceItemResponse[]>([]);
+  /** QA r115: who reads the orders to bill, and who bills them (UnbilledOrderController); the server checks again. */
+  // rbac-inline-ok: the list's reader roles, no route of its own
+  readonly canSeeUnbilledOrders = this.roleContext.hasAnyActiveRole([
+    'ROLE_SUPER_ADMIN',
+    'ROLE_HOSPITAL_ADMIN',
+    'ROLE_BILLING_SPECIALIST',
+    'ROLE_ACCOUNTANT',
+  ]);
+  get canBillOrders(): boolean {
+    return (
+      this.capabilities.canWrite('moneyWrite') &&
+      // rbac-inline-ok: the billing writers, less the super-admin
+      this.roleContext.hasAnyActiveRole([
+        'ROLE_HOSPITAL_ADMIN',
+        'ROLE_BILLING_SPECIALIST',
+        'ROLE_ACCOUNTANT',
+      ])
+    );
+  }
+  /** QA r115: an order was billed: its draft opens, and the list and the tiles are read again. */
+  onOrderBilled(invoiceId: string): void {
+    this.reloadInvoicesAfterChange(this.page());
+    this.openInvoiceById(invoiceId);
+  }
 
   /** QA D1059: the date range of the last search run, which the KPI tiles follow. */
   private appliedRange: { fromDate?: string; toDate?: string } = {};
@@ -372,6 +415,8 @@ export class BillingComponent implements OnInit {
     this.items().some((line) => Number(line.payerShareAmount ?? 0) > 0),
   );
   itemsLoading = signal(false);
+  /** QA R116-P2-01: the lines this invoice lost because their order was cancelled. */
+  orderRemovals = signal<CancelledOrderRemoval[]>([]);
   itemSaving = signal(false);
   newItemDescription = signal('');
   newItemCategory = signal<InvoiceItemCategory>('SERVICE');
@@ -586,6 +631,7 @@ export class BillingComponent implements OnInit {
         this.toast.success(this.translate.instant('BILLING.ADJUSTMENT_REVERSED'));
         this.applyUpdated(updated);
         this.loadAdjustments(updated.id);
+        this.loadCancelledOrderLines();
       },
       error: (err: HttpErrorResponse) => {
         this.adjustmentReversalSaving.set(false);
@@ -650,6 +696,8 @@ export class BillingComponent implements OnInit {
           this.toast.success(this.translate.instant('BILLING.ADJUSTMENT_SAVED'));
           this.applyUpdated(updated);
           this.loadAdjustments(updated.id);
+          // QA R116-P2-01: a credit note on a cancelled order's line takes it off the list to settle.
+          if (type === 'CREDIT_NOTE') this.loadCancelledOrderLines();
         },
         error: (err: HttpErrorResponse) => {
           this.adjustmentSaving.set(false);
@@ -671,6 +719,7 @@ export class BillingComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadInvoices();
+    this.loadCancelledOrderLines();
     const invoiceId = this.route.snapshot.queryParamMap.get('invoiceId');
     if (invoiceId) this.openInvoiceById(invoiceId);
   }
@@ -1260,8 +1309,29 @@ export class BillingComponent implements OnInit {
     this.loadItems(invoiceId);
   }
 
+  /** QA R116-P2-01: the issued lines of cancelled orders waiting for a credit note. */
+  loadCancelledOrderLines(): void {
+    if (!this.canSeeCancelledOrderLines) return;
+    this.billingService.getCancelledOrderLinesToCredit().subscribe({
+      next: (lines) => this.cancelledOrderLinesToCredit.set(lines ?? []),
+      error: () => this.cancelledOrderLinesToCredit.set([]),
+    });
+  }
+
+  /** QA R116-P2-01: the label of a cancelled order's kind; a kind this screen does not know shows nothing. */
+  cancelledOrderTypeKey(type: string | null | undefined): string | null {
+    return type && CANCELLED_ORDER_TYPES.includes(type)
+      ? `BILLING.CANCELLED_ORDER.TYPE.${type}`
+      : null;
+  }
+
   private loadItems(invoiceId: string, focusLineId?: string): void {
     this.itemsLoading.set(true);
+    this.orderRemovals.set([]);
+    this.billingService.getCancelledOrderRemovals(invoiceId).subscribe({
+      next: (rows) => this.orderRemovals.set(rows ?? []),
+      error: () => this.orderRemovals.set([]),
+    });
     this.billingService.getInvoiceItems(invoiceId).subscribe({
       next: (lines) => {
         this.items.set(lines ?? []);

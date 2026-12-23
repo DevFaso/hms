@@ -67,6 +67,15 @@ public class LabOrderResponseDTO {
     private String status;
     private String priority;
     private String clinicalIndication;
+    /**
+     * R116-P2-02: true when a reflex rule added the order (on the validated result of another order). The
+     * portal labels it « Ajout automatique (règle réflexe) » beside the responsible prescriber.
+     */
+    private boolean reflexOrder;
+    /** The order whose validated result fired the rule, and its readable number (LAB-000037); null otherwise. */
+    private String reflexParentOrderId;
+    private String reflexParentOrderCode;
+    private String reflexRuleId;
     private String medicalNecessityNote;
     private String notes;
 

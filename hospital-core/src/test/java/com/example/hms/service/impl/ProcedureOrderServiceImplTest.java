@@ -254,8 +254,12 @@ class ProcedureOrderServiceImplTest {
         u.setOperativeNote("Review complete");
         when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.IN_PROGRESS)));
         when(procedureOrderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        com.example.hms.service.billing.CancelledOrderBilling billing = mock(com.example.hms.service.billing.CancelledOrderBilling.class);
+        service.setCancelledOrderBilling(billing);
         ProcedureOrderResponseDTO r = service.updateProcedureOrder(orderId, u);
         assertThat(r.getStatus()).isEqualTo(ProcedureOrderStatus.COMPLETED);
+        // QA R116-P2-01: only a cancellation touches the invoice.
+        org.mockito.Mockito.verifyNoInteractions(billing);
     }
 
     @Test void updateProcedureOrder_completedOrder_throws() {
@@ -353,9 +357,13 @@ class ProcedureOrderServiceImplTest {
     @Test void cancelProcedureOrder_success() {
         when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.ORDERED)));
         when(procedureOrderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        com.example.hms.service.billing.CancelledOrderBilling billing = mock(com.example.hms.service.billing.CancelledOrderBilling.class);
+        service.setCancelledOrderBilling(billing);
         ProcedureOrderResponseDTO r = service.cancelProcedureOrder(orderId, "No longer needed");
         assertThat(r.getStatus()).isEqualTo(ProcedureOrderStatus.CANCELLED);
         assertThat(r.getCancellationReason()).isEqualTo("No longer needed");
+        // QA R116-P2-01: the cancelled order leaves its draft invoice in the same transaction.
+        verify(billing).orderWithdrawn(com.example.hms.service.billing.BillableOrderType.PROCEDURE_ORDER, orderId, hospitalId);
     }
 
     @Test void cancelProcedureOrder_alreadyCompleted_throws() {
@@ -617,9 +625,12 @@ class ProcedureOrderServiceImplTest {
         ProcedureOrderUpdateDTO u = new ProcedureOrderUpdateDTO();
         u.setStatus(ProcedureOrderStatus.CANCELLED);
         u.setCancellationReason("Patient declined");
+        com.example.hms.service.billing.CancelledOrderBilling billing = mock(com.example.hms.service.billing.CancelledOrderBilling.class);
+        service.setCancelledOrderBilling(billing);
 
         ProcedureOrderResponseDTO r = service.updateProcedureOrder(orderId, u);
 
+        verify(billing).orderWithdrawn(com.example.hms.service.billing.BillableOrderType.PROCEDURE_ORDER, orderId, hospitalId);
         assertThat(r.getStatus()).isEqualTo(ProcedureOrderStatus.CANCELLED);
         assertThat(r.getCancelledAt()).isNotNull();
         assertThat(r.getCancellationReason()).isEqualTo("Patient declined");
@@ -705,5 +716,112 @@ class ProcedureOrderServiceImplTest {
         assertThat(order.getStatus()).isEqualTo(ProcedureOrderStatus.IN_PROGRESS);
         step.setOperativeNote("  Complete  ");
         assertThat(service.updateProcedureOrder(orderId, step).getOperativeNote()).isEqualTo("Complete");
+    }
+
+    /* ---- QA r115: the visit of an act, the hand-off to billing, the consent to start ---- */
+
+    private com.example.hms.model.Encounter openVisit() {
+        com.example.hms.model.Encounter visit = new com.example.hms.model.Encounter();
+        visit.setId(UUID.randomUUID());
+        visit.setEncounterDate(LocalDateTime.now());
+        when(encounterRepository.findByPatient_IdAndHospital_IdAndStatusNotIn(patientId, hospitalId,
+            com.example.hms.enums.EncounterStatus.CLOSED)).thenReturn(List.of(visit));
+        return visit;
+    }
+
+    @Test void anActThatNamesNoVisitIsFiledOnThePatientsOpenOne() {
+        com.example.hms.model.Encounter visit = openVisit();
+        ProcedureOrderRequestDTO r = new ProcedureOrderRequestDTO();
+        r.setPatientId(patientId); r.setHospitalId(hospitalId); r.setProcedureName("Suture");
+        when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(procedureOrderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(service.createProcedureOrder(r, staffId).getEncounterId()).isEqualTo(visit.getId());
+    }
+
+    @Test void anActPlannedForALaterDayIsNotTodaysVisits_oneLaterTodayIs() {
+        com.example.hms.model.Encounter visit = new com.example.hms.model.Encounter();
+        visit.setId(UUID.randomUUID());
+        visit.setEncounterDate(LocalDateTime.now());
+        org.mockito.Mockito.lenient().when(encounterRepository.findByPatient_IdAndHospital_IdAndStatusNotIn(any(), any(),
+            any())).thenReturn(List.of(visit));
+        when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(procedureOrderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        ProcedureOrderRequestDTO r = new ProcedureOrderRequestDTO();
+        r.setPatientId(patientId); r.setHospitalId(hospitalId); r.setProcedureName("Suture");
+
+        r.setScheduledDatetime(LocalDateTime.now().plusDays(7));
+        assertThat(service.createProcedureOrder(r, staffId).getEncounterId()).isNull();
+        r.setScheduledDatetime(LocalDateTime.now());
+        assertThat(service.createProcedureOrder(r, staffId).getEncounterId()).isEqualTo(visit.getId());
+    }
+
+    @Test void theDayAnActIsPlannedForIsReadOnTheHospitalsCalendar() {
+        hospital.setTimeZone("Pacific/Kiritimati");
+        java.time.ZoneId there = java.time.ZoneId.of("Pacific/Kiritimati");
+        LocalDateTime beforeMidnight = java.time.LocalDate.of(2026, 12, 23).atTime(23, 30).atZone(there)
+            .withZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDateTime();
+
+        assertThat(com.example.hms.service.support.PlannedActs.onALaterDay(beforeMidnight.plusHours(1), beforeMidnight,
+            hospital)).isTrue();
+        assertThat(com.example.hms.service.support.PlannedActs.onALaterDay(beforeMidnight.plusMinutes(10), beforeMidnight,
+            hospital)).isFalse();
+    }
+
+    @Test void aCompletedActIsHandedToBilling() {
+        var events = mock(org.springframework.context.ApplicationEventPublisher.class);
+        service.setEventPublisher(events);
+        when(procedureOrderRepository.findWithLockById(orderId))
+            .thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.IN_PROGRESS)));
+        when(procedureOrderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        service.updateProcedureOrder(orderId, ProcedureOrderUpdateDTO.builder().status(ProcedureOrderStatus.COMPLETED)
+            .procedureConfirmed(true).operativeNote("Done").build());
+
+        verify(events).publishEvent(new com.example.hms.event.BillableOrderServedEvent(
+            com.example.hms.service.billing.BillableOrderType.PROCEDURE_ORDER, orderId, hospitalId));
+    }
+
+    @Test void anActUnderGeneralAnaesthesiaStartsWithAConsentOrAReasonKeptOnTheOrder() {
+        ProcedureOrder order = buildOrder(ProcedureOrderStatus.SCHEDULED);
+        order.setRequiresAnesthesia(true);
+        order.setAnesthesiaType("Générale");
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(order));
+        org.mockito.Mockito.lenient().when(procedureOrderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        UUID nurse = UUID.randomUUID();
+        org.mockito.Mockito.lenient().when(roleValidator.getCurrentUserId()).thenReturn(nurse);
+        var start = ProcedureOrderUpdateDTO.builder().status(ProcedureOrderStatus.IN_PROGRESS).procedureConfirmed(true).build();
+
+        assertThatThrownBy(() -> service.updateProcedureOrder(orderId, start))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "procedureOrder.start.consentOrReason");
+        assertThat(order.getStatus()).isEqualTo(ProcedureOrderStatus.SCHEDULED);
+        verify(procedureOrderRepository, never()).save(any());
+
+        start.setStartWithoutConsentReason("Life-threatening emergency");
+        ProcedureOrderResponseDTO started = service.updateProcedureOrder(orderId, start);
+        assertThat(started.getStatus()).isEqualTo(ProcedureOrderStatus.IN_PROGRESS);
+        assertThat(started.isConsentRequiredToStart()).isTrue();
+        assertThat(started.getStartWithoutConsentReason()).isEqualTo("Life-threatening emergency");
+        assertThat(order.getStartWithoutConsentBy()).isEqualTo(nurse);
+        assertThat(order.getStartWithoutConsentAt()).isNotNull();
+    }
+
+    @Test void withTheConsentRecordedTheActStartsAndNoReasonIsAsked() {
+        ProcedureOrder order = buildOrder(ProcedureOrderStatus.SCHEDULED);
+        order.setRequiresSedation(true);
+        order.setConsentObtained(true);
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(order));
+        when(procedureOrderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        ProcedureOrderResponseDTO started = service.updateProcedureOrder(orderId, ProcedureOrderUpdateDTO.builder()
+            .status(ProcedureOrderStatus.IN_PROGRESS).procedureConfirmed(true).build());
+
+        assertThat(started.getStatus()).isEqualTo(ProcedureOrderStatus.IN_PROGRESS);
+        assertThat(started.getStartWithoutConsentReason()).isNull();
     }
 }

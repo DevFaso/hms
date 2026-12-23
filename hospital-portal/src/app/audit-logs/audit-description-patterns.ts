@@ -1351,6 +1351,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Autoverification on entry$/,
     params: [],
   },
+  // R116-P2-02: the validated result no longer meets the reflex rule that added the order.
+  {
+    key: 'AUDIT.DESC.LAB_REFLEX_ORDER_CANCELLED',
+    re: /^Reflex lab order cancelled: the validated result no longer meets its rule$/,
+    params: [],
+  },
   {
     key: 'AUDIT.DESC.LAB_AUTOVERIFICATION',
     re: /^Autoverification on analyzer flag N via (.+)$/,
@@ -2076,6 +2082,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   {
     key: 'AUDIT.DESC.INVOICE_LINE_DELETED',
     re: /^Draft line (\S+) of invoice (\S+) deleted$/,
+    params: ['line', 'invoice'],
+  },
+  {
+    // QA R116-P2-01: a line of an issued invoice whose order was cancelled afterwards, flagged for a credit note.
+    key: 'AUDIT.DESC.INVOICE_LINE_ORDER_CANCELLED',
+    re: /^Line (\S+) of invoice (\S+) flagged: its order was cancelled$/,
     params: ['line', 'invoice'],
   },
   {

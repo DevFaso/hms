@@ -96,6 +96,11 @@ public class ImpersonationSessionTracker {
         return Optional.ofNullable(active.get(userId));
     }
 
+    /** Whether {@code info} is still the registered session of its super admin, and not one registered since. */
+    public boolean isRegistered(ImpersonationSessionInfo info) {
+        return info != null && info.equals(active.get(info.impersonatorUserId()));
+    }
+
     /**
      * Remove the impersonator's session only if it is still {@code expected}:
      * whoever ends or withdraws a session removes that session, never a newer
@@ -119,6 +124,16 @@ public class ImpersonationSessionTracker {
         Instant now = Instant.now();
         return active.values().stream()
             .filter(info -> originSessionId.equals(info.originSessionId()))
+            .filter(info -> !now.isAfter(info.expiresAt()))
+            .findFirst();
+    }
+
+    /** The non-expired support session whose token is {@code jti}, if any. */
+    public Optional<ImpersonationSessionInfo> findByTokenJti(String jti) {
+        if (jti == null || jti.isBlank()) return Optional.empty();
+        Instant now = Instant.now();
+        return active.values().stream()
+            .filter(info -> jti.equals(info.impersonationTokenJti()))
             .filter(info -> !now.isAfter(info.expiresAt()))
             .findFirst();
     }

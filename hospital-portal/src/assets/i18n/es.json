@@ -2261,6 +2261,7 @@
       "INVOICE_LINE_PRICE_OVERRIDDEN": "Precio de la lista {{version}} modificado en la línea {{line}} de la factura borrador {{invoice}}",
       "INVOICE_LINE_PRICE_RESTORED": "Precio de la lista {{version}} restablecido en la línea {{line}} de la factura borrador {{invoice}}",
       "INVOICE_LINE_DELETED": "Línea {{line}} de la factura borrador {{invoice}} eliminada",
+      "INVOICE_LINE_ORDER_CANCELLED": "Línea {{line}} de la factura {{invoice}} señalada: su orden fue anulada",
       "INVOICE_LINE_DELETED_TARIFF": "Línea {{line}} de la factura borrador {{invoice}} eliminada (precio de la lista {{version}})",
       "NEWBORN_REGISTERED_FROM_DELIVERY": "Recién nacido registrado a partir de un parto",
       "NEWBORN_REGISTRATION_PENDING": "Registro del recién nacido pendiente tras un parto",
@@ -2517,6 +2518,7 @@
       "LAB_AUTOVERIFICATION": "Validación automática (indicador N del analizador) vía {{source}}",
       "LAB_ORDER_COMPLETED_LATE": "Orden de laboratorio completada: sus resultados ya estaban publicados",
       "LAB_AUTOVERIFICATION_ENTRY": "Validación automática al registrar el resultado",
+      "LAB_REFLEX_ORDER_CANCELLED": "Orden de laboratorio refleja cancelada: el resultado validado ya no cumple su regla",
       "HL7_ORU_INGESTED": "Mensaje de resultado (ORU^R01) recibido vía {{source}}",
       "HL7_ADT": "Mensaje de admisión (ADT^{{type}}): {{what}} — {{details}}",
       "DICOM_LOOKUP_AUDIT_ONLY": "Búsqueda del estudio de imagen {{study}} (solo registrada: no hay servidor de imágenes configurado)",
@@ -3083,6 +3085,45 @@
     }
   },
   "BILLING": {
+    "CANCELLED_ORDER": {
+      "REMOVED_TITLE": "Líneas retiradas: orden anulada",
+      "REMOVED_HINT": "Estas líneas salieron de este borrador automáticamente porque su orden fue anulada. No se facturan al paciente.",
+      "REMOVED_ON": "retirada el {{at}}",
+      "FLAG": "Orden anulada después de emitir la factura",
+      "FLAG_HINT": "El importe sigue vigente. Emita una nota de crédito sobre esta línea, según las reglas de reembolso.",
+      "TO_CREDIT_TITLE": "Órdenes anuladas por regularizar ({{count}})",
+      "TO_CREDIT_HINT": "Estas líneas de facturas emitidas facturan una orden anulada. Abra la factura y emita una nota de crédito sobre la línea.",
+      "OPEN_INVOICE": "Factura {{number}}",
+      "TYPE": {
+        "LAB_ORDER": "Análisis de laboratorio",
+        "IMAGING_ORDER": "Estudio de imagen",
+        "PROCEDURE_ORDER": "Procedimiento",
+        "TRANSFUSION": "Transfusión"
+      }
+    },
+    "UNBILLED": {
+      "TITLE": "Actos por facturar ({{count}})",
+      "HINT": "Realizados sin visita que los facture; no figuran en ninguna factura.",
+      "PATIENT": "Paciente",
+      "ORDER": "Acto",
+      "SERVED_AT": "Realizado el",
+      "BILL": "Facturar",
+      "SET_ASIDE": "Quitar de la lista",
+      "BILLED": "Añadido a una factura en borrador.",
+      "SET_ASIDE_DONE": "Quitado de la lista.",
+      "FAILED": "No se pudo completar. Inténtelo de nuevo.",
+      "LOAD_FAILED": "No se pudo cargar la lista de actos por facturar.",
+      "TYPES": {
+        "PROCEDURE_ORDER": "Acto",
+        "TRANSFUSION": "Transfusión",
+        "LAB_ORDER": "Análisis",
+        "IMAGING_ORDER": "Imagen"
+      },
+      "REASONS": {
+        "BILLED_BY_HAND": "Ya facturado a mano",
+        "NOT_CHARGED": "No se cobra al paciente"
+      }
+    },
     "ADJUSTMENTS": "Descuentos, exenciones y notas de crédito",
     "ADD_ADJUSTMENT": "Añadir un descuento o una nota de crédito",
     "ADJUSTMENT_AMOUNT": "Importe (F CFA)",
@@ -5342,6 +5383,11 @@
     },
     "SPECIMEN_ORDER_CLOSED": "Esta solicitud ya tiene un resultado o está anulada: no admite una nueva muestra. Una repetición es una nueva solicitud.",
     "PRESCRIBER": "Prescriptor",
+    "REFLEX_ORDER": {
+      "AUTOMATIC": "Adición automática (regla refleja)",
+      "AFTER_ORDER": "Tras el resultado validado de la orden {{code}}",
+      "AFTER_OTHER_ORDER": "Tras el resultado validado de otra orden"
+    },
     "MRN": "N.º de historia",
     "VIEW_FULL_RESULT": "Ver el resultado completo",
     "TURNAROUND": "Tiempo de respuesta",
@@ -8822,6 +8868,7 @@
         "PRICE_VERSION_ADDED": "Nuevo precio añadido",
         "INVOICE_LINE_PRICE_RESTORED": "Precio de la lista restablecido",
         "INVOICE_LINE_DELETED": "Línea de factura eliminada",
+        "INVOICE_LINE_ORDER_CANCELLED": "Línea de factura señalada: orden anulada",
         "INVOICE_LINE_PRICE_OVERRIDDEN": "Precio de la lista modificado",
         "PRICE_LIST_IMPORTED": "Lista de precios importada",
         "REFUND_REQUESTED": "Refund requested",
@@ -12226,6 +12273,8 @@
     "DEACTIVATION_REASON": "Motivo"
   },
   "PHARMACY": {
+    "FORMULARY_UNKNOWN": "Formulario no conocido",
+    "FORMULARY_UNKNOWN_NOTICE": "No se conoce el formulario de esta farmacia: nada indica si tiene este medicamento. Llámela antes de enviar al paciente.",
     "ANSWER_FOR_ORDER": "{{ order }}: {{ message }}",
     "HOLD_FOR_ORDER": "{{ order }}: la dispensación está retenida por una alergia. Vuelva a abrir la receta para ver el detalle.",
     "ORDER_WRITTEN": "prescrita el {{ date }}",
@@ -12396,7 +12445,6 @@
     "NEW_PHARMACY": "Nueva farmacia",
     "NEW_TRANSACTION": "Nueva transacción",
     "NOTES": "Notas",
-    "NOT_ON_FORMULARY": "Fuera del formulario",
     "NOT_SCANNED": "Sin escanear",
     "NO_ALERTS": "Sin alertas",
     "NO_DISPENSES_YET": "Sin dispensaciones registradas todavía",
@@ -13308,6 +13356,9 @@
     "DEPLETION": "Agotamiento estimado"
   },
   "PROCEDURES": {
+    "START_NO_CONSENT": "No hay consentimiento registrado para este acto con sedación, anestesia o quirúrgico. Regístrelo o indique por qué el acto se inicia sin él.",
+    "START_NO_CONSENT_REASON": "Motivo para iniciar sin consentimiento",
+    "STARTED_NO_CONSENT": "Iniciado sin consentimiento registrado",
     "CHECKLIST_DONE": "He completado la lista de verificación preoperatoria",
     "CONFIRM_FINISH": "¿Finalizar esta intervención?",
     "CONFIRM_START": "¿Iniciar esta intervención?",
@@ -16751,7 +16802,6 @@
     "FILE": "Elija primero un archivo.",
     "LOADING": "Espere: cargando.",
     "MESSAGE": "Escriba primero un mensaje (o adjunte un archivo).",
-    "NOT_ON_FORMULARY": "Esta farmacia asociada no dispone de este medicamento.",
     "NOT_ROUTABLE": "Esta receta no puede derivarse en su estado actual.",
     "NO_CHANGES": "No hay cambios que guardar.",
     "OVERRIDE_REASON": "Indique primero el motivo de la excepción.",

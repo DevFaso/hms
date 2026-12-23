@@ -572,7 +572,13 @@ public class TransfusionServiceImpl implements TransfusionService {
             encounter = encounterRepository.findById(request.getEncounterId())
                 .filter(e -> e.getHospital() == null
                     || Objects.equals(e.getHospital().getId(), hospitalId))
+                // QA r115: this patient's own visit, as for an act: the blood is billed on it.
+                .filter(e -> e.getPatient() == null || Objects.equals(e.getPatient().getId(), patient.getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("encounter.notfound", request.getEncounterId()));
+        } else {
+            // QA r115: the page names no visit; the request is filed (and billed) on the patient's open one.
+            encounter = com.example.hms.service.support.OpenVisits
+                .latestOf(encounterRepository, patient.getId(), hospitalId).orElse(null);
         }
 
         // QA D901 (sibling ordering): blood cannot be needed by a time that has
@@ -721,6 +727,7 @@ public class TransfusionServiceImpl implements TransfusionService {
         request.setStatus(TransfusionRequestStatus.CANCELLED);
         request.setCancelReason(reason);
         TransfusionRequest saved = requestRepository.save(request);
+        releaseInvoiceLines(saved.getId(), saved.getHospital());
         if (!outOfTheLab.isEmpty()) {
             notifySafely(() -> fileBagsToRecoverAfterCommit(saved, outOfTheLab), requestId);
         }
@@ -1553,6 +1560,11 @@ public class TransfusionServiceImpl implements TransfusionService {
 
         if (request.getStatus() != TransfusionRequestStatus.ISSUED) {
             request.setStatus(TransfusionRequestStatus.ISSUED);
+            if (request.getEncounter() == null && request.getPatient() != null && request.getHospital() != null) {
+                // QA r115: asked for before the patient came: the blood goes out on the visit open now.
+                com.example.hms.service.support.OpenVisits.latestOf(encounterRepository,
+                    request.getPatient().getId(), request.getHospital().getId()).ifPresent(request::setEncounter);
+            }
             requestRepository.save(request);
         }
         return mapper.toDto(saved);
@@ -2396,6 +2408,14 @@ public class TransfusionServiceImpl implements TransfusionService {
         administration.setStopReason(reason);
     }
 
+    /** QA r115: the billing hand-off of a finished transfusion; null only in a service built by hand in a unit test. */
+    private org.springframework.context.ApplicationEventPublisher eventPublisher;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setEventPublisher(org.springframework.context.ApplicationEventPublisher eventPublisher) {
+        this.eventPublisher = eventPublisher;
+    }
+
     /** A request is done once every unit committed to it has been dealt with. */
     private void completeRequestIfDone(TransfusionRequest request) {
         if (request == null || request.isTerminal()) {
@@ -2407,6 +2427,12 @@ public class TransfusionServiceImpl implements TransfusionService {
         if (!units.isEmpty() && !anyOutstanding) {
             request.setStatus(TransfusionRequestStatus.COMPLETED);
             requestRepository.save(request);
+            if (eventPublisher != null && request.getHospital() != null) {
+                // QA r115: billed after the commit when no visit bills it.
+                eventPublisher.publishEvent(new com.example.hms.event.BillableOrderServedEvent(
+                    com.example.hms.service.billing.BillableOrderType.TRANSFUSION, request.getId(),
+                    request.getHospital().getId()));
+            }
         }
     }
 
@@ -2637,5 +2663,21 @@ public class TransfusionServiceImpl implements TransfusionService {
 
     private static boolean hasText(String value) {
         return value != null && !value.isBlank();
+    }
+
+    /** QA R116-P2-01: takes a cancelled order's lines off a draft invoice, or flags them; null in a hand-built unit test. */
+    private com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCancelledOrderBilling(com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling) {
+        this.cancelledOrderBilling = cancelledOrderBilling;
+    }
+
+    /** QA R116-P2-01: in this transaction, the withdrawn order leaves its draft invoice, or is flagged on an issued one. */
+    private void releaseInvoiceLines(UUID orderId, com.example.hms.model.Hospital hospital) {
+        if (cancelledOrderBilling != null && orderId != null && hospital != null) {
+            cancelledOrderBilling.orderWithdrawn(com.example.hms.service.billing.BillableOrderType.TRANSFUSION, orderId,
+                hospital.getId());
+        }
     }
 }

@@ -70,7 +70,8 @@ class EncounterCheckoutChargeListenerTest {
         encounters, invoices, treatments, assignments, numbers, mock(TariffResolver.class), List.of(
             new ConsultationChargeSource(given, new ConsultationFeeDecision(null, null, null, null, null, null)), new LabOrderChargeSource(labOrders, null),
             new ImagingOrderChargeSource(imaging), new ProcedureOrderChargeSource(procedures),
-            new TransfusionChargeSource(transfusions, units), new BedDaysChargeSource(admissions, com.example.hms.service.billing.BedStayFixtures.inBedTheWholeStay())));
+            new TransfusionChargeSource(transfusions, units,
+                org.mockito.Mockito.mock(com.example.hms.repository.TransfusionAdministrationRepository.class)), new BedDaysChargeSource(admissions, com.example.hms.service.billing.BedStayFixtures.inBedTheWholeStay())));
 
     private final UUID hospitalId = UUID.randomUUID();
     private Encounter encounter;
@@ -395,7 +396,8 @@ class EncounterCheckoutChargeListenerTest {
             encounters, invoices, treatments, assignments, numbers, mock(TariffResolver.class), List.of(
                 new ConsultationChargeSource(given, noFee), new LabOrderChargeSource(labOrders, null),
                 new ImagingOrderChargeSource(imaging), new ProcedureOrderChargeSource(procedures),
-                new TransfusionChargeSource(transfusions, units),
+                new TransfusionChargeSource(transfusions, units,
+                org.mockito.Mockito.mock(com.example.hms.repository.TransfusionAdministrationRepository.class)),
                 new BedDaysChargeSource(admissions, com.example.hms.service.billing.BedStayFixtures.inBedTheWholeStay())));
 
         assertThat(nothingDue.chargeVisit(event())).isEmpty();

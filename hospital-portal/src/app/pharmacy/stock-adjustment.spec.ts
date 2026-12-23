@@ -5,6 +5,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Observable, of, NEVER, throwError } from 'rxjs';
 import { StockAdjustmentComponent } from './stock-adjustment';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { RoleContextService } from '../core/role-context.service';
 import { PharmacyService } from '../services/pharmacy.service';
 import { ToastService } from '../core/toast.service';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
@@ -19,7 +20,12 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
   let toast: jasmine.SpyObj<ToastService>;
   /** Whether the signed-in user is a pharmacist (the closed-circuit sign-off is theirs alone). */
   let pharmacist = false;
-  afterEach(() => (pharmacist = false));
+  /** The role the user acts in (R1754-03: an administrator alone returns no patient fill). */
+  let actingRole = 'ROLE_PHARMACIST';
+  afterEach(() => {
+    pharmacist = false;
+    actingRole = 'ROLE_PHARMACIST';
+  });
 
   function create(): StockAdjustmentComponent {
     svc = jasmine.createSpyObj<PharmacyService>('PharmacyService', [
@@ -63,6 +69,10 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
         { provide: PharmacyService, useValue: svc },
         { provide: ToastService, useValue: toast },
         { provide: AuthService, useValue: { hasAnyRole: () => pharmacist } },
+        {
+          provide: RoleContextService,
+          useValue: { hasAnyActiveRole: (roles: string[]) => roles.includes(actingRole) },
+        },
       ],
     });
     return TestBed.createComponent(StockAdjustmentComponent).componentInstance;
@@ -88,6 +98,25 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
     expect(c.transferDestinationOptions().map((p) => p.id)).toEqual(['ward']);
     c.selectedPharmacyId = 'missing';
     expect(c.transferDestinationOptions()).toEqual([]);
+  });
+
+  it('R1754-03: offers an administrator the transfers to return, never a patient fill', () => {
+    svc.listReturnableDispenses.calls.reset();
+    const load = () => {
+      const c = create();
+      c.form = { ...c.form, inventoryItemId: 'item-1' };
+      c.txType.set('RETURN');
+      c.loadReturnableDispenses();
+      return c;
+    };
+    actingRole = 'ROLE_HOSPITAL_ADMIN';
+    expect(load().canReturnFill()).toBeFalse();
+    expect(svc.listReturnableDispenses).not.toHaveBeenCalled();
+    expect(svc.listReturnableTransfers).toHaveBeenCalled();
+    TestBed.resetTestingModule();
+    actingRole = 'ROLE_STORE_MANAGER';
+    expect(load().canReturnFill()).toBeTrue();
+    expect(svc.listReturnableDispenses).toHaveBeenCalled();
   });
 
   it('does not offer DISPENSE as a manual stock movement', () => {

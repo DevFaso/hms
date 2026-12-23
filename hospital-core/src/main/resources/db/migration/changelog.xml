@@ -4678,9 +4678,31 @@
         <sqlFile path="V700__lab_result_return.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V725 (R116-P2-02): a reflex lab order keeps its parent order, the parent's number and its rule as data;
+         legacy English « Reflex from order: <uuid> » indications are backfilled. Additive. -->
+    <changeSet id="V725-lab-reflex-order-provenance" author="hms-team" runOnChange="false">
+        <sqlFile path="V725__lab_reflex_order_provenance.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V740-V741 (QA r115): an order carried out without a visit reaches an invoice or the cashier's list, and the
+         reason an act starts without a recorded consent. V742-V744 stay reserved for the same branch. -->
+    <changeSet id="V740-order-charge-set-asides" author="hms-team">
+        <sqlFile path="V740__order_charge_set_asides.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V741-procedure-start-without-consent" author="hms-team">
+        <sqlFile path="V741__procedure_start_without_consent.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V720 (QA R116-P2-01): a line of an order cancelled after checkout is taken off its draft invoice (the
+         removal names the order) or, on an issued invoice, stamped for a credit note. Additive. -->
+    <changeSet id="V720-cancelled-order-invoice-lines" author="hms-team" runOnChange="false">
+        <sqlFile path="V720__cancelled_order_invoice_lines.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 
     <!-- V745: the watch agents' findings (platform.watch_findings). New table only; empty where app.watch.enabled is
-         false. V717-V744 are left to branches in flight. -->
+         false. -->
     <changeSet id="V745-watch-findings" author="hms-team" runOnChange="false">
         <sqlFile path="V745__watch_findings.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>

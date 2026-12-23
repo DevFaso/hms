@@ -77,12 +77,12 @@ class DispenseControllerTest {
     }
 
     @Test
-    @DisplayName("G13 AC-14: claim, take-over and release admit the work queue's roles, less a super-admin alone (QA D2120)")
+    @DisplayName("G13 AC-14: claim, take-over and release admit the dispensing roles, never an administrator alone (R1754-03)")
     void claimEndpointsHaveTheWorkQueueGate() throws Exception {
         String queueGate = gateOf("getWorkQueue", Pageable.class, QueueClaimFilter.class);
         assertThat(queueGate).isEqualTo("hasAnyRole('PHARMACIST', 'PHARMACY_VERIFIER', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')");
-        String claimGate = "T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, "
-            + "'PHARMACIST','PHARMACY_VERIFIER','HOSPITAL_ADMIN')";
+        String claimGate = "T(com.example.hms.security.ClinicalActor).dispensesWithOwnRole(authentication, "
+            + "'PHARMACIST','PHARMACY_VERIFIER')";
         assertThat(gateOf("claimQueueRow", UUID.class)).isEqualTo(claimGate);
         assertThat(gateOf("takeOverQueueRow", UUID.class)).isEqualTo(claimGate);
         assertThat(gateOf("releaseQueueRow", UUID.class)).isEqualTo(claimGate);

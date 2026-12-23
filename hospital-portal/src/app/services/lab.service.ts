@@ -47,6 +47,15 @@ export interface LabOrderResponse {
   orderDatetime: string;
   status: string;
   clinicalIndication: string;
+  /**
+   * R116-P2-02: a reflex rule added this order on another order's validated result. The prescriber stays
+   * the responsible clinician; the order is labelled « Ajout automatique (règle réflexe) ».
+   */
+  reflexOrder?: boolean;
+  /** The order whose validated result fired the rule, and its number (LAB-000037), never shown as an id. */
+  reflexParentOrderId?: string | null;
+  reflexParentOrderCode?: string | null;
+  reflexRuleId?: string | null;
   medicalNecessityNote: string;
   notes: string;
   primaryDiagnosisCode: string;

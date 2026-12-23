@@ -309,7 +309,7 @@ class PharmacyPageEndpointRolesTest {
         assertThat(expression)
                 .as("%s#%s: a role list the guard can read", method.getDeclaringClass().getSimpleName(), method.getName())
                 .matches("^(hasAnyAuthority|hasAuthority|hasAnyRole|hasRole"
-                    + "|T\\(com\\.example\\.hms\\.security\\.ClinicalActor\\)\\.(?:holdsOwnRole|actsWithOwnRole))\\(.*\\)$");
+                    + "|T\\(com\\.example\\.hms\\.security\\.ClinicalActor\\)\\.(?:holdsOwnRole|actsWithOwnRole|dispensesWithOwnRole))\\(.*\\)$");
         return ActionPermissionsMirrorTest.rolesOf(expression);
     }
 }

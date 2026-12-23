@@ -311,6 +311,7 @@ public class DispenseServiceImpl implements DispenseService {
      */
     @Override
     public DispenseResponseDTO createDispense(DispenseRequestDTO dto) {
+        support.requireDispensingRole();
         DispenseService delegate = self != null ? self : this;
         return withIdempotency(dto, delegate::createDispenseTransactionally, null);
     }
@@ -323,6 +324,7 @@ public class DispenseServiceImpl implements DispenseService {
      */
     @Override
     public DispenseResponseDTO markReadyForCollection(DispenseRequestDTO dto) {
+        support.requireDispensingRole();
         requireReadyForCollectionEnabled();
         DispenseService delegate = self != null ? self : this;
         return withIdempotency(dto, delegate::markReadyForCollectionTransactionally, dto.getPrescriptionId());
@@ -423,6 +425,7 @@ public class DispenseServiceImpl implements DispenseService {
     @Override
     @Transactional
     public DispenseResponseDTO createDispenseTransactionally(DispenseRequestDTO dto) {
+        support.requireDispensingRole();
         // AC-15: PENDING (prepared, waiting for collection) and CANCELLED
         // are reached only through their own actions. A client that posted
         // PENDING here used to write a row every sum counted as a fill.
@@ -516,6 +519,7 @@ public class DispenseServiceImpl implements DispenseService {
     @Override
     @Transactional
     public DispenseResponseDTO markReadyForCollectionTransactionally(DispenseRequestDTO dto) {
+        support.requireDispensingRole();
         requireReadyForCollectionEnabled();
         if (dto.getStatus() != null) {
             throw new com.example.hms.exception.FieldBusinessException("status", "dispense.status.notAssertable");
@@ -573,6 +577,7 @@ public class DispenseServiceImpl implements DispenseService {
     @Override
     @Transactional
     public DispenseResponseDTO handOver(UUID dispenseId, HandOverRequestDTO request) {
+        support.requireDispensingRole();
         LockedPreparedFill locked = lockPreparedFill(dispenseId);
         Dispense dispense = locked.dispense();
         Prescription prescription = locked.prescription();
@@ -693,6 +698,7 @@ public class DispenseServiceImpl implements DispenseService {
     @Override
     @Transactional
     public DispenseResponseDTO cancelReady(UUID dispenseId, CancelReadyRequestDTO request) {
+        support.requireDispensingRole();
         ReadyCancelReason reason = request != null ? request.getReason() : null;
         if (reason == null || !reason.isPharmacistChoice()) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_REASON, "dispense.ready.cancelReason.invalid");
@@ -1587,8 +1593,7 @@ public class DispenseServiceImpl implements DispenseService {
         if (actors.verifiedBy() == null) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_VERIFIED_BY, "dispense.verification.required");
         }
-        // #922 review: the dispense endpoints also admit HOSPITAL_ADMIN, but
-        // the verification is a pharmacist's attestation — the same roles
+        // #922 review: the verification is a pharmacist's attestation — the same roles
         // POST /prescriptions/{id}/pharmacist-verify admits, no wider.
         if (!roleValidator.hasAnyAuthority("PHARMACIST", "PHARMACY_VERIFIER", "SUPER_ADMIN")) {
             throw new org.springframework.security.access.AccessDeniedException(
@@ -2198,6 +2203,7 @@ public class DispenseServiceImpl implements DispenseService {
     @Override
     @Transactional
     public DispenseResponseDTO cancelDispense(UUID id, UUID witnessedBy, String reason, boolean closedCircuit) {
+        support.requireDispensingRole();
         // QA D1069: a cancel voids the payment and returns the stock; it says
         // why, as an invoice cancel, a payment reversal and an adjustment do.
         String why = reason == null ? "" : reason.trim();

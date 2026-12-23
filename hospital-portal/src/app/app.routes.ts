@@ -1857,7 +1857,8 @@ export const routes: Routes = [
       },
       {
         // QA D2309: counter (OTC, walk-in) sale; mirrors POST /pharmacy-sales
-        // (ClinicalActor.holdsOwnRole PHARMACIST, HOSPITAL_ADMIN).
+        // (ClinicalActor.dispensesWithOwnRole PHARMACIST). R1754-03: a hospital administrator reads
+        // the day's sales here and is not offered the sale form.
         path: 'pharmacy/counter-sale',
         canActivate: [RoleGuard],
         data: {

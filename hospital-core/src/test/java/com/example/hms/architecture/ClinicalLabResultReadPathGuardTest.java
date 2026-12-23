@@ -88,6 +88,8 @@ class ClinicalLabResultReadPathGuardTest {
     private static final Map<String, String> WORKFLOW_METHODS = Map.ofEntries(
         Map.entry("com/example/hms/service/LabResultServiceImpl.java#findRecordedMessage", "HL7 replay lookup"),
         Map.entry("com/example/hms/service/LabResultServiceImpl.java#completeOrderIfAllReleased", "order completion"),
+        Map.entry("com/example/hms/service/LabResultServiceImpl.java#currentValidatedResults",
+            "R116-P2-02: the reflex rules read the order's released, current rows; no value leaves the service"),
         Map.entry("com/example/hms/service/impl/MicroCultureServiceImpl.java#saveCulture", "internal order completion after a released culture; no result leaves the service"),
         Map.entry("com/example/hms/service/ResultReviewServiceImpl.java#countCriticalAwaitingReview",
             "order ids only; the rows it counts are built by queueRows, through the clinical view"),

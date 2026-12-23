@@ -97,6 +97,39 @@ class LabOrderRoutingNotifierTest {
     }
 
     @Test
+    void r116p202_aReflexOrderNoLongerIndicatedIsFlaggedToTheLabThatRunsIt() {
+        order.setReflexParentOrderId(UUID.randomUUID());
+        order.setReflexParentOrderNumber("LAB-000037");
+        order.setOrderNumber("LAB-000038");
+        when(staffRepository.findActiveUsernamesByHospitalAndRole(eq(ordering.getId()), any()))
+            .thenReturn(List.of("sci1"));
+
+        notifier.notifyReflexNoLongerIndicated(order);
+
+        // In-house: the ordering hospital's own laboratory is told, naming both orders by number.
+        verify(notificationService).createNotification(LabOrderRoutingNotifier.REFLEX_NO_LONGER_INDICATED_KEY,
+            new Object[]{"CBC", "LAB-000038", "LAB-000037"}, "sci1", LabOrderRoutingNotifier.NOTIFICATION_TYPE);
+    }
+
+    @Test
+    void r116p202_aReflexFlagWithNoRecipientOrNoOrderTellsNobody() {
+        when(staffRepository.findActiveUsernamesByHospitalAndRole(eq(ordering.getId()), any())).thenReturn(List.of());
+
+        notifier.notifyReflexNoLongerIndicated(order);
+        notifier.notifyReflexNoLongerIndicated(null);
+
+        verify(notificationService, never()).createNotification(any(), any(), any(), any());
+    }
+
+    @Test
+    void r116p202_aFailingLookupForTheReflexFlagNeverPropagates() {
+        when(staffRepository.findActiveUsernamesByHospitalAndRole(any(), any()))
+            .thenThrow(new IllegalStateException("db down"));
+
+        assertThatCode(() -> notifier.notifyReflexNoLongerIndicated(order)).doesNotThrowAnyException();
+    }
+
+    @Test
     void inHouseOrderNotifiesNobody() {
         notifier.notifyPerformingLab(order);
 

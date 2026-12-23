@@ -1538,7 +1538,7 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
         route: '/pharmacy/checkout',
       });
     }
-    // QA D2309: the counter (OTC) sale; mirrors the /pharmacy/counter-sale RoleGuard (POST /pharmacy-sales).
+    // QA D2309: the counter (OTC) sale; mirrors the /pharmacy/counter-sale RoleGuard (a hospital admin reads the sales).
     if (this.hasAnyRole(['ROLE_PHARMACIST', 'ROLE_HOSPITAL_ADMIN'])) {
       items.push({
         icon: 'storefront',

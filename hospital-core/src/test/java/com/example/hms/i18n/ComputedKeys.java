@@ -315,8 +315,11 @@ final class ComputedKeys {
             "UserServiceImpl.java|users.identifier.deletedAccount.");
         site(r, d, "com/example/hms/service/UserServiceImpl.java|\"users.identifier.taken.\" + field",
             "UserServiceImpl.java|users.identifier.taken.");
-        site(r, d, "com/example/hms/service/billing/TransfusionChargeSource.java|String productCode = \"transfusion.productType.\" + request.getProductType().name()",
+        site(r, d, "com/example/hms/service/billing/TransfusionChargeSource.java|return \"transfusion.productType.\" + request.getProductType().name()",
             "TransfusionChargeSource.java|transfusion.productType.");
+        // QA r115: the name of an order on the cashier's list; only TransfusionChargeSource#productCodeOf gives a code.
+        r.put("com/example/hms/service/billing/OrderChargeService.java|order.labelCode()",
+            enumValues("transfusion.productType.", BloodProductType.class));
         // QA D2070: a taken price-list link named as the form shows it. The stored key of a SYSTEM or a
         // TRANSFUSION_PRODUCT link is a PriceListSystemKey / BloodProductType name (PriceListLinks#normalise).
         r.put("com/example/hms/service/billing/PriceListLinks.java|\"billing.priceList.systemKey.\" + storedKey",

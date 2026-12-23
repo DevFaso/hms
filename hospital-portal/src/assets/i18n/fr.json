@@ -2259,6 +2259,7 @@
       "INVOICE_LINE_PRICE_OVERRIDDEN": "Prix de la grille {{version}} modifié sur la ligne {{line}} de la facture brouillon {{invoice}}",
       "INVOICE_LINE_PRICE_RESTORED": "Prix de la grille {{version}} rétabli sur la ligne {{line}} de la facture brouillon {{invoice}}",
       "INVOICE_LINE_DELETED": "Ligne {{line}} de la facture brouillon {{invoice}} supprimée",
+      "INVOICE_LINE_ORDER_CANCELLED": "Ligne {{line}} de la facture {{invoice}} signalée : sa commande a été annulée",
       "INVOICE_LINE_DELETED_TARIFF": "Ligne {{line}} de la facture brouillon {{invoice}} supprimée (prix de la grille {{version}})",
       "NEWBORN_REGISTERED_FROM_DELIVERY": "Nouveau-né enregistré à partir d’un accouchement",
       "NEWBORN_REGISTRATION_PENDING": "Enregistrement du nouveau-né en attente après un accouchement",
@@ -2515,6 +2516,7 @@
       "LAB_AUTOVERIFICATION": "Validation automatique (indicateur N de l’automate) via {{source}}",
       "LAB_ORDER_COMPLETED_LATE": "Demande d’analyse terminée : ses résultats étaient déjà validés",
       "LAB_AUTOVERIFICATION_ENTRY": "Validation automatique à la saisie du résultat",
+      "LAB_REFLEX_ORDER_CANCELLED": "Demande d’analyse réflexe annulée : le résultat validé ne remplit plus sa règle",
       "HL7_ORU_INGESTED": "Message de résultat (ORU^R01) reçu via {{source}}",
       "HL7_ADT": "Message d’admission (ADT^{{type}}) : {{what}} — {{details}}",
       "DICOM_LOOKUP_AUDIT_ONLY": "Recherche de l’étude d’imagerie {{study}} (journalisée seulement : aucun serveur d’imagerie configuré)",
@@ -3083,6 +3085,45 @@
     "EVENTS_TOTAL_OTHER": "{{displayCount}} événements au total"
   },
   "BILLING": {
+    "CANCELLED_ORDER": {
+      "REMOVED_TITLE": "Lignes retirées : commande annulée",
+      "REMOVED_HINT": "Ces lignes ont quitté ce brouillon automatiquement, car leur commande a été annulée. Elles ne sont pas facturées au patient.",
+      "REMOVED_ON": "retirée le {{at}}",
+      "FLAG": "Commande annulée après l’émission de la facture",
+      "FLAG_HINT": "Le montant reste dû tant qu’il n’est pas régularisé. Établissez un avoir sur cette ligne, selon les règles de remboursement.",
+      "TO_CREDIT_TITLE": "Commandes annulées à régulariser ({{count}})",
+      "TO_CREDIT_HINT": "Ces lignes de factures émises facturent une commande annulée. Ouvrez la facture et établissez un avoir sur la ligne.",
+      "OPEN_INVOICE": "Facture {{number}}",
+      "TYPE": {
+        "LAB_ORDER": "Examen de laboratoire",
+        "IMAGING_ORDER": "Examen d’imagerie",
+        "PROCEDURE_ORDER": "Acte",
+        "TRANSFUSION": "Transfusion sanguine"
+      }
+    },
+    "UNBILLED": {
+      "TITLE": "Actes à facturer ({{count}})",
+      "HINT": "Réalisés sans consultation pour les facturer, ils ne figurent sur aucune facture.",
+      "PATIENT": "Patient",
+      "ORDER": "Acte",
+      "SERVED_AT": "Réalisé le",
+      "BILL": "Facturer",
+      "SET_ASIDE": "Retirer de la liste",
+      "BILLED": "Ajouté à une facture en brouillon.",
+      "SET_ASIDE_DONE": "Retiré de la liste.",
+      "FAILED": "L’opération n’a pas abouti. Réessayez.",
+      "LOAD_FAILED": "La liste des actes à facturer n’a pas pu être chargée.",
+      "TYPES": {
+        "PROCEDURE_ORDER": "Acte",
+        "TRANSFUSION": "Transfusion",
+        "LAB_ORDER": "Analyse",
+        "IMAGING_ORDER": "Imagerie"
+      },
+      "REASONS": {
+        "BILLED_BY_HAND": "Déjà facturé à la main",
+        "NOT_CHARGED": "Non facturé au patient"
+      }
+    },
     "ADJUSTMENTS": "Remises, exonérations et avoirs",
     "ADD_ADJUSTMENT": "Ajouter une remise ou un avoir",
     "ADJUSTMENT_AMOUNT": "Montant (F CFA)",
@@ -5342,6 +5383,11 @@
     },
     "SPECIMEN_ORDER_CLOSED": "Cette demande a déjà un résultat ou est annulée : elle ne prend plus de nouvel échantillon. Un nouveau test se fait par une nouvelle demande.",
     "PRESCRIBER": "Prescripteur",
+    "REFLEX_ORDER": {
+      "AUTOMATIC": "Ajout automatique (règle réflexe)",
+      "AFTER_ORDER": "Suite au résultat validé de la demande {{code}}",
+      "AFTER_OTHER_ORDER": "Suite au résultat validé d’une autre demande"
+    },
     "MRN": "N° de dossier",
     "VIEW_FULL_RESULT": "Voir le résultat complet",
     "TURNAROUND": "Délai de rendu",
@@ -8788,6 +8834,7 @@
         "PRICE_VERSION_ADDED": "Nouveau prix ajouté",
         "INVOICE_LINE_PRICE_RESTORED": "Prix de la grille rétabli",
         "INVOICE_LINE_DELETED": "Ligne de facture supprimée",
+        "INVOICE_LINE_ORDER_CANCELLED": "Ligne de facture signalée : commande annulée",
         "INVOICE_LINE_PRICE_OVERRIDDEN": "Prix de la grille modifié",
         "PRICE_LIST_IMPORTED": "Grille tarifaire importée",
         "REFUND_REQUESTED": "Remboursement demandé",
@@ -12226,6 +12273,8 @@
     "DEACTIVATION_REASON": "Motif"
   },
   "PHARMACY": {
+    "FORMULARY_UNKNOWN": "Formulaire non connu",
+    "FORMULARY_UNKNOWN_NOTICE": "Le formulaire de cette pharmacie n’est pas connu : rien n’indique si elle a ce médicament. Appelez-la avant d’y envoyer le patient.",
     "ANSWER_FOR_ORDER": "{{ order }} : {{ message }}",
     "HOLD_FOR_ORDER": "{{ order }} : la délivrance est retenue pour une allergie. Rouvrez l’ordonnance pour en voir le détail.",
     "ORDER_WRITTEN": "prescrite le {{ date }}",
@@ -12396,7 +12445,6 @@
     "NEW_PHARMACY": "Nouvelle pharmacie",
     "NEW_TRANSACTION": "Nouvelle transaction",
     "NOTES": "Notes",
-    "NOT_ON_FORMULARY": "Pas au formulaire",
     "NOT_SCANNED": "Non scanné",
     "NO_ALERTS": "Aucune alerte",
     "NO_DISPENSES_YET": "Aucune dispensation enregistrée",
@@ -13308,6 +13356,9 @@
     "DEPLETION": "Épuisement estimé"
   },
   "PROCEDURES": {
+    "START_NO_CONSENT": "Aucun consentement n’est enregistré pour cet acte sous sédation, anesthésie ou chirurgical. Enregistrez-le, ou indiquez pourquoi l’acte débute sans consentement.",
+    "START_NO_CONSENT_REASON": "Motif pour débuter sans consentement",
+    "STARTED_NO_CONSENT": "Débuté sans consentement enregistré",
     "CHECKLIST_DONE": "J’ai vérifié la liste de contrôle préopératoire",
     "CONFIRM_FINISH": "Terminer cette intervention ?",
     "CONFIRM_START": "Débuter cette intervention ?",
@@ -16751,7 +16802,6 @@
     "FILE": "Choisissez d’abord un fichier.",
     "LOADING": "Patientez : chargement en cours.",
     "MESSAGE": "Écrivez d’abord un message (ou joignez un fichier).",
-    "NOT_ON_FORMULARY": "Cette pharmacie partenaire ne référence pas ce médicament.",
     "NOT_ROUTABLE": "Cette ordonnance ne peut pas être orientée dans son état actuel.",
     "NO_CHANGES": "Aucune modification à enregistrer.",
     "OVERRIDE_REASON": "Indiquez d’abord le motif de dérogation.",

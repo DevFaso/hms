@@ -116,6 +116,8 @@ public class LabResultServiceImpl implements LabResultService {
     private final com.example.hms.service.lab.LabResultReleaseNotifier releaseNotifier;
     /** r63 D2304: no release while the test's latest QC run is rejected, without a documented override. */
     private final LabQcReleaseGate qcReleaseGate;
+    /** R116-P2-02: a reflex order no longer indicated is cancelled through the order's own cancel. */
+    private final LabOrderService labOrderService;
 
     /**
      * Whether a normal-range result is released the moment it is saved, with
@@ -411,8 +413,9 @@ public class LabResultServiceImpl implements LabResultService {
             auditAutoReleaseAfterCommit(saved, lockedOrder);
             supersededOnRelease = linkCorrectionOnRelease(saved, lockedOrder, currentUserId);
             completeOrderIfAllReleased(lockedOrder);
+            // R116-P2-02: a reflex test follows a validated result; one only entered fires nothing.
+            reflexOnValidatedResult(saved);
         }
-        triggerReflexOrders(saved);
 
         // P0 #5 — critical values must reach the ordering provider. This runs
         // IN this transaction: the alert row and the criticalNotifiedAt stamp
@@ -1881,6 +1884,8 @@ public class LabResultServiceImpl implements LabResultService {
         // form. Domain write first — the message is the consequence, and it is
         // registered for after this transaction commits.
         completeOrderIfAllReleased(labResult.getLabOrder());
+        // R116-P2-02: the reflex rules read the validated value, a returned-and-corrected one included.
+        reflexOnValidatedResult(labResult);
         enqueueReleasedObservationAfterCommit(labResult);
         announceRelease(labResult, superseded);
         return responseAfterWrite(labResult);
@@ -1968,6 +1973,8 @@ public class LabResultServiceImpl implements LabResultService {
     @Override
     public void announceReleasedResult(LabResult result) {
         if (result != null && result.isReleased()) {
+            // R116-P2-02: a result the HL7 inbound path auto-released is a validated result too.
+            reflexOnValidatedResult(result);
             announceRelease(result, null);
         }
     }
@@ -2439,16 +2446,136 @@ public class LabResultServiceImpl implements LabResultService {
         logAfterCommit(event);
     }
 
-    private void triggerReflexOrders(LabResult result) {
+    /** The states of a reflex order that still stands (neither cancelled nor voided). */
+    private static final java.util.Set<LabOrderStatus> WITHDRAWN = java.util.EnumSet.of(
+        LabOrderStatus.CANCELLED, LabOrderStatus.ENTERED_IN_ERROR);
+    /** The states in which a reflex order's specimen is in the laboratory's hands but nothing is reported yet. */
+    private static final java.util.Set<LabOrderStatus> SPECIMEN_IN_PROGRESS = java.util.EnumSet.of(
+        LabOrderStatus.COLLECTED, LabOrderStatus.RECEIVED, LabOrderStatus.IN_PROGRESS);
+
+    /**
+     * R116-P2-02: reflex testing follows a VERIFIED result. A rule used to fire when the value was typed: 1,42
+     * ordered an NFS (rule > 1,2), the value was returned, corrected to 0,58 and validated, and the NFS stayed
+     * ordered and billed. Called only once a result is released (by a person, by auto-verification, or by the
+     * HL7 inbound path), and each time one is, it reconciles every active rule of the order's test with the
+     * order's current validated results (a released correction replaces the value it corrects):
+     * <ul>
+     *   <li>a rule met with no standing order of its own adds one (never two);</li>
+     *   <li>a rule no longer met withdraws the order it added: cancelled through the order's cancel while
+     *       nothing was collected for it, else the laboratory is told to decide (a tube is never cancelled
+     *       over).</li>
+     * </ul>
+     */
+    private void reflexOnValidatedResult(LabResult result) {
         LabOrder parent = result.getLabOrder();
-        if (parent == null || parent.getLabTestDefinition() == null) return;
+        if (parent == null || parent.getId() == null || parent.getLabTestDefinition() == null) return;
         UUID testDefId = parent.getLabTestDefinition().getId();
         List<LabReflexRule> rules = labReflexRuleRepository
             .findByTriggerTestDefinition_IdAndActiveTrue(testDefId);
+        if (rules == null || rules.isEmpty()) return;
+        List<LabResult> validated = currentValidatedResults(parent, result);
+        List<LabOrder> standing = standingReflexOrders(parent.getId());
         for (LabReflexRule rule : rules) {
-            if (evaluateReflexCondition(rule.getCondition(), result)) {
-                createReflexChildOrder(rule, parent, result);
+            reconcileRule(rule, parent, result, validated, standing);
+        }
+    }
+
+    /** One rule: added when met with no order of its own standing, withdrawn when no longer met. */
+    private void reconcileRule(LabReflexRule rule, LabOrder parent, LabResult result, List<LabResult> validated,
+                               List<LabOrder> standing) {
+        boolean met = validated.stream().anyMatch(current -> evaluateReflexCondition(rule.getCondition(), current));
+        List<LabOrder> added = standing.stream().filter(child -> addedBy(child, rule)).toList();
+        if (met && added.isEmpty()) {
+            createReflexChildOrder(rule, parent, result);
+        } else if (!met) {
+            added.forEach(child -> withdrawReflexOrder(child, result));
+        }
+    }
+
+    /** The reflex orders added on {@code parentId} that are neither cancelled nor voided. */
+    private List<LabOrder> standingReflexOrders(UUID parentId) {
+        List<LabOrder> children = labOrderRepository.findByReflexParentOrderId(parentId);
+        List<LabOrder> standing = new ArrayList<>();
+        if (children == null) {
+            return standing;
+        }
+        for (LabOrder child : children) {
+            if (child != null && child.getId() != null && !WITHDRAWN.contains(child.getStatus())) {
+                standing.add(child);
             }
+        }
+        return standing;
+    }
+
+    /** The released results of the order that no released correction replaced, {@code result} among them. */
+    private List<LabResult> currentValidatedResults(LabOrder parent, LabResult result) {
+        List<LabResult> current = new ArrayList<>();
+        current.add(result);
+        List<LabResult> onOrder = labResultRepository.findByLabOrder_Id(parent.getId());
+        for (LabResult other : onOrder == null ? List.<LabResult>of() : onOrder) {
+            if (other != null && other != result && !Objects.equals(other.getId(), result.getId())
+                    && other.isReleased() && other.getSupersededByResultId() == null
+                    && !Objects.equals(other.getId(), result.getSupersedesResultId())) {
+                current.add(other);
+            }
+        }
+        return current;
+    }
+
+    /**
+     * The order this rule added: by the rule id kept on it (V725), else, for an order added before that was
+     * kept and whose rule V725 could not name, by the test the rule orders.
+     */
+    private static boolean addedBy(LabOrder child, LabReflexRule rule) {
+        if (child.getReflexRuleId() != null) {
+            return child.getReflexRuleId().equals(rule.getId());
+        }
+        LabTestDefinition orderedTest = rule.getReflexTestDefinition();
+        UUID ordered = orderedTest != null ? orderedTest.getId() : null;
+        return ordered != null && ordered.equals(testIdOf(child));
+    }
+
+    /** The test an order was placed for: its kept column, else its definition's id. */
+    private static UUID testIdOf(LabOrder order) {
+        if (order.getLabTestDefinitionId() != null) {
+            return order.getLabTestDefinitionId();
+        }
+        LabTestDefinition definition = order.getLabTestDefinition();
+        return definition != null ? definition.getId() : null;
+    }
+
+    /**
+     * R116-P2-02: the validated value no longer meets the rule that added {@code child}. Cancelled through the
+     * order's cancel while nothing was collected for it (it then leaves the bill and its prescriber is told);
+     * once a specimen is in the laboratory's hands the laboratory is told instead. A reported order is left.
+     */
+    private void withdrawReflexOrder(LabOrder child, LabResult result) {
+        UUID childId = child.getId();
+        String reason = com.example.hms.utility.MessageUtil.resolve("lab.order.reflexCancelled.reason",
+            com.example.hms.service.lab.LabResultReleaseNotifier.parentOrderCodeOf(child));
+        if (labOrderService.cancelReflexOrderNoLongerIndicated(childId, reason)) {
+            Hospital childHospital = child.getHospital();
+            com.example.hms.model.Patient childPatient = child.getPatient();
+            logAfterCommit(AuditEventRequestDTO.builder()
+                .eventType(AuditEventType.LAB_ORDER_CANCELLED)
+                .status(AuditStatus.SUCCESS)
+                .userId(authService.getCurrentUserId())
+                .hospitalId(childHospital != null ? childHospital.getId() : null)
+                .patientId(childPatient != null ? childPatient.getId() : null)
+                .eventDescription("Reflex lab order cancelled: the validated result no longer meets its rule")
+                .entityType("LAB_ORDER")
+                // No details: lab audit details are a reviewed allow-list (LabAuditDetails); the order row
+                // itself keeps its parent and rule.
+                .resourceId(String.valueOf(childId))
+                .build());
+            LOG.info("Reflex order {} cancelled: result {} no longer meets its rule", childId, result.getId());
+            return;
+        }
+        LabOrderStatus committed = labOrderRepository.findStatusById(childId);
+        if (committed != null && SPECIMEN_IN_PROGRESS.contains(committed)) {
+            routingNotifier.notifyReflexNoLongerIndicated(child);
+            LOG.info("Reflex order {} has a specimen; its laboratory is told result {} no longer meets its rule",
+                childId, result.getId());
         }
     }
 
@@ -2551,8 +2678,14 @@ public class LabResultServiceImpl implements LabResultService {
             .orderDatetime(LocalDateTime.now())
             .status(LabOrderStatus.ORDERED)
             .priority(parent.getPriority())
-            .clinicalIndication("Reflex from order: " + parent.getId())
-            .medicalNecessityNote("Auto-generated reflex order triggered by result " + result.getId())
+            // R116-P2-02: the parent's indication and necessity (the clinician's own words, which the reflex
+            // test continues), never an English sentence with an id. Where it came from is data: the parent
+            // order, its number and the rule, which the portal labels in the reader's language.
+            .clinicalIndication(reflexIndication(parent))
+            .medicalNecessityNote(parent.getMedicalNecessityNote())
+            .reflexParentOrderId(parent.getId())
+            .reflexParentOrderNumber(parent.getOrderNumber())
+            .reflexRuleId(rule.getId())
             .orderChannel(parent.getOrderChannel())
             .orderChannelOther(parent.getOrderChannelOther())
             // A reflex order is the parent order continued (B12): the same
@@ -2583,8 +2716,26 @@ public class LabResultServiceImpl implements LabResultService {
         // reflex order is still an order arriving at that laboratory, and it
         // is announced the way createLabOrder announces one.
         routingNotifier.notifyPerformingLab(saved);
+        // R116-P2-02: the clinician the order is filed under is told a test was added in their name.
+        if (releaseNotifier != null) {
+            releaseNotifier.prescriberReflexOrderAdded(saved);
+        }
         LOG.info("Created reflex child order {} (test: {}) triggered by result {}",
             saved.getId(), reflexDef.getTestCode(), result.getId());
+    }
+
+    /**
+     * The parent's clinical indication; for a parent without one (a row from before it was required), the
+     * reflex indication in the request's language, naming the parent by number.
+     */
+    private static String reflexIndication(LabOrder parent) {
+        String indication = parent.getClinicalIndication();
+        if (indication != null && !indication.isBlank()) {
+            return indication;
+        }
+        String number = parent.getOrderNumber();
+        return com.example.hms.utility.MessageUtil.resolve("lab.order.reflexIndication",
+            number == null || number.isBlank() ? "—" : number);
     }
 
     private void validateLabResultAuthor(UUID userId, UUID hospitalId) {

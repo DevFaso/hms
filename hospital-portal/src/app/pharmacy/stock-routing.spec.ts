@@ -28,13 +28,17 @@ describe('StockRoutingComponent', () => {
   const hasHospitalScope = signal(true);
   /** QA D2120: the routing actions are the pharmacy's; a writable signal so a test can flip it. */
   const canAct = signal(true);
+  let actingRoles: string[] = [];
   const isSuperAdmin = signal(false);
   const roleContextStub = {
     hasHospitalScope,
     isSuperAdmin,
     globalView: () => true,
     selectedHospitalId: () => null,
-    hasAnyActiveRole: () => canAct(),
+    hasAnyActiveRole: (roles: string[]) => {
+      actingRoles = roles;
+      return canAct();
+    },
   } as unknown as RoleContextService;
 
   const stockCheckResponse = {
@@ -739,7 +743,11 @@ describe('StockRoutingComponent', () => {
     ).toBeFalse();
   });
 
-  it('QA D2120: shows a super-admin the stock check with no routing action', () => {
+  it('R1754-03: asks for a dispensing role, never an administrative one', () => {
+    expect(actingRoles).toEqual(['ROLE_PHARMACIST', 'ROLE_PHARMACY_VERIFIER']);
+  });
+
+  it('QA D2120: shows an administrator the stock check with no routing action', () => {
     canAct.set(false);
     const readOnly = TestBed.createComponent(StockRoutingComponent);
     readOnly.componentInstance.prescriptionId = 'rx-1';
@@ -1087,6 +1095,27 @@ describe('StockRoutingComponent', () => {
       (el.querySelector('[data-testid="reprint-copy"]') as HTMLButtonElement).click();
       expect(printed.length).toBe(1);
     });
+  });
+
+  it('QA r115: a partner whose formulary is not known can be chosen, and the desk is told', () => {
+    const partner = { ...stockCheckResponse.data.partnerPharmacies[0], hasOnFormulary: false };
+    component.selected.set(component.queue()[0]);
+    component.stockResult.set({ ...stockCheckResponse.data, partnerPharmacies: [partner] });
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).toContain('PHARMACY.FORMULARY_UNKNOWN');
+    const choose = el.querySelector<HTMLButtonElement>('[data-testid="route-here-partner-1"]')!;
+    expect(isSubmitBlocked(choose)).toBeFalse();
+
+    choose.click();
+    fixture.detectChanges();
+    expect(component.showPartnerForm()).toBeTrue();
+    expect(el.querySelector('[data-testid="partner-formulary-unknown"]')).not.toBeNull();
+
+    component.closePartnerForm();
+    component.openPartnerForm({ ...partner, hasOnFormulary: true });
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="partner-formulary-unknown"]')).toBeNull();
   });
 
   it('exposes exactly one current step while selecting and checking stock', () => {

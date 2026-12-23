@@ -383,7 +383,7 @@ public class DispenseBillingDeferralService {
      * The one gate of a fill that leaves the pharmacy with {@code due} unpaid. Returns the deferral it leaves on,
      * already written, or refuses the fill. In this order: an inpatient item goes on the account of the open stay;
      * an approved deferral of this prescription is executed, by somebody other than its approver and within its
-     * limit; a logged urgency override, with a reason, by a pharmacist or a hospital admin; otherwise the fill is
+     * limit; a logged urgency override, with a reason, by a pharmacist; otherwise the fill is
      * refused as unpaid. The caller stamps the fill with {@link #stamp} and, once the fill has an id, reports it
      * with {@link #executed}.
      */
@@ -483,7 +483,7 @@ public class DispenseBillingDeferralService {
     }
 
     /**
-     * The logged urgency override: a pharmacist or a hospital admin, with a reason; reviewed afterwards by
+     * The logged urgency override: a pharmacist, with a reason; reviewed afterwards by
      * somebody else. A further lot of the same hand-over goes on the override already made.
      */
     private DispenseBillingDeferral overrideForUrgency(Prescription prescription, UUID hospitalId, BigDecimal due,

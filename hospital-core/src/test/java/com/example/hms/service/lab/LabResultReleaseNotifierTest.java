@@ -191,6 +191,42 @@ class LabResultReleaseNotifierTest {
     }
 
     @Test
+    @DisplayName("R116-P2-02 — the ordering clinician is told in-app a reflex test was added, the parent named by number")
+    void aReflexOrderTellsItsClinicianNamingTheParentByNumber() {
+        User doctor = new User();
+        doctor.setId(UUID.randomUUID());
+        doctor.setUsername("dr.sawadogo");
+        Staff staff = new Staff();
+        staff.setUser(doctor);
+        order.setOrderingStaff(staff);
+        UUID parentId = UUID.randomUUID();
+        order.setReflexParentOrderId(parentId);
+        order.setReflexParentOrderNumber("LAB-000037");
+        ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
+
+        notifier.prescriberReflexOrderAdded(order);
+
+        verify(notificationService).createNotification(eq("lab.order.reflexAdded.notification"), args.capture(),
+            eq("dr.sawadogo"), eq("LAB_RESULT"));
+        assertThat(args.getValue()).containsExactly("Hémoglobine", "Awa Ouedraogo", "LAB-000037");
+        com.example.hms.service.i18n.NotificationLocalizer localizer = new com.example.hms.service.i18n.NotificationLocalizer(
+            com.example.hms.i18n.TestMessageSources.bundles());
+        java.util.List<Object> stored = com.example.hms.service.i18n.NotificationLocalizer.storable(args.getValue());
+        assertThat(localizer.render("lab.order.reflexAdded.notification", stored, java.util.Locale.FRENCH))
+            .contains("règle réflexe").contains("LAB-000037").doesNotContain(parentId.toString());
+        assertThat(localizer.render("lab.order.reflexAdded.notification", stored, java.util.Locale.ENGLISH))
+            .contains("reflex rule").contains("LAB-000037");
+    }
+
+    @Test
+    @DisplayName("R116-P2-02 — a reflex order with no clinician account behind it tells nobody")
+    void aReflexNoticeNeedsAClinicianAccount() {
+        notifier.prescriberReflexOrderAdded(order);
+        notifier.prescriberReflexOrderAdded(null);
+        verifyNoInteractions(notificationService);
+    }
+
+    @Test
     @DisplayName("QA D1912 — a voided order withdraws the patient's own LAB_RESULT notifications, writing nothing new")
     void d1912_aVoidWithdrawsThePatientsNotifications() {
         LabResult result = released("1.45", "g/L");

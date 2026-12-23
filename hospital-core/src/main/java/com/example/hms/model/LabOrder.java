@@ -43,6 +43,7 @@ import java.util.UUID;
         @Index(name = "idx_lab_order_hospital", columnList = "hospital_id"),
         @Index(name = "idx_lab_order_performing_hospital", columnList = "performing_hospital_id"),
         @Index(name = "idx_lab_order_status", columnList = "status"),
+        @Index(name = "idx_lab_order_reflex_parent", columnList = "reflex_parent_order_id"),
         @Index(name = "idx_lab_order_datetime", columnList = "order_datetime")
     }
 )
@@ -179,6 +180,21 @@ public class LabOrder extends BaseEntity {
     /** QA D673: why the order was cancelled; required on every cancel. */
     @Column(name = "cancellation_reason", length = 1000)
     private String cancellationReason;
+
+    /**
+     * R116-P2-02: set only on an order a reflex rule added. The order whose validated result fired the rule
+     * (a plain id; V725), its readable number (LAB-000037) so the portal names it without a second lookup,
+     * and the rule. The ordering clinician stays the responsible prescriber; the portal labels the order
+     * « Ajout automatique (règle réflexe) » from these.
+     */
+    @Column(name = "reflex_parent_order_id")
+    private UUID reflexParentOrderId;
+
+    @Column(name = "reflex_parent_order_number", length = 20)
+    private String reflexParentOrderNumber;
+
+    @Column(name = "reflex_rule_id")
+    private UUID reflexRuleId;
 
     /** Context (role@hospital) of the ordering user. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

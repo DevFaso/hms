@@ -18,7 +18,10 @@ import com.example.hms.repository.PatientHospitalRegistrationRepository;
 import com.example.hms.repository.PatientRepository;
 import com.example.hms.repository.ProcedureOrderRepository;
 import com.example.hms.repository.StaffRepository;
+import com.example.hms.service.support.OpenVisits;
 import com.example.hms.service.support.PatientSafeView;
+import com.example.hms.service.support.PlannedActs;
+import com.example.hms.service.support.ProcedureConsentToStart;
 import com.example.hms.service.ProcedureOrderService;
 import com.example.hms.service.PatientSubjectReadGuard;
 import com.example.hms.service.PatientSubjectReaderRoles;
@@ -92,6 +95,11 @@ public class ProcedureOrderServiceImpl implements ProcedureOrderService {
             encounter = encounterRepository.findById(request.getEncounterId())
                 .filter(e -> belongsTo(e, patient, hospital))
                 .orElseThrow(() -> new ResourceNotFoundException("encounter.notfound", request.getEncounterId()));
+        } else if (!PlannedActs.onALaterDay(request.getScheduledDatetime(),
+                LocalDateTime.now(java.time.ZoneId.systemDefault()), hospital)) {
+            // QA r115: the page names no visit; the act is filed (and billed) on the patient's open one. One planned for
+            // a later day is not today's visit's: it is filed when it is carried out (fileOnTheOpenVisit).
+            encounter = OpenVisits.latestOf(encounterRepository, patient.getId(), hospital.getId()).orElse(null);
         }
 
         ProcedureOrder procedureOrder = ProcedureOrder.builder()
@@ -287,11 +295,15 @@ public class ProcedureOrderServiceImpl implements ProcedureOrderService {
 
         requireRescheduleNotInPast(updateDTO, procedureOrder);
         confirmProcedureStep(procedureOrder, updateDTO);
+        if (updateDTO.getStatus() == ProcedureOrderStatus.IN_PROGRESS) {
+            startWithConsentOrReason(procedureOrder, updateDTO);
+        }
 
         if (updateDTO.getStatus() != null) {
             procedureOrder.setStatus(updateDTO.getStatus());
             if (updateDTO.getStatus() == ProcedureOrderStatus.COMPLETED) {
                 procedureOrder.setCompletedAt(LocalDateTime.now(java.time.ZoneId.systemDefault()));
+                fileOnTheOpenVisit(procedureOrder);
             }
             // The stamp belongs to the transition (the order was not cancelled,
             // checked above), as POST /cancel writes it; this path used to set
@@ -318,7 +330,46 @@ public class ProcedureOrderServiceImpl implements ProcedureOrderService {
         }
 
         ProcedureOrder saved = procedureOrderRepository.save(procedureOrder);
+        if (cancelling) {
+            releaseInvoiceLines(saved.getId(), saved.getHospital());
+        }
+        if (updateDTO.getStatus() == ProcedureOrderStatus.COMPLETED && eventPublisher != null
+                && saved.getHospital() != null) {
+            // QA r115: billed after the commit when no visit bills it.
+            eventPublisher.publishEvent(new com.example.hms.event.BillableOrderServedEvent(
+                com.example.hms.service.billing.BillableOrderType.PROCEDURE_ORDER, saved.getId(),
+                saved.getHospital().getId()));
+        }
         return toResponseDTO(saved);
+    }
+
+    /** QA r115: the billing hand-off of an act carried out; null only in a service built by hand in a unit test. */
+    private org.springframework.context.ApplicationEventPublisher eventPublisher;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setEventPublisher(org.springframework.context.ApplicationEventPublisher eventPublisher) {
+        this.eventPublisher = eventPublisher;
+    }
+
+    /** QA r115: an act planned before the patient came is carried out on the visit open that day. */
+    private void fileOnTheOpenVisit(ProcedureOrder order) {
+        if (order.getEncounter() == null && order.getPatient() != null && order.getHospital() != null) {
+            OpenVisits.latestOf(encounterRepository, order.getPatient().getId(), order.getHospital().getId())
+                .ifPresent(order::setEncounter);
+        }
+    }
+
+    /** QA r115: the consent rule ({@link ProcedureConsentToStart}); the reason is kept with who gave it and when. */
+    private void startWithConsentOrReason(ProcedureOrder order, ProcedureOrderUpdateDTO update) {
+        boolean consent = Boolean.TRUE.equals(update.getConsentObtained() != null
+            ? update.getConsentObtained() : order.getConsentObtained());
+        String reason = ProcedureConsentToStart.requireConsentOrReason(order, consent,
+            update.getStartWithoutConsentReason());
+        if (reason != null) {
+            order.setStartWithoutConsentReason(reason);
+            order.setStartWithoutConsentBy(roleValidator.getCurrentUserId());
+            order.setStartWithoutConsentAt(LocalDateTime.now(java.time.ZoneId.systemDefault()));
+        }
     }
 
     @Override
@@ -341,6 +392,7 @@ public class ProcedureOrderServiceImpl implements ProcedureOrderService {
         procedureOrder.setCancellationReason(reason);
 
         ProcedureOrder saved = procedureOrderRepository.save(procedureOrder);
+        releaseInvoiceLines(saved.getId(), saved.getHospital());
         log.info("Procedure order {} cancelled: {}", orderId, cancellationReason);
 
         return toResponseDTO(saved);
@@ -495,6 +547,9 @@ public class ProcedureOrderServiceImpl implements ProcedureOrderService {
             .cancelledAt(order.getCancelledAt())
             .cancellationReason(order.getCancellationReason())
             .completedAt(order.getCompletedAt())
+            .consentRequiredToStart(ProcedureConsentToStart.appliesTo(order))
+            .startWithoutConsentReason(order.getStartWithoutConsentReason())
+            .startWithoutConsentAt(order.getStartWithoutConsentAt())
             .createdAt(order.getCreatedAt())
             .updatedAt(order.getUpdatedAt())
             .build();
@@ -547,6 +602,22 @@ public class ProcedureOrderServiceImpl implements ProcedureOrderService {
             order.setOperativeNote(update.getOperativeNote().strip());
         } else if (hasChecklist) {
             order.setChecklistConfirmed(true);
+        }
+    }
+
+    /** QA R116-P2-01: takes a cancelled order's lines off a draft invoice, or flags them; null in a hand-built unit test. */
+    private com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCancelledOrderBilling(com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling) {
+        this.cancelledOrderBilling = cancelledOrderBilling;
+    }
+
+    /** QA R116-P2-01: in this transaction, the withdrawn order leaves its draft invoice, or is flagged on an issued one. */
+    private void releaseInvoiceLines(UUID orderId, com.example.hms.model.Hospital hospital) {
+        if (cancelledOrderBilling != null && orderId != null && hospital != null) {
+            cancelledOrderBilling.orderWithdrawn(com.example.hms.service.billing.BillableOrderType.PROCEDURE_ORDER, orderId,
+                hospital.getId());
         }
     }
 }

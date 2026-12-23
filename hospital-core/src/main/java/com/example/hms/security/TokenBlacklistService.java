@@ -29,6 +29,24 @@ public interface TokenBlacklistService {
     }
 
     /**
+     * Whether this instance still has a held revocation of {@code jti} to finish
+     * ({@link #holdRevocation}): the store has not taken it yet, or what waited for it
+     * ({@link HeldRevocationWritten}) is to be tried again. {@code false} for a store that cannot
+     * refuse a write.
+     */
+    default boolean isRevocationHeld(String jti) {
+        return false;
+    }
+
+    /**
+     * A held revocation ({@link #holdRevocation}) is in the store now: what waited for it can be
+     * finished. A listener that throws has not finished: the event is published again on the next
+     * run, until the revocation expires.
+     */
+    record HeldRevocationWritten(String jti) {
+    }
+
+    /**
      * Check whether a token has been blacklisted.
      */
     boolean isBlacklisted(String jti);

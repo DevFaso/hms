@@ -93,8 +93,31 @@ class PrescriptionQueueClaimServiceTest {
     private User caller;
     private User holder;
 
+    private static void actAs(String... roles) {
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.TestingAuthenticationToken("caller", null, roles));
+    }
+
+    @Test
+    @DisplayName("R1754-03: an administrator alone claims, takes over and releases nothing")
+    void anAdministratorAloneClaimsNothing() {
+        for (String role : java.util.List.of("ROLE_HOSPITAL_ADMIN", "ROLE_SUPER_ADMIN")) {
+            actAs(role);
+            for (org.assertj.core.api.ThrowableAssert.ThrowingCallable write
+                    : java.util.List.<org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
+                    () -> service.claim(prescriptionId), () -> service.takeOver(prescriptionId),
+                    () -> service.release(prescriptionId))) {
+                org.assertj.core.api.Assertions.assertThatThrownBy(write).as(role)
+                        .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class)
+                        .hasMessage("error.access.dispensingRoleRequired");
+            }
+        }
+        org.mockito.Mockito.verifyNoInteractions(claimRepository);
+    }
+
     @BeforeEach
     void setUp() {
+        actAs("ROLE_PHARMACIST");
         MessageUtil.setMessageSource(TestMessageSources.bundles());
         LocaleContextHolder.setLocale(Locale.ENGLISH);
         service = new PrescriptionQueueClaimService(claimRepository, prescriptionRepository, dispenseRepository,
@@ -113,6 +136,7 @@ class PrescriptionQueueClaimServiceTest {
 
     @AfterEach
     void tearDown() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
         LocaleContextHolder.resetLocaleContext();
     }
 

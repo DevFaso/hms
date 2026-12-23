@@ -493,6 +493,18 @@
                         shortOrderCode(o.labOrderCode)
                       }}</span>
                     }
+                    @if (o.reflexOrder) {
+                      <!-- R116-P2-02: a reflex rule added this order on another order's validated result. -->
+                      <div class="lab-reflex" [attr.data-testid]="'chart-lab-reflex-' + o.id">
+                        {{ 'LAB.REFLEX_ORDER.AUTOMATIC' | translate }} ·
+                        {{
+                          o.reflexParentOrderCode
+                            ? ('LAB.REFLEX_ORDER.AFTER_ORDER'
+                              | translate: { code: o.reflexParentOrderCode })
+                            : ('LAB.REFLEX_ORDER.AFTER_OTHER_ORDER' | translate)
+                        }}
+                      </div>
+                    }
                   </td>
                   <td>
                     <span class="status-badge">{{ o.status | enumLabel: 'labOrderStatus' }}</span>

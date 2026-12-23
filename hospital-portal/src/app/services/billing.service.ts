@@ -222,6 +222,22 @@ export interface InvoiceItemResponse {
   preAuthorisationRecordedAt?: string | null;
   /** The kind of order the line bills (IMAGING_ORDER, PROCEDURE_ORDER), when posted at checkout. */
   sourceOrderType?: string | null;
+  /** QA R116-P2-01: when the order was cancelled after the invoice was issued; a credit note settles the line. */
+  sourceOrderCancelledAt?: string | null;
+  /** On the « to credit » list: the invoice the line stands on. */
+  invoiceNumber?: string | null;
+}
+
+/** QA R116-P2-01: a line taken off a draft because its order was cancelled. */
+export interface CancelledOrderRemoval {
+  id: string;
+  /** The line as it read, in the reader's language when the server worded it. */
+  line: string;
+  quantity: number;
+  unitPrice: number;
+  removedAt?: string | null;
+  /** LAB_ORDER, IMAGING_ORDER, PROCEDURE_ORDER or TRANSFUSION. */
+  cancelledOrderType?: string | null;
 }
 
 /** Backend InvoiceLinePriceSource. */
@@ -606,6 +622,18 @@ export class BillingService {
 
   getInvoiceItems(invoiceId: string): Observable<InvoiceItemResponse[]> {
     return this.http.get<InvoiceItemResponse[]>(`/invoice-items/invoice/${invoiceId}`);
+  }
+
+  /** QA R116-P2-01: the lines this invoice lost because their order was cancelled. */
+  getCancelledOrderRemovals(invoiceId: string): Observable<CancelledOrderRemoval[]> {
+    return this.http.get<CancelledOrderRemoval[]>(
+      `/invoice-items/order-cancellations/invoice/${invoiceId}`,
+    );
+  }
+
+  /** QA R116-P2-01: issued lines of cancelled orders still waiting for a credit note. */
+  getCancelledOrderLinesToCredit(): Observable<InvoiceItemResponse[]> {
+    return this.http.get<InvoiceItemResponse[]>('/invoice-items/order-cancellations/to-credit');
   }
 
   createInvoiceItem(req: InvoiceItemRequest): Observable<InvoiceItemResponse> {

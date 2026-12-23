@@ -364,38 +364,40 @@
              dispense, so the stock goes back on the lot the fill came from. -->
         @if (isReturn()) {
           <div class="form-row">
-            <div class="field">
-              <label for="retDispense">{{ 'PHARMACY.RETURN_DISPENSE' | translate }}</label>
-              <select
-                id="retDispense"
-                data-testid="return-dispense"
-                [(ngModel)]="returnDispenseId"
-                (ngModelChange)="onReturnDispenseChange()"
-                name="returnDispenseId"
-              >
-                <option value="">{{ 'PHARMACY.RETURN_NO_DISPENSE_OPTION' | translate }}</option>
-                @for (d of returnableDispenses(); track d.dispenseId) {
-                  <option [value]="d.dispenseId">
-                    {{ d.dispensedAt | serverTime | dateTime }} · {{ d.patientName || '—' }} ·
-                    {{
-                      'PHARMACY.RETURNABLE_OF'
-                        | translate: { left: d.returnableQuantity, given: d.quantityDispensed }
-                    }}
-                  </option>
+            @if (canReturnFill()) {
+              <div class="field">
+                <label for="retDispense">{{ 'PHARMACY.RETURN_DISPENSE' | translate }}</label>
+                <select
+                  id="retDispense"
+                  data-testid="return-dispense"
+                  [(ngModel)]="returnDispenseId"
+                  (ngModelChange)="onReturnDispenseChange()"
+                  name="returnDispenseId"
+                >
+                  <option value="">{{ 'PHARMACY.RETURN_NO_DISPENSE_OPTION' | translate }}</option>
+                  @for (d of returnableDispenses(); track d.dispenseId) {
+                    <option [value]="d.dispenseId">
+                      {{ d.dispensedAt | serverTime | dateTime }} · {{ d.patientName || '—' }} ·
+                      {{
+                        'PHARMACY.RETURNABLE_OF'
+                          | translate: { left: d.returnableQuantity, given: d.quantityDispensed }
+                      }}
+                    </option>
+                  }
+                </select>
+                @if (returnableLoading()) {
+                  <small class="field-hint">{{ 'COMMON.LOADING' | translate }}</small>
+                } @else if (
+                  form.inventoryItemId &&
+                  (itemLots().length === 0 || form.stockLotId) &&
+                  returnableDispenses().length === 0
+                ) {
+                  <small class="field-hint" data-testid="return-no-dispense">{{
+                    'PHARMACY.RETURN_NO_DISPENSE_HINT' | translate
+                  }}</small>
                 }
-              </select>
-              @if (returnableLoading()) {
-                <small class="field-hint">{{ 'COMMON.LOADING' | translate }}</small>
-              } @else if (
-                form.inventoryItemId &&
-                (itemLots().length === 0 || form.stockLotId) &&
-                returnableDispenses().length === 0
-              ) {
-                <small class="field-hint" data-testid="return-no-dispense">{{
-                  'PHARMACY.RETURN_NO_DISPENSE_HINT' | translate
-                }}</small>
-              }
-            </div>
+              </div>
+            }
             <div class="field">
               <label for="retTransfer">{{ 'PHARMACY.RETURN_TRANSFER' | translate }}</label>
               <select

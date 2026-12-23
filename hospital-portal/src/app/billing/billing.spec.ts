@@ -112,8 +112,13 @@ describe('BillingComponent', () => {
       'listRefunds',
       'listPayerShares',
       'getRefundQueue',
+      'getCancelledOrderRemovals',
+      'getCancelledOrderLinesToCredit',
     ]);
     billingSpy.listAdjustments.and.returnValue(of([]));
+    // QA R116-P2-01: nothing removed or waiting for a credit note unless a test says so.
+    billingSpy.getCancelledOrderRemovals.and.returnValue(of([]));
+    billingSpy.getCancelledOrderLinesToCredit.and.returnValue(of([]));
     // QA D4222 / D4223: the addresses on file the e-mail dialog reads when it opens.
     billingSpy.emailRecipients.and.returnValue(of(mailOptions()));
     // Billing-money plan PR 8: the refunds panel on the detail, and the approvers' queue.
@@ -2851,6 +2856,103 @@ describe('BillingComponent', () => {
     component.editingId.set('inv-1');
     component.submitForm();
     expect(toastSpy.info).not.toHaveBeenCalled();
+  });
+
+  describe('QA R116-P2-01: a cancelled order on an invoice', () => {
+    const page = (): HTMLElement => fixture.nativeElement as HTMLElement;
+
+    it('shows the cashier which draft lines left because their order was cancelled', () => {
+      billingSpy.getCancelledOrderRemovals.and.returnValue(
+        of([
+          {
+            id: 'rm-1',
+            line: 'Glycémie à jeun',
+            quantity: 1,
+            unitPrice: 3850,
+            removedAt: '2026-12-22T10:00:00',
+            cancelledOrderType: 'LAB_ORDER',
+          },
+        ]),
+      );
+      component.viewInvoice(mockInvoice({ status: 'DRAFT', totalAmount: 0, balanceDue: 0 }));
+      fixture.detectChanges();
+
+      expect(billingSpy.getCancelledOrderRemovals).toHaveBeenCalledWith('inv-1');
+      const notice = page().querySelector('[data-testid="order-removals"]');
+      expect(notice).withContext('the removal notice').not.toBeNull();
+      expect(notice?.textContent).toContain('BILLING.CANCELLED_ORDER.REMOVED_TITLE');
+      expect(notice?.textContent).toContain('BILLING.CANCELLED_ORDER.TYPE.LAB_ORDER');
+      expect(page().querySelector('[data-testid="order-removal-rm-1"]')?.textContent).toContain(
+        'Glycémie à jeun',
+      );
+    });
+
+    it('shows no removal notice when nothing was removed', () => {
+      component.viewInvoice(mockInvoice({ status: 'DRAFT' }));
+      fixture.detectChanges();
+      expect(page().querySelector('[data-testid="order-removals"]')).toBeNull();
+    });
+
+    it('marks an issued line whose order was cancelled afterwards, for a credit note', () => {
+      billingSpy.getInvoiceItems.and.returnValue(
+        of([
+          {
+            id: 'line-1',
+            billingInvoiceId: 'inv-1',
+            itemDescription: 'Radiographie thoracique',
+            itemCategory: 'SERVICE',
+            quantity: 1,
+            unitPrice: 7500,
+            totalPrice: 7500,
+            sourceOrderType: 'IMAGING_ORDER',
+            sourceOrderCancelledAt: '2026-12-22T10:00:00',
+          },
+          {
+            id: 'line-2',
+            billingInvoiceId: 'inv-1',
+            itemDescription: 'Consultation',
+            itemCategory: 'SERVICE',
+            quantity: 1,
+            unitPrice: 2000,
+            totalPrice: 2000,
+          },
+        ]),
+      );
+      component.viewInvoice(mockInvoice({ status: 'SENT' }));
+      fixture.detectChanges();
+
+      const flag = page().querySelector('[data-testid="line-order-cancelled-line-1"]');
+      expect(flag?.textContent).toContain('BILLING.CANCELLED_ORDER.FLAG');
+      expect(flag?.textContent).toContain('BILLING.CANCELLED_ORDER.FLAG_HINT');
+      expect(page().querySelector('[data-testid="line-order-cancelled-line-2"]')).toBeNull();
+    });
+
+    it('lists the issued lines still waiting for a credit note, each opening its invoice', () => {
+      billingSpy.getCancelledOrderLinesToCredit.and.returnValue(
+        of([
+          {
+            id: 'line-1',
+            billingInvoiceId: 'inv-7',
+            invoiceNumber: 'TNM-2026-000038',
+            itemDescription: 'Glycémie à jeun',
+            itemCategory: 'LAB_TEST',
+            quantity: 1,
+            unitPrice: 3850,
+            totalPrice: 3850,
+            sourceOrderCancelledAt: '2026-12-22T10:00:00',
+          },
+        ]),
+      );
+      billingSpy.getInvoice.and.returnValue(of(mockInvoice({ id: 'inv-7' })));
+      fixture.detectChanges();
+
+      const panel = page().querySelector('[data-testid="cancelled-order-lines"]');
+      expect(panel?.textContent).toContain('BILLING.CANCELLED_ORDER.TO_CREDIT_TITLE');
+      (
+        page().querySelector('[data-testid="cancelled-order-open-line-1"]') as HTMLButtonElement
+      ).click();
+      expect(billingSpy.getInvoice).toHaveBeenCalledWith('inv-7');
+    });
   });
 });
 
