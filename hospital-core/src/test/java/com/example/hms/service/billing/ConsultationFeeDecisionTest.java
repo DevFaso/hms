@@ -346,7 +346,7 @@ class ConsultationFeeDecisionTest {
         Admission stay = stay(AdmissionType.EMERGENCY, null);
 
         assertThat(stayLines(stay)).hasSize(1);
-        when(admissions.existsByIdAndStatus(other, com.example.hms.enums.AdmissionStatus.CANCELLED)).thenReturn(true);
+        when(admissions.existsByIdAndStatusIn(other, EpisodeOrigin.NOT_AN_EPISODE)).thenReturn(true);
         assertThat(stayLines(stay)).as("admitted by mistake, then again").isEmpty();
     }
 

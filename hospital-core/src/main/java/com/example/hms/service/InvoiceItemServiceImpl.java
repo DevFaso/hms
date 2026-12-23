@@ -306,7 +306,7 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
             : resolveRelatedService(dto.getRelatedServiceId(), invoice);
 
         if (episodeFee != null) {
-            episodeFee.lockVisitOf(invoiceId);
+            episodeFee.lockVisitOf(invoiceId, invoice.getHospital().getId());
         }
         boolean wasConsultation = episodeFee != null && episodeFee.isConsultation(item, invoice);
 
@@ -555,7 +555,7 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         com.example.hms.utility.CardNumbers.requireNone(reason, FIELD_DELETE_REASON);
         boolean lastOfTheEpisode = false;
         if (episodeFee != null) {
-            episodeFee.lockVisitOf(invoiceId);
+            episodeFee.lockVisitOf(invoiceId, invoice.getHospital().getId());
             if (episodeFee.isConsultation(item, invoice)) {
                 episodeFee.requireLineNotReliedOn(item, invoice);
                 lastOfTheEpisode = episodeFee.isLastOfTheEpisode(item, invoice);

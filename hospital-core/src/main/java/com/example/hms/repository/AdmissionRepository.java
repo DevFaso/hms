@@ -61,7 +61,7 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
         @Param("admittedAt") java.time.LocalDateTime admittedAt,
         @Param("notEpisodes") java.util.Collection<com.example.hms.enums.AdmissionStatus> notEpisodes);
 
-    boolean existsByIdAndStatus(UUID id, com.example.hms.enums.AdmissionStatus status);
+    boolean existsByIdAndStatusIn(UUID id, java.util.Collection<com.example.hms.enums.AdmissionStatus> statuses);
 
     /** Owner decision 2026-12-12 (#1683): the admission's episode row, without its entity graph. */
     @Query("SELECT new com.example.hms.repository.AdmissionEpisodeRow(a.id, a.hospital.id, a.patient.id,"

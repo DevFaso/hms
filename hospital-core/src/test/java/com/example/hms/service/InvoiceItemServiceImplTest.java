@@ -218,7 +218,7 @@ class InvoiceItemServiceImplTest {
             .isInstanceOf(BusinessException.class).extracting("messageKey")
             .isEqualTo("billing.invoice.episodeFeeReliedOn");
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(episodeFee);
-        order.verify(episodeFee).lockVisitOf(invoice.getId());
+        order.verify(episodeFee).lockVisitOf(invoice.getId(), HOSPITAL_ID);
         order.verify(episodeFee).requireLineNotReliedOn(item, invoice);
     }
 

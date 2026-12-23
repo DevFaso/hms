@@ -1,6 +1,5 @@
 package com.example.hms.service.billing;
 
-import com.example.hms.enums.AdmissionStatus;
 import com.example.hms.enums.AdmissionType;
 import com.example.hms.model.Encounter;
 import com.example.hms.repository.AdmissionEpisodeRow;
@@ -53,7 +52,7 @@ class EpisodeOriginTest {
         Encounter visit = visit(other, ADMITTED.minusHours(3));
         assertThat(EpisodeOrigin.ofAnotherAdmission(visit, stay, admissions)).isTrue();
         assertThat(EpisodeOrigin.ofAnotherAdmission(visit, stay, null)).as("nothing to ask").isTrue();
-        when(admissions.existsByIdAndStatus(other, AdmissionStatus.CANCELLED)).thenReturn(true);
+        when(admissions.existsByIdAndStatusIn(other, EpisodeOrigin.NOT_AN_EPISODE)).thenReturn(true);
         assertThat(EpisodeOrigin.ofAnotherAdmission(visit, stay, admissions)).isFalse();
     }
 

@@ -43,15 +43,37 @@ public class EpisodeFeeGuard {
     private final BillingInvoiceRepository invoiceRepository;
     private final ConsultationFeeDecision consultationFee;
 
-    /** Locks the visit this invoice bills, until the caller's transaction ends. Called before the invoice is read. */
-    public void lockVisitOf(UUID invoiceId) {
-        invoiceRepository.findEncounterIdOf(invoiceId).ifPresent(encounterRepository::lockById);
+    /**
+     * Locks the visit this invoice bills, until the caller's transaction ends. Called before the invoice is read, so
+     * with the caller's hospital ({@code null} only for a super-admin in global view): the invoice of another hospital
+     * locks nothing.
+     */
+    public void lockVisitOf(UUID invoiceId, UUID actingHospitalId) {
+        (actingHospitalId == null ? invoiceRepository.findEncounterIdOf(invoiceId)
+            : invoiceRepository.findEncounterIdOf(invoiceId, actingHospitalId)).ifPresent(encounterRepository::lockById);
     }
 
     /** The invoice is about to be cancelled, deleted, or moved off its visit. */
     public void requireInvoiceNotReliedOn(BillingInvoice invoice) {
+        if (!isConsultationOn(invoice) && anotherInvoiceStands(invoice)) {
+            // An emergency visit is the reason by being invoiced (rule 6): one live invoice of it is enough.
+            return;
+        }
         requireNotReliedOn(invoice, line -> line.getBillingInvoice() != null && line.getBillingInvoice().getId() != null
             && line.getBillingInvoice().getId().equals(invoice.getId()));
+    }
+
+    /** Whether the visit of this invoice has a consultation billed, on this invoice or another. */
+    private boolean isConsultationOn(BillingInvoice invoice) {
+        return invoice.getEncounter() != null && invoice.getEncounter().getId() != null
+            && consultationFee.carriesALine(invoice.getEncounter().getId(), line -> isConsultation(line, invoice));
+    }
+
+    private boolean anotherInvoiceStands(BillingInvoice invoice) {
+        return invoice.getEncounter() != null && invoice.getEncounter().getId() != null
+            && invoiceRepository.findByEncounter_IdAndStatusNot(invoice.getEncounter().getId(), InvoiceStatus.CANCELLED)
+                .stream().anyMatch(other -> !other.isBesideTheVisitInvoice()
+                    && !java.util.Objects.equals(other.getId(), invoice.getId()));
     }
 
     /** Whether the line bills a consultation now: asked before and after an edit of the line. */
@@ -83,6 +105,8 @@ public class EpisodeFeeGuard {
         if (visit == null || visit.getId() == null || invoice.getHospital() == null || invoice.isCheckInCopay()) {
             return;
         }
+        // Taken already by lockVisitOf, unless the invoice was moved to this visit while that call waited.
+        encounterRepository.lockById(visit.getId());
         UUID hospitalId = invoice.getHospital().getId();
         List<Encounter> waiting = encounterRepository
             .findByConsultationFeeVisitIdAndHospital_Id(visit.getId(), hospitalId).stream()
@@ -93,7 +117,7 @@ public class EpisodeFeeGuard {
             return;
         }
         Encounter relying = waiting.get(0);
-        boolean consultation = consultationFee.carriesALine(visit.getId(), line -> isConsultation(line, invoice));
+        boolean consultation = isConsultationOn(invoice);
         boolean hasInvoice = invoiceRepository.findByEncounter_Id(relying.getId()).stream()
             .anyMatch(bill -> !bill.isCheckInCopay() && bill.getStatus() != InvoiceStatus.CANCELLED);
         throw new BusinessException(refusalKey(consultation, hasInvoice), relying.getCode());
@@ -108,16 +132,11 @@ public class EpisodeFeeGuard {
     }
 
     /**
-     * Whether the visit that left its fee off still bills none. One that ended unseen or was cancelled owes none, and
-     * neither does one whose own invoices were all cancelled; one that never had an invoice does.
+     * Whether the visit that left its fee off still bills none. One that ended unseen or was cancelled owes none. One
+     * whose invoices were all cancelled still does: a bill is cancelled to be corrected, the care was given.
      */
     private boolean billsNoConsultation(Encounter relying, UUID hospitalId) {
         if (EncounterStatus.ENDED_UNSEEN.contains(relying.getStatus())) {
-            return false;
-        }
-        List<BillingInvoice> bills = invoiceRepository.findByEncounter_Id(relying.getId()).stream()
-            .filter(bill -> !bill.isCheckInCopay()).toList();
-        if (!bills.isEmpty() && bills.stream().allMatch(bill -> bill.getStatus() == InvoiceStatus.CANCELLED)) {
             return false;
         }
         var itemCategory = consultationFee.itemCategoryAt(hospitalId);

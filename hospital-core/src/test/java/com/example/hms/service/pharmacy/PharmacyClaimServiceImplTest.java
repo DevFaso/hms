@@ -182,7 +182,7 @@ class PharmacyClaimServiceImplTest {
     }
 
     @Test
-    @DisplayName("R116-P1-02: a claim made with no reference names the insurer it is asked of")
+    @DisplayName("R116-P1-02: a claim names the insurer it is asked of, whatever reference the request carries")
     void theClaimNamesTheInsurer() {
         FillCoverShare cover = mock(FillCoverShare.class);
         service.setFillCoverShare(cover);
@@ -191,7 +191,7 @@ class PharmacyClaimServiceImplTest {
         claimable();
         PharmacyClaimRequestDTO untyped = request();
         untyped.setAmount(null);
-        untyped.setCoverageReference(null);
+        untyped.setCoverageReference("COV-1");
 
         service.createClaim(untyped);
 

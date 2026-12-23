@@ -174,7 +174,7 @@ class EpisodeFeePostgresIT {
     }
 
     private void cancelInTransaction(UUID invoiceId) {
-        guard.lockVisitOf(invoiceId);
+        guard.lockVisitOf(invoiceId, hospital);
         BillingInvoice invoice = invoices.findLockedById(invoiceId).orElseThrow();
         guard.requireInvoiceNotReliedOn(invoice);
         jdbc.update("UPDATE billing.billing_invoices SET status = 'CANCELLED' WHERE id = ?", invoiceId);
@@ -193,6 +193,45 @@ class EpisodeFeePostgresIT {
         assertThat(due(second)).as("the second stay").isTrue();
         assertThat(jdbc.queryForObject("SELECT consultation_fee_visit_id FROM clinical.encounters WHERE id = ?",
             UUID.class, first)).isEqualTo(desk);
+    }
+
+    @Test
+    @DisplayName("a 25-hour day: closed at 00:15, admitted at 23:45 the same day, 24 h 30 later: one fee")
+    void aDayWithAClockChangeIsOneDay() {
+        jdbc.update("UPDATE hospital.hospitals SET time_zone = 'Europe/Paris' WHERE id = ?", hospital);
+        java.time.ZoneId paris = java.time.ZoneId.of("Europe/Paris");
+        java.time.LocalDate change = java.time.LocalDate.of(2026, 10, 25);
+        LocalDateTime closed = change.atTime(0, 15).atZone(paris).withZoneSameInstant(java.time.ZoneId.systemDefault())
+            .toLocalDateTime();
+        LocalDateTime admitted = change.atTime(23, 45).atZone(paris).withZoneSameInstant(java.time.ZoneId.systemDefault())
+            .toLocalDateTime();
+        bill(visit(null, closed.minusMinutes(10), closed));
+        UUID stay = visit(admission(admitted, admitted.plusHours(9)), admitted, admitted.plusHours(9));
+
+        assertThat(due(stay)).isFalse();
+    }
+
+    @Test
+    @DisplayName("an invoice id of another hospital locks nothing: its visit stays free for that hospital's checkout")
+    void anotherHospitalsInvoiceLocksNothing() throws Exception {
+        UUID desk = visit(null, today.plusHours(8), today.plusHours(9));
+        UUID invoice = bill(desk);
+        CountDownLatch asked = new CountDownLatch(1);
+        CountDownLatch mayCommit = new CountDownLatch(1);
+        CompletableFuture<Void> stranger = CompletableFuture.runAsync(() ->
+            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                guard.lockVisitOf(invoice, UUID.randomUUID());
+                asked.countDown();
+                await(mayCommit);
+            }));
+        assertThat(asked.await(30, TimeUnit.SECONDS)).isTrue();
+        try {
+            assertThat(CompletableFuture.supplyAsync(() -> new TransactionTemplate(transactions).execute(status ->
+                encounters.lockById(desk).isPresent())).get(10, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            mayCommit.countDown();
+        }
+        stranger.get(30, TimeUnit.SECONDS);
     }
 
     @Test
