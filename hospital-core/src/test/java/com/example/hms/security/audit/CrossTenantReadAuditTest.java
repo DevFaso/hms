@@ -2,11 +2,13 @@ package com.example.hms.security.audit;
 
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
+import com.example.hms.payload.dto.AuditEventLogResponseDTO;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
 import com.example.hms.security.context.HospitalContext;
 import com.example.hms.security.context.HospitalContextHolder;
 import com.example.hms.service.AuditEventLogService;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -186,6 +188,17 @@ class CrossTenantReadAuditTest {
     }
 
     @Test
+    @DisplayName("a global-view request says whether its row was written")
+    void recordGlobalViewRequest_saysWhetherTheRowWasWritten() {
+        CrossTenantReadAudit audit = new CrossTenantReadAudit(auditEventLogService);
+        when(auditEventLogService.logEvent(org.mockito.ArgumentMatchers.any()))
+            .thenReturn(new AuditEventLogResponseDTO(), null);
+
+        assertThat(audit.recordGlobalViewRequest(UUID.randomUUID(), "root", "GET", "/x")).isTrue();
+        assertThat(audit.recordGlobalViewRequest(UUID.randomUUID(), "root", "GET", "/x")).isFalse();
+    }
+
+    @Test
     void recordGlobalViewRequest_writesIdsOnly_andSwallowsFailures() {
         CrossTenantReadAudit audit = new CrossTenantReadAudit(auditEventLogService);
         UUID actor = UUID.randomUUID();
@@ -198,6 +211,7 @@ class CrossTenantReadAuditTest {
 
         when(auditEventLogService.logEvent(org.mockito.ArgumentMatchers.any())).thenThrow(new RuntimeException("down"));
         assertThatCode(() -> audit.recordGlobalViewRequest(actor, "root", "GET", "/x")).doesNotThrowAnyException();
+        assertThat(audit.recordGlobalViewRequest(actor, "root", "GET", "/x")).isFalse();
         assertThatCode(() -> audit.recordRefusal(actor, "root", UUID.randomUUID(),
             com.example.hms.security.tenant.ActingScope.Reason.NOT_PERMITTED,
             com.example.hms.security.tenant.ActingScope.Source.HEADER)).doesNotThrowAnyException();

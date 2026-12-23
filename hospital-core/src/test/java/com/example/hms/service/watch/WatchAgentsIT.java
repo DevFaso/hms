@@ -58,6 +58,8 @@ import java.util.zip.ZipFile;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -293,7 +295,7 @@ class WatchAgentsIT {
         assertThat(routes.stream().filter(route -> WatchFunction.ofRoute(route).isEmpty())
             .filter(route -> NOT_WATCHED.stream().noneMatch(root -> route.startsWith(root + "/") || route.equals(root))))
             .as("watch it in WatchFunction, or list it under Limits in docs/watch-agents.md and here").isEmpty();
-        assertThat(NOT_WATCHED).allSatisfy(root -> assertThat(limits).contains("`" + root + "`"));
+        assertThat(limits).contains(NOT_WATCHED.stream().map(root -> "`" + root + "`").toArray(String[]::new));
     }
 
     /** The page asks every five seconds: the visit is in the audit log once, not once per refresh. */
@@ -302,6 +304,7 @@ class WatchAgentsIT {
     void anOpenPageIsOneVisitInTheAuditLog() throws Exception {
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
         UUID admin = UUID.randomUUID();
+        doReturn(true).when(readAudit).recordGlobalViewRequest(any(), any(), any(), any());
         try {
             for (int refresh = 0; refresh < 3; refresh++) {
                 HospitalContextHolder.clear();

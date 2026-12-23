@@ -60,11 +60,16 @@ public class GlobalViewAuditInterceptor implements HandlerInterceptor {
         }
         Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
         String path = pattern != null ? pattern.toString() : com.example.hms.security.SensitivePaths.redact(request.getRequestURI());
-        if (handler instanceof HandlerMethod method && method.hasMethodAnnotation(PolledView.class)
-            && !polledDedupe.shouldRecord(context.getPrincipalUserId() + ":" + context.getPrincipalUsername() + ":" + path,
-                System.currentTimeMillis())) {
+        if (!(handler instanceof HandlerMethod method) || !method.hasMethodAnnotation(PolledView.class)) {
+            audit.recordGlobalViewRequest(context.getPrincipalUserId(), context.getPrincipalUsername(), request.getMethod(), path);
             return;
         }
-        audit.recordGlobalViewRequest(context.getPrincipalUserId(), context.getPrincipalUsername(), request.getMethod(), path);
+        String visit = context.getPrincipalUserId() + ":" + context.getPrincipalUsername() + ":" + path;
+        if (polledDedupe.shouldRecord(visit, System.currentTimeMillis())
+            && !audit.recordGlobalViewRequest(context.getPrincipalUserId(), context.getPrincipalUsername(),
+                request.getMethod(), path)) {
+            // Not written: the next refresh tries again instead of leaving the visit out for an hour.
+            polledDedupe.release(visit);
+        }
     }
 }

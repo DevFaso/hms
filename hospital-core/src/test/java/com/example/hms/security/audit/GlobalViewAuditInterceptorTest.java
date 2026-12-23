@@ -92,6 +92,7 @@ class GlobalViewAuditInterceptorTest {
     @DisplayName("a page that refreshes itself writes one row per super-admin, not one per refresh")
     void aPolledViewIsRecordedOnce() throws NoSuchMethodException {
         HandlerMethod polled = new HandlerMethod(new Views(), "polled");
+        when(audit.recordGlobalViewRequest(any(), any(), any(), any())).thenReturn(true);
         UUID other = UUID.randomUUID();
         for (int refresh = 0; refresh < 3; refresh++) {
             for (UUID admin : List.of(ADMIN, other)) {
@@ -103,6 +104,20 @@ class GlobalViewAuditInterceptorTest {
 
         verify(audit).recordGlobalViewRequest(ADMIN, null, "GET", "/patients");
         verify(audit).recordGlobalViewRequest(other, null, "GET", "/patients");
+    }
+
+    @Test
+    @DisplayName("a visit whose row could not be written is tried again at the next refresh")
+    void aPolledViewThatWasNotWrittenIsTriedAgain() throws NoSuchMethodException {
+        HandlerMethod polled = new HandlerMethod(new Views(), "polled");
+        when(audit.recordGlobalViewRequest(any(), any(), any(), any())).thenReturn(false, true);
+        ActingScopeTestSupport.globalSuperAdmin(ADMIN);
+        HospitalContextHolder.seal();
+        for (int refresh = 0; refresh < 4; refresh++) {
+            interceptor.afterCompletion(request, response, polled, null);
+        }
+
+        verify(audit, times(2)).recordGlobalViewRequest(ADMIN, null, "GET", "/patients");
     }
 
     @Test
