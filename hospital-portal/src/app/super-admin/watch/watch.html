@@ -98,6 +98,11 @@
             } @empty {
               <p>{{ 'WATCH.NO_REPORT' | translate }}</p>
             }
+            @if (notShown()) {
+              <p data-testid="not-shown">
+                {{ 'WATCH.NOT_SHOWN' | translate: { count: notShown() } }}
+              </p>
+            }
             <p class="privacy">{{ 'WATCH.PRIVACY' | translate }}</p>
           </section>
         }

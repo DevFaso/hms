@@ -158,6 +158,49 @@ describe('WatchComponent', () => {
     fixture.destroy();
   }));
 
+  it('puts the confirmed issues first and says how many reports it leaves out', fakeAsync(() => {
+    const seen = (id: string, overrides: Partial<WatchFinding>) =>
+      finding({ id, severity: 'MEDIUM', status: 'DISMISSED', ...overrides });
+    service.overview.and.returnValue(
+      of(
+        overview({
+          findings: [
+            seen('old', {}),
+            seen('checking', { status: 'CHECKING' }),
+            seen('medium', { status: 'CONFIRMED' }),
+            seen('critical', { status: 'CONFIRMED', severity: 'CRITICAL' }),
+          ],
+        }),
+      ),
+    );
+    const el = open();
+
+    expect(fixture.componentInstance.selectedFindings().map((row) => row.id)).toEqual([
+      'critical',
+      'medium',
+      'checking',
+    ]);
+    expect(fixture.componentInstance.notShown()).toBe(1);
+    expect(el.querySelector('[data-testid="not-shown"]')).not.toBeNull();
+    fixture.destroy();
+  }));
+
+  it('asks to correct the record first, since a record is reported only once', fakeAsync(() => {
+    service.overview.and.returnValue(of(overview()));
+    confirm.ask.and.resolveTo(false);
+    open();
+
+    void fixture.componentInstance.resolve(finding());
+    void fixture.componentInstance.resolve(finding({ referenceId: null, route: '/invoices' }));
+    tick();
+
+    expect(confirm.ask.calls.allArgs().map(([question]) => question.messageKey)).toEqual([
+      'WATCH.RESOLVE_RECORD_MESSAGE',
+      'WATCH.RESOLVE_MESSAGE',
+    ]);
+    fixture.destroy();
+  }));
+
   it('drops an answer asked for before the issue was marked as fixed', fakeAsync(() => {
     service.overview.and.returnValue(of(overview()));
     service.resolve.and.returnValue(of(finding({ status: 'RESOLVED' })));

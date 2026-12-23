@@ -2,7 +2,6 @@ package com.example.hms.service.watch;
 
 import com.example.hms.config.WatchAgentsProperties;
 import com.example.hms.enums.WatchAgentName;
-import com.example.hms.enums.WatchFindingStatus;
 import com.example.hms.enums.WatchFunction;
 import com.example.hms.enums.WatchRule;
 import com.example.hms.model.platform.WatchFinding;
@@ -10,13 +9,16 @@ import com.example.hms.repository.watch.WatchFindingRepository;
 import com.example.hms.repository.watch.WatchFindingRepository.PaymentRow;
 import com.example.hms.utility.ElapsedTime;
 import lombok.RequiredArgsConstructor;
+import org.springframework.util.StringUtils;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -37,6 +39,10 @@ public abstract class WatchAgent {
     static final int CLEAN_REQUESTS = 3;
     /** A closed read error that returns within this time is confirmed at its second check. */
     static final Duration RETURNS_WITHIN = Duration.ofHours(24);
+    /** Failures this close together are one moment, not a problem that came back. */
+    static final Duration SAME_MOMENT = Duration.ofSeconds(10);
+    /** A problem nobody met again for this long is closed, however little the function was used. */
+    static final Duration GIVE_UP = Duration.ofHours(24);
 
     protected final WatchFindingRepository findings;
     private final WatchActivityLog activityLog;
@@ -74,20 +80,24 @@ public abstract class WatchAgent {
 
     private WatchVerdict checkErrorAgain(WatchFinding finding, LocalDateTime now) {
         // A failed action is confirmed even if nobody tries it again.
-        // The count is on the finding, so it outlives the request log: a restart or a busy day forgets no repeat.
+        // When it was last seen is on the finding, so it outlives the request log: a restart or a busy day forgets no repeat.
         if (finding.getSeverity() == WatchRule.FAILED_ACTION
-            || finding.getOccurrences() > 1
-            || findings.existsByRuleAndHttpMethodAndRouteAndStatusAndDecidedAtAfter(finding.getRule(),
-                finding.getHttpMethod(), finding.getRoute(), WatchFindingStatus.DISMISSED, now.minus(RETURNS_WITHIN))) {
+            || ElapsedTime.between(finding.getFirstSeenAt(), finding.getLastSeenAt()).compareTo(SAME_MOMENT) > 0
+            || findings.closedAfter(finding.getRule(), finding.getHttpMethod(), finding.getRoute(),
+                finding.getFirstSeenAt().minus(RETURNS_WITHIN))) {
             return WatchVerdict.REPEATED;
         }
-        return successesSince(finding, now).size() >= CLEAN_REQUESTS ? WatchVerdict.GONE : WatchVerdict.UNDECIDED;
+        return successesSince(finding, now).size() >= CLEAN_REQUESTS ? WatchVerdict.GONE : notUsedEnough(finding, now);
+    }
+
+    private static WatchVerdict notUsedEnough(WatchFinding finding, LocalDateTime now) {
+        return finding.getFirstSeenAt().isBefore(now.minus(GIVE_UP)) ? WatchVerdict.GONE : WatchVerdict.UNDECIDED;
     }
 
     private WatchVerdict checkSlowAgain(WatchFinding finding, LocalDateTime now) {
         List<WatchActivity> since = successesSince(finding, now);
         if (since.size() < CLEAN_REQUESTS) {
-            return WatchVerdict.UNDECIDED;
+            return notUsedEnough(finding, now);
         }
         long slow = since.stream().filter(this::slow).count();
         return slow * 2 > since.size() ? WatchVerdict.REPEATED : WatchVerdict.GONE;
@@ -116,23 +126,32 @@ public abstract class WatchAgent {
             activity.status(), null, activity.at());
     }
 
-    /** The later payment of each identical pair: same invoice or fill, amount, method and person, seconds apart. */
-    static List<WatchSignal> duplicatePayments(WatchFunction function, List<PaymentRow> payments) {
-        record Same(UUID owner, java.math.BigDecimal amount, String method, UUID by) {
+    /**
+     * The later payment of each identical pair within {@code window}: same invoice, fill or buyer, amount, method,
+     * reference and person. Two references are two payments. Ordered to the id, so a second check names the same one.
+     */
+    static List<WatchSignal> duplicatePayments(WatchFunction function, List<PaymentRow> payments, Duration window) {
+        record Same(UUID owner, BigDecimal amount, String method, String reference, UUID by) {
         }
         List<WatchSignal> signals = new ArrayList<>();
         Map<Same, LocalDateTime> last = new HashMap<>();
-        for (PaymentRow payment : payments.stream().sorted(Comparator.comparing(PaymentRow::createdAt)).toList()) {
+        for (PaymentRow payment : payments.stream()
+            .sorted(Comparator.comparing(PaymentRow::createdAt).thenComparing(PaymentRow::id)).toList()) {
             if (payment.recordedBy() == null) {
                 continue;
             }
             LocalDateTime previous = last.put(new Same(payment.ownerId(), payment.amount().stripTrailingZeros(),
-                payment.method(), payment.recordedBy()), payment.createdAt());
-            if (previous != null && ElapsedTime.between(previous, payment.createdAt()).compareTo(DOUBLE_CLICK) <= 0) {
+                payment.method(), asTheTillReadsIt(payment.reference()), payment.recordedBy()), payment.createdAt());
+            if (previous != null && ElapsedTime.between(previous, payment.createdAt()).compareTo(window) <= 0) {
                 signals.add(new WatchSignal(WatchRule.DUPLICATE_PAYMENT, function, null, false, null, null, payment.id(),
                     payment.createdAt()));
             }
         }
         return signals;
+    }
+
+    /** Spaces and case do not make another reference, and a blank one is none. */
+    private static String asTheTillReadsIt(String reference) {
+        return reference == null ? "" : StringUtils.trimAllWhitespace(reference).toUpperCase(Locale.ROOT);
     }
 }

@@ -79,7 +79,7 @@ public class WatchFinding extends BaseEntity {
     @Column(name = "response_code")
     private Integer responseCode;
 
-    /** The dispense or payment concerned, for the data rules. */
+    /** The dispense, payment or counter sale concerned, for the data rules. */
     @Column(name = "reference_id")
     private UUID referenceId;
 

@@ -3,28 +3,36 @@ package com.example.hms.service.watch;
 import com.example.hms.HmsApplication;
 import com.example.hms.enums.WatchFindingStatus;
 import com.example.hms.enums.WatchFunction;
+import com.example.hms.enums.WatchRule;
 import com.example.hms.exception.BusinessException;
 import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.model.platform.WatchFinding;
 import com.example.hms.payload.dto.watch.WatchOverviewDTO;
 import com.example.hms.payload.dto.watch.WatchOverviewDTO.State;
 import com.example.hms.repository.watch.WatchFindingRepository;
+import com.example.hms.security.audit.CrossTenantReadAudit;
+import com.example.hms.security.context.HospitalContextHolder;
+import com.example.hms.security.tenant.ActingScopeTestSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.springframework.web.util.HtmlUtils;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -35,18 +43,24 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** The agents switched on, on the schema the migrations build, as dev runs them. */
 @Testcontainers
@@ -75,6 +89,10 @@ class WatchAgentsIT {
         registry.add("app.watch.round", () -> "PT1H");
     }
 
+    /** The roots listed under Limits in docs/watch-agents.md. */
+    private static final List<String> NOT_WATCHED = List.of("/billing", "/patient-insurances", "/me/patient", "/reception",
+        "/prescriptions", "/refills", "/medication-history", "/pharmacies", "/pharmacy-registry");
+
     @TempDir
     private Path folder;
     @Autowired
@@ -89,6 +107,17 @@ class WatchAgentsIT {
     private WebApplicationContext context;
     @Autowired
     private PlatformTransactionManager transactions;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private BillingWatchAgent billingAgent;
+    @Autowired
+    private PharmacyWatchAgent pharmacyAgent;
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    private RequestMappingHandlerMapping handlerMapping;
+    @MockitoSpyBean
+    private CrossTenantReadAudit readAudit;
 
     @Test
     void aRepeatedFailureGoesFromReportToWorkbookToFixed() throws IOException {
@@ -96,6 +125,11 @@ class WatchAgentsIT {
         mainAgent.round();
         assertThat(state(WatchFunction.STOCK)).as("one failed read is not confirmed by itself").isEqualTo(State.CHECKING);
 
+        // Longer ago than one moment.
+        WatchFinding first = findings.findByStatusInOrderByFirstSeenAtAsc(List.of(WatchFindingStatus.CHECKING,
+            WatchFindingStatus.REPORTED)).stream().filter(open -> open.getFunction() == WatchFunction.STOCK).findFirst().orElseThrow();
+        first.setFirstSeenAt(first.getFirstSeenAt().minusSeconds(20));
+        findings.saveAndFlush(first);
         activityLog.note(WatchFunction.STOCK, "GET", true, "/pharmacy/stock-counts", 500, 40);
         mainAgent.round();
 
@@ -170,6 +204,7 @@ class WatchAgentsIT {
             findings.dispenseMovements(List.of(UUID.randomUUID()), from, to);
             findings.invoicePayments(from, to);
             findings.pharmacyPayments(from, to);
+            findings.closedAfter(WatchRule.SERVER_ERROR, "GET", "/pharmacy-sales", from);
         }).doesNotThrowAnyException();
     }
 
@@ -184,6 +219,99 @@ class WatchAgentsIT {
             assertThat(activity.function()).isEqualTo(WatchFunction.CASH_DESK);
             assertThat(activity.route()).isEqualTo("/cash-sessions/{id}");
         });
+    }
+
+    @Test
+    void aPaymentConfirmedLateIsComparedWithTheOneDeclaredBesideIt() {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime declared = now.minusHours(3);
+        UUID repeated = UUID.randomUUID();
+        withoutParents(jdbc -> {
+            UUID invoice = UUID.randomUUID();
+            UUID patient = UUID.randomUUID();
+            invoicePayment(jdbc, UUID.randomUUID(), invoice, patient, declared, now.minusHours(2));
+            invoicePayment(jdbc, repeated, invoice, patient, declared.plusSeconds(4), now.minusMinutes(5));
+            assertThat(billingAgent.readRecords(now.minusMinutes(30), now)).singleElement()
+                .satisfies(signal -> assertThat(signal.referenceId()).isEqualTo(repeated));
+
+            jdbc.update("UPDATE billing.payment_transactions SET status = 'PENDING' WHERE id = ?", repeated);
+            assertThat(billingAgent.readRecords(now.minusMinutes(30), now)).as("not counted yet").isEmpty();
+        });
+    }
+
+    @Test
+    void aCounterSaleRecordedTwiceIsFoundWithoutAPatient() {
+        LocalDateTime now = LocalDateTime.now();
+        UUID repeated = UUID.randomUUID();
+        withoutParents(jdbc -> {
+            UUID pharmacy = UUID.randomUUID();
+            UUID seller = UUID.randomUUID();
+            counterSale(jdbc, UUID.randomUUID(), pharmacy, seller, now.minusMinutes(5));
+            counterSale(jdbc, repeated, pharmacy, seller, now.minusMinutes(5).plusSeconds(1));
+            assertThat(pharmacyAgent.readRecords(now.minusMinutes(30), now)).singleElement()
+                .satisfies(signal -> assertThat(signal.referenceId()).isEqualTo(repeated));
+        });
+    }
+
+    /** Rows without the invoice, pharmacy and people they name, gone again at the end. */
+    private void withoutParents(Consumer<JdbcTemplate> work) {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            jdbcTemplate.execute("SET LOCAL session_replication_role = replica");
+            work.accept(jdbcTemplate);
+        });
+    }
+
+    private static void invoicePayment(JdbcTemplate jdbc, UUID id, UUID invoice, UUID by, LocalDateTime at,
+                                       LocalDateTime confirmedAt) {
+        jdbc.update("INSERT INTO billing.payment_transactions (id, invoice_id, amount, payment_date, payment_method, "
+            + "recorded_by, status, confirmed_at, created_at, updated_at) "
+            + "VALUES (?, ?, 5000, current_date, 'CASH', ?, 'CONFIRMED', ?, ?, ?)", id, invoice, by,
+            stored(confirmedAt), stored(at), stored(at));
+    }
+
+    private static void counterSale(JdbcTemplate jdbc, UUID id, UUID pharmacy, UUID seller, LocalDateTime at) {
+        jdbc.update("INSERT INTO clinical.pharmacy_sales (id, pharmacy_id, hospital_id, sold_by, sale_date, payment_method, "
+            + "total_amount, currency, status, created_at, updated_at) "
+            + "VALUES (?, ?, ?, ?, ?, 'CASH', 500, 'XOF', 'COMPLETED', ?, ?)", id, pharmacy, UUID.randomUUID(), seller,
+            stored(at), stored(at), stored(at));
+    }
+
+    /** Hibernate keeps times in UTC (hibernate.jdbc.time_zone); a plain insert has to do the same. */
+    private static LocalDateTime stored(LocalDateTime at) {
+        return at.atZone(ZoneId.systemDefault()).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
+    }
+
+    @Test
+    void everyPharmacyAndBillingRouteIsWatchedOrListedAsNotWatched() throws IOException {
+        String limits = Files.readString(Path.of("..", "docs", "watch-agents.md"));
+        Pattern area = Pattern.compile("pharmac|invoice|billing|cash|payment|claim|dispens");
+        List<String> routes = handlerMapping.getHandlerMethods().keySet().stream()
+            .flatMap(mapping -> mapping.getPatternValues().stream()).filter(route -> area.matcher(route).find()).toList();
+
+        assertThat(routes).contains("/pharmacy/inventory/lots", "/pharmacy/refunds/{id}/pay");
+        assertThat(routes.stream().filter(route -> WatchFunction.ofRoute(route).isEmpty())
+            .filter(route -> NOT_WATCHED.stream().noneMatch(root -> route.startsWith(root + "/") || route.equals(root))))
+            .as("watch it in WatchFunction, or list it under Limits in docs/watch-agents.md and here").isEmpty();
+        assertThat(NOT_WATCHED).allSatisfy(root -> assertThat(limits).contains("`" + root + "`"));
+    }
+
+    /** The page asks every five seconds: the visit is in the audit log once, not once per refresh. */
+    @Test
+    @WithMockUser(authorities = "ROLE_SUPER_ADMIN")
+    void anOpenPageIsOneVisitInTheAuditLog() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        UUID admin = UUID.randomUUID();
+        try {
+            for (int refresh = 0; refresh < 3; refresh++) {
+                HospitalContextHolder.clear();
+                ActingScopeTestSupport.globalSuperAdmin(admin);
+                mvc.perform(get("/super-admin/watch")).andExpect(status().isOk());
+            }
+            verify(readAudit).recordGlobalViewRequest(admin, null, "GET", "/super-admin/watch");
+        } finally {
+            HospitalContextHolder.clear();
+        }
     }
 
     private State state(WatchFunction function) {

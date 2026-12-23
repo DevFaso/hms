@@ -79,7 +79,10 @@ public class WatchConsoleService {
         return activityLog.usesToday(function) > 0 ? State.WORKING : State.NOT_USED;
     }
 
-    /** Marks a confirmed finding as fixed; if the problem returns, the agents open a new one. */
+    /**
+     * Marks a confirmed finding as fixed. A failing or slow request that returns opens a new one; a payment or a
+     * dispense is reported once only, so its record is corrected before.
+     */
     @Transactional
     public WatchFindingDTO resolve(UUID id) {
         WatchFinding finding = findings.findById(id)
@@ -88,7 +91,7 @@ public class WatchConsoleService {
             throw new BusinessException("watch.finding.notConfirmed");
         }
         finding.setStatus(WatchFindingStatus.RESOLVED);
-        finding.setResolvedAt(LocalDateTime.now(clock));
+        finding.setResolvedAt(WatchActivityLog.now(clock));
         return WatchFindingDTO.of(findings.save(finding));
     }
 

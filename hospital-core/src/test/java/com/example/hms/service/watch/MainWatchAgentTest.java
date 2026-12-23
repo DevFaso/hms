@@ -58,6 +58,7 @@ class MainWatchAgentTest {
     private final List<FillRow> fills = new ArrayList<>();
     private final List<MovementRow> movements = new ArrayList<>();
     private final List<PaymentRow> payments = new ArrayList<>();
+    private final List<PaymentRow> sales = new ArrayList<>();
     private final MovingClock clock = new MovingClock();
     private WatchActivityLog activityLog;
     private MainWatchAgent mainAgent;
@@ -81,9 +82,13 @@ class MainWatchAgentTest {
                 return saved.stream().filter(finding -> finding.getRule() == call.getArgument(0)
                     && finding.getRoute().equals(call.getArgument(2)) && wanted.contains(finding.getStatus())).findFirst();
             });
-        when(repository.existsByRuleAndHttpMethodAndRouteAndStatusAndDecidedAtAfter(any(), any(), any(), any(), any()))
+        when(repository.closedAfter(any(), any(), any(), any())).thenAnswer(call -> saved.stream()
+            .filter(finding -> finding.getRule() == call.getArgument(0))
+            .map(finding -> finding.getStatus() == WatchFindingStatus.DISMISSED ? finding.getDecidedAt() : finding.getResolvedAt())
+            .anyMatch(closed -> closed != null && closed.isAfter(call.getArgument(3))));
+        when(repository.existsByRuleAndHttpMethodAndRouteAndResolvedAtGreaterThanEqual(any(), any(), any(), any()))
             .thenAnswer(call -> saved.stream().anyMatch(finding -> finding.getRule() == call.getArgument(0)
-                && finding.getStatus() == call.getArgument(3) && finding.getDecidedAt().isAfter(call.getArgument(4))));
+                && finding.getResolvedAt() != null && !finding.getResolvedAt().isBefore(call.getArgument(3))));
         when(repository.existsByRuleAndReferenceId(any(), any())).thenAnswer(call -> saved.stream()
             .anyMatch(finding -> Objects.equals(finding.getReferenceId(), call.getArgument(1))));
         when(repository.fillsFromStock(any(), any())).thenAnswer(call -> fills.stream()
@@ -91,7 +96,10 @@ class MainWatchAgentTest {
         when(repository.dispenseMovements(any(), any(), any())).thenAnswer(call -> List.copyOf(movements));
         when(repository.invoicePayments(any(), any())).thenAnswer(call -> payments.stream()
             .filter(payment -> within(payment.createdAt(), call.getArgument(0), call.getArgument(1))).toList());
+        when(repository.paymentsOfInvoices(any())).thenAnswer(call -> List.copyOf(payments));
         when(repository.pharmacyPayments(any(), any())).thenReturn(List.of());
+        when(repository.counterSales(any(), any())).thenAnswer(call -> sales.stream()
+            .filter(sale -> within(sale.createdAt(), call.getArgument(0), call.getArgument(1))).toList());
         mainAgent = new MainWatchAgent(List.of(new PharmacyWatchAgent(repository, activityLog, properties),
             new BillingWatchAgent(repository, activityLog, properties)), repository, activityLog, properties, clock, transactions);
     }
@@ -144,11 +152,12 @@ class MainWatchAgentTest {
         assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.REPORTED);
         assertThat(only().getFindingNumber()).isNull();
 
+        clock.move(Duration.ofSeconds(10));
         request(500, 50);
         roundAfter(1);
         assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.REPORTED);
 
-        roundAfter(30);
+        roundAfter(20);
         assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
         assertThat(only().getSeverity()).isEqualTo(WatchSeverity.MEDIUM);
         assertThat(only().getOccurrences()).isEqualTo(2);
@@ -239,6 +248,7 @@ class MainWatchAgentTest {
     @Test
     void aRepeatIsRememberedWhenTheRequestLogNoLongerHoldsIt() {
         request(500, 50);
+        clock.move(Duration.ofSeconds(10));
         request(500, 50);
         roundAfter(1);
         for (int i = 0; i < WatchActivityLog.CAPACITY; i++) {
@@ -256,6 +266,75 @@ class MainWatchAgentTest {
         roundAfter(31);
         assertThat(saved).hasSize(2);
         assertThat(saved.get(1).getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
+    }
+
+    @Test
+    void failuresAtTheSameMomentAreNotARepeat() {
+        request(500, 50);
+        request(500, 50);
+        roundAfter(1);
+        workingRequests();
+        roundAfter(31);
+        assertThat(only().getOccurrences()).isEqualTo(2);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.DISMISSED);
+    }
+
+    @Test
+    void aFailureNearlyADayAfterItWasDismissedIsStillARepeat() {
+        aFailureNobodyMeetsAgainIsDismissedOnceTheFunctionWorked();
+        clock.move(Duration.ofHours(24).minusSeconds(20));
+        request(500, 50);
+        roundAfter(1);
+        workingRequests();
+        roundAfter(31);
+        assertThat(saved).hasSize(2);
+        assertThat(saved.get(1).getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
+    }
+
+    @Test
+    void aFailureThatReturnsAfterItsFixIsConfirmedAndOneFromBeforeIsNotReported() {
+        request(500, 50);
+        clock.move(Duration.ofSeconds(10));
+        request(500, 50);
+        roundAfter(1);
+        roundAfter(31);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
+
+        request(500, 50);
+        clock.move(Duration.ofSeconds(1));
+        only().setStatus(WatchFindingStatus.RESOLVED);
+        only().setResolvedAt(LocalDateTime.now(clock));
+        roundAfter(1);
+        assertThat(saved).as("it failed before the fix").hasSize(1);
+
+        request(500, 50);
+        roundAfter(1);
+        workingRequests();
+        roundAfter(31);
+        assertThat(saved).hasSize(2);
+        assertThat(saved.get(1).getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
+    }
+
+    @Test
+    void whatNobodyMeetsAgainForADayIsClosed() {
+        request(500, 50);
+        roundAfter(1);
+        roundAfter(23 * 3600);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CHECKING);
+        roundAfter(3600);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.DISMISSED);
+
+        request(200, 14_000);
+        roundAfter(1);
+        roundAfter(24 * 3600);
+        assertThat(saved).hasSize(2);
+        assertThat(saved.get(1).getStatus()).isEqualTo(WatchFindingStatus.DISMISSED);
+    }
+
+    private void workingRequests() {
+        for (int i = 0; i < 3; i++) {
+            request(200, 50);
+        }
     }
 
     @Test
@@ -303,8 +382,8 @@ class MainWatchAgentTest {
         UUID cashier = UUID.randomUUID();
         UUID invoice = UUID.randomUUID();
         LocalDateTime now = LocalDateTime.now(clock);
-        payments.add(new PaymentRow(UUID.randomUUID(), invoice, new BigDecimal("5000"), "CASH", cashier, now));
-        payments.add(new PaymentRow(UUID.randomUUID(), invoice, new BigDecimal("5000.00"), "CASH", cashier, now.plusSeconds(1)));
+        payments.add(new PaymentRow(UUID.randomUUID(), invoice, new BigDecimal("5000"), "CASH", null, cashier, now));
+        payments.add(new PaymentRow(UUID.randomUUID(), invoice, new BigDecimal("5000.00"), "CASH", null, cashier, now.plusSeconds(1)));
         roundAfter(20);
         assertThat(only().getSeverity()).isEqualTo(WatchSeverity.CRITICAL);
 
@@ -319,12 +398,62 @@ class MainWatchAgentTest {
         UUID invoice = UUID.randomUUID();
         BigDecimal amount = new BigDecimal("5000");
         LocalDateTime now = LocalDateTime.now(clock);
-        payments.add(new PaymentRow(UUID.randomUUID(), invoice, amount, "CASH", cashier, now));
-        payments.add(new PaymentRow(UUID.randomUUID(), invoice, amount, "CASH", cashier, now.plusMinutes(1)));
-        payments.add(new PaymentRow(UUID.randomUUID(), UUID.randomUUID(), amount, "CASH", cashier, now.plusSeconds(1)));
-        payments.add(new PaymentRow(UUID.randomUUID(), invoice, amount, "MOBILE_MONEY", cashier, now.plusSeconds(2)));
+        payments.add(new PaymentRow(UUID.randomUUID(), invoice, amount, "CASH", null, cashier, now));
+        payments.add(new PaymentRow(UUID.randomUUID(), invoice, amount, "CASH", null, cashier, now.plusMinutes(1)));
+        payments.add(new PaymentRow(UUID.randomUUID(), UUID.randomUUID(), amount, "CASH", null, cashier, now.plusSeconds(1)));
+        payments.add(new PaymentRow(UUID.randomUUID(), invoice, amount, "MOBILE_MONEY", null, cashier, now.plusSeconds(2)));
         roundAfter(120);
         assertThat(saved).isEmpty();
+    }
+
+    @Test
+    void twoReferencesAreTwoPaymentsAndOneReferenceTypedTwiceIsNot() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        UUID invoice = UUID.randomUUID();
+        UUID cashier = UUID.randomUUID();
+        payments.add(transfer(invoice, "OM 1201", cashier, now));
+        payments.add(transfer(invoice, "OM 1202", cashier, now.plusSeconds(3)));
+        roundAfter(20);
+        assertThat(saved).isEmpty();
+
+        payments.add(transfer(invoice, "om1202", cashier, now.plusSeconds(6)));
+        roundAfter(1);
+        assertThat(only().getReferenceId()).isEqualTo(payments.get(2).id());
+    }
+
+    private static PaymentRow transfer(UUID invoice, String reference, UUID cashier, LocalDateTime at) {
+        return new PaymentRow(UUID.randomUUID(), invoice, new BigDecimal("5000"), "MOBILE_MONEY", reference, cashier, at);
+    }
+
+    @Test
+    void twoPaymentsOfTheSameInstantAreNamedTheSameWhateverTheirOrder() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        UUID invoice = UUID.randomUUID();
+        UUID cashier = UUID.randomUUID();
+        PaymentRow first = transfer(invoice, null, cashier, now);
+        PaymentRow second = transfer(invoice, " ", cashier, now);
+
+        assertThat(WatchAgent.duplicatePayments(WatchFunction.CASH_DESK, List.of(first, second), WatchAgent.DOUBLE_CLICK))
+            .hasSize(1)
+            .isEqualTo(WatchAgent.duplicatePayments(WatchFunction.CASH_DESK, List.of(second, first), WatchAgent.DOUBLE_CLICK));
+    }
+
+    @Test
+    void aCounterSaleRecordedTwiceIsReportedAndTwoCustomersInTurnAreNot() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        UUID pharmacy = UUID.randomUUID();
+        UUID seller = UUID.randomUUID();
+        sales.add(new PaymentRow(UUID.randomUUID(), pharmacy, new BigDecimal("500"), "CASH", null, seller, now));
+        sales.add(new PaymentRow(UUID.randomUUID(), pharmacy, new BigDecimal("500"), "CASH", null, seller, now.plusSeconds(10)));
+        roundAfter(20);
+        assertThat(saved).isEmpty();
+
+        sales.add(new PaymentRow(UUID.randomUUID(), pharmacy, new BigDecimal("500"), "CASH", null, seller, now.plusSeconds(12)));
+        roundAfter(10);
+        assertThat(only().getFunction()).isEqualTo(WatchFunction.PHARMACY_SALES);
+        assertThat(only().getReferenceId()).isEqualTo(sales.get(2).id());
+        roundAfter(31);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
     }
 
     private static final class MovingClock extends Clock {

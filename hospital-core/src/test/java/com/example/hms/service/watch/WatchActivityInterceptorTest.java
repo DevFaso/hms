@@ -3,12 +3,24 @@ package com.example.hms.service.watch;
 import com.example.hms.security.ReadsOnly;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerMapping;
 
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -16,6 +28,8 @@ import java.time.ZoneOffset;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @DisplayName("Watch agents: what is noted of a request")
 class WatchActivityInterceptorTest {
@@ -94,6 +108,34 @@ class WatchActivityInterceptorTest {
 
         public void create() {
             // Only its declaration is read.
+        }
+    }
+
+    /** Through a real dispatch: the exception was handled, so only the request still knows about it. */
+    @ParameterizedTest
+    @CsvSource({"23503, true", "23502, true", "23505, false"})
+    void aRecordTheDatabaseRefusesIsAServerFaultUnlessItIsADuplicate(String sqlState, boolean fault) throws Exception {
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new Refused()).setControllerAdvice(new Answered())
+            .addInterceptors(interceptor(activityLog)).build();
+        mvc.perform(post("/pharmacy-sales").param("state", sqlState)).andExpect(status().isBadRequest());
+
+        assertThat(activityLog.between(LocalDateTime.MIN, LocalDateTime.MAX)).singleElement()
+            .satisfies(activity -> assertThat(activity.failed()).isEqualTo(fault));
+    }
+
+    @RestController
+    static class Refused {
+        @PostMapping("/pharmacy-sales")
+        void sell(@RequestParam("state") String state) {
+            throw new DataIntegrityViolationException("refused", new SQLException("refused", state));
+        }
+    }
+
+    @RestControllerAdvice
+    static class Answered {
+        @ExceptionHandler(DataIntegrityViolationException.class)
+        ResponseEntity<Object> refused() {
+            return ResponseEntity.badRequest().body("refused");
         }
     }
 

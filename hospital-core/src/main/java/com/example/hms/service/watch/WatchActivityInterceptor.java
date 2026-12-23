@@ -5,12 +5,16 @@ import com.example.hms.security.ReadsOnly;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpMethod;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.DispatcherServlet;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.HandlerMapping;
+
+import java.sql.SQLException;
 
 /**
  * Notes each finished request on a watched route for the watch agents: the method, the route PATTERN, the response code
@@ -19,6 +23,8 @@ import org.springframework.web.servlet.HandlerMapping;
  */
 @Component
 public class WatchActivityInterceptor implements HandlerInterceptor {
+
+    private static final String UNIQUE_VIOLATION = "23505";
 
     static final String STARTED = WatchActivityInterceptor.class.getName() + ".started";
 
@@ -43,11 +49,22 @@ public class WatchActivityInterceptor implements HandlerInterceptor {
         if (activityLog == null || pattern == null || !(request.getAttribute(STARTED) instanceof Long started)) {
             return;
         }
-        int status = ex != null ? HttpServletResponse.SC_INTERNAL_SERVER_ERROR : response.getStatus();
+        int status = ex != null || rejectedByTheDatabase(request.getAttribute(DispatcherServlet.EXCEPTION_ATTRIBUTE))
+            ? HttpServletResponse.SC_INTERNAL_SERVER_ERROR : response.getStatus();
         long durationMs = (System.nanoTime() - started) / 1_000_000;
         WatchFunction.ofRoute(pattern.toString()).ifPresent(function ->
             activityLog.note(function, request.getMethod(), readsOnly(request, handler), pattern.toString(), status,
                 durationMs));
+    }
+
+    /**
+     * The database refused what the server wrote: the caller is told 400, but the fault is the server's. A duplicate
+     * is not: that one is what somebody typed.
+     */
+    private static boolean rejectedByTheDatabase(Object handled) {
+        return handled instanceof DataIntegrityViolationException violation
+            && !(violation.getMostSpecificCause() instanceof SQLException cause
+                && UNIQUE_VIOLATION.equals(cause.getSQLState()));
     }
 
     /** A search sent as a POST changes nothing either: the endpoint says so itself. */

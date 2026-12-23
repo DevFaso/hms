@@ -23,7 +23,17 @@ class WatchFunctionTest {
         "/billing-invoices/{invoiceId}/payments, CASH_DESK",
         "/billing-invoices/{invoiceId}/refunds/{refundId}/pay, CASH_DESK",
         "/cash-sessions/{id}/close, CASH_DESK",
-        "/billing-invoices/insurer-claims/payments, INSURER_CLAIMS"
+        "/billing-invoices/insurer-claims/payments, INSURER_CLAIMS",
+        "/pharmacy/routing/route-to-partner, DISPENSING",
+        "/pharmacy/billing-deferrals/{id}/approve, DISPENSING",
+        "/pharmacy/inventory/lots, STOCK",
+        "/pharmacy/ward-stock/stores/{storeId}/draws, STOCK",
+        "/pharmacy/refunds/{id}/pay, PHARMACY_SALES",
+        "/pharmacy/claims/{id}/submit, INSURER_CLAIMS",
+        "/billing-invoices/payer-shares, INSURER_CLAIMS",
+        "/billing-invoices/{invoiceId}/items/{itemId}/pre-authorisation, INSURER_CLAIMS",
+        "/invoice-items/{id}, INVOICES",
+        "/invoices/{invoiceId}/email, INVOICES"
     })
     void aWatchedRouteHasItsFunction(String route, WatchFunction function) {
         assertThat(WatchFunction.ofRoute(route)).contains(function);

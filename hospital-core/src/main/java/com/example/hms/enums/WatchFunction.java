@@ -1,5 +1,6 @@
 package com.example.hms.enums;
 
+import java.util.Map;
 import java.util.Optional;
 
 /** A function a watch agent follows, and the routes that belong to it. */
@@ -11,6 +12,25 @@ public enum WatchFunction {
     CASH_DESK(WatchAgentName.BILLING),
     INSURER_CLAIMS(WatchAgentName.BILLING);
 
+    private static final Map<String, WatchFunction> ROOTS = Map.ofEntries(
+        Map.entry("/pharmacy/dispense", DISPENSING),
+        Map.entry("/pharmacy/routing", DISPENSING),
+        Map.entry("/pharmacy/billing-deferrals", DISPENSING),
+        Map.entry("/pharmacy/inventory", STOCK),
+        Map.entry("/pharmacy/ward-stock", STOCK),
+        Map.entry("/pharmacy/stock-lots", STOCK),
+        Map.entry("/pharmacy/stock-transactions", STOCK),
+        Map.entry("/pharmacy/stock-counts", STOCK),
+        Map.entry("/pharmacy/controlled-register", STOCK),
+        Map.entry("/pharmacy-sales", PHARMACY_SALES),
+        Map.entry("/pharmacy/payments", PHARMACY_SALES),
+        Map.entry("/pharmacy/refunds", PHARMACY_SALES),
+        Map.entry("/pharmacy/reconciliation", PHARMACY_SALES),
+        Map.entry("/pharmacy/claims", INSURER_CLAIMS),
+        Map.entry("/cash-sessions", CASH_DESK),
+        Map.entry("/invoices", INVOICES),
+        Map.entry("/invoice-items", INVOICES));
+
     private final WatchAgentName agent;
 
     WatchFunction(WatchAgentName agent) {
@@ -21,32 +41,25 @@ public enum WatchFunction {
         return agent;
     }
 
-    /** The function a matched route pattern belongs to; empty when no agent watches it. */
+    /** The function a matched route pattern belongs to; empty when no agent watches it (docs/watch-agents.md). */
     public static Optional<WatchFunction> ofRoute(String pattern) {
         if (pattern == null) {
             return Optional.empty();
         }
         String route = pattern.startsWith("/api/") ? pattern.substring(4) : pattern;
-        if (under(route, "/pharmacy/dispense")) {
-            return Optional.of(DISPENSING);
-        }
-        if (under(route, "/pharmacy/stock-transactions") || under(route, "/pharmacy/stock-counts")) {
-            return Optional.of(STOCK);
-        }
-        if (under(route, "/pharmacy-sales") || under(route, "/pharmacy/payments")) {
-            return Optional.of(PHARMACY_SALES);
-        }
-        if (under(route, "/billing-invoices/insurer-claims")) {
-            return Optional.of(INSURER_CLAIMS);
-        }
-        if (under(route, "/cash-sessions")) {
-            return Optional.of(CASH_DESK);
-        }
         if (under(route, "/billing-invoices")) {
-            // Money taken or given back on an invoice is the cash desk's work.
-            return Optional.of(route.contains("/payments") || route.contains("/refunds") ? CASH_DESK : INVOICES);
+            return Optional.of(ofInvoiceRoute(route));
         }
-        return Optional.empty();
+        return ROOTS.entrySet().stream().filter(root -> under(route, root.getKey())).map(Map.Entry::getValue).findFirst();
+    }
+
+    /** Money taken or given back on an invoice is the cash desk's work, and what an insurer owes is claims work. */
+    private static WatchFunction ofInvoiceRoute(String route) {
+        if (under(route, "/billing-invoices/insurer-claims") || route.contains("/payer-shares")
+            || route.contains("/pre-authorisation")) {
+            return INSURER_CLAIMS;
+        }
+        return route.contains("/payments") || route.contains("/refunds") ? CASH_DESK : INVOICES;
     }
 
     private static boolean under(String route, String root) {

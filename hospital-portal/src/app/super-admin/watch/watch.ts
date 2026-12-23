@@ -17,6 +17,7 @@ import { ToastService } from '../../core/toast.service';
 import {
   WatchAgentName,
   WatchFinding,
+  WatchFindingStatus,
   WatchFunctionName,
   WatchFunctionState,
   WatchOverview,
@@ -34,6 +35,15 @@ export const WATCH_REFRESH_MS = 5000;
 
 const SEVERITIES: readonly WatchSeverity[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 const STATES: readonly WatchState[] = ['WORKING', 'CHECKING', 'ISSUE', 'NOT_USED'];
+/** How many findings of a function its panel holds. */
+const SHOWN = 3;
+const PLACES: Readonly<Record<WatchFindingStatus, number>> = {
+  CONFIRMED: 0,
+  CHECKING: 1,
+  REPORTED: 1,
+  RESOLVED: 2,
+  DISMISSED: 2,
+};
 const MARKS: Readonly<Record<WatchState, string>> = {
   WORKING: '✓',
   CHECKING: '?',
@@ -148,11 +158,20 @@ export class WatchComponent {
     );
   });
 
-  readonly selectedFindings = computed(() =>
+  /** The chosen function's findings: confirmed first, then the ones being checked, the most serious first. */
+  private readonly reported = computed(() =>
     (this.overview()?.findings ?? [])
       .filter((finding) => finding.function === this.selected()?.function)
-      .slice(0, 3),
+      .sort(
+        (a, b) =>
+          PLACES[a.status] - PLACES[b.status] ||
+          SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) ||
+          b.lastSeenAt.localeCompare(a.lastSeenAt),
+      ),
   );
+
+  readonly selectedFindings = computed(() => this.reported().slice(0, SHOWN));
+  readonly notShown = computed(() => Math.max(0, this.reported().length - SHOWN));
 
   readonly sheets = computed(() =>
     (['ALL', ...SEVERITIES] as const).map((name) => ({
@@ -249,7 +268,7 @@ export class WatchComponent {
   async resolve(finding: WatchFinding): Promise<void> {
     const agreed = await this.confirm.ask({
       titleKey: 'WATCH.RESOLVE_TITLE',
-      messageKey: 'WATCH.RESOLVE_MESSAGE',
+      messageKey: finding.referenceId ? 'WATCH.RESOLVE_RECORD_MESSAGE' : 'WATCH.RESOLVE_MESSAGE',
       params: { number: this.number(finding) },
       confirmKey: 'WATCH.RESOLVE',
       tone: 'primary',

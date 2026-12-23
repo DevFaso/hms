@@ -26,6 +26,8 @@ public class PharmacyWatchAgent extends WatchAgent {
 
     /** A fill and its stock movement are written in one transaction; the movement carries no link to the fill. */
     static final Duration SAME_ACTION = Duration.ofSeconds(30);
+    /** Two walk-in customers can pay the same price in turn, but nobody enters a second sale this fast. */
+    static final Duration SAME_COUNTER_SALE = Duration.ofSeconds(5);
 
     public PharmacyWatchAgent(WatchFindingRepository findings, WatchActivityLog activityLog,
                               WatchAgentsProperties properties) {
@@ -40,7 +42,8 @@ public class PharmacyWatchAgent extends WatchAgent {
     @Override
     List<WatchSignal> readRecords(LocalDateTime from, LocalDateTime to) {
         List<WatchSignal> signals = new ArrayList<>(fillsWithoutMovement(from, to));
-        signals.addAll(duplicatePayments(WatchFunction.PHARMACY_SALES, findings.pharmacyPayments(from, to)));
+        signals.addAll(duplicatePayments(WatchFunction.PHARMACY_SALES, findings.pharmacyPayments(from, to), DOUBLE_CLICK));
+        signals.addAll(duplicatePayments(WatchFunction.PHARMACY_SALES, findings.counterSales(from, to), SAME_COUNTER_SALE));
         return signals;
     }
 

@@ -24,8 +24,9 @@ public interface WatchFindingRepository extends JpaRepository<WatchFinding, UUID
     record MovementRow(UUID lotId, LocalDateTime createdAt) {
     }
 
-    /** A payment, with the invoice or the fill it settles. */
-    record PaymentRow(UUID id, UUID ownerId, BigDecimal amount, String method, UUID recordedBy, LocalDateTime createdAt) {
+    /** A payment, with what it settles: an invoice, a fill, or for a counter sale its patient, else its pharmacy. */
+    record PaymentRow(UUID id, UUID ownerId, BigDecimal amount, String method, String reference, UUID recordedBy,
+                      LocalDateTime createdAt) {
     }
 
     List<WatchFinding> findByStatusInOrderByFirstSeenAtAsc(Collection<WatchFindingStatus> statuses);
@@ -35,8 +36,16 @@ public interface WatchFindingRepository extends JpaRepository<WatchFinding, UUID
     Optional<WatchFinding> findFirstByRuleAndHttpMethodAndRouteAndStatusInOrderByFirstSeenAtDesc(
         WatchRule rule, String httpMethod, String route, Collection<WatchFindingStatus> statuses);
 
-    boolean existsByRuleAndHttpMethodAndRouteAndStatusAndDecidedAtAfter(
-        WatchRule rule, String httpMethod, String route, WatchFindingStatus status, LocalDateTime after);
+    /** Whether the same problem was dismissed, or marked as fixed, after {@code after}. */
+    @Query("SELECT COUNT(f) > 0 FROM WatchFinding f "
+        + "WHERE f.rule = :rule AND f.httpMethod = :httpMethod AND f.route = :route "
+        + "AND ((f.status = com.example.hms.enums.WatchFindingStatus.DISMISSED AND f.decidedAt > :after) "
+        + "OR (f.status = com.example.hms.enums.WatchFindingStatus.RESOLVED AND f.resolvedAt > :after))")
+    boolean closedAfter(@Param("rule") WatchRule rule, @Param("httpMethod") String httpMethod,
+                        @Param("route") String route, @Param("after") LocalDateTime after);
+
+    boolean existsByRuleAndHttpMethodAndRouteAndResolvedAtGreaterThanEqual(
+        WatchRule rule, String httpMethod, String route, LocalDateTime at);
 
     boolean existsByRuleAndReferenceId(WatchRule rule, UUID referenceId);
 
@@ -54,15 +63,31 @@ public interface WatchFindingRepository extends JpaRepository<WatchFinding, UUID
     List<MovementRow> dispenseMovements(@Param("lotIds") Collection<UUID> lotIds, @Param("from") LocalDateTime from,
                                         @Param("to") LocalDateTime to);
 
+    /** Confirmed payments made in the period, or declared earlier and confirmed in it. */
     @Query("SELECT new com.example.hms.repository.watch.WatchFindingRepository$PaymentRow("
-        + "p.id, p.invoice.id, p.amount, CAST(p.paymentMethod AS string), p.recordedBy, p.createdAt) "
-        + "FROM PaymentTransaction p WHERE p.createdAt >= :from AND p.createdAt < :to "
-        + "AND p.status = com.example.hms.enums.PaymentStatus.CONFIRMED")
+        + "p.id, p.invoice.id, p.amount, CAST(p.paymentMethod AS string), p.referenceNumber, p.recordedBy, p.createdAt) "
+        + "FROM PaymentTransaction p WHERE p.status = com.example.hms.enums.PaymentStatus.CONFIRMED "
+        + "AND ((p.createdAt >= :from AND p.createdAt < :to) OR (p.confirmedAt >= :from AND p.confirmedAt < :to))")
     List<PaymentRow> invoicePayments(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
+    /** Every confirmed payment of these invoices, whenever it was made. */
     @Query("SELECT new com.example.hms.repository.watch.WatchFindingRepository$PaymentRow("
-        + "p.id, p.dispense.id, p.amount, CAST(p.paymentMethod AS string), p.receivedByUser.id, p.createdAt) "
+        + "p.id, p.invoice.id, p.amount, CAST(p.paymentMethod AS string), p.referenceNumber, p.recordedBy, p.createdAt) "
+        + "FROM PaymentTransaction p WHERE p.status = com.example.hms.enums.PaymentStatus.CONFIRMED "
+        + "AND p.invoice.id IN :invoiceIds")
+    List<PaymentRow> paymentsOfInvoices(@Param("invoiceIds") Collection<UUID> invoiceIds);
+
+    @Query("SELECT new com.example.hms.repository.watch.WatchFindingRepository$PaymentRow("
+        + "p.id, p.dispense.id, p.amount, CAST(p.paymentMethod AS string), p.referenceNumber, p.receivedByUser.id, "
+        + "p.createdAt) "
         + "FROM PharmacyPayment p WHERE p.createdAt >= :from AND p.createdAt < :to "
         + "AND p.status = com.example.hms.enums.PharmacyPaymentStatus.POSTED")
     List<PaymentRow> pharmacyPayments(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    @Query("SELECT new com.example.hms.repository.watch.WatchFindingRepository$PaymentRow("
+        + "s.id, COALESCE(s.patient.id, s.pharmacy.id), s.totalAmount, CAST(s.paymentMethod AS string), "
+        + "s.referenceNumber, s.soldByUser.id, s.createdAt) "
+        + "FROM PharmacySale s WHERE s.createdAt >= :from AND s.createdAt < :to "
+        + "AND s.status = com.example.hms.enums.PharmacySaleStatus.COMPLETED")
+    List<PaymentRow> counterSales(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 }

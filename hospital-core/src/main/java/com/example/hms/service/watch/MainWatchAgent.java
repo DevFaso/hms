@@ -85,7 +85,9 @@ public class MainWatchAgent {
             finding.setOccurrences(finding.getOccurrences() + 1);
             finding.setLastSeenAt(signal.at());
             findings.save(finding);
-        } else {
+        } else if (!findings.existsByRuleAndHttpMethodAndRouteAndResolvedAtGreaterThanEqual(signal.rule(),
+            signal.method(), signal.route(), signal.at())) {
+            // What happened before « Mark as fixed » and is only read now belongs to the issue that was fixed.
             open(signal, now);
         }
     }
