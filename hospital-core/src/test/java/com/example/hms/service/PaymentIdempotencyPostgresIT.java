@@ -172,7 +172,8 @@ class PaymentIdempotencyPostgresIT {
     private void actAsCashier() {
         ActingScopeTestSupport.actingAt(cashier.getId(), hospital.getId());
         SecurityContextHolder.getContext().setAuthentication(
-            new UsernamePasswordAuthenticationToken(cashier, null, List.of()));
+            new UsernamePasswordAuthenticationToken(cashier, null, List.of(
+                new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_PHARMACIST"))));
     }
 
     private BillingInvoice invoiceOf(String total) {

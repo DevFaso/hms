@@ -236,6 +236,12 @@ const PAGES = [
     capability: ['clinicalWrite'],
   },
   { page: 'dispensing', file: 'pharmacy/dispensing', capability: ['dispensingWrite'] },
+  {
+    page: 'counter sale',
+    file: 'pharmacy/counter-sale',
+    capability: ['dispensingWrite'],
+    offered: ['submit'],
+  },
   { page: 'goods receipt', file: 'pharmacy/goods-receipt', capability: ['stockWrite'] },
   { page: 'inventory', file: 'pharmacy/inventory-dashboard', capability: ['stockWrite'] },
   {

@@ -261,6 +261,7 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
     @Override
     @Transactional
     public RoutingDecisionResponseDTO routeToPartner(UUID prescriptionId, RoutingDecisionRequestDTO dto) {
+        support.requireDispensingRole();
         UUID hospitalId = roleValidator.requireActiveHospitalId();
         Prescription prescription = findPrescriptionForWrite(prescriptionId, hospitalId);
         validateRoutableStatus(prescription);
@@ -346,6 +347,7 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
     @Override
     @Transactional
     public RoutingDecisionResponseDTO printForPatient(UUID prescriptionId) {
+        support.requireDispensingRole();
         UUID hospitalId = roleValidator.requireActiveHospitalId();
         Prescription prescription = findPrescriptionForWrite(prescriptionId, hospitalId);
         validateRoutableStatus(prescription);
@@ -387,6 +389,7 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
     @Override
     @Transactional
     public RoutingDecisionResponseDTO backOrder(UUID prescriptionId, LocalDate estimatedRestockDate) {
+        support.requireDispensingRole();
         UUID hospitalId = roleValidator.requireActiveHospitalId();
         Prescription prescription = findPrescriptionForWrite(prescriptionId, hospitalId);
         validateRoutableStatus(prescription);
@@ -436,6 +439,7 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
     @Override
     @Transactional
     public RoutingDecisionResponseDTO partnerRespond(UUID routingDecisionId, boolean accepted) {
+        support.requireDispensingRole();
         UUID hospitalId = roleValidator.requireActiveHospitalId();
         PrescriptionRoutingDecision decision = routingDecisionRepository.findById(routingDecisionId)
                 .orElseThrow(() -> new ResourceNotFoundException("routing.decision.notfound"));
@@ -497,6 +501,7 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
     @Override
     @Transactional
     public RoutingDecisionResponseDTO confirmPartnerDispense(UUID routingDecisionId) {
+        support.requireDispensingRole();
         UUID hospitalId = roleValidator.requireActiveHospitalId();
         PrescriptionRoutingDecision decision = routingDecisionRepository.findById(routingDecisionId)
                 .orElseThrow(() -> new ResourceNotFoundException("routing.decision.notfound"));
@@ -550,6 +555,7 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
     @Override
     @Transactional
     public RoutingDecisionResponseDTO partnerNoShow(UUID routingDecisionId, String reason) {
+        support.requireDispensingRole();
         UUID hospitalId = roleValidator.requireActiveHospitalId();
         PrescriptionRoutingDecision decision = routingDecisionRepository.findById(routingDecisionId)
                 .orElseThrow(() -> new ResourceNotFoundException("routing.decision.notfound"));

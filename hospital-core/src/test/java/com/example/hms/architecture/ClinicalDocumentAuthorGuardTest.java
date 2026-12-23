@@ -117,7 +117,7 @@ class ClinicalDocumentAuthorGuardTest {
      */
     private static final Pattern ADMIN_NARROWED_BY_OWN_ROLE = Pattern.compile(
         "@PreAuthorize\\(\"hasRole\\('SUPER_ADMIN'\\) and "
-            + "T\\(com\\.example\\.hms\\.security\\.ClinicalActor\\)\\.(?:actsWithOwnRole|holdsOwnRole)"
+            + "T\\(com\\.example\\.hms\\.security\\.ClinicalActor\\)\\.(?:actsWithOwnRole|holdsOwnRole|dispensesWithOwnRole)"
             + "\\(authentication(?:\\s*,\\s*'[A-Z_]+')+\\s*\\)\"\\)");
 
     static boolean admitsAClinicalRoleOnItsOwn(String rule) {

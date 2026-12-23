@@ -154,8 +154,9 @@ class DeferredBillingGuardTest {
             assertThat(rolesOf(Set.of(role)).canApproveOutpatientCredit(user, hospital)).isTrue();
             assertThat(rolesOf(Set.of(role)).canReviewDispenseBillingOverride(user, hospital)).isTrue();
         }
-        // The override is the counter's: a pharmacist or a hospital admin, never a verifier or a clerk.
+        // The override is the counter's: a pharmacist, never a verifier, a clerk or an administrator alone (R1754-03).
         assertThat(rolesOf(Set.of("PHARMACIST")).canOverrideDispenseBillingForUrgency(user, hospital)).isTrue();
+        assertThat(rolesOf(Set.of("HOSPITAL_ADMIN")).canOverrideDispenseBillingForUrgency(user, hospital)).isFalse();
         assertThat(rolesOf(Set.of("PHARMACY_VERIFIER")).canOverrideDispenseBillingForUrgency(user, hospital)).isFalse();
         assertThat(rolesOf(Set.of("SUPER_ADMIN")).canApproveOutpatientCredit(user, hospital))
             .as("never the super-admin alone").isFalse();
@@ -211,7 +212,7 @@ class DeferredBillingGuardTest {
                 assertThat(roles.canApproveThirdPartyCover(user, target)).as("cover: %s", role).isEqualTo(here && billing);
                 assertThat(roles.canApproveOutpatientCredit(user, target)).as("credit: %s", role).isEqualTo(here && billing);
                 assertThat(roles.canReviewDispenseBillingOverride(user, target)).as("review: %s", role).isEqualTo(here && billing);
-                assertThat(roles.canOverrideDispenseBillingForUrgency(user, target)).as("urgency: %s", role).isEqualTo(here && (pharmacist || admin));
+                assertThat(roles.canOverrideDispenseBillingForUrgency(user, target)).as("urgency: %s", role).isEqualTo(here && pharmacist);
             }
         }
     }

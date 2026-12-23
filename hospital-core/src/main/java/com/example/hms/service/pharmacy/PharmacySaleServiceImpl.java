@@ -85,6 +85,7 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
 
     @Override
     public PharmacySaleResponseDTO createSale(PharmacySaleRequestDTO dto) {
+        support.requireDispensingRole();
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         if (!activeHospitalId.equals(dto.getHospitalId())) {
             throw new com.example.hms.exception.FieldBusinessException("hospitalId", "pharmacy.sale.hospitalMismatch");

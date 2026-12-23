@@ -44,6 +44,7 @@ import java.util.UUID;
 import com.example.hms.model.UserRoleHospitalAssignment;
 import com.example.hms.payload.dto.pharmacy.StockWitnessCandidateDTO;
 import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
+import com.example.hms.security.ClinicalActor;
 
 @Service
 @RequiredArgsConstructor
@@ -597,12 +598,15 @@ public class StockTransactionServiceImpl implements StockTransactionService {
             com.example.hms.model.pharmacy.PharmacySale sale = pharmacySaleRepository == null ? null
                     : pharmacySaleRepository.findLockedById(dto.getReferenceId()).orElse(null);
             if (sale != null) {
+                ClinicalActor.requirePatientReturnRole();
                 requireReturnOfSale(dto, item, lot, sale);
                 return com.example.hms.enums.ReturnedStockOrigin.PATIENT;
             }
             requireReturnOfTransfer(dto, item, lot);
             return com.example.hms.enums.ReturnedStockOrigin.OWN_STORE;
         }
+        // R1754-03: what a patient was given is taken back by the pharmacy or its stores, never an administrator alone.
+        ClinicalActor.requirePatientReturnRole();
         if (dispense.getStatus() != com.example.hms.enums.DispenseStatus.COMPLETED
                 && dispense.getStatus() != com.example.hms.enums.DispenseStatus.PARTIAL) {
             throw new com.example.hms.exception.FieldBusinessException("referenceId", MessageUtil.resolve("stockTransaction.return.dispenseNotReturnable"));

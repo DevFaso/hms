@@ -15,7 +15,7 @@ import org.springframework.security.core.Authentication;
  *
  * @param clinicalWrite        clinical record, orders, results, nursing and maternity acts
  * @param moneyWrite           invoices, payments, adjustments, refunds, tills, payer claims, pharmacy checkout
- * @param dispensingWrite      dispensing and its verification
+ * @param dispensingWrite      dispensing and its verification: a pharmacy role, never an administrative one alone
  * @param stockWrite           pharmacy stock: items, receipts, movements, counts, quarantine
  * @param recordReleaseDecide  deciding a release-of-information request and producing the approved copy
  * @param appointmentWrite     booking, rescheduling, status, check-in, waitlist, recalls
@@ -39,7 +39,7 @@ public record ActingCapabilities(boolean clinicalWrite, boolean moneyWrite, bool
         PHARMACIST, "PHARMACY_VERIFIER"};
     static final String[] MONEY = {HOSPITAL_ADMIN, "BILLING_SPECIALIST", "ACCOUNTANT", "CLAIMS_REVIEWER", RECEPTIONIST,
         PHARMACIST};
-    static final String[] DISPENSING = {PHARMACIST, "PHARMACY_VERIFIER", HOSPITAL_ADMIN};
+    static final String[] DISPENSING = {PHARMACIST, "PHARMACY_VERIFIER"};
     static final String[] STOCK = {PHARMACIST, "PHARMACY_VERIFIER", "INVENTORY_CLERK", "STORE_MANAGER", HOSPITAL_ADMIN};
     static final String[] RECORD_RELEASE = {DOCTOR, HOSPITAL_ADMIN};
     static final String[] APPOINTMENT = {HOSPITAL_ADMIN, "STAFF", RECEPTIONIST, DOCTOR, NURSE, MIDWIFE};

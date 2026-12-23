@@ -28,13 +28,17 @@ describe('StockRoutingComponent', () => {
   const hasHospitalScope = signal(true);
   /** QA D2120: the routing actions are the pharmacy's; a writable signal so a test can flip it. */
   const canAct = signal(true);
+  let actingRoles: string[] = [];
   const isSuperAdmin = signal(false);
   const roleContextStub = {
     hasHospitalScope,
     isSuperAdmin,
     globalView: () => true,
     selectedHospitalId: () => null,
-    hasAnyActiveRole: () => canAct(),
+    hasAnyActiveRole: (roles: string[]) => {
+      actingRoles = roles;
+      return canAct();
+    },
   } as unknown as RoleContextService;
 
   const stockCheckResponse = {
@@ -739,7 +743,11 @@ describe('StockRoutingComponent', () => {
     ).toBeFalse();
   });
 
-  it('QA D2120: shows a super-admin the stock check with no routing action', () => {
+  it('R1754-03: asks for a dispensing role, never an administrative one', () => {
+    expect(actingRoles).toEqual(['ROLE_PHARMACIST', 'ROLE_PHARMACY_VERIFIER']);
+  });
+
+  it('QA D2120: shows an administrator the stock check with no routing action', () => {
     canAct.set(false);
     const readOnly = TestBed.createComponent(StockRoutingComponent);
     readOnly.componentInstance.prescriptionId = 'rx-1';

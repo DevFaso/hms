@@ -6,6 +6,8 @@ import { CounterSaleComponent } from './counter-sale';
 import { PharmacyService } from '../services/pharmacy.service';
 import { PharmacySaleService } from '../services/pharmacy-sale.service';
 import { AuthService } from '../auth/auth.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { expectEmptySubmitRefusal, expectFieldsMarked } from '../testing/form-refusal-behaviour';
 import { closeScreens, openScreen } from '../testing/screen-frame';
@@ -130,6 +132,7 @@ describe('CounterSaleComponent', () => {
         { provide: PharmacyService, useValue: pharmacy },
         { provide: PharmacySaleService, useValue: sales },
         { provide: ToastService, useValue: toast },
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         {
           provide: AuthService,
           useValue: { getHospitalId: () => 'h-1', getUserId: () => 'u-1' },
@@ -137,6 +140,7 @@ describe('CounterSaleComponent', () => {
       ],
     }).compileComponents();
 
+    TestBed.inject(RoleContextService).setRoles(['ROLE_PHARMACIST']);
     fixture = TestBed.createComponent(CounterSaleComponent);
     component = fixture.componentInstance;
     document.body.appendChild(fixture.nativeElement);
@@ -146,6 +150,26 @@ describe('CounterSaleComponent', () => {
   afterEach(() => fixture.nativeElement.remove());
 
   const el = (): HTMLElement => fixture.nativeElement;
+
+  it('R1754-03: offers no sale to a pharmacy verifier, as before', () => {
+    TestBed.inject(RoleContextService).setRoles(['ROLE_PHARMACY_VERIFIER']);
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    expect(el().querySelector('form.sale-layout')).toBeNull();
+  });
+
+  it('R1754-03: shows an administrator the sales of the day and no sale form', () => {
+    expect(el().querySelector('form.sale-layout')).not.toBeNull();
+    TestBed.inject(RoleContextService).setRoles(['ROLE_HOSPITAL_ADMIN']);
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    expect(el().querySelector('form.sale-layout')).toBeNull();
+    expect(el().querySelector('.today-sales')).not.toBeNull();
+    component.submit();
+    expect(sales.createSale).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   const sentRequest = () => sales.createSale.calls.mostRecent().args[0];
   const addParacetamol = () => {
     component.addItem(component.sellableItems().find((i) => i.id === 'inv-par')!);
