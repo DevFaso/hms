@@ -182,7 +182,17 @@ class EpisodeFeeGuardTest {
     void whatAConsultationLineIs() {
         assertThat(guard.isConsultation(line(PriceListCategory.CONSULTATION, null), invoice)).isTrue();
         assertThat(guard.isConsultation(line(null, "CONSULTATION de contrôle"), invoice)).isTrue();
-        assertThat(guard.isConsultation(line(null, "Pansement"), invoice)).isFalse();
+        assertThat(guard.isConsultation(line(null, "Consulta externa"), invoice)).isTrue();
+        for (String other : List.of("Pansement", "Bilan pré-consultation", "Radio demandée en consultation",
+                "Consultation-dossier", "Consultatif")) {
+            assertThat(guard.isConsultation(line(null, other), invoice)).as(other).isFalse();
+        }
+        for (com.example.hms.enums.ItemCategory kind : com.example.hms.enums.ItemCategory.values()) {
+            InvoiceItem typed = line(null, "Consultation");
+            typed.setItemCategory(kind);
+            assertThat(guard.isConsultation(typed, invoice)).as(kind.name()).isEqualTo(
+                kind == com.example.hms.enums.ItemCategory.SERVICE || kind == com.example.hms.enums.ItemCategory.GENERAL);
+        }
         assertThat(guard.isConsultation(line(null, null), invoice)).isFalse();
         assertThat(guard.isConsultation(line(PriceListCategory.OTHER_SERVICE, "Consultation"), invoice)).isFalse();
         assertThat(guard.isConsultation(null, invoice)).as("no line").isFalse();
