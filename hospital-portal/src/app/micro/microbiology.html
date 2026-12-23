@@ -585,6 +585,25 @@
           />
         </div>
 
+        @if (formBeforeOrder()) {
+          <div class="form-field">
+            <label for="create-before-order">{{ 'LAB.BEFORE_ORDER.LABEL' | translate }} *</label>
+            <textarea
+              required
+              id="create-before-order"
+              data-testid="create-before-order"
+              rows="2"
+              [maxlength]="reasonMax"
+              aria-describedby="create-before-order-hint"
+              [ngModel]="formBeforeOrderReason()"
+              (ngModelChange)="formBeforeOrderReason.set($event)"
+            ></textarea>
+            <small id="create-before-order-hint" class="field-hint" role="status">{{
+              'LAB.BEFORE_ORDER.HINT' | translate
+            }}</small>
+          </div>
+        }
+
         <div class="form-field">
           <label for="create-gram">{{ 'MICRO.GRAM_STAIN' | translate }}</label>
           <input

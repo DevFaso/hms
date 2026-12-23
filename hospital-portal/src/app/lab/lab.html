@@ -517,6 +517,11 @@
                     @if (step.by) {
                       <span class="cell-secondary">{{ step.by }}</span>
                     }
+                    @if (step.beforeOrderReason) {
+                      <span class="cell-secondary" data-testid="timeline-before-order">{{
+                        'LAB.BEFORE_ORDER.SHOWN' | translate: { reason: step.beforeOrderReason }
+                      }}</span>
+                    }
                   </li>
                 }
               </ol>
@@ -1134,6 +1139,17 @@
                     </td>
                     <td>
                       {{ s.collectedAt ? (s.collectedAt | serverTime | dateTime) : '—' }}
+                      @if (s.collectedBeforeOrderReason) {
+                        <div
+                          class="cell-secondary"
+                          [attr.data-testid]="'specimen-before-order-' + s.id"
+                        >
+                          {{
+                            'LAB.BEFORE_ORDER.SHOWN'
+                              | translate: { reason: s.collectedBeforeOrderReason }
+                          }}
+                        </div>
+                      }
                     </td>
                     <td>{{ s.currentLocation || '—' }}</td>
                     <td>
@@ -1226,6 +1242,36 @@
             </div>
           </div>
           <div class="field">
+            <label for="specimen-collected">{{ 'LAB.COLLECTED_AT' | translate }}</label>
+            <app-date-time-field
+              id="specimen-collected"
+              data-testid="specimen-collected"
+              data-server-field="collectedAt"
+              [(ngModel)]="specimenForm.collectedAt"
+            />
+            <small class="field-hint">{{ 'LAB.BEFORE_ORDER.TIME_HINT' | translate }}</small>
+          </div>
+          @if (specimenBeforeOrder()) {
+            <div class="field">
+              <label for="specimen-before-order"
+                >{{ 'LAB.BEFORE_ORDER.LABEL' | translate }} *</label
+              >
+              <textarea
+                required
+                id="specimen-before-order"
+                data-testid="specimen-before-order"
+                data-server-field="collectedBeforeOrderReason"
+                rows="2"
+                [maxlength]="beforeOrderReasonMax"
+                aria-describedby="specimen-before-order-hint"
+                [(ngModel)]="specimenForm.collectedBeforeOrderReason"
+              ></textarea>
+              <small id="specimen-before-order-hint" class="field-hint" role="status">{{
+                'LAB.BEFORE_ORDER.HINT' | translate
+              }}</small>
+            </div>
+          }
+          <div class="field">
             <label for="specimen-notes">{{ 'COMMON.NOTES' | translate }}</label>
             <!-- QA D1050: each field holds what its column holds (50 / 100 / 2048) -->
             <textarea
@@ -1246,8 +1292,8 @@
             class="btn-primary"
             (click)="collectSpecimen()"
             [disabled]="specimenSaving()"
-            [appSubmitGuard]="!specimenForm.specimenType.trim()"
-            [submitGuardFields]="['specimen-type']"
+            [appSubmitGuard]="specimenRefusal()"
+            [submitGuardFields]="['specimen-type', 'specimen-before-order']"
           >
             {{ 'LAB.COLLECT' | translate }}
           </button>

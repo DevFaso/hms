@@ -27,6 +27,9 @@ public class MicroCultureUpdateDTO {
     @PastOrPresent
     private LocalDateTime collectedAt;
 
+    /** Why the sample was collected before the order was entered (3 to 500 characters); asked for only then. */
+    private String collectedBeforeOrderReason;
+
     @Size(max = 255)
     private String gramStain;
 

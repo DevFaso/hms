@@ -5199,6 +5199,13 @@
     "COLLECT": "Enregistrer le prélèvement",
     "COLLECTED": "Prélevé",
     "COLLECTED_AT": "Prélevé le",
+    "BEFORE_ORDER": {
+      "LABEL": "Motif (prélevé avant la demande)",
+      "HINT": "Cette heure précède la demande. Indiquez pourquoi en quelques mots (3 à 500 caractères).",
+      "REQUIRED": "L’échantillon a été prélevé avant la demande : indiquez le motif (3 à 500 caractères).",
+      "SHOWN": "Prélevé avant la demande : {{reason}}",
+      "TIME_HINT": "Laissée vide, l’heure actuelle est enregistrée."
+    },
     "COLLECTED_DATE": "Date de prélèvement",
     "COLLECT_SPECIMEN": "Prélever un échantillon",
     "COMPLETED": "Terminé",
@@ -14926,8 +14933,8 @@
     "LATE_ENTRY": "saisie tardive"
   },
   "MICRO": {
-    "ORDERS_NONE_OPEN": "Aucune demande de culture ouverte. Seule une demande ouverte d’un examen configuré en culture peut recevoir un rapport de culture.",
-    "ORDERS_CULTURE_ONLY": "Seules les demandes ouvertes d’un examen configuré en culture sont proposées.",
+    "ORDERS_NONE_OPEN": "Aucune demande de culture ouverte et prélevée. Un rapport de culture demande une demande ouverte d’un examen configuré en culture, dont le prélèvement est enregistré.",
+    "ORDERS_CULTURE_ONLY": "Seules les demandes ouvertes et prélevées d’un examen configuré en culture sont proposées.",
     "OTHER_REPORTS_EARLIER_MANY": "Cette demande a aussi des comptes rendus plus anciens :",
     "OTHER_REPORTS_EARLIER": "Cette demande a aussi un compte rendu plus ancien :",
     "OTHER_REPORTS_LATER": "Un compte rendu plus récent existe pour cette demande : lisez-le avant de vous fier à celui-ci.",

@@ -5199,6 +5199,13 @@
     "COLLECT": "Record collection",
     "COLLECTED": "Collected",
     "COLLECTED_AT": "Collected at",
+    "BEFORE_ORDER": {
+      "LABEL": "Reason (collected before the order)",
+      "HINT": "This time is before the order. Say in a few words why (3 to 500 characters).",
+      "REQUIRED": "The sample was collected before the order: enter the reason (3 to 500 characters).",
+      "SHOWN": "Collected before the order: {{reason}}",
+      "TIME_HINT": "Left blank, the current time is recorded."
+    },
     "COLLECTED_DATE": "Collected Date",
     "COLLECT_SPECIMEN": "Collect specimen",
     "COMPLETED": "Completed",
@@ -14926,8 +14933,8 @@
     "LATE_ENTRY": "late entry"
   },
   "MICRO": {
-    "ORDERS_NONE_OPEN": "No open culture order. Only open orders of a test configured as a culture can take a culture report.",
-    "ORDERS_CULTURE_ONLY": "Only open orders of a test configured as a culture are listed.",
+    "ORDERS_NONE_OPEN": "No open culture order with a collected specimen. A culture report needs an open order of a test configured as a culture, with its specimen recorded.",
+    "ORDERS_CULTURE_ONLY": "Only open orders of a test configured as a culture, with a collected specimen, are listed.",
     "OTHER_REPORTS_EARLIER_MANY": "This order also has earlier reports:",
     "OTHER_REPORTS_EARLIER": "This order also has an earlier report:",
     "OTHER_REPORTS_LATER": "A later report exists for this order: read it before relying on this one.",

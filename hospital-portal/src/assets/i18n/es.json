@@ -5199,6 +5199,13 @@
     "COLLECT": "Registrar recolección",
     "COLLECTED": "Recolectada",
     "COLLECTED_AT": "Recolectada el",
+    "BEFORE_ORDER": {
+      "LABEL": "Motivo (recogida antes de la solicitud)",
+      "HINT": "Esta hora es anterior a la solicitud. Indique el porqué en pocas palabras (3 a 500 caracteres).",
+      "REQUIRED": "La muestra se recogió antes de la solicitud: indique el motivo (3 a 500 caracteres).",
+      "SHOWN": "Recogida antes de la solicitud: {{reason}}",
+      "TIME_HINT": "Si se deja vacía, se registra la hora actual."
+    },
     "COLLECTED_DATE": "Fecha de recolección",
     "COLLECT_SPECIMEN": "Recolectar muestra",
     "COMPLETED": "Completada",
@@ -14926,8 +14933,8 @@
     "LATE_ENTRY": "registro tardío"
   },
   "MICRO": {
-    "ORDERS_NONE_OPEN": "Ninguna orden de cultivo abierta. Solo una orden abierta de una prueba configurada como cultivo puede recibir un informe de cultivo.",
-    "ORDERS_CULTURE_ONLY": "Solo se proponen las órdenes abiertas de una prueba configurada como cultivo.",
+    "ORDERS_NONE_OPEN": "Ninguna orden de cultivo abierta con muestra tomada. Un informe de cultivo necesita una orden abierta de una prueba configurada como cultivo, con su muestra registrada.",
+    "ORDERS_CULTURE_ONLY": "Solo se proponen las órdenes abiertas de una prueba configurada como cultivo, con la muestra tomada.",
     "OTHER_REPORTS_EARLIER_MANY": "Esta solicitud también tiene informes anteriores:",
     "OTHER_REPORTS_EARLIER": "Esta solicitud también tiene un informe anterior:",
     "OTHER_REPORTS_LATER": "Existe un informe más reciente para esta solicitud: léalo antes de fiarse de este.",
