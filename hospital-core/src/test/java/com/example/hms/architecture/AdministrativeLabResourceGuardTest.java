@@ -120,6 +120,8 @@ class AdministrativeLabResourceGuardTest {
         entry("FhirBulkExportStatusController#cancel", Document.reason("the export job's cancellation answer")),
         entry("SuperAdminAuditSearchController#exportCsv", Document.reason(
             "audit rows: lab audit descriptions carry ids, never a value")),
+        entry("SuperAdminWatchController#workbook", Document.reason(
+            "the watch agents' findings: route patterns, response codes and record ids of pharmacy and billing")),
         entry("PrintLabelController#specimenLabel", Document.reason("a specimen label: test, patient and barcode")),
         entry("PrintLabelController#wristband", Document.reason("a wristband: identity only")),
         entry("PrintLabelController#stockLotLabel", Document.reason(STOCK)),

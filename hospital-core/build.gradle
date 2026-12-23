@@ -64,6 +64,9 @@ dependencies {
     // PDF generation
     implementation 'org.apache.pdfbox:pdfbox:2.0.34'
 
+    // Excel export of the watch agents' findings (write only, Apache 2.0)
+    implementation 'org.dhatim:fastexcel:0.20.4'
+
     // QR / Barcode
     implementation 'com.google.zxing:core:3.5.4'
     implementation 'com.google.zxing:javase:3.5.4'
