@@ -87,7 +87,8 @@ class PharmacyMoneyControllersTest {
     void paymentStatusAndPackSize() {
         DispenseService dispenseService = mock(DispenseService.class);
         DispenseController dispenseController = new DispenseController(dispenseService,
-                mock(PrescriptionQueueClaimService.class));
+                mock(PrescriptionQueueClaimService.class),
+                mock(com.example.hms.service.pharmacy.DispensePatientStripService.class));
         DispensePaymentStatusDTO status = DispensePaymentStatusDTO.builder().dispenseId(id).status("UNPAID").build();
         when(dispenseService.getPaymentStatus(id)).thenReturn(status);
         assertThat(dispenseController.paymentStatus(id).getBody().getData()).isSameAs(status);

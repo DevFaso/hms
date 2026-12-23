@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 
 import { RestrictedRows } from './patient.service';
 import { backgroundRequestOptions } from './ws-transport';
@@ -105,6 +105,27 @@ export interface PatientStoryboard {
 }
 
 /**
+ * R116-RT1-M1: what the dispense form reads about the patient, for a role that fills orders without
+ * reading the chart (the pharmacy verifier): no blood group, problem, visit or directive.
+ */
+export interface DispensePatientStrip {
+  patientId: string;
+  dateOfBirth?: string | null;
+  ageYears?: number | null;
+  gender?: string | null;
+  latestWeightKg?: number | null;
+  latestWeightRecordedAt?: string | null;
+  allergies: Pick<StoryboardAllergy, 'id' | 'allergenDisplay' | 'severity'>[];
+  allergiesWithheld: boolean;
+}
+
+/** The part of the storyboard the patient-safety header shows. */
+export type PatientSafetySummary = Pick<
+  PatientStoryboard,
+  'patient' | 'allergies' | 'allergiesWithheld'
+>;
+
+/**
  * Calls {@code GET /api/patients/:patientId/storyboard}. The auth
  * interceptor prepends {@code /api} to relative URLs.
  */
@@ -122,5 +143,30 @@ export class StoryboardService {
       params,
       ...backgroundRequestOptions(),
     });
+  }
+
+  /** The dispense form's strip, for a prescription on the active hospital's work queue. */
+  getDispenseStrip(prescriptionId: string, patientId: string): Observable<PatientSafetySummary> {
+    return this.http
+      .get<{
+        data: DispensePatientStrip;
+      }>(
+        `/pharmacy/dispense/prescription/${prescriptionId}/patient/${patientId}/strip`,
+        backgroundRequestOptions(),
+      )
+      .pipe(
+        map(({ data }) => ({
+          patient: {
+            id: data.patientId,
+            dateOfBirth: data.dateOfBirth,
+            ageYears: data.ageYears,
+            gender: data.gender,
+            latestWeightKg: data.latestWeightKg,
+            latestWeightRecordedAt: data.latestWeightRecordedAt,
+          },
+          allergies: data.allergies,
+          allergiesWithheld: data.allergiesWithheld,
+        })),
+      );
   }
 }

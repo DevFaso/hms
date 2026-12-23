@@ -249,10 +249,21 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
    * this page and never acts on it, so the action controls are hidden from anyone without one of those roles.
    */
   get canAct(): boolean {
-    return (
-      this.capabilities.canWrite('dispensingWrite') &&
-      this.roleContext.hasAnyActiveRole(['ROLE_PHARMACIST', 'ROLE_PHARMACY_VERIFIER'])
-    );
+    return this.capabilities.canWrite('dispensingWrite') && !this.readsOnly();
+  }
+  /**
+   * R116-RT1-L2: the page says « consultation seule » to a role that never dispenses. The role alone decides:
+   * the hospital's answer arrives later, and a pharmacist must not read it in the meantime.
+   */
+  readsOnly(): boolean {
+    return !this.roleContext.hasAnyActiveRole(['ROLE_PHARMACIST', 'ROLE_PHARMACY_VERIFIER']);
+  }
+  /**
+   * R116-RT1-M1: the pharmacist reads the chart's own safety header, blood group included. Any other role that
+   * dispenses is refused that read and gets the dispense form's strip.
+   */
+  readsChart(): boolean {
+    return this.roleContext.hasAnyActiveRole(['ROLE_PHARMACIST']);
   }
   /** QA D966: opens a fetched PDF for printing. */
   private readonly printService = inject(PrintLabelService);
