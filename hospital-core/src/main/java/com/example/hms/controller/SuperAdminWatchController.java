@@ -2,6 +2,7 @@ package com.example.hms.controller;
 
 import com.example.hms.payload.dto.watch.WatchFindingDTO;
 import com.example.hms.payload.dto.watch.WatchOverviewDTO;
+import com.example.hms.security.audit.PolledView;
 import com.example.hms.service.watch.WatchConsoleService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -36,6 +37,7 @@ public class SuperAdminWatchController {
     private final WatchConsoleService service;
 
     @GetMapping
+    @PolledView
     @PreAuthorize("hasAuthority('ROLE_SUPER_ADMIN')")
     @Operation(summary = "How every watched function stands, and the findings; enabled=false where the agents are off")
     public ResponseEntity<WatchOverviewDTO> overview() {
