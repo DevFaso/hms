@@ -312,7 +312,8 @@ public class DispenseVerificationService {
      * order that states none compare the molecule alone; that is not enough to replace a tablet by a sachet.
      */
     public static boolean strengthIsShown(Prescription rx, MedicationCatalogItem prescribed, MedicationCatalogItem item) {
-        if (!classify(rx, prescribed, item).mayBeDispensed(true)) {
+        // Without an order there is no strength to show (classify lets a missing order through).
+        if (rx == null || !classify(rx, prescribed, item).mayBeDispensed(true)) {
             return false;
         }
         String code = normalize(rx.getMedicationCode());

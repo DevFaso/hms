@@ -122,6 +122,7 @@ class DispensedProductRuleTest {
             assertThat(DispenseVerificationService.strengthIsShown(linkedTo(AMOX_500), AMOX_500, AMOX_500)).isTrue();
             assertThat(DispenseVerificationService.strengthIsShown(linkedTo(AMOX_500), AMOX_500, AMOX_500_TABLET)).isTrue();
             assertThat(DispenseVerificationService.strengthIsShown(linkedTo(AMOX_500), AMOX_500, AMOX_250)).isFalse();
+            assertThat(DispenseVerificationService.strengthIsShown(null, null, AMOX_500)).as("no order").isFalse();
         }
 
         @Test
