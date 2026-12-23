@@ -1599,3 +1599,37 @@ describe('errorInterceptor', () => {
     });
   });
 });
+
+describe('errorInterceptor with the real AuthService (R116-P4-L2)', () => {
+  it('one sign-out click sends one request, whatever was still on its way', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withXhr(), withInterceptors([errorInterceptor])),
+        provideHttpClientTesting(),
+        { provide: Router, useValue: { navigate: () => Promise.resolve(true), url: '/dashboard' } },
+        { provide: OidcAuthService, useValue: { signInAgain: () => false } },
+        {
+          provide: ImpersonationService,
+          useValue: { isActive: () => false, currentSupportSession: () => null },
+        },
+        { provide: TranslateService, useValue: { instant: (key: string) => key } },
+      ],
+    });
+    const auth = TestBed.inject(AuthService);
+    const http = TestBed.inject(HttpClient);
+    const httpMock = TestBed.inject(HttpTestingController);
+    auth.setToken('current.jwt.token');
+    for (const path of ['/dashboard/summary', '/appointments']) {
+      http.get(path).subscribe({ error: () => undefined });
+    }
+
+    auth.logout();
+    // The server revoked the session: the requests sent before the click are refused.
+    for (const path of ['/dashboard/summary', '/appointments']) {
+      httpMock.expectOne(path).flush(null, { status: 401, statusText: 'Unauthorized' });
+    }
+
+    httpMock.expectOne((r) => r.url.endsWith('/api/auth/logout')).flush(null);
+    httpMock.verify();
+  });
+});

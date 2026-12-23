@@ -3,7 +3,6 @@ package com.example.hms.security;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -29,11 +28,23 @@ class RedisTokenBlacklistServiceTest {
     @Mock
     private ValueOperations<String, String> valueOps;
 
-    @InjectMocks
+    /** The meters of the service under test: a gauge belongs to the first that registers it. */
+    private io.micrometer.core.instrument.simple.SimpleMeterRegistry meters;
+    private final java.util.List<Object> published = new java.util.ArrayList<>();
     private RedisTokenBlacklistService service;
+
+    private RedisTokenBlacklistService holdingAtMost(int maxHeld) {
+        meters = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        org.springframework.beans.factory.support.StaticListableBeanFactory beans =
+            new org.springframework.beans.factory.support.StaticListableBeanFactory();
+        beans.addBean("meters", meters);
+        return new RedisTokenBlacklistService(redisTemplate,
+            beans.getBeanProvider(io.micrometer.core.instrument.MeterRegistry.class), published::add, maxHeld);
+    }
 
     @BeforeEach
     void setUp() {
+        service = holdingAtMost(10);
         // Lenient stubbing via lenient() isn't needed because tests that touch
         // opsForValue call this in their own setup.
     }
@@ -162,6 +173,76 @@ class RedisTokenBlacklistServiceTest {
         service.writeHeldRevocations();
         verify(valueOps, times(2)).set(
                 org.mockito.ArgumentMatchers.eq("hms:blacklist:jti:held-jti"), anyString(), any(Duration.class));
+    }
+
+    @Test
+    void aHeldRevocationSaysWhenItIsWrittenAndNotBefore() {
+        when(redisTemplate.opsForValue()).thenReturn(valueOps);
+        doThrow(new org.springframework.data.redis.RedisConnectionFailureException("down"))
+                .doNothing()
+                .when(valueOps).set(anyString(), anyString(), any(Duration.class));
+        service.holdRevocation("held-jti", System.currentTimeMillis() + 60_000);
+        assertThat(service.isRevocationHeld("held-jti")).isTrue();
+        assertThat(meters.get(RedisTokenBlacklistService.HELD_METRIC).gauge().value()).isEqualTo(1);
+
+        service.writeHeldRevocations();
+        assertThat(published).isEmpty();
+        assertThat(service.isRevocationHeld("held-jti")).isTrue();
+
+        service.writeHeldRevocations();
+        assertThat(published).containsExactly(new TokenBlacklistService.HeldRevocationWritten("held-jti"));
+        assertThat(service.isRevocationHeld("held-jti")).isFalse();
+        assertThat(meters.get(RedisTokenBlacklistService.HELD_METRIC).gauge().value()).isZero();
+    }
+
+    @Test
+    void oneFailingFollowUpLeavesNoOtherHeldRevocationUnwritten() {
+        when(redisTemplate.opsForValue()).thenReturn(valueOps);
+        service = new RedisTokenBlacklistService(redisTemplate,
+            new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                .getBeanProvider(io.micrometer.core.instrument.MeterRegistry.class),
+            event -> {
+                published.add(event);
+                throw new IllegalStateException("database down");
+            }, 10);
+        service.holdRevocation("jti-a", System.currentTimeMillis() + 60_000);
+        service.holdRevocation("jti-b", System.currentTimeMillis() + 60_000);
+
+        service.writeHeldRevocations();
+
+        assertThat(published).hasSize(2);
+        assertThat(service.isRevocationHeld("jti-a")).isFalse();
+        assertThat(service.isRevocationHeld("jti-b")).isFalse();
+    }
+
+    @Test
+    void theHeldRevocationsNeverExceedTheirCap() {
+        service = holdingAtMost(2);
+        long later = System.currentTimeMillis() + 60_000;
+        service.holdRevocation("jti-a", later);
+        service.holdRevocation("jti-b", later);
+
+        service.holdRevocation("jti-c", later);
+        // One already held is still extended when full.
+        service.holdRevocation("jti-a", later + 1);
+
+        assertThat(service.isRevocationHeld("jti-c")).isFalse();
+        assertThat(service.isRevocationHeld("jti-a")).isTrue();
+        assertThat(service.isRevocationHeld("jti-b")).isTrue();
+        assertThat(meters.get(RedisTokenBlacklistService.HELD_METRIC).gauge().value()).isEqualTo(2);
+        assertThat(meters.get(RedisTokenBlacklistService.HELD_REFUSED_METRIC).functionCounter().count()).isEqualTo(1);
+    }
+
+    @Test
+    void anExpiredHeldRevocationGivesItsPlaceUp() throws InterruptedException {
+        service = holdingAtMost(1);
+        service.holdRevocation("jti-short", System.currentTimeMillis() + 20);
+        Thread.sleep(40);
+
+        service.holdRevocation("jti-new", System.currentTimeMillis() + 60_000);
+
+        assertThat(service.isRevocationHeld("jti-new")).isTrue();
+        assertThat(meters.get(RedisTokenBlacklistService.HELD_REFUSED_METRIC).functionCounter().count()).isZero();
     }
 
     @Test

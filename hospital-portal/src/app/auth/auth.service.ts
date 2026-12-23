@@ -170,6 +170,7 @@ export class AuthService {
 
   setToken(token: string): void {
     if (!this.isBrowser) return;
+    this.signOutSent = false;
     this.accessToken = token;
     // Bind the tab to this account for a reload (an opaque digest, no credential).
     // The idle lock is left alone: a refresh while the screen is locked, or the
@@ -601,6 +602,9 @@ export class AuthService {
     if (this.isBrowser) clearSessionScopedStorage();
   }
 
+  /** The sign-out of this session is sent; a new token (a sign-in, a refresh) starts afresh. */
+  private signOutSent = false;
+
   /**
    * POST /api/auth/logout so the server revokes the session: the bearer it
    * carries and the HttpOnly `hms_refresh` cookie (hence `withCredentials`).
@@ -614,7 +618,10 @@ export class AuthService {
    * refresh or a second logout on this call's 401.
    */
   private revokeServerSession(): void {
-    if (!this.isBrowser) return;
+    // One sign-out, one request (R116-P4-L2): the requests still on their way at the click answer 401
+    // once the session is revoked, and the error interceptor signs out on each of them.
+    if (!this.isBrowser || this.signOutSent) return;
+    this.signOutSent = true;
     const token = this.getToken();
     const headers = token ? new HttpHeaders({ Authorization: `Bearer ${token}` }) : undefined;
     this.http

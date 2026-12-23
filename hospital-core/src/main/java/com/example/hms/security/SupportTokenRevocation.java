@@ -22,19 +22,34 @@ public final class SupportTokenRevocation {
      *     a support session whose token is not known revoked has not ended
      */
     public static void revokeOrHold(TokenBlacklistService store, String jti, long expirationMs) {
+        writeOrHold(store, () -> store.blacklist(jti, expirationMs), jti, expirationMs);
+    }
+
+    /**
+     * As {@link #revokeOrHold}, for the whole sign-in session {@code sessionId}
+     * ({@link TokenBlacklistService#revokeSession}).
+     *
+     * @throws SupportSessionNotEndedException when both writes failed (the revocation is held)
+     */
+    public static void revokeSessionOrHold(TokenBlacklistService store, String sessionId, long expirationMs) {
+        writeOrHold(store, () -> store.revokeSession(sessionId, expirationMs),
+                TokenBlacklistService.SESSION_KEY_PREFIX + sessionId, expirationMs);
+    }
+
+    private static void writeOrHold(TokenBlacklistService store, Runnable write, String key, long expirationMs) {
         try {
-            store.blacklist(jti, expirationMs);
+            write.run();
             return;
         } catch (RuntimeException first) {
             log.warn("[SUPPORT-TOKEN] Could not revoke a support-session token, trying once more: {}",
                     first.getClass().getSimpleName());
         }
         try {
-            store.blacklist(jti, expirationMs);
+            write.run();
         } catch (RuntimeException second) {
             log.warn("[SUPPORT-TOKEN] Could not revoke a support-session token: held until the store takes it: {}",
                     second.getClass().getSimpleName());
-            store.holdRevocation(jti, expirationMs);
+            store.holdRevocation(key, expirationMs);
             throw new SupportSessionNotEndedException(second);
         }
     }
