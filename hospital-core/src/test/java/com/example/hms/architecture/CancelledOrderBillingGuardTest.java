@@ -69,16 +69,16 @@ class CancelledOrderBillingGuardTest {
     void everyTypeChooses() throws Exception {
         CancelledOrderBilling billing = built();
         Set<BillableOrderType> withdrawable = billing.withdrawableTypes();
-        Map<BillableOrderType, String> never = neverWithdrawn();
+        Map<String, String> never = neverWithdrawn();
         List<String> problems = new ArrayList<>();
         for (BillableOrderType type : BillableOrderType.values()) {
             boolean w = withdrawable.contains(type);
-            boolean n = never.containsKey(type);
+            boolean n = never.containsKey(type.name());
             if (w == n) {
                 problems.add(type + (w ? " is both withdrawable and declared never withdrawn"
                     : " is neither withdrawable nor declared never withdrawn"));
             }
-            if (n && (never.get(type) == null || never.get(type).isBlank())) {
+            if (n && (never.get(type.name()) == null || never.get(type.name()).isBlank())) {
                 problems.add(type + " is declared never withdrawn without a reason");
             }
         }
@@ -176,9 +176,9 @@ class CancelledOrderBillingGuardTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<BillableOrderType, String> neverWithdrawn() throws Exception {
+    private static Map<String, String> neverWithdrawn() throws Exception {
         Field field = CancelledOrderBilling.class.getDeclaredField("NEVER_WITHDRAWN");
         field.setAccessible(true);
-        return (Map<BillableOrderType, String>) field.get(null);
+        return (Map<String, String>) field.get(null);
     }
 }

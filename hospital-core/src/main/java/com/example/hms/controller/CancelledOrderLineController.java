@@ -1,7 +1,7 @@
 package com.example.hms.controller;
 
 import com.example.hms.payload.dto.InvoiceItemResponseDTO;
-import com.example.hms.payload.dto.billing.InvoiceLineRemovalDTO;
+import com.example.hms.payload.dto.billing.CancelledOrderRemovalDTO;
 import com.example.hms.service.billing.CancelledOrderBilling;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -32,7 +32,7 @@ public class CancelledOrderLineController {
     @GetMapping("/invoice/{invoiceId}")
     @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_BILLING_SPECIALIST','ROLE_ACCOUNTANT','ROLE_RECEPTIONIST')")
     @Operation(summary = "Lines an invoice lost because their order was cancelled")
-    public ResponseEntity<List<InvoiceLineRemovalDTO>> removalsOfInvoice(@PathVariable UUID invoiceId) {
+    public ResponseEntity<List<CancelledOrderRemovalDTO>> removalsOfInvoice(@PathVariable UUID invoiceId) {
         return ResponseEntity.ok(cancelledOrderBilling.removalsOf(invoiceId));
     }
 

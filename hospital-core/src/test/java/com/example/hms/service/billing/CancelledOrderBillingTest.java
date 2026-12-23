@@ -146,7 +146,7 @@ class CancelledOrderBillingTest {
         assertThat(kept.getValue().getInvoiceId()).isEqualTo(draft.getId());
         assertThat(kept.getValue().getRemovedBy()).isEqualTo(actorId);
         assertThat(kept.getValue().getUnitPrice()).isEqualByComparingTo("3850");
-        assertThat(kept.getValue().getReason()).isEqualTo(CancelledOrderBilling.REMOVAL_REASON);
+        assertThat(kept.getValue().getReason()).isEqualTo(CancelledOrderBilling.removalReason()).isNotBlank();
         ArgumentCaptor<AuditEventRequestDTO> row = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(audit).logEvent(row.capture());
         assertThat(row.getValue().getEventType()).isEqualTo(AuditEventType.INVOICE_LINE_DELETED);
@@ -312,7 +312,7 @@ class CancelledOrderBillingTest {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         when(removals.findByInvoiceIdAndHospitalIdAndSourceOrderIdIsNotNullOrderByRemovedAtAsc(draft.getId(), hospitalId))
             .thenReturn(List.of(InvoiceLineRemoval.builder().itemDescription("Glycémie à jeun").quantity(1)
-                .unitPrice(new BigDecimal("3850")).reason(CancelledOrderBilling.REMOVAL_REASON)
+                .unitPrice(new BigDecimal("3850")).reason("x")
                 .sourceOrderType("LAB_ORDER").sourceOrderId(orderId).build()));
 
         assertThat(billing.removalsOf(draft.getId())).singleElement()

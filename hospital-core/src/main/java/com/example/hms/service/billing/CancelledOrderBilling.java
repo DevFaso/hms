@@ -15,7 +15,7 @@ import com.example.hms.model.InvoiceItem;
 import com.example.hms.model.InvoiceLineRemoval;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
 import com.example.hms.payload.dto.InvoiceItemResponseDTO;
-import com.example.hms.payload.dto.billing.InvoiceLineRemovalDTO;
+import com.example.hms.payload.dto.billing.CancelledOrderRemovalDTO;
 import com.example.hms.repository.BillingInvoiceRepository;
 import com.example.hms.repository.ImagingOrderRepository;
 import com.example.hms.repository.InvoiceItemRepository;
@@ -71,8 +71,11 @@ import java.util.function.Predicate;
 @Component
 public class CancelledOrderBilling {
 
-    /** The French copy kept as the removal's reason; the screens show their own label from the order type. */
-    static final String REMOVAL_REASON = "Commande annulée";
+    /**
+     * The removal's reason, kept in French (the day report shows a reason as written); the invoice shows its own label
+     * from the order type.
+     */
+    static final String REMOVAL_REASON_KEY = "billing.line.removedOrderCancelled";
     static final String FIELD_STATUS = "status";
     static final String ISSUE_REFUSED_KEY = "billing.invoice.cancelledOrderLines";
     private static final String AUDIT_ENTITY = "INVOICE_ITEM";
@@ -83,12 +86,12 @@ public class CancelledOrderBilling {
     static final Set<ProcedureOrderStatus> PROCEDURE_WITHDRAWN = EnumSet.of(ProcedureOrderStatus.CANCELLED);
     static final Set<TransfusionRequestStatus> TRANSFUSION_WITHDRAWN = EnumSet.of(TransfusionRequestStatus.CANCELLED);
 
-    /** Types whose lines never name a withdrawable order, each with why. */
-    static final Map<BillableOrderType, String> NEVER_WITHDRAWN = Map.of(
-        BillableOrderType.CONSULTATION, "the services recorded on the visit; a line carries no order",
-        BillableOrderType.BED_DAYS, "the days of a stay; a line carries no order",
-        BillableOrderType.DELIVERY, "a recorded birth is never cancelled",
-        BillableOrderType.PHARMACY_DISPENSE, "paid at the pharmacy checkout, never an invoice line");
+    /** Types whose lines never name a withdrawable order (by {@link BillableOrderType} name), each with why. */
+    static final Map<String, String> NEVER_WITHDRAWN = Map.of(
+        "CONSULTATION", "the services recorded on the visit; a line carries no order",
+        "BED_DAYS", "the days of a stay; a line carries no order",
+        "DELIVERY", "a recorded birth is never cancelled",
+        "PHARMACY_DISPENSE", "paid at the pharmacy checkout, never an invoice line");
 
     private final InvoiceItemRepository itemRepository;
     private final BillingInvoiceRepository invoiceRepository;
@@ -182,6 +185,11 @@ public class CancelledOrderBilling {
         return touched;
     }
 
+    /** The removal's reason as kept: the French copy of {@link #REMOVAL_REASON_KEY}. */
+    static String removalReason() {
+        return com.example.hms.utility.MessageUtil.resolve(java.util.Locale.FRENCH, REMOVAL_REASON_KEY);
+    }
+
     /** A draft that holds no money: its line can simply go. One holding money is flagged, never rewritten here. */
     private static boolean removable(BillingInvoice invoice) {
         return invoice.getStatus() == InvoiceStatus.DRAFT && InvoiceBalance.keptOf(invoice).signum() == 0;
@@ -199,7 +207,7 @@ public class CancelledOrderBilling {
             .quantity(line.getQuantity())
             .unitPrice(line.getUnitPrice() != null ? line.getUnitPrice() : BigDecimal.ZERO)
             .tariffUnitPrice(InvoiceItemMapper.tariffUnitPriceOf(line))
-            .reason(REMOVAL_REASON)
+            .reason(removalReason())
             .removedBy(actorId)
             .removedAt(now)
             .sourceOrderType(type.name())
@@ -257,20 +265,17 @@ public class CancelledOrderBilling {
 
     /** The lines one invoice of the caller's hospital lost because their order was cancelled. */
     @Transactional(readOnly = true)
-    public List<InvoiceLineRemovalDTO> removalsOf(UUID invoiceId) {
+    public List<CancelledOrderRemovalDTO> removalsOf(UUID invoiceId) {
         BillingInvoice invoice = invoiceInScope(invoiceId);
-        List<InvoiceLineRemovalDTO> rows = new ArrayList<>();
+        List<CancelledOrderRemovalDTO> rows = new ArrayList<>();
         for (InvoiceLineRemoval row : removalRepository
                 .findByInvoiceIdAndHospitalIdAndSourceOrderIdIsNotNullOrderByRemovedAtAsc(invoice.getId(),
                     invoice.getHospital().getId())) {
-            rows.add(InvoiceLineRemovalDTO.builder()
+            rows.add(CancelledOrderRemovalDTO.builder()
                 .id(row.getId())
-                .invoiceNumber(row.getInvoiceNumber())
                 .line(BillingTextRenderer.render(row.getTextCode(), row.getTextArgs(), row.getItemDescription()))
                 .quantity(row.getQuantity() != null ? row.getQuantity() : 1)
                 .unitPrice(row.getUnitPrice())
-                .tariffUnitPrice(row.getTariffUnitPrice())
-                .reason(row.getReason())
                 .removedAt(row.getRemovedAt())
                 .cancelledOrderType(row.getSourceOrderType())
                 .build());
@@ -305,7 +310,7 @@ public class CancelledOrderBilling {
     private void audit(AuditEventType type, UUID actorId, UUID hospitalId, UUID lineId, String description,
                        BillableOrderType orderType, UUID orderId) {
         String resource = Objects.toString(lineId, null);
-        Map<String, String> details = Map.of("reason", REMOVAL_REASON, "orderType", orderType.name(),
+        Map<String, String> details = Map.of("reasonCode", REMOVAL_REASON_KEY, "orderType", orderType.name(),
             "orderId", String.valueOf(orderId));
         TransactionCallbacks.afterCommit(() -> {
             try {
