@@ -1361,7 +1361,7 @@
     "evidence": [".restriction-card input"],
     "control": "restriction-reason"
   },
-  "src/app/patients/patient-list.html::select::428fcd1f1a0012080aed::0": {
+  "src/app/patients/patient-list.html::select::6ee67e55df226c35f89f::0": {
     "reason": "Existing module-specific control styling supplies padding via select. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": ["select"],
     "control": "directoryHospital"
