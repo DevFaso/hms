@@ -2948,7 +2948,9 @@ describe('BillingComponent', () => {
 
       const panel = page().querySelector('[data-testid="cancelled-order-lines"]');
       expect(panel?.textContent).toContain('BILLING.CANCELLED_ORDER.TO_CREDIT_TITLE');
-      (page().querySelector('[data-testid="cancelled-order-open-line-1"]') as HTMLButtonElement).click();
+      (
+        page().querySelector('[data-testid="cancelled-order-open-line-1"]') as HTMLButtonElement
+      ).click();
       expect(billingSpy.getInvoice).toHaveBeenCalledWith('inv-7');
     });
   });

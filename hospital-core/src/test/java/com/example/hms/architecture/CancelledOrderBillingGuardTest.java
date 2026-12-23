@@ -136,7 +136,7 @@ class CancelledOrderBillingGuardTest {
                 }
                 for (int site : sites) {
                     String method = enclosingMethod(source, site);
-                    String label = name + " :: " + method.lines().findFirst().orElse("").trim();
+                    String label = name + " :: " + method.strip().lines().findFirst().orElse("").trim();
                     withdrawing.add(label);
                     if (!SETTLES.matcher(method).find()) {
                         silent.add(label);

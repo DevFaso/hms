@@ -131,6 +131,9 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
   return Number.isInteger(value) && value >= 1 ? null : 'BILLING.LINE_QUANTITY_POSITIVE';
 }
 
+/** QA R116-P2-01: the kinds of order whose cancellation can take a line off or flag it. */
+const CANCELLED_ORDER_TYPES = ['LAB_ORDER', 'IMAGING_ORDER', 'PROCEDURE_ORDER', 'TRANSFUSION'];
+
 @Component({
   selector: 'app-billing',
   standalone: true,
@@ -163,9 +166,6 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './billing.scss',
 })
-/** QA R116-P2-01: the kinds of order whose cancellation can take a line off or flag it. */
-const CANCELLED_ORDER_TYPES = ['LAB_ORDER', 'IMAGING_ORDER', 'PROCEDURE_ORDER', 'TRANSFUSION'];
-
 export class BillingComponent implements OnInit {
   private readonly billingService = inject(BillingService);
   /** Review of #1729: another invoice in the detail lets the previous invoice's PDFs go. */
@@ -1294,7 +1294,9 @@ export class BillingComponent implements OnInit {
 
   /** QA R116-P2-01: the label of a cancelled order's kind; a kind this screen does not know shows nothing. */
   cancelledOrderTypeKey(type: string | null | undefined): string | null {
-    return type && CANCELLED_ORDER_TYPES.includes(type) ? `BILLING.CANCELLED_ORDER.TYPE.${type}` : null;
+    return type && CANCELLED_ORDER_TYPES.includes(type)
+      ? `BILLING.CANCELLED_ORDER.TYPE.${type}`
+      : null;
   }
 
   private loadItems(invoiceId: string, focusLineId?: string): void {

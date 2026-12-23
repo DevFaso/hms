@@ -69,7 +69,11 @@
   }
   @if (cancelledOrderLinesToCredit().length > 0) {
     <!-- QA R116-P2-01: issued lines of orders cancelled afterwards, until a credit note settles each. -->
-    <section class="notes-section cancelled-order-notice" data-testid="cancelled-order-lines" role="status">
+    <section
+      class="notes-section cancelled-order-notice"
+      data-testid="cancelled-order-lines"
+      role="status"
+    >
       <span class="field-label">
         <span class="material-symbols-outlined" aria-hidden="true">warning</span>
         {{
@@ -87,7 +91,9 @@
               [attr.data-testid]="'cancelled-order-open-' + line.id"
               (click)="openInvoiceById(line.billingInvoiceId)"
             >
-              {{ 'BILLING.CANCELLED_ORDER.OPEN_INVOICE' | translate: { number: line.invoiceNumber } }}
+              {{
+                'BILLING.CANCELLED_ORDER.OPEN_INVOICE' | translate: { number: line.invoiceNumber }
+              }}
             </button>
             · {{ line.itemDescription }} · {{ formatCurrency(line.totalPrice) }}
           </li>
@@ -681,8 +687,14 @@
             <h3>{{ 'BILLING.LINES' | translate }}</h3>
             @if (orderRemovals().length > 0) {
               <!-- QA R116-P2-01: lines that left this draft because their order was cancelled. -->
-              <div class="notes-section cancelled-order-notice" data-testid="order-removals" role="status">
-                <span class="field-label">{{ 'BILLING.CANCELLED_ORDER.REMOVED_TITLE' | translate }}</span>
+              <div
+                class="notes-section cancelled-order-notice"
+                data-testid="order-removals"
+                role="status"
+              >
+                <span class="field-label">{{
+                  'BILLING.CANCELLED_ORDER.REMOVED_TITLE' | translate
+                }}</span>
                 <p class="field-hint">{{ 'BILLING.CANCELLED_ORDER.REMOVED_HINT' | translate }}</p>
                 <ul class="cancelled-order-list">
                   @for (row of orderRemovals(); track row.id) {
@@ -690,7 +702,10 @@
                       @if (cancelledOrderTypeKey(row.cancelledOrderType); as typeKey) {
                         <span class="cell-secondary">{{ typeKey | translate }} ·</span>
                       }
-                      <s>{{ row.line }} × {{ row.quantity }} · {{ formatCurrency(row.unitPrice * row.quantity) }}</s>
+                      <s
+                        >{{ row.line }} × {{ row.quantity }} ·
+                        {{ formatCurrency(row.unitPrice * row.quantity) }}</s
+                      >
                       @if (row.removedAt) {
                         <span class="cell-secondary">
                           ·
