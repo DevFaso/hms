@@ -312,12 +312,12 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         }
         userRepository.findById(handoff.getRecipientUserId()).map(com.example.hms.service.support.StaffNoticeDelivery.Reader::of).ifPresent(recipient -> {
             String patientName = Objects.requireNonNullElse(handoff.getPatient().getFullName(), "");
-            staffNotices.afterCommit(new com.example.hms.service.support.StaffNoticeDelivery.Notice(handoff.getHospital().getId(),
+            var notice = new com.example.hms.service.support.StaffNoticeDelivery.Notice(handoff.getHospital().getId(),
                 HANDOFF_REFERENCE_TYPE, handoff.getId(), com.example.hms.enums.InBasketItemType.TASK,
                 com.example.hms.enums.InBasketPriority.NORMAL, HANDOFF_TITLE_KEY, HANDOFF_BODY_KEY,
                 List.of(patientName, Objects.requireNonNullElse(handoff.getCreatedByName(), "")),
-                new com.example.hms.service.support.StaffNoticeDelivery.About(handoff.getPatient().getId(), patientName, null)),
-                List.of(recipient));
+                new com.example.hms.service.support.StaffNoticeDelivery.About(handoff.getPatient().getId(), patientName, null));
+            staffNotices.afterCommit(notice, List.of(recipient));
         });
     }
 

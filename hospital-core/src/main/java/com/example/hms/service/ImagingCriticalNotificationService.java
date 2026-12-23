@@ -101,11 +101,15 @@ public class ImagingCriticalNotificationService {
     /** QA R117: files the In-Basket items after the commit; null in a hand-built unit test. */
     private com.example.hms.service.support.StaffNoticeDelivery staffNotices;
     private com.example.hms.repository.UserRoleHospitalAssignmentRepository assignmentRepository;
+    /** Reads who still works at the hospital apart from the clinical write, which a failed read never undoes. */
+    private com.example.hms.service.support.IsolatedReads isolatedReads;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setStaffNotices(com.example.hms.service.support.StaffNoticeDelivery staffNotices,
-                                com.example.hms.repository.UserRoleHospitalAssignmentRepository assignmentRepository) {
+                                com.example.hms.repository.UserRoleHospitalAssignmentRepository assignmentRepository,
+                                com.example.hms.service.support.IsolatedReads isolatedReads) {
         this.staffNotices = staffNotices;
+        this.isolatedReads = isolatedReads;
         this.assignmentRepository = assignmentRepository;
     }
 
@@ -118,10 +122,11 @@ public class ImagingCriticalNotificationService {
         if (staffNotices == null || hospitalId == null || report.getId() == null) {
             return;
         }
+        List<com.example.hms.service.support.StaffNoticeDelivery.Reader> here = new java.util.ArrayList<>();
+        isolatedReads.attempt("clinicians told of a critical imaging finding", () -> readers.stream()
+            .filter(user -> assignmentRepository.existsActiveWitness(user.getId(), hospitalId, IN_BASKET_ROLE_CODES))
+            .map(com.example.hms.service.support.StaffNoticeDelivery.Reader::of).forEach(here::add));
         try {
-            List<com.example.hms.service.support.StaffNoticeDelivery.Reader> here = readers.stream()
-                .filter(user -> assignmentRepository.existsActiveWitness(user.getId(), hospitalId, IN_BASKET_ROLE_CODES))
-                .map(com.example.hms.service.support.StaffNoticeDelivery.Reader::of).toList();
             ImagingOrder order = report.getImagingOrder();
             com.example.hms.model.Patient patient = order != null ? order.getPatient() : null;
             staffNotices.afterCommit(new com.example.hms.service.support.StaffNoticeDelivery.Notice(hospitalId,

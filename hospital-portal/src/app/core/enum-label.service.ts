@@ -1115,6 +1115,9 @@ export class EnumLabelService implements OnDestroy {
       PHARMACY_BILLING_DEFERRAL: 'Deferred pharmacy billing',
       PHARMACY_PRICE_NEEDED: 'Selling price to set',
       MEWS_ESCALATION: 'Maternal early warning (MEWS)',
+      NURSE_HANDOFF: 'Nursing handover',
+      TRANSFUSION_EMERGENCY_REQUEST: 'Emergency blood request',
+      TRANSFUSION_REACTION_NOTICE: 'Transfusion reaction',
     },
 
     /* ── Order source (snapshot drawer + nurse station board) ─── */

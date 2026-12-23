@@ -34,6 +34,9 @@ export const WRITE_ROUTE_KEYS: Readonly<Record<string, string>> = {
   'POST /lab-specimens/{id}/reject': 'PORTAL.ENUM.AUDIT_EVENT_TYPE.LAB_SPECIMEN_REJECTED',
   'POST /lab-specimens/{id}/receive': 'PORTAL.ENUM.AUDIT_EVENT_TYPE.LAB_SPECIMEN_RECEIVED',
   'POST /lab-results/{id}/critical-read-back': 'AUDIT.WRITE_ROUTE.LAB_CRITICAL_READ_BACK',
+  // A culture whose sample was collected before its order was entered keeps the reason.
+  'POST /micro-cultures': 'AUDIT.WRITE_ROUTE.MICRO_CULTURE_CREATED',
+  'PUT /micro-cultures/{cultureId}': 'AUDIT.WRITE_ROUTE.MICRO_CULTURE_UPDATED',
   // QA D4283: a patient giving or taking back family access to their record.
   'POST /me/patient/proxies': 'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_GRANTED',
   'DELETE /me/patient/proxies/{proxyId}': 'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_REVOKED',

@@ -561,7 +561,13 @@ class ImagingCriticalNotificationServiceTest {
             org.mockito.Mockito.mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class);
         when(assignments.existsActiveWitness(any(), eq(hospitalId),
             eq(ImagingCriticalNotificationService.IN_BASKET_ROLE_CODES))).thenReturn(clinicianHere);
-        service.setStaffNotices(delivery, assignments);
+        com.example.hms.service.support.IsolatedReads reads =
+            org.mockito.Mockito.mock(com.example.hms.service.support.IsolatedReads.class);
+        when(reads.attempt(any(), any())).thenAnswer(call -> {
+            call.getArgument(1, Runnable.class).run();
+            return true;
+        });
+        service.setStaffNotices(delivery, assignments, reads);
         return delivery;
     }
 

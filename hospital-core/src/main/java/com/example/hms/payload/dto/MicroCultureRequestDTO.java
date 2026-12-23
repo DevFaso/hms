@@ -32,6 +32,7 @@ public class MicroCultureRequestDTO {
     private LocalDateTime collectedAt;
 
     /** Why the sample was collected before the order was entered (3 to 500 characters); asked for only then. */
+    @Size(max = 500, message = "{lab.specimen.beforeOrderReasonLength}")
     private String collectedBeforeOrderReason;
 
     @Size(max = 255)

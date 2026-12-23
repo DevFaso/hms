@@ -2141,6 +2141,8 @@
       "INVOICE_EMAILED": "Envío de la factura por correo",
       "IMAGING_CRITICAL_ACKNOWLEDGED": "Hallazgo crítico de imagen confirmado",
       "LAB_CRITICAL_READ_BACK": "Valor crítico de laboratorio repetido",
+      "MICRO_CULTURE_CREATED": "Cultivo microbiológico registrado",
+      "MICRO_CULTURE_UPDATED": "Cultivo microbiológico modificado",
       "FAMILY_ACCESS_GRANTED": "Acceso familiar concedido",
       "FAMILY_ACCESS_REVOKED": "Acceso familiar retirado"
     },
@@ -9051,7 +9053,10 @@
         "SEVERE_HYPERTENSION": "Hipertensión grave",
         "PHARMACY_BILLING_DEFERRAL": "Deferred pharmacy billing",
         "PHARMACY_PRICE_NEEDED": "Precio de venta por fijar",
-        "MEWS_ESCALATION": "Alerta temprana materna (MEWS)"
+        "MEWS_ESCALATION": "Alerta temprana materna (MEWS)",
+        "NURSE_HANDOFF": "Relevo de enfermería",
+        "TRANSFUSION_EMERGENCY_REQUEST": "Solicitud urgente de sangre",
+        "TRANSFUSION_REACTION_NOTICE": "Reacción transfusional"
       },
       "ORGANIZATION_TYPE": {
         "ACADEMIC_CENTER": "Centro académico",
