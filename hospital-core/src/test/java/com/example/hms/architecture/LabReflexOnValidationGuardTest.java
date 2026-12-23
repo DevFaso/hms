@@ -43,6 +43,8 @@ class LabReflexOnValidationGuardTest {
 
     private static final String CREATE = "createReflexChildOrder";
     private static final String RECONCILE = "reflexOnValidatedResult";
+    /** Per-rule step of the reconciliation: the only caller of {@link #CREATE}, itself called only by RECONCILE. */
+    private static final String RECONCILE_RULE = "reconcileRule";
     /** Where the validated-result reconciliation may be called from. */
     private static final Set<String> VALIDATION_PATHS = Set.of(
         "doReleaseLabResult", "announceReleasedResult", "createLabResult");
@@ -52,6 +54,8 @@ class LabReflexOnValidationGuardTest {
     private static final Pattern INDICATION_SINK = Pattern.compile(
         "(?:\\.|\\bset)(?:clinicalIndication|ClinicalIndication|medicalNecessityNote|MedicalNecessityNote)\\s*\\(");
     private static final Pattern LITERAL = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"");
+    /** Two words of two letters or more: prose, not a key or a code. */
+    private static final Pattern TWO_WORDS = Pattern.compile("[A-Za-z]{2}\\s+[A-Za-z]{2}");
     private static final Pattern CONSTANT = Pattern.compile("\\b([A-Z][A-Z0-9_]{2,})\\b");
     private static final Pattern ID_TEXT = Pattern.compile("\\bget\\w*Id\\s*\\(\\s*\\)|\\bUUID\\b|\\.id\\b");
     private static final Pattern PROVENANCE_WRITE = Pattern.compile(
@@ -65,7 +69,13 @@ class LabReflexOnValidationGuardTest {
         List<Integer> creations = callSites(source, CREATE);
         assertThat(creations).as("the reflex order is still created somewhere").isNotEmpty();
         for (int at : creations) {
-            assertThat(enclosingMethod(source, at)).as(CREATE + " is called only from " + RECONCILE)
+            assertThat(enclosingMethod(source, at)).as(CREATE + " is called only from " + RECONCILE_RULE)
+                .isEqualTo(RECONCILE_RULE);
+        }
+        List<Integer> ruleSteps = callSites(source, RECONCILE_RULE);
+        assertThat(ruleSteps).as("the reconciliation still walks its rules").isNotEmpty();
+        for (int at : ruleSteps) {
+            assertThat(enclosingMethod(source, at)).as(RECONCILE_RULE + " is called only from " + RECONCILE)
                 .isEqualTo(RECONCILE);
         }
 
@@ -152,7 +162,7 @@ class LabReflexOnValidationGuardTest {
                 literals.add(declared.group(1));
             }
         }
-        return literals.stream().anyMatch(text -> text.matches(".*[A-Za-z]{2,}\\s+[A-Za-z]{2,}.*"));
+        return literals.stream().anyMatch(text -> TWO_WORDS.matcher(text).find());
     }
 
     private static String withoutLiterals(String text) {

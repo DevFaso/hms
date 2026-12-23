@@ -2474,28 +2474,37 @@ public class LabResultServiceImpl implements LabResultService {
             .findByTriggerTestDefinition_IdAndActiveTrue(testDefId);
         if (rules == null || rules.isEmpty()) return;
         List<LabResult> validated = currentValidatedResults(parent, result);
-        List<LabOrder> standing = new ArrayList<>();
-        for (LabOrder child : nullSafe(labOrderRepository.findByReflexParentOrderId(parent.getId()))) {
-            if (child != null && !WITHDRAWN.contains(child.getStatus())) {
-                standing.add(child);
-            }
-        }
+        List<LabOrder> standing = standingReflexOrders(parent.getId());
         for (LabReflexRule rule : rules) {
-            boolean met = false;
-            for (LabResult current : validated) {
-                met = met || evaluateReflexCondition(rule.getCondition(), current);
-            }
-            List<LabOrder> added = standing.stream().filter(child -> addedBy(child, rule)).toList();
-            if (met && added.isEmpty()) {
-                createReflexChildOrder(rule, parent, result);
-            } else if (!met) {
-                added.forEach(child -> withdrawReflexOrder(child, result));
-            }
+            reconcileRule(rule, parent, result, validated, standing);
         }
     }
 
-    private static List<LabOrder> nullSafe(List<LabOrder> orders) {
-        return orders == null ? List.of() : orders;
+    /** One rule: added when met with no order of its own standing, withdrawn when no longer met. */
+    private void reconcileRule(LabReflexRule rule, LabOrder parent, LabResult result, List<LabResult> validated,
+                               List<LabOrder> standing) {
+        boolean met = validated.stream().anyMatch(current -> evaluateReflexCondition(rule.getCondition(), current));
+        List<LabOrder> added = standing.stream().filter(child -> addedBy(child, rule)).toList();
+        if (met && added.isEmpty()) {
+            createReflexChildOrder(rule, parent, result);
+        } else if (!met) {
+            added.forEach(child -> withdrawReflexOrder(child, result));
+        }
+    }
+
+    /** The reflex orders added on {@code parentId} that are neither cancelled nor voided. */
+    private List<LabOrder> standingReflexOrders(UUID parentId) {
+        List<LabOrder> children = labOrderRepository.findByReflexParentOrderId(parentId);
+        List<LabOrder> standing = new ArrayList<>();
+        if (children == null) {
+            return standing;
+        }
+        for (LabOrder child : children) {
+            if (child != null && child.getId() != null && !WITHDRAWN.contains(child.getStatus())) {
+                standing.add(child);
+            }
+        }
+        return standing;
     }
 
     /** The released results of the order that no released correction replaced, {@code result} among them. */
@@ -2521,10 +2530,18 @@ public class LabResultServiceImpl implements LabResultService {
         if (child.getReflexRuleId() != null) {
             return child.getReflexRuleId().equals(rule.getId());
         }
-        UUID ordered = rule.getReflexTestDefinition() != null ? rule.getReflexTestDefinition().getId() : null;
-        UUID childTest = child.getLabTestDefinitionId() != null ? child.getLabTestDefinitionId()
-            : child.getLabTestDefinition() != null ? child.getLabTestDefinition().getId() : null;
-        return ordered != null && ordered.equals(childTest);
+        LabTestDefinition orderedTest = rule.getReflexTestDefinition();
+        UUID ordered = orderedTest != null ? orderedTest.getId() : null;
+        return ordered != null && ordered.equals(testIdOf(child));
+    }
+
+    /** The test an order was placed for: its kept column, else its definition's id. */
+    private static UUID testIdOf(LabOrder order) {
+        if (order.getLabTestDefinitionId() != null) {
+            return order.getLabTestDefinitionId();
+        }
+        LabTestDefinition definition = order.getLabTestDefinition();
+        return definition != null ? definition.getId() : null;
     }
 
     /**
@@ -2533,28 +2550,32 @@ public class LabResultServiceImpl implements LabResultService {
      * once a specimen is in the laboratory's hands the laboratory is told instead. A reported order is left.
      */
     private void withdrawReflexOrder(LabOrder child, LabResult result) {
+        UUID childId = child.getId();
         String reason = com.example.hms.utility.MessageUtil.resolve("lab.order.reflexCancelled.reason",
             com.example.hms.service.lab.LabResultReleaseNotifier.parentOrderCodeOf(child));
-        if (labOrderService != null && labOrderService.cancelReflexOrderNoLongerIndicated(child.getId(), reason)) {
+        if (labOrderService.cancelReflexOrderNoLongerIndicated(childId, reason)) {
+            Hospital childHospital = child.getHospital();
+            com.example.hms.model.Patient childPatient = child.getPatient();
             logAfterCommit(AuditEventRequestDTO.builder()
                 .eventType(AuditEventType.LAB_ORDER_CANCELLED)
                 .status(AuditStatus.SUCCESS)
                 .userId(authService.getCurrentUserId())
-                .hospitalId(child.getHospital() != null ? child.getHospital().getId() : null)
-                .patientId(child.getPatient() != null ? child.getPatient().getId() : null)
+                .hospitalId(childHospital != null ? childHospital.getId() : null)
+                .patientId(childPatient != null ? childPatient.getId() : null)
                 .eventDescription("Reflex lab order cancelled: the validated result no longer meets its rule")
                 .entityType("LAB_ORDER")
                 // No details: lab audit details are a reviewed allow-list (LabAuditDetails); the order row
                 // itself keeps its parent and rule.
-                .resourceId(String.valueOf(child.getId()))
+                .resourceId(String.valueOf(childId))
                 .build());
-            LOG.info("Reflex order {} cancelled: result {} no longer meets its rule", child.getId(), result.getId());
+            LOG.info("Reflex order {} cancelled: result {} no longer meets its rule", childId, result.getId());
             return;
         }
-        if (SPECIMEN_IN_PROGRESS.contains(labOrderRepository.findStatusById(child.getId()))) {
+        LabOrderStatus committed = labOrderRepository.findStatusById(childId);
+        if (committed != null && SPECIMEN_IN_PROGRESS.contains(committed)) {
             routingNotifier.notifyReflexNoLongerIndicated(child);
             LOG.info("Reflex order {} has a specimen; its laboratory is told result {} no longer meets its rule",
-                child.getId(), result.getId());
+                childId, result.getId());
         }
     }
 

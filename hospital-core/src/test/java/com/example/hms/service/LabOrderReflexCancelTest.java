@@ -48,7 +48,8 @@ class LabOrderReflexCancelTest {
         reflex.setId(UUID.randomUUID());
         reflex.setReflexParentOrderId(UUID.randomUUID());
         reflex.setReflexParentOrderNumber("LAB-000037");
-        when(labOrderRepository.findWithLockById(reflex.getId())).thenReturn(Optional.of(reflex));
+        org.mockito.Mockito.lenient().when(labOrderRepository.findWithLockById(reflex.getId()))
+            .thenReturn(Optional.of(reflex));
     }
 
     @ParameterizedTest
@@ -91,5 +92,36 @@ class LabOrderReflexCancelTest {
 
         assertThat(labOrderService.cancelReflexOrderNoLongerIndicated(reflex.getId(), "Motif")).isFalse();
         verify(labOrderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("an order that no longer exists cancels nothing")
+    void aMissingOrderCancelsNothing() {
+        UUID gone = UUID.randomUUID();
+        when(labOrderRepository.findWithLockById(gone)).thenReturn(Optional.empty());
+
+        assertThat(labOrderService.cancelReflexOrderNoLongerIndicated(gone, "Motif")).isFalse();
+        verify(labOrderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("the reason is kept within the column's limit")
+    void aLongReasonIsKeptWithinTheColumn() {
+        when(labOrderRepository.findStatusById(reflex.getId())).thenReturn(LabOrderStatus.ORDERED);
+        when(labOrderRepository.save(any(LabOrder.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(labOrderService.cancelReflexOrderNoLongerIndicated(reflex.getId(), "x".repeat(1200))).isTrue();
+        assertThat(reflex.getCancellationReason()).hasSize(1000);
+    }
+
+    @Test
+    @DisplayName("the in-memory status is used when the committed one cannot be read")
+    void anUnreadableCommittedStatusFallsBackToTheLoadedOne() {
+        reflex.setStatus(LabOrderStatus.PENDING);
+        when(labOrderRepository.findStatusById(reflex.getId())).thenReturn(null);
+        when(labOrderRepository.save(any(LabOrder.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(labOrderService.cancelReflexOrderNoLongerIndicated(reflex.getId(), "Motif")).isTrue();
+        assertThat(reflex.getStatus()).isEqualTo(LabOrderStatus.CANCELLED);
     }
 }

@@ -2496,6 +2496,18 @@ class LabResultServiceImplLifecycleTest {
         verify(labOrderService).cancelReflexOrderNoLongerIndicated(eq(legacy.getId()), any());
         assertThat(reflexOrdersSaved()).isEmpty();
         verify(routingNotifier, never()).notifyReflexNoLongerIndicated(any());
+        // The cancellation is audited on the reflex order, with no detail outside the reviewed allow-list.
+        ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> events =
+            ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(auditEventLogService, atLeastOnce()).logEvent(events.capture());
+        assertThat(events.getAllValues())
+            .filteredOn(e -> e.getEventType() == com.example.hms.enums.AuditEventType.LAB_ORDER_CANCELLED)
+            .singleElement()
+            .satisfies(e -> {
+                assertThat(e.getResourceId()).isEqualTo(legacy.getId().toString());
+                assertThat(e.getHospitalId()).isEqualTo(hospitalId);
+                assertThat(e.getDetails()).isNull();
+            });
     }
 
     @Test
@@ -2512,6 +2524,89 @@ class LabResultServiceImplLifecycleTest {
 
         verify(routingNotifier).notifyReflexNoLongerIndicated(collected);
         assertThat(reflexOrdersSaved()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("R116-P2-02 — a reflex order already reported is neither cancelled nor flagged")
+    void aReportedReflexOrderIsLeftAlone() {
+        stubEntryPath();
+        stubNfsRule();
+        LabOrder reported = standingReflexOrder(LabOrderStatus.RESULTED, nfsRule.getId());
+        when(labOrderService.cancelReflexOrderNoLongerIndicated(eq(reported.getId()), any())).thenReturn(false);
+        when(labOrderRepository.findStatusById(reported.getId())).thenReturn(LabOrderStatus.RESULTED);
+        LabResult row = enterValue("0.58");
+
+        validateAs(UUID.randomUUID(), row);
+
+        verify(routingNotifier, never()).notifyReflexNoLongerIndicated(any());
+        assertThat(reflexOrdersSaved()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("R116-P2-02 — a value a released correction replaced no longer keeps its reflex order")
+    void aSupersededValueNoLongerKeepsItsReflexOrder() {
+        stubEntryPath();
+        stubNfsRule();
+        LabOrder added = standingReflexOrder(LabOrderStatus.ORDERED, nfsRule.getId());
+        when(labOrderService.cancelReflexOrderNoLongerIndicated(eq(added.getId()), any())).thenReturn(true);
+        LabResult row = enterValue("0.58");
+        LabResult replaced = resultOn(order, true);
+        replaced.setResultValue("1.42");
+        replaced.setSupersededByResultId(row.getId());
+        when(labResultRepository.findByLabOrder_Id(order.getId())).thenReturn(List.of(replaced, row));
+
+        validateAs(UUID.randomUUID(), row);
+
+        verify(labOrderService).cancelReflexOrderNoLongerIndicated(eq(added.getId()), any());
+    }
+
+    @Test
+    @DisplayName("R116-P2-02 — another current validated value on the order still meeting the rule keeps the reflex order")
+    void anotherCurrentValueStillMeetingTheRuleKeepsTheReflexOrder() {
+        stubEntryPath();
+        stubNfsRule();
+        standingReflexOrder(LabOrderStatus.ORDERED, nfsRule.getId());
+        LabResult row = enterValue("0.58");
+        LabResult stillCurrent = resultOn(order, true);
+        stillCurrent.setResultValue("1.42");
+        LabResult unreleased = resultOn(order, false);
+        unreleased.setResultValue("9.9");
+        when(labResultRepository.findByLabOrder_Id(order.getId())).thenReturn(List.of(stillCurrent, unreleased, row));
+
+        validateAs(UUID.randomUUID(), row);
+
+        verify(labOrderService, never()).cancelReflexOrderNoLongerIndicated(any(), any());
+        assertThat(reflexOrdersSaved()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("R116-P2-02 — a legacy reflex order of another test is not the rule's, and is left alone")
+    void aLegacyReflexOrderOfAnotherTestIsNotTheRules() {
+        stubEntryPath();
+        stubNfsRule();
+        LabOrder other = standingReflexOrder(LabOrderStatus.ORDERED, null);
+        LabTestDefinition otherTest = new LabTestDefinition();
+        otherTest.setId(UUID.randomUUID());
+        other.setLabTestDefinition(otherTest);
+        LabResult row = enterValue("0.58");
+
+        validateAs(UUID.randomUUID(), row);
+
+        verify(labOrderService, never()).cancelReflexOrderNoLongerIndicated(any(), any());
+    }
+
+    @Test
+    @DisplayName("R116-P2-02 — cancelled or voided reflex orders do not count as standing: a rule met adds a new one")
+    void aWithdrawnReflexOrderDoesNotStand() {
+        stubEntryPath();
+        stubNfsRule();
+        standingReflexOrder(LabOrderStatus.CANCELLED, nfsRule.getId());
+        LabResult row = enterValue("1.42");
+
+        validateAs(UUID.randomUUID(), row);
+
+        assertThat(reflexOrdersSaved()).hasSize(1);
+        verify(labOrderService, never()).cancelReflexOrderNoLongerIndicated(any(), any());
     }
 
     @Test

@@ -1102,6 +1102,8 @@ public class LabOrderServiceImpl implements LabOrderService {
 
     /** QA D673: matches lab.lab_orders.cancellation_reason (V219). */
     private static final int MAX_CANCELLATION_REASON = 1000;
+    /** The request field a cancel's or a void's reason is read from, and refused on. */
+    private static final String REASON_FIELD = "reason";
 
     // ── Valid forward transitions (CANCELLED handled separately) ──────────────
     private static final Map<LabOrderStatus, Set<LabOrderStatus>> ALLOWED_TRANSITIONS;
@@ -1124,9 +1126,9 @@ public class LabOrderServiceImpl implements LabOrderService {
     public LabOrderResponseDTO voidLabOrder(UUID id, String reason, Locale locale) {
         // QA round 29 (D1333 class): the body is read before any lookup, so a
         // missing reason is named under fieldErrors.reason whatever the order.
-        String voidReason = normalizeRequiredText(reason, "lab.order.voidReasonRequired", "reason");
+        String voidReason = normalizeRequiredText(reason, "lab.order.voidReasonRequired", REASON_FIELD);
         if (voidReason.length() > MAX_CANCELLATION_REASON) {
-            throw new com.example.hms.exception.FieldBusinessException("reason", "lab.order.voidReasonTooLong",
+            throw new com.example.hms.exception.FieldBusinessException(REASON_FIELD, "lab.order.voidReasonTooLong",
                 MAX_CANCELLATION_REASON);
         }
         // Locked first, so a result being released concurrently cannot
@@ -1201,9 +1203,9 @@ public class LabOrderServiceImpl implements LabOrderService {
         validateStatusTransition(labOrder, toStatus, authorityHospitalId, orderingHospitalId);
         if (toStatus == LabOrderStatus.CANCELLED) {
             // QA D673: a cancel states why, and the reason is kept on the order.
-            String cancelReason = normalizeRequiredText(reason, "lab.order.cancelReasonRequired", "reason");
+            String cancelReason = normalizeRequiredText(reason, "lab.order.cancelReasonRequired", REASON_FIELD);
             if (cancelReason.length() > MAX_CANCELLATION_REASON) {
-                throw new com.example.hms.exception.FieldBusinessException("reason", "lab.order.cancelReasonTooLong", MAX_CANCELLATION_REASON);
+                throw new com.example.hms.exception.FieldBusinessException(REASON_FIELD, "lab.order.cancelReasonTooLong", MAX_CANCELLATION_REASON);
             }
             labOrder.setCancellationReason(cancelReason);
         }
@@ -1235,7 +1237,7 @@ public class LabOrderServiceImpl implements LabOrderService {
             "lab.order.cancelledNoResult");
         com.example.hms.service.support.CancelledOrders.requireResultStaysClosed(labOrder.getStatus(),
             LabOrderStatus.CANCELLED, RESULTED_STATES);
-        String cancelReason = com.example.hms.service.support.CancelledOrders.requireCancelReason(reason, "reason");
+        String cancelReason = com.example.hms.service.support.CancelledOrders.requireCancelReason(reason, REASON_FIELD);
         labOrder.setCancellationReason(cancelReason.length() > MAX_CANCELLATION_REASON
             ? cancelReason.substring(0, MAX_CANCELLATION_REASON) : cancelReason);
         // The cancel's own steps: CANCELLED with its reason (it then leaves every bill, LabOrderChargeSource),
