@@ -535,6 +535,7 @@ class RequiredRequestIdGuardTest {
      * Shrinks only.
      */
     private static final Map<String, String> CONDITIONALLY_REQUIRED = Map.ofEntries(
+        Map.entry("ProcedureOrderUpdateDTO.operativeNote", "only when the act is completed"),
         Map.entry("StaffPaymentRequestDTO.reference", "only for mobile money, insurance or transfer"),
         Map.entry("ImagingOrderRequestDTO.duplicateOverrideReason",
             "only when « Commander quand même » is claimed over a duplicate warning (provisional rule 2)"),

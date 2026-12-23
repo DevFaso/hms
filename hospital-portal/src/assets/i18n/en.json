@@ -3017,6 +3017,29 @@
     }
   },
   "BILLING": {
+    "UNBILLED": {
+      "TITLE": "Orders to bill ({{count}})",
+      "HINT": "Carried out without a visit to bill them; they are on no invoice.",
+      "PATIENT": "Patient",
+      "ORDER": "Order",
+      "SERVED_AT": "Carried out on",
+      "BILL": "Bill",
+      "SET_ASIDE": "Take off the list",
+      "BILLED": "Added to a draft invoice.",
+      "SET_ASIDE_DONE": "Taken off the list.",
+      "FAILED": "That did not go through. Try again.",
+      "LOAD_FAILED": "The list of orders to bill could not be loaded.",
+      "TYPES": {
+        "PROCEDURE_ORDER": "Act",
+        "TRANSFUSION": "Transfusion",
+        "LAB_ORDER": "Lab test",
+        "IMAGING_ORDER": "Imaging"
+      },
+      "REASONS": {
+        "BILLED_BY_HAND": "Already billed by hand",
+        "NOT_CHARGED": "Not charged to the patient"
+      }
+    },
     "ADJUSTMENTS": "Discounts, waivers and credit notes",
     "ADD_ADJUSTMENT": "Add a discount or credit note",
     "ADJUSTMENT_AMOUNT": "Amount (F CFA)",
@@ -12163,6 +12186,8 @@
     "DEACTIVATION_REASON": "Reason"
   },
   "PHARMACY": {
+    "FORMULARY_UNKNOWN": "Formulary not known",
+    "FORMULARY_UNKNOWN_NOTICE": "This pharmacy’s formulary is not known: nothing says whether it has this medicine. Call it before sending the patient there.",
     "ANSWER_FOR_ORDER": "{{ order }}: {{ message }}",
     "HOLD_FOR_ORDER": "{{ order }}: dispensing is on hold for an allergy. Reopen the prescription to see the details.",
     "ORDER_WRITTEN": "written {{ date }}",
@@ -12333,7 +12358,6 @@
     "NEW_PHARMACY": "New Pharmacy",
     "NEW_TRANSACTION": "New Transaction",
     "NOTES": "Notes",
-    "NOT_ON_FORMULARY": "Not on Formulary",
     "NOT_SCANNED": "Not scanned",
     "NO_ALERTS": "No alerts",
     "NO_DISPENSES_YET": "No dispenses recorded yet",
@@ -13245,6 +13269,9 @@
     "DEPLETION": "Est. depletion"
   },
   "PROCEDURES": {
+    "START_NO_CONSENT": "No consent is recorded for this act under sedation, anaesthesia or surgery. Record it, or say why the act starts without one.",
+    "START_NO_CONSENT_REASON": "Reason to start without consent",
+    "STARTED_NO_CONSENT": "Started with no consent recorded",
     "CHECKLIST_DONE": "I completed the preoperative checklist",
     "CONFIRM_FINISH": "Complete this procedure?",
     "CONFIRM_START": "Start this procedure?",
@@ -16688,7 +16715,6 @@
     "FILE": "Choose a file first.",
     "LOADING": "Please wait: still loading.",
     "MESSAGE": "Type a message (or attach a file) first.",
-    "NOT_ON_FORMULARY": "This partner pharmacy does not stock this medicine.",
     "NOT_ROUTABLE": "This prescription cannot be routed in its current state.",
     "NO_CHANGES": "Nothing has changed yet.",
     "OVERRIDE_REASON": "Enter the override reason first.",
