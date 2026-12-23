@@ -188,4 +188,14 @@ class OtherHospitalOrdersTest {
 
         assertThat(orders.read(PATIENT, HERE)).containsExactly(running, recent);
     }
+
+    @Test
+    void anOrderStillWaitingAtTheOtherHospitalsPharmacyIsNotOverWhenItsDurationHasPassed() {
+        Prescription waiting = order("Warfarine", ELSEWHERE, 20, "3 jours");
+        waiting.setStatus(PrescriptionStatus.SIGNED);
+        Prescription taken = order("Ibuprofène", ELSEWHERE, 20, "3 jours");
+        sentElsewhere(waiting, taken);
+
+        assertThat(orders.read(PATIENT, HERE)).containsExactly(waiting);
+    }
 }

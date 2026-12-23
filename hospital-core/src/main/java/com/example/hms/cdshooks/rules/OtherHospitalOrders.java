@@ -45,7 +45,7 @@ public class OtherHospitalOrders {
     private static final int PAGE = 200;
     /** Every sent order is read, a page at a time: a long-term medicine may be older than the newest page. */
     private static final int MOST_PAGES = 25;
-    private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt");
+    private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
 
     private final PrescriptionRepository prescriptions;
     private final RecordAccessPolicy recordAccess;
@@ -101,7 +101,10 @@ public class OtherHospitalOrders {
 
     static boolean stillRunning(Prescription order) {
         LocalDateTime written = DrugDrugInteractionRule.lastStarted(order);
-        if (written == null || (order.getRefillsRemaining() != null && order.getRefillsRemaining() > 0)) {
+        // An order still waiting at the pharmacy has not started: its duration has not begun to run, and the
+        // interaction rule keeps one of this hospital the same way (DrugDrugInteractionRule#isLongOver).
+        if (written == null || (order.getRefillsRemaining() != null && order.getRefillsRemaining() > 0)
+            || order.getStatus() == com.example.hms.enums.PrescriptionStatus.SIGNED) {
             return true;
         }
         LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
