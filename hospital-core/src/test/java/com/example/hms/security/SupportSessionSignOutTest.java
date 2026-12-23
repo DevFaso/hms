@@ -282,6 +282,23 @@ class SupportSessionSignOutTest {
     }
 
     @Test
+    @DisplayName("R116 RT1-L3: a second sign-out with a token already revoked writes no further « token revoked » row")
+    void aSecondSignOutWithADeadTokenRecordsNoRevocation() throws Exception {
+        when(tokenBlacklistService.isBlacklisted("support-jti")).thenReturn(true);
+        when(tokenBlacklistService.isBlacklisted("admin-access-jti")).thenReturn(true);
+        when(tokenBlacklistService.isBlacklisted("admin-refresh-jti")).thenReturn(true);
+        when(tokenBlacklistService.isSessionRevoked("sid-admin")).thenReturn(true);
+
+        signOut(SUPPORT_TOKEN);
+        signOut(ADMIN_ACCESS);
+
+        ArgumentCaptor<AuditEventRequestDTO> rows = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(auditEventLogService, org.mockito.Mockito.atLeast(0)).logEvent(rows.capture());
+        assertThat(rows.getAllValues()).noneMatch(row -> row.getEventType() == AuditEventType.TOKEN_REVOKED);
+        verify(tokenBlacklistService, never()).blacklist(eq("admin-access-jti"), anyLong());
+    }
+
+    @Test
     @DisplayName("a request value naming an impersonator is ignored: an ordinary sign-out stays the caller's own")
     void theImpersonatorIsNeverReadFromTheRequest() throws Exception {
         mockMvc.perform(post("/auth/logout").contentType(MediaType.APPLICATION_JSON)

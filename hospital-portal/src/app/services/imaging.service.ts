@@ -473,15 +473,20 @@ export class ImagingService {
 
   /**
    * QA D1921 (r53): the patient's recent orders of the same modality (and
-   * region) at the caller's hospital, scoped server-side (QA D1920).
+   * region) at the caller's hospital, scoped server-side (QA D1920). QA R116
+   * RT1-L1: the exam too, so an order with no region is compared by its exam
+   * (catalogue item, else name) and not by its modality alone.
    */
   checkDuplicates(
     patientId: string,
     modality: ImagingModality,
     bodyRegion?: string,
+    exam?: { studyType?: string | null; catalogueItemId?: string | null },
   ): Observable<ImagingDuplicateMatch[]> {
     let params = new HttpParams().set('modality', modality);
     if (bodyRegion?.trim()) params = params.set('bodyRegion', bodyRegion.trim());
+    if (exam?.studyType?.trim()) params = params.set('studyType', exam.studyType.trim());
+    if (exam?.catalogueItemId) params = params.set('catalogueItemId', exam.catalogueItemId);
     return this.http.get<ImagingDuplicateMatch[]>(
       `${this.baseUrl}/orders/patient/${patientId}/duplicates`,
       { params },

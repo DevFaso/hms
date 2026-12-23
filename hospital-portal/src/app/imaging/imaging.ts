@@ -1125,7 +1125,29 @@ export class ImagingComponent implements OnInit {
       this.form.hospitalId,
       this.form.modality,
       (this.form.bodyRegion ?? '').trim().toLowerCase(),
+      this.form.catalogueItemId ?? '',
+      (this.form.studyType ?? '').trim().toLowerCase(),
     ].join('|');
+  }
+
+  /**
+   * The preview's matches other than the order being edited: an edit that changes the exam is asked
+   * again (QA R116 RT1-L1), and the order itself is never its own duplicate (the server leaves it out too).
+   */
+  private otherOrders(found: ImagingDuplicateMatch[] | null | undefined): ImagingDuplicateMatch[] {
+    return Array.isArray(found)
+      ? found.filter((match) => !this.editId || match.orderId !== this.editId)
+      : [];
+  }
+
+  /**
+   * QA R116 RT1-L1: the exam being ordered, which tells two studies apart when no region is given.
+   * The one source of the exam's identity for both the duplicate preview and the request (Rex #1776):
+   * QA D3450 / D3254, only an exam the catalogue still offers is named, so an order whose exam was
+   * withdrawn since is previewed and sent without it, and the server keeps the exam it was placed with.
+   */
+  private examOrdered(): { studyType?: string; catalogueItemId?: string } {
+    return { studyType: this.form.studyType, catalogueItemId: this.pickedExam()?.id };
   }
 
   private clearDuplicateWarning(): void {
@@ -1191,12 +1213,18 @@ export class ImagingComponent implements OnInit {
     };
     this.saving.set(true);
     this.previewSub = this.imagingService
-      .checkDuplicates(this.form.patientId, this.form.modality, this.form.bodyRegion)
+      .checkDuplicates(
+        this.form.patientId,
+        this.form.modality,
+        this.form.bodyRegion,
+        this.examOrdered(),
+      )
       .subscribe({
-        next: (matches) => {
+        next: (found) => {
           this.previewSub = null;
           if (!current()) return;
-          if (Array.isArray(matches) && matches.length > 0) {
+          const matches = this.otherOrders(found);
+          if (matches.length > 0) {
             this.duplicateWarningKey = key;
             this.duplicateMatches.set(matches);
             this.saving.set(false);
@@ -1260,9 +1288,8 @@ export class ImagingComponent implements OnInit {
     };
     const payload: ImagingOrderRequest = {
       ...this.form,
-      // QA D3450 / D3254: only an exam the catalogue still offers is named. An order whose exam was
-      // withdrawn since is sent without it, and the server keeps the exam it was placed with.
-      catalogueItemId: this.pickedExam()?.id,
+      // QA D3450 / D3254: the exam named the same way as in the duplicate preview (examOrdered).
+      catalogueItemId: this.examOrdered().catalogueItemId,
       laterality: this.form.laterality || undefined,
       scheduledDate: (this.form.scheduledDate ?? '').trim() || undefined,
     };
@@ -1344,13 +1371,19 @@ export class ImagingComponent implements OnInit {
     const key = this.duplicateKey();
     const session = this.dialogSession;
     this.imagingService
-      .checkDuplicates(this.form.patientId, this.form.modality, this.form.bodyRegion)
+      .checkDuplicates(
+        this.form.patientId,
+        this.form.modality,
+        this.form.bodyRegion,
+        this.examOrdered(),
+      )
       .subscribe({
-        next: (matches) => {
+        next: (found) => {
           if (session !== this.dialogSession || !this.showModal() || key !== this.duplicateKey()) {
             return;
           }
-          if (Array.isArray(matches) && matches.length > 0) {
+          const matches = this.otherOrders(found);
+          if (matches.length > 0) {
             this.duplicateWarningKey = key;
             this.duplicateMatches.set(matches);
           }

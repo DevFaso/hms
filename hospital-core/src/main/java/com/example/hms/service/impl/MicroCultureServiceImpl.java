@@ -73,6 +73,8 @@ public class MicroCultureServiceImpl implements MicroCultureService {
     /** Request properties a refusal names (QA D1352 class, round 30). */
     private static final String FIELD_LAB_ORDER_ID = "labOrderId";
     private static final String FIELD_GROWTH_RESULT = "growthResult";
+    private static final String FIELD_COLLECTED_AT = "collectedAt";
+    private static final String MSG_COLLECTED_BEFORE_ORDER = "lab.specimen.collectedBeforeOrder";
     private static final String MSG_CORRECTED_NOTIFICATION = "microculture.corrected.notification";
     private static final String CORRECTED_CULTURE_TYPE = "CORRECTED_CULTURE_RESULT";
 
@@ -185,6 +187,9 @@ public class MicroCultureServiceImpl implements MicroCultureService {
             }
         }
 
+        // R116 RT2-L5 class: a culture's specimen is not collected before its order.
+        com.example.hms.service.support.OrderTimeline.refuseBeforeOrder(request.getCollectedAt(),
+            order.getOrderDatetime(), FIELD_COLLECTED_AT, MSG_COLLECTED_BEFORE_ORDER);
         MicroCultureResult culture = MicroCultureResult.builder()
             .labOrder(order)
             .specimen(specimen)
@@ -251,6 +256,9 @@ public class MicroCultureServiceImpl implements MicroCultureService {
             culture.setSpecimenSource(request.getSpecimenSource());
         }
         if (request.getCollectedAt() != null) {
+            com.example.hms.service.support.OrderTimeline.refuseBeforeOrder(request.getCollectedAt(),
+                culture.getLabOrder() != null ? culture.getLabOrder().getOrderDatetime() : null,
+                FIELD_COLLECTED_AT, MSG_COLLECTED_BEFORE_ORDER);
             culture.setCollectedAt(request.getCollectedAt());
         }
         if (request.getGramStain() != null) {
