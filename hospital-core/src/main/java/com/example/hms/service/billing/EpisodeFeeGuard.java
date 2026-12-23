@@ -65,6 +65,19 @@ public class EpisodeFeeGuard {
         requireNotReliedOn(invoice, line -> line.getId() != null && line.getId().equals(removed.getId()));
     }
 
+    /**
+     * Whether removing the line leaves the episode with no consultation billed at all: this visit replaced the fee of
+     * another one (V742), whose invoice no longer has it, and no other line here is one. Allowed, with a warning to the
+     * cashier and a mark in the audit (review of #1775): refusing it would leave a wrong invoice with no way out.
+     */
+    public boolean isLastOfTheEpisode(InvoiceItem line, BillingInvoice invoice) {
+        Encounter visit = invoice.getEncounter();
+        return visit != null && visit.getConsultationFeeVisitId() != null && isConsultation(line, invoice)
+            && !consultationFee.carriesALine(visit.getConsultationFeeVisitId(), other -> isConsultation(other, invoice))
+            && !consultationFee.carriesALine(visit.getId(), other -> !java.util.Objects.equals(other.getId(), line.getId())
+                && isConsultation(other, invoice));
+    }
+
     private void requireNotReliedOn(BillingInvoice invoice, Predicate<InvoiceItem> goes) {
         Encounter visit = invoice.getEncounter();
         if (visit == null || visit.getId() == null || invoice.getHospital() == null || invoice.isCheckInCopay()) {

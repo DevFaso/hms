@@ -263,8 +263,13 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
                 && !activeHospitalId.equals(invoice.getHospital().getId())) {
             throw new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND_KEY, invoiceId);
         }
+        boolean warns = episodeFee != null && invoice.getStatus() == InvoiceStatus.DRAFT;
         List<InvoiceItemResponseDTO> lines = invoiceItemRepository.findByBillingInvoice_Id(invoiceId).stream()
-            .map(invoiceItemMapper::toInvoiceItemResponseDTO)
+            .map(item -> {
+                InvoiceItemResponseDTO line = invoiceItemMapper.toInvoiceItemResponseDTO(item);
+                line.setLastConsultationOfEpisode(warns && episodeFee.isLastOfTheEpisode(item, invoice));
+                return line;
+            })
             .toList();
         // QA D2437: a draft shows what the patient's coverage would pay if it were issued now, marked an estimate.
         if (coverageService != null) {
@@ -478,8 +483,16 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
      */
     private void auditLineAfterCommit(AuditEventType type, String description, UUID line, BillingInvoice invoice,
                                       String reason) {
+        auditLineWithDetails(type, description, line, invoice,
+            reason == null ? null : java.util.Map.of("reason", reason));
+    }
+
+    /** The audit detail of a removal that left an episode with no consultation billed (review of #1775). */
+    private static final String LAST_CONSULTATION_DETAIL = "lastConsultationOfEpisode";
+
+    private void auditLineWithDetails(AuditEventType type, String description, UUID line, BillingInvoice invoice,
+                                      java.util.Map<String, String> details) {
         String lineId = String.valueOf(line);
-        java.util.Map<String, String> details = reason == null ? null : java.util.Map.of("reason", reason);
         UUID userId = roleValidator.getCurrentUserId();
         UUID hospitalId = invoice.getHospital().getId();
         com.example.hms.utility.TransactionCallbacks.afterCommit(() -> {
@@ -540,19 +553,22 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
                 OVERRIDE_REASON_MAX);
         }
         com.example.hms.utility.CardNumbers.requireNone(reason, FIELD_DELETE_REASON);
+        boolean lastOfTheEpisode = false;
         if (episodeFee != null) {
             episodeFee.lockVisitOf(invoiceId);
             if (episodeFee.isConsultation(item, invoice)) {
                 episodeFee.requireLineNotReliedOn(item, invoice);
+                lastOfTheEpisode = episodeFee.isLastOfTheEpisode(item, invoice);
             }
         }
         UUID priceVersion = item.getPriceListPriceId();
         recordRemoval(item, invoice, reason);
         invoice.getInvoiceItems().remove(item);
         invoiceItemRepository.delete(item);
-        auditLineAfterCommit(AuditEventType.INVOICE_LINE_DELETED, "Draft line " + id + " of invoice " + invoiceId
+        auditLineWithDetails(AuditEventType.INVOICE_LINE_DELETED, "Draft line " + id + " of invoice " + invoiceId
             + " deleted" + (priceVersion != null ? " (tariff price version " + priceVersion + ")" : ""),
-            id, invoice, reason);
+            id, invoice, lastOfTheEpisode ? java.util.Map.of("reason", reason, LAST_CONSULTATION_DETAIL, "true")
+                : java.util.Map.of("reason", reason));
 
         // recompute after deletion
         billingInvoiceService.recomputeAndPersistTotals(invoiceId);

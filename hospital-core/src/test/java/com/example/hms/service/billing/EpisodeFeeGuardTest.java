@@ -200,6 +200,27 @@ class EpisodeFeeGuardTest {
     }
 
     @Test
+    @DisplayName("the last consultation of an episode: the replacement, once the first one is gone")
+    void theLastConsultationOfTheEpisode() {
+        InvoiceItem replacement = line(PriceListCategory.CONSULTATION, null);
+        InvoiceItem dressing = line(null, "Pansement");
+        BillingInvoice stay = bill(relying, replacement, dressing);
+        assertThat(guard.isLastOfTheEpisode(replacement, stay)).as("a visit that replaced nobody's fee").isFalse();
+
+        relying.setConsultationFeeVisitId(visit.getId());
+        assertThat(guard.isLastOfTheEpisode(replacement, stay)).as("the first one is still billed").isFalse();
+
+        invoice.setInvoiceItems(new LinkedHashSet<>());
+        assertThat(guard.isLastOfTheEpisode(replacement, stay)).isTrue();
+        assertThat(guard.isLastOfTheEpisode(dressing, stay)).as("not a consultation").isFalse();
+
+        bill(relying, line(PriceListCategory.CONSULTATION, null));
+        assertThat(guard.isLastOfTheEpisode(replacement, stay)).as("another one here").isFalse();
+        stay.setEncounter(null);
+        assertThat(guard.isLastOfTheEpisode(replacement, stay)).as("no visit").isFalse();
+    }
+
+    @Test
     @DisplayName("what a consultation line is: its act's category, else, typed by hand, its words")
     void whatAConsultationLineIs() {
         assertThat(guard.isConsultation(line(PriceListCategory.CONSULTATION, null), invoice)).isTrue();

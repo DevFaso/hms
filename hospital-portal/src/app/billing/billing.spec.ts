@@ -2074,6 +2074,23 @@ describe('BillingComponent', () => {
       expect(billingSpy.deleteInvoiceItem).toHaveBeenCalledWith('line-t', 'Doublon');
     });
 
+    it('review of #1775: removing the only consultation of an episode warns, and still goes through', () => {
+      const host = fixture.nativeElement as HTMLElement;
+      const warning = () => host.querySelector('[role="alert"].line-remove-warning');
+      component.items.set([{ ...typedLine, lastConsultationOfEpisode: true }, tariffLine]);
+      component.removeItem(tariffLine);
+      fixture.detectChanges();
+      expect(warning()).toBeNull();
+
+      component.removeItem(typedLine);
+      fixture.detectChanges();
+      expect(warning()?.textContent).toContain('BILLING.LINE_REMOVE_LAST_CONSULTATION');
+      billingSpy.deleteInvoiceItem.and.returnValue(of('ok'));
+      component.removeLineReason.set('Facturé par erreur');
+      component.confirmRemoveTariffLine(typedLine);
+      expect(billingSpy.deleteInvoiceItem).toHaveBeenCalledWith('line-m', 'Facturé par erreur');
+    });
+
     it('PR 10 review (QA D2703): a typed line is removed only with a reason too, asked in its row', () => {
       const ask = spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(true);
       billingSpy.deleteInvoiceItem.and.returnValue(of('ok'));
