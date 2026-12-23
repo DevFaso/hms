@@ -19,6 +19,7 @@ import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { BillingDeferralService } from '../services/billing-deferral.service';
 import { PrescriptionClarificationComponent } from '../shared/prescription-clarification/prescription-clarification.component';
+import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
 import { expectReadableSeparator } from '../testing/readable-separators';
 
 describe('DispensingComponent', () => {
@@ -2504,6 +2505,36 @@ describe('DispensingComponent — clarification control on the work queue', () =
       expect(el.querySelector('[data-testid="rx-route-rx-1"]')).toBeNull();
       expect(el.querySelector('[data-testid="rx-claim-btn-rx-1"]')).toBeNull();
       expect(el.querySelector('[data-testid="rx-clarification-open-rx-1"]')).toBeNull();
+      // R116-RT1-L2: the page says so, and offers no empty column of actions.
+      expect(el.querySelector('[data-testid="dispensing-subtitle"]')?.textContent).toContain(
+        'PHARMACY.DISPENSING_SUBTITLE_READ_ONLY',
+      );
+      expect(el.querySelector('[data-testid="dispense-hint"]')).toBeNull();
+      expect(el.querySelector('th.col-actions')).toBeNull();
+      expect(el.querySelector('td.queue-actions')).toBeNull();
+    });
+  }
+
+  for (const [role, strip] of [
+    ['ROLE_PHARMACIST', null],
+    ['ROLE_PHARMACY_VERIFIER', 'rx-1'],
+  ] as const) {
+    it(`R116-RT1-M1: gives ${role} the patient strip on the dispense form`, async () => {
+      await render([role]);
+      const page = fixture.componentInstance;
+      page.selectedPrescription = page.workQueue()[0];
+      page.showForm.set(true);
+      fixture.changeDetectorRef.markForCheck();
+      fixture.detectChanges();
+
+      const header = fixture.debugElement.query(By.directive(PatientSafetyHeaderComponent));
+      expect(header.componentInstance.patientId()).toBe(page.workQueue()[0].patient?.id);
+      expect(header.componentInstance.dispensePrescriptionId()).toBe(strip);
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('[data-testid="dispensing-subtitle"]')?.textContent).not.toContain(
+        'READ_ONLY',
+      );
+      expect(el.querySelector('th.col-actions')).not.toBeNull();
     });
   }
 

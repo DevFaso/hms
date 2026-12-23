@@ -3,12 +3,14 @@ package com.example.hms.controller.pharmacy;
 import com.example.hms.enums.QueueClaimFilter;
 import com.example.hms.payload.dto.ApiResponseWrapper;
 import com.example.hms.payload.dto.pharmacy.CancelReadyRequestDTO;
+import com.example.hms.payload.dto.pharmacy.DispensePatientStripDTO;
 import com.example.hms.payload.dto.pharmacy.DispenseRequestDTO;
 import com.example.hms.payload.dto.pharmacy.DispenseResponseDTO;
 import com.example.hms.payload.dto.pharmacy.DispenseSettingsDTO;
 import com.example.hms.payload.dto.pharmacy.HandOverRequestDTO;
 import com.example.hms.payload.dto.pharmacy.WorkQueueClaimDTO;
 import com.example.hms.payload.dto.pharmacy.WorkQueuePrescriptionDTO;
+import com.example.hms.service.pharmacy.DispensePatientStripService;
 import com.example.hms.service.pharmacy.DispenseService;
 import com.example.hms.service.pharmacy.PrescriptionQueueClaimService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -39,6 +41,7 @@ public class DispenseController {
 
     private final DispenseService dispenseService;
     private final PrescriptionQueueClaimService queueClaimService;
+    private final DispensePatientStripService patientStripService;
 
     @GetMapping("/work-queue")
     @PreAuthorize("hasAnyRole('PHARMACIST', 'PHARMACY_VERIFIER', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
@@ -204,6 +207,23 @@ public class DispenseController {
     @ApiResponse(responseCode = "404", description = "Dispense record not found")
     public ResponseEntity<ApiResponseWrapper<DispenseResponseDTO>> getDispense(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponseWrapper.success(dispenseService.getDispense(id)));
+    }
+
+    /**
+     * R116-RT1-M1: whoever fills an order sees the patient's age, sex, weight and allergies, by the gate of the
+     * fill itself. The path names the patient as well as the order, so the read is audited as a patient read.
+     */
+    @GetMapping("/prescription/{prescriptionId}/patient/{patientId}/strip")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).dispensesWithOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER')")
+    @Operation(summary = "Patient strip of the dispense form",
+            description = "The patient's age, sex, latest weight and current allergies, for a prescription on the "
+                    + "active hospital's work queue")
+    @ApiResponse(responseCode = "200", description = "Strip retrieved")
+    @ApiResponse(responseCode = "404", description = "Prescription outside scope, off the queue, or another patient's")
+    public ResponseEntity<ApiResponseWrapper<DispensePatientStripDTO>> getPatientStrip(
+            @PathVariable UUID prescriptionId, @PathVariable UUID patientId) {
+        return ResponseEntity.ok(ApiResponseWrapper.success(
+                patientStripService.stripFor(prescriptionId, patientId)));
     }
 
     @GetMapping("/prescription/{prescriptionId}/dispensable-lots")

@@ -31,7 +31,10 @@ describe('PatientSafetyHeaderComponent', () => {
   }
 
   beforeEach(async () => {
-    storyboard = jasmine.createSpyObj<StoryboardService>('StoryboardService', ['getStoryboard']);
+    storyboard = jasmine.createSpyObj<StoryboardService>('StoryboardService', [
+      'getStoryboard',
+      'getDispenseStrip',
+    ]);
     await TestBed.configureTestingModule({
       imports: [PatientSafetyHeaderComponent, TranslateModule.forRoot()],
       providers: [{ provide: StoryboardService, useValue: storyboard }],
@@ -82,6 +85,35 @@ describe('PatientSafetyHeaderComponent', () => {
     expect(el.querySelector('[data-testid="blood-group-declared"]')).toBeNull();
     expect(text(el, 'blood-group-discrepancy')).toContain('BLOOD_GROUP.DIFFERS_FROM_DECLARED');
     expect(text(el, 'blood-group-antibody')).toContain('BLOOD_GROUP.ALLO_IMMUNISED');
+  });
+
+  describe('R116-RT1-M1: on the dispense form of a role that does not read the chart', () => {
+    const forbidden = () => throwError(() => new HttpErrorResponse({ status: 403 }));
+
+    it('reads the strip of the order: weight and allergies, no blood group and no blank name', () => {
+      const { patient, allergies } = summary({ fullName: undefined, bloodType: undefined });
+      storyboard.getDispenseStrip.and.returnValue(of({ patient, allergies }));
+      fixture.componentRef.setInput('dispensePrescriptionId', 'rx-1');
+      const el = show('p-1');
+      expect(storyboard.getDispenseStrip).toHaveBeenCalledOnceWith('rx-1', 'p-1');
+      expect(storyboard.getStoryboard).not.toHaveBeenCalled();
+      expect(text(el, 'patient-safety-age')).toContain('PATIENT_SAFETY.AGE_YEARS');
+      expect(text(el, 'patient-safety-weight')).toContain('PATIENT_SAFETY.WEIGHT_KG');
+      expect(text(el, 'patient-safety-allergies')).toContain('Pénicilline');
+      expect(text(el, 'patient-safety-blood-group')).toBeNull();
+      expect(text(el, 'patient-safety-name')).toBeNull();
+    });
+
+    it('says a refused read is unavailable, where a shared screen hides it', () => {
+      storyboard.getDispenseStrip.and.returnValue(forbidden());
+      storyboard.getStoryboard.and.returnValue(forbidden());
+      fixture.componentRef.setInput('dispensePrescriptionId', 'rx-1');
+      const el = show('p-1');
+      expect(text(el, 'patient-safety-error')).toContain('PATIENT_SAFETY.UNAVAILABLE');
+      fixture.componentRef.setInput('dispensePrescriptionId', null);
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="patient-safety-header"]')).toBeNull();
+    });
   });
 
   it('says when no blood group is recorded, never leaves the slot empty', () => {
