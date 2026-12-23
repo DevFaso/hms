@@ -79,7 +79,7 @@ class DispenseControllerTest {
         DispensePatientStripService strips = mock(DispensePatientStripService.class);
         com.example.hms.payload.dto.pharmacy.DispensePatientStripDTO strip =
                 new com.example.hms.payload.dto.pharmacy.DispensePatientStripDTO(
-                        patientId, null, 34, "FEMALE", 61.0, null, java.util.List.of(), false);
+                        patientId, null, 34, "FEMALE", 61.0, null, null, java.util.List.of(), false);
         when(strips.stripFor(prescriptionId, patientId)).thenReturn(strip);
         DispenseController controller = new DispenseController(
                 mock(DispenseService.class), mock(PrescriptionQueueClaimService.class), strips);

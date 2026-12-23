@@ -1438,6 +1438,7 @@
     "PATIENT_UNNAMED": "Paciente (sin nombre en el expediente)"
   },
   "STORYBOARD": {
+    "EMPTY_HERE_WITHHELD": "No hay nada registrado en este hospital y los registros de otros hospitales no se muestran (el paciente rechazó compartirlos): pueden existir alergias, un grupo sanguíneo o medicamentos en otro lugar. No concluya que no los hay.",
     "ARIA_LABEL": "Banner de resumen del paciente",
     "LOADING": "Cargando resumen del paciente…",
     "ERROR": "No se pudo cargar el resumen del paciente. Recargue para reintentar.",
@@ -1476,6 +1477,16 @@
     }
   },
   "CHART_REVIEW": {
+    "SHARED_IMAGING": {
+      "TITLE": "Informe de imagen de otro hospital",
+      "SOURCE": "Hospital de origen",
+      "READ_ONLY": "Solo lectura: este estudio pertenece a {{hospital}}. Contacte con ese hospital para cualquier cambio.",
+      "LOADING": "Cargando el informe…",
+      "NO_REPORT": "Ningún informe firmado para este estudio.",
+      "FAILED": "No se pudo cargar el informe.",
+      "SIGNED": "Firmado por {{name}} el {{date}}"
+    },
+    "RECORDED_AT": "Registrado en {{hospital}}",
     "WITHHELD_EXPLANATION": "Valor reservado al personal clínico autorizado.",
     "ARIA_LABEL": "Visor de revisión clínica con pestañas",
     "TABS_ARIA": "Secciones de la revisión clínica",
@@ -2334,6 +2345,7 @@
       "CROSS_HOSPITAL_READ_LAB": "Solicitud de laboratorio de otro hospital consultada por el laboratorio que la realiza",
       "CROSS_HOSPITAL_READ_LAB_RESULT": "Resultado de laboratorio de otro hospital consultado por el laboratorio que lo realiza",
       "CROSS_HOSPITAL_READ_DISPENSE_ALLERGIES": "Alergias de otro hospital consultadas durante una dispensación",
+      "CROSS_HOSPITAL_READ_DISPENSE_WEIGHT": "Peso de otro hospital consultado durante una dispensación",
       "CROSS_HOSPITAL_ANTIBODY_FLAG": "Alerta de aloinmunización de otro hospital consultada (seguridad transfusional, mostrada sea cual sea la elección de compartir el expediente)",
       "CROSS_HOSPITAL_SEVERE_REACTION": "Reacción transfusional grave de otro hospital consultada (seguridad transfusional, mostrada sea cual sea la elección de compartir el expediente)",
       "CROSS_HOSPITAL_RHD_EXPOSURE_FLAG": "Indicación de exposición a RhD positivo de otro hospital consultada (seguridad transfusional, mostrada sea cual sea la elección de compartir el expediente)",
@@ -4925,6 +4937,7 @@
     "NEW_REPORT_HINT": "Las imágenes añadidas ahora van al estudio. Guarde primero el informe para adjuntarlas a él."
   },
   "IMAGING": {
+    "OTHER_HOSPITAL_ORDER": "Este estudio pertenece a otro hospital: ábralo desde la historia del paciente, en solo lectura.",
     "ADDENDUM_ORIGINAL": "Informe firmado que se amplía",
     "REVISE_SIGNED_REPORT": "Revisar el informe firmado",
     "REVISION_ORIGINAL": "Informe firmado que se revisa",
@@ -6916,6 +6929,9 @@
     "NOT_MET": "regla aún no cumplida"
   },
   "PATIENTS": {
+    "OPEN_CHART_REVIEW": "Abrir la revisión de la historia",
+    "NO_ENCOUNTERS_HERE_OTHERS": "Ninguna consulta en este hospital. Consultas en otros hospitales: {{count}}, en la revisión de la historia.",
+    "ACTIVE_MEDICATIONS_EMPTY_WITHHELD": "Ningún medicamento en curso en este hospital. Los de otros hospitales no se muestran (el paciente rechazó compartirlos): esta lista puede estar incompleta.",
     "DECEASED": "Fallecido",
     "DECEASED_ON": "Fallecido el {{date}}",
     "DOB_NOT_PAST": "La fecha de nacimiento debe ser una fecha pasada.",
@@ -18323,6 +18339,8 @@
     "VERSION_PROVISIONAL": " · provisional"
   },
   "PATIENT_SAFETY": {
+    "WEIGHED_AT": "(pesado el {{date}} en {{hospital}})",
+    "NOT_WEIGHED_MAY_BE_ELSEWHERE": "Ningún peso registrado aquí: otro hospital puede tenerlo (registros no compartidos)",
     "ARIA_LABEL": "Cabecera de seguridad del paciente",
     "LOADING": "Cargando la cabecera de seguridad…",
     "UNAVAILABLE": "Cabecera de seguridad no disponible: compruebe la historia antes de actuar.",
@@ -18344,6 +18362,9 @@
     "HISTORY_EDIT": "Modificar los antecedentes"
   },
   "BLOOD_GROUP": {
+    "MISSING_MAY_BE_ELSEWHERE": "No registrado aquí: otro hospital puede tenerlo (registros no compartidos)",
+    "TYPED_ELSEWHERE": "tipificado en {{lab}} el {{date}}, volver a comprobar antes de cualquier transfusión",
+    "TYPED_ELSEWHERE_UNDATED": "tipificado en {{lab}}, volver a comprobar antes de cualquier transfusión",
     "CONFIRMED_SHORT": "confirmado por el laboratorio",
     "CONFIRMED_BY_LAB": "confirmado por el laboratorio ({{lab}}, {{date}})",
     "THE_LAB": "laboratorio",

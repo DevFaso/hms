@@ -1436,4 +1436,112 @@ class ImagingReportServiceImplTest {
         assertThat(created.getContrastAdministered()).isFalse();
         assertThat(created.getRadiationDoseMgy()).isEqualByComparingTo("0.300");
     }
+
+    /**
+     * QA R116-P5-01: hospital B's chart lists hospital A's study and its report; the report calls
+     * answered 404 and the link opened A's order in B's imaging workspace with « Rédiger le compte
+     * rendu ». B's care team reads A's RELEASED report, as another hospital's copy (no record number,
+     * no trail), on the patient's sharing rules; a write on A's study is answered as a missing one.
+     */
+    @org.junit.jupiter.api.Nested
+    class ReadAcrossHospitals {
+
+        private final com.example.hms.service.recordaccess.RecordAccessPolicy policy =
+            mock(com.example.hms.service.recordaccess.RecordAccessPolicy.class);
+        private final com.example.hms.service.recordaccess.CrossHospitalReachRecorder recorder =
+            mock(com.example.hms.service.recordaccess.CrossHospitalReachRecorder.class);
+        private final UUID hereId = UUID.randomUUID();
+        private final com.example.hms.model.Patient patient = new com.example.hms.model.Patient();
+        private ImagingReport signed;
+        private ImagingReport draft;
+
+        @BeforeEach
+        void aClinicianOfAnotherHospital() {
+            imagingReportService.setRecordAccessPolicy(policy);
+            imagingReportService.setReachRecorder(recorder);
+            patient.setId(UUID.randomUUID());
+            imagingOrder.setPatient(patient);
+            when(roleValidator.requireActiveHospitalId()).thenReturn(hereId);
+            // The scoped finders answer for the acting hospital only.
+            when(imagingOrderRepository.findById(orderId)).thenReturn(Optional.empty());
+            when(imagingOrderRepository.findByIdUnscoped(orderId)).thenReturn(Optional.of(imagingOrder));
+            when(policy.withheldVisits(any(), any(), any())).thenReturn(List.of());
+            signed = new ImagingReport();
+            signed.setId(UUID.randomUUID());
+            signed.setImagingOrder(imagingOrder);
+            signed.setHospital(hospital);
+            signed.setReportVersion(1);
+            signed.setReportStatus(ImagingReportStatus.FINAL);
+            signed.setSignedAt(LocalDateTime.now());
+            draft = new ImagingReport();
+            draft.setId(UUID.randomUUID());
+            draft.setImagingOrder(imagingOrder);
+            draft.setHospital(hospital);
+            draft.setReportVersion(2);
+            draft.setReportStatus(ImagingReportStatus.DRAFT);
+            when(imagingReportRepository.findByImagingOrder_IdOrderByReportVersionDesc(orderId))
+                .thenReturn(List.of(draft, signed));
+            when(imagingReportRepository.findById(any())).thenReturn(Optional.empty());
+            when(imagingReportRepository.findByIdUnscoped(signed.getId())).thenReturn(Optional.of(signed));
+            when(imagingReportRepository.findByIdUnscoped(draft.getId())).thenReturn(Optional.of(draft));
+            doReturn(ImagingReportResponseDTO.builder().id(signed.getId()).patientMrn("TNM8637")
+                .impression("Foyer basal droit").hospitalName("Clinique A").build())
+                .when(imagingReportMapper).toResponseDTO(signed);
+        }
+
+        private void sharing(boolean open) {
+            when(policy.readableHospitalIds(callerUserId, patient.getId(), hereId))
+                .thenReturn(open ? java.util.Set.of(hereId, hospitalId) : java.util.Set.of(hereId));
+        }
+
+        @Test
+        void theReleasedReportReadsAcrossAsTheSourceHospitalsCopyAndIsAccounted() {
+            sharing(true);
+
+            ImagingReportResponseDTO latest = imagingReportService.getLatestReportForOrder(orderId);
+            List<ImagingReportResponseDTO> all = imagingReportService.getReportsForOrder(orderId);
+            ImagingReportResponseDTO byId = imagingReportService.getReport(signed.getId());
+
+            assertThat(latest.getImpression()).isEqualTo("Foyer basal droit");
+            assertThat(latest.getHospitalName()).isEqualTo("Clinique A");
+            assertThat(latest.getPatientMrn()).as("the source hospital's record number").isNull();
+            assertThat(all).singleElement().satisfies(r -> assertThat(r.getId()).isEqualTo(signed.getId()));
+            assertThat(byId.getPatientMrn()).isNull();
+            assertThatThrownBy(() -> imagingReportService.getReport(draft.getId()))
+                .isInstanceOf(ResourceNotFoundException.class);
+            verify(imagingReportMapper, never()).toResponseDTO(draft);
+            verify(recorder, org.mockito.Mockito.times(3)).recordReach(eq(patient.getId()), eq(hereId),
+                eq(callerUserId), org.mockito.ArgumentMatchers.isNull(), any(), any());
+        }
+
+        @Test
+        void aClosedSharingAnswersAsAMissingStudy() {
+            sharing(false);
+
+            assertThatThrownBy(() -> imagingReportService.getLatestReportForOrder(orderId))
+                .isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> imagingReportService.getReportsForOrder(orderId))
+                .isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> imagingReportService.getReport(signed.getId()))
+                .isInstanceOf(ResourceNotFoundException.class);
+        }
+
+        /** Security pin: B never writes on A's study, sharing open or not. */
+        @Test
+        void readingAcrossIsNeverWritingAcross() {
+            sharing(true);
+
+            assertThatThrownBy(() -> imagingReportService.createReport(ImagingReportUpsertRequestDTO.builder()
+                .imagingOrderId(orderId).reportStatus(ImagingReportStatus.PRELIMINARY).findings("x").build()))
+                .isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> imagingReportService.updateReport(signed.getId(),
+                ImagingReportUpsertRequestDTO.builder().findings("x").build()))
+                .isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> imagingReportService.signReport(draft.getId()))
+                .isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> imagingReportService.acknowledgeCriticalResult(signed.getId()))
+                .isInstanceOf(ResourceNotFoundException.class);
+            verify(imagingReportRepository, never()).save(any(ImagingReport.class));
+        }
+    }
 }

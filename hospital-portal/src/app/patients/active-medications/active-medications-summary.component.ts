@@ -43,6 +43,11 @@ export class ActiveMedicationsSummaryComponent implements OnChanges {
   @Input({ required: true }) patientId!: string;
   /** The record's hospital; absent for staff, whose requests carry their own. */
   @Input() hospitalId?: string | null;
+  /**
+   * QA R116-P5-04: other hospitals' records are withheld from this chart (the patient opted out): an empty list
+   * says « none at this hospital, the list may be incomplete », never « no current medication ».
+   */
+  @Input() withheld = false;
 
   private readonly service = inject(ChartReviewService);
   private readonly roleContext = inject(RoleContextService);

@@ -86,6 +86,11 @@ public class PatientStoryboardDTO {
         /** QA r70 D3220: the latest recorded weight (kg) and when it was taken; null when none is on file. */
         private Double latestWeightKg;
         private LocalDateTime latestWeightRecordedAt;
+        /**
+         * QA R116-P5-07: the hospital that weighed the patient, set when it is not the acting one (the weight
+         * follows the patient on the same sharing rules as the vitals tab).
+         */
+        private String latestWeightHospitalName;
         /** The hospital whose registration {@link #mrn} is, for the answer shaping; never sent. */
         @com.fasterxml.jackson.annotation.JsonIgnore
         private UUID mrnHospitalId;

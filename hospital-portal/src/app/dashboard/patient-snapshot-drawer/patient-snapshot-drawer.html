@@ -67,16 +67,17 @@
         </button>
         @if (allergiesOpen()) {
           <div class="section-body">
-            @if (pt.allergies.length === 0) {
+            <!-- QA R116-P5-04: withheld elsewhere is never « no allergies ». -->
+            @if (pt.allergies.length === 0 && !pt.allergiesWithheld && !pt.recordsWithheld) {
               <span class="no-data">{{ 'DASHBOARD.NO_KNOWN_ALLERGIES' | translate }}</span>
-            } @else {
+            } @else if (pt.allergies.length > 0) {
               <div class="allergy-tags">
                 @for (a of pt.allergies; track a) {
                   <span class="allergy-tag">{{ a }}</span>
                 }
               </div>
             }
-            @if (pt.allergiesWithheld) {
+            @if (pt.allergiesWithheld || pt.recordsWithheld) {
               <p class="no-data" role="note">{{ 'CHART.ALLERGIES_WITHHELD' | translate }}</p>
             }
           </div>

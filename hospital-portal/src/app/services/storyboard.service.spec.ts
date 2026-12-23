@@ -21,6 +21,7 @@ describe('StoryboardService', () => {
         ageYears: 34,
         gender: 'FEMALE',
         latestWeightKg: 61,
+        latestWeightHospitalName: 'Clinique Test Nongr-Maasem',
         allergies,
         allergiesWithheld: true,
       },
@@ -28,6 +29,8 @@ describe('StoryboardService', () => {
     expect(answer?.patient.id).toBe('p-1');
     expect(answer?.patient.ageYears).toBe(34);
     expect(answer?.patient.latestWeightKg).toBe(61);
+    // Rex review of #1778: a weight taken at another hospital names it on the dispense form too.
+    expect(answer?.patient.latestWeightHospitalName).toBe('Clinique Test Nongr-Maasem');
     expect(answer?.allergies.map((a) => a.allergenDisplay)).toEqual(['Pénicilline']);
     expect(answer?.allergiesWithheld).toBeTrue();
     http.verify();

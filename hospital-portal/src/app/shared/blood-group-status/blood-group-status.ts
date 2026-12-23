@@ -11,6 +11,11 @@ export interface BloodGroupStatus {
   confirmedHospitalName?: string | null;
   /** Both exist and differ: the confirmed group is shown, with a warning. */
   discrepancy?: boolean;
+  /**
+   * QA R116-P5-06: the confirmed group was typed by ANOTHER hospital's laboratory (shared on the patient's
+   * rules): shown as typed there, to re-check before any transfusion.
+   */
+  confirmedElsewhere?: boolean | null;
   /** A positive antibody screen or an identified antibody, at any hospital. Null when the read did not look. */
   alloImmunised?: boolean | null;
   /** The antibody identified (« anti-E »); null while a positive screen is not yet identified. */
