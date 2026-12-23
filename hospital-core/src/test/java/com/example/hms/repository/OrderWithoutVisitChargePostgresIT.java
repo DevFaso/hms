@@ -113,6 +113,7 @@ class OrderWithoutVisitChargePostgresIT {
     @Autowired private InvoiceNumberAllocator numbers;
     @Autowired private TariffResolver tariffs;
     @Autowired private LabOrderChargeSource labSource;
+    @Autowired private ImagingOrderChargeSource imagingSource;
     @Autowired private ProcedureOrderChargeSource actSource;
     @Autowired private PlatformTransactionManager transactions;
 
@@ -289,7 +290,7 @@ class OrderWithoutVisitChargePostgresIT {
     private void checkOut(UUID visit, LocalDateTime at) {
         jdbc.update("UPDATE clinical.encounters SET status = 'COMPLETED', checkout_timestamp = ? WHERE id = ?", at, visit);
         var checkout = new com.example.hms.service.billing.EncounterCheckoutChargeListener(encounters, invoices,
-            treatments, assignments, numbers, tariffs, List.of(labSource, actSource));
+            treatments, assignments, numbers, tariffs, List.of(labSource, actSource, imagingSource));
         new TransactionTemplate(transactions).executeWithoutResult(status -> checkout.chargeVisit(
             new com.example.hms.event.EncounterCheckedOutEvent(visit, "ENC-" + tag(visit), patient, hospital, null, null,
                 "OUTPATIENT", at)));
@@ -432,6 +433,69 @@ class OrderWithoutVisitChargePostgresIT {
             """, UUID.randomUUID(), hospital, request, "ACT-" + tag(UUID.randomUUID())));
     }
 
+    /** An imaging order names no clinician to own its line: the billing desk does. */
+    private void aBillingDesk() {
+        jdbc.update("""
+            UPDATE security.user_role_hospital_assignment SET role_id =
+                (SELECT id FROM security.roles WHERE code = 'ROLE_BILLING_SPECIALIST') WHERE id = ?
+            """, doctorAssignment);
+    }
+
+    private UUID scan(UUID visit, String study, String status, java.time.LocalDate planned) {
+        UUID scan = UUID.randomUUID();
+        seeded(() -> jdbc.update("""
+            INSERT INTO clinical.imaging_orders (id, patient_id, hospital_id, encounter_id, modality, study_type,
+                priority, status, scheduled_date, ordered_at, created_at, updated_at)
+            VALUES (?, ?, ?, ?, 'XRAY', ?, 'ROUTINE', ?, ?, ?, now(), now())
+            """, scan, patient, hospital, visit, study, status, planned, LocalDateTime.now().minusHours(3)));
+        return scan;
+    }
+
+    @Test
+    @DisplayName("S1767-1: an examination planned for a later day is not on today's invoice; carried out, it is listed")
+    void anExaminationPlannedForLaterIsListedWhenCarriedOut() {
+        aBillingDesk();
+        LocalDateTime checkout = LocalDateTime.now().minusMinutes(1);
+        UUID visit = visit("IN_PROGRESS", null);
+        UUID later = scan(visit, "Radio thorax", "SCHEDULED", checkout.toLocalDate().plusDays(7));
+        UUID arrived = scan(visit, "Radio bassin", "SCHEDULED", checkout.toLocalDate().plusDays(7));
+        jdbc.update("UPDATE clinical.imaging_orders SET checked_in_at = now() WHERE id = ?", arrived);
+        UUID today = scan(visit, "Radio main", "SCHEDULED", checkout.toLocalDate());
+        UUID unplanned = scan(visit, "Radio genou", "ORDERED", null);
+
+        checkOut(visit, checkout);
+
+        assertThat(linesOf(later)).isEmpty();
+        assertThat(linesOf(arrived)).hasSize(1);
+        assertThat(linesOf(today)).hasSize(1);
+        assertThat(linesOf(unplanned)).hasSize(1);
+        assertThat(listed(hospital)).as("not carried out yet").isEmpty();
+
+        jdbc.update("UPDATE clinical.imaging_orders SET status = 'COMPLETED', completed_at = now() WHERE hospital_id = ?",
+            hospital);
+        assertThat(listed(hospital)).as("those the checkout billed are not listed").containsExactly(later);
+        charges.billFromTheList(BillableOrderType.IMAGING_ORDER, later, hospital);
+        assertThat(linesOf(later)).hasSize(1);
+        assertThat(listed(hospital)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("S1767-1: an examination brought forward to the day of the checkout after it is still listed")
+    void anExaminationBroughtForwardIsListed() {
+        aBillingDesk();
+        LocalDateTime checkout = LocalDateTime.now().minusMinutes(1);
+        UUID visit = visit("IN_PROGRESS", null);
+        UUID scan = scan(visit, "Radio thorax", "SCHEDULED", checkout.toLocalDate().plusDays(7));
+        checkOut(visit, checkout);
+
+        jdbc.update("UPDATE clinical.imaging_orders SET scheduled_date = ?, status = 'COMPLETED' WHERE id = ?",
+            checkout.toLocalDate(), scan);
+
+        assertThat(listed(hospital)).containsExactly(scan);
+        charges.billFromTheList(BillableOrderType.IMAGING_ORDER, scan, hospital);
+        assertThat(linesOf(scan)).hasSize(1);
+    }
+
     @Test
     @DisplayName("an examination done without a visit is listed and billed like an act")
     void anImagingOrderWithoutAVisitIsListed() {
@@ -443,10 +507,7 @@ class OrderWithoutVisitChargePostgresIT {
             """, scan, patient, hospital));
         assertThatThrownBy(() -> charges.billFromTheList(BillableOrderType.IMAGING_ORDER, scan, hospital))
             .as("no clinician recorded and no billing desk").isInstanceOf(BusinessException.class);
-        jdbc.update("""
-            UPDATE security.user_role_hospital_assignment SET role_id =
-                (SELECT id FROM security.roles WHERE code = 'ROLE_BILLING_SPECIALIST') WHERE id = ?
-            """, doctorAssignment);
+        aBillingDesk();
 
         assertThat(listed(hospital)).containsExactly(scan);
         charges.billFromTheList(BillableOrderType.IMAGING_ORDER, scan, hospital);

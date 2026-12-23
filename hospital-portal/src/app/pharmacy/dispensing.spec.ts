@@ -2494,15 +2494,23 @@ describe('DispensingComponent — clarification control on the work queue', () =
     ).toBeNull();
   });
 
-  it('QA D2120: shows a super-admin the queue with no action on it', async () => {
-    await render(['ROLE_SUPER_ADMIN']);
+  for (const role of ['ROLE_SUPER_ADMIN', 'ROLE_HOSPITAL_ADMIN']) {
+    it(`QA D2120, R1754-03: shows ${role} the queue with no action on it`, async () => {
+      await render([role]);
 
-    const el: HTMLElement = fixture.nativeElement;
-    expect(el.textContent).toContain('Metformin 500mg');
-    expect(el.querySelector('[data-testid="rx-dispense-rx-1"]')).toBeNull();
-    expect(el.querySelector('[data-testid="rx-route-rx-1"]')).toBeNull();
-    expect(el.querySelector('[data-testid="rx-claim-btn-rx-1"]')).toBeNull();
-    expect(el.querySelector('[data-testid="rx-clarification-open-rx-1"]')).toBeNull();
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.textContent).toContain('Metformin 500mg');
+      expect(el.querySelector('[data-testid="rx-dispense-rx-1"]')).toBeNull();
+      expect(el.querySelector('[data-testid="rx-route-rx-1"]')).toBeNull();
+      expect(el.querySelector('[data-testid="rx-claim-btn-rx-1"]')).toBeNull();
+      expect(el.querySelector('[data-testid="rx-clarification-open-rx-1"]')).toBeNull();
+    });
+  }
+
+  it('R1754-03: offers a pharmacist the fill', async () => {
+    await render(['ROLE_PHARMACIST']);
+
+    expect(fixture.nativeElement.querySelector('[data-testid="rx-dispense-rx-1"]')).not.toBeNull();
   });
 
   it('flags a row that needs a second look, in words rather than an enum name', async () => {

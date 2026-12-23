@@ -776,7 +776,7 @@ public class AuthController {
         try {
             SignedOut signedOut = revokePresentedSession(request, response, bodyRefresh, "logout");
             // The session that could be closed was: its sign-out is recorded either way.
-            completeSignOut(signedOut.username());
+            completeSignOut(signedOut);
             if (signedOut.supportSessionNotEnded() != null) {
                 throw signedOut.supportSessionNotEnded();
             }
@@ -856,7 +856,7 @@ public class AuthController {
         // revocations above, as the start checks them AFTER registering.
         endSupportSessionsStartedFrom(endedSessionIds, owner);
         return new SignedOut(signedOutName(username, supportSessionSignOut, cookieSubject, bodySubject),
-                owner.supportSessionNotEnded);
+                endedSessionIds, owner.supportSessionNotEnded);
     }
 
     /** Whose session a sign-out closed: the bearer's (or the impersonator's), else a refresh token's. */
@@ -871,10 +871,10 @@ public class AuthController {
     }
 
     /**
-     * What a sign-out closed: whose session ({@code null} when nobody's), and, when a support
-     * session could not be ended, why.
+     * What a sign-out closed: whose session ({@code null} when nobody's), which sign-in sessions
+     * it presented, and, when a support session could not be ended, why.
      */
-    private record SignedOut(String username,
+    private record SignedOut(String username, List<String> sessionIds,
                              com.example.hms.exception.SupportSessionNotEndedException supportSessionNotEnded) {
     }
 
@@ -964,7 +964,7 @@ public class AuthController {
     private void signOutOfSupportSession(com.example.hms.security.context.ImpersonationContext supportSession,
                                          String targetUsername, String jti, long expMs, SignOutOwner owner) {
         Objects.requireNonNull(supportSession, "supportSession");
-        if (jti != null && tokenBlacklistService.isBlacklisted(jti)) {
+        if (jti != null && knownRevoked(jti, expMs) && !supportSessionUnfinished(supportSession, jti)) {
             // A support session that already ended (stopped, expired from the
             // registry, signed out): its token ends nothing a second time and
             // names nobody. A refresh token presented with it is still revoked.
@@ -986,6 +986,33 @@ public class AuthController {
         owner.username = userRepository.findById(supportSession.impersonatorUserId())
                 .map(com.example.hms.model.User::getUsername).orElse(null);
         owner.supportSession = true;
+    }
+
+    /**
+     * Whether the store says this support-session token is revoked. A store that cannot be read
+     * does not say whether the session has ended: the token is revoked (or its revocation held)
+     * all the same, and the sign-out answers that it is to be tried again.
+     */
+    private boolean knownRevoked(String jti, long expMs) {
+        try {
+            return tokenBlacklistService.isBlacklisted(jti);
+        } catch (RuntimeException unreadable) {
+            log.warn("[LOGOUT] Could not read the token store: {}", unreadable.getClass().getSimpleName());
+            revokeSupportSessionToken(jti, expMs);
+            throw new com.example.hms.exception.SupportSessionNotEndedException(unreadable);
+        }
+    }
+
+    /**
+     * An earlier attempt refused this support session's token without ending the session: the
+     * revocation is held until the store takes it, or the session is still registered. Signing out
+     * again finishes it, with its end in the audit trail, rather than reporting a success.
+     */
+    private boolean supportSessionUnfinished(com.example.hms.security.context.ImpersonationContext supportSession,
+                                             String jti) {
+        return tokenBlacklistService.isRevocationHeld(jti)
+                || impersonationSessionTracker.get(supportSession.impersonatorUserId())
+                        .filter(info -> jti.equals(info.impersonationTokenJti())).isPresent();
     }
 
     /**
@@ -1025,8 +1052,12 @@ public class AuthController {
         }
     }
 
-    /** The sign-out, in the audit trail, with the address and the device. Nothing when no session was presented. */
-    private void completeSignOut(String username) {
+    /**
+     * The sign-out, in the audit trail, with the address and the device: one row for each sign-in
+     * session, however often its sign-out is sent. Nothing when no session was presented.
+     */
+    private void completeSignOut(SignedOut signedOut) {
+        String username = signedOut.username();
         if (username == null || username.isBlank()) {
             return;
         }
@@ -1035,8 +1066,38 @@ public class AuthController {
             return;
         }
         userRepository.purgeMobileDevices(account.getId());
-        auditEventLogService.logEvent(com.example.hms.security.audit.SignInAuditRows.signedOut(account));
+        if (firstSignOutOf(signedOut.sessionIds())) {
+            auditEventLogService.logEvent(com.example.hms.security.audit.SignInAuditRows.signedOut(account));
+        }
     }
+
+    /**
+     * Whether any of these sign-in sessions signs out for the first time (atomic across instances:
+     * {@link TokenBlacklistService#claim}). A session without an id, or a store that cannot answer,
+     * counts as a first time: a row too many, never a sign-out left out.
+     */
+    private boolean firstSignOutOf(List<String> sessionIds) {
+        boolean anyNamed = false;
+        boolean first = false;
+        for (String sessionId : sessionIds) {
+            if (sessionId == null || sessionId.isBlank()) {
+                continue;
+            }
+            anyNamed = true;
+            try {
+                first |= tokenBlacklistService.claim(SIGNED_OUT_PREFIX + sessionId,
+                        System.currentTimeMillis() + jwtTokenProvider.getRefreshTokenExpirationMs());
+            } catch (RuntimeException storeDown) {
+                log.warn("[LOGOUT] Could not tell whether this session signed out before: {}",
+                        storeDown.getClass().getSimpleName());
+                first = true;
+            }
+        }
+        return first || !anyNamed;
+    }
+
+    /** The store key of a sign-in session whose sign-out is recorded: never a jti, never a session's own key. */
+    private static final String SIGNED_OUT_PREFIX = "signed-out:";
 
     /**
      * Blacklist a refresh token presented at logout.
@@ -1068,14 +1129,12 @@ public class AuthController {
             String sessionId = jwtTokenProvider.getSessionId(refreshToken);
             String jti = jwtTokenProvider.getJtiFromToken(refreshToken);
             long refreshExpMs = jti == null ? 0L : jwtTokenProvider.getExpiration(refreshToken).getTime();
-            if (owner.supportSession && jti != null) {
-                // The impersonator's refresh token: part of ending the support session. First,
-                // so nothing failing after it (the session's revocation) leaves it live: a write
-                // the store refuses is tried again, then held until the store takes it.
-                revokeSupportSessionToken(jti, refreshExpMs);
-            }
-            revokeSession(sessionId, subject, ip, occasion);
             endedSessionIds.add(sessionId);
+            if (owner.supportSession) {
+                revokeImpersonatorsSession(sessionId, jti, refreshExpMs, subject, ip, occasion);
+            } else {
+                revokeSession(sessionId, subject, ip, occasion);
+            }
             if (jti == null) {
                 return subject;
             }
@@ -1107,6 +1166,48 @@ public class AuthController {
     }
 
     /**
+     * The impersonator's refresh token and their sign-in session: part of ending the support
+     * session. Each on its own, so one the store refuses never leaves the other untried: a write
+     * that fails is tried again, then held until the store takes it.
+     *
+     * @throws com.example.hms.exception.SupportSessionNotEndedException when either is only held
+     */
+    private void revokeImpersonatorsSession(String sessionId, String refreshJti, long refreshExpMs,
+                                            String username, String ip, String occasion) {
+        com.example.hms.exception.SupportSessionNotEndedException notRevoked = null;
+        if (refreshJti != null) {
+            try {
+                revokeSupportSessionToken(refreshJti, refreshExpMs);
+            } catch (com.example.hms.exception.SupportSessionNotEndedException held) {
+                notRevoked = held;
+            }
+        }
+        String sessionKey = TokenBlacklistService.SESSION_KEY_PREFIX + sessionId;
+        if (sessionId != null && (tokenBlacklistService.isRevocationHeld(sessionKey) || !sessionKnownRevoked(sessionId))) {
+            try {
+                com.example.hms.security.SupportTokenRevocation.revokeSessionOrHold(tokenBlacklistService, sessionId,
+                        System.currentTimeMillis() + jwtTokenProvider.getRefreshTokenExpirationMs());
+                recordSessionRevoked(sessionId, username, ip, occasion);
+            } catch (com.example.hms.exception.SupportSessionNotEndedException held) {
+                notRevoked = held;
+            }
+        }
+        if (notRevoked != null) {
+            throw notRevoked;
+        }
+    }
+
+    /** Whether the store says this sign-in session is revoked; one that cannot be read says nothing: revoke it. */
+    private boolean sessionKnownRevoked(String sessionId) {
+        try {
+            return tokenBlacklistService.isSessionRevoked(sessionId);
+        } catch (RuntimeException unreadable) {
+            log.warn("[LOGOUT] Could not read the token store: {}", unreadable.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /**
      * QA D2184: ends the sign-in session {@code sessionId}, so every access and
      * refresh token of it is refused (the filter and the refresh), including
      * one a refresh superseded that this logout never saw. Kept for a refresh
@@ -1119,6 +1220,11 @@ public class AuthController {
         }
         tokenBlacklistService.revokeSession(sessionId,
                 System.currentTimeMillis() + jwtTokenProvider.getRefreshTokenExpirationMs());
+        recordSessionRevoked(sessionId, username, ip, occasion);
+    }
+
+    /** A sign-in session's revocation, once it is in the store, in the log and the audit trail. */
+    private void recordSessionRevoked(String sessionId, String username, String ip, String occasion) {
         log.info("[LOGOUT] Revoked session sid={} ({})", sessionId, occasion);
         auditTokenRevoked(AuditEventRequestDTO.builder()
                 .eventType(AuditEventType.TOKEN_REVOKED)

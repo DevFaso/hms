@@ -1234,7 +1234,7 @@
                 <!-- QA D4199 (r82): the row's actions, one line each at a desktop width. -->
                 <td class="queue-actions">
                   @if (!canAct) {
-                    <!-- QA D2120: a super-admin reads the queue and never acts on it. -->
+                    <!-- QA D2120, R1754-03: an administrator reads the queue and never acts on it. -->
                   } @else if (rx.readyForCollection) {
                     <!-- G15: a prepared fill is handed over or its preparation
                          cancelled; it is never dispensed again or routed. -->

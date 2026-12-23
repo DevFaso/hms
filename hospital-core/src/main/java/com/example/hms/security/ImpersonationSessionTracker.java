@@ -123,6 +123,16 @@ public class ImpersonationSessionTracker {
             .findFirst();
     }
 
+    /** The non-expired support session whose token is {@code jti}, if any. */
+    public Optional<ImpersonationSessionInfo> findByTokenJti(String jti) {
+        if (jti == null || jti.isBlank()) return Optional.empty();
+        Instant now = Instant.now();
+        return active.values().stream()
+            .filter(info -> jti.equals(info.impersonationTokenJti()))
+            .filter(info -> !now.isAfter(info.expiresAt()))
+            .findFirst();
+    }
+
     private void cleanupIfExpired(UUID userId) {
         ImpersonationSessionInfo info = active.get(userId);
         if (info != null && Instant.now().isAfter(info.expiresAt())) {

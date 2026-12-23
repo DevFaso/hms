@@ -1159,6 +1159,7 @@ public class LabOrderServiceImpl implements LabOrderService {
         labOrder.setCancellationReason(voidReason);
         labOrder.setStatus(LabOrderStatus.ENTERED_IN_ERROR);
         LabOrder saved = labOrderRepository.save(labOrder);
+        releaseInvoiceLines(saved.getId(), saved.getHospital());
         // QA D1912 (round 53): the voided results leave the portal; their
         // "new result available" notifications leave with them.
         resultReleaseNotifier.patientResultsWithdrawn(saved, voidedResultIds);
@@ -1210,6 +1211,7 @@ public class LabOrderServiceImpl implements LabOrderService {
         labOrder.setStatus(toStatus);
         LabOrder saved = labOrderRepository.save(labOrder);
         if (toStatus == LabOrderStatus.CANCELLED) {
+            releaseInvoiceLines(saved.getId(), saved.getHospital());
             // QA D4149: the prescriber is told their order was called off, and why.
             resultReleaseNotifier.prescriberOrderWithdrawn(saved, false, roleValidator.getCurrentUserId());
         }
@@ -1551,6 +1553,22 @@ public class LabOrderServiceImpl implements LabOrderService {
     private void requireLabScientistOrManager(UUID userId, UUID hospitalId, String action) {
         if (!roleValidator.isLabScientist(userId, hospitalId) && !roleValidator.isLabManager(userId, hospitalId)) {
             throw new BusinessException("lab.order.labStaffOnly", action);
+        }
+    }
+
+    /** QA R116-P2-01: takes a cancelled order's lines off a draft invoice, or flags them; null in a hand-built unit test. */
+    private com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCancelledOrderBilling(com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling) {
+        this.cancelledOrderBilling = cancelledOrderBilling;
+    }
+
+    /** QA R116-P2-01: in this transaction, the withdrawn order leaves its draft invoice, or is flagged on an issued one. */
+    private void releaseInvoiceLines(UUID orderId, com.example.hms.model.Hospital hospital) {
+        if (cancelledOrderBilling != null && orderId != null && hospital != null) {
+            cancelledOrderBilling.orderWithdrawn(com.example.hms.service.billing.BillableOrderType.LAB_ORDER, orderId,
+                hospital.getId());
         }
     }
 }

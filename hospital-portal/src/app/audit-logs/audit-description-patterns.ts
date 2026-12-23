@@ -2079,6 +2079,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: ['line', 'invoice'],
   },
   {
+    // QA R116-P2-01: a line of an issued invoice whose order was cancelled afterwards, flagged for a credit note.
+    key: 'AUDIT.DESC.INVOICE_LINE_ORDER_CANCELLED',
+    re: /^Line (\S+) of invoice (\S+) flagged: its order was cancelled$/,
+    params: ['line', 'invoice'],
+  },
+  {
     // QA D974: a discount, waiver or credit note on an invoice.
     key: 'AUDIT.DESC.INVOICE_ADJUSTMENT',
     re: /^Invoice adjustment ([A-Z_]+) on invoice (\S+)$/,

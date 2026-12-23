@@ -350,6 +350,19 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
         return true;
     }
 
+    /**
+     * A support session that could not be ended because the token store was away: its token's
+     * revocation was held, and is in the store now, so the session ends here with its
+     * IMPERSONATION_ENDED row. Nothing when it has ended meanwhile. The registry and the held
+     * revocations are both of this instance.
+     */
+    @org.springframework.context.event.EventListener
+    @Transactional
+    public void endOnceItsRevocationIsWritten(TokenBlacklistService.HeldRevocationWritten written) {
+        sessionTracker.findByTokenJti(written.jti())
+            .ifPresent(info -> endTracked(info, REASON_INTERRUPTED, true));
+    }
+
     /** Withdraws the super admin's registered session when it is the one {@code jti} belongs to. */
     private void releaseSessionOf(UUID impersonatorUserId, String jti) {
         sessionTracker.get(impersonatorUserId)

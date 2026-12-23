@@ -44,17 +44,55 @@ public class RedisTokenBlacklistService implements TokenBlacklistService {
      * instance whatever Redis says, and written to Redis as soon as it takes them
      * ({@link #writeHeldRevocations}). Per instance and lost on a restart, as the tokens
      * they name are short-lived; the write to Redis is what reaches the other instances.
+     * Never more than {@link #maxHeld}; {@value #HELD_METRIC} says how many are waiting.
      */
     private final java.util.Map<String, Long> heldRevocations = new java.util.concurrent.ConcurrentHashMap<>();
 
-    public RedisTokenBlacklistService(StringRedisTemplate redisTemplate) {
+    /** Gauge: the revocations this instance holds until Redis takes them. */
+    public static final String HELD_METRIC = "hms.token.revocations.held";
+    /** Counter: the revocations not held because {@link #maxHeld} were already waiting. */
+    public static final String HELD_REFUSED_METRIC = "hms.token.revocations.held.refused";
+
+    private final org.springframework.context.ApplicationEventPublisher events;
+    private final int maxHeld;
+    private final java.util.concurrent.atomic.AtomicLong refusedHolds = new java.util.concurrent.atomic.AtomicLong();
+
+    public RedisTokenBlacklistService(StringRedisTemplate redisTemplate,
+            org.springframework.beans.factory.ObjectProvider<io.micrometer.core.instrument.MeterRegistry> registry,
+            org.springframework.context.ApplicationEventPublisher events,
+            @org.springframework.beans.factory.annotation.Value("${app.redis.token-blacklist.held-max:10000}") int maxHeld) {
         this.redisTemplate = redisTemplate;
+        this.events = events;
+        this.maxHeld = maxHeld;
+        registry.ifAvailable(meters -> {
+            io.micrometer.core.instrument.Gauge.builder(HELD_METRIC, heldRevocations, java.util.Map::size)
+                .register(meters);
+            io.micrometer.core.instrument.FunctionCounter.builder(HELD_REFUSED_METRIC, refusedHolds,
+                java.util.concurrent.atomic.AtomicLong::get).register(meters);
+        });
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>When {@link #maxHeld} are waiting, the expired ones are let go first; if it is still
+     * full, this one is not held (counted, and logged as an error). Its caller already answers
+     * that the session has not ended.
+     */
     @Override
-    public void holdRevocation(String jti, long expirationMs) {
-        if (jti == null || jti.isBlank() || expirationMs <= System.currentTimeMillis()) {
+    public synchronized void holdRevocation(String jti, long expirationMs) {
+        long now = System.currentTimeMillis();
+        if (jti == null || jti.isBlank() || expirationMs <= now) {
             return;
+        }
+        if (heldRevocations.size() >= maxHeld && !heldRevocations.containsKey(jti)) {
+            heldRevocations.values().removeIf(until -> until <= now);
+            if (heldRevocations.size() >= maxHeld) {
+                refusedHolds.incrementAndGet();
+                log.error("[BLACKLIST-REDIS] A revocation Redis did not take is not held: {} are already waiting",
+                    heldRevocations.size());
+                return;
+            }
         }
         heldRevocations.merge(jti, expirationMs, Math::max);
         log.warn("[BLACKLIST-REDIS] A revocation Redis did not take is held by this instance until Redis takes it");
@@ -79,7 +117,19 @@ public class RedisTokenBlacklistService implements TokenBlacklistService {
                 return;
             }
             heldRevocations.remove(jti, expirationMs);
+            try {
+                events.publishEvent(new HeldRevocationWritten(jti));
+            } catch (RuntimeException notFinished) {
+                // The revocation stands; the others are still to be written.
+                log.warn("[BLACKLIST-REDIS] A held revocation is written, but what waited for it failed: {}",
+                    notFinished.getClass().getSimpleName());
+            }
         }
+    }
+
+    @Override
+    public boolean isRevocationHeld(String jti) {
+        return jti != null && isHeld(jti);
     }
 
     /** Held by this instance and not yet expired: refused without asking Redis. */

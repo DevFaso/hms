@@ -242,6 +242,11 @@ public enum AuditEventType {
     INVOICE_LINE_PRICE_RESTORED,
     /** Review #1197 M2: a draft line deleted (ids only; the reason, required for a price-list line, in details). */
     INVOICE_LINE_DELETED,
+    /**
+     * QA R116-P2-01: a line of an issued invoice whose order was cancelled afterwards, flagged for a credit note
+     * (ids only; the line's amount is unchanged).
+     */
+    INVOICE_LINE_ORDER_CANCELLED,
 
     // Pharmacy & inventory
     STOCK_RECEIPT,

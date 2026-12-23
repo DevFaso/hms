@@ -244,18 +244,14 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
   private readonly capabilities = inject(ActingCapabilitiesService);
   /**
    * QA D2120: dispensing, claiming, handing over, cancelling and routing are clinical acts
-   * (DispenseController and StockOutRoutingController gate them with ClinicalActor.holdsOwnRole
-   * on PHARMACIST, PHARMACY_VERIFIER, HOSPITAL_ADMIN). A super-admin reads this page and never
-   * acts on it, so the action controls are hidden from anyone without one of those roles.
+   * (DispenseController and StockOutRoutingController gate them with ClinicalActor.dispensesWithOwnRole
+   * on PHARMACIST, PHARMACY_VERIFIER). R1754-03: an administrator, hospital or platform, reads
+   * this page and never acts on it, so the action controls are hidden from anyone without one of those roles.
    */
   get canAct(): boolean {
     return (
       this.capabilities.canWrite('dispensingWrite') &&
-      this.roleContext.hasAnyActiveRole([
-        'ROLE_PHARMACIST',
-        'ROLE_PHARMACY_VERIFIER',
-        'ROLE_HOSPITAL_ADMIN',
-      ])
+      this.roleContext.hasAnyActiveRole(['ROLE_PHARMACIST', 'ROLE_PHARMACY_VERIFIER'])
     );
   }
   /** QA D966: opens a fetched PDF for printing. */

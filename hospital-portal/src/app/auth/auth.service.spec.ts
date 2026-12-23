@@ -634,6 +634,21 @@ describe('AuthService — logout revokes the server session', () => {
     expect(service.getUserProfile()).toBeNull();
   });
 
+  it('R116-P4-L2: sends one request however many callers sign the session out', () => {
+    service.setToken('current.jwt.token');
+    service.logout();
+    // A request still on its way at the click answers 401 and signs out again (error interceptor).
+    service.logout();
+    httpMock.expectOne((r) => r.url.endsWith('/api/auth/logout')).flush(null);
+
+    // The next session in this tab has its own sign-out.
+    service.setToken('next.jwt.token');
+    service.logout();
+    const next = httpMock.expectOne((r) => r.url.endsWith('/api/auth/logout'));
+    expect(next.request.headers.get('Authorization')).toBe('Bearer next.jwt.token');
+    next.flush(null);
+  });
+
   it('sends no Authorization header when there is no token to revoke', () => {
     service.logout();
     const req = httpMock.expectOne((r) => r.url.endsWith('/api/auth/logout'));

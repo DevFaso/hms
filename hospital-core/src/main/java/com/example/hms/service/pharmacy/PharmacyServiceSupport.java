@@ -11,6 +11,7 @@ import com.example.hms.model.Prescription;
 import com.example.hms.enums.PatientNotificationEvent;
 import com.example.hms.model.pharmacy.Pharmacy;
 import com.example.hms.repository.UserRepository;
+import com.example.hms.security.ClinicalActor;
 import com.example.hms.service.AuditEventLogService;
 import com.example.hms.service.notification.PatientMessageGate;
 import com.example.hms.service.i18n.NotificationLocales;
@@ -57,6 +58,14 @@ class PharmacyServiceSupport {
     private final PatientMessageGate messageGate;
     private final MessageSource messageSource;
     private final PatientLocaleResolver patientLocaleResolver;
+
+    /**
+     * R1754-03: every service write that dispenses, routes or sells a medicine starts here, whatever its caller:
+     * an administrator holding no pharmacy role at the hospital is refused (403).
+     */
+    void requireDispensingRole() {
+        ClinicalActor.requireDispensingRole();
+    }
 
     /**
      * Resolve the authenticated user, or throw if unavailable / not persisted.

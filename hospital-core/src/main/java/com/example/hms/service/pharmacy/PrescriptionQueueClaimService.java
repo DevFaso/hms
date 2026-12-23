@@ -18,6 +18,7 @@ import com.example.hms.repository.PrescriptionRepository;
 import com.example.hms.repository.UserRepository;
 import com.example.hms.repository.pharmacy.DispenseRepository;
 import com.example.hms.repository.pharmacy.PrescriptionQueueClaimRepository;
+import com.example.hms.security.ClinicalActor;
 import com.example.hms.service.AuditEventLogService;
 import com.example.hms.utility.MessageUtil;
 import com.example.hms.utility.RoleValidator;
@@ -135,6 +136,7 @@ public class PrescriptionQueueClaimService {
      */
     @Transactional
     public void release(UUID prescriptionId) {
+        ClinicalActor.requireDispensingRole();
         requireEnabled();
         Prescription prescription = lockInScope(prescriptionId);
         UUID callerId = requireCaller();
@@ -246,6 +248,7 @@ public class PrescriptionQueueClaimService {
     // ── internals ──
 
     private WorkQueueClaimDTO claimOrTakeOver(UUID prescriptionId, boolean takeOver) {
+        ClinicalActor.requireDispensingRole();
         requireEnabled();
         Prescription prescription = lockInScope(prescriptionId);
         // Plan rule 7: the status, then the open preparation, then the claim.
