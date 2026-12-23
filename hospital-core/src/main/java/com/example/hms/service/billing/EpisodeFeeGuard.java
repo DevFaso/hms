@@ -12,7 +12,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Predicate;
 
@@ -92,16 +91,6 @@ public class EpisodeFeeGuard {
         }
         var itemCategory = consultationFee.itemCategoryAt(hospitalId);
         return !consultationFee.carriesALine(relying.getId(), line ->
-            BillingLineCategory.isConsultation(line, itemCategory) || typedAsAConsultation(line, itemCategory));
-    }
-
-    /** A line the cashier typed with no price-list act has no category: its words say what it bills. */
-    private static boolean typedAsAConsultation(InvoiceItem line,
-            java.util.function.Function<UUID, com.example.hms.enums.PriceListCategory> itemCategory) {
-        if (BillingLineCategory.of(line, itemCategory) != null || line.getItemDescription() == null) {
-            return false;
-        }
-        String words = line.getItemDescription().toLowerCase(Locale.ROOT);
-        return ConsultationChargeSource.CONSULTATION_WORDS.stream().anyMatch(words::contains);
+            BillingLineCategory.isConsultation(line, itemCategory));
     }
 }

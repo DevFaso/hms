@@ -256,6 +256,50 @@ class ConsultationFeeDecisionTest {
     }
 
     @Test
+    @DisplayName("review of #1775: a consultation the cashier typed by hand, with no price-list act, is the episode's fee; "
+        + "another typed line is not")
+    void aConsultationTypedByHandCarriesTheFee() {
+        Encounter visit = walkIn();
+        seenAtTheDesk(visit);
+        Admission stay = stay(AdmissionType.EMERGENCY, null);
+        BillingInvoice typed = invoiceWith((PriceListCategory) null);
+        InvoiceItem line = typed.getInvoiceItems().iterator().next();
+        billed(visit, typed);
+
+        line.setItemDescription("Pansement");
+        assertThat(stayLines(stay)).hasSize(1);
+        line.setItemDescription("Consultation générale");
+        assertThat(stayLines(stay)).isEmpty();
+        // Priced from an act that is not one, its act says what it bills, not its words.
+        line.setCoverageCategory(PriceListCategory.OTHER_SERVICE);
+        assertThat(stayLines(stay)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("review of #1775: a visit begun after the admission, or with no date, leaves the stay its fee; one still "
+        + "open is of the day it began; an admission dated before its recording counts both days")
+    void theDayOfAVisit() {
+        Encounter visit = walkIn();
+        billed(visit, invoiceWith(PriceListCategory.CONSULTATION));
+        seenAtTheDesk(visit);
+        Admission stay = stay(AdmissionType.EMERGENCY, null);
+
+        visit.setEncounterDate(ADMITTED.plusMinutes(5));
+        assertThat(stayLines(stay)).as("begun after").hasSize(1);
+        visit.setEncounterDate(null);
+        assertThat(stayLines(stay)).as("no date").hasSize(1);
+        visit.setEncounterDate(ADMITTED.minusHours(2));
+        visit.setCheckoutTimestamp(null);
+        assertThat(stayLines(stay)).as("still open").isEmpty();
+
+        stay.setCreatedAt(ADMITTED.plusDays(1));
+        visit.setEncounterDate(ADMITTED.plusDays(1).minusHours(1));
+        assertThat(stayLines(stay)).as("the day it was recorded").isEmpty();
+        stay.setAdmissionDateTime(null);
+        assertThat(stayLines(stay)).as("no admission time").hasSize(1);
+    }
+
+    @Test
     @DisplayName("review of #1775: begun at 23:30, closed at 00:20, admitted at 01:00: one fee")
     void aVisitClosedAfterMidnightCarriesTheFee() {
         LocalDateTime admitted = ADMITTED.toLocalDate().atTime(1, 0);
