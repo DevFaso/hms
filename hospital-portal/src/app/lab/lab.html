@@ -148,7 +148,7 @@
           @for (order of pagedOrders(); track order.id) {
             <tr class="data-row">
               <td class="order-code" [title]="order.labOrderCode || ''">
-                <span class="id-nowrap">{{ shortOrderCode(order.labOrderCode) }}</span>
+                {{ shortOrderCode(order.labOrderCode) }}
               </td>
               <td>
                 <div class="cell-primary">{{ order.patientFullName || '—' }}</div>

@@ -12,6 +12,16 @@ import { test } from 'node:test';
  * which never wraps. Running text from the server (a notification) goes through the unbrokenIds pipe.
  */
 const ORDER_NUMBER = /shortOrderCode\(|\blabOrderCode\s*(\|\||\}\})/;
+/**
+ * Sites left out, with the reason. Keyed `path|expression` (path from src/app, forward slashes).
+ */
+const EXEMPT = new Map([
+  [
+    'lab/lab.html|shortOrderCode(order.labOrderCode)',
+    'the worklist column: at 1024 px with the drawer open the table has no room for it (layout-overflow ' +
+      'e2e, hidden Statut column); on a phone the row is a full-width card, and the drawer shows the number whole',
+  ],
+]);
 const VOID = new Set(['input', 'br', 'img', 'hr', 'meta', 'link', 'source', 'col', 'wbr', 'area']);
 
 /** The opening tags still open at `index`, innermost last. */
@@ -59,6 +69,8 @@ test('an order number shown on its own is never broken at its hyphen', () => {
         const innermost = stack[stack.length - 1];
         if (!innermost || innermost.name === 'option') continue;
         checked++;
+        const site = `${relative(root, file).replaceAll('\\', '/')}|${expression.trim()}`;
+        if (EXEMPT.has(site)) continue;
         if (!/\bid-nowrap\b/.test(innermost.attrs)) {
           const line = html.slice(0, m.index).split('\n').length;
           failures.push(
