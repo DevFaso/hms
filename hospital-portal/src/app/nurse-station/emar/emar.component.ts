@@ -40,6 +40,7 @@ import {
   wasteFields,
 } from '../witness-picker/witness-picker.component';
 
+import { RevealOnShowDirective } from '../../shared/a11y/reveal-on-show.directive';
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { ReasonDialogComponent } from '../../shared/reason-dialog/reason-dialog.component';
 import { MarDoseHistoryComponent } from '../mar-dose-history/mar-dose-history.component';
@@ -96,6 +97,7 @@ const FIVE_RIGHTS_LABEL_KEYS: Record<FiveRightsCheck, string> = {
     DateTimeFieldComponent,
     DateTimePipe,
     SubmitGuardDirective,
+    RevealOnShowDirective,
     CommonModule,
     FormsModule,
     TranslateModule,

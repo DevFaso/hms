@@ -393,6 +393,8 @@
           </button>
         </div>
         <div class="detail-body">
+          <!-- QA R117: read before a unit is issued on this request. -->
+          <app-previous-reactions [reactions]="req.previousReactions" />
           <!-- V380: the permanent flag of an emergency RhD positive exposure; it follows the patient. -->
           @if (req.rhdPositiveExposed) {
             <div class="warn-banner" role="alert" data-testid="rhd-exposed">
@@ -961,6 +963,8 @@
                 }}
               </p>
             }
+            <!-- QA R117: every earlier reaction, severe or not, before blood is asked for again. -->
+            <app-previous-reactions [reactions]="requestAntibody()?.previousReactions" />
             <div class="group-summary">
               @if (patientGroup(); as g) {
                 <span class="group-badge"
@@ -989,7 +993,7 @@
               }
               @if (requestAntibody(); as known) {
                 <!-- QA D4151: a severe reaction on record is said before blood is asked for again. -->
-                @if (known.severeTransfusionReaction) {
+                @if (known.severeTransfusionReaction && !known.previousReactions?.length) {
                   <span class="warn-inline" role="alert" data-testid="request-severe-reaction">
                     {{
                       'BLOOD_GROUP.SEVERE_REACTION'
@@ -2132,6 +2136,7 @@
           </button>
         </div>
         <div class="modal-body">
+          <app-previous-reactions [reactions]="selectedRequest()?.previousReactions" />
           <p class="modal-hint">{{ 'TRANSFUSION.HANG_HINT' | translate }}</p>
           <div class="field">
             <label for="hang-verifier">{{ 'TRANSFUSION.VERIFIER' | translate }} *</label>

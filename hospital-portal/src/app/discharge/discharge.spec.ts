@@ -197,4 +197,30 @@ describe('DischargeComponent — encounter picker label', () => {
       expect(component.canSubmitRequest()).toBeTrue();
     });
   });
+
+  it('QA R117-I-04: an approval asks to confirm the open urgent alerts, and sends the confirmation', async () => {
+    const fixture = TestBed.createComponent(DischargeComponent);
+    const cmp = fixture.componentInstance;
+    fixture.detectChanges();
+    spyOn(cmp as never, 'requireStaffContext').and.returnValue(true as never);
+    const http = TestBed.inject(HttpTestingController);
+    cmp.openDecision({ id: 'ap-1', patientName: 'Awa Kaboré' } as never, 'approve');
+    fixture.detectChanges();
+    http
+      .expectOne((r) => r.url.endsWith('/discharge-approvals/ap-1/open-alerts'))
+      .flush([{ id: 'al-1', label: null, message: 'TA 165/112', raisedAt: null }]);
+    cmp.decisionDiagnosis = 'O14.9';
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const approve = host.querySelector<HTMLButtonElement>('.modal-actions .btn-primary')!;
+    approve.click();
+    http.expectNone((r) => r.url.endsWith('/approve'));
+
+    host.querySelector<HTMLInputElement>('#discharge-confirm-alerts')!.click();
+    fixture.detectChanges();
+    approve.click();
+    const sent = http.expectOne((r) => r.url.endsWith('/discharge-approvals/ap-1/approve'));
+    expect(sent.request.body.confirmOpenAlerts).toBeTrue();
+  });
 });

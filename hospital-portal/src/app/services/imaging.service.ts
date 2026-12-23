@@ -38,6 +38,10 @@ export interface ImagingExamRecordRequest {
 export interface ImagingOrderResponse {
   /** Images this caller can open, not hidden attachment totals. */
   visibleImageCount?: number | null;
+  /** QA R117-D-03: a report of this order carries a critical finding the reader may know of. */
+  criticalFinding?: boolean | null;
+  /** Every critical finding of this order was acknowledged. */
+  criticalAcknowledged?: boolean | null;
   /** QA D1081: the user the server's author check compares with (shared/authorship.service). */
   authorUserId?: string | null;
 

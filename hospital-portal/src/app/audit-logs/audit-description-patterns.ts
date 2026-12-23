@@ -831,6 +831,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Stay discharged$/,
   },
   {
+    // R117: urgent alerts were still open, and the physician confirmed the discharge.
+    key: 'AUDIT.DESC.ADMISSION_DISCHARGED_ALERTS_OPEN',
+    re: /^Stay discharged with urgent alerts not acknowledged \((\d+)\), confirmed by the discharging physician$/,
+    params: ['count'],
+  },
+  {
     key: 'AUDIT.DESC.IMPERSONATION_ENDED',
     re: /^Ended impersonation of (.+)$/,
     params: ['user'],

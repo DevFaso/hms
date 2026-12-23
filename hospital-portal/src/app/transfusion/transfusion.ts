@@ -54,6 +54,7 @@ import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { nowLocalDatetime, toServerDateTime } from '../shared/date-utils';
 import { refusalReason } from '../shared/refusal-reason';
 import { BackdropCloseDirective } from '../shared/a11y/backdrop-close.directive';
+import { PreviousReactionsComponent } from '../shared/previous-reactions/previous-reactions.component';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { AuthorshipService } from '../shared/authorship.service';
 
@@ -102,6 +103,7 @@ type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
     EnumLabelPipe,
     PatientPickerComponent,
     OPositiveReleasesComponent,
+    PreviousReactionsComponent,
     IncompatibleReleasesComponent,
   ],
   templateUrl: './transfusion.html',

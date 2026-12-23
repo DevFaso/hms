@@ -856,7 +856,14 @@ export class ImagingComponent implements OnInit {
     this.load();
     this.loadAssignedHospitals();
     this.openOrderFromLink();
+    this.openReportFromLink();
     this.openCreateFromLink();
+  }
+
+  /** QA R117-D-03: `?report=<id>`, from the in-basket: the critical finding is read and acknowledged there. */
+  private openReportFromLink(): void {
+    const reportId = this.route?.snapshot?.queryParamMap?.get('report');
+    if (reportId) this.openReportById(reportId);
   }
 
   /** QA r97 (R97-05): the visit `?encounterId=` asked for, until the patient's visits are read. */

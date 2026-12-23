@@ -575,6 +575,12 @@ describe('AuditDescriptionService (QA D894)', () => {
     expect(describeIn('fr', 'Stay discharged')).toBe(fr.AUDIT.DESC.ADMISSION_DISCHARGED);
     expect(describeIn('fr', 'Stay discharged')).not.toContain('discharged');
     expect(describeIn('es', 'Stay discharged')).toBe(es.AUDIT.DESC.ADMISSION_DISCHARGED);
+    // R117: with urgent alerts still open, confirmed by the physician.
+    const open =
+      'Stay discharged with urgent alerts not acknowledged (2), confirmed by the discharging physician';
+    expect(describeIn('fr', open)).toBe(
+      fr.AUDIT.DESC.ADMISSION_DISCHARGED_ALERTS_OPEN.replace('{{count}}', '2'),
+    );
   });
 
   it('every pattern has its text in all three locales, and every phrase group it uses exists', () => {

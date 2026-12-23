@@ -51,6 +51,7 @@ import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { fromServerDateTime, serverInstant } from '../shared/date-utils';
 import { BedService, BedResponse } from '../services/bed.service';
 import { DischargeService, DischargeSummary } from '../services/discharge.service';
+import { DischargeOpenAlertsComponent } from '../shared/discharge-open-alerts/discharge-open-alerts.component';
 import { PrescriptionService, PrescriptionResponse } from '../services/prescription.service';
 import { PatientSublinePipe } from '../shared/patient-picker/patient-subline';
 import { BackdropCloseDirective } from '../shared/a11y/backdrop-close.directive';
@@ -113,6 +114,7 @@ const OPEN_STATUSES: ReadonlySet<string> = new Set([
     FormsModule,
     TranslateModule,
     OrderSetPickerComponent,
+    DischargeOpenAlertsComponent,
     HospitalScopeChipComponent,
     EnumLabelPipe,
   ],
@@ -508,6 +510,10 @@ export class AdmissionsComponent implements OnInit {
    */
   takeHomeUnsigned = signal<PrescriptionResponse[]>([]);
   takeHomeLoading = signal(false);
+  /** QA R117-I-04: the doctor confirmed the discharge with urgent alerts still open. */
+  readonly confirmOpenAlerts = signal(false);
+  /** Moves with each refused discharge: the open alerts are read again. */
+  readonly dischargeRefusals = signal(0);
   /** The earliest follow-up date the dialog offers. */
   private readonly clock = inject(LocalDayService);
   get today(): string {
@@ -1067,6 +1073,8 @@ export class AdmissionsComponent implements OnInit {
 
   /* ── Discharge ── */
   confirmDischarge(a: AdmissionResponse): void {
+    this.confirmOpenAlerts.set(false);
+    this.dischargeRefusals.set(0);
     this.dischargingAdm.set(a);
     this.loadStaffFor(a.hospitalId);
     this.dischargeForm = {
@@ -1148,6 +1156,7 @@ export class AdmissionsComponent implements OnInit {
             : this.dischargeForm.dischargeInstructions,
         dischargingProviderId: this.dischargeForm.dischargingProviderId,
         ...this.dischargeFollowUp(),
+        ...(this.confirmOpenAlerts() ? { confirmOpenAlerts: true } : {}),
       })
       .subscribe({
         next: () => {
@@ -1160,6 +1169,7 @@ export class AdmissionsComponent implements OnInit {
           this.toast.error(
             err?.error?.message ?? this.translate.instant('ADMISSIONS.DISCHARGE_ERROR'),
           );
+          this.dischargeRefusals.update((n) => n + 1);
           this.discharging.set(false);
         },
       });

@@ -35,6 +35,7 @@ import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { encounterOptionLabel } from '../shared/encounter-option-label';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
+import { DischargeOpenAlertsComponent } from '../shared/discharge-open-alerts/discharge-open-alerts.component';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { AuthorshipService } from '../shared/authorship.service';
 import { refusalReason } from '../shared/refusal-reason';
@@ -66,6 +67,7 @@ type SummaryFilter = 'unfinalized' | 'pending-results' | 'range';
     FormsModule,
     TranslateModule,
     PatientPickerComponent,
+    DischargeOpenAlertsComponent,
   ],
   templateUrl: './discharge.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -351,8 +353,15 @@ export class DischargeComponent implements OnInit {
       });
   }
 
+  /** QA R117-I-04: the doctor confirmed the discharge with urgent alerts still open. */
+  readonly confirmOpenAlerts = signal(false);
+  /** Moves with each refused approval: the open alerts are read again. */
+  readonly decisionRefusals = signal(0);
+
   openDecision(approval: DischargeApproval, mode: 'approve' | 'reject'): void {
     if (!this.requireStaffContext(true)) return;
+    this.confirmOpenAlerts.set(false);
+    this.decisionRefusals.set(0);
     this.decisionTarget.set(approval);
     this.decisionMode.set(mode);
     this.decisionNote = '';
@@ -398,6 +407,7 @@ export class DischargeComponent implements OnInit {
       doctorNote: mode === 'approve' ? this.decisionNote.trim() || undefined : undefined,
       rejectionReason: mode === 'reject' ? this.decisionNote.trim() : undefined,
       dischargeDiagnosis: mode === 'approve' ? this.decisionDiagnosis.trim() : undefined,
+      confirmOpenAlerts: mode === 'approve' && this.confirmOpenAlerts() ? true : undefined,
     };
     const op =
       mode === 'approve'
@@ -419,6 +429,7 @@ export class DischargeComponent implements OnInit {
         // record…), the generic text only when it gives none.
         this.toast.error(refusalReason(err) ?? this.translate.instant('DISCHARGE.DECISION_ERROR'));
         this.decisionSubmitting.set(false);
+        this.decisionRefusals.update((n) => n + 1);
       },
     });
   }

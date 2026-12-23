@@ -434,4 +434,45 @@ describe('TransfusionComponent — r81 (D4141 second check, D4178 return of an i
         .toBeLessThanOrEqual(modal.clientWidth + 1);
     }
   });
+
+  describe('QA R117-I-02: the earlier reactions', () => {
+    const reactions = [
+      {
+        type: 'FEBRILE_NON_HEMOLYTIC' as const,
+        severity: 'MILD' as const,
+        onsetAt: '2026-11-02T10:00:00',
+      },
+    ];
+    const shownIn = (selector: string) =>
+      (fixture.nativeElement as HTMLElement).querySelector(
+        `${selector} [data-testid="previous-reactions"]`,
+      );
+
+    it('are said on the request a unit is issued from, and at the bedside check, without blocking', () => {
+      setUp(['ROLE_NURSE']);
+      component.selectedRequest.set(request({ previousReactions: reactions }));
+      fixture.detectChanges();
+      expect(shownIn('.detail-body')).not.toBeNull();
+
+      component.openHang(unit());
+      fixture.detectChanges();
+      expect(shownIn('[aria-labelledby="transfusion-dialog-5-title"]')).not.toBeNull();
+      component.hangForm.verifiedByUserId = 'user-2';
+      component.hangForm.verifierSecret = '123456';
+      expect(component.hangIncomplete()).withContext('never a block').toBeFalse();
+    });
+
+    it('are said on a new request for the patient, even when none was severe', () => {
+      setUp(['ROLE_DOCTOR']);
+      component.showRequestModal.set(true);
+      component.requestAntibody.set({
+        patientId: 'p1',
+        severeTransfusionReaction: false,
+        previousReactions: reactions,
+      } as never);
+      component.selectedPatient.set({ id: 'p1', firstName: 'Awa', lastName: 'Test' } as never);
+      fixture.detectChanges();
+      expect(q('previous-reactions')).not.toBeNull();
+    });
+  });
 });

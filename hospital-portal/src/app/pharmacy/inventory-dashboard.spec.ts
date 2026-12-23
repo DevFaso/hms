@@ -78,6 +78,8 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
       'listInventoryByPharmacy',
       'getReorderAlertsByPharmacy',
       'updateInventoryItem',
+      'listMedications',
+      'createInventoryItem',
     ]);
     svc.listStores.and.returnValue(
       of({ content: [{ id: 'ph-1', name: 'Pharmacie centrale' }] }) as never,
@@ -238,6 +240,20 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
     expect(fixture.componentInstance.canTriggerAlerts()).toBeFalse();
     fixture.componentInstance.openCreateItem();
     expect(fixture.componentInstance.showCreateModal()).toBeFalse();
+  });
+
+  it('QA R117-D-04: a new item starts with no unit, and a blank one is not sent', () => {
+    const { fixture, svc } = render(25);
+    const c = fixture.componentInstance;
+    svc.listMedications.and.returnValue(of({ content: [], totalPages: 1 }) as never);
+    svc.createInventoryItem.and.returnValue(of({ data: {} }) as never);
+    c.openCreateItem();
+    expect(c.createForm.unit).toBe('');
+    fixture.detectChanges();
+    Object.assign(c.createForm, { pharmacyId: 'ph-1', medicationCatalogItemId: 'med-1' });
+    c.submitCreateForm();
+    expect(svc.createInventoryItem).toHaveBeenCalledTimes(1);
+    expect(svc.createInventoryItem.calls.mostRecent().args[0].unit).toBeUndefined();
   });
 
   it('shows the selling price as text in the row, not only inside an input', () => {
