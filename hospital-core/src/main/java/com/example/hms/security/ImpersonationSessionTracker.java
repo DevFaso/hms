@@ -96,6 +96,11 @@ public class ImpersonationSessionTracker {
         return Optional.ofNullable(active.get(userId));
     }
 
+    /** Whether {@code info} is still the registered session of its super admin, and not one registered since. */
+    public boolean isRegistered(ImpersonationSessionInfo info) {
+        return info != null && info.equals(active.get(info.impersonatorUserId()));
+    }
+
     /**
      * Remove the impersonator's session only if it is still {@code expected}:
      * whoever ends or withdraws a session removes that session, never a newer

@@ -104,10 +104,9 @@ class SupportImpersonationServiceImplTest {
             .thenReturn(new java.util.Date(System.currentTimeMillis() + 600_000L));
 
         // The store's single-use keys, and an audit trail that takes its rows.
-        java.util.Set<String> claimed = new java.util.HashSet<>();
+        java.util.Set<String> claimed = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
         when(tokenBlacklistService.claim(any(), anyLong())).thenAnswer(call -> claimed.add(call.getArgument(0)));
-        org.mockito.Mockito.doAnswer(call -> claimed.remove(call.<String>getArgument(0)))
-            .when(tokenBlacklistService).release(any());
+        when(tokenBlacklistService.isBlacklisted(any())).thenAnswer(call -> claimed.contains(call.<String>getArgument(0)));
         when(auditEventLogService.logEvent(any())).thenReturn(new AuditEventLogResponseDTO());
 
         authenticateSuperAdmin();
@@ -972,7 +971,8 @@ class SupportImpersonationServiceImplTest {
 
     @Test
     @DisplayName("S1771-1: a store that cannot say whether the end is recorded still leaves a row")
-    void anUnansweredClaimStillRecordsTheEnd() {
+    void anUnansweredStoreStillRecordsTheEnd() {
+        when(tokenBlacklistService.isBlacklisted(any())).thenThrow(new IllegalStateException("store down"));
         when(tokenBlacklistService.claim(any(), anyLong())).thenThrow(new IllegalStateException("store down"));
         sessionTracker.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(900), "sid-admin");
 
@@ -1005,15 +1005,96 @@ class SupportImpersonationServiceImplTest {
     }
 
     @Test
-    @DisplayName("S1771-2: an unrecorded end whose claim cannot be given back is still tried again")
-    void aClaimThatCannotBeGivenBackIsNotTheAnswer() {
-        when(auditEventLogService.logEvent(any())).thenReturn(null);
-        doThrow(new IllegalStateException("store down")).when(tokenBlacklistService).release(any());
+    @DisplayName("S1771-2: a row that fails while the token store fails too is still written by the next try")
+    void aRowThatFailsWithTheStoreAwayIsWrittenByTheNextTry() {
+        // Every store call of the first try fails, as does its row.
+        when(tokenBlacklistService.isBlacklisted(any())).thenThrow(new IllegalStateException("store down")).thenReturn(false);
+        when(auditEventLogService.logEvent(any())).thenReturn(null).thenReturn(new AuditEventLogResponseDTO());
         sessionTracker.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(900), "sid-admin");
         var written = new TokenBlacklistService.HeldRevocationWritten("imp-jti");
 
         assertThatThrownBy(() -> service.endOnceItsRevocationIsWritten(written))
-            .hasMessageContaining("not recorded yet");
+            .isInstanceOf(IllegalStateException.class);
+        // Nothing says it is recorded before its row is written.
+        verify(tokenBlacklistService, never()).claim(any(), anyLong());
+        service.endOnceItsRevocationIsWritten(written);
+
+        verify(auditEventLogService, times(2)).logEvent(any());
+        assertThat(sessionTracker.hasActive(actorId)).isFalse();
+    }
+
+    @Test
+    @DisplayName("S1771-2: a sign-out whose row fails leaves the session to the writer that is to try it again")
+    void aSignOutWhoseRowFailsLeavesTheSessionToTheWriter() {
+        when(tokenBlacklistService.isRevocationHeld("imp-jti")).thenReturn(true);
+        when(auditEventLogService.logEvent(any())).thenReturn(null).thenReturn(new AuditEventLogResponseDTO());
+        sessionTracker.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(900), "sid-admin");
+
+        service.endSignedOut(ImpersonationContext.of(actorId, "super.admin"), "nurse.alice", "imp-jti",
+            SupportImpersonationService.REASON_SIGNED_OUT);
+        assertThat(sessionTracker.hasActive(actorId)).isTrue();
+
+        service.endOnceItsRevocationIsWritten(new TokenBlacklistService.HeldRevocationWritten("imp-jti"));
+        assertThat(sessionTracker.hasActive(actorId)).isFalse();
+        verify(auditEventLogService, times(2)).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("S1771-2: a stop whose row fails leaves the session to the writer; with no writer to try again it is withdrawn")
+    void aStopWhoseRowFailsLeavesTheSessionToTheWriter() {
+        when(userRepository.findByUsername("nurse.alice")).thenReturn(Optional.of(target));
+        when(tokenProvider.getExpiration("impersonation.jwt"))
+            .thenReturn(new java.util.Date(System.currentTimeMillis() + 600_000L));
+        when(auditEventLogService.logEvent(any())).thenReturn(null);
+        when(tokenBlacklistService.isRevocationHeld("imp-jti")).thenReturn(true, false);
+        sessionTracker.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(900), "sid-admin");
+        ImpersonationContextHolder.set(ImpersonationContext.of(actorId, "super.admin"));
+        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("nurse.alice", "n/a"));
+
+        service.stop("impersonation.jwt");
+        assertThat(sessionTracker.hasActive(actorId)).isTrue();
+
+        service.stop("impersonation.jwt");
+        assertThat(sessionTracker.hasActive(actorId)).isFalse();
+    }
+
+    @Test
+    @DisplayName("an end whose row fails with no writer to try it again still withdraws the session")
+    void anUnrecordedEndNobodyTriesAgainIsWithdrawn() {
+        when(auditEventLogService.logEvent(any())).thenReturn(null);
+        sessionTracker.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(900), "sid-admin");
+
+        assertThat(service.endForImpersonator(actorId, SupportImpersonationService.REASON_INTERRUPTED)).isTrue();
+
+        assertThat(sessionTracker.hasActive(actorId)).isFalse();
+    }
+
+    @Test
+    @DisplayName("S1771-1: a sign-out while the writer is writing the row waits for it, and leaves no second one")
+    void aSignOutDuringTheWritersRowWaitsForIt() throws Exception {
+        var writing = new java.util.concurrent.CountDownLatch(1);
+        var goOn = new java.util.concurrent.CountDownLatch(1);
+        when(auditEventLogService.logEvent(any())).thenAnswer(call -> {
+            writing.countDown();
+            assertThat(goOn.await(20, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            return new AuditEventLogResponseDTO();
+        });
+        sessionTracker.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(900), "sid-admin");
+        Thread writer = new Thread(() -> service.endOnceItsRevocationIsWritten(
+            new TokenBlacklistService.HeldRevocationWritten("imp-jti")));
+        Thread signOut = new Thread(() -> service.endForImpersonator(actorId, SupportImpersonationService.REASON_SIGNED_OUT));
+
+        writer.start();
+        assertThat(writing.await(20, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        signOut.start();
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(20))
+            .until(() -> signOut.getState() == Thread.State.WAITING || signOut.getState() == Thread.State.TIMED_WAITING);
+        goOn.countDown();
+        writer.join(20_000);
+        signOut.join(20_000);
+
+        verify(auditEventLogService, times(1)).logEvent(any());
+        assertThat(sessionTracker.hasActive(actorId)).isFalse();
     }
 
     @Test

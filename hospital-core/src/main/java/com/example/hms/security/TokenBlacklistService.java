@@ -29,9 +29,10 @@ public interface TokenBlacklistService {
     }
 
     /**
-     * Whether {@code jti} is refused only because this instance holds its revocation
-     * ({@link #holdRevocation}): the store has not taken it yet. {@code false} for a store that
-     * cannot refuse a write.
+     * Whether this instance still has a held revocation of {@code jti} to finish
+     * ({@link #holdRevocation}): the store has not taken it yet, or what waited for it
+     * ({@link HeldRevocationWritten}) is to be tried again. {@code false} for a store that cannot
+     * refuse a write.
      */
     default boolean isRevocationHeld(String jti) {
         return false;

@@ -234,12 +234,44 @@ class RedisTokenBlacklistServiceTest {
 
         service.writeHeldRevocations();
 
-        // Every one is in Redis; the follow-ups stopped after three failures in a row.
+        // Every one is in Redis, once; the follow-ups stopped after three failures in a row.
         for (int i = 0; i < 6; i++) {
             verify(valueOps).set(org.mockito.ArgumentMatchers.eq("hms:blacklist:jti:jti-" + i),
                 anyString(), any(Duration.class));
         }
         assertThat(published).hasSize(3);
+
+        // The next run starts with those not tried yet.
+        service.writeHeldRevocations();
+        assertThat(published).hasSize(6).doesNotHaveDuplicates();
+        verify(valueOps, times(6)).set(anyString(), anyString(), any(Duration.class));
+    }
+
+    @Test
+    void aWrittenRevocationWaitingForItsFollowUpTakesNoPlaceAmongTheHeld() {
+        when(redisTemplate.opsForValue()).thenReturn(valueOps);
+        meters = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        org.springframework.beans.factory.support.StaticListableBeanFactory beans =
+            new org.springframework.beans.factory.support.StaticListableBeanFactory();
+        beans.addBean("meters", meters);
+        service = new RedisTokenBlacklistService(redisTemplate,
+            beans.getBeanProvider(io.micrometer.core.instrument.MeterRegistry.class),
+            event -> {
+                throw new IllegalStateException("database down");
+            }, 1);
+        service.holdRevocation("jti-written", System.currentTimeMillis() + 60_000);
+        service.writeHeldRevocations();
+        assertThat(service.isRevocationHeld("jti-written")).isTrue();
+
+        service.holdRevocation("jti-new", System.currentTimeMillis() + 30_000);
+        assertThat(service.isRevocationHeld("jti-new")).isTrue();
+        assertThat(meters.get(RedisTokenBlacklistService.HELD_REFUSED_METRIC).functionCounter().count()).isZero();
+
+        // Written too, though no more follow-ups are kept than the cap.
+        service.writeHeldRevocations();
+        verify(valueOps).set(org.mockito.ArgumentMatchers.eq("hms:blacklist:jti:jti-new"), anyString(), any(Duration.class));
+        assertThat(service.isRevocationHeld("jti-new")).isFalse();
+        assertThat(service.isRevocationHeld("jti-written")).isTrue();
     }
 
     @Test

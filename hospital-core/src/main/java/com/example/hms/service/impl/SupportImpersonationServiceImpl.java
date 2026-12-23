@@ -268,8 +268,9 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
         revokePresentedSupportToken(bearerJwt);
 
         String jti = jtiOrNull(bearerJwt);
+        boolean recorded = true;
         if (actor != null && target != null) {
-            recordEnd(actor, target, ENDED_IMPERSONATION_OF, jti);
+            recorded = recordEnd(actor, target, ENDED_IMPERSONATION_OF, jti);
         } else {
             log.warn("[IMPERSONATION] stop() called but actor or target could not be resolved (actor={}, target={})",
                 ctx.impersonatorUserId(), SecurityUtils.getCurrentUsername());
@@ -279,7 +280,9 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
         // can mint a fresh super-admin access token from the surviving
         // refresh cookie. Only the session of the token presented: a session
         // started since under the same super admin is another one, left alone.
-        releaseSessionOf(ctx.impersonatorUserId(), jti);
+        if (recorded || !isTriedAgain(jti)) {
+            releaseSessionOf(ctx.impersonatorUserId(), jti);
+        }
 
         return ImpersonationActiveResponseDTO.builder()
             .impersonating(false)
@@ -314,10 +317,11 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
      * Ends exactly {@code info}, the session record the caller matched, and nothing else. Its token
      * is revoked first (the token of {@code info}, never of a session registered since), and a session
      * whose token cannot be revoked is not ended: the record stays registered and the caller is told
-     * ({@link SupportSessionNotEndedException}). The record is then withdrawn only if it is still the
-     * registered one: whoever withdraws it ends it, so a session is recorded as ended once, and a
-     * session registered since for the same super admin (this one ended elsewhere, a new one started)
-     * is never the one removed here.
+     * ({@link SupportSessionNotEndedException}). Its end is recorded next, and only then is it
+     * withdrawn, if it is still the registered one: a session registered since for the same super
+     * admin (this one ended elsewhere, a new one started) is never the one removed here. An end that
+     * could not be recorded leaves the session registered when the scheduled writer is to try it again
+     * ({@link #endOnceItsRevocationIsWritten}); otherwise it is withdrawn all the same.
      *
      * @return false when the record was no longer the registered one: somebody else ended it
      * @throws SupportSessionNotEndedException when the session's token could not be revoked
@@ -335,11 +339,18 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
         if (!tokenAlreadyRevoked && jti != null && !jti.isBlank()) {
             revokeOrFail(jti, info.expiresAt().toEpochMilli());
         }
-        if (!sessionTracker.unregister(info.impersonatorUserId(), info)) {
+        if (!sessionTracker.isRegistered(info)) {
             return false;
         }
-        recordEndOf(info, reason);
+        if (recordEndOf(info, reason) || !isTriedAgain(jti)) {
+            sessionTracker.unregister(info.impersonatorUserId(), info);
+        }
         return true;
+    }
+
+    /** Whether the scheduled writer still has this support token's session to finish. */
+    private boolean isTriedAgain(String jti) {
+        return tokenBlacklistService.isRevocationHeld(jti);
     }
 
     /**
@@ -361,40 +372,56 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
     /** The store key of a support session whose end is recorded: never a jti, never a session's own key. */
     private static final String END_RECORDED_PREFIX = "support-ended:";
 
+    /** One end at a time is recorded in this instance, so two that cross see each other's row. */
+    private final java.util.concurrent.locks.ReentrantLock recordingEnd = new java.util.concurrent.locks.ReentrantLock();
+
     /**
-     * Writes the IMPERSONATION_ENDED row of the support session whose token is {@code jti}, once
-     * however many ways it is ended at the same time (atomic across instances:
-     * {@link TokenBlacklistService#claim}). A row that could not be written gives the claim back, so
-     * another try writes it. A session without a token id, or a store that cannot answer, gets its
-     * row: one too many, never an end left out.
+     * Writes the IMPERSONATION_ENDED row of the support session whose token is {@code jti}, unless
+     * it is written already. The session counts as recorded only once its row is written: a mark
+     * the store cannot read or take costs a second row, never a missing one. The registry is of
+     * this instance, and so is the lock; two instances at the same moment may each write a row.
      *
-     * @return whether the end is recorded, by this call or another
+     * @return whether the row is written, by this call or an earlier one
      */
     private boolean recordEnd(User actor, User target, String description, String jti) {
-        String key = jti == null || jti.isBlank() ? null : END_RECORDED_PREFIX + jti;
-        if (key != null) {
-            try {
-                // No token of the session outlives this.
-                if (!tokenBlacklistService.claim(key, System.currentTimeMillis() + impersonationTtlMs)) {
-                    return true;
-                }
-            } catch (RuntimeException storeDown) {
-                log.warn("[IMPERSONATION] Could not tell whether this end is recorded: {}",
-                    storeDown.getClass().getSimpleName());
+        recordingEnd.lock();
+        try {
+            if (isEndRecorded(jti)) {
+                return true;
             }
-        }
-        if (emitBoundaryAudit(actor, target, AuditEventType.IMPERSONATION_ENDED, description)) {
+            if (!emitBoundaryAudit(actor, target, AuditEventType.IMPERSONATION_ENDED, description)) {
+                return false;
+            }
+            markEndRecorded(jti);
             return true;
+        } finally {
+            recordingEnd.unlock();
         }
-        if (key != null) {
-            try {
-                tokenBlacklistService.release(key);
-            } catch (RuntimeException storeDown) {
-                log.warn("[IMPERSONATION] Could not give the claim on an unrecorded end back: {}",
-                    storeDown.getClass().getSimpleName());
-            }
+    }
+
+    private boolean isEndRecorded(String jti) {
+        if (jti == null || jti.isBlank()) {
+            return false;
         }
-        return false;
+        try {
+            return tokenBlacklistService.isBlacklisted(END_RECORDED_PREFIX + jti);
+        } catch (RuntimeException storeDown) {
+            log.warn("[IMPERSONATION] Could not tell whether this end is recorded: {}",
+                storeDown.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /** Kept for as long as a token of the session can live. */
+    private void markEndRecorded(String jti) {
+        if (jti == null || jti.isBlank()) {
+            return;
+        }
+        try {
+            tokenBlacklistService.claim(END_RECORDED_PREFIX + jti, System.currentTimeMillis() + impersonationTtlMs);
+        } catch (RuntimeException storeDown) {
+            log.warn("[IMPERSONATION] Could not mark this end as recorded: {}", storeDown.getClass().getSimpleName());
+        }
     }
 
     /**
@@ -409,7 +436,7 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
     public void endOnceItsRevocationIsWritten(TokenBlacklistService.HeldRevocationWritten written) {
         sessionTracker.findByTokenJti(written.jti()).ifPresent(info -> {
             if (!recordEndOf(info, REASON_INTERRUPTED)) {
-                throw new IllegalStateException("The end of a support session is not recorded yet");
+                throw new IllegalStateException(); // the writer logs its class and publishes again
             }
             sessionTracker.unregister(info.impersonatorUserId(), info);
         });
