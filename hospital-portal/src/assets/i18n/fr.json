@@ -3026,7 +3026,7 @@
         "LAB_ORDER": "Examen de laboratoire",
         "IMAGING_ORDER": "Examen d’imagerie",
         "PROCEDURE_ORDER": "Acte",
-        "TRANSFUSION": "Transfusion"
+        "TRANSFUSION": "Transfusion sanguine"
       }
     },
     "ADJUSTMENTS": "Remises, exonérations et avoirs",
