@@ -420,6 +420,22 @@ public class AdmissionServiceImpl implements AdmissionService {
         return admissionMapper.toResponseDTO(admission);
     }
 
+    /** QA R117: the open urgent alerts of the patient, confirmed at the discharge; null in a hand-built unit test. */
+    private com.example.hms.service.support.DischargeOpenAlerts openAlerts;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setOpenAlerts(com.example.hms.service.support.DischargeOpenAlerts openAlerts) {
+        this.openAlerts = openAlerts;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<com.example.hms.payload.dto.discharge.DischargeOpenAlertDTO> getOpenAlerts(UUID admissionId) {
+        Admission admission = loadTenantScopedAdmission(admissionId);
+        return openAlerts == null ? List.of()
+            : openAlerts.openAt(admission.getPatient().getId(), admission.getHospital().getId());
+    }
+
     @Override
     @Transactional
     public AdmissionResponseDTO dischargePatient(UUID admissionId, AdmissionDischargeRequestDTO request) {
@@ -451,6 +467,8 @@ public class AdmissionServiceImpl implements AdmissionService {
         // source of its diagnosis, and the dialog's instructions go into it.
         String dischargeDiagnosis = stayEncounters.dischargeDiagnosisOfStay(admission,
             request.getDischargeDiagnosis(), request.getDischargeInstructions());
+        int alertsLeftOpen = openAlerts == null ? 0 : openAlerts.requireConfirmed(admission.getPatient().getId(),
+            admission.getHospital().getId(), request.getConfirmOpenAlerts());
 
         admission.discharge(
             request.getDischargeDisposition(),
@@ -466,7 +484,7 @@ public class AdmissionServiceImpl implements AdmissionService {
 
         admission = admissionRepository.save(admission);
         // The discharge itself, in the audit trail (the cost estimate counts it).
-        com.example.hms.service.CommittedActivityAudit.discharged(auditEventLogService, admission);
+        com.example.hms.service.CommittedActivityAudit.discharged(auditEventLogService, admission, alertsLeftOpen);
 
         // The stay's encounter carries the discharge (D151), then it and only
         // it is completed (D134).

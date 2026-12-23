@@ -122,6 +122,16 @@ public interface ObstetricAlertEscalationRepository extends JpaRepository<Obstet
         """)
     List<Object[]> findOpenPatientMarks(@Param("hospitalId") UUID hospitalId);
 
+    /** QA R117: the alerts of one patient at one hospital that nobody has acknowledged or closed, the oldest first. */
+    @Query("""
+        SELECT e FROM ObstetricAlertEscalation e
+        WHERE e.hospitalId = :hospitalId AND e.patientId = :patientId
+          AND e.acknowledgedAt IS NULL AND e.ladderBacklog = false
+        ORDER BY e.createdAt ASC
+        """)
+    List<ObstetricAlertEscalation> findOpenOfPatient(@Param("hospitalId") UUID hospitalId,
+                                                     @Param("patientId") UUID patientId);
+
     /** QA D4101: the open alerts this user documented: she cannot acknowledge them, and must know they wait. */
     @Query("""
         SELECT e FROM ObstetricAlertEscalation e

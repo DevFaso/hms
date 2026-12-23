@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { of, throwError, Subject } from 'rxjs';
@@ -625,5 +625,50 @@ describe('PrenatalTabComponent: the front desk (RCPT-CLIN)', () => {
   it('hides the high-risk flag from a receptionist and keeps it for a midwife', () => {
     expect(create(['ROLE_RECEPTIONIST']).componentInstance.frontDeskOnly()).toBeTrue();
     expect(create(['ROLE_MIDWIFE']).componentInstance.frontDeskOnly()).toBeFalse();
+  });
+
+  describe('QA R117-I-07: the last menstrual period of the maternal history', () => {
+    const recent = (): string => {
+      const day = new Date();
+      day.setDate(day.getDate() - 90);
+      return day.toISOString().slice(0, 10);
+    };
+
+    function pick(roles: string[], history: unknown, typed = '') {
+      const fixture = create(roles);
+      const tab = fixture.componentInstance;
+      if (typed) tab.onLmpTyped(typed);
+      const http = TestBed.inject(HttpTestingController);
+      tab.onPatientPicked({ id: 'p-1' } as PatientResponse);
+      const calls = http.match((r) => r.url.includes('/patient/p-1/current'));
+      calls.forEach((call) => call.flush(history as never));
+      fixture.detectChanges();
+      return { fixture, tab, calls };
+    }
+
+    it('is proposed for the schedule, says where it comes from, and goes with the patient', () => {
+      const lmp = recent();
+      const { fixture, tab } = pick(['ROLE_MIDWIFE'], {
+        menstrualHistory: { lastMenstrualPeriod: lmp },
+      });
+      const hint = () =>
+        (fixture.nativeElement as HTMLElement).querySelector('[data-testid="pn-lmp-from-history"]');
+      expect(tab.lmpDate).toBe(lmp);
+      expect(hint()).not.toBeNull();
+
+      tab.onPatientPicked(null);
+      fixture.detectChanges();
+      expect(tab.lmpDate).toBe('');
+      expect(hint()).toBeNull();
+    });
+
+    it('never replaces a date already typed, and is not asked for by the front desk', () => {
+      const history = { menstrualHistory: { lastMenstrualPeriod: recent() } };
+      expect(pick(['ROLE_MIDWIFE'], history, '2026-05-10').tab.lmpDate).toBe('2026-05-10');
+      TestBed.resetTestingModule();
+      const desk = pick(['ROLE_RECEPTIONIST'], history);
+      expect(desk.calls.length).toBe(0);
+      expect(desk.tab.lmpDate).toBe('');
+    });
   });
 });

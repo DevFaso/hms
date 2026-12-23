@@ -831,6 +831,49 @@ class AdmissionServiceImplTest {
         assertThat(service.dischargePatient(admissionId, request)).isEqualTo(response);
     }
 
+    /** QA R117: open urgent alerts are confirmed, never a block, and the audit row of the discharge says so. */
+    @Test
+    void r117_openUrgentAlertsAreConfirmedAtTheDischarge_andAudited() {
+        com.example.hms.service.AuditEventLogService audit =
+            mock(com.example.hms.service.AuditEventLogService.class);
+        service.setAuditEventLogService(audit);
+        com.example.hms.repository.ObstetricAlertEscalationRepository alerts =
+            mock(com.example.hms.repository.ObstetricAlertEscalationRepository.class);
+        when(alerts.findOpenOfPatient(hospitalId, patientId)).thenReturn(java.util.List.of(
+            new com.example.hms.model.labor.ObstetricAlertEscalation(),
+            new com.example.hms.model.labor.ObstetricAlertEscalation()));
+        service.setOpenAlerts(new com.example.hms.service.support.DischargeOpenAlerts(alerts,
+            mock(com.example.hms.service.i18n.NotificationLocalizer.class)));
+        Admission admission = new Admission();
+        admission.setId(admissionId);
+        admission.setStatus(AdmissionStatus.ACTIVE);
+        admission.setPatient(patient);
+        admission.setHospital(hospital);
+        AdmissionDischargeRequestDTO request = new AdmissionDischargeRequestDTO();
+        request.setDischargingProviderId(staffId);
+        request.setDischargeDisposition(DischargeDisposition.HOME);
+        request.setDischargeSummary("Recovered, no complication");
+        when(admissionRepository.findById(admissionId)).thenReturn(Optional.of(admission));
+        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+
+        assertThatThrownBy(() -> service.dischargePatient(admissionId, request))
+            .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
+                refused -> assertThat(refused.getField()).isEqualTo("confirmOpenAlerts"));
+        assertThat(admission.getStatus()).isEqualTo(AdmissionStatus.ACTIVE);
+        verify(audit, never()).logEvent(any());
+
+        request.setConfirmOpenAlerts(true);
+        when(admissionRepository.save(admission)).thenReturn(admission);
+        service.dischargePatient(admissionId, request);
+
+        assertThat(admission.getStatus()).isEqualTo(AdmissionStatus.DISCHARGED);
+        org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> event =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(audit, times(1)).logEvent(event.capture());
+        assertThat(event.getValue().getEventDescription()).isEqualTo("Stay discharged with urgent alerts not "
+            + "acknowledged (2), confirmed by the discharging physician");
+    }
+
     /** R115: a discharge made in the application is the audit event the cost estimate counts, once. */
     @Test
     void dischargePatient_auditsTheDischargeOnce_andNeverForARefusedSecondOne() {

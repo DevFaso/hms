@@ -77,8 +77,10 @@ describe('AdmissionsComponent', () => {
     requestScope = 'h1';
     dischargeService = jasmine.createSpyObj<DischargeService>('DischargeService', [
       'summaryForEncounter',
+      'openAlerts',
     ]);
     dischargeService.summaryForEncounter.and.returnValue(of(null));
+    dischargeService.openAlerts.and.returnValue(of([]));
     prescriptionService = jasmine.createSpyObj<PrescriptionService>('PrescriptionService', [
       'list',
     ]);
@@ -803,6 +805,16 @@ describe('AdmissionsComponent', () => {
       expect(component.showDischargeModal()).toBeFalse();
     });
 
+    it('QA R117-I-04: a refused discharge reads the alerts again; a stay without any sends no confirmation', () => {
+      component.confirmDischarge(adm());
+      admissionService.discharge.and.returnValue(throwError(() => new Error('x')));
+      component.executeDischarge();
+      expect(component.dischargeRefusals()).toBe(1);
+      expect('confirmOpenAlerts' in admissionService.discharge.calls.mostRecent().args[1]).toBe(
+        false,
+      );
+    });
+
     const written = (overrides: Partial<DischargeSummary> = {}) =>
       ({
         id: 's1',
@@ -1098,7 +1110,10 @@ describe('AdmissionsComponent row actions (rendered, D527)', () => {
           useValue: { canWrite: () => true, refresh: () => undefined },
         },
         { provide: AdmissionService, useValue: admissions },
-        { provide: DischargeService, useValue: { summaryForEncounter: () => of(null) } },
+        {
+          provide: DischargeService,
+          useValue: { summaryForEncounter: () => of(null), openAlerts: () => of([]) },
+        },
         { provide: HospitalService, useValue: hospitals },
         { provide: StaffService, useValue: staff },
         { provide: PatientService, useValue: jasmine.createSpyObj('PatientService', ['list']) },

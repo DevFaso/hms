@@ -30,11 +30,42 @@ public final class OrderTimeline {
      * @param orderedAt  when the order was placed
      * @param field      the request property the refusal names
      * @param messageKey the translated reason (EN/FR/ES)
+     * @see #reasonBeforeOrder for a sample, which may have been collected first
      */
     public static void refuseBeforeOrder(LocalDateTime stepAt, LocalDateTime orderedAt, String field,
                                          String messageKey) {
         if (stepAt != null && orderedAt != null && stepAt.isBefore(orderedAt.truncatedTo(ChronoUnit.MINUTES))) {
             throw new FieldBusinessException(field, messageKey);
         }
+    }
+
+    /** The request property and the column of a sample's reason. */
+    public static final String REASON_FIELD = "collectedBeforeOrderReason";
+    static final String REASON_REQUIRED = "lab.specimen.collectedBeforeOrder";
+    static final String REASON_LENGTH = "lab.specimen.beforeOrderReasonLength";
+    static final int REASON_MIN = 3;
+    static final int REASON_MAX = 500;
+
+    /**
+     * Owner decision: a sample is often drawn first and its order entered afterwards (an emergency, a ward round),
+     * so a collection dated before the order is accepted with a short reason, and refused on {@code collectedAt}
+     * without one. Compared to the minute, as above.
+     *
+     * @return the reason to store, trimmed; null when the collection does not precede the order (a reason sent
+     *         with an ordinary time explains nothing and is not kept)
+     */
+    public static String reasonBeforeOrder(LocalDateTime collectedAt, LocalDateTime orderedAt, String reason) {
+        if (collectedAt == null || orderedAt == null
+                || !collectedAt.isBefore(orderedAt.truncatedTo(ChronoUnit.MINUTES))) {
+            return null;
+        }
+        String given = reason == null ? "" : reason.trim();
+        if (given.isEmpty()) {
+            throw new FieldBusinessException("collectedAt", REASON_REQUIRED);
+        }
+        if (given.length() < REASON_MIN || given.length() > REASON_MAX) {
+            throw new FieldBusinessException(REASON_FIELD, REASON_LENGTH);
+        }
+        return given;
     }
 }

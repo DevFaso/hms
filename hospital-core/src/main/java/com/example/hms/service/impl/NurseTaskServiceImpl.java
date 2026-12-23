@@ -292,6 +292,34 @@ public class NurseTaskServiceImpl implements NurseTaskService {
 
     /** QA D776: the roles a patient can be handed over to. */
     static final Set<String> HANDOFF_RECIPIENT_ROLE_CODES = Set.of("ROLE_NURSE", "ROLE_MIDWIFE", "ROLE_DOCTOR");
+    /** QA R117: the notice of a handoff to the colleague who takes the patient; its reference is the handoff. */
+    public static final String HANDOFF_REFERENCE_TYPE = "NURSE_HANDOFF";
+    static final String HANDOFF_TITLE_KEY = "nurse.handoff.notice.inBasketTitle";
+    static final String HANDOFF_BODY_KEY = "nurse.handoff.notice.inBasketBody";
+
+    /** After the commit, in the In-Basket and the bell; null in a hand-built unit test. */
+    private com.example.hms.service.support.StaffNoticeDelivery staffNotices;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setStaffNotices(com.example.hms.service.support.StaffNoticeDelivery staffNotices) {
+        this.staffNotices = staffNotices;
+    }
+
+    /** Who hands over which patient, to whoever takes them: nothing of what the handoff says. */
+    private void tellRecipient(NurseHandoff handoff) {
+        if (staffNotices == null || handoff.getId() == null) {
+            return;
+        }
+        userRepository.findById(handoff.getRecipientUserId()).map(com.example.hms.service.support.StaffNoticeDelivery.Reader::of).ifPresent(recipient -> {
+            String patientName = Objects.requireNonNullElse(handoff.getPatient().getFullName(), "");
+            var notice = new com.example.hms.service.support.StaffNoticeDelivery.Notice(handoff.getHospital().getId(),
+                HANDOFF_REFERENCE_TYPE, handoff.getId(), com.example.hms.enums.InBasketItemType.TASK,
+                com.example.hms.enums.InBasketPriority.NORMAL, HANDOFF_TITLE_KEY, HANDOFF_BODY_KEY,
+                List.of(patientName, Objects.requireNonNullElse(handoff.getCreatedByName(), "")),
+                new com.example.hms.service.support.StaffNoticeDelivery.About(handoff.getPatient().getId(), patientName, null));
+            staffNotices.afterCommit(notice, List.of(recipient));
+        });
+    }
 
     /* ── Inner record ─────────────────────────────────────────────────── */
 
@@ -1233,7 +1261,9 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             .recipientName(resolveNurseName(recipientId))
             .build();
 
-        return toHandoffSummary(nurseHandoffRepository.save(handoff), nurseUserId);
+        NurseHandoff saved = nurseHandoffRepository.save(handoff);
+        tellRecipient(saved);
+        return toHandoffSummary(saved, nurseUserId);
     }
 
     @Override
@@ -1263,6 +1293,9 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         handoff.setCompletedAt(LocalDateTime.now());
         handoff.setCompletedByName(resolveNurseName(nurseUserId));
         nurseHandoffRepository.save(handoff);
+        if (staffNotices != null) {
+            staffNotices.withdraw(handoffId, HANDOFF_REFERENCE_TYPE);
+        }
     }
 
     private static boolean addressedTo(NurseHandoff h, UUID userId) {

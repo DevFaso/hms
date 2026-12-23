@@ -51,6 +51,17 @@ describe('MicroTabComponent', () => {
     component.patientId = 'p1';
   });
 
+  it('says why a sample was collected before its order', () => {
+    microServiceSpy.listForPatient.and.returnValue(
+      of([culture({ collectedBeforeOrderReason: 'Ordered afterwards' }), culture({ id: 'c2' })]),
+    );
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelectorAll('[data-testid="culture-before-order"]').length,
+    ).toBe(1);
+  });
+
   it('shows the empty state when the patient has no cultures', () => {
     fixture.detectChanges();
 

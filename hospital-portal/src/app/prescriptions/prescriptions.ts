@@ -72,6 +72,7 @@ import {
 } from '../shared/medication-form-routes';
 import { PRN_MAX_INTERVAL_HOURS } from '../shared/as-needed-frequency';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
+import { RevealOnShowDirective } from '../shared/a11y/reveal-on-show.directive';
 import { isStepUpRefusal } from '../services/step-up';
 import { MfaService } from '../auth/mfa.service';
 import { refuseFields } from '../shared/forms/invalid-fields';
@@ -273,6 +274,7 @@ const RX_DURATION_IDS = ['rx-duration', 'rx-duration-unit'];
     PatientSafetyHeaderComponent,
     DateTimePipe,
     ListEscapeDirective,
+    RevealOnShowDirective,
     SubmitGuardDirective,
     PersonNamePipe,
     ModalDialogDirective,
@@ -475,7 +477,7 @@ export class PrescriptionsComponent implements OnInit {
    * ("Doublon possible") keeps the dialog open so the cards can be read, but
    * the dialog is no longer a create form: its fields are locked, the Create
    * button is gone and a second press can never post the same order again.
-   * Only Close remains (focused). Reset when a form is opened or closed.
+   * Only Close remains. Reset when a form is opened or closed.
    */
   readonly createdWithAdvisories = signal(false);
   /** QA round 30: the longest minimum interval the form accepts, in hours. */
@@ -1555,10 +1557,10 @@ export class PrescriptionsComponent implements OnInit {
           this.closeModal();
         } else if (!this.editing()) {
           // QA D1345: the order exists now. The dialog stays to show the
-          // cards, locked, with Close focused: a second press of Create
-          // posted a duplicate order.
+          // cards, locked, with Close as its only button: a second press of
+          // Create posted a duplicate order. QA R117-D-02: focus goes to the
+          // cards (appRevealOnShow), not past them to Close.
           this.createdWithAdvisories.set(true);
-          this.focusCreatedClose();
         }
       },
       error: (err) => {
@@ -1591,15 +1593,6 @@ export class PrescriptionsComponent implements OnInit {
         this.saving.set(false);
       },
     });
-  }
-
-  /** QA D1345: focus moves to the dialog's Close once the order is created (after the view shows it). */
-  private focusCreatedClose(): void {
-    setTimeout(() => {
-      this.host.nativeElement
-        .querySelector<HTMLElement>('[data-testid="rx-created-close"]')
-        ?.focus();
-    }, 0);
   }
 
   /** Cleared when the modal closes so a stale advisory does not leak between rxes. */

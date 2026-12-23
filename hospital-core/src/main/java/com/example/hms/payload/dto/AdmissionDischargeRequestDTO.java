@@ -54,4 +54,10 @@ public class AdmissionDischargeRequestDTO {
     /** QA D2553: what the follow-up is for (the summary's follow-up entry holds 1000). */
     @jakarta.validation.constraints.Size(max = 500, message = "{admissionDischarge.followUpPurpose.size}")
     private String followUpPurpose;
+
+    /**
+     * QA R117: the clinician was shown the urgent alerts of the patient nobody has acknowledged and discharges all
+     * the same. Asked for only when there are some; recorded with the discharge in the audit trail.
+     */
+    private Boolean confirmOpenAlerts;
 }

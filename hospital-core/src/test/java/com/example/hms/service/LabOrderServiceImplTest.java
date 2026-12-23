@@ -275,6 +275,28 @@ class LabOrderServiceImplTest {
         assertThat(result).isSameAs(responseDTO);
     }
 
+    /** The portal sends no order time on an update; @PreUpdate then stamped « now » over the stored one. */
+    @Test
+    void anUpdateThatNamesNoOrderTimeKeepsTheStoredOne() {
+        mockCommonLookups();
+        UUID labOrderId = UUID.randomUUID();
+        LabOrder existing = existingLabOrder(labOrderId);
+        LocalDateTime placedAt = existing.getOrderDatetime();
+        when(labOrderRepository.findById(labOrderId)).thenReturn(Optional.of(existing));
+        when(labOrderRepository.save(any(LabOrder.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(labOrderMapper.toLabOrderResponseDTO(any(LabOrder.class)))
+            .thenReturn(LabOrderResponseDTO.builder().build());
+
+        labOrderService.updateLabOrder(labOrderId,
+            baseRequestBuilder().id(labOrderId).orderDatetime(null).build(), Locale.ENGLISH);
+        assertThat(existing.getOrderDatetime()).isEqualTo(placedAt);
+
+        LocalDateTime corrected = placedAt.minusHours(1);
+        labOrderService.updateLabOrder(labOrderId,
+            baseRequestBuilder().id(labOrderId).orderDatetime(corrected).build(), Locale.ENGLISH);
+        assertThat(existing.getOrderDatetime()).isEqualTo(corrected);
+    }
+
     /** QA D266: URGENT and STAT orders were stored as ROUTINE (the request's priority was never copied). */
     @Test
     void createLabOrderStoresTheRequestedPriority() {

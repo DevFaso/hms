@@ -38,6 +38,9 @@ class InBasketAcknowledgerGuardTest {
      * after checking a new creator's recipients.
      */
     private static final Map<String, Set<String>> CREATORS = new TreeMap<>(Map.of(
+        // QA R117: a critical imaging finding, for the clinicians who hold one of IN_BASKET_ROLE_CODES there.
+        "service/ImagingCriticalNotificationService.java",
+        Set.of("ROLE_DOCTOR", "ROLE_PHYSICIAN", "ROLE_SURGEON", "ROLE_NURSE", "ROLE_MIDWIFE"),
         // V381: the critical alert of an incompatible release made with no physician reachable, and its overdue
         // countersignature: whoever may countersign (AUTHORISER_ROLE_CODES) and the laboratory directors.
         "service/transfusion/IncompatibleReleaseNotices.java",

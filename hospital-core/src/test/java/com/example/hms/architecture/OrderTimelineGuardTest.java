@@ -12,6 +12,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -39,6 +40,15 @@ class OrderTimelineGuardTest {
     private static final Map<String, String> CHECKED_BY_CALLER = Map.of(
         "mapper/ImagingReportMapper.java", "service/impl/ImagingReportServiceImpl.java");
 
+    /**
+     * Owner decision: the writers of a SAMPLE's collection time, which accept one before the order with a reason
+     * they store. Everything else that happens to an order (an imaging study) is refused before it, whatever is said.
+     */
+    private static final Set<String> SAMPLE_WRITERS = Set.of(
+        "service/LabSpecimenServiceImpl.java", "service/impl/MicroCultureServiceImpl.java");
+    private static final String REFUSES = "OrderTimeline.refuseBeforeOrder(";
+    private static final String ASKS_WHY = "OrderTimeline.reasonBeforeOrder(";
+
     /** Writers whose time belongs to no order, with the reason. */
     private static final Map<String, String> NOT_ORDER_BOUND = Map.of(
         "mapper/EncounterTreatmentMapper.java", "a treatment given in an encounter; no order precedes it",
@@ -64,15 +74,40 @@ class OrderTimelineGuardTest {
                 }
                 Path checker = MAIN.resolve(CHECKED_BY_CALLER.getOrDefault(relative, relative));
                 String checkerSource = SourceScan.stripComments(Files.readString(checker, StandardCharsets.UTF_8));
-                if (!checkerSource.contains("OrderTimeline.refuseBeforeOrder(")) {
+                if (!checkerSource.contains(SAMPLE_WRITERS.contains(relative) ? ASKS_WHY : REFUSES)) {
                     unchecked.add(relative + ":" + SourceScan.lineOf(source, m.start()));
                 }
             }
         }
         assertThat(writers).as("the scan still finds the step-time writers").isGreaterThanOrEqualTo(3);
         assertThat(unchecked)
-            .as("a step time taken from a request is checked with OrderTimeline.refuseBeforeOrder, or listed in "
-                + "NOT_ORDER_BOUND with the reason it belongs to no order")
+            .as("a step time taken from a request is checked with OrderTimeline.refuseBeforeOrder (a sample: "
+                + "reasonBeforeOrder), or listed in NOT_ORDER_BOUND with the reason it belongs to no order")
             .isEmpty();
+    }
+
+    @Test
+    @DisplayName("only a sample may precede its order, and its writers store the reason they were given")
+    void onlyTheSampleWritersAcceptAReason() throws IOException {
+        List<String> accepting = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(MAIN)) {
+            for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                String source = SourceScan.stripComments(Files.readString(file, StandardCharsets.UTF_8));
+                if (source.contains(ASKS_WHY)) {
+                    String relative = MAIN.relativize(file).toString().replace('\\', '/');
+                    accepting.add(relative);
+                    assertThat(source).as(relative + " checks the same time both ways").doesNotContain(REFUSES);
+                    // Each accepted time is written with its reason: as many reasons stored as times asked about.
+                    assertThat(count(source, "ollectedBeforeOrderReason\\((?:beforeOrderReason|kept)\\)"))
+                        .as(relative + " stores the reason of every early collection")
+                        .isEqualTo(count(source, "OrderTimeline\\.reasonBeforeOrder\\("));
+                }
+            }
+        }
+        assertThat(accepting).containsExactlyInAnyOrderElementsOf(SAMPLE_WRITERS);
+    }
+
+    private static long count(String source, String regex) {
+        return Pattern.compile(regex).matcher(source).results().count();
     }
 }

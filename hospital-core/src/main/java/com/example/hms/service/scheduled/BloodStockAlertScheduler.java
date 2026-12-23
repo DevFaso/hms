@@ -1,6 +1,5 @@
 package com.example.hms.service.scheduled;
 
-import com.example.hms.config.SecurityConstants;
 import com.example.hms.enums.InBasketItemType;
 import com.example.hms.enums.InBasketPriority;
 import com.example.hms.model.User;
@@ -29,8 +28,7 @@ import java.util.UUID;
 @Slf4j
 @RequiredArgsConstructor
 public class BloodStockAlertScheduler {
-    private static final Set<String> ROLES = Set.of(SecurityConstants.ROLE_LAB_DIRECTOR,
-        SecurityConstants.ROLE_LAB_SCIENTIST, SecurityConstants.ROLE_LAB_TECHNICIAN, SecurityConstants.ROLE_LAB_MANAGER);
+    private static final Set<String> ROLES = com.example.hms.service.transfusion.BloodBankNotices.BLOOD_BANK_ROLE_CODES;
     private static final String TITLE = "transfusion.stock.alert.title";
     private static final String BODY_LOW = "transfusion.stock.alert.body.low";
     private static final String BODY_EXPIRING = "transfusion.stock.alert.body.expiring";

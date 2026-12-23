@@ -42,6 +42,9 @@ public interface AdmissionService {
      */
     AdmissionResponseDTO dischargePatient(UUID admissionId, AdmissionDischargeRequestDTO request);
 
+    /** QA R117: the urgent alerts of the stay's patient nobody has acknowledged, for the discharge screen. */
+    java.util.List<com.example.hms.payload.dto.discharge.DischargeOpenAlertDTO> getOpenAlerts(UUID admissionId);
+
     /**
      * Cancel admission
      */

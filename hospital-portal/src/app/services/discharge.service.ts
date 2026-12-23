@@ -20,7 +20,21 @@ export interface DischargeApprovalDecision {
   doctorNote?: string;
   rejectionReason?: string;
   dischargeDiagnosis?: string;
+  /** QA R117: the doctor read the patient's open urgent alerts and discharges all the same. */
+  confirmOpenAlerts?: boolean;
 }
+
+/** QA R117: an urgent alert of the patient nobody has acknowledged, worded by the server. */
+export interface DischargeOpenAlert {
+  id: string;
+  /** The kind of alert, in the reader's language. */
+  label: string | null;
+  message: string | null;
+  raisedAt: string | null;
+}
+
+/** What the dialog discharges: the stay itself, or a nurse's request the doctor approves. */
+export type DischargeOpenAlertsSource = 'stay' | 'approval';
 
 export interface DischargeApproval {
   id: string;
@@ -184,6 +198,12 @@ export class DischargeService {
 
   requestApproval(req: DischargeApprovalRequest): Observable<DischargeApproval> {
     return this.http.post<DischargeApproval>(this.approvalsUrl, req);
+  }
+
+  /** QA R117: the open urgent alerts of the patient about to be discharged. */
+  openAlerts(source: DischargeOpenAlertsSource, id: string): Observable<DischargeOpenAlert[]> {
+    const base = source === 'stay' ? '/admissions' : this.approvalsUrl;
+    return this.http.get<DischargeOpenAlert[]>(`${base}/${id}/open-alerts`);
   }
 
   approve(id: string, decision: DischargeApprovalDecision): Observable<DischargeApproval> {
