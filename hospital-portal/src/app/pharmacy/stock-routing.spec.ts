@@ -1089,6 +1089,27 @@ describe('StockRoutingComponent', () => {
     });
   });
 
+  it('QA r115: a partner whose formulary is not known can be chosen, and the desk is told', () => {
+    const partner = { ...stockCheckResponse.data.partnerPharmacies[0], hasOnFormulary: false };
+    component.selected.set(component.queue()[0]);
+    component.stockResult.set({ ...stockCheckResponse.data, partnerPharmacies: [partner] });
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).toContain('PHARMACY.FORMULARY_UNKNOWN');
+    const choose = el.querySelector<HTMLButtonElement>('[data-testid="route-here-partner-1"]')!;
+    expect(isSubmitBlocked(choose)).toBeFalse();
+
+    choose.click();
+    fixture.detectChanges();
+    expect(component.showPartnerForm()).toBeTrue();
+    expect(el.querySelector('[data-testid="partner-formulary-unknown"]')).not.toBeNull();
+
+    component.closePartnerForm();
+    component.openPartnerForm({ ...partner, hasOnFormulary: true });
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="partner-formulary-unknown"]')).toBeNull();
+  });
+
   it('exposes exactly one current step while selecting and checking stock', () => {
     const el: HTMLElement = fixture.nativeElement;
     const current = () =>

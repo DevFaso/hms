@@ -90,7 +90,8 @@ class CancelledOrderChargeSourceTest {
         unit.setStatus(BloodUnitStatus.ISSUED);
         when(units.findByRequest_IdOrderByUnitNumberAsc(request.getId())).thenReturn(List.of(unit));
 
-        List<VisitChargeSource.VisitCharge> charges = new TransfusionChargeSource(repo, units).charges(visit);
+        List<VisitChargeSource.VisitCharge> charges = new TransfusionChargeSource(repo, units,
+            mock(com.example.hms.repository.TransfusionAdministrationRepository.class)).charges(visit);
 
         assertThat(charges).singleElement().extracting(VisitChargeSource.VisitCharge::sourceOrderId)
             .isEqualTo(request.getId());

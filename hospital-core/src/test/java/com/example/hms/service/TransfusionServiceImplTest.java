@@ -1598,9 +1598,15 @@ class TransfusionServiceImplTest {
         when(unitRepository.findByRequest_IdOrderByUnitNumberAsc(admin.getRequest().getId()))
             .thenReturn(List.of(unitOnRequest));
 
+        var events = org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class);
+        service.setEventPublisher(events);
+
         service.completeAdministration(admin.getId(), 300);
 
         assertThat(admin.getRequest().getStatus()).isEqualTo(TransfusionRequestStatus.COMPLETED);
+        // QA r115: a finished transfusion is handed to billing, for a request no visit bills.
+        verify(events).publishEvent(new com.example.hms.event.BillableOrderServedEvent(
+            com.example.hms.service.billing.BillableOrderType.TRANSFUSION, admin.getRequest().getId(), hospitalId));
     }
 
     @Test
@@ -3195,5 +3201,49 @@ class TransfusionServiceImplTest {
                 assertThat(item.getReferenceId()).isEqualTo(bag.getId());
                 assertThat(item.getBodyKey()).isEqualTo(TransfusionServiceImpl.RECOVER_INCOMPATIBLE_BODY_KEY);
             });
+    }
+
+    // ── QA r115: the visit of a request, and the hand-off to billing ────
+
+    private com.example.hms.model.Encounter visitOf(Patient whose) {
+        com.example.hms.model.Encounter visit = new com.example.hms.model.Encounter();
+        visit.setId(UUID.randomUUID());
+        visit.setHospital(hospital);
+        visit.setPatient(whose);
+        visit.setEncounterDate(LocalDateTime.now());
+        return visit;
+    }
+
+    private TransfusionRequestRequestDTO.TransfusionRequestRequestDTOBuilder anEmergencyRequest() {
+        when(bloodGroupRepository.findByPatient_IdAndHospital_IdAndSupersededFalse(patientId, hospitalId))
+            .thenReturn(Optional.empty());
+        when(requestRepository.save(any())).thenAnswer(call -> call.getArgument(0));
+        return TransfusionRequestRequestDTO.builder().patientId(patientId)
+            .productType(BloodProductType.PACKED_RED_CELLS).unitsRequested(1).indication("Haemorrhage")
+            .urgency(TransfusionUrgency.EMERGENCY);
+    }
+
+    @Test
+    void aRequestThatNamesNoVisitIsFiledOnThePatientsOpenOne() {
+        com.example.hms.model.Encounter visit = visitOf(patient);
+        when(encounterRepository.findByPatient_IdAndHospital_IdAndStatusNotIn(patientId, hospitalId,
+            com.example.hms.enums.EncounterStatus.CLOSED)).thenReturn(java.util.List.of(visit));
+
+        service.createRequest(anEmergencyRequest().build());
+
+        verify(requestRepository).save(org.mockito.ArgumentMatchers.argThat(saved -> saved.getEncounter() == visit));
+    }
+
+    @Test
+    void aRequestIsFiledOnlyOnThePatientsOwnVisit() {
+        Patient someoneElse = new Patient();
+        someoneElse.setId(UUID.randomUUID());
+        com.example.hms.model.Encounter visit = visitOf(someoneElse);
+        when(encounterRepository.findById(visit.getId())).thenReturn(Optional.of(visit));
+        TransfusionRequestRequestDTO request = anEmergencyRequest().encounterId(visit.getId()).build();
+
+        assertThatThrownBy(() -> service.createRequest(request))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        verify(requestRepository, never()).save(any());
     }
 }

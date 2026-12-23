@@ -155,6 +155,17 @@ public class ProcedureOrder extends BaseEntity {
     @Column(name = "operative_note", columnDefinition = "text")
     private String operativeNote;
 
+    /** QA r115 (V741): why the act started with no consent recorded; who gave the reason, and when. */
+    @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedStringConverter.class)
+    @Column(name = "start_without_consent_reason", columnDefinition = "TEXT")
+    private String startWithoutConsentReason;
+
+    @Column(name = "start_without_consent_by")
+    private java.util.UUID startWithoutConsentBy;
+
+    @Column(name = "start_without_consent_at")
+    private LocalDateTime startWithoutConsentAt;
+
     @Column(name = "checklist_confirmed", nullable = false)
     private boolean checklistConfirmed;
 }

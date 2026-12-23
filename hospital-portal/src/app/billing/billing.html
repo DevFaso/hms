@@ -102,6 +102,10 @@
     </section>
   }
 
+  @if (canSeeUnbilledOrders) {
+    <app-unbilled-orders [canBill]="canBillOrders" (billed)="onOrderBilled($event)" />
+  }
+
   <div class="summary-cards">
     <div class="summary-card">
       <span class="material-symbols-outlined card-icon total">receipt_long</span>
