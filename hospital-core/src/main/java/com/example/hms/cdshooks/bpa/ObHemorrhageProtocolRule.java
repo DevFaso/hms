@@ -15,7 +15,6 @@ import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -53,7 +52,7 @@ public class ObHemorrhageProtocolRule implements BpaRule {
      */
     private static final List<String> POSTPARTUM_HINTS = List.of(
         "postpartum", "post-partum", "post partum", "puerperium",
-        "puerperal", "o72", "o73", "o85", "z39"
+        "puerperal", "suites de couches", "posparto", "puerperio", "o72", "o73", "o85", "z39"
     );
 
     private final BpaProtocolRepository protocolRepository;
@@ -93,8 +92,8 @@ public class ObHemorrhageProtocolRule implements BpaRule {
 
     boolean isPostpartum(List<PatientProblem> problems) {
         return problems.stream().anyMatch(p ->
-            matchesAny(p.getProblemCode(), POSTPARTUM_HINTS)
-                || matchesAny(p.getProblemDisplay(), POSTPARTUM_HINTS));
+            ChartWords.anyIn(p.getProblemCode(), POSTPARTUM_HINTS)
+                || ChartWords.anyIn(p.getProblemDisplay(), POSTPARTUM_HINTS));
     }
 
     Optional<HemorrhageSignal> detectSignal(List<PatientVitalSign> vitals) {
@@ -114,12 +113,6 @@ public class ObHemorrhageProtocolRule implements BpaRule {
             }
         }
         return Optional.empty();
-    }
-
-    private static boolean matchesAny(String value, List<String> hints) {
-        if (value == null || value.isBlank()) return false;
-        String lower = value.toLowerCase(Locale.ROOT);
-        return hints.stream().anyMatch(lower::contains);
     }
 
     private CdsCard buildCard(BpaProtocol protocol, HemorrhageSignal signal, java.time.ZoneId zone) {

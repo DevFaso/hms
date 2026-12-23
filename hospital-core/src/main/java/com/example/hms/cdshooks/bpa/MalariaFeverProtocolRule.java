@@ -16,7 +16,6 @@ import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -50,11 +49,12 @@ public class MalariaFeverProtocolRule implements BpaRule {
      * ICD-10 B50–B54 covers human Plasmodium spp.
      */
     private static final List<String> MALARIA_PROBLEM_HINTS = List.of(
-        "malaria", "plasmodium", "b50", "b51", "b52", "b53", "b54"
+        "malaria", "palud", "plasmodium", "b50", "b51", "b52", "b53", "b54"
     );
     private static final List<String> ANTIMALARIAL_HINTS = List.of(
         "artemether", "lumefantrine", "artesunate", "amodiaquine",
-        "quinine", "mefloquine", "chloroquine", "primaquine", "doxycycline"
+        "quinine", "mefloquine", "chloroquine", "primaquine", "doxycycline",
+        "artemisinin", "piperaquine", "pyronaridine", "coartem"
     );
 
     private final BpaProtocolRepository protocolRepository;
@@ -117,19 +117,13 @@ public class MalariaFeverProtocolRule implements BpaRule {
 
     boolean hasActiveMalariaProblem(List<PatientProblem> problems) {
         return problems.stream().anyMatch(p ->
-            matchesAny(p.getProblemCode(), MALARIA_PROBLEM_HINTS)
-                || matchesAny(p.getProblemDisplay(), MALARIA_PROBLEM_HINTS));
+            ChartWords.anyIn(p.getProblemCode(), MALARIA_PROBLEM_HINTS)
+                || ChartWords.anyIn(p.getProblemDisplay(), MALARIA_PROBLEM_HINTS));
     }
 
     boolean hasActiveAntimalarial(List<Prescription> prescriptions) {
         return prescriptions.stream().anyMatch(p ->
-            matchesAny(p.getMedicationName(), ANTIMALARIAL_HINTS));
-    }
-
-    private static boolean matchesAny(String value, List<String> hints) {
-        if (value == null || value.isBlank()) return false;
-        String lower = value.toLowerCase(Locale.ROOT);
-        return hints.stream().anyMatch(lower::contains);
+            ChartWords.anyIn(p.getMedicationName(), ANTIMALARIAL_HINTS));
     }
 
     private CdsCard buildCard(BpaProtocol protocol, PatientVitalSign feverEvent,

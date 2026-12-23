@@ -33,7 +33,7 @@ class AdultParacetamolGuardTest {
     private static final Path ENGINE = MAIN.resolve("cdshooks/rules/CdsRuleEngine.java");
     /** QA D1515: a read of a patient's prescriptions, the repository's patient finders, whatever the field is called. */
     private static final java.util.regex.Pattern PRESCRIPTION_READ =
-        java.util.regex.Pattern.compile("(?i)prescriptions?+(?:Repository)?+\\.findByPatient_Id");
+        java.util.regex.Pattern.compile("(?i)prescriptions?+(?:Repository)?+\\.(?:findByPatient_Id|findSentAcross)");
 
     private static List<Path> javaSources() throws IOException {
         try (Stream<Path> walk = Files.walk(MAIN)) {
@@ -123,9 +123,11 @@ class AdultParacetamolGuardTest {
             }
         }
         assertThat(ownSets).as("a status set of its own beside PrescriptionStatus.isInForce()").isEmpty();
-        // The three readers: the engine's context, the paracetamol facts and the BPA engine. A new one is checked above.
+        // The readers: the engine's context, the paracetamol facts, the BPA engine, and the orders other hospitals
+        // wrote (QA R117-J-09), which never hold a proposal. A new one is checked above.
         assertThat(readers).containsExactlyInAnyOrder("cdshooks/rules/CdsRuleEngine.java",
-            "cdshooks/rules/ParacetamolFactsReader.java", "cdshooks/bpa/BpaRuleEngine.java");
+            "cdshooks/rules/ParacetamolFactsReader.java", "cdshooks/bpa/BpaRuleEngine.java",
+            "cdshooks/rules/OtherHospitalOrders.java");
         assertThat(code(MAIN.resolve("cdshooks/rules/CdsRuleEngine.java")))
             .contains("return order != null && order.getStatus() != null && order.getStatus().isInForce();")
             .contains("return inForce(order) || (order != null && order.getStatus() != null && order.getStatus().isProposal());");

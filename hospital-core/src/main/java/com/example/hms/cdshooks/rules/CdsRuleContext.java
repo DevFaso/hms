@@ -3,6 +3,7 @@ package com.example.hms.cdshooks.rules;
 import com.example.hms.model.Patient;
 import com.example.hms.model.Prescription;
 import com.example.hms.model.medication.MedicationCatalogItem;
+import com.example.hms.persistence.JpaProxyUtils;
 
 import java.util.List;
 import java.util.UUID;
@@ -36,7 +37,8 @@ import java.util.UUID;
  * @param patientWeightKg          most recent recorded weight in kg, when
  *                                 available (may be null — pediatric rule
  *                                 then degrades to advisory)
- * @param activePrescriptions      the patient's other orders, hospital-scoped:
+ * @param activePrescriptions      the patient's other orders, of this hospital and, still
+ *                                 running, of those the caller may read ({@link OtherHospitalOrders}):
  *                                 in force or proposed (QA D1523), read ONLY by
  *                                 the duplicate-order and DDI rules, never by an
  *                                 exposure total or a dose limit
@@ -96,6 +98,19 @@ public record CdsRuleContext(
             proposedDoseMg, proposedCatalogItem, patientWeightKg, activePrescriptions,
             activePrescriptionRxnorms, proposedFrequency, proposedDoseUnits, patientWeightRecordedAt,
             proposedPrnDosesPerDay, paracetamolFacts, OrderedRoute.NOT_STATED);
+    }
+
+    /**
+     * QA R117-J-09: the name of the hospital that wrote {@code order} when it is not this one, else {@code null}. The
+     * hospital of an order written here is LAZY and is never loaded: its id is read off the proxy.
+     */
+    String otherHospitalOf(Prescription order) {
+        UUID wroteIt = order == null ? null : JpaProxyUtils.idOf(order.getHospital());
+        return hospitalId == null || wroteIt == null || wroteIt.equals(hospitalId) ? null : order.getHospital().getName();
+    }
+
+    boolean holdsAnotherHospitalsOrder() {
+        return activePrescriptions.stream().anyMatch(order -> otherHospitalOf(order) != null);
     }
 
     /** This context for an order written with this route and formulation. */

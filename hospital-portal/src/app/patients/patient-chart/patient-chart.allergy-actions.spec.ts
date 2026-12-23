@@ -6,7 +6,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { PatientChartComponent } from './patient-chart.component';
-import { PatientAllergy, PatientService } from '../../services/patient.service';
+import { PatientAllergy, PatientProblem, PatientService } from '../../services/patient.service';
 import { HospitalRegistration, RegistrationService } from '../../services/registration.service';
 import { ToastService } from '../../core/toast.service';
 import { RoleContextService } from '../../core/role-context.service';
@@ -39,6 +39,7 @@ describe('PatientChartComponent — allergy actions (QA D527)', () => {
     hospitalId: string;
     registrations: Partial<HospitalRegistration>[];
     allergies: PatientAllergy[];
+    problems?: PatientProblem[];
   }) {
     const patientService = jasmine.createSpyObj<PatientService>('PatientService', [
       'listAllergies',
@@ -47,7 +48,9 @@ describe('PatientChartComponent — allergy actions (QA D527)', () => {
       'getDoctorTimeline',
     ]);
     patientService.listAllergies.and.returnValue(of({ items: opts.allergies, withheld: false }));
-    patientService.listDiagnoses.and.returnValue(of({ items: [], withheld: false }));
+    patientService.listDiagnoses.and.returnValue(
+      of({ items: opts.problems ?? [], withheld: false }),
+    );
     patientService.listChartUpdates.and.returnValue(
       of({ items: { content: [], totalElements: 0 }, withheld: false }),
     );
@@ -266,5 +269,31 @@ describe('PatientChartComponent — allergy actions (QA D527)', () => {
       allergies: [],
     });
     expect(desk.fixture.componentInstance.showProblemActions()).toBeFalse();
+  });
+
+  it('QA R117-J-01: a diagnosis of another hospital offers no edit, sensitivity or delete', () => {
+    const diagnosis = (hospitalId: string): PatientProblem =>
+      ({
+        id: 'pb-' + hospitalId,
+        problemDisplay: 'Pneumopathie',
+        hospitalId,
+        hospitalName: hospitalId,
+      }) as unknown as PatientProblem;
+    const { fixture } = setup({
+      role: 'ROLE_DOCTOR',
+      hospitalId: HOSPITAL_B,
+      registrations: [{ hospitalId: HOSPITAL_B, active: true }],
+      allergies: [],
+      problems: [diagnosis(HOSPITAL_A), diagnosis(HOSPITAL_B)],
+    });
+    fixture.componentInstance.setSection('problems');
+    fixture.detectChanges();
+    const rows = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr'),
+    ) as HTMLElement[];
+
+    expect(rows.length).toBe(2);
+    expect(rows[0].querySelector('.action-link')).toBeNull();
+    expect(rows[1].querySelector('[data-testid="problem-edit"]')).not.toBeNull();
   });
 });

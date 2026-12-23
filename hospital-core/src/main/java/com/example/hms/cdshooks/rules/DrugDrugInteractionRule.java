@@ -5,7 +5,6 @@ import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard;
 import com.example.hms.cdshooks.dto.CdsHookDtos.Source;
 import com.example.hms.enums.InteractionSeverity;
-import com.example.hms.enums.PrescriptionStatus;
 import com.example.hms.model.Prescription;
 import com.example.hms.model.medication.DrugInteraction;
 import com.example.hms.repository.DrugInteractionRepository;
@@ -17,6 +16,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -70,28 +70,45 @@ public class DrugDrugInteractionRule implements CdsRule {
         if (proposed == null || proposed.isBlank()) return List.of();
 
         List<CdsCard> cards = new ArrayList<>();
-        for (Map.Entry<String, PrescriptionStatus> other : otherOrders(context, proposed).entrySet()) {
-            String existing = other.getKey();
-            // proposed is always one side of the pair; findInteractionBetween is bidirectional.
-            String pairKey = canonicalPair(proposed, existing);
-            int sep = pairKey.indexOf('|');
-            repository.findInteractionBetween(pairKey.substring(0, sep), pairKey.substring(sep + 1))
-                .filter(DrugInteraction::isActive)
-                .ifPresent(di -> cards.add(buildCard(di, other.getValue())));
+        for (Found found : interactions(context, proposed)) {
+            cards.add(buildCard(found.interaction(), found.other(), context));
         }
         return cards;
     }
 
+    @Override
+    public List<Prescription> ordersNamed(CdsRuleContext context) {
+        String proposed = context.proposedRxnormCode();
+        return proposed == null || proposed.isBlank() ? List.of()
+            : interactions(context, proposed).stream().map(Found::other).filter(Objects::nonNull).toList();
+    }
+
+    /** An interaction of the proposed drug, and the order it is with ({@code null} at a position with none). */
+    private record Found(DrugInteraction interaction, Prescription other) {
+    }
+
+    private List<Found> interactions(CdsRuleContext context, String proposed) {
+        List<Found> found = new ArrayList<>();
+        for (Map.Entry<String, Prescription> other : otherOrders(context, proposed).entrySet()) {
+            // proposed is always one side of the pair; findInteractionBetween is bidirectional.
+            String pairKey = canonicalPair(proposed, other.getKey());
+            int sep = pairKey.indexOf('|');
+            repository.findInteractionBetween(pairKey.substring(0, sep), pairKey.substring(sep + 1))
+                .filter(DrugInteraction::isActive)
+                .ifPresent(di -> found.add(new Found(di, other.getValue())));
+        }
+        return found;
+    }
+
     /**
-     * The other orders' RxNorms, in their order, each once: mapped to {@code null} when an order in force
-     * carries it, else to the status of the proposal (a draft, an order waiting for its signature) that
-     * does, so the card says the other order is not signed yet (QA D1523). A proposal older than the
-     * duplicate check's look-back is left out: an abandoned draft is not an order the patient may soon be
-     * on, and must not hold every later order on a critical interaction. A position with no order beside
-     * it counts as in force, as before.
+     * The other orders by RxNorm, in their order, each once: an order in force before a proposal (a draft, an
+     * order waiting for its signature), whose card says it is not signed yet (QA D1523), and this hospital's before
+     * another's. A proposal older than the duplicate check's look-back is left out: an abandoned draft is not an
+     * order the patient may soon be on, and must not hold every later order on a critical interaction. A position
+     * with no order beside it counts as in force, as before.
      */
-    private static Map<String, PrescriptionStatus> otherOrders(CdsRuleContext context, String proposed) {
-        Map<String, PrescriptionStatus> others = new LinkedHashMap<>();
+    private static Map<String, Prescription> otherOrders(CdsRuleContext context, String proposed) {
+        Map<String, Prescription> others = new LinkedHashMap<>();
         List<Prescription> orders = context.activePrescriptions();
         List<String> rxnorms = context.activePrescriptionRxnorms();
         LocalDateTime cutoff = LocalDateTime.now(ZoneId.systemDefault()).minus(DuplicateMedicationOrderRule.LOOKBACK);
@@ -101,30 +118,41 @@ public class DrugDrugInteractionRule implements CdsRule {
                 continue;
             }
             Prescription order = i < orders.size() ? orders.get(i) : null;
-            if (order == null || order.getStatus() == null || !order.getStatus().isProposal()) {
-                others.put(rx, null);
-            } else if (!others.containsKey(rx)
-                && (order.getCreatedAt() == null || !order.getCreatedAt().isBefore(cutoff))) {
-                // containsKey, not putIfAbsent: a null value (in force) must not be replaced.
-                others.put(rx, order.getStatus());
+            // containsKey: a null value is a position with no order, in force, and is not replaced.
+            boolean first = !others.containsKey(rx);
+            if (!isProposal(order)) {
+                if (first || isProposal(others.get(rx))) {
+                    others.put(rx, order);
+                }
+            } else if (first && (order.getCreatedAt() == null || !order.getCreatedAt().isBefore(cutoff))) {
+                others.put(rx, order);
             }
         }
         return others;
+    }
+
+    private static boolean isProposal(Prescription order) {
+        return order != null && order.getStatus() != null && order.getStatus().isProposal();
     }
 
     private static String canonicalPair(String a, String b) {
         return a.compareTo(b) <= 0 ? a + "|" + b : b + "|" + a;
     }
 
-    private CdsCard buildCard(DrugInteraction di, PrescriptionStatus proposalStatus) {
+    private CdsCard buildCard(DrugInteraction di, Prescription other, CdsRuleContext context) {
         String summary = text.get("cds.ddi.summary", "Drug-drug interaction: {0} ↔ {1} ({2})",
             // QA D1134: the severity agrees with "interaction" (feminine in French and Spanish).
             di.getDrug1Name(), di.getDrug2Name(), text.severityWord(di.getSeverity()));
         String detail = composeDetail(di);
-        if (proposalStatus != null) {
+        if (isProposal(other)) {
             String proposal = text.get("cds.ddi.proposal",
-                "The other order is not signed yet (status: {0}).", text.enumWord(proposalStatus));
+                "The other order is not signed yet (status: {0}).", text.enumWord(other.getStatus()));
             detail = detail == null ? proposal : detail + " " + proposal;
+        }
+        String elsewhere = context.otherHospitalOf(other);
+        if (elsewhere != null) {
+            String where = text.get("cds.otherHospital", "The other order was written at another hospital: {0}.", elsewhere);
+            detail = detail == null ? where : detail + " " + where;
         }
         return new CdsCard(
             summary,

@@ -883,11 +883,13 @@ public class LabResultMapper {
         return new PatientInfo(fullName);
     }
 
+    /**
+     * Read off the proxy, as {@link #resolvePerformingHospitalId}: QA R117-J-05, the validation list does not load
+     * the hospital, so a result came out of no hospital and lost the record number this hospital gave the patient.
+     */
     private String resolveHospitalId(LabOrder order) {
-        if (order.getHospital() == null || !Hibernate.isInitialized(order.getHospital())) {
-            return null;
-        }
-        return order.getHospital().getId() != null ? order.getHospital().getId().toString() : null;
+        java.util.UUID id = com.example.hms.persistence.JpaProxyUtils.idOf(order.getHospital());
+        return id != null ? id.toString() : null;
     }
 
     /**

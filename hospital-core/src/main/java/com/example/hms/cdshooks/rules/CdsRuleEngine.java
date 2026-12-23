@@ -90,6 +90,14 @@ public class CdsRuleEngine {
         this.cardText = cardText;
     }
 
+    /** QA R117-J-09: absent when built outside Spring, and only this hospital's orders are then read. */
+    private OtherHospitalOrders otherHospitalOrders;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setOtherHospitalOrders(OtherHospitalOrders otherHospitalOrders) {
+        this.otherHospitalOrders = otherHospitalOrders;
+    }
+
     @org.springframework.beans.factory.annotation.Value("${hms.cds.rules.fail-fast:false}")
     public void setFailFast(boolean failFast) {
         this.failFast = failFast;
@@ -229,6 +237,18 @@ public class CdsRuleEngine {
                 .toList();
         }
         List<String> activeRxnorms = mapRxnorms(active, hospitalId);
+        List<Prescription> elsewhere = patient == null ? List.of() : ordersOfOtherHospitals(patient.getId(), hospitalId);
+        if (!elsewhere.isEmpty()) {
+            // This hospital's first; a code is read in the catalogue of the hospital that wrote it.
+            active = new ArrayList<>(active);
+            activeRxnorms = new ArrayList<>(activeRxnorms);
+            for (Map.Entry<UUID, List<Prescription>> hospital : elsewhere.stream()
+                    .collect(java.util.stream.Collectors.groupingBy(p -> p.getHospital().getId(),
+                        java.util.LinkedHashMap::new, java.util.stream.Collectors.toList())).entrySet()) {
+                active.addAll(hospital.getValue());
+                activeRxnorms.addAll(mapRxnorms(hospital.getValue(), hospital.getKey()));
+            }
+        }
 
         Optional<PatientVitalSign> weighed = patient == null
             ? Optional.empty() : loadLatestWeighing(patient.getId(), hospitalId);
@@ -266,6 +286,35 @@ public class CdsRuleEngine {
         return order.productAmbiguous() ? route.withFormOfAnUnidentifiedProduct() : route;
     }
 
+    /** QA R117-J-09: the orders other hospitals wrote; a failed read costs its cards, never the order (QA D1121). */
+    private List<Prescription> ordersOfOtherHospitals(UUID patientId, UUID hospitalId) {
+        if (otherHospitalOrders == null) {
+            return List.of();
+        }
+        try {
+            return otherHospitalOrders.read(patientId, hospitalId);
+        } catch (RuntimeException ex) {
+            if (failFast) {
+                throw ex;
+            }
+            logger.error("CDS read of the other hospitals' orders threw {}: {}",
+                ex.getClass().getSimpleName(), ex.getMessage(), ex);
+            return List.of();
+        }
+    }
+
+    /** Accounts for the other hospitals' orders the rule's {@code cards} name. */
+    public void recordOtherHospitalOrdersNamed(CdsRule rule, CdsRuleContext context, List<CdsCard> cards) {
+        if (cards.isEmpty() || otherHospitalOrders == null || !context.holdsAnotherHospitalsOrder()) {
+            return;
+        }
+        List<Prescription> named = rule.ordersNamed(context).stream()
+            .filter(order -> context.otherHospitalOf(order) != null).toList();
+        if (!named.isEmpty()) {
+            otherHospitalOrders.recordShown(context.patient().getId(), context.hospitalId(), named);
+        }
+    }
+
     /** QA D1121: as a rule that throws, a failed read costs its cards, never the order. */
     private ParacetamolFacts readParacetamolFacts(Patient patient, UUID hospitalId, String name,
                                                   MedicationCatalogItem item, UUID editedOrderId, boolean takeHome) {
@@ -290,7 +339,10 @@ public class CdsRuleEngine {
         for (CdsRule rule : rules) {
             try {
                 List<CdsCard> ruleCards = rule.evaluate(context);
-                if (ruleCards != null) cards.addAll(ruleCards);
+                if (ruleCards != null) {
+                    cards.addAll(ruleCards);
+                    recordOtherHospitalOrdersNamed(rule, context, ruleCards);
+                }
             } catch (RuntimeException ex) {
                 // Defensive: a buggy rule must not block a clinician from
                 // signing. Log and continue with the rest. QA D1121: ERROR

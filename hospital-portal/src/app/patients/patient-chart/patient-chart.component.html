@@ -257,10 +257,12 @@
                 @if (showProblemActions()) {
                   <td>
                     <div class="action-group">
-                      @if (canEditProblems()) {
+                      <!-- QA R117-J-01: another hospital's diagnosis is changed there; the server refuses it here. -->
+                      @if (canEditProblems() && !isForeignRow(p)) {
                         <button
                           type="button"
                           class="action-link"
+                          data-testid="problem-edit"
                           (click)="openEditProblem(p)"
                           [title]="'COMMON.EDIT' | translate"
                           [attr.aria-label]="'COMMON.EDIT' | translate"
@@ -268,7 +270,7 @@
                           <span class="material-symbols-outlined">edit</span>
                         </button>
                       }
-                      @if (canTagProblems() && !p.enteredInError) {
+                      @if (canTagProblems() && !p.enteredInError && !isForeignRow(p)) {
                         <button
                           type="button"
                           class="action-link"
@@ -280,7 +282,7 @@
                           <span class="material-symbols-outlined">shield_lock</span>
                         </button>
                       }
-                      @if (canRemoveProblems()) {
+                      @if (canRemoveProblems() && !isForeignRow(p)) {
                         <button
                           type="button"
                           class="action-link delete-link"
