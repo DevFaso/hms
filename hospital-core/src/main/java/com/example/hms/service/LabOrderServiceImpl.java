@@ -1230,8 +1230,13 @@ public class LabOrderServiceImpl implements LabOrderService {
         if (!BEFORE_COLLECTION.contains(labOrder.getStatus())) {
             return false;
         }
-        String cancelReason = normalizeOptionalText(reason);
-        labOrder.setCancellationReason(cancelReason != null && cancelReason.length() > MAX_CANCELLATION_REASON
+        // The shared cancel rules (QA D1066 / D1098); after the check above none of them can refuse.
+        com.example.hms.service.support.CancelledOrders.requireNotCancelled(labOrder.getStatus(),
+            "lab.order.cancelledNoResult");
+        com.example.hms.service.support.CancelledOrders.requireResultStaysClosed(labOrder.getStatus(),
+            LabOrderStatus.CANCELLED, RESULTED_STATES);
+        String cancelReason = com.example.hms.service.support.CancelledOrders.requireCancelReason(reason, "reason");
+        labOrder.setCancellationReason(cancelReason.length() > MAX_CANCELLATION_REASON
             ? cancelReason.substring(0, MAX_CANCELLATION_REASON) : cancelReason);
         // The cancel's own steps: CANCELLED with its reason (it then leaves every bill, LabOrderChargeSource),
         // and the prescriber told (QA D4149); no person cancelled it, so they are always told.
