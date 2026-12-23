@@ -45,6 +45,7 @@ import { CashSessionComponent } from './cash-session/cash-session.component';
 import { InvoiceRefundsComponent } from './refunds/invoice-refunds.component';
 import { InvoicePayerSharesComponent } from './payer-shares/invoice-payer-shares.component';
 import { RefundQueueComponent } from './refunds/refund-queue.component';
+import { UnbilledOrdersComponent } from './unbilled-orders/unbilled-orders.component';
 import { formatCfa } from '../shared/i18n/app-locale';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { DashPipe } from '../shared/pipes/dash.pipe';
@@ -153,6 +154,7 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
     InvoiceRefundsComponent,
     InvoicePayerSharesComponent,
     RefundQueueComponent,
+    UnbilledOrdersComponent,
     RouterLink,
     FiscalNoticeComponent,
     LinePreAuthorisationComponent,
@@ -194,6 +196,31 @@ export class BillingComponent implements OnInit {
     'ROLE_BILLING_SPECIALIST',
     'ROLE_RECEPTIONIST',
   ]);
+
+  /** QA r115: who reads the orders to bill, and who bills them (UnbilledOrderController); the server checks again. */
+  // rbac-inline-ok: the list's reader roles, no route of its own
+  readonly canSeeUnbilledOrders = this.roleContext.hasAnyActiveRole([
+    'ROLE_SUPER_ADMIN',
+    'ROLE_HOSPITAL_ADMIN',
+    'ROLE_BILLING_SPECIALIST',
+    'ROLE_ACCOUNTANT',
+  ]);
+  get canBillOrders(): boolean {
+    return (
+      this.capabilities.canWrite('moneyWrite') &&
+      // rbac-inline-ok: the billing writers, less the super-admin
+      this.roleContext.hasAnyActiveRole([
+        'ROLE_HOSPITAL_ADMIN',
+        'ROLE_BILLING_SPECIALIST',
+        'ROLE_ACCOUNTANT',
+      ])
+    );
+  }
+  /** QA r115: an order was billed: its draft opens, and the list and the tiles are read again. */
+  onOrderBilled(invoiceId: string): void {
+    this.reloadInvoicesAfterChange(this.page());
+    this.openInvoiceById(invoiceId);
+  }
 
   /** QA D1059: the date range of the last search run, which the KPI tiles follow. */
   private appliedRange: { fromDate?: string; toDate?: string } = {};

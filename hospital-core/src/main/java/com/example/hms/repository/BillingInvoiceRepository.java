@@ -474,4 +474,20 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
     /** QA CX-002: invoices per status, by the database. */
     @org.springframework.data.jpa.repository.Query("SELECT CAST(i.status AS string) AS label, COUNT(i) AS total FROM BillingInvoice i GROUP BY i.status")
     java.util.List<PlatformCountRows.StatusCount> countPerStatus();
+
+    /** QA r115: this patient's unpaid drafts of the day that hold orders carried out without a visit, the oldest first. */
+    @org.springframework.data.jpa.repository.Query("""
+           SELECT b.id FROM BillingInvoice b
+            WHERE b.patient.id = :patientId AND b.hospital.id = :hospitalId
+              AND b.encounter IS NULL
+              AND b.status = com.example.hms.enums.InvoiceStatus.DRAFT
+              AND b.amountPaid = 0
+              AND b.notesCode = :notesCode
+              AND b.invoiceDate = :day
+            ORDER BY b.createdAt ASC, b.id ASC
+           """)
+    java.util.List<UUID> findOrderDraftIds(@org.springframework.data.repository.query.Param("patientId") UUID patientId,
+                                           @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+                                           @org.springframework.data.repository.query.Param("notesCode") String notesCode,
+                                           @org.springframework.data.repository.query.Param("day") java.time.LocalDate day);
 }

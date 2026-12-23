@@ -177,6 +177,34 @@ export class ProcedureOrdersComponent implements OnInit {
   cancelReason = '';
   operativeNote = '';
   checklistConfirmed = false;
+  /** QA r115: why the act starts with no consent recorded. */
+  startWithoutConsentReason = '';
+
+  /** QA r115: the act needs a consent to start, and none is recorded: the start step asks why. */
+  startsWithoutConsent(order: ProcedureOrderResponse | null): boolean {
+    return !!order?.consentRequiredToStart && !order.consentObtained;
+  }
+
+  /** The server's own minimum (ClinicalOverrideReason): ten characters that are not spaces. */
+  private consentReasonMissing(): boolean {
+    return (
+      this.startsWithoutConsent(this.viewedOrder()) &&
+      this.startWithoutConsentReason.replace(/\s/g, '').length < 10
+    );
+  }
+
+  private checklistMissing(): boolean {
+    return !!this.viewedOrder()?.preProcedureInstructions?.trim() && !this.checklistConfirmed;
+  }
+
+  /** A reason was typed, and is too short: the refusal says so instead of asking for one. */
+  consentReasonTooShort(): boolean {
+    return (
+      this.detailAction() === 'start' &&
+      !!this.startWithoutConsentReason.trim() &&
+      this.consentReasonMissing()
+    );
+  }
 
   ngOnInit(): void {
     this.load();
@@ -375,6 +403,7 @@ export class ProcedureOrdersComponent implements OnInit {
     this.detailAction.set(action);
     this.operativeNote = '';
     this.checklistConfirmed = false;
+    this.startWithoutConsentReason = '';
     if (action === 'schedule') {
       this.scheduleDatetime = order?.scheduledDatetime
         ? toLocalInputValue(order.scheduledDatetime)
@@ -434,7 +463,7 @@ export class ProcedureOrdersComponent implements OnInit {
   stepIncomplete(): boolean {
     return this.detailAction() === 'finish'
       ? !this.operativeNote.trim()
-      : !!this.viewedOrder()?.preProcedureInstructions?.trim() && !this.checklistConfirmed;
+      : this.checklistMissing() || this.consentReasonMissing();
   }
 
   confirmStep(): void {
@@ -453,6 +482,9 @@ export class ProcedureOrdersComponent implements OnInit {
             status: 'IN_PROGRESS',
             procedureConfirmed: true,
             checklistConfirmed: this.checklistConfirmed,
+            ...(this.startsWithoutConsent(order)
+              ? { startWithoutConsentReason: this.startWithoutConsentReason.trim() }
+              : {}),
           }
         : {
             status: 'COMPLETED',

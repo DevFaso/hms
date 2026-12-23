@@ -87,6 +87,10 @@ export interface ProcedureOrderResponse extends ProcedureOrderBase {
   completedAt?: string | null;
   operativeNote?: string;
   checklistConfirmed?: boolean;
+  /** QA r115: the act starts with a recorded consent or a reason (sedation, wider anaesthesia, surgery). */
+  consentRequiredToStart?: boolean;
+  startWithoutConsentReason?: string | null;
+  startWithoutConsentAt?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -94,6 +98,8 @@ export interface ProcedureOrderResponse extends ProcedureOrderBase {
 /** Only these groups are applied by the backend update — the rest is ignored. */
 export interface ProcedureOrderUpdate {
   procedureConfirmed?: boolean;
+  /** QA r115: why an act that needs a consent starts with none recorded. */
+  startWithoutConsentReason?: string;
   checklistConfirmed?: boolean;
   operativeNote?: string;
   status?: ProcedureOrderStatus;

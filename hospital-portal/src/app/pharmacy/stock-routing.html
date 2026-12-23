@@ -313,7 +313,7 @@
                           {{
                             partner.hasOnFormulary
                               ? ('PHARMACY.ON_FORMULARY' | translate)
-                              : ('PHARMACY.NOT_ON_FORMULARY' | translate)
+                              : ('PHARMACY.FORMULARY_UNKNOWN' | translate)
                           }}
                         </span>
                       </td>
@@ -322,11 +322,7 @@
                           class="btn-sm btn-primary"
                           (click)="openPartnerForm(partner)"
                           [disabled]="saving()"
-                          [appSubmitGuard]="
-                            !partner.hasOnFormulary
-                              ? ('SUBMIT_GUARD.NOT_ON_FORMULARY' | translate)
-                              : routeBlockReason()
-                          "
+                          [appSubmitGuard]="routeBlockReason()"
                           [attr.data-testid]="'route-here-' + partner.pharmacyId"
                         >
                           {{ 'PHARMACY.ROUTE_HERE' | translate }}
@@ -364,6 +360,12 @@
         >
         <span class="value">{{ selectedPartner()?.pharmacyName }}</span>
       </div>
+      @if (selectedPartner() && !selectedPartner()!.hasOnFormulary) {
+        <!-- QA r115: nothing on file says what this partner stocks: it can be chosen, and the desk is told. -->
+        <p role="status" class="field-hint" data-testid="partner-formulary-unknown">
+          {{ 'PHARMACY.FORMULARY_UNKNOWN_NOTICE' | translate }}
+        </p>
+      }
       <div class="form-group">
         <label for="routingReason">{{ 'PHARMACY.REASON' | translate }}</label>
         <textarea

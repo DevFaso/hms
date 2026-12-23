@@ -984,6 +984,7 @@ export interface PartnerOption {
   pharmacyType: string;
   city: string;
   phoneNumber: string;
+  /** False when nothing on file says the partner stocks it: unknown, not « does not stock it » (QA r115). */
   hasOnFormulary: boolean;
 }
 
