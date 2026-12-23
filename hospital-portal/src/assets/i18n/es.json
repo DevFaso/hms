@@ -18361,6 +18361,7 @@
   "BLOOD_GROUP": {
     "MISSING_MAY_BE_ELSEWHERE": "No registrado aquí: otro hospital puede tenerlo (registros no compartidos)",
     "TYPED_ELSEWHERE": "tipificado en {{lab}} el {{date}}, volver a comprobar antes de cualquier transfusión",
+    "TYPED_ELSEWHERE_UNDATED": "tipificado en {{lab}}, volver a comprobar antes de cualquier transfusión",
     "CONFIRMED_SHORT": "confirmado por el laboratorio",
     "CONFIRMED_BY_LAB": "confirmado por el laboratorio ({{lab}}, {{date}})",
     "THE_LAB": "laboratorio",

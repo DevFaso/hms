@@ -148,6 +148,7 @@ class PatientStoryboardServiceImplTest {
         assertThat(strip.gender()).isEqualTo(patient.getGender());
         assertThat(strip.latestWeightKg()).isEqualTo(12.0);
         assertThat(strip.latestWeightRecordedAt()).isEqualTo(weighedAt);
+        assertThat(strip.latestWeightHospitalName()).as("a weight taken here names no hospital").isNull();
         assertThat(strip.allergies())
             .extracting(com.example.hms.payload.dto.pharmacy.DispensePatientStripDTO.Allergy::allergenDisplay)
             .containsExactly("Penicillin", "Sulfa");
@@ -193,6 +194,8 @@ class PatientStoryboardServiceImplTest {
         assertThat(dto.getPatient().getLatestWeightKg()).isEqualTo(62.0);
         assertThat(dto.getPatient().getLatestWeightHospitalName()).isEqualTo("Clinique Test Nongr-Maasem");
         assertThat(strip.latestWeightKg()).isEqualTo(62.0);
+        // Rex review of #1778: the dispense strip names the hospital the weight comes from, as the header does.
+        assertThat(strip.latestWeightHospitalName()).isEqualTo("Clinique Test Nongr-Maasem");
         org.mockito.Mockito.verify(reachRecorder, org.mockito.Mockito.atLeastOnce()).recordReach(eq(PATIENT_ID),
             eq(HOSPITAL_ID), any(), org.mockito.ArgumentMatchers.isNull(),
             eq(java.util.Map.of(elsewhere.toString(), 1L)), org.mockito.ArgumentMatchers.contains("weight"));

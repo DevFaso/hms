@@ -689,6 +689,45 @@ class GeneralReferralServiceImplTest {
     }
 
     @Test
+    @DisplayName("getReferralsByPatient counts only the third-hospital referrals as disclosures when sharing is open")
+    void aReferralAddressedHereIsNeverCountedAsACrossHospitalRead() {
+        UUID sendingHospitalId = UUID.randomUUID();
+        Hospital sending = new Hospital();
+        sending.setId(sendingHospitalId);
+        Hospital elsewhere = new Hospital();
+        elsewhere.setId(UUID.randomUUID());
+        Hospital here = new Hospital();
+        here.setId(hospitalId);
+        GeneralReferral addressedHere = buildReferral();
+        addressedHere.setId(UUID.randomUUID());
+        addressedHere.setHospital(sending);
+        addressedHere.setReceivingHospital(here);
+        addressedHere.setStatus(ReferralStatus.ACKNOWLEDGED);
+        addressedHere.setSubmittedAt(java.time.LocalDateTime.now());
+        GeneralReferral thirdParty = buildReferral();
+        thirdParty.setId(UUID.randomUUID());
+        thirdParty.setHospital(sending);
+        thirdParty.setReceivingHospital(elsewhere);
+        thirdParty.setStatus(ReferralStatus.ACKNOWLEDGED);
+        thirdParty.setSubmittedAt(java.time.LocalDateTime.now());
+        Set<UUID> readable = Set.of(hospitalId, sendingHospitalId);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(recordAccessPolicy.readableHospitalIds(any(), eq(patientId), eq(hospitalId))).thenReturn(readable);
+        when(referralRepository.findByPatient_IdAndHospital_IdInOrderByCreatedAtDesc(patientId, readable))
+                .thenReturn(List.of(addressedHere, thirdParty));
+        when(referralRepository.findByPatient_IdAndReceivingHospital_IdOrderByCreatedAtDesc(patientId, hospitalId))
+                .thenReturn(List.of(addressedHere));
+
+        List<GeneralReferralResponseDTO> result = service.getReferralsByPatient(patientId);
+
+        assertThat(result).extracting(GeneralReferralResponseDTO::getId)
+                .containsExactlyInAnyOrder(addressedHere.getId(), thirdParty.getId());
+        // Rex review of #1778: the receiving hospital is a party to the referral addressed to it.
+        verify(reachRecorder).recordReach(eq(patientId), eq(hospitalId), any(), isNull(),
+                eq(Map.of(sendingHospitalId.toString(), 1L)), anyString());
+    }
+
+    @Test
     @DisplayName("getReferralsByReferringProvider delegates to repository")
     void getReferralsByReferringProvider() {
         when(referralRepository.findByReferringProviderIdOrderByCreatedAtDesc(referringProviderId))

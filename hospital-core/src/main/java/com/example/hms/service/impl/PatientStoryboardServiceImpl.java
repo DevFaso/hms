@@ -118,6 +118,7 @@ public class PatientStoryboardServiceImpl implements PatientStoryboardService {
             patient.getGender(),
             weighing.map(com.example.hms.model.PatientVitalSign::getWeightKg).orElse(null),
             weighing.map(com.example.hms.model.PatientVitalSign::getRecordedAt).orElse(null),
+            weighedElsewhereName(weighing, hospitalId),
             allergies.stream()
                 .map(a -> new DispensePatientStripDTO.Allergy(a.getId(), a.getAllergenDisplay(), a.getSeverity()))
                 .toList(),
@@ -226,7 +227,6 @@ public class PatientStoryboardServiceImpl implements PatientStoryboardService {
             ? latestWeighing(patient.getId(), hospitalId)
             : sharedLatestWeighing(patient.getId(), hospitalId, requesterUserId,
                 "Cross-hospital weight read on the treatment relationship");
-        UUID weighedAt = weighing.map(v -> CrossHospitalReachRecorder.hospitalIdOf(v.getHospital())).orElse(null);
         return PatientHeaderDTO.builder()
             .id(patient.getId())
             .firstName(patient.getFirstName())
@@ -244,9 +244,18 @@ public class PatientStoryboardServiceImpl implements PatientStoryboardService {
             .latestWeightKg(weighing.map(com.example.hms.model.PatientVitalSign::getWeightKg).orElse(null))
             .latestWeightRecordedAt(weighing.map(com.example.hms.model.PatientVitalSign::getRecordedAt)
                 .orElse(null))
-            .latestWeightHospitalName(weighedAt != null && hospitalId != null && !hospitalId.equals(weighedAt)
-                ? weighing.map(v -> v.getHospital().getName()).orElse(null) : null)
+            .latestWeightHospitalName(weighedElsewhereName(weighing, hospitalId))
             .build();
+    }
+
+    /**
+     * QA R116-P5-07: the hospital a weight was taken at when it is not the reading one (null for a weight taken
+     * here, or none). Every surface that shows the shared weight (chart header, dispense strip) names it with this.
+     */
+    static String weighedElsewhereName(Optional<com.example.hms.model.PatientVitalSign> weighing, UUID hospitalId) {
+        UUID weighedAt = weighing.map(v -> CrossHospitalReachRecorder.hospitalIdOf(v.getHospital())).orElse(null);
+        return weighedAt != null && hospitalId != null && !hospitalId.equals(weighedAt)
+            ? weighing.map(v -> v.getHospital().getName()).orElse(null) : null;
     }
 
     /**

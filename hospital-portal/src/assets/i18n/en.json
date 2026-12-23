@@ -18361,6 +18361,7 @@
   "BLOOD_GROUP": {
     "MISSING_MAY_BE_ELSEWHERE": "Not recorded here: another hospital may hold it (records withheld)",
     "TYPED_ELSEWHERE": "typed at {{lab}} on {{date}}, re-check before any transfusion",
+    "TYPED_ELSEWHERE_UNDATED": "typed at {{lab}}, re-check before any transfusion",
     "CONFIRMED_SHORT": "confirmed by the laboratory",
     "CONFIRMED_BY_LAB": "confirmed by the laboratory ({{lab}}, {{date}})",
     "THE_LAB": "laboratory",

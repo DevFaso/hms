@@ -61,7 +61,7 @@ class DispensePatientStripServiceTest {
     @DisplayName("an order on the queue gives its patient's strip, at the active hospital")
     void anOrderOnTheQueueGivesItsStrip() {
         DispensePatientStripDTO strip =
-            new DispensePatientStripDTO(PATIENT, null, 34, "FEMALE", 61.0, null, List.of(), false);
+            new DispensePatientStripDTO(PATIENT, null, 34, "FEMALE", 61.0, null, null, List.of(), false);
         when(storyboard.getDispenseStrip(PATIENT, HOSPITAL)).thenReturn(strip);
 
         assertThat(service.stripFor(PRESCRIPTION, PATIENT)).isSameAs(strip);
@@ -97,7 +97,7 @@ class DispensePatientStripServiceTest {
 
         prescription.setTakeHome(true);
         DispensePatientStripDTO strip =
-            new DispensePatientStripDTO(PATIENT, null, 34, "FEMALE", null, null, List.of(), false);
+            new DispensePatientStripDTO(PATIENT, null, 34, "FEMALE", null, null, null, List.of(), false);
         when(storyboard.getDispenseStrip(PATIENT, HOSPITAL)).thenReturn(strip);
         assertThat(service.stripFor(PRESCRIPTION, PATIENT)).isSameAs(strip);
     }
@@ -108,7 +108,7 @@ class DispensePatientStripServiceTest {
     void onlyAnOrderOnTheQueue(PrescriptionStatus status) {
         prescription.setStatus(status);
         DispensePatientStripDTO strip =
-            new DispensePatientStripDTO(PATIENT, null, 34, "FEMALE", null, null, List.of(), false);
+            new DispensePatientStripDTO(PATIENT, null, 34, "FEMALE", null, null, null, List.of(), false);
         when(storyboard.getDispenseStrip(PATIENT, HOSPITAL)).thenReturn(strip);
 
         if (DispenseServiceImpl.WORK_QUEUE_STATUSES.contains(status)) {

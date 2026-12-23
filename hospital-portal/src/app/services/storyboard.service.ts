@@ -117,6 +117,8 @@ export interface DispensePatientStrip {
   gender?: string | null;
   latestWeightKg?: number | null;
   latestWeightRecordedAt?: string | null;
+  /** QA R116-P5-07: the hospital the weight was taken at, when not the dispensing one. */
+  latestWeightHospitalName?: string | null;
   allergies: Pick<StoryboardAllergy, 'id' | 'allergenDisplay' | 'severity'>[];
   allergiesWithheld: boolean;
 }
@@ -165,6 +167,7 @@ export class StoryboardService {
             gender: data.gender,
             latestWeightKg: data.latestWeightKg,
             latestWeightRecordedAt: data.latestWeightRecordedAt,
+            latestWeightHospitalName: data.latestWeightHospitalName ?? null,
           },
           allergies: data.allergies,
           allergiesWithheld: data.allergiesWithheld,

@@ -2,16 +2,27 @@
   @if (confirmed(); as group) {
     <strong class="bgs-group bgs-confirmed" data-testid="blood-group-confirmed">{{ group }}</strong>
     <span class="bgs-note" data-testid="blood-group-source">
-      @if (status()?.confirmedElsewhere && status()?.confirmedAt) {
-        <!-- QA R116-P5-06: typed at another hospital, shown as such and to re-check. -->
-        <span data-testid="blood-group-typed-elsewhere">{{
-          'BLOOD_GROUP.TYPED_ELSEWHERE'
-            | translate
-              : {
-                  lab: status()?.confirmedHospitalName || ('BLOOD_GROUP.THE_LAB' | translate),
-                  date: (status()?.confirmedAt | serverTime | dateTime: 'tableDate'),
-                }
-        }}</span>
+      @if (status()?.confirmedElsewhere) {
+        <!-- QA R116-P5-06: typed at another hospital, shown as such and to re-check; the flag alone decides,
+             the date is shown when known (security review of #1778). -->
+        <span data-testid="blood-group-typed-elsewhere">
+          @if (status()?.confirmedAt) {
+            {{
+              'BLOOD_GROUP.TYPED_ELSEWHERE'
+                | translate
+                  : {
+                      lab: status()?.confirmedHospitalName || ('BLOOD_GROUP.THE_LAB' | translate),
+                      date: (status()?.confirmedAt | serverTime | dateTime: 'tableDate'),
+                    }
+            }}
+          } @else {
+            {{
+              'BLOOD_GROUP.TYPED_ELSEWHERE_UNDATED'
+                | translate
+                  : { lab: status()?.confirmedHospitalName || ('BLOOD_GROUP.THE_LAB' | translate) }
+            }}
+          }
+        </span>
       } @else if (compact()) {
         {{ 'BLOOD_GROUP.CONFIRMED_SHORT' | translate }}
       } @else if (status()?.confirmedAt) {

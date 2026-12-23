@@ -86,7 +86,7 @@ import { RuleStatusComponent } from '../shared/rule-status/rule-status.component
 import { PatientPortalActivationComponent } from './portal-activation/patient-portal-activation.component';
 import { BloodGroupStatusComponent } from '../shared/blood-group-status/blood-group-status.component';
 import { hasBloodGroupContent } from '../shared/blood-group-status/blood-group-status';
-import { ChartReviewService } from '../services/chart-review.service';
+import { ChartReview, ChartReviewService } from '../services/chart-review.service';
 import { NurseStationRecordAction, PatientRecordTab, RECORD_TAB_CREATE } from './record-tab-create';
 
 /** The chart-restriction reason box: the server names it `reason` in a 400. */
@@ -1044,12 +1044,7 @@ export class PatientDetailComponent implements OnInit {
     this.chartReviewService
       .getChartReview(this.patientId, this.recordHospitalId(), 100, 'ENCOUNTERS')
       .subscribe({
-        next: (chart) =>
-          this.otherHospitalEncounters.set(
-            (chart?.encounters ?? []).filter(
-              (e) => !!e.hospitalId && !!chart.hospitalId && e.hospitalId !== chart.hospitalId,
-            ).length,
-          ),
+        next: (chart) => this.otherHospitalEncounters.set(sharedEncounterCount(chart)),
         error: () => this.otherHospitalEncounters.set(0),
       });
   }
@@ -1172,4 +1167,23 @@ export class PatientDetailComponent implements OnInit {
         return 'status-badge';
     }
   }
+}
+
+/**
+ * QA R116-P5-10 (Rex review of #1778): how many visits the chart review holds from other hospitals. The page
+ * carries at most its first rows, so the count is the server's total less the reader's own rows on the page
+ * (called when this hospital lists no visit, so none of its own lies beyond the page).
+ */
+export function sharedEncounterCount(chart: ChartReview | null | undefined): number {
+  if (!chart?.hospitalId) return 0;
+  const rows = chart.encounters ?? [];
+  const foreignOnPage = rows.filter(
+    (e) => !!e.hospitalId && e.hospitalId !== chart.hospitalId,
+  ).length;
+  // The reader's own rows, and any row naming no hospital, are never counted as another hospital's.
+  const notForeignOnPage = rows.length - foreignOnPage;
+  const total = chart.totals?.encounters;
+  return typeof total === 'number'
+    ? Math.max(foreignOnPage, total - notForeignOnPage)
+    : foreignOnPage;
 }

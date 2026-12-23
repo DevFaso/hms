@@ -450,8 +450,11 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
             referrals = merged.values().stream()
                 .sorted(Comparator.comparing(GeneralReferral::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
+            // Rex review of #1778: a shared row addressed here is the same party read, never a disclosure.
             reachRecorder.recordReach(patientId, activeHospitalId, requesterUserId, null,
-                CrossHospitalReachRecorder.reachOf(shared.stream().map(r -> CrossHospitalReachRecorder.hospitalIdOf(r.getHospital())).toList(), activeHospitalId),
+                CrossHospitalReachRecorder.reachOf(shared.stream()
+                    .filter(r -> !isReceivingHospital(r, activeHospitalId))
+                    .map(r -> CrossHospitalReachRecorder.hospitalIdOf(r.getHospital())).toList(), activeHospitalId),
                 "Cross-hospital referral read on the treatment relationship");
         } else {
             referrals = referralRepository.findByPatientIdOrderByCreatedAtDesc(patientId);
@@ -652,8 +655,7 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         if (activeHospitalId != null) {
             boolean isSendingHospital = isSendingHospital(referral, activeHospitalId);
-            boolean isReceivingHospital = referral.getReceivingHospital() != null
-                && activeHospitalId.equals(referral.getReceivingHospital().getId());
+            boolean isReceivingHospital = isReceivingHospital(referral, activeHospitalId);
             if (!isSendingHospital && !isReceivingHospital
                     && !(read && readableOnTheTreatmentRelationship(referral, activeHospitalId))) {
                 throw new ResourceNotFoundException(REFERRAL_NOT_FOUND);
@@ -691,6 +693,15 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
 
     private static boolean isSendingHospital(GeneralReferral referral, UUID activeHospitalId) {
         return referral.getHospital() != null && activeHospitalId.equals(referral.getHospital().getId());
+    }
+
+    /**
+     * The referral is addressed to the active hospital: it is a party to it, so reading it (by id or on the
+     * patient's list) is never a cross-hospital disclosure (QA R116-P5-11, Rex review of #1778).
+     */
+    private static boolean isReceivingHospital(GeneralReferral referral, UUID activeHospitalId) {
+        return referral.getReceivingHospital() != null
+            && activeHospitalId.equals(referral.getReceivingHospital().getId());
     }
 
     private static final String OWNER = "GeneralReferral";

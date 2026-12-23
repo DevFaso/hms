@@ -150,5 +150,23 @@ describe('BloodGroupStatusComponent', () => {
       expect(text(el, 'blood-group-confirmed')).toBe('O+');
       expect(text(el, 'blood-group-typed-elsewhere')).toBe('BLOOD_GROUP.TYPED_ELSEWHERE');
     });
+
+    // Security review of #1778: a borrowed group with no date never reads as confirmed here.
+    for (const compact of [false, true]) {
+      it(`labels an undated group typed elsewhere as such (${compact ? 'compact' : 'full'})`, () => {
+        const el = show(
+          {
+            confirmed: 'O+',
+            confirmedHospitalName: 'Clinique Test Nongr-Maasem',
+            confirmedElsewhere: true,
+          },
+          null,
+          { compact },
+        );
+        expect(text(el, 'blood-group-confirmed')).toBe('O+');
+        expect(text(el, 'blood-group-typed-elsewhere')).toBe('BLOOD_GROUP.TYPED_ELSEWHERE_UNDATED');
+        expect(el.textContent).not.toContain('BLOOD_GROUP.CONFIRMED_SHORT');
+      });
+    }
   });
 });
