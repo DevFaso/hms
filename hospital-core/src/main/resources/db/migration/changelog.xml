@@ -4678,4 +4678,10 @@
         <sqlFile path="V700__lab_result_return.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V730 (owner decision 2026-12-22): a hospital admin invites a person who already holds a staff account at
+         another hospital; only the person's acceptance creates the assignment. Additive. -->
+    <changeSet id="V730-staff-invitations" author="hms-team" runOnChange="false">
+        <sqlFile path="V730__staff_invitations.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

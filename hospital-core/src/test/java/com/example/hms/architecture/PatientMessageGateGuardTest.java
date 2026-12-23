@@ -73,6 +73,7 @@ class PatientMessageGateGuardTest {
         entry("PatientRecipientChallengeService.java", SECURITY + " (D2205 contact ownership code only; no clinical content)"),
         entry("PasswordRotationScheduler.java", SECURITY),
         entry("UserServiceImpl.java", SECURITY),
+        entry("StaffInvitationNotifier.java", STAFF + " (an invitation to a staff role: hospital and role only)"),
         entry("UserRoleHospitalAssignmentServiceImpl.java", STAFF + " (role assignment codes)"),
         entry("CriticalValueNotificationService.java", STAFF + " (critical lab value page)"),
         entry("ImagingCriticalNotificationService.java", STAFF + " (critical imaging page)"),

@@ -2567,6 +2567,32 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Minor's cross-hospital record sharing re-opened at the desk with a parent or guardian$/,
     params: [],
   },
+  // V730: invitations to a staff member of another facility (ids only in the details).
+  {
+    key: 'AUDIT.DESC.STAFF_INVITATION_SENT',
+    re: /^Staff invitation sent to an existing account of another hospital$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.STAFF_INVITATION_REFUSED',
+    re: /^Staff invitation refused: the sender's invitation limit is reached$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.STAFF_INVITATION_ACCEPTED',
+    re: /^Staff invitation accepted by the invited person$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.STAFF_INVITATION_DECLINED',
+    re: /^Staff invitation declined by the invited person$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.STAFF_INVITATION_EXPIRED',
+    re: /^Staff invitation expired without an answer$/,
+    params: [],
+  },
   {
     key: 'AUDIT.DESC.EXISTING_ACCOUNT_LINKED_TO_PATIENT',
     re: /^Patient record registered on an existing staff account of another hospital$/,

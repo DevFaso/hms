@@ -59,6 +59,7 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { StaffInvitePanelComponent } from '../staff-invitations/staff-invite-panel';
 /** R112-K3-02: the fixed reason codes the server keeps (ActivationDeliveryLedger.REASON_*). */
 const DELIVERY_REASONS: ReadonlySet<string> = new Set([
   'RECIPIENT_NOT_ALLOWED',
@@ -97,6 +98,7 @@ type ModalKind = 'create' | 'multi' | 'edit' | 'detail' | 'regen' | 'import' | '
     TranslateModule,
     RoleLabelPipe,
     PluralKeyPipe,
+    StaffInvitePanelComponent,
   ],
   templateUrl: './admin-assignments.html',
   styleUrl: './admin-assignments.scss',

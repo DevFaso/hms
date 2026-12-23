@@ -517,6 +517,17 @@ public enum AuditEventType {
      */
     EXISTING_ACCOUNT_LINKED_TO_PATIENT,
     /**
+     * V730: a hospital admin asked to invite a staff member of another hospital. Written for every request, matched
+     * or not, with the invitation id, role and department only: never whether an account matched, nor whom.
+     */
+    STAFF_INVITATION_SENT,
+    /** V730: the invited person accepted; the assignment at the inviting hospital exists (ids only). */
+    STAFF_INVITATION_ACCEPTED,
+    /** V730: the invited person declined; nothing was granted (ids only). */
+    STAFF_INVITATION_DECLINED,
+    /** V730: an invitation passed its date unanswered; nothing was granted (ids only). */
+    STAFF_INVITATION_EXPIRED,
+    /**
      * QA R115: each imaging write is named for what was done, as the laboratory's are; before, the journal read
      * every one of them « created: imaging order ». Ids only, never a study's name, a finding or a patient's name.
      */
