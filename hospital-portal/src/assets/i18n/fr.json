@@ -3012,6 +3012,29 @@
     "EVENTS_TOTAL_OTHER": "{{displayCount}} événements au total"
   },
   "BILLING": {
+    "UNBILLED": {
+      "TITLE": "Actes à facturer ({{count}})",
+      "HINT": "Réalisés sans consultation pour les facturer, ils ne figurent sur aucune facture.",
+      "PATIENT": "Patient",
+      "ORDER": "Acte",
+      "SERVED_AT": "Réalisé le",
+      "BILL": "Facturer",
+      "SET_ASIDE": "Retirer de la liste",
+      "BILLED": "Ajouté à une facture en brouillon.",
+      "SET_ASIDE_DONE": "Retiré de la liste.",
+      "FAILED": "L’opération n’a pas abouti. Réessayez.",
+      "LOAD_FAILED": "La liste des actes à facturer n’a pas pu être chargée.",
+      "TYPES": {
+        "PROCEDURE_ORDER": "Acte",
+        "TRANSFUSION": "Transfusion",
+        "LAB_ORDER": "Analyse",
+        "IMAGING_ORDER": "Imagerie"
+      },
+      "REASONS": {
+        "BILLED_BY_HAND": "Déjà facturé à la main",
+        "NOT_CHARGED": "Non facturé au patient"
+      }
+    },
     "ADJUSTMENTS": "Remises, exonérations et avoirs",
     "ADD_ADJUSTMENT": "Ajouter une remise ou un avoir",
     "ADJUSTMENT_AMOUNT": "Montant (F CFA)",
@@ -12153,6 +12176,8 @@
     "DEACTIVATION_REASON": "Motif"
   },
   "PHARMACY": {
+    "FORMULARY_UNKNOWN": "Formulaire non connu",
+    "FORMULARY_UNKNOWN_NOTICE": "Le formulaire de cette pharmacie n’est pas connu : rien n’indique si elle a ce médicament. Appelez-la avant d’y envoyer le patient.",
     "ANSWER_FOR_ORDER": "{{ order }} : {{ message }}",
     "HOLD_FOR_ORDER": "{{ order }} : la délivrance est retenue pour une allergie. Rouvrez l’ordonnance pour en voir le détail.",
     "ORDER_WRITTEN": "prescrite le {{ date }}",
@@ -12323,7 +12348,6 @@
     "NEW_PHARMACY": "Nouvelle pharmacie",
     "NEW_TRANSACTION": "Nouvelle transaction",
     "NOTES": "Notes",
-    "NOT_ON_FORMULARY": "Pas au formulaire",
     "NOT_SCANNED": "Non scanné",
     "NO_ALERTS": "Aucune alerte",
     "NO_DISPENSES_YET": "Aucune dispensation enregistrée",
@@ -13235,6 +13259,9 @@
     "DEPLETION": "Épuisement estimé"
   },
   "PROCEDURES": {
+    "START_NO_CONSENT": "Aucun consentement n’est enregistré pour cet acte sous sédation, anesthésie ou chirurgical. Enregistrez-le, ou indiquez pourquoi l’acte débute sans consentement.",
+    "START_NO_CONSENT_REASON": "Motif pour débuter sans consentement",
+    "STARTED_NO_CONSENT": "Débuté sans consentement enregistré",
     "CHECKLIST_DONE": "J’ai vérifié la liste de contrôle préopératoire",
     "CONFIRM_FINISH": "Terminer cette intervention ?",
     "CONFIRM_START": "Débuter cette intervention ?",
@@ -16678,7 +16705,6 @@
     "FILE": "Choisissez d’abord un fichier.",
     "LOADING": "Patientez : chargement en cours.",
     "MESSAGE": "Écrivez d’abord un message (ou joignez un fichier).",
-    "NOT_ON_FORMULARY": "Cette pharmacie partenaire ne référence pas ce médicament.",
     "NOT_ROUTABLE": "Cette ordonnance ne peut pas être orientée dans son état actuel.",
     "NO_CHANGES": "Aucune modification à enregistrer.",
     "OVERRIDE_REASON": "Indiquez d’abord le motif de dérogation.",

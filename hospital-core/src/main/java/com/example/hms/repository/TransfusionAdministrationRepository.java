@@ -35,4 +35,8 @@ public interface TransfusionAdministrationRepository extends JpaRepository<Trans
 
     /** Order review: what is running for this patient, at any hospital. */
     List<TransfusionAdministration> findByPatient_IdAndStatus(UUID patientId, com.example.hms.enums.TransfusionAdministrationStatus status);
+
+    /** QA r115: when the first bag of this request was hung; empty when none was. */
+    @Query("SELECT MIN(a.startedAt) FROM TransfusionAdministration a WHERE a.request.id = :requestId")
+    Optional<java.time.LocalDateTime> findFirstStartOfRequest(@Param("requestId") UUID requestId);
 }
