@@ -14,6 +14,10 @@ import com.example.hms.model.Encounter;
  */
 public final class EpisodeOrigin {
 
+    /** An admission cancelled, or closed in error while care went on, is no earlier episode of the patient. */
+    static final java.util.Set<com.example.hms.enums.AdmissionStatus> NOT_AN_EPISODE = java.util.EnumSet.of(
+        com.example.hms.enums.AdmissionStatus.CANCELLED, com.example.hms.enums.AdmissionStatus.CLOSED_IN_ERROR);
+
     private EpisodeOrigin() {
     }
 
@@ -44,7 +48,7 @@ public final class EpisodeOrigin {
             return false;
         }
         java.time.LocalDateTime discharged = admissions.findLastDischargeBefore(stay.patientId(), stay.hospitalId(),
-            stay.id(), stay.admittedAt());
+            stay.id(), stay.admittedAt(), NOT_AN_EPISODE);
         return discharged != null && visit.getEncounterDate().isBefore(discharged);
     }
 

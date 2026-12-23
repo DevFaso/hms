@@ -123,11 +123,13 @@ class EmergencyEpisodeConsultationTest {
         Admission stay = stay(AdmissionType.EMERGENCY);
         assertThat(rule.alreadyBilledOnTheEmergencyVisit(stay)).isTrue();
 
-        when(admissions.findLastDischargeBefore(patientId, hospitalId, stay.getId(), ADMITTED))
+        when(admissions.findLastDischargeBefore(patientId, hospitalId, stay.getId(), ADMITTED,
+            EpisodeOrigin.NOT_AN_EPISODE))
             .thenReturn(ADMITTED.minusHours(2));
         assertThat(rule.alreadyBilledOnTheEmergencyVisit(stay)).as("before an earlier stay's discharge").isFalse();
 
-        when(admissions.findLastDischargeBefore(patientId, hospitalId, stay.getId(), ADMITTED)).thenReturn(null);
+        when(admissions.findLastDischargeBefore(patientId, hospitalId, stay.getId(), ADMITTED,
+            EpisodeOrigin.NOT_AN_EPISODE)).thenReturn(null);
         visit.setLedToAdmissionId(UUID.randomUUID());
         assertThat(rule.alreadyBilledOnTheEmergencyVisit(stay)).as("ended by another admission").isFalse();
     }

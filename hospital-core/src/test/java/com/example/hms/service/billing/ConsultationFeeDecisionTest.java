@@ -282,7 +282,8 @@ class ConsultationFeeDecisionTest {
         Admission second = stay(AdmissionType.EMERGENCY, null);
         assertThat(stayLines(second)).as("the first stay").isEmpty();
 
-        when(admissions.findLastDischargeBefore(patientId, hospitalId, second.getId(), ADMITTED))
+        when(admissions.findLastDischargeBefore(patientId, hospitalId, second.getId(), ADMITTED,
+            EpisodeOrigin.NOT_AN_EPISODE))
             .thenReturn(ADMITTED.minusHours(4));
         assertThat(stayLines(second)).as("the second stay").hasSize(1);
 

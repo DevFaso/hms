@@ -50,16 +50,16 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
                                       @Param("visit") String visit, @Param("hospitalId") UUID hospitalId);
 
     /**
-     * Review of #1775: when the patient's last earlier stay here ended, null when there was none. A stay cancelled or
-     * closed in error is no earlier episode.
+     * Review of #1775: when the patient's last earlier stay here ended, null when there was none. {@code notEpisodes}
+     * are the statuses of a stay that is no earlier episode ({@code service.billing.EpisodeOrigin}).
      */
     @Query("SELECT MAX(a.actualDischargeDateTime) FROM Admission a WHERE a.patient.id = :patientId"
         + " AND a.hospital.id = :hospitalId AND a.id <> :id AND a.admissionDateTime < :admittedAt"
-        + " AND a.status NOT IN (com.example.hms.enums.AdmissionStatus.CANCELLED,"
-        + " com.example.hms.enums.AdmissionStatus.CLOSED_IN_ERROR)")
+        + " AND a.status NOT IN :notEpisodes")
     java.time.LocalDateTime findLastDischargeBefore(@Param("patientId") UUID patientId,
         @Param("hospitalId") UUID hospitalId, @Param("id") UUID id,
-        @Param("admittedAt") java.time.LocalDateTime admittedAt);
+        @Param("admittedAt") java.time.LocalDateTime admittedAt,
+        @Param("notEpisodes") java.util.Collection<com.example.hms.enums.AdmissionStatus> notEpisodes);
 
     boolean existsByIdAndStatus(UUID id, com.example.hms.enums.AdmissionStatus status);
 
