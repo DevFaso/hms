@@ -165,6 +165,9 @@ describe('CounterSaleComponent', () => {
     fixture.detectChanges();
     expect(el().querySelector('form.sale-layout')).toBeNull();
     expect(el().querySelector('.today-sales')).not.toBeNull();
+    expect(el().querySelector('[data-testid="sale-subtitle"]')?.textContent).toContain(
+      'PHARMACY_SALE.SUBTITLE_READ_ONLY',
+    );
     component.submit();
     expect(sales.createSale).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();

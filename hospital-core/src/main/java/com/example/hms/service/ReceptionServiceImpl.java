@@ -747,6 +747,8 @@ public class ReceptionServiceImpl implements ReceptionService {
         Patient p = appt.getPatient();
         UUID pid = p.getId();
 
+        String insuranceIssue = ReceptionQueueFilters.expectedAtTheDesk(row.status())
+                ? detectInsuranceIssue(pid, hospitalId, facts) : null;
         return ReceptionQueueItemDTO.builder()
                 .appointmentId(appt.getId())
                 .patientId(pid)
@@ -764,8 +766,8 @@ public class ReceptionServiceImpl implements ReceptionService {
                 .queueFilters(List.copyOf(row.filters()))
                 .waitMinutes(computeWaitMinutes(encounter))
                 .encounterId(encounter != null ? encounter.getId() : null)
-                .hasInsuranceIssue(ReceptionQueueFilters.expectedAtTheDesk(row.status())
-                        && detectInsuranceIssue(pid, hospitalId, facts))
+                .hasInsuranceIssue(insuranceIssue != null)
+                .insuranceIssueType(insuranceIssue)
                 .hasOutstandingBalance(facts.owes(pid, hospitalId))
                 // QA D1489: the row does not offer a check-in that can only be refused.
                 .patientDeceased(com.example.hms.service.support.DeceasedPatientGuard.careBlocked(p))
@@ -790,6 +792,8 @@ public class ReceptionServiceImpl implements ReceptionService {
             // QA D1039 class: from the arrival, never from the visit day's midnight.
             waitMins = (int) com.example.hms.utility.EncounterWait.minutes(walkIn, LocalDateTime.now(java.time.ZoneId.systemDefault()));
         }
+        String insuranceIssue = walkInHospitalId != null && ReceptionQueueFilters.expectedAtTheDesk(row.status())
+                ? detectInsuranceIssue(p.getId(), walkInHospitalId, facts) : null;
         return ReceptionQueueItemDTO.builder()
                 .appointmentId(null)
                 .patientId(p.getId())
@@ -808,9 +812,8 @@ public class ReceptionServiceImpl implements ReceptionService {
                 .queueFilters(List.copyOf(row.filters()))
                 .waitMinutes(waitMins)
                 .encounterId(walkIn.getId())
-                .hasInsuranceIssue(walkInHospitalId != null
-                        && ReceptionQueueFilters.expectedAtTheDesk(row.status())
-                        && detectInsuranceIssue(p.getId(), walkInHospitalId, facts))
+                .hasInsuranceIssue(insuranceIssue != null)
+                .insuranceIssueType(insuranceIssue)
                 .hasOutstandingBalance(walkInHospitalId != null && facts.owes(p.getId(), walkInHospitalId))
                 .build();
     }
@@ -941,14 +944,15 @@ public class ReceptionServiceImpl implements ReceptionService {
         };
     }
 
-    private boolean detectInsuranceIssue(UUID patientId, UUID hospitalId, DeskFacts facts) {
+    /** The problem the queue row flags (SelfPayStanding), or null. */
+    private String detectInsuranceIssue(UUID patientId, UUID hospitalId, DeskFacts facts) {
         List<PatientInsurance> insurances = facts.insurances(patientId, hospitalId);
         LocalDate today = LocalDate.now();
         // QA R97-01: one reading (SelfPayStanding), the worklist's own; a self-pay patient is no problem. The
         // declaration is read only when it can matter: no coverage in force.
         boolean declared = !SelfPayStanding.hasCoverageInForce(insurances, today)
                 && selfPayDeclared(patientId, hospitalId, insurances, facts);
-        return SelfPayStanding.issueOf(insurances, declared, today) != null;
+        return SelfPayStanding.issueOf(insurances, declared, today);
     }
 
     private int computeWaitMinutes(Encounter encounter) {

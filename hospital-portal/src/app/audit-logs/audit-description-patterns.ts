@@ -688,6 +688,16 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Cross-hospital lab result read at the performing laboratory$/,
   },
   {
+    // R116-RT1-M1: the patient strip of the dispense form.
+    key: 'AUDIT.DESC.CROSS_HOSPITAL_READ_DISPENSE_ALLERGIES',
+    re: /^Cross-hospital allergies read while dispensing$/,
+  },
+  {
+    // QA R116-P5-07: the weight on the dispense strip follows the patient across hospitals.
+    key: 'AUDIT.DESC.CROSS_HOSPITAL_READ_DISPENSE_WEIGHT',
+    re: /^Cross-hospital weight read while dispensing$/,
+  },
+  {
     // Owner decision 2026-11-22: another hospital's policy, identity only, read to verify or taken over.
     key: 'AUDIT.DESC.CROSS_HOSPITAL_INSURANCE_READ',
     re: /^Cross-hospital insurance policy identity read to verify at the desk$/,

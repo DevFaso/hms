@@ -243,6 +243,8 @@ export interface VitalSignSummary {
   recordedAt: string;
   source: string;
   groupId?: string;
+  /** QA R116-P5-09: the hospital that took the reading (every other portal page names it). */
+  hospitalName?: string | null;
 }
 
 /** Raw shape returned by the backend PatientVitalSignResponseDTO. */
@@ -250,6 +252,7 @@ interface PatientVitalSignRaw {
   id: string;
   source: string;
   recordedAt: string;
+  hospitalName?: string | null;
   temperatureCelsius?: number | null;
   heartRateBpm?: number | null;
   respiratoryRateBpm?: number | null;
@@ -351,7 +354,11 @@ function flattenVitals(raw: PatientVitalSignRaw[]): VitalSignSummary[] {
 
   const entries: VitalSignSummary[] = [];
   for (const r of raw) {
-    const base = { recordedAt: r.recordedAt, source: r.source ?? 'NURSE_STATION' };
+    const base = {
+      recordedAt: r.recordedAt,
+      source: r.source ?? 'NURSE_STATION',
+      hospitalName: r.hospitalName ?? null,
+    };
     for (const f of fields) {
       if (r[f.key] != null) {
         entries.push({

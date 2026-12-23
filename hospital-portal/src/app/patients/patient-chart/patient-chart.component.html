@@ -79,7 +79,10 @@
     @if (allergiesLoading()) {
       <div class="loading-state"><div class="spinner"></div></div>
     } @else if (allergies().length === 0) {
-      <p class="empty-hint">{{ 'CHART.NO_ALLERGIES' | translate }}</p>
+      <!-- QA R116-P5-04: withheld elsewhere is never « no allergies » (the note above says so). -->
+      @if (!allergiesWithheld()) {
+        <p class="empty-hint">{{ 'CHART.NO_ALLERGIES' | translate }}</p>
+      }
     } @else {
       <div class="data-table">
         <table>

@@ -144,6 +144,7 @@ describe('ImagingComponent — r53 imaging', () => {
             globalView: () => false,
             selectedHospitalId: () => 'h1',
             activeHospitalId: 'h1',
+            effectiveHospitalIdForRequest: () => 'h1',
             hasAnyActiveRole: (wanted: string[]) => roles.some((r) => wanted.includes(r)),
           } as unknown as RoleContextService,
         },
@@ -622,6 +623,17 @@ describe('ImagingComponent — r53 imaging', () => {
       expect(imaging.getOrder).toHaveBeenCalledOnceWith('o1');
       expect(component.selectedOrder()?.id).toBe('o1');
       expect(imaging.getReportsForOrder).toHaveBeenCalledWith('o1');
+    });
+
+    it('QA R116-P5-01: another hospital’s order is never opened in this workspace', () => {
+      setUp(['ROLE_DOCTOR'], {
+        link: 'o1',
+        orders: [order({ status: 'RESULTS_AVAILABLE', hospitalId: 'h-other' })],
+      });
+      expect(imaging.getOrder).toHaveBeenCalledOnceWith('o1');
+      expect(component.selectedOrder()).toBeNull();
+      expect(imaging.getReportsForOrder).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalled();
     });
 
     it('without a link nothing is opened', () => {

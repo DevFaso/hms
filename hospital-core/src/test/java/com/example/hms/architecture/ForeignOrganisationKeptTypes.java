@@ -83,6 +83,8 @@ final class ForeignOrganisationKeptTypes {
         Map.entry("DischargeApprovalResponseDTO", SHARED_CLINICAL),
         Map.entry("DischargeSummaryResponseDTO", SHARED_CLINICAL),
         Map.entry("DisclosureAccountingDTO", DISCLOSURES),
+        Map.entry("DispensePatientStripDTO", SHARED_CLINICAL),
+        Map.entry("DispensePatientStripDTO.Allergy", SHARED_CLINICAL),
         Map.entry("DispenseResponseDTO", SHARED_CLINICAL),
         Map.entry("DoctorPatientRecordDTO", HOLDER),
         Map.entry("DrugInteractionDTO", SHARED_CLINICAL),

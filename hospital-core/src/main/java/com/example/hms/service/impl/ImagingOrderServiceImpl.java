@@ -949,21 +949,13 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         if (roles().readerAt(activeHospitalId) != Reader.CLINICAL) {
             throw new ResourceNotFoundException("imaging.order.notFound", orderId);
         }
-        UUID patientId = order.getPatient() != null ? order.getPatient().getId() : null;
-        UUID requesterUserId = roleValidator.getCurrentUserId();
-        // QA D652: another hospital's never-sent DRAFT is its work in progress (NeverSentRule).
-        if (patientId == null
-                || !NeverSentRule.readableHere(orderHospitalId, activeHospitalId, wasSent(order))
-                || !recordAccessPolicy.readableHospitalIds(requesterUserId, patientId, activeHospitalId)
-                    .contains(orderHospitalId)
-                // An imaging order follows the restriction of the visit it was placed in, as in the list.
-                || !RestrictedVisitScope.of(recordAccessPolicy.withheldVisits(requesterUserId, patientId, activeHospitalId))
-                    .admits(order)) {
+        // QA R116-P5-01: the one cross-hospital imaging read rule, shared with the report and the images.
+        com.example.hms.service.imaging.ImagingSharedReach shared =
+            new com.example.hms.service.imaging.ImagingSharedReach(roleValidator, recordAccessPolicy, reachRecorder);
+        if (!shared.admits(order, activeHospitalId)) {
             throw new ResourceNotFoundException("imaging.order.notFound", orderId);
         }
-        reachRecorder.recordReach(patientId, activeHospitalId, requesterUserId, null,
-            CrossHospitalReachRecorder.reachOf(List.of(orderHospitalId), activeHospitalId),
-            "Cross-hospital imaging order read on the treatment relationship");
+        shared.record(order, activeHospitalId, "Cross-hospital imaging order read on the treatment relationship");
         return order;
     }
 

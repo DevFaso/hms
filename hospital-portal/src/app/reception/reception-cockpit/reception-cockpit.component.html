@@ -349,11 +349,12 @@
                     <td>{{ item.waitMinutes > 0 ? formatWait(item.waitMinutes) : '—' }}</td>
                     <td>
                       @if (item.hasInsuranceIssue) {
-                        <span
-                          class="flag-chip warn"
-                          [title]="'RECEPTION.INSURANCE_ISSUE' | translate"
-                          >{{ 'RECEPTION.INSURANCE_ISSUE' | translate }}</span
-                        >
+                        <span class="flag-chip warn" data-testid="insurance-flag">{{
+                          (item.insuranceIssueType === 'MISSING_INSURANCE'
+                            ? 'RECEPTION.NO_INSURANCE'
+                            : 'RECEPTION.INSURANCE_ISSUE'
+                          ) | translate
+                        }}</span>
                       }
                       @if (item.hasOutstandingBalance) {
                         {{ ' '

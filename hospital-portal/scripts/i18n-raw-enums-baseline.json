@@ -178,6 +178,7 @@
     "src/app/patient-tracker/patient-tracker.component.html::<option>dept",
     "src/app/patients/chart-review/chart-review.component.html::i.studyType",
     "src/app/patients/chart-review/chart-review.component.html::img.studyType",
+    "src/app/patients/chart-review/shared-imaging-report/shared-imaging-report.component.html::study().studyType",
     "src/app/patients/chart-review/chart-review.component.html::m.frequency",
     "src/app/patients/chart-review/chart-review.component.html::m.route",
     "src/app/patients/chart-review/chart-review.component.html::p.procedureCategory",

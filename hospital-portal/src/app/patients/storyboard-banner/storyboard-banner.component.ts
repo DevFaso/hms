@@ -80,6 +80,13 @@ export class StoryboardBannerComponent implements OnChanges, OnDestroy {
   protected readonly summary = signal<PatientStoryboard | null>(null);
 
   protected readonly hasAllergies = computed(() => (this.summary()?.allergies?.length ?? 0) > 0);
+  /**
+   * QA R116-P5-04: other hospitals' records (allergies included) are withheld from this read, so an empty list
+   * here is not « none »: the banner says the list may be incomplete and never « Aucune allergie ».
+   */
+  protected readonly incomplete = computed(
+    () => !!this.summary()?.allergiesWithheld || !!this.summary()?.recordsWithheld,
+  );
   protected readonly hasProblems = computed(() => (this.summary()?.problems?.length ?? 0) > 0);
   protected readonly hasEncounter = computed(() => !!this.summary()?.activeEncounter);
   /**

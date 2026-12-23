@@ -894,10 +894,23 @@ export class ImagingComponent implements OnInit {
     if (!orderId) return;
     this.imagingService.getOrder(orderId).subscribe({
       next: (order) => {
-        if (order) this.viewDetail(order);
+        if (!order) return;
+        // QA R116-P5-01: another hospital's study (readable on the sharing rules) is never opened in
+        // this workspace, whose drawer offers to write its report; the chart opens it read-only.
+        if (this.isAnotherHospitalsOrder(order)) {
+          this.toast.error(this.translate.instant('IMAGING.OTHER_HOSPITAL_ORDER'));
+        } else {
+          this.viewDetail(order);
+        }
       },
       error: () => this.toast.error(this.translate.instant('IMAGING.ORDER_NOT_FOUND')),
     });
+  }
+
+  /** QA R116-P5-01: the order was placed at another hospital than the one this workspace acts at. */
+  isAnotherHospitalsOrder(order: ImagingOrderResponse): boolean {
+    const here = this.roleContext.effectiveHospitalIdForRequest();
+    return !!here && !!order.hospitalId && order.hospitalId !== here;
   }
 
   /** Reads the catalogue for the order form; a failed read leaves the free-text field usable. */

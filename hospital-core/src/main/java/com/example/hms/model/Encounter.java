@@ -199,6 +199,14 @@ public class Encounter extends BaseEntity {
     @Column(name = "led_to_admission_id")
     private java.util.UUID ledToAdmissionId;
 
+    /**
+     * V742 (review of #1775): the visit whose invoice carries the consultation fee this one was billed without. Written
+     * only by {@code EncounterRepository#recordConsultationFeeVisit} when the fee is decided, read by
+     * {@code service.billing.EpisodeFeeGuard}. Null when this visit billed its own fee, or none was due.
+     */
+    @Column(name = "consultation_fee_visit_id", insertable = false, updatable = false)
+    private java.util.UUID consultationFeeVisitId;
+
     @Column(name = "code", nullable = false, unique = true, length = 50)
     private String code;
 

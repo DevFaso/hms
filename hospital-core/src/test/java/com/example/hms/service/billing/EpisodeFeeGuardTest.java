@@ -1,0 +1,214 @@
+package com.example.hms.service.billing;
+
+import com.example.hms.enums.EncounterStatus;
+import com.example.hms.enums.InvoiceStatus;
+import com.example.hms.enums.PriceListCategory;
+import com.example.hms.exception.BusinessException;
+import com.example.hms.model.BillingInvoice;
+import com.example.hms.model.Encounter;
+import com.example.hms.model.Hospital;
+import com.example.hms.model.InvoiceItem;
+import com.example.hms.repository.BillingInvoiceRepository;
+import com.example.hms.repository.EncounterRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * Review of #1775: when the invoice an episode's fee is on may go, and when it may not. That each path of the invoice
+ * services asks is in their own tests and in {@code EpisodeFeeGuardCoverageTest}.
+ */
+@DisplayName("The invoice another visit's consultation fee relies on")
+class EpisodeFeeGuardTest {
+
+    private final EncounterRepository encounters = mock(EncounterRepository.class);
+    private final BillingInvoiceRepository invoices = mock(BillingInvoiceRepository.class);
+    private final EpisodeFeeGuard guard = new EpisodeFeeGuard(encounters, invoices,
+        new ConsultationFeeDecision(null, encounters, invoices, null, null, null));
+    private final Hospital hospital = new Hospital();
+    private final Encounter visit = visit("ENC-1");
+    private final Encounter relying = visit("ENC-2");
+    private BillingInvoice invoice;
+
+    @BeforeEach
+    void setUp() {
+        hospital.setId(UUID.randomUUID());
+        when(encounters.findByConsultationFeeVisitIdAndHospital_Id(visit.getId(), hospital.getId()))
+            .thenReturn(List.of(relying));
+        invoice = bill(visit, line(PriceListCategory.CONSULTATION, null));
+    }
+
+    private static Encounter visit(String code) {
+        Encounter visit = new Encounter();
+        visit.setId(UUID.randomUUID());
+        visit.setCode(code);
+        visit.setStatus(EncounterStatus.COMPLETED);
+        return visit;
+    }
+
+    private static InvoiceItem line(PriceListCategory category, String words) {
+        InvoiceItem line = new InvoiceItem();
+        line.setId(UUID.randomUUID());
+        line.setCoverageCategory(category);
+        line.setItemDescription(words);
+        return line;
+    }
+
+    /** One more invoice of the visit. */
+    private BillingInvoice bill(Encounter of, InvoiceItem... lines) {
+        BillingInvoice bill = new BillingInvoice();
+        bill.setId(UUID.randomUUID());
+        bill.setEncounter(of);
+        bill.setHospital(hospital);
+        bill.setStatus(InvoiceStatus.DRAFT);
+        for (InvoiceItem line : lines) {
+            line.setBillingInvoice(bill);
+        }
+        bill.setInvoiceItems(new LinkedHashSet<>(List.of(lines)));
+        List<BillingInvoice> all = new ArrayList<>(invoices.findByEncounter_Id(of.getId()));
+        all.add(bill);
+        when(invoices.findByEncounter_Id(of.getId())).thenReturn(all);
+        when(invoices.findByEncounter_IdAndStatusNot(of.getId(), InvoiceStatus.CANCELLED)).thenReturn(all);
+        return bill;
+    }
+
+    private void refused() {
+        assertThatThrownBy(() -> guard.requireInvoiceNotReliedOn(invoice)).isInstanceOf(BusinessException.class)
+            .satisfies(refusal -> {
+                assertThat(((BusinessException) refusal).getMessageKey()).isEqualTo(EpisodeFeeGuard.RELIED_ON_KEY);
+                assertThat(((BusinessException) refusal).getArgs()).containsExactly("ENC-2");
+            });
+    }
+
+    private void allowed() {
+        assertThatCode(() -> guard.requireInvoiceNotReliedOn(invoice)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("stays while the other visit bills no consultation: no invoice at all, or one without it")
+    void refusedWhileNobodyElseBillsIt() {
+        refused();
+        bill(relying, line(PriceListCategory.LAB_TEST, "Consultation du laboratoire"));
+        refused();
+    }
+
+    @Test
+    @DisplayName("goes once the other visit bills a consultation, from the price list or typed by hand")
+    void releasedOnceTheOtherVisitBillsOne() {
+        bill(relying, line(PriceListCategory.CONSULTATION, null));
+        allowed();
+    }
+
+    @Test
+    void releasedByAConsultationTypedByHand() {
+        bill(relying, line(null, null), line(null, "Pansement"));
+        refused();
+        bill(relying, line(null, "Consultation générale"));
+        allowed();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = EncounterStatus.class, names = {"CANCELLED", "LEFT_WITHOUT_BEING_SEEN"})
+    @DisplayName("goes when the other visit owes nothing: cancelled or unseen")
+    void releasedWhenTheOtherVisitNeverHappened(EncounterStatus status) {
+        relying.setStatus(status);
+        allowed();
+    }
+
+    @Test
+    @DisplayName("goes when every invoice of the other visit was cancelled; its check-in copay alone does not count")
+    void releasedWhenTheOtherVisitsInvoicesWereAllCancelled() {
+        bill(relying, line(PriceListCategory.LAB_TEST, null)).setCheckInCopay(true);
+        refused();
+        bill(relying, line(PriceListCategory.LAB_TEST, null)).setStatus(InvoiceStatus.CANCELLED);
+        allowed();
+    }
+
+    @Test
+    @DisplayName("goes when nobody relied on it, when it bills no visit, and when it is only the check-in copay")
+    void nothingToProtect() {
+        invoice.setCheckInCopay(true);
+        allowed();
+        invoice.setCheckInCopay(false);
+        invoice.setHospital(null);
+        allowed();
+        invoice.setHospital(hospital);
+        invoice.setEncounter(new Encounter());
+        allowed();
+        invoice.setEncounter(null);
+        allowed();
+        invoice.setEncounter(visit);
+        when(encounters.findByConsultationFeeVisitIdAndHospital_Id(visit.getId(), hospital.getId())).thenReturn(List.of());
+        allowed();
+    }
+
+    @Test
+    @DisplayName("goes when another live invoice of the same visit still carries a consultation")
+    void anotherInvoiceOfTheVisitCarriesIt() {
+        bill(visit, line(PriceListCategory.CONSULTATION, null));
+        allowed();
+    }
+
+    @Test
+    @DisplayName("the consultation line stays; a second one on the invoice may go")
+    void theLastConsultationLineStays() {
+        InvoiceItem only = invoice.getInvoiceItems().iterator().next();
+        assertThatThrownBy(() -> guard.requireLineNotReliedOn(only, invoice)).isInstanceOf(BusinessException.class);
+
+        InvoiceItem second = line(PriceListCategory.CONSULTATION, null);
+        invoice.setInvoiceItems(new LinkedHashSet<>(List.of(only, second)));
+        assertThatCode(() -> guard.requireLineNotReliedOn(only, invoice)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("what a consultation line is: its act's category, else, typed by hand, its words")
+    void whatAConsultationLineIs() {
+        assertThat(guard.isConsultation(line(PriceListCategory.CONSULTATION, null), invoice)).isTrue();
+        assertThat(guard.isConsultation(line(null, "CONSULTATION de contrôle"), invoice)).isTrue();
+        assertThat(guard.isConsultation(line(null, "Consulta externa"), invoice)).isTrue();
+        for (String other : List.of("Pansement", "Bilan pré-consultation", "Radio demandée en consultation",
+                "Consultation-dossier", "Consultatif")) {
+            assertThat(guard.isConsultation(line(null, other), invoice)).as(other).isFalse();
+        }
+        for (com.example.hms.enums.ItemCategory kind : com.example.hms.enums.ItemCategory.values()) {
+            InvoiceItem typed = line(null, "Consultation");
+            typed.setItemCategory(kind);
+            assertThat(guard.isConsultation(typed, invoice)).as(kind.name()).isEqualTo(
+                kind == com.example.hms.enums.ItemCategory.SERVICE || kind == com.example.hms.enums.ItemCategory.GENERAL);
+        }
+        assertThat(guard.isConsultation(line(null, null), invoice)).isFalse();
+        assertThat(guard.isConsultation(line(PriceListCategory.OTHER_SERVICE, "Consultation"), invoice)).isFalse();
+        assertThat(guard.isConsultation(null, invoice)).as("no line").isFalse();
+        invoice.setHospital(null);
+        assertThat(guard.isConsultation(line(PriceListCategory.CONSULTATION, null), invoice)).isFalse();
+    }
+
+    @Test
+    @DisplayName("the lock is on the visit the invoice bills; an invoice with no visit locks none")
+    void theVisitIsLocked() {
+        when(invoices.findEncounterIdOf(invoice.getId())).thenReturn(Optional.empty());
+        guard.lockVisitOf(invoice.getId());
+        verify(encounters, never()).lockById(any());
+
+        when(invoices.findEncounterIdOf(invoice.getId())).thenReturn(Optional.of(visit.getId()));
+        guard.lockVisitOf(invoice.getId());
+        verify(encounters).lockById(visit.getId());
+    }
+}
