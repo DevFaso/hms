@@ -3644,6 +3644,7 @@
     "ADDED_LINE_REASON": "Línea añadida a mano — motivo",
     "ADDED_LINE_REASON_PLACEHOLDER": "¿Por qué añadir esta línea a mano?",
     "ADDED_LINE_REASON_REQUIRED": "Indique por qué esta línea se añade a mano en la factura de la visita.",
+    "LINE_REMOVE_LAST_CONSULTATION": "Es la única consulta facturada en este episodio: si la retira, nadie la pagará.",
     "LINE_REMOVE_REASON": "Motivo de la retirada de esta línea",
     "LINE_REMOVE_REASON_PLACEHOLDER": "¿Por qué retirar esta línea?",
     "LINE_REMOVE_REASON_REQUIRED": "Indique el motivo de la retirada de esta línea.",
@@ -5330,7 +5331,9 @@
     "REFLEX_ORDER": {
       "AUTOMATIC": "Adición automática (regla refleja)",
       "AFTER_ORDER": "Tras el resultado validado de la orden {{code}}",
-      "AFTER_OTHER_ORDER": "Tras el resultado validado de otra orden"
+      "AFTER_OTHER_ORDER": "Tras el resultado validado de otra orden",
+      "FOLLOWS_ORDER": "Tras la orden {{code}}",
+      "FOLLOWS_OTHER_ORDER": "Tras otra orden"
     },
     "MRN": "N.º de historia",
     "VIEW_FULL_RESULT": "Ver el resultado completo",
@@ -9014,6 +9017,8 @@
         "CRITICAL_LAB_RESULT_ESCALATION": "Escalamiento — resultado de laboratorio crítico",
         "DISCHARGE_SUMMARY": "Informe de alta",
         "LAB_ORDER_RECEIVED": "Solicitud de laboratorio recibida",
+        "LAB_REFLEX_ORDER_ADDED": "Prueba refleja añadida",
+        "LAB_REFLEX_NO_LONGER_INDICATED": "Prueba refleja ya no indicada",
         "LAB_RESULT": "Resultado de laboratorio",
         "LAB_SPECIMEN_REJECTED": "Muestra rechazada",
         "LICENSE_EXPIRY": "Vencimiento de licencia",

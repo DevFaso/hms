@@ -52,7 +52,8 @@ public final class BillingLineCategory {
      */
     public static boolean isConsultation(InvoiceItem line, Function<UUID, PriceListCategory> itemCategory) {
         PriceListCategory category = of(line, itemCategory);
-        if (category != null || line == null || line.getItemDescription() == null) {
+        if (category != null || line == null || line.getPriceListItemId() != null
+            || line.getItemDescription() == null) {
             return category == PriceListCategory.CONSULTATION;
         }
         return !NOT_A_SERVICE.contains(line.getItemCategory())

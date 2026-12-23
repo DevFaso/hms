@@ -218,7 +218,7 @@ class InvoiceItemServiceImplTest {
             .isInstanceOf(BusinessException.class).extracting("messageKey")
             .isEqualTo("billing.invoice.episodeFeeReliedOn");
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(episodeFee);
-        order.verify(episodeFee).lockVisitOf(invoice.getId());
+        order.verify(episodeFee).lockVisitOf(invoice.getId(), HOSPITAL_ID);
         order.verify(episodeFee).requireLineNotReliedOn(item, invoice);
     }
 
@@ -254,6 +254,78 @@ class InvoiceItemServiceImplTest {
         service.deleteInvoiceItem(item.getId(), "Erreur", Locale.FRENCH);
         verify(episodeFee, org.mockito.Mockito.times(2)).requireLineNotReliedOn(item, invoice);
         verify(itemRepository, org.mockito.Mockito.times(2)).delete(item);
+    }
+
+    /** Review of #1775: the last consultation of an episode is flagged on a draft, still removable, and marked in the audit. */
+    @Test
+    void theLastConsultationOfAnEpisodeIsFlaggedAndItsRemovalMarked() {
+        com.example.hms.service.billing.EpisodeFeeGuard episodeFee =
+            org.mockito.Mockito.mock(com.example.hms.service.billing.EpisodeFeeGuard.class);
+        service.setEpisodeFee(episodeFee);
+        InvoiceItem item = InvoiceItem.builder().billingInvoice(invoice).itemDescription("Consultation").quantity(1)
+            .unitPrice(new BigDecimal("2500")).totalPrice(new BigDecimal("2500")).itemCategory(ItemCategory.SERVICE)
+            .build();
+        item.setId(UUID.randomUUID());
+        invoice.setInvoiceItems(new java.util.HashSet<>(java.util.List.of(item)));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(HOSPITAL_ID);
+        when(itemRepository.findById(item.getId())).thenReturn(Optional.of(item));
+        when(itemRepository.findByBillingInvoice_Id(invoice.getId())).thenReturn(java.util.List.of(item));
+        when(episodeFee.isConsultation(item, invoice)).thenReturn(true);
+        when(episodeFee.isLastOfTheEpisode(item, invoice)).thenReturn(true);
+
+        assertThat(service.getItemsByInvoiceId(invoice.getId(), Locale.FRENCH).get(0).isLastConsultationOfEpisode())
+            .isTrue();
+        invoice.setStatus(InvoiceStatus.SENT);
+        assertThat(service.getItemsByInvoiceId(invoice.getId(), Locale.FRENCH).get(0).isLastConsultationOfEpisode())
+            .as("an issued invoice's lines are not removed").isFalse();
+
+        invoice.setStatus(InvoiceStatus.DRAFT);
+        service.deleteInvoiceItem(item.getId(), "Facturé par erreur", Locale.FRENCH);
+        verify(itemRepository).delete(item);
+        org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> row =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(audit).logEvent(row.capture());
+        assertThat(row.getValue().getDetails()).isEqualTo(java.util.Map.of("reason", "Facturé par erreur",
+            "lastConsultationOfEpisode", "true"));
+    }
+
+    /**
+     * Review of #1779, with the real guard: the line is changed before the question is asked, and an ordinary desk
+     * visit got the emergency visit's message.
+     */
+    @Test
+    void rewritingTheEpisodesConsultationIsRefusedAsAConsultation() {
+        com.example.hms.repository.EncounterRepository encounters =
+            mock(com.example.hms.repository.EncounterRepository.class);
+        service.setEpisodeFee(new com.example.hms.service.billing.EpisodeFeeGuard(encounters, invoiceRepository,
+            new com.example.hms.service.billing.ConsultationFeeDecision(null, encounters, invoiceRepository, null, null,
+                null)));
+        com.example.hms.model.Encounter desk = new com.example.hms.model.Encounter();
+        desk.setId(UUID.randomUUID());
+        com.example.hms.model.Encounter stay = new com.example.hms.model.Encounter();
+        stay.setId(UUID.randomUUID());
+        stay.setCode("ENC-2");
+        invoice.setEncounter(desk);
+        InvoiceItem item = InvoiceItem.builder().billingInvoice(invoice).itemDescription("Consultation").quantity(1)
+            .unitPrice(new BigDecimal("2500")).totalPrice(new BigDecimal("2500")).itemCategory(ItemCategory.SERVICE)
+            .coverageCategory(com.example.hms.enums.PriceListCategory.CONSULTATION).build();
+        item.setId(UUID.randomUUID());
+        invoice.setInvoiceItems(new java.util.HashSet<>(java.util.List.of(item)));
+        when(itemRepository.findById(item.getId())).thenReturn(Optional.of(item));
+        when(invoiceRepository.findByEncounter_IdAndStatusNot(desk.getId(), InvoiceStatus.CANCELLED))
+            .thenReturn(java.util.List.of(invoice));
+        when(encounters.findByConsultationFeeVisitIdAndHospital_Id(desk.getId(), HOSPITAL_ID))
+            .thenReturn(java.util.List.of(stay));
+        InvoiceItemRequestDTO rewritten = line();
+        rewritten.setItemDescription("Pansement");
+        rewritten.setQuantity(1);
+        rewritten.setItemCategory(ItemCategory.SERVICE);
+        UUID id = item.getId();
+
+        assertThatThrownBy(() -> service.updateInvoiceItem(id, rewritten, Locale.FRENCH))
+            .isInstanceOf(BusinessException.class).extracting("messageKey")
+            .isEqualTo("billing.invoice.episodeFeeReliedOnNoInvoice");
+        verify(itemRepository, never()).save(any());
     }
 
     @Test

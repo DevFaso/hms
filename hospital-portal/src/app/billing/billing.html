@@ -1009,6 +1009,16 @@
                           [attr.data-testid]="'line-remove-' + it.id"
                         >
                           <td colspan="5">
+                            @if (it.lastConsultationOfEpisode) {
+                              <!-- Review of #1775: said, never refused. -->
+                              <p
+                                role="alert"
+                                class="line-remove-warning"
+                                [attr.data-testid]="'line-remove-last-consultation-' + it.id"
+                              >
+                                {{ 'BILLING.LINE_REMOVE_LAST_CONSULTATION' | translate }}
+                              </p>
+                            }
                             <label class="line-edit-label" for="line-remove-reason"
                               >{{ 'BILLING.LINE_REMOVE_REASON' | translate }} *</label
                             >

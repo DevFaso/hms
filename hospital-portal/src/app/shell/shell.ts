@@ -87,10 +87,12 @@ function isMobileViewport(): boolean {
   return globalThis.matchMedia?.(MOBILE_SIDEBAR_QUERY).matches ?? false;
 }
 
+import { UnbrokenIdsPipe } from '../shared/identifiers/unbroken-ids.pipe';
 @Component({
   selector: 'app-shell',
   standalone: true,
   imports: [
+    UnbrokenIdsPipe,
     DateTimePipe,
     ServerTimePipe,
     CommonModule,

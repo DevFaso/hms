@@ -128,6 +128,28 @@ class LabSpecimenServiceImplTest {
         verify(labSpecimenRepository, never()).save(any());
     }
 
+    /**
+     * R116 RT2-L5: a collection one minute before the order (09:09 on an order placed at 09:10) is refused too;
+     * the five minutes of tolerance once allowed here let it stand.
+     */
+    @Test
+    void createSpecimen_collectedOneMinuteBeforeOrder_isRefused() {
+        java.time.LocalDateTime orderedAt = java.time.LocalDateTime.now().withSecond(0).withNano(0).minusMinutes(10);
+        labOrder.setOrderDatetime(orderedAt);
+        LabSpecimenRequestDTO request = LabSpecimenRequestDTO.builder()
+            .labOrderId(labOrderId)
+            .specimenType("BLOOD")
+            .collectedAt(orderedAt.minusMinutes(1))
+            .build();
+        when(labOrderRepository.findById(labOrderId)).thenReturn(Optional.of(labOrder));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+
+        assertThatThrownBy(() -> service.createSpecimen(request, Locale.ENGLISH))
+            .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
+                ex -> assertThat(ex.getField()).isEqualTo("collectedAt"));
+        verify(labSpecimenRepository, never()).save(any());
+    }
+
     /** QA D820: an order voided as entered in error takes no specimen. */
     @Test
     void createSpecimen_onAVoidedOrder_isRefused() {

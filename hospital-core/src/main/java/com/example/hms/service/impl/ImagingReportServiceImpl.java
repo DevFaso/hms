@@ -213,6 +213,7 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         report.setDepartment(resolveDepartment(request.getDepartmentId(), hospital));
 
         applyStaffAssociations(report, request, hospital);
+        refusePerformedBeforeOrder(request, imagingOrder);
         imagingReportMapper.updateReportFromRequest(report, request);
         inheritExamRecord(report, imagingOrder, hospital);
         applyAuthoredStatus(report, request, imagingOrder, true);
@@ -234,6 +235,12 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         // contract — a notification failure must not roll back the report.
         criticalNotificationService.notifyIfCritical(saved);
         return imagingReportMapper.toResponseDTO(saved);
+    }
+
+    /** R116 RT2-L5 class: a study is not performed before it was ordered. Only a time the request sends is checked. */
+    private static void refusePerformedBeforeOrder(ImagingReportUpsertRequestDTO request, ImagingOrder order) {
+        com.example.hms.service.support.OrderTimeline.refuseBeforeOrder(request.getPerformedAt(),
+            order.getOrderedAt(), "performedAt", "imaging.report.performedBeforeOrder");
     }
 
     /**
@@ -305,6 +312,7 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         }
         applyStaffAssociations(report, request, hospital);
         String numberBefore = report.getReportNumber();
+        refusePerformedBeforeOrder(request, imagingOrder);
         imagingReportMapper.updateReportFromRequest(report, request);
         // QA D6104 (r94): a revision never takes the report's number away.
         if (!StringUtils.hasText(report.getReportNumber())) {

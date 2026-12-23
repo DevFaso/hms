@@ -76,6 +76,11 @@ public class LabOrderResponseDTO {
     private String reflexParentOrderId;
     private String reflexParentOrderCode;
     private String reflexRuleId;
+    /**
+     * QA R116 RT2-L1: true when the reflex order followed a VALIDATED result of its parent (every one added
+     * since R116-P2-02); false for one from before, which the portal names without « validé ».
+     */
+    private boolean reflexAfterValidatedResult;
     private String medicalNecessityNote;
     private String notes;
 

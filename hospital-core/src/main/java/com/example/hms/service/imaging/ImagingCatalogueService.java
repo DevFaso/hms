@@ -223,6 +223,37 @@ public class ImagingCatalogueService {
      * The one active exam of the hospital whose name (or code) is this text, read without case, accents or
      * repeated spaces, and whose modality is the order's when the exam has one; null when none or several match.
      */
+    /** Review of #1776: the study the duplicate preview compares (what {@link #applyTo} would store). */
+    public record ExamPreview(ImagingModality modality, String bodyRegion, String studyType, UUID catalogueItemId) { }
+
+    /**
+     * Review of #1776: the order as {@link #applyTo} would store it, for the duplicate preview: the catalogue
+     * exam picked (or named word for word), its name and modality, and its body region when the form left it
+     * empty. The same rules as submission, so the preview and the server compare the same study.
+     */
+    @Transactional(readOnly = true)
+    public ExamPreview previewOf(ImagingModality modality, String bodyRegion, String studyType,
+                                 UUID catalogueItemId, UUID hospitalId) {
+        if (catalogueItemId == null) {
+            PriceListItem named = examNamed(studyType, modality, hospitalId);
+            return new ExamPreview(modality, bodyRegion, studyType, named == null ? null : named.getId());
+        }
+        PriceListItem item = hospitalId == null ? null
+            : itemRepository.findByIdAndHospitalId(catalogueItemId, hospitalId)
+                .filter(ImagingCatalogueService::isCatalogueExam)
+                .orElse(null);
+        if (item == null) {
+            // Submission refuses an unknown exam; the preview compares what it was given.
+            return new ExamPreview(modality, bodyRegion, studyType, catalogueItemId);
+        }
+        String label = item.getLabel() == null ? "" : item.getLabel().trim();
+        ImagingModality itemModality = modalityOf(item);
+        String region = blankToNull(bodyRegion) == null && item.getImagingBodyRegion() != null
+            ? item.getImagingBodyRegion() : bodyRegion;
+        return new ExamPreview(itemModality != null ? itemModality : modality, region,
+            label.length() > TEXT_MAX ? label.substring(0, TEXT_MAX) : label, item.getId());
+    }
+
     private PriceListItem examNamed(String studyType, ImagingModality modality, UUID hospitalId) {
         if (hospitalId == null || studyType == null || studyType.isBlank()) {
             return null;

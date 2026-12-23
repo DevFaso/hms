@@ -4706,6 +4706,12 @@
         <sqlFile path="V742__encounter_consultation_fee_visit.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V746 (QA R116 RT2-L1): a reflex order added on a validated result says so; one from before V725's fix
+         (column NULL) names its parent neutrally. Additive. V747-V749 stay reserved for the same branch. -->
+    <changeSet id="V746-lab-reflex-after-validation" author="hms-team" runOnChange="false">
+        <sqlFile path="V746__lab_reflex_after_validation.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
     <!-- V735 (R116-P5-03): a fill counted in units keeps the packs it gives of an order written in packs. Additive. -->
     <changeSet id="V735-dispense-ordered-packs" author="hms-team">
         <sqlFile path="V735__dispense_ordered_packs.sql" relativeToChangelogFile="true"

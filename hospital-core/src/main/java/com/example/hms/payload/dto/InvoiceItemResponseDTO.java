@@ -74,4 +74,10 @@ public class InvoiceItemResponseDTO {
      */
     private LocalDateTime sourceOrderCancelledAt;
 
+    /**
+     * Review of #1775: on a draft, the only consultation still billed for the whole episode. The cashier is warned
+     * before removing it; nothing is refused.
+     */
+    private boolean lastConsultationOfEpisode;
+
 }

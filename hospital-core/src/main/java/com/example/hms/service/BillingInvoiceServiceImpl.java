@@ -1173,7 +1173,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
     public BillingInvoiceResponseDTO updateInvoice(UUID id, BillingInvoiceRequestDTO dto, Locale locale) {
         // Review of #1775: the visit before the invoice, the order a checkout locks them in.
         if (episodeFee != null && (dto.getStatus() == InvoiceStatus.CANCELLED || dto.getEncounterReference() != null)) {
-            episodeFee.lockVisitOf(id);
+            episodeFee.lockVisitOf(id, roleValidator.requireActiveHospitalId());
         }
         // Locked like a payment declaration, so a declaration cannot slip in
         // between the patient-lock check and the reassignment.
@@ -1456,7 +1456,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
     @Transactional
     public void deleteInvoice(UUID id, Locale locale) {
         if (episodeFee != null) {
-            episodeFee.lockVisitOf(id);
+            episodeFee.lockVisitOf(id, roleValidator.requireActiveHospitalId());
         }
         BillingInvoice invoice = invoiceRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, id));
