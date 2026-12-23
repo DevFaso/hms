@@ -66,6 +66,7 @@ class ReadOnlyPostGuardTest {
         Map.entry("SuperAdminProviderController#verify", "marks the provider verified"),
         Map.entry("UserRoleHospitalAssignmentController#verifyAssignmentByCode", "confirms the assignment"),
         Map.entry("UserRoleHospitalAssignmentController#verifyAssignmentByPhone", "activates the assignment"),
+        Map.entry("SuperAdminWatchController#resolve", "marks the finding fixed"),
         Map.entry("Dhis2ExportController#trigger", "starts an export run and stores its result"),
         Map.entry("ReportController#runNow", "stores a report run"),
         Map.entry("InstrumentOutboxController#retryMessage", "re-queues an outbox row"),

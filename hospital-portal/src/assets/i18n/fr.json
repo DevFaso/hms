@@ -1130,6 +1130,79 @@
       "GDPR_PORTABILITY": "Portabilité RGPD"
     }
   },
+  "WATCH": {
+    "TITLE": "Surveillance en direct",
+    "SUBTITLE": "Les agents suivent la pharmacie et la facturation, puis vérifient chaque problème avant de l’enregistrer.",
+    "DOWNLOAD": "Télécharger le fichier Excel",
+    "LOAD_ERROR": "Impossible d’actualiser la surveillance. Nouvel essai en cours.",
+    "ACTION_ERROR": "L’action n’a pas abouti. Réessayez.",
+    "OFF": "Les agents de surveillance ne sont pas activés dans cet environnement.",
+    "GRAPH": "Agents et fonctions suivies",
+    "USES": "Requêtes réussies aujourd’hui : {{ count }}",
+    "NO_REPORT": "Aucun problème signalé.",
+    "NOT_SHOWN": "Signalements non affichés ici : {{ count }}",
+    "PRIVACY": "Les agents ne lisent ni le nom du patient, ni celui de l’utilisateur, ni le contenu saisi.",
+    "FINDINGS": "Problèmes confirmés",
+    "NO_FINDING": "Aucun problème confirmé.",
+    "RESOLVE": "Marquer comme corrigé",
+    "RESOLVE_TITLE": "Marquer {{ number }} comme corrigé ?",
+    "RESOLVE_MESSAGE": "Si le problème revient, les agents en ouvriront un nouveau.",
+    "RESOLVE_RECORD_MESSAGE": "Corrigez d’abord l’enregistrement : les agents ne le signaleront plus.",
+    "AGENT": {
+      "MAIN": "Agent principal",
+      "PHARMACY": "Pharmacie",
+      "BILLING": "Facturation"
+    },
+    "FUNCTION": {
+      "DISPENSING": "Dispensation",
+      "STOCK": "Stock de pharmacie",
+      "PHARMACY_SALES": "Ventes de pharmacie",
+      "INVOICES": "Factures",
+      "CASH_DESK": "Caisse",
+      "INSURER_CLAIMS": "Bordereaux assureurs"
+    },
+    "STATE": {
+      "WORKING": "Fonctionne",
+      "CHECKING": "En vérification",
+      "ISSUE": "Problème confirmé",
+      "NOT_USED": "Aucune réussite aujourd’hui"
+    },
+    "SEVERITY": {
+      "ALL": "Toutes",
+      "CRITICAL": "Critique",
+      "HIGH": "Élevée",
+      "MEDIUM": "Moyenne",
+      "LOW": "Faible"
+    },
+    "RULE": {
+      "SERVER_ERROR": "Une action a échoué à cause d’une erreur du serveur.",
+      "SLOW_RESPONSE": "Une action a réussi, mais trop lentement.",
+      "DISPENSE_WITHOUT_STOCK_MOVEMENT": "Une dispensation a été enregistrée, mais aucune sortie de stock ne l’accompagne.",
+      "DUPLICATE_PAYMENT": "Le même paiement a été enregistré deux fois en quelques secondes."
+    },
+    "SPEAKER": {
+      "WATCH": "Agent de surveillance",
+      "MAIN": "Agent principal"
+    },
+    "STEP": {
+      "ASK": "Vérifiez encore avant que je l’enregistre.",
+      "UNDECIDED": "Pas encore de réponse : la fonction n’a pas été assez utilisée depuis.",
+      "REPEATED": "Vérifié : le problème est toujours là.",
+      "FAILED_ACTION": "Vérifié : l’action a échoué, même si personne ne l’a refaite.",
+      "GONE": "Vérifié : le problème ne s’est pas reproduit.",
+      "CONFIRMED": "Confirmé et enregistré.",
+      "DISMISSED": "Classé sans suite. Rien n’est enregistré dans le fichier Excel.",
+      "RESOLVED": "Marqué comme corrigé."
+    },
+    "COLUMN": {
+      "NUMBER": "N°",
+      "SEVERITY": "Gravité",
+      "FUNCTION": "Fonction",
+      "ISSUE": "Problème",
+      "OCCURRENCES": "Nombre de fois",
+      "LAST_SEEN": "Vu la dernière fois"
+    }
+  },
   "INTEGRATION_MESSAGES": {
     "TITLE": "Journal des messages d’intégration",
     "SUBTITLE": "Consultez les messages des partenaires et les échecs. Cette page enregistre une demande dans le journal ; elle ne renvoie pas le message au partenaire.",
@@ -6156,6 +6229,7 @@
     "PHARMACY_CLAIMS": "Demandes de prise en charge",
     "PHARMACY_CHECKOUT": "Caisse pharmacie",
     "MTM_REVIEW": "Revue MTM",
+    "LIVE_WATCH": "Surveillance en direct",
     "INTEGRATION_MESSAGES": "Messages d’intégration",
     "COST_CHARGEBACK": "Coûts / Refacturation",
     "DRUG_INTERACTIONS": "Interactions médicamenteuses",
@@ -9461,7 +9535,8 @@
         "IMAGING_CATALOGUE_EXAM": "Examen du catalogue d’imagerie",
         "DISPENSE_BILLING_DEFERRAL": "Report « à facturer »",
         "HOSPITAL_RULE_SIGNOFF": "Validation de règle clinique",
-        "PLATFORM_REQUEST": "Demande à la plateforme"
+        "PLATFORM_REQUEST": "Demande à la plateforme",
+        "WATCH": "Problème de la surveillance en direct"
       },
       "TIMELINE_CATEGORY": {
         "ALLERGY": "Allergie",

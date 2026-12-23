@@ -114,7 +114,8 @@ class PlatformAnalyticsHonestNumbersGuardTest {
         "DepartmentPlatformServiceLink", "both ids come from the URL: the 409 platform.departmentLink.exists has no request field to name",
         "AdtIntakeProviderConfig", "an upsert: a second save of the pair updates its row",
         "FeatureFlagOverride", "an upsert: a second save of the key updates its row",
-        "OrganizationSubscription", "assigning a plan cancels the running subscription first, in the same transaction");
+        "OrganizationSubscription", "assigning a plan cancels the running subscription first, in the same transaction",
+        "WatchFinding", "finding_number is the main agent's next number: no form sets it");
 
     @Test
     @DisplayName("QA CX-005: a platform entity's duplicate is refused on its field, before the constraint")

@@ -176,6 +176,18 @@ final class ComputedKeys {
             "PrescriptionStatus.java|cds.enum.");
         site(r, d, "com/example/hms/enums/RoutingDecisionStatus.java|\"stock.routing.statusLabel.\" + name()",
             "RoutingDecisionStatus.java|stock.routing.statusLabel.");
+        // The watch agents' workbook: its sheets, columns and cells.
+        r.put("com/example/hms/service/watch/WatchConsoleService.java|\"watch.severity.\" + severity.name()",
+            enumValues("watch.severity.", com.example.hms.enums.WatchSeverity.class));
+        r.put("com/example/hms/service/watch/WatchConsoleService.java|\"watch.function.\" + finding.getFunction().name()",
+            enumValues("watch.function.", com.example.hms.enums.WatchFunction.class));
+        r.put("com/example/hms/service/watch/WatchConsoleService.java|\"watch.rule.\" + finding.getRule().name()",
+            enumValues("watch.rule.", com.example.hms.enums.WatchRule.class));
+        r.put("com/example/hms/service/watch/WatchConsoleService.java|\"watch.status.\" + finding.getStatus().name()",
+            values("watch.status.", List.of("CONFIRMED", "RESOLVED")));
+        r.put("com/example/hms/service/watch/WatchConsoleService.java|\"watch.column.\" + COLUMNS.get(column)",
+            values("watch.column.", List.of("number", "function", "issue", "route",
+                "responseCode", "reference", "occurrences", "checks", "firstSeen", "lastSeen", "status")));
         // The size and type refusals of an upload path: one pair of keys per UploadKind.
         r.put("com/example/hms/upload/UploadAdmission.java|kind.tooLargeKey()",
             values("", java.util.Arrays.stream(com.example.hms.upload.UploadKind.values())
