@@ -435,6 +435,7 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         followUp(saved, preAuth);
         if (saved.getStatus() == ImagingOrderStatus.CANCELLED) {
             settleAwaiting(saved);
+            releaseInvoiceLines(saved.getId(), saved.getHospital());
         }
         com.example.hms.security.audit.ImagingWriteAudit.wroteStatus(saved.getId(),
             saved.getPatient() != null ? saved.getPatient().getId() : null, from, saved.getStatus(), rescheduled);
@@ -472,6 +473,7 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         ImagingOrder saved = imagingOrderRepository.save(order);
         followUp(saved, preAuth);
         settleAwaiting(saved);
+        releaseInvoiceLines(saved.getId(), saved.getHospital());
         return imagingOrderMapper.toResponseDTO(saved);
     }
 
@@ -1240,5 +1242,21 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         }
         String trimmed = bodyRegion.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    /** QA R116-P2-01: takes a cancelled order's lines off a draft invoice, or flags them; null in a hand-built unit test. */
+    private com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCancelledOrderBilling(com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling) {
+        this.cancelledOrderBilling = cancelledOrderBilling;
+    }
+
+    /** QA R116-P2-01: in this transaction, the withdrawn order leaves its draft invoice, or is flagged on an issued one. */
+    private void releaseInvoiceLines(UUID orderId, com.example.hms.model.Hospital hospital) {
+        if (cancelledOrderBilling != null && orderId != null && hospital != null) {
+            cancelledOrderBilling.orderWithdrawn(com.example.hms.service.billing.BillableOrderType.IMAGING_ORDER, orderId,
+                hospital.getId());
+        }
     }
 }

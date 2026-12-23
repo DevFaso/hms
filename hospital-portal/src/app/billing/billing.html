@@ -67,6 +67,40 @@
   @if (showRefundQueue()) {
     <app-refund-queue (openInvoice)="openInvoiceById($event)" />
   }
+  @if (cancelledOrderLinesToCredit().length > 0) {
+    <!-- QA R116-P2-01: issued lines of orders cancelled afterwards, until a credit note settles each. -->
+    <section
+      class="notes-section cancelled-order-notice"
+      data-testid="cancelled-order-lines"
+      role="status"
+    >
+      <span class="field-label">
+        <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+        {{
+          'BILLING.CANCELLED_ORDER.TO_CREDIT_TITLE'
+            | translate: { count: cancelledOrderLinesToCredit().length }
+        }}
+      </span>
+      <p class="field-hint">{{ 'BILLING.CANCELLED_ORDER.TO_CREDIT_HINT' | translate }}</p>
+      <ul class="cancelled-order-list">
+        @for (line of cancelledOrderLinesToCredit(); track line.id) {
+          <li>
+            <button
+              type="button"
+              class="btn-link"
+              [attr.data-testid]="'cancelled-order-open-' + line.id"
+              (click)="openInvoiceById(line.billingInvoiceId)"
+            >
+              {{
+                'BILLING.CANCELLED_ORDER.OPEN_INVOICE' | translate: { number: line.invoiceNumber }
+              }}
+            </button>
+            · {{ line.itemDescription }} · {{ formatCurrency(line.totalPrice) }}
+          </li>
+        }
+      </ul>
+    </section>
+  }
 
   @if (canSeeUnbilledOrders) {
     <app-unbilled-orders [canBill]="canBillOrders" (billed)="onOrderBilled($event)" />
@@ -655,6 +689,41 @@
 
           <div class="lines-section">
             <h3>{{ 'BILLING.LINES' | translate }}</h3>
+            @if (orderRemovals().length > 0) {
+              <!-- QA R116-P2-01: lines that left this draft because their order was cancelled. -->
+              <div
+                class="notes-section cancelled-order-notice"
+                data-testid="order-removals"
+                role="status"
+              >
+                <span class="field-label">{{
+                  'BILLING.CANCELLED_ORDER.REMOVED_TITLE' | translate
+                }}</span>
+                <p class="field-hint">{{ 'BILLING.CANCELLED_ORDER.REMOVED_HINT' | translate }}</p>
+                <ul class="cancelled-order-list">
+                  @for (row of orderRemovals(); track row.id) {
+                    <li [attr.data-testid]="'order-removal-' + row.id">
+                      @if (cancelledOrderTypeKey(row.cancelledOrderType); as typeKey) {
+                        <span class="cell-secondary">{{ typeKey | translate }} ·</span>
+                      }
+                      <s
+                        >{{ row.line }} × {{ row.quantity }} ·
+                        {{ formatCurrency(row.unitPrice * row.quantity) }}</s
+                      >
+                      @if (row.removedAt) {
+                        <span class="cell-secondary">
+                          ·
+                          {{
+                            'BILLING.CANCELLED_ORDER.REMOVED_ON'
+                              | translate: { at: (row.removedAt | serverTime | dateTime) }
+                          }}</span
+                        >
+                      }
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
             @if (itemsLoading()) {
               <p class="field-hint">{{ 'COMMON.LOADING' | translate }}</p>
             } @else if (items().length === 0) {
@@ -813,6 +882,21 @@
                                 : (it.itemCategory | enumLabel: 'invoiceItemCategory')
                             }}
                           </div>
+                          @if (it.sourceOrderCancelledAt) {
+                            <!-- QA R116-P2-01: the order was cancelled after issue; a credit note settles it. -->
+                            <div
+                              class="cancelled-order-flag"
+                              role="note"
+                              [attr.data-testid]="'line-order-cancelled-' + it.id"
+                            >
+                              <span class="to-price-badge">{{
+                                'BILLING.CANCELLED_ORDER.FLAG' | translate
+                              }}</span>
+                              <div class="cell-secondary">
+                                {{ 'BILLING.CANCELLED_ORDER.FLAG_HINT' | translate }}
+                              </div>
+                            </div>
+                          }
                           <!-- Insurer claims PR 1 (QA D3984): the act's insurer pre-authorisation number. -->
                           <app-line-pre-authorisation
                             [invoiceId]="inv.id"

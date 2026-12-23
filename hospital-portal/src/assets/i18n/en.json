@@ -2190,6 +2190,7 @@
       "INVOICE_LINE_PRICE_OVERRIDDEN": "Price-list price {{version}} overridden on draft line {{line}} of invoice {{invoice}}",
       "INVOICE_LINE_PRICE_RESTORED": "Price-list price {{version}} restored on draft line {{line}} of invoice {{invoice}}",
       "INVOICE_LINE_DELETED": "Draft line {{line}} of invoice {{invoice}} deleted",
+      "INVOICE_LINE_ORDER_CANCELLED": "Line {{line}} of invoice {{invoice}} flagged: its order was cancelled",
       "INVOICE_LINE_DELETED_TARIFF": "Draft line {{line}} of invoice {{invoice}} deleted (price-list price {{version}})",
       "NEWBORN_REGISTERED_FROM_DELIVERY": "Newborn registered from a recorded delivery",
       "NEWBORN_REGISTRATION_PENDING": "Newborn registration pending after a recorded delivery",
@@ -3012,6 +3013,22 @@
     }
   },
   "BILLING": {
+    "CANCELLED_ORDER": {
+      "REMOVED_TITLE": "Lines removed: order cancelled",
+      "REMOVED_HINT": "These lines left this draft automatically because their order was cancelled. The patient is not billed for them.",
+      "REMOVED_ON": "removed on {{at}}",
+      "FLAG": "Order cancelled after the invoice was issued",
+      "FLAG_HINT": "The amount still stands. Issue a credit note on this line, following the refund rules.",
+      "TO_CREDIT_TITLE": "Cancelled orders to settle ({{count}})",
+      "TO_CREDIT_HINT": "These lines of issued invoices bill an order that was cancelled. Open the invoice and issue a credit note on the line.",
+      "OPEN_INVOICE": "Invoice {{number}}",
+      "TYPE": {
+        "LAB_ORDER": "Lab test",
+        "IMAGING_ORDER": "Imaging exam",
+        "PROCEDURE_ORDER": "Procedure",
+        "TRANSFUSION": "Transfusion"
+      }
+    },
     "UNBILLED": {
       "TITLE": "Orders to bill ({{count}})",
       "HINT": "Carried out without a visit to bill them; they are on no invoice.",
@@ -8773,6 +8790,7 @@
         "PRICE_VERSION_ADDED": "New price added",
         "INVOICE_LINE_PRICE_RESTORED": "Price-list price restored",
         "INVOICE_LINE_DELETED": "Invoice line deleted",
+        "INVOICE_LINE_ORDER_CANCELLED": "Invoice line flagged: order cancelled",
         "INVOICE_LINE_PRICE_OVERRIDDEN": "Price-list price overridden",
         "PRICE_LIST_IMPORTED": "Price list imported",
         "REFUND_REQUESTED": "Refund requested",

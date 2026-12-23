@@ -68,5 +68,10 @@ public class InvoiceItemResponseDTO {
     private LocalDateTime preAuthorisationRecordedAt;
     /** The kind of order the line bills (IMAGING_ORDER, PROCEDURE_ORDER), when it was posted at checkout. */
     private String sourceOrderType;
+    /**
+     * QA R116-P2-01: when the order this line bills was cancelled after the invoice was issued; null otherwise. The
+     * line keeps its amount: a credit note settles it.
+     */
+    private LocalDateTime sourceOrderCancelledAt;
 
 }
