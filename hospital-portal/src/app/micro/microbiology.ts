@@ -134,6 +134,9 @@ export class MicrobiologyComponent implements OnInit {
       this.orders().find((o) => o.id === this.formOrderId())?.orderDatetime,
     ),
   );
+  readonly beforeOrderReasonMissing = computed(
+    () => this.formBeforeOrder() && !beforeOrderReasonGiven(this.formBeforeOrderReason()),
+  );
   readonly formGramStain = signal('');
   readonly formNotes = signal('');
 
@@ -341,6 +344,13 @@ export class MicrobiologyComponent implements OnInit {
     this.showCreateModal.set(false);
   }
 
+  /** Why Create is refused: the reason itself when one is typed and too short, else the blank fields. */
+  createRefusal(): boolean | string {
+    if (this.beforeOrderReasonMissing() && this.formBeforeOrderReason().trim())
+      return this.translate.instant('LAB.BEFORE_ORDER.REQUIRED');
+    return !this.formOrderId() || this.beforeOrderReasonMissing();
+  }
+
   submitCreate(): void {
     if (!this.formOrderId()) {
       // QA D1305 (D1306 class): the order select is marked, not only a toast.
@@ -349,19 +359,9 @@ export class MicrobiologyComponent implements OnInit {
       this.toast.error(message);
       return;
     }
+    // The Create button's guard says it (createRefusal).
+    if (this.creating() || this.beforeOrderReasonMissing()) return;
     const early = this.formBeforeOrder();
-    if (early && !beforeOrderReasonGiven(this.formBeforeOrderReason())) {
-      const message = this.translate.instant('LAB.BEFORE_ORDER.REQUIRED');
-      refuseFields(
-        this.host.nativeElement,
-        ['create-before-order'],
-        ['create-order', 'create-before-order'],
-        message,
-      );
-      this.toast.error(message);
-      return;
-    }
-    if (this.creating()) return;
     this.creating.set(true);
     this.microService
       .create({

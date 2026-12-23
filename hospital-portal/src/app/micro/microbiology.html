@@ -641,6 +641,8 @@
             type="button"
             class="btn-primary"
             data-testid="create-save"
+            [appSubmitGuard]="createRefusal()"
+            [submitGuardFields]="['create-order', 'create-before-order']"
             (click)="submitCreate()"
             [disabled]="creating()"
           >

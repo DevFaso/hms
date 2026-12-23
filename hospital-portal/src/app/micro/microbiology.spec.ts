@@ -8,6 +8,7 @@ import { MicrobiologyComponent } from './microbiology';
 import { MicroCultureResponse, MicroService } from '../services/micro.service';
 import { LabOrderResponse, LabService } from '../services/lab.service';
 import { toLocalInputValue } from '../shared/date-utils';
+import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { RoleContextStub, roleContextStub } from '../testing/role-context.stub';
@@ -290,9 +291,9 @@ describe('MicrobiologyComponent', () => {
     component.formCollectedAt.set(toLocalInputValue('2026-12-01T08:55:00'));
     fixture.detectChanges();
     expect(reason()).toBeTruthy();
-    component.submitCreate();
+    const marked = expectEmptySubmitRefusal(fixture, { button: '[data-testid="create-save"]' });
+    expect(marked).toEqual(['create-before-order']);
     expect(microServiceSpy.create).not.toHaveBeenCalled();
-    expect(reason().getAttribute('aria-invalid')).toBe('true');
 
     component.formBeforeOrderReason.set('  Emergency, ordered afterwards ');
     microServiceSpy.create.and.returnValue(of(culture({})));
@@ -300,6 +301,15 @@ describe('MicrobiologyComponent', () => {
     expect(microServiceSpy.create).toHaveBeenCalledOnceWith(
       jasmine.objectContaining({ collectedBeforeOrderReason: 'Emergency, ordered afterwards' }),
     );
+  });
+
+  it('Create marks the order left blank', () => {
+    fixture.detectChanges();
+    component.openCreateModal();
+    fixture.detectChanges();
+    const marked = expectEmptySubmitRefusal(fixture, { button: '[data-testid="create-save"]' });
+    expect(marked).toEqual(['create-order']);
+    expect(microServiceSpy.create).not.toHaveBeenCalled();
   });
 
   it('creating a culture requires an order and guards double submit', () => {
