@@ -340,6 +340,12 @@ describe('AuditDescriptionService (QA D894)', () => {
     );
   });
 
+  it('R116-RT1-M1: reads the allergies seen while dispensing', () => {
+    expect(describeIn('fr', 'Cross-hospital allergies read while dispensing')).toBe(
+      'Allergies d’un autre hôpital consultées lors d’une dispensation',
+    );
+  });
+
   it('reads the performing-lab result read and the low-stock alert (#968)', () => {
     expect(describeIn('fr', 'Cross-hospital lab result read at the performing laboratory')).toBe(
       'Résultat d’analyses d’un autre hôpital consulté par le laboratoire exécutant',

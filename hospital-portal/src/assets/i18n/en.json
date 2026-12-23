@@ -2333,6 +2333,7 @@
       "CROSS_TENANT_READ": "Super-admin read across all hospitals: {{view}} ({{rows}} rows)",
       "CROSS_HOSPITAL_READ_LAB": "Lab order of another hospital read by the performing laboratory",
       "CROSS_HOSPITAL_READ_LAB_RESULT": "Lab result of another hospital read by the performing laboratory",
+      "CROSS_HOSPITAL_READ_DISPENSE_ALLERGIES": "Allergies recorded at another hospital read while dispensing",
       "CROSS_HOSPITAL_ANTIBODY_FLAG": "Allo-immunisation flag of another hospital read (transfusion safety, shown whatever the record-sharing choice)",
       "CROSS_HOSPITAL_SEVERE_REACTION": "Severe transfusion reaction recorded at another hospital read (transfusion safety, shown whatever the record-sharing choice)",
       "CROSS_HOSPITAL_RHD_EXPOSURE_FLAG": "RhD positive exposure flag of another hospital read (transfusion safety, shown whatever the record-sharing choice)",

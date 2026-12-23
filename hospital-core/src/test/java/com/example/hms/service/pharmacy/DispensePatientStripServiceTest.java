@@ -1,7 +1,9 @@
 package com.example.hms.service.pharmacy;
 
+import com.example.hms.enums.EncounterStatus;
 import com.example.hms.enums.PrescriptionStatus;
 import com.example.hms.exception.ResourceNotFoundException;
+import com.example.hms.model.Encounter;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.Patient;
 import com.example.hms.model.Prescription;
@@ -80,6 +82,24 @@ class DispensePatientStripServiceTest {
         assertThatThrownBy(() -> service.stripFor(PRESCRIPTION, PATIENT))
             .isInstanceOf(ResourceNotFoundException.class);
         verifyNoInteractions(storyboard);
+    }
+
+    @Test
+    @DisplayName("a ward order of an ended stay is off the queue; a take-home one stays")
+    void aWardOrderOfAnEndedStayIsNotFound() {
+        Encounter stay = new Encounter();
+        stay.setAdmissionId(UUID.randomUUID());
+        stay.setStatus(EncounterStatus.COMPLETED);
+        prescription.setEncounter(stay);
+        assertThatThrownBy(() -> service.stripFor(PRESCRIPTION, PATIENT))
+            .isInstanceOf(ResourceNotFoundException.class);
+        verifyNoInteractions(storyboard);
+
+        prescription.setTakeHome(true);
+        DispensePatientStripDTO strip =
+            new DispensePatientStripDTO(PATIENT, null, 34, "FEMALE", null, null, List.of(), false);
+        when(storyboard.getDispenseStrip(PATIENT, HOSPITAL)).thenReturn(strip);
+        assertThat(service.stripFor(PRESCRIPTION, PATIENT)).isSameAs(strip);
     }
 
     @ParameterizedTest
