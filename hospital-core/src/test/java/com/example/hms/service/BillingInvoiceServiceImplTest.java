@@ -921,6 +921,40 @@ class BillingInvoiceServiceImplTest {
         order.verify(invoiceRepository).findLockedById(id);
     }
 
+    /** Review of #1775: an invoice nobody relies on is moved, cancelled and deleted as before, each after asking. */
+    @Test
+    void anInvoiceNobodyReliesOnIsMovedCancelledAndDeleted() {
+        com.example.hms.service.billing.EpisodeFeeGuard episodeFee =
+            mock(com.example.hms.service.billing.EpisodeFeeGuard.class);
+        billingInvoiceService.setEpisodeFee(episodeFee);
+        BillingInvoice moved = existingInvoice(InvoiceStatus.DRAFT, "0");
+        com.example.hms.model.Encounter visit = new com.example.hms.model.Encounter();
+        visit.setId(UUID.randomUUID());
+        visit.setPatient(moved.getPatient());
+        moved.setEncounter(visit);
+        billingInvoiceService.updateInvoice(moved.getId(),
+            editOf().status(InvoiceStatus.DRAFT).encounterReference(" ").build(), Locale.FRENCH);
+        assertNull(moved.getEncounter());
+        verify(episodeFee).requireInvoiceNotReliedOn(moved);
+
+        BillingInvoice cancelled = existingInvoice(InvoiceStatus.SENT, "0");
+        billingInvoiceService.updateInvoice(cancelled.getId(),
+            editOf().status(InvoiceStatus.CANCELLED).cancelReason("Erreur").build(), Locale.FRENCH);
+        assertEquals(InvoiceStatus.CANCELLED, cancelled.getStatus());
+        verify(episodeFee).requireInvoiceNotReliedOn(cancelled);
+
+        BillingInvoice deleted = existingInvoice(InvoiceStatus.DRAFT, "0");
+        billingInvoiceService.deleteInvoice(deleted.getId(), Locale.FRENCH);
+        verify(episodeFee).requireInvoiceNotReliedOn(deleted);
+        verify(invoiceRepository).deleteById(deleted.getId());
+
+        // An edit that neither cancels nor moves it asks nothing and locks no visit.
+        BillingInvoice edited = existingInvoice(InvoiceStatus.DRAFT, "0");
+        billingInvoiceService.updateInvoice(edited.getId(), editOf().status(InvoiceStatus.DRAFT).build(), Locale.FRENCH);
+        verify(episodeFee, never()).lockVisitOf(edited.getId());
+        verify(episodeFee, never()).requireInvoiceNotReliedOn(edited);
+    }
+
     /** QA D613: HOSPITAL_ADMIN_A sent DELETE on SENT invoice RHA23EEA-2026-000016 and got 200. */
     @Test
     void deleteInvoice_anIssuedInvoiceIsRefusedSoItsNumberStays_D613() {

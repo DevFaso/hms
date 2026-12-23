@@ -35,9 +35,18 @@ public final class BillingLineCategory {
         return fromItem != null ? fromItem : line.getCoverageCategory();
     }
 
-    /** Whether the line bills a consultation. */
+    /**
+     * Whether the line bills a consultation: the one reading of it, for the episode's fee and for the refusal to take
+     * that fee away. A line typed at the till with no price-list act names no category; its words then say what it
+     * bills (review of #1775: a consultation typed by hand was not seen, and the stay billed another).
+     */
     public static boolean isConsultation(InvoiceItem line, Function<UUID, PriceListCategory> itemCategory) {
-        return of(line, itemCategory) == PriceListCategory.CONSULTATION;
+        PriceListCategory category = of(line, itemCategory);
+        if (category != null || line == null || line.getItemDescription() == null) {
+            return category == PriceListCategory.CONSULTATION;
+        }
+        String words = line.getItemDescription().toLowerCase(java.util.Locale.ROOT);
+        return ConsultationChargeSource.CONSULTATION_WORDS.stream().anyMatch(words::contains);
     }
 
     /**
