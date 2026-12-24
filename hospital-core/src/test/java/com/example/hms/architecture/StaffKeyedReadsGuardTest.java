@@ -160,9 +160,9 @@ class StaffKeyedReadsGuardTest {
         QUERIES.put("ImagingReportRepository.findAwaitingSignatureBy",
             "an account, not a staff record");
         CHECKS.put("service/DischargeApprovalServiceImpl.java",
-            "1 another record named in the request must be the author's own here (ownRecordHere)");
+            "1 another record named in the request must be the author's own (ownRecord)");
         CHECKS.put("service/DischargeSummaryServiceImpl.java",
-            "1 another record named in the request must be the author's own here (ownRecordHere)");
+            "1 another record named in the request must be the author's own (ownRecord)");
         CHECKS.put("model/Encounter.java",
             "1 the visit of an appointment keeps its record; a record that moves has its appointments reassigned");
         CHECKS.put("service/AppointmentServiceImpl.java",
@@ -172,7 +172,7 @@ class StaffKeyedReadsGuardTest {
         CHECKS.put("service/LabOrderServiceImpl.java",
             "1 keeps the assignment while an edit names the same record");
         CHECKS.put("service/PrescriptionServiceImpl.java",
-            "1 whether an edit changes the prescription");
+            "2 whether an edit changes the prescription; whether it keeps the record its author wrote it under");
         CHECKS.put("service/ReceptionServiceImpl.java",
             "1 the desk filters one hospital's list by the record it picked");
         CHECKS.put("service/ResultReviewServiceImpl.java",

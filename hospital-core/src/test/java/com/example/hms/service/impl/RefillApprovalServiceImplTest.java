@@ -183,6 +183,42 @@ class RefillApprovalServiceImplTest {
     }
 
     @Test
+    @DisplayName("review of #1807: with no staff record at the hospital acted at, the list, the count and the decision are of that hospital")
+    void withoutARecordHereTheirRequestsHereAreStillTheirs() {
+        com.example.hms.model.User account = new com.example.hms.model.User();
+        account.setId(userId);
+        com.example.hms.model.Hospital elsewhere = new com.example.hms.model.Hospital();
+        elsewhere.setId(UUID.randomUUID());
+        prescriber.setUser(account);
+        prescriber.setHospital(elsewhere);
+        stubStaffResolution();
+        when(staffRepository.findByUserIdAndHospitalId(userId, prescribingHospitalId)).thenReturn(Optional.empty());
+        Pageable pageable = PageRequest.of(0, 10);
+        RefillRequest refill = pendingRefill();
+        when(refillRequestRepository.findByPrescription_Staff_Id(staffId, prescribingHospitalId, pageable))
+            .thenReturn(new PageImpl<>(List.of(refill)));
+        when(refillRequestRepository.countByPrescription_Staff_IdAndStatus(staffId, prescribingHospitalId, RefillStatus.REQUESTED))
+            .thenReturn(1L);
+        when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(refill));
+        when(refillRequestRepository.save(any(RefillRequest.class))).thenAnswer(saved -> saved.getArgument(0));
+        com.example.hms.security.tenant.ActingScopeTestSupport.actingAt(userId, prescribingHospitalId);
+        try {
+            assertThat(service.listForProvider(auth, null, pageable).getContent()).hasSize(1);
+            assertThat(service.countPendingForProvider(auth)).isEqualTo(1L);
+            service.approve(auth, refillId, null);
+            assertThat(refill.getStatus()).isEqualTo(RefillStatus.APPROVED);
+
+            refill.setStatus(RefillStatus.REQUESTED);
+            when(roleValidator.canApproveRenewal(eq(userId), eq(prescribingHospitalId), org.mockito.ArgumentMatchers.anyBoolean()))
+                .thenReturn(false);
+            assertThatThrownBy(() -> service.approve(auth, refillId, null)).as("no prescribing role here")
+                .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+    }
+
+    @Test
     @DisplayName("approve — flips REQUESTED to APPROVED, persists notes, notifies patient")
     void approve_happyPath() {
         stubStaffResolution();

@@ -789,6 +789,59 @@ class PrescriptionServiceImplTest {
         verify(prescriptionRepository).save(existing);
     }
 
+    /** Review of #1807: the author's record moved to another hospital since the draft was written here. */
+    @org.junit.jupiter.params.ParameterizedTest(name = "a new record here: {0}, prescribing role here: {1}")
+    @org.junit.jupiter.params.provider.CsvSource({"true, true", "false, true", "false, false"})
+    void theAuthorEditsTheirDraftOnceTheirRecordHasMoved(boolean newRecordHere, boolean roleHere) {
+        UUID prescriptionId = UUID.randomUUID();
+        Hospital elsewhere = new Hospital();
+        elsewhere.setId(UUID.randomUUID());
+        staff.setHospital(elsewhere);
+        User author = staff.getUser();
+        Staff here = new Staff();
+        here.setId(UUID.randomUUID());
+        here.setUser(author);
+        here.setHospital(encounter.getHospital());
+        UserRoleHospitalAssignment assignmentHere = new UserRoleHospitalAssignment();
+        assignmentHere.setId(UUID.randomUUID());
+        assignmentHere.setHospital(encounter.getHospital());
+        encounter.setAssignment(assignmentHere);
+        Prescription existing = new Prescription();
+        existing.setId(prescriptionId);
+        existing.setPatient(patient);
+        existing.setStaff(staff);
+        existing.setEncounter(encounter);
+        existing.setHospital(encounter.getHospital());
+        PrescriptionRequestDTO request = buildRequest();
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+            new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(author, null, List.of()));
+        when(prescriptionRepository.findByIdForUpdate(prescriptionId)).thenReturn(Optional.of(existing));
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(staffRepository.findByUserIdAndHospitalId(author.getId(), hospitalId))
+            .thenReturn(newRecordHere ? Optional.of(here) : Optional.empty());
+        when(encounterRepository.findById(encounterId)).thenReturn(Optional.of(encounter));
+        when(authService.getCurrentUserId()).thenReturn(author.getId());
+        lenient().when(prescriptionMapper.toResponseDTO(existing))
+            .thenReturn(PrescriptionResponseDTO.builder().id(prescriptionId).build());
+        when(roleValidator.getCurrentUserId()).thenReturn(author.getId());
+        lenient().when(roleValidator.canCreatePrescription(author.getId(), hospitalId)).thenReturn(roleHere);
+        lenient().when(prescriptionRepository.save(existing)).thenReturn(existing);
+        try {
+            if (roleHere) {
+                prescriptionService.updatePrescription(prescriptionId, request, Locale.ENGLISH);
+                verify(prescriptionMapper).updateEntity(existing, request, patient, newRecordHere ? here : staff, encounter);
+                verify(prescriptionRepository).save(existing);
+            } else {
+                assertThatThrownBy(() -> prescriptionService.updatePrescription(prescriptionId, request, Locale.ENGLISH))
+                    .isInstanceOf(BusinessException.class);
+                verify(prescriptionRepository, never()).save(any());
+            }
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
     /** QA R108-03: an edit that writes a bare count is refused on the field; one echoing a legacy « 3 » is not. */
     @Test
     void updatePrescriptionRefusesADurationChangedToABareCount() {

@@ -270,14 +270,9 @@ export class DischargeService {
     return this.http.put<DischargeSummary>(`${this.summariesUrl}/${id}`, req);
   }
 
-  finalizeSummary(
-    id: string,
-    providerSignature: string,
-    providerId: string,
-  ): Observable<DischargeSummary> {
-    const params = new HttpParams()
-      .set('providerSignature', providerSignature)
-      .set('providerId', providerId);
+  /** The server knows who signs: the signed-in user, under whichever of their staff records. */
+  finalizeSummary(id: string, providerSignature: string): Observable<DischargeSummary> {
+    const params = new HttpParams().set('providerSignature', providerSignature);
     return this.http.post<DischargeSummary>(`${this.summariesUrl}/${id}/finalize`, null, {
       params,
     });

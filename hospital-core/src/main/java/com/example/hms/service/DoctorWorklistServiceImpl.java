@@ -110,7 +110,9 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
         log.info("Building critical strip for user: {}", userId);
         Optional<com.example.hms.service.support.StaffRecords.Work> workOpt = com.example.hms.service.support.StaffRecords.work(staffRepository, userId);
         if (workOpt.isEmpty()) {
-            return CriticalStripDTO.builder().build();
+            // No staff record anywhere: a note is written by account, and still waits for its author.
+            return CriticalStripDTO.builder().unsignedNotesCount(hospitalId == null ? 0
+                    : (int) Math.min(unsignedNotes(userId, hospitalId), Integer.MAX_VALUE)).build();
         }
         UUID staffId = workOpt.get().staffId();
         UUID workHospitalId = workOpt.get().hospitalId();

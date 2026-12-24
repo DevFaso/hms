@@ -2327,6 +2327,37 @@ class ReceptionServiceImplTest {
             }
         }
 
+        /** Review of #1807: at the desk and a clinician here, with no record here: their own visit is theirs to move on. */
+        @Test
+        @DisplayName("both roles here, no record here: a clinical status on their own visit, not on a colleague's")
+        void bothRolesHere() {
+            com.example.hms.model.Hospital other = new com.example.hms.model.Hospital();
+            other.setId(UUID.randomUUID());
+            com.example.hms.model.User person = new com.example.hms.model.User();
+            person.setId(UUID.randomUUID());
+            Staff record = new Staff();
+            record.setId(UUID.randomUUID());
+            record.setUser(person);
+            record.setHospital(other);
+            when(staffRepo.findByUsernameOrLicenseOrRoleCode("both", hospitalId)).thenReturn(Optional.of(record));
+            com.example.hms.repository.UserRoleHospitalAssignmentRepository assignments =
+                mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class);
+            when(assignments.findAllByUser_IdAndHospital_IdAndActiveTrue(person.getId(), hospitalId))
+                .thenReturn(java.util.List.of(holding("ROLE_RECEPTIONIST"), holding("ROLE_DOCTOR")));
+            service.setAssignmentRepo(assignments);
+            UUID own = UUID.randomUUID();
+            Encounter ownVisit = encounterIn(own, EncounterStatus.IN_PROGRESS);
+            when(ownVisit.getStaff()).thenReturn(record);
+            UUID theirs = UUID.randomUUID();
+            Encounter colleaguesVisit = encounterIn(theirs, EncounterStatus.IN_PROGRESS);
+
+            service.updateEncounterStatus(own, EncounterStatus.AWAITING_RESULTS, hospitalId, "both");
+            verify(ownVisit).setStatus(EncounterStatus.AWAITING_RESULTS);
+            assertThatThrownBy(() -> service.updateEncounterStatus(theirs, EncounterStatus.AWAITING_RESULTS, hospitalId, "both"))
+                .isInstanceOf(com.example.hms.exception.BusinessException.class);
+            verify(colleaguesVisit, never()).setStatus(any());
+        }
+
         private UserRoleHospitalAssignment holding(String code) {
             Role role = new Role();
             role.setCode(code);

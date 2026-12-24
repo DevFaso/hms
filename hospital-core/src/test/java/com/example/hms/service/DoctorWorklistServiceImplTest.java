@@ -199,6 +199,19 @@ class DoctorWorklistServiceImplTest {
         verify(labResultRepository, never()).countUnacknowledgedCriticalForOrderingStaff(any(), any(), any());
     }
 
+    /** Review of #1807: a note is written by account; with no staff record anywhere it still waits for its author. */
+    @Test
+    void getCriticalStrip_withNoRecordAnywhere_stillCountsTheirUnsignedNotes() {
+        UUID userId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        givenNoStaffFor(userId);
+        com.example.hms.model.encounter.EncounterNote written = new com.example.hms.model.encounter.EncounterNote();
+        written.setAssessment("Paludisme");
+        when(encounterNoteRepository.findUnsignedByAuthorAtHospital(userId, hospitalId)).thenReturn(List.of(written));
+
+        assertEquals(1, service.getCriticalStrip(userId, hospitalId).getUnsignedNotesCount());
+    }
+
     /** Review of #1788: their record moved to another hospital; what they ordered and wrote here still waits on them. */
     @Test
     void getCriticalStrip_withNoRecordHere_stillCountsTheirCriticalResultsAndNotes() {
