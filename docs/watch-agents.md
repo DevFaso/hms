@@ -109,6 +109,8 @@ who paid, who recorded it and the reference typed; a finding keeps none of them,
   so a second check can take longer where several instances run. Every instance saves its failures, its locks and its
   count on its own schedule, whichever instance runs the round and whatever the round did, and once more when it
   stops; a server that is killed loses what happened since its last save, 15 seconds at most.
+- A failure saved after its issue was dismissed, and that came after the issue's first failure, has the issue checked
+  again with it. One from before that first failure is set aside.
 - A lock that another server saves after a later lock was already counted completes a burst but adds nothing to a
   count that is already open.
 

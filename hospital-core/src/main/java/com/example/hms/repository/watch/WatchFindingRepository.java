@@ -64,6 +64,10 @@ public interface WatchFindingRepository extends JpaRepository<WatchFinding, UUID
     boolean closedSince(@Param("rule") WatchRule rule, @Param("httpMethod") String httpMethod,
                         @Param("route") String route, @Param("at") LocalDateTime at);
 
+    /** The issue of this problem that was in the given state at {@code at} and left it first after. */
+    Optional<WatchFinding> findFirstByRuleAndHttpMethodAndRouteAndStatusAndDecidedAtGreaterThanEqualOrderByDecidedAtAsc(
+        WatchRule rule, String httpMethod, String route, WatchFindingStatus status, LocalDateTime at);
+
     List<WatchFinding> findByRuleAndReferenceId(WatchRule rule, UUID referenceId);
 
     /** How many requests of a function succeeded on a day. */

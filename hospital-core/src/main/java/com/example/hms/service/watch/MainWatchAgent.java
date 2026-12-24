@@ -114,7 +114,7 @@ public class MainWatchAgent {
 
     /** How many of {@code wanted} still fit under the limit. Two servers saving at once can pass it by one batch each. */
     private static int room(int wanted, long waiting) {
-        return (int) Math.clamp(MOST_WAITING - waiting, 0, wanted);
+        return Math.clamp(MOST_WAITING - waiting, 0, wanted);
     }
 
     /**
@@ -184,6 +184,7 @@ public class MainWatchAgent {
         if (findings.closedSince(signal.rule(), signal.method(), signal.route(), signal.at())) {
             // What happened before « Mark as fixed », or before the issue was dismissed, and is only read now belongs to
             // the issue that was closed: it opens none, and adds nothing to one that came back since.
+            askAgainIfItRepeated(signal, now);
             return;
         }
         Optional<WatchFinding> standing = findings.findFirstByRuleAndHttpMethodAndRouteAndStatusInOrderByFirstSeenAtDesc(
@@ -202,6 +203,26 @@ public class MainWatchAgent {
         } else {
             open(signal, now);
         }
+    }
+
+    /**
+     * A failure that came after the first of an issue since dismissed, and was read only after the dismissal: the issue
+     * was dismissed without it. It is checked again, in this round, with the failure counted.
+     */
+    private void askAgainIfItRepeated(WatchSignal signal, LocalDateTime now) {
+        findings.findFirstByRuleAndHttpMethodAndRouteAndStatusAndDecidedAtGreaterThanEqualOrderByDecidedAtAsc(
+                signal.rule(), signal.method(), signal.route(), WatchFindingStatus.DISMISSED, signal.at())
+            .filter(dismissed -> signal.at().isAfter(dismissed.getFirstSeenAt()))
+            .ifPresent(dismissed -> {
+                dismissed.setOccurrences(dismissed.getOccurrences() + 1);
+                if (signal.at().isAfter(dismissed.getLastSeenAt())) {
+                    dismissed.setLastSeenAt(signal.at());
+                }
+                dismissed.setStatus(WatchFindingStatus.CHECKING);
+                dismissed.setDecidedAt(null);
+                dismissed.setNextCheckAt(now);
+                findings.saveAndFlush(dismissed);
+            });
     }
 
     private void open(WatchSignal signal, LocalDateTime now) {
