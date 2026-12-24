@@ -231,7 +231,7 @@ class DoctorWorklistServiceImplTest {
             assertEquals(2, strip.getCriticalLabsCount());
             assertEquals(2, strip.getActiveSafetyAlertsCount());
             assertEquals(1, strip.getUnsignedNotesCount());
-            verify(encounterRepository).findByStaff_IdAndStatus(recordElsewhere, hospitalId, EncounterStatus.IN_PROGRESS);
+            verify(encounterRepository).findByStaff_IdAndStatusIn(recordElsewhere, hospitalId, EncounterStatus.WAITING_FOR_CARE);
         } finally {
             com.example.hms.security.tenant.ActingScopeTestSupport.clear();
         }
