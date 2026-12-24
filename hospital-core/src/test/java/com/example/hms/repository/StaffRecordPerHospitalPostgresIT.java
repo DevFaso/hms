@@ -572,6 +572,27 @@ class StaffRecordPerHospitalPostgresIT {
         UUID old = notice(username, null);
 
         assertThat(shownAt(username, hospitalA)).containsExactly(old);
+        String nothingPrescribed = "sans-ordonnance";
+        notice(nothingPrescribed, null);
+        assertThat(shownAt(nothingPrescribed, hospitalA)).as("nothing says it is of here").isEmpty();
         assertThat(shownAt(username, hospitalB)).as("their only prescriptions are at A").isEmpty();
+    }
+
+    @Autowired private StaffShiftRepository shifts;
+
+    @Test
+    @DisplayName("review of #1820: the shifts a leave takes are those of its hospital, not of the one the record moved to")
+    void aLeaveOfTheHospitalLeftTakesNoShiftElsewhere() {
+        java.util.Map<UUID, UUID> shiftAt = new java.util.HashMap<>();
+        for (UUID at : java.util.List.of(hospitalA, hospitalB)) {
+            shiftAt.put(at, plant("hospital", "staff_shifts", java.util.Map.of("staff_id", atB, "hospital_id", at,
+                "shift_date", LocalDate.now(), "start_time", java.time.LocalTime.of(at.equals(hospitalA) ? 8 : 14, 0),
+                "end_time", java.time.LocalTime.of(at.equals(hospitalA) ? 12 : 18, 0), "shift_type", "MORNING",
+                "status", "SCHEDULED")));
+        }
+        for (UUID at : java.util.List.of(hospitalA, hospitalB)) {
+            assertThat(shifts.findActiveShiftsBetween(atB, at, LocalDate.now(), LocalDate.now()))
+                .extracting(com.example.hms.model.StaffShift::getId).containsExactly(shiftAt.get(at));
+        }
     }
 }

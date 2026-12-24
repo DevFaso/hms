@@ -48,13 +48,16 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
      * A prescriber's unread notices of one type about their prescriptions AT {@code hospitalId}, newest first — the
      * clinical inbox's pharmacy section (gap G6). Review of #1807: read by account alone, they showed the patients and
      * medicines of another hospital. A notice names its prescription; one written before that names none, and is this
-     * hospital's only when the prescriber has no prescription anywhere else.
+     * hospital's only when every prescription of theirs is of it; otherwise it is in their bell alone.
      */
     @Query("""
         SELECT n FROM Notification n
          WHERE n.recipientUsername = :username AND n.type = :type AND n.read = false
            AND (EXISTS (SELECT p.id FROM Prescription p WHERE p.id = n.subjectId AND p.hospital.id = :hospitalId)
-             OR (n.subjectId IS NULL AND NOT EXISTS (SELECT o.id FROM Prescription o
+             OR (n.subjectId IS NULL
+                  AND EXISTS (SELECT m.id FROM Prescription m
+                       WHERE m.staff.user.username = :username AND m.hospital.id = :hospitalId)
+                  AND NOT EXISTS (SELECT o.id FROM Prescription o
                   WHERE o.staff.user.username = :username AND o.hospital.id <> :hospitalId)))
          ORDER BY n.createdAt DESC
         """)
