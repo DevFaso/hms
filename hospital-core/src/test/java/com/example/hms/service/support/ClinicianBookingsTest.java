@@ -60,6 +60,31 @@ class ClinicianBookingsTest {
         assertThat(refused(LocalDateTime.of(LocalDate.of(2026, 10, 25), asked), null)).isEqualTo(refused);
     }
 
+    /** The change is at 01:00 UTC: a visit that ends then, one that begins then, one on each side of it. */
+    @ParameterizedTest(name = "{0}-{1} UTC takes {2}: {3}")
+    @CsvSource({
+        "00:45, 01:00, 02:30, false", "00:45, 01:00, 02:45, true", "00:45, 01:00, 03:00, false",
+        "01:00, 01:15, 01:45, false", "01:00, 01:15, 02:00, true", "01:00, 01:15, 02:15, false",
+        "00:30, 00:45, 02:30, true", "00:30, 00:45, 02:45, false",
+        "01:15, 01:30, 02:15, true", "01:15, 01:30, 02:30, false"})
+    @DisplayName("a visit that only touches the change takes its own time and no more")
+    void atTheVeryChange(LocalTime from, LocalTime to, LocalTime asked, boolean refused) {
+        LocalDate night = LocalDate.of(2026, 10, 25);
+        booked(LocalDateTime.of(night, from), LocalDateTime.of(night, to), "UTC", "Europe/Paris");
+        assertThat(refused(LocalDateTime.of(night, asked), null)).isEqualTo(refused);
+    }
+
+    /** Paris goes forward from 02:00 to 03:00 on 29 March 2026, at 01:00 UTC. */
+    @ParameterizedTest(name = "{0}-{1} UTC takes {2}: {3}")
+    @CsvSource({"00:45, 01:00, 01:45, true", "00:45, 01:00, 03:00, false", "01:00, 01:15, 03:00, true",
+        "00:45, 01:15, 01:45, true", "00:45, 01:15, 03:00, true", "00:45, 01:15, 03:15, false"})
+    @DisplayName("the night this clock goes forward")
+    void whenThisClockGoesForward(LocalTime from, LocalTime to, LocalTime asked, boolean refused) {
+        LocalDate night = LocalDate.of(2026, 3, 29);
+        booked(LocalDateTime.of(night, from), LocalDateTime.of(night, to), "UTC", "Europe/Paris");
+        assertThat(refused(LocalDateTime.of(night, asked), null)).isEqualTo(refused);
+    }
+
     /** 02:15-02:45 in Paris that night is 00:15-00:45 or 01:15-01:45 UTC. */
     @ParameterizedTest(name = "{0} refused: {1}")
     @CsvSource({"00:00, false", "00:15, true", "01:30, true", "01:45, false"})

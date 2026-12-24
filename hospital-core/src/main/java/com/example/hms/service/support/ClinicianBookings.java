@@ -84,7 +84,9 @@ public final class ClinicianBookings {
         Instant began = LocalDateTime.of(date, from).atZone(theirs).toInstant();
         Instant ended = LocalDateTime.of(date, until).atZone(theirs).withLaterOffsetAtOverlap().toInstant();
         LocalDateTime start = LocalDateTime.ofInstant(began, here.getOffset(began));
-        LocalDateTime end = LocalDateTime.ofInstant(ended, here.getOffset(ended));
+        // The end is not part of the visit: read on the clock of the moment before it, so one that ends as this clock
+        // goes back ends at 03:00, not at the 02:00 it becomes.
+        LocalDateTime end = LocalDateTime.ofInstant(ended, here.getOffset(ended.minusNanos(1)));
         ZoneOffsetTransition change = here.nextTransition(began);
         if (change != null && change.isOverlap() && change.getInstant().isBefore(ended)) {
             // This clock goes back meanwhile: the visit takes both passes of the hour, not the reverse of it.
