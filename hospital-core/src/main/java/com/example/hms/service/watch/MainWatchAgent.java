@@ -18,6 +18,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.ConcurrentModificationException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -86,29 +88,32 @@ public class MainWatchAgent {
         if (failures.isEmpty() && locks.isEmpty()) {
             return;
         }
-        boolean[] saved = new boolean[2];
+        // Only what the table has room for, oldest first; the rest stays in memory, and only what was written leaves it.
+        List<WatchActivity> failuresKept = new ArrayList<>();
+        List<LocalDateTime> locksKept = new ArrayList<>();
         transaction.executeWithoutResult(status -> {
-            if (!failures.isEmpty() && findings.countFailuresWaiting() < MOST_WAITING) {
-                failures.forEach(failure -> findings.keepFailure(failure.fault().name(),
+            failuresKept.clear();
+            locksKept.clear();
+            if (!failures.isEmpty()) {
+                failuresKept.addAll(failures.subList(0, room(failures.size(), findings.countFailuresWaiting())));
+                failuresKept.forEach(failure -> findings.keepFailure(failure.fault().name(),
                     failure.function().name(), failure.method(), failure.route(), failure.status(), failure.readsOnly(),
                     failure.at()));
-                saved[0] = true;
             }
             if (!locks.isEmpty()) {
                 // The old ones first, whether or not a round runs: only the locks a rule can still read count to the limit.
                 findings.forgetLocksBefore(oldestLockRead(WatchActivityLog.now(clock)));
-                if (findings.countLocks() < MOST_WAITING) {
-                    locks.forEach(findings::keepLock);
-                    saved[1] = true;
-                }
+                locksKept.addAll(locks.subList(0, room(locks.size(), findings.countLocks())));
+                locksKept.forEach(findings::keepLock);
             }
         });
-        if (saved[0]) {
-            activityLog.failuresSaved(failures);
-        }
-        if (saved[1]) {
-            activityLog.locksSaved(locks);
-        }
+        activityLog.failuresSaved(failuresKept);
+        activityLog.locksSaved(locksKept);
+    }
+
+    /** How many of {@code wanted} still fit under the limit. Two servers saving at once can pass it by one batch each. */
+    private static int room(int wanted, long waiting) {
+        return (int) Math.clamp(MOST_WAITING - waiting, 0, wanted);
     }
 
     /**
@@ -135,7 +140,7 @@ public class MainWatchAgent {
             && findings.forgetFailures(waiting.stream().map(WatchFailureWaiting::getId).toList()) != waiting.size()) {
             // Another round, on a server whose turn outlasted its lock, read them too and committed first: this one is
             // undone whole, and the next reads what is left.
-            throw new IllegalStateException("The waiting failures were read by another round");
+            throw new ConcurrentModificationException();
         }
         findings.forgetLocksBefore(oldestLockRead(now));
         for (WatchAgent agent : agents.values()) {
@@ -175,6 +180,12 @@ public class MainWatchAgent {
             }
             return;
         }
+        if (findings.existsByRuleAndHttpMethodAndRouteAndResolvedAtGreaterThanEqual(signal.rule(), signal.method(),
+            signal.route(), signal.at())) {
+            // What happened before « Mark as fixed » and is only read now belongs to the issue that was fixed: it opens
+            // none, and adds nothing to one that came back since.
+            return;
+        }
         Optional<WatchFinding> standing = findings.findFirstByRuleAndHttpMethodAndRouteAndStatusInOrderByFirstSeenAtDesc(
             signal.rule(), signal.method(), signal.route(), STANDING);
         if (standing.isPresent()) {
@@ -188,9 +199,7 @@ public class MainWatchAgent {
                 finding.setFirstSeenAt(signal.at());
             }
             findings.save(finding);
-        } else if (!findings.existsByRuleAndHttpMethodAndRouteAndResolvedAtGreaterThanEqual(signal.rule(),
-            signal.method(), signal.route(), signal.at())) {
-            // What happened before « Mark as fixed » and is only read now belongs to the issue that was fixed.
+        } else {
             open(signal, now);
         }
     }

@@ -987,7 +987,50 @@ class MainWatchAgentTest {
         request(500, 50);
         when(repository.forgetFailures(any())).thenReturn(0);
 
-        assertThatThrownBy(() -> roundAfter(1)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> roundAfter(1)).isInstanceOf(java.util.ConcurrentModificationException.class);
+    }
+
+    /** One place left: one failure and one lock are saved, and only those leave memory. */
+    @Test
+    void onlyWhatTheTableHasRoomForIsSavedAndLeavesMemory() {
+        request(500, 50);
+        request(500, 50);
+        activityLog.noteLock();
+        clock.move(Duration.ofSeconds(1));
+        activityLog.noteLock();
+        when(repository.countFailuresWaiting()).thenReturn(MainWatchAgent.MOST_WAITING - 1);
+        when(repository.countLocks()).thenReturn(MainWatchAgent.MOST_WAITING - 1);
+
+        mainAgent.saveFailures();
+
+        assertThat(waiting).hasSize(1);
+        assertThat(lockTimes).hasSize(1);
+        assertThat(activityLog.unsavedFailures()).as("the later one waits").hasSize(1);
+        assertThat(activityLog.unsavedLocks()).hasSize(1);
+    }
+
+    /** Another server saves a failure from before the fix after the problem came back: it belongs to the fixed issue. */
+    @Test
+    void aFailureFromBeforeTheFixSavedLateAddsNothingToTheIssueThatCameBack() {
+        WatchActivityLog other = new WatchActivityLog(clock);
+        request(500, 50);
+        other.note(WatchFunction.INVOICES, "GET", true, ROUTE, 500, 40);
+        roundAfter(1);
+        roundAfter(31);
+        clock.move(Duration.ofSeconds(1));
+        only().setStatus(WatchFindingStatus.RESOLVED);
+        only().setResolvedAt(LocalDateTime.now(clock));
+        request(500, 50);
+        roundAfter(1);
+        WatchFinding back = saved.get(1);
+        LocalDateTime first = back.getFirstSeenAt();
+
+        serverWith(other).saveFailures();
+        roundAfter(1);
+
+        assertThat(saved).hasSize(2);
+        assertThat(back.getOccurrences()).isEqualTo(1);
+        assertThat(back.getFirstSeenAt()).isEqualTo(first);
     }
 
     /** Old lock times must not keep new ones out: they are deleted before the limit is counted, round or no round. */

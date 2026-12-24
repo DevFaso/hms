@@ -101,7 +101,7 @@ who paid, who recorded it and the reference typed; a finding keeps none of them,
 - A stock movement has no link to its dispense, so two dispenses of one lot within 30 seconds can hide a missing one.
 - Between two saves, a server keeps the first and the last 99 failures of each route, the last 500 account locks and
   the last 5,000 other requests in memory: no failing route is lost, but an older slow response can be. A round reads
-  1,000 waiting failures, oldest first, and the rest at the next. Above 20,000 waiting rows a server stops saving and
+  1,000 waiting failures, oldest first, and the rest at the next. Once 20,000 rows wait, a server saves no more and
   keeps what it noted in that bounded memory, so rounds that cannot run fill no table.
 - The day's counts, the findings, the failures and the account locks are shared by every instance. The requests that
   worked are not: each instance reports the slow responses it answered itself and checks again with its own requests,
