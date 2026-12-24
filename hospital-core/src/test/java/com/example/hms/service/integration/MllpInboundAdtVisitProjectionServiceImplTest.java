@@ -551,6 +551,8 @@ class MllpInboundAdtVisitProjectionServiceImplTest {
         row.setId(UUID.randomUUID());
         row.setStatus(AdmissionStatus.ACTIVE);
         row.setAdmissionDateTime(LocalDateTime.of(2026, 5, 17, 14, 30));
+        // The trace of the last update that was applied to the stay.
+        row.setExternalMessageControlId("MSG-ACCEPTED");
         when(admissionRepository
             .findFirstByExternalSendingApplicationAndExternalSendingFacilityAndExternalVisitNumberAndHospitalId(
                 any(), any(), any(), any()))
@@ -563,6 +565,9 @@ class MllpInboundAdtVisitProjectionServiceImplTest {
         assertThat(result).isEqualTo(VisitProjectionResult.SKIPPED_INVALID_TIME);
         assertThat(row.getStatus()).isEqualTo(AdmissionStatus.ACTIVE);
         assertThat(row.getActualDischargeDateTime()).isNull();
+        // Review of #1802: the row is a managed entity; a refused message leaves no trace on it and is not saved.
+        assertThat(row.getExternalMessageControlId()).isEqualTo("MSG-ACCEPTED");
+        verify(admissionRepository, never()).save(any());
         verifyNoInteractions(bedAssignmentService, auditEventLogService);
 
         // The same stay, a discharge time after its admission: closed at the time the sender gave.
@@ -570,6 +575,7 @@ class MllpInboundAdtVisitProjectionServiceImplTest {
             adt("A03", "V-RTF02B", "WARD-A", null, LocalDateTime.of(2026, 5, 18, 9, 0)),
             patient, hospital, "REG", "HOSP1", "MSG-RTF02C");
         assertThat(closed).isEqualTo(VisitProjectionResult.ADMISSION_DISCHARGED);
+        assertThat(row.getExternalMessageControlId()).isEqualTo("MSG-RTF02C");
         assertThat(row.getActualDischargeDateTime()).isEqualTo(LocalDateTime.of(2026, 5, 18, 9, 0));
     }
 

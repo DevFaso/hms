@@ -200,7 +200,6 @@ public class MllpInboundAdtVisitProjectionServiceImpl
                 ctx.app, ctx.fac, ctx.visitNumber, ctx.hospitalId);
         if (admission.isEmpty()) return Optional.empty();
         Admission row = admission.get();
-        row.setExternalMessageControlId(ctx.controlId);
 
         // A02 / A03 piggy-back on the reconcile step — they only update
         // an existing Admission. The trigger-specific helpers mutate
@@ -223,9 +222,16 @@ public class MllpInboundAdtVisitProjectionServiceImpl
                         + "(admission={} hospital={} msgCtrlId={})", row.getId(), ctx.hospitalId, ctx.loggedControlId);
                 return Optional.of(VisitProjectionResult.SKIPPED_INVALID_TIME);
             }
+            // Review of #1802: nothing of a refused message is written. The row is a managed entity, so
+            // a control id set before the check above was committed with the refusal and replaced the
+            // trace of the last update that was applied. It is stamped below, once the message stands.
+            row.setExternalMessageControlId(ctx.controlId);
             result = applyDischarge(row, ctx, dischargeAt.get());
-        } else if (TRIGGER_A02.equalsIgnoreCase(trigger)) {
-            result = applyTransfer(row, ctx);
+        } else {
+            row.setExternalMessageControlId(ctx.controlId);
+            if (TRIGGER_A02.equalsIgnoreCase(trigger)) {
+                result = applyTransfer(row, ctx);
+            }
         }
 
         admissionRepository.save(row);

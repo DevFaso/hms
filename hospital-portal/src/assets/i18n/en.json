@@ -398,6 +398,8 @@
     "ENTRIES": "Entries",
     "ENTRY_REQUIRED": "Record at least one observation.",
     "ENTRY_SAVED": "Partograph entry saved",
+    "OTHER_PATIENT_SAVED": "The save started from the previous record is complete.",
+    "OTHER_PATIENT_SAVE_FAILED": "The save started from the previous record failed. Open that record again to check and retry.",
     "ENTRY_SAVE_ERROR": "Failed to save partograph entry",
     "EPISODE_HISTORY": "Episode history",
     "EPISODE_STARTED": "Labor episode started",

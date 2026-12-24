@@ -398,6 +398,8 @@
     "ENTRIES": "Registros",
     "ENTRY_REQUIRED": "Registre al menos una observación.",
     "ENTRY_SAVED": "Registro del partograma guardado",
+    "OTHER_PATIENT_SAVED": "El guardado iniciado desde el expediente anterior ha terminado.",
+    "OTHER_PATIENT_SAVE_FAILED": "El guardado iniciado desde el expediente anterior ha fallado. Vuelva a abrir ese expediente para comprobarlo y repetirlo.",
     "ENTRY_SAVE_ERROR": "Error al guardar el registro del partograma",
     "EPISODE_HISTORY": "Historial de episodios",
     "EPISODE_STARTED": "Episodio de trabajo de parto iniciado",

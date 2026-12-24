@@ -398,6 +398,8 @@
     "ENTRIES": "Entrées",
     "ENTRY_REQUIRED": "Enregistrez au moins une observation.",
     "ENTRY_SAVED": "Entrée du partogramme enregistrée",
+    "OTHER_PATIENT_SAVED": "L’enregistrement lancé depuis le dossier précédent est terminé.",
+    "OTHER_PATIENT_SAVE_FAILED": "L’enregistrement lancé depuis le dossier précédent a échoué. Rouvrez ce dossier pour vérifier et recommencer.",
     "ENTRY_SAVE_ERROR": "Échec de l’enregistrement de l’entrée du partogramme",
     "EPISODE_HISTORY": "Historique des épisodes",
     "EPISODE_STARTED": "Épisode de travail démarré",
