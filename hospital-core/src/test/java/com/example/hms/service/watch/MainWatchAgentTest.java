@@ -1008,10 +1008,13 @@ class MainWatchAgentTest {
         roundAfter(31);
         assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.DISMISSED);
 
-        serverWith(other).saveFailures();
-        roundAfter(1);
+        // The round runs on the other server, which saw none of the requests that worked.
+        clock.move(Duration.ofSeconds(1));
+        serverWith(other).round();
 
         assertThat(saved).as("it belongs to the issue that was dismissed").hasSize(1);
+        assertThat(only().getStatus()).as("the same moment: the dismissal stands").isEqualTo(WatchFindingStatus.DISMISSED);
+        assertThat(only().getOccurrences()).isEqualTo(2);
         request(500, 50);
         roundAfter(1);
         assertThat(saved).as("one that fails after the dismissal is a return").hasSize(2);

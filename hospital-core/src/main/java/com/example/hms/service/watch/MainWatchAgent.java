@@ -8,6 +8,7 @@ import com.example.hms.enums.WatchRule;
 import com.example.hms.model.platform.WatchFailureWaiting;
 import com.example.hms.model.platform.WatchFinding;
 import com.example.hms.repository.watch.WatchFindingRepository;
+import com.example.hms.utility.ElapsedTime;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.Limit;
@@ -194,13 +195,17 @@ public class MainWatchAgent {
                 signal.rule(), signal.method(), signal.route(), WatchFindingStatus.DISMISSED, signal.at());
         if (dismissedSince.isPresent()) {
             // Read only after its issue was dismissed: the issue was dismissed without it. Where the problem is not
-            // being followed again already, the issue is checked again, in this round, with the failure counted.
+            // being followed again already, the failure is counted; and if with it the problem lasted longer than one
+            // moment, the issue is checked again in this round. Within the same moment, the dismissal stands.
             if (standing.isEmpty()) {
                 WatchFinding dismissed = dismissedSince.get();
                 count(dismissed, signal);
-                dismissed.setStatus(WatchFindingStatus.CHECKING);
-                dismissed.setDecidedAt(null);
-                dismissed.setNextCheckAt(now);
+                if (ElapsedTime.between(dismissed.getFirstSeenAt(), dismissed.getLastSeenAt())
+                    .compareTo(WatchAgent.SAME_MOMENT) > 0) {
+                    dismissed.setStatus(WatchFindingStatus.CHECKING);
+                    dismissed.setDecidedAt(null);
+                    dismissed.setNextCheckAt(now);
+                }
                 findings.saveAndFlush(dismissed);
             }
         } else if (standing.isPresent()) {
