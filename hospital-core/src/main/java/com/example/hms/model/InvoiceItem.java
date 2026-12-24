@@ -128,6 +128,14 @@ public class InvoiceItem extends BaseEntity {
     @Column(name = "tariff_unit_price", precision = 12, scale = 2)
     private BigDecimal tariffUnitPrice;
 
+    /**
+     * V744: a person typed this line at the till, rather than the server posting it. Set at its creation only: no later
+     * edit of its price, reason or quantity changes who made it. False too for any line older than V744.
+     */
+    @Builder.Default
+    @Column(name = "added_by_hand", nullable = false, updatable = false)
+    private boolean addedByHand = false;
+
     /** The cashier's reason for that override, as typed. */
     @Column(name = "override_reason", length = 500)
     private String overrideReason;

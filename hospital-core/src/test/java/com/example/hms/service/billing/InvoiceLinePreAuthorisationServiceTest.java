@@ -85,7 +85,7 @@ class InvoiceLinePreAuthorisationServiceTest {
             .status(com.example.hms.enums.PayerShareStatus.OPEN).build();
         when(shares.findByInvoiceIdAndHospitalIdAndStatusIn(eq(invoice.getId()), eq(HOSPITAL), any()))
             .thenReturn(List.of(share));
-        when(invoices.findLockedById(invoice.getId())).thenReturn(Optional.of(invoice));
+        when(invoices.findLockedAtHospital(eq(invoice.getId()), any())).thenReturn(Optional.of(invoice));
         when(items.findByIdAndBillingInvoice_IdAndBillingInvoice_Hospital_Id(line.getId(), invoice.getId(), HOSPITAL))
             .thenReturn(Optional.of(line));
     }

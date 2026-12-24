@@ -38,7 +38,7 @@ class InvoiceLoadScopeGuardTest {
         "InvoiceItemServiceImpl.java");
 
     private static final Pattern LOAD = Pattern.compile(
-        "[iI]nvoiceRepository\\.(findByIdWithRefs|findWithAllById|findLockedById|findById)\\(");
+        "[iI]nvoiceRepository\\.(findByIdWithRefs|findWithAllById|findLockedById|findLockedForStaff|findLockedOfPatient|findById)\\(");
 
     /**
      * A method header: modifiers, optional (once-nested) type parameters, a return type (a space only
@@ -51,7 +51,7 @@ class InvoiceLoadScopeGuardTest {
             + "(?:[\\w.<>\\[\\]?]++|,\\s*+)++\\s++(\\w++)\\(");
 
     private static final List<String> SCOPE_CHECKS = List.of(
-        "requireActiveHospitalId", "requireInScope", "requirePinned", "requirePayable",
+        "findLockedForStaff(", "findLockedOfPatient(", "requireActiveHospitalId", "requireInScope", "requirePinned", "requirePayable",
         // QA D982: the patient's own issued invoice, else 404.
         "requirePortalVisible");
 
@@ -90,6 +90,29 @@ class InvoiceLoadScopeGuardTest {
         assertThat(loads).as("the scan found the invoice loads").isGreaterThanOrEqualTo(10);
         assertThat(unscoped).as("invoice loads with no hospital or patient scope check").isEmpty();
         assertThat(seenAllowed).as("a stale allowance must be removed").containsExactlyInAnyOrderElementsOf(ALLOWED.keySet());
+    }
+
+    /** An invoice locked by its id alone: the methods that found it, already scoped, just before. Shrink only. */
+    private static final Map<String, String> LOCKED_BY_ID = Map.of(
+        "BillingInvoiceServiceImpl#lockStandingCopay", "a copay read from the encounter of an invoice already locked",
+        "EpisodeInvoice#openDraftOf", "a draft read from the visit being billed");
+
+    @Test
+    @DisplayName("an invoice is locked at the caller's hospital, or for the patient it bills: another one's is not locked")
+    void everyLockIsScoped() throws IOException {
+        Set<String> found = new TreeSet<>();
+        try (java.util.stream.Stream<Path> files = Files.walk(SERVICE_DIR)) {
+            for (Path file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
+                List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+                for (int i = 0; i < lines.size(); i++) {
+                    if (lines.get(i).matches(".*[iI]nvoice\\w*\\.findLockedById\\(.*")) {
+                        found.add(file.getFileName().toString().replace(".java", "") + "#" + enclosingMethod(lines, i));
+                    }
+                }
+            }
+        }
+        assertThat(found).as("lock with findLockedAtHospital, findLockedForStaff or findLockedOfPatient")
+            .isEqualTo(new TreeSet<>(LOCKED_BY_ID.keySet()));
     }
 
     private static String enclosingMethod(List<String> lines, int from) {

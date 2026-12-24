@@ -1195,17 +1195,17 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
     @Override
     @Transactional
     public BillingInvoiceResponseDTO updateInvoice(UUID id, BillingInvoiceRequestDTO dto, Locale locale) {
+        UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         // Review of #1775: the visit before the invoice, the order a checkout locks them in.
-        if (episodeFee != null && (dto.getStatus() == InvoiceStatus.CANCELLED || dto.getEncounterReference() != null)) {
-            episodeFee.lockVisitOf(id, roleValidator.requireActiveHospitalId());
-        }
         // Locked like a payment declaration, so a declaration cannot slip in
         // between the patient-lock check and the reassignment.
-        BillingInvoice invoice = invoiceRepository.findLockedById(id)
+        boolean touchesTheVisit = dto.getStatus() == InvoiceStatus.CANCELLED || dto.getEncounterReference() != null;
+        BillingInvoice invoice = (touchesTheVisit ? lockedAfterItsVisit(id, activeHospitalId)
+                : invoiceRepository.findLockedForStaff(id, activeHospitalId))
             .orElseThrow(() -> new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, id));
 
         // ── Tenant isolation ──
-        requireInActiveHospital(invoice, roleValidator.requireActiveHospitalId(), id);
+        requireInActiveHospital(invoice, activeHospitalId, id);
 
         if (invoice.getStatus() == InvoiceStatus.CANCELLED) {
             throw new BusinessException("billing.invoice.cancelledLocked");
@@ -1479,13 +1479,11 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
     @Override
     @Transactional
     public void deleteInvoice(UUID id, Locale locale) {
-        if (episodeFee != null) {
-            episodeFee.lockVisitOf(id, roleValidator.requireActiveHospitalId());
-        }
-        BillingInvoice invoice = invoiceRepository.findById(id)
+        UUID activeHospitalId = roleValidator.requireActiveHospitalId();
+        // Locked like every other write on it: a payment or an issue made meanwhile is seen.
+        BillingInvoice invoice = lockedAfterItsVisit(id, activeHospitalId)
             .orElseThrow(() -> new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, id));
         // ── Tenant isolation ──
-        UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         if (activeHospitalId != null && invoice.getHospital() != null
                 && !activeHospitalId.equals(invoice.getHospital().getId())) {
             throw new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, id);
@@ -2162,7 +2160,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         // PENDING and the invoice moves only when a cashier confirms it.
         // QA D231: locked, and the open declarations count against the
         // balance, so a patient cannot stack PENDING payments above what is owed.
-        BillingInvoice invoice = invoiceRepository.findLockedById(invoiceId)
+        BillingInvoice invoice = invoiceRepository.findLockedOfPatient(invoiceId, patientId)
             .orElseThrow(() -> new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, invoiceId));
         BigDecimal pending = paymentTransactionRepository.sumAmountByInvoiceAndStatus(invoiceId, PaymentStatus.PENDING);
         BigDecimal declared = payment.getAmount().add(pending != null ? pending : BigDecimal.ZERO);
@@ -2329,7 +2327,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
     /** Validate the invoice is this patient's and payable, then add the amount and settle the status. */
     private BillingInvoice applyPayment(UUID invoiceId, UUID patientId, BigDecimal amount) {
         // Locked: two payments on one invoice must not both add to a stale amount paid.
-        BillingInvoice invoice = invoiceRepository.findLockedById(invoiceId)
+        BillingInvoice invoice = invoiceRepository.findLockedOfPatient(invoiceId, patientId)
             .orElseThrow(() -> new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, invoiceId));
         return settle(requirePayable(invoice, patientId, amount), amount);
     }
@@ -2393,10 +2391,10 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
     @Transactional(noRollbackFor = CopayCoversVisitException.class)
     public BillingInvoiceResponseDTO recordStaffPayment(UUID invoiceId,
             com.example.hms.payload.dto.StaffPaymentRequestDTO payment, UUID recordedBy, Locale locale) {
-        BillingInvoice invoice = invoiceRepository.findLockedById(invoiceId)
-            .orElseThrow(() -> new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, invoiceId));
         // ── Tenant isolation: staff record payments on their own hospital's invoices only ──
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
+        BillingInvoice invoice = invoiceRepository.findLockedForStaff(invoiceId, activeHospitalId)
+            .orElseThrow(() -> new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, invoiceId));
         if (activeHospitalId != null && invoice.getHospital() != null
                 && !activeHospitalId.equals(invoice.getHospital().getId())) {
             throw new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, invoiceId);
@@ -2501,9 +2499,20 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             .orElseThrow(() -> new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, invoiceId)));
     }
 
+    /** The visit, then the invoice, then whether it still bills that visit: the order a checkout locks them in. */
+    private java.util.Optional<BillingInvoice> lockedAfterItsVisit(UUID invoiceId, UUID hospitalId) {
+        if (episodeFee == null) {
+            return invoiceRepository.findLockedForStaff(invoiceId, hospitalId);
+        }
+        java.util.Optional<UUID> visit = episodeFee.lockVisitOf(invoiceId, hospitalId);
+        java.util.Optional<BillingInvoice> invoice = invoiceRepository.findLockedForStaff(invoiceId, hospitalId);
+        invoice.ifPresent(locked -> episodeFee.requireSameVisit(visit, locked));
+        return invoice;
+    }
+
     /** As {@link #loadInScope} but with the invoice row locked: every payment transition goes through here. */
     private BillingInvoice loadInScopeForUpdate(UUID invoiceId) {
-        return requireInScope(invoiceRepository.findLockedById(invoiceId)
+        return requireInScope(invoiceRepository.findLockedForStaff(invoiceId, roleValidator.requireActiveHospitalId())
             .orElseThrow(() -> new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND, invoiceId)));
     }
 

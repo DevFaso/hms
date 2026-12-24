@@ -675,7 +675,7 @@ public class InvoiceRefundService {
 
     /** The invoice locked, at the actor's hospital; another hospital's answers as a missing one. */
     private BillingInvoice lockInScope(UUID invoiceId, UUID hospitalId) {
-        BillingInvoice invoice = invoiceRepository.findLockedById(invoiceId)
+        BillingInvoice invoice = invoiceRepository.findLockedAtHospital(invoiceId, hospitalId)
             .orElseThrow(() -> new ResourceNotFoundException(INVOICE_NOT_FOUND, invoiceId));
         if (invoice.getHospital() == null || !hospitalId.equals(invoice.getHospital().getId())) {
             throw new ResourceNotFoundException(INVOICE_NOT_FOUND, invoiceId);
