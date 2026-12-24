@@ -196,6 +196,73 @@ class PackFillPaidAfterConversionTest {
     }
 
     @Test
+    @DisplayName("review of #1798: a box really paid 142 F (charged as one capsule) is read on the 142 kept: 5 back give 59, the fill 83")
+    void aBoxChargedAsOneCapsuleKeepsItsFigures() {
+        // Paid on code that charged one capsule for the box: 142 F taken, 142 F kept. Nothing above the line was paid.
+        payment.setAmount(new BigDecimal("142"));
+        payment.setInsurerShare(BigDecimal.ZERO);
+        payment.setPreviouslyPaid(BigDecimal.ZERO);
+        when(payments.sumPostedForDispense(fill.getId())).thenReturn(new BigDecimal("142"));
+        StockTransaction ret = capsulesBack("5");
+
+        assertThat(returns.grossOf(fill)).as("sold for what was charged")
+            .hasValueSatisfying(gross -> assertThat(gross).isEqualByComparingTo("142"));
+        assertThat(share.refundDueFor(fill, hospitalId, ret)).as("142 x 5/12 (it read 0: 992 owed against 142 held)")
+            .isEqualByComparingTo("59");
+        assertThat(returns.netCharge(fill)).hasValueSatisfying(net -> assertThat(net).isEqualByComparingTo("83"));
+
+        // All 12 back: the 142 paid are given back, never more.
+        ret.setQuantity(new BigDecimal("12"));
+        assertThat(share.refundDueFor(fill, hospitalId, ret)).isEqualByComparingTo("142");
+    }
+
+    @Test
+    @DisplayName("review of #1798: insured and charged as one capsule (insurer 107, patient 35): read on the 142 kept, 5 back give the patient 15")
+    void anInsuredBoxChargedAsOneCapsuleKeepsItsFigures() {
+        payment.setAmount(new BigDecimal("35"));
+        payment.setInsurerShare(new BigDecimal("107"));
+        payment.setPreviouslyPaid(BigDecimal.ZERO);
+        when(payments.sumPostedForDispense(fill.getId())).thenReturn(new BigDecimal("35"));
+        PharmacyClaim claim = PharmacyClaim.builder().claimStatus(PharmacyClaimStatus.ACCEPTED)
+            .amount(new BigDecimal("107")).build();
+        when(claims.findByDispenseIdAndClaimStatusNot(fill.getId(), PharmacyClaimStatus.REJECTED))
+            .thenReturn(List.of(claim));
+        when(claims.existsByDispenseIdAndClaimStatusNot(fill.getId(), PharmacyClaimStatus.REJECTED)).thenReturn(true);
+        StockTransaction ret = capsulesBack("5");
+
+        assertThat(returns.grossOf(fill)).hasValueSatisfying(gross -> assertThat(gross).isEqualByComparingTo("142"));
+        assertThat(returns.netCharge(fill)).hasValueSatisfying(net -> assertThat(net).isEqualByComparingTo("83"));
+        assertThat(share.refundDueFor(fill, hospitalId, ret)).as("35 x 5/12").isEqualByComparingTo("15");
+    }
+
+    @Test
+    @DisplayName("review of #1798: a box paid 1 000 F of its 1 700 was charged the box: sold 1 700, 992 after 5 back, 8 F above it given back")
+    void aBoxPartlyPaidWasChargedTheBox() {
+        // 1 000 F cannot be the payment of a 142 F line: the box's price was charged, and 700 F were still owed.
+        payment.setAmount(new BigDecimal("1000"));
+        payment.setInsurerShare(BigDecimal.ZERO);
+        payment.setPreviouslyPaid(BigDecimal.ZERO);
+        when(payments.sumPostedForDispense(fill.getId())).thenReturn(new BigDecimal("1000"));
+        StockTransaction ret = capsulesBack("5");
+
+        assertThat(returns.grossOf(fill)).hasValueSatisfying(gross -> assertThat(gross).isEqualByComparingTo("1700"));
+        assertThat(returns.netCharge(fill)).hasValueSatisfying(net -> assertThat(net).isEqualByComparingTo("992"));
+        assertThat(share.refundDueFor(fill, hospitalId, ret))
+            .as("the fill is worth 992 after the return and 1 000 are held").isEqualByComparingTo("8");
+    }
+
+    @Test
+    @DisplayName("review of #1798: a top-up counts what was paid before it: 700 F after 1 000 is still the box's price")
+    void aTopUpCountsWhatWasPaidBefore() {
+        payment.setAmount(new BigDecimal("100"));
+        payment.setInsurerShare(BigDecimal.ZERO);
+        payment.setPreviouslyPaid(new BigDecimal("1600"));
+
+        assertThat(PharmacyReceiptDetails.chargedOf(payment, inventory, false).lineTotal())
+            .isEqualByComparingTo("1700");
+    }
+
+    @Test
     @DisplayName("the line kept right (as it is from now on) reads the same: 708 and 992")
     void aPaymentKeptRight() {
         payment.setChargedLineTotal(new BigDecimal("1700"));

@@ -264,6 +264,16 @@ class PharmacyReceiptDetailsTest {
         assertThat(duplicate.getUnitPrice()).isEqualByComparingTo("1700");
         assertThat(duplicate.getLineTotal()).isEqualByComparingTo("1700");
 
+        // Review of #1798: a box really charged as one capsule (142 F taken, 142 F kept) reprints what was paid.
+        BigDecimal paid = payment.getAmount();
+        payment.setAmount(new BigDecimal("142"));
+        PharmacyReceiptDetailsDTO asCharged = PharmacyReceiptDetails.of(payment, inventory, false, true);
+        assertThat(asCharged.getLineTotal()).as("never 1 700 on a receipt of 142").isEqualByComparingTo("142");
+        assertThat(asCharged.getUnitPrice()).as("one box at what it was charged").isEqualByComparingTo("142");
+        assertThat(asCharged.getQuantity().multiply(asCharged.getUnitPrice()))
+            .isEqualByComparingTo(asCharged.getLineTotal());
+        payment.setAmount(paid);
+
         // The line kept right (as it is from now on) reads the same.
         payment.setChargedLineTotal(new BigDecimal("1700"));
         assertThat(PharmacyReceiptDetails.of(payment, inventory, false, true).getUnitPrice())

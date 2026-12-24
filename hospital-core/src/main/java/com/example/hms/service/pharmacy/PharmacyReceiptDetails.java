@@ -12,6 +12,7 @@ import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.StringJoiner;
 import java.util.UUID;
@@ -159,8 +160,9 @@ public final class PharmacyReceiptDetails {
      *
      * <p>RT-B-02 (r117): the line is the price of one unit times the fill counted in the unit that price is for
      * ({@link DispenseCharge#inUnitsOfToday}): a fill recorded in packs before the item's conversion is 12 capsules,
-     * not 1. The total kept on a payment taken after the conversion was 1 × the capsule's price; it is read again
-     * the same way, so a receipt reprinted and the gross of a return agree with what was paid.
+     * not 1. A payment taken after the conversion kept 1 × the capsule's price as its total while the 12 were
+     * charged; that line is read again as 12 × the price, so a receipt reprinted and the gross of a return agree
+     * with what was paid ({@link #chargedThePack}).
      */
     public static Charged chargedOf(PharmacyPayment payment, InventoryItemRepository inventoryItemRepository,
                                     boolean readListPrice) {
@@ -170,7 +172,8 @@ public final class PharmacyReceiptDetails {
                     : itemOf(dispense, inventoryItemRepository);
             // Kept after the conversion on a fill that counts packs: the kept price is one unit's.
             boolean perUnitOfPacks = item != null && PackCountedQuantity.countsPacks(item, dispense.getCreatedAt())
-                    && payment.getCreatedAt() != null && !PackCountedQuantity.countsPacks(item, payment.getCreatedAt());
+                    && payment.getCreatedAt() != null && !PackCountedQuantity.countsPacks(item, payment.getCreatedAt())
+                    && chargedThePack(payment);
             return new Charged(payment.getChargedUnitPrice(), perUnitOfPacks
                     ? PharmacyListPrice.amount(payment.getChargedUnitPrice(), DispenseCharge.inUnitsOfToday(dispense, item))
                     : payment.getChargedLineTotal());
@@ -184,6 +187,20 @@ public final class PharmacyReceiptDetails {
         Optional<BigDecimal> unitPrice = PharmacyListPrice.of(item);
         return unitPrice.map(price -> new Charged(price,
                 PharmacyListPrice.amount(price, DispenseCharge.inUnitsOfToday(dispense, item)))).orElse(null);
+    }
+
+    /**
+     * Review of #1798: whether the money shows that the pack was charged, not one of its units: what was taken for
+     * the fill up to this payment (its amount, the insurer's share and what was paid before) is above the line
+     * kept. A fill paid on code that charged one unit for the pack kept that line AND took only it: nothing above
+     * the line was taken, the kept figures are what was charged, and its returns and its reprint are read on them.
+     * A payment of more than the kept line (whole or in part) can only be of the pack's price.
+     */
+    private static boolean chargedThePack(PharmacyPayment payment) {
+        BigDecimal taken = Objects.requireNonNullElse(payment.getAmount(), BigDecimal.ZERO)
+                .add(Objects.requireNonNullElse(payment.getInsurerShare(), BigDecimal.ZERO).max(BigDecimal.ZERO))
+                .add(Objects.requireNonNullElse(payment.getPreviouslyPaid(), BigDecimal.ZERO).max(BigDecimal.ZERO));
+        return taken.compareTo(payment.getChargedLineTotal()) > 0;
     }
 
     /** The record number at the paying hospital; never another hospital's. */
