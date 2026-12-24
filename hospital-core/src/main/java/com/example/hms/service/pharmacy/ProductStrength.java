@@ -185,6 +185,50 @@ public final class ProductStrength {
         return named.kind() != Kind.NONE ? named : read(item.getBrandName());
     }
 
+    /**
+     * QA R117-D-16: the milligrams in one millilitre of a liquid, for a dose written in mL: « 120 mg/5 ml » is 24,
+     * « 24 mg/ml » is 24, « 1 g/100 ml » is 10. From the catalogue item (its strength fields, else its names), else
+     * from the name the order was written with.
+     *
+     * <p>Fail closed, as every reading here: empty when neither states a concentration of one ingredient in a mass
+     * unit per volume, when the strength stated is not understood, when the item states a strength that is not a
+     * concentration (a tablet), and when the order's name states a strength its item does not have: the order was
+     * written for another product, and nothing says which.
+     */
+    public static Optional<BigDecimal> milligramsPerMillilitre(MedicationCatalogItem item, String orderName) {
+        Reading named = read(orderName);
+        if (item == null) {
+            return perMillilitre(named);
+        }
+        Reading ofItem = readItem(item);
+        if (ofItem.kind() == Kind.NONE) {
+            return perMillilitre(named);
+        }
+        if (named.kind() == Kind.READ && ofItem.kind() == Kind.READ && !named.value().sameAs(ofItem.value())) {
+            return Optional.empty();
+        }
+        return perMillilitre(ofItem);
+    }
+
+    private static Optional<BigDecimal> perMillilitre(Reading reading) {
+        Value value = reading.value();
+        if (value == null || value.amounts().size() != 1 || !"mg".equals(value.unit()) || value.perUnit() == null) {
+            return Optional.empty();
+        }
+        BigDecimal millilitres;
+        if ("ml".equals(value.perUnit())) {
+            millilitres = value.per() == null ? BigDecimal.ONE : value.per();
+        } else if ("l".equals(value.perUnit())) {
+            millilitres = (value.per() == null ? BigDecimal.ONE : value.per()).multiply(BigDecimal.valueOf(1000));
+        } else {
+            return Optional.empty();
+        }
+        if (millilitres.signum() <= 0 || value.amounts().get(0).signum() <= 0) {
+            return Optional.empty();
+        }
+        return Optional.of(value.amounts().get(0).divide(millilitres, java.math.MathContext.DECIMAL64));
+    }
+
     /** {@link #readItem}, the strength read in full or empty. */
     static Optional<Value> of(MedicationCatalogItem item) {
         return Optional.ofNullable(readItem(item).value());

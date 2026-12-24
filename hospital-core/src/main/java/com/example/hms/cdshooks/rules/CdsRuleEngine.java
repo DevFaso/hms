@@ -256,7 +256,7 @@ public class CdsRuleEngine {
         // QA D1462: a cited paracetamol brand on an item says the INN is the item's, not the strength.
         boolean strengthUnknown = ParacetamolIdentity.nameIsParacetamolAlone(proposedMedicationName)
             && com.example.hms.service.pharmacy.OrderedDrugIdentity.namesOnlyThroughCitedBrand(proposedMedicationName, catalogItem);
-        Double doseMg = parseDoseMg(proposedDosage, weight, strengthUnknown ? null : catalogItem);
+        Double doseMg = parseDoseMg(proposedDosage, weight, strengthUnknown ? null : catalogItem, proposedMedicationName);
 
         return new CdsRuleContext(
             patient,
@@ -494,7 +494,7 @@ public class CdsRuleEngine {
      * 15 mg/kg order look like 15 mg.
      */
     static Double parseDoseMg(String dosage, Double weightKg) {
-        return parseDoseMg(dosage, weightKg, null);
+        return parseDoseMg(dosage, weightKg, null, null);
     }
 
     /**
@@ -505,19 +505,35 @@ public class CdsRuleEngine {
      * count of a combined strength such as 20/120) is unknown (null), never
      * read as mg: "2 cp" and "5 ml" were read as 2 mg and 5 mg before, so no
      * limit could fire. Micrograms are converted.
+     *
+     * <p>QA R117-D-16: a dose in mL of a liquid is the volume times the concentration its catalogue item or the
+     * name it was written with states ("10 ml" of « 120 mg/5 ml » is 240 mg). It was unknown, so no dose limit
+     * judged a syrup. With no concentration read it stays unknown. Every caller gives the name: there is no entry
+     * point without it.
+     *
+     * @param medicationName the name the order was written with (may be null)
      */
-    static Double parseDoseMg(String dosage, Double weightKg, MedicationCatalogItem item) {
+    static Double parseDoseMg(String dosage, Double weightKg, MedicationCatalogItem item, String medicationName) {
         String read = DoseRange.highEnd(dosage);
         if (read != null && PER_KG.matcher(read).find()) {
             Double perKg = parseDoseMg(read);
             return perKg == null || weightKg == null || weightKg <= 0d ? null : perKg * weightKg;
         }
         String unit = leadingUnit(read);
-        return unit == null ? parseDoseMg(read) : doseMgInUnit(read, unit, item);
+        return unit == null ? parseDoseMg(read) : doseMgInUnit(read, unit, item, medicationName);
     }
 
     /** The dose in mg when it is written with a unit word: a count, micrograms, mg or g; null otherwise. */
-    private static Double doseMgInUnit(String dosage, String unit, MedicationCatalogItem item) {
+    private static Double doseMgInUnit(String dosage, String unit, MedicationCatalogItem item, String medicationName) {
+        if (VOLUME_UNITS.contains(unit)) {
+            Double millilitres = leadingNumber(dosage);
+            if (millilitres == null) {
+                return null;
+            }
+            return com.example.hms.service.pharmacy.ProductStrength.milligramsPerMillilitre(item, medicationName)
+                .map(perMillilitre -> millilitres * perMillilitre.doubleValue())
+                .orElse(null);
+        }
         if (COUNT_UNITS.contains(unit)) {
             Double count = leadingNumber(dosage);
             Double strengthMg = strengthMgOf(item);
@@ -554,14 +570,20 @@ public class CdsRuleEngine {
         "gélule", "gélules", "gelule", "gelules", "caps", "capsule", "capsules", "cápsula", "cápsulas",
         "sachet", "sachets", "sobre", "sobres", "unit", "units", "unité", "unités", "unidad", "unidades");
 
+    /** Millilitre words in English, French and Spanish, lower-cased. A spoonful is not a measured volume. */
+    static final Set<String> VOLUME_UNITS = Set.of(
+        "ml", "cc", "millilitre", "millilitres", "milliliter", "milliliters", "mililitro", "mililitros");
+
     private static final Set<String> MICROGRAM_UNITS = Set.of("mcg", "ug", "\u00b5g", "\u03bcg");
 
     /**
      * The dose in mg when it is written with its unit, for a limit that must not read a bare
      * number as mg: "2" is more likely two tablets. Null for a bare number, as for any unknown.
      */
-    static Double parseLabelledDoseMg(String dosage, Double weightKg, MedicationCatalogItem item) {
-        return leadingUnit(DoseRange.highEnd(dosage)) == null ? null : parseDoseMg(dosage, weightKg, item);
+    static Double parseLabelledDoseMg(String dosage, Double weightKg, MedicationCatalogItem item,
+                                      String medicationName) {
+        return leadingUnit(DoseRange.highEnd(dosage)) == null ? null
+            : parseDoseMg(dosage, weightKg, item, medicationName);
     }
 
     /** Number, then the unit word right after it. Possessive quantifiers: no backtracking (CodeQL ReDoS). */

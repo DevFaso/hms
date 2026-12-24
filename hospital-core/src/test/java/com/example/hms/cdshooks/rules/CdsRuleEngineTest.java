@@ -246,4 +246,21 @@ class CdsRuleEngineTest {
             assertThat(held.exceptionKey()).isEqualTo("checkFailed:adult-paracetamol");
         });
     }
+
+    /** QA R117-D-16: the context reads a dose in mL through the concentration the order's name states. */
+    @Test
+    void buildContextReadsMillilitresThroughTheConcentrationInTheName() {
+        UUID hospitalId = UUID.randomUUID();
+        when(prescriptionRepository.findByPatient_IdAndHospital_Id(any(), eq(hospitalId))).thenReturn(List.of());
+        Patient p = Patient.builder().build();
+        p.setId(UUID.randomUUID());
+        p.setDateOfBirth(LocalDate.now().minusYears(40));
+
+        CdsRuleEngine engine = engineWith(List.of());
+
+        assertThat(engine.buildContext(p, hospitalId, "Amoxicilline sirop 250 mg/5 ml", null, "10 ml", null)
+            .proposedDoseMg()).isEqualTo(500.0);
+        assertThat(engine.buildContext(p, hospitalId, "Amoxicilline sirop", null, "10 ml", null)
+            .proposedDoseMg()).isNull();
+    }
 }
