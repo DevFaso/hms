@@ -20,7 +20,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -104,12 +104,19 @@ public abstract class WatchAgent {
     }
 
     private WatchVerdict checkRecordAgain(WatchFinding finding) {
+        return readAgain(finding).filter(signal -> repeatsTheSame(finding, signal)).isPresent()
+            ? WatchVerdict.REPEATED : WatchVerdict.GONE;
+    }
+
+    /** What is wrong with the record of this finding now, if anything, whichever payment it repeats. */
+    Optional<WatchSignal> readAgain(WatchFinding finding) {
+        if (finding.getReferenceId() == null) {
+            return Optional.empty();
+        }
         LocalDateTime at = finding.getFirstSeenAt();
-        boolean stillThere = readRecords(at.minus(DOUBLE_CLICK), at.plus(DOUBLE_CLICK)).stream()
-            .anyMatch(signal -> signal.rule() == finding.getRule()
-                && Objects.equals(signal.referenceId(), finding.getReferenceId())
-                && repeatsTheSame(finding, signal));
-        return stillThere ? WatchVerdict.REPEATED : WatchVerdict.GONE;
+        return readRecords(at.minus(DOUBLE_CLICK), at.plus(DOUBLE_CLICK)).stream()
+            .filter(signal -> signal.rule() == finding.getRule() && signal.referenceId().equals(finding.getReferenceId()))
+            .findFirst();
     }
 
     /** Another pair is another report. One made before V754 did not store its pair. */

@@ -468,9 +468,9 @@ class MainWatchAgentTest {
 
         payments.remove(reversed);
         payments.add(confirmedLate);
-        roundAfter(31);
-        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.DISMISSED);
-        roundAfter(15);
+        roundAfter(40 * 60); // the rounds stopped for longer than they look back
+        assertThat(saved).extracting(WatchFinding::getStatus)
+            .containsExactly(WatchFindingStatus.DISMISSED, WatchFindingStatus.REPORTED);
         roundAfter(31);
         assertThat(saved).hasSize(2);
         assertThat(saved.get(1).getPairedWithId()).isEqualTo(confirmedLate.id());
