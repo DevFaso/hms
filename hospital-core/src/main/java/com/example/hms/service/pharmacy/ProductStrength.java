@@ -50,6 +50,8 @@ public final class ProductStrength {
     private static final int FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.UNICODE_CHARACTER_CLASS;
     /** Every space a text may carry (no-break, narrow no-break, figure, tab, line breaks): read as one plain space. */
     private static final Pattern SPACES = Pattern.compile("[\\p{Z}\\s\\u00A0\\u2007\\u202F]+", FLAGS);
+    /** Characters with no width, which split a number from its unit without showing. */
+    private static final Pattern NO_WIDTH = Pattern.compile("[\\u200B-\\u200D\\u2060\\uFEFF]");
     /** A number as written, bounded so no input makes the match backtrack ("500", "62,5"). */
     private static final String NUMBER = "\\d{1,7}+(?:[.,]\\d{1,6}+)?+";
     /** The micro sign and the Greek mu (NFKC turns the first into the second). */
@@ -185,6 +187,202 @@ public final class ProductStrength {
         return named.kind() != Kind.NONE ? named : read(item.getBrandName());
     }
 
+    /**
+     * QA R117-D-16: the milligrams in one millilitre of a liquid, for a dose written in mL: « 120 mg/5 ml » is 24,
+     * « 24 mg/ml » is 24, « 1 g/100 ml » is 10. From the catalogue item (its strength fields, else its names), else
+     * from the name the order was written with.
+     *
+     * <p>Fail closed, as every reading here: empty when neither states a concentration of one ingredient in a mass
+     * unit per volume, when a strength stated by either is not understood, when the item states a strength that is
+     * not a concentration (a tablet), and when the order's name states a strength its item does not have: the order
+     * was written for another product, and nothing says which. The size of the pack (« (100 mL) ») is no strength.
+     */
+    public static Optional<BigDecimal> milligramsPerMillilitre(MedicationCatalogItem item, String orderName) {
+        Reading named = read(withoutPackVolume(orderName));
+        // Review of R117-D-16: a name that states a strength is read, or nothing is. It never falls back to the
+        // item: « 250 mg/5 mL » not understood and counted as the item's 120 mg/5 mL halves the dose.
+        if (named.kind() == Kind.UNREADABLE) {
+            return Optional.empty();
+        }
+        Reading ofItem = readItem(item);
+        if (ofItem.kind() == Kind.NONE) {
+            return perMillilitre(named);
+        }
+        if (ofItem.kind() == Kind.UNREADABLE) {
+            return Optional.empty();
+        }
+        Optional<BigDecimal> stated = perMillilitre(ofItem);
+        if (named.kind() == Kind.NONE) {
+            return stated;
+        }
+        // Both state a strength: the same one, or the same concentration written another way (24 mg/ml).
+        Optional<BigDecimal> written = perMillilitre(named);
+        boolean same = named.value().sameAs(ofItem.value())
+            || (stated.isPresent() && written.isPresent() && stated.get().compareTo(written.get()) == 0);
+        return same ? stated : Optional.empty();
+    }
+
+    /**
+     * Two strengths that contradict each other, each as a reader of the request's language writes it: the one the
+     * order's name states and the one of its catalogue item.
+     */
+    public record Disagreement(String named, String ofItem) {
+    }
+
+    /**
+     * The milligrams in one unit of the product an order's name states: « Paracétamol 500 mg » is 500, « 1 g »
+     * is 1000. Fail closed: empty when the name states no strength, one that is not understood, more than one
+     * ingredient, a concentration, or a unit that is not a mass.
+     */
+    public static Optional<BigDecimal> milligramsInName(String orderName) {
+        Reading named = read(withoutPackVolume(orderName));
+        Value value = named.value();
+        if (named.kind() != Kind.READ || value == null || value.amounts().size() != 1 || !"mg".equals(value.unit())
+                || value.perUnit() != null || value.amounts().get(0).signum() <= 0) {
+            return Optional.empty();
+        }
+        return Optional.of(value.amounts().get(0));
+    }
+
+    /** {@link #disagreement(String, MedicationCatalogItem, Locale)} for a reader of the request's language. */
+    public static Optional<Disagreement> disagreement(String orderName, MedicationCatalogItem item) {
+        return disagreement(orderName, item, com.example.hms.utility.DisplayNumbers.requestLocale());
+    }
+
+    /**
+     * Owner decision 2026-12-24 (ISMP, conflicting instructions on a prescription): the name an order was written
+     * with states one strength and its catalogue item another (« Paracétamol 1 g » on the 500 mg tablet,
+     * « 250 mg/5 mL » on the 120 mg/5 mL syrup). Neither wins: the prescriber corrects the name or picks the right
+     * item. This is not « no strength read »: both are read in full, and they are shown.
+     *
+     * <p>A contradiction refuses a signature, so it is found only where nothing else explains the difference. Empty
+     * when either side states no strength or one that is not understood (a bare « Doliprane 1000 », « Coartem
+     * 20/120 », a pack count), when the two are the same strength written another way (g and mg, a decimal comma,
+     * « 24 mg/mL » and « 120 mg/5 mL », the amounts of a combination in another order), when they are not in the
+     * same unit, when one is an amount and the other a concentration (« 250 mg » of a syrup may be what one
+     * spoonful holds), and when one names a combination by a single figure that is one of its amounts or their
+     * total (« 480 mg » and « 400/80 mg »). The size of the pack (« (100 mL) ») is no strength.
+     */
+    public static Optional<Disagreement> disagreement(String orderName, MedicationCatalogItem item, Locale locale) {
+        Value named = read(withoutPackVolume(orderName)).value();
+        Value ofItem = readItem(item).value();
+        if (named == null || ofItem == null || !contradict(named, ofItem)) {
+            return Optional.empty();
+        }
+        return Optional.of(new Disagreement(named.label(locale), ofItem.label(locale)));
+    }
+
+    /** Whether {@link #disagreement} finds one. */
+    public static boolean nameContradictsItem(String orderName, MedicationCatalogItem item) {
+        return disagreement(orderName, item, Locale.ROOT).isPresent();
+    }
+
+    /** Two concentrations are the same within this share of the larger: « 33,3 mg/mL » is « 100 mg/3 mL ». */
+    private static final BigDecimal ROUNDING = new BigDecimal("0.01");
+
+    private static boolean contradict(Value named, Value ofItem) {
+        if (named.sameAs(ofItem) || !named.unit().equals(ofItem.unit())
+                || (named.perUnit() == null) != (ofItem.perUnit() == null)) {
+            return false;
+        }
+        java.util.List<BigDecimal> a = named.amounts();
+        java.util.List<BigDecimal> b = ofItem.amounts();
+        if (named.perUnit() != null) {
+            BigDecimal perA = perInOneMeasure(named);
+            BigDecimal perB = perInOneMeasure(ofItem);
+            if (perA == null || perB == null || a.size() != b.size()
+                    || volume(named.perUnit()) != volume(ofItem.perUnit())
+                    || (!volume(named.perUnit()) && !named.perUnit().equals(ofItem.perUnit()))) {
+                return false;
+            }
+            a = a.stream().map(x -> x.divide(perA, java.math.MathContext.DECIMAL64)).toList();
+            b = b.stream().map(x -> x.divide(perB, java.math.MathContext.DECIMAL64)).toList();
+        }
+        if (a.size() == b.size()) {
+            java.util.List<BigDecimal> sortedA = a.stream().sorted().toList();
+            java.util.List<BigDecimal> sortedB = b.stream().sorted().toList();
+            for (int i = 0; i < sortedA.size(); i++) {
+                if (!sameWithinRounding(sortedA.get(i), sortedB.get(i), named.perUnit() != null)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        // A combination named by one figure: one of its amounts, or their total, is no contradiction.
+        java.util.List<BigDecimal> one = a.size() == 1 ? a : b;
+        java.util.List<BigDecimal> several = a.size() == 1 ? b : a;
+        if (one.size() != 1) {
+            return false;
+        }
+        BigDecimal figure = one.get(0);
+        BigDecimal total = several.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        return total.compareTo(figure) != 0 && several.stream().noneMatch(x -> x.compareTo(figure) == 0);
+    }
+
+    private static boolean volume(String perUnit) {
+        return "ml".equals(perUnit) || "l".equals(perUnit);
+    }
+
+    /** What a concentration is per, in millilitres for a volume, else in its own unit; null when it is not positive. */
+    private static BigDecimal perInOneMeasure(Value value) {
+        BigDecimal per = value.per() == null ? BigDecimal.ONE : value.per();
+        if ("l".equals(value.perUnit())) {
+            per = per.multiply(BigDecimal.valueOf(1000));
+        }
+        return per.signum() > 0 ? per : null;
+    }
+
+    private static boolean sameWithinRounding(BigDecimal a, BigDecimal b, boolean divided) {
+        if (a.compareTo(b) == 0) {
+            return true;
+        }
+        if (!divided) {
+            return false;
+        }
+        return a.subtract(b).abs().compareTo(a.max(b).multiply(ROUNDING)) <= 0;
+    }
+
+    private static final String CONTAINER =
+        "(?:flacon|fl|bouteille|bottle|frasco|botella|sachet|sobre|ampoule|amp|poche)[s.]?+";
+    private static final String PACK_SIZE = "(?:(?:de|of)\\s{1,3}+)?+" + NUMBER + "\\s{0,3}+(?:ml|cl|l)";
+    /**
+     * The size of the pack, which is no strength: a volume alone between brackets, « (100 mL) », « (flacon de
+     * 100 ml) », or after the word for its container, « flacon de 100 ml ». A volume with neither stays in the
+     * text, and the strength is then not understood.
+     */
+    private static final Pattern PACK_IN_BRACKETS = Pattern.compile(
+        "\\(\\s{0,3}+(?:" + CONTAINER + "\\s{0,3}+)?+" + PACK_SIZE + "\\s{0,3}+\\)", FLAGS);
+    private static final Pattern PACK_AFTER_ITS_CONTAINER = Pattern.compile(
+        "(?<!\\p{L})" + CONTAINER + "\\s{0,3}+" + PACK_SIZE + "(?!\\p{L})", FLAGS);
+
+    /** The text less the size of its pack; unchanged when it states none. */
+    static String withoutPackVolume(String text) {
+        if (text == null) {
+            return null;
+        }
+        String withoutBrackets = PACK_IN_BRACKETS.matcher(normalize(text)).replaceAll(" ");
+        return PACK_AFTER_ITS_CONTAINER.matcher(withoutBrackets).replaceAll(" ");
+    }
+
+    private static Optional<BigDecimal> perMillilitre(Reading reading) {
+        Value value = reading.value();
+        if (value == null || value.amounts().size() != 1 || !"mg".equals(value.unit()) || value.perUnit() == null) {
+            return Optional.empty();
+        }
+        BigDecimal millilitres;
+        if ("ml".equals(value.perUnit())) {
+            millilitres = value.per() == null ? BigDecimal.ONE : value.per();
+        } else if ("l".equals(value.perUnit())) {
+            millilitres = (value.per() == null ? BigDecimal.ONE : value.per()).multiply(BigDecimal.valueOf(1000));
+        } else {
+            return Optional.empty();
+        }
+        if (millilitres.signum() <= 0 || value.amounts().get(0).signum() <= 0) {
+            return Optional.empty();
+        }
+        return Optional.of(value.amounts().get(0).divide(millilitres, java.math.MathContext.DECIMAL64));
+    }
+
     /** {@link #readItem}, the strength read in full or empty. */
     static Optional<Value> of(MedicationCatalogItem item) {
         return Optional.ofNullable(readItem(item).value());
@@ -246,7 +444,8 @@ public final class ProductStrength {
         if (text == null) {
             return "";
         }
-        return SPACES.matcher(Normalizer.normalize(text, Normalizer.Form.NFKC)).replaceAll(" ").trim();
+        String visible = NO_WIDTH.matcher(Normalizer.normalize(text, Normalizer.Form.NFKC)).replaceAll("");
+        return SPACES.matcher(visible).replaceAll(" ").trim();
     }
 
     /**

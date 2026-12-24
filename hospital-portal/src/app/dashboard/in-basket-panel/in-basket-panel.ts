@@ -50,6 +50,8 @@ export const IMAGING_AWAITING_PHYSICIAN_REFERENCE = 'IMAGING_AWAITING_PHYSICIAN'
 
 /** QA R117-D-03: a critical imaging finding; its reference is the report, where it is acknowledged. */
 export const IMAGING_CRITICAL_REFERENCE = 'IMAGING_CRITICAL_RESULT';
+/** QA R117-D-14: a signed report with no critical finding, told to the clinician who ordered the study. */
+export const IMAGING_SIGNED_REFERENCE = 'IMAGING_REPORT_SIGNED';
 
 /** QA R117-I-08: a nursing handover waiting for the nurse it was given to. */
 export const NURSE_HANDOFF_REFERENCE = 'NURSE_HANDOFF';
@@ -191,7 +193,11 @@ export class InBasketPanelComponent {
         labelKey: 'inBasket.openImagingRequest',
       };
     }
-    if (item.referenceType === IMAGING_CRITICAL_REFERENCE && item.referenceId) {
+    if (
+      (item.referenceType === IMAGING_CRITICAL_REFERENCE ||
+        item.referenceType === IMAGING_SIGNED_REFERENCE) &&
+      item.referenceId
+    ) {
       return {
         path: ['/imaging'],
         query: { report: item.referenceId },

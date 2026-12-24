@@ -84,7 +84,43 @@ public class PrescriptionMapper {
         return toResponseDTO(p, ticked(p)
             || catalogControlled(resolveHospitalId(hospital, enc),
                 p.getMedicationCatalogItemId(), p.getMedicationCode()), new java.util.HashMap<>(),
-            formsOf(java.util.List.of(p)));
+            formsOf(java.util.List.of(p)), strengthConflictsOf(java.util.List.of(p)));
+    }
+
+    /**
+     * Owner decision 2026-12-24: the orders whose name states another strength than their catalogue item, by
+     * order id. The catalogue is read once for the page, and only for the linked orders whose name reads as a
+     * strength; none in the usual case, where the name is the item's own.
+     */
+    private java.util.Map<java.util.UUID, com.example.hms.service.pharmacy.ProductStrength.Disagreement> strengthConflictsOf(
+            java.util.List<Prescription> rows) {
+        java.util.Map<java.util.UUID, com.example.hms.service.pharmacy.ProductStrength.Disagreement> conflicts =
+            new java.util.HashMap<>();
+        java.util.Set<java.util.UUID> ids = new java.util.HashSet<>();
+        for (Prescription p : rows) {
+            if (p.getMedicationCatalogItemId() != null
+                    && com.example.hms.service.pharmacy.ProductStrength.statesStrength(p.getMedicationName())) {
+                ids.add(p.getMedicationCatalogItemId());
+            }
+        }
+        if (catalogRepository == null || ids.isEmpty()) {
+            return conflicts;
+        }
+        java.util.Map<java.util.UUID, com.example.hms.model.medication.MedicationCatalogItem> items = new java.util.HashMap<>();
+        java.util.List<com.example.hms.model.medication.MedicationCatalogItem> read = catalogRepository.findAllById(ids);
+        if (read != null) {
+            for (com.example.hms.model.medication.MedicationCatalogItem item : read) {
+                items.put(item.getId(), item);
+            }
+        }
+        for (Prescription p : rows) {
+            com.example.hms.model.medication.MedicationCatalogItem item = items.get(p.getMedicationCatalogItemId());
+            if (item != null && !com.example.hms.service.pharmacy.OrderedDrugIdentity.contradicts(p.getMedicationName(), item)) {
+                com.example.hms.service.pharmacy.ProductStrength.disagreement(p.getMedicationName(), item)
+                    .ifPresent(conflict -> conflicts.put(p.getId(), conflict));
+            }
+        }
+        return conflicts;
     }
 
     /**
@@ -129,10 +165,12 @@ public class PrescriptionMapper {
             ? CatalogControlledIndex.EMPTY : CatalogControlledIndex.read(catalogRepository, keys);
         java.util.Map<String, Boolean> drafters = new java.util.HashMap<>();
         java.util.Map<java.util.UUID, String> forms = formsOf(rows);
+        java.util.Map<java.util.UUID, com.example.hms.service.pharmacy.ProductStrength.Disagreement> conflicts =
+            strengthConflictsOf(rows);
         return rows.stream()
             .map(p -> toResponseDTO(p, ticked(p)
                 || index.controlled(hospitalIdOf(p), p.getMedicationCatalogItemId(), p.getMedicationCode()), drafters,
-                forms))
+                forms, conflicts))
             .toList();
     }
 
@@ -147,8 +185,10 @@ public class PrescriptionMapper {
 
     private PrescriptionResponseDTO toResponseDTO(Prescription p, boolean controlled,
                                                   java.util.Map<String, Boolean> drafters,
-                                                  java.util.Map<java.util.UUID, String> forms) {
+                                                  java.util.Map<java.util.UUID, String> forms,
+                                                  java.util.Map<java.util.UUID, com.example.hms.service.pharmacy.ProductStrength.Disagreement> conflicts) {
         String form = p.getMedicationCatalogItemId() == null ? null : forms.get(p.getMedicationCatalogItemId());
+        com.example.hms.service.pharmacy.ProductStrength.Disagreement conflict = conflicts.get(p.getId());
         // Defensive: if a parent row was hard-deleted while a Prescription
         // still references it (dangling FK), `safeInit` returns null instead
         // of letting the lazy proxy throw EntityNotFoundException — which
@@ -189,6 +229,8 @@ public class PrescriptionMapper {
             .route(p.getRoute())
             .medicationForm(form)
             .routeFormMismatch(com.example.hms.cdshooks.rules.OrderedRoute.of(p.getRoute(), form).contradictsFormulation())
+            .strengthInName(conflict == null ? null : conflict.named())
+            .strengthOfCatalogItem(conflict == null ? null : conflict.ofItem())
             .instructions(p.getInstructions())
             .notes(p.getNotes())
 

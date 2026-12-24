@@ -686,4 +686,19 @@ public interface PrescriptionRepository extends JpaRepository<Prescription, UUID
      */
     @EntityGraph(attributePaths = {"staff", "staff.user", "staff.user.patientProfile", "hospital", "encounter", "encounter.department"})
     List<Prescription> findByPatient_IdAndHospital_IdIn(UUID patientId, Collection<UUID> hospitalIds);
+
+    /**
+     * QA R117-J-10 (follow-up): for each of {@code prescriptionIds}, {@code [id, last hand-over, last refill release]}
+     * in one query: the newest {@code dispensedAt} among its fills in {@code handedOver}, and the newest decision
+     * time among its refill requests in {@code released}. Either is null when there is none. The ids are orders the
+     * caller already read; nothing of the fill or the request but its time is returned.
+     */
+    @Query("SELECT p.id, "
+        + "(SELECT MAX(d.dispensedAt) FROM Dispense d WHERE d.prescription.id = p.id AND d.status IN :handedOver), "
+        + "(SELECT MAX(r.decidedAt) FROM RefillRequest r WHERE r.prescription.id = p.id AND r.status IN :released) "
+        + "FROM Prescription p WHERE p.id IN :prescriptionIds")
+    List<Object[]> findSupplyHistory(
+        @Param("prescriptionIds") Collection<UUID> prescriptionIds,
+        @Param("handedOver") Collection<com.example.hms.enums.DispenseStatus> handedOver,
+        @Param("released") Collection<com.example.hms.enums.RefillStatus> released);
 }

@@ -102,6 +102,10 @@ class BillingInvoiceServiceImplTest {
         // and a transition wins unless a test says it lost the race.
         when(invoiceRepository.findLockedById(any()))
             .thenAnswer(inv -> invoiceRepository.findById(inv.getArgument(0)));
+        when(invoiceRepository.findLockedForStaff(any(), any()))
+            .thenAnswer(inv -> invoiceRepository.findLockedById(inv.getArgument(0)));
+        when(invoiceRepository.findLockedOfPatient(any(), any()))
+            .thenAnswer(inv -> invoiceRepository.findLockedById(inv.getArgument(0)));
         when(paymentTransactionRepository.transitionStatus(any(), any(), any(), any())).thenReturn(1);
         invoiceMapper = new BillingInvoiceMapper();
         billingInvoiceService = new BillingInvoiceServiceImpl(
@@ -934,7 +938,7 @@ class BillingInvoiceServiceImplTest {
         // The visit before the invoice, the order a checkout locks them in.
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(episodeFee, invoiceRepository);
         order.verify(episodeFee).lockVisitOf(id, HOSPITAL_ID);
-        order.verify(invoiceRepository).findLockedById(id);
+        order.verify(invoiceRepository).findLockedForStaff(id, HOSPITAL_ID);
     }
 
     /** Review of #1775: an invoice nobody relies on is moved, cancelled and deleted as before, each after asking. */
@@ -1656,7 +1660,7 @@ class BillingInvoiceServiceImplTest {
             () -> billingInvoiceService.confirmPayment(invoiceId, rowId, staff, Locale.ENGLISH));
         assertEquals(BigDecimal.ZERO, invoice.getAmountPaid());
         verify(invoiceRepository, never()).save(any(BillingInvoice.class));
-        verify(invoiceRepository).findLockedById(invoiceId);
+        verify(invoiceRepository).findLockedForStaff(eq(invoiceId), any());
     }
 
     @Test
@@ -2212,7 +2216,7 @@ class BillingInvoiceServiceImplTest {
             () -> billingInvoiceService.recordPatientPayment(invoice.getId(), patientId, UUID.randomUUID(),
                 forty, Locale.ENGLISH));
         verify(paymentTransactionRepository, never()).save(any());
-        verify(invoiceRepository).findLockedById(invoice.getId());
+        verify(invoiceRepository).findLockedOfPatient(invoice.getId(), patientId);
     }
 
     @Test

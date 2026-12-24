@@ -175,7 +175,7 @@ class InvoiceRefundServiceTest {
             .invoiceNumber("CHWF-2026-000013").totalAmount(new BigDecimal(total)).amountPaid(new BigDecimal(paid))
             .status(InvoiceStatus.PAID).build();
         built.setId(UUID.randomUUID());
-        when(invoices.findLockedById(built.getId())).thenReturn(Optional.of(built));
+        when(invoices.findLockedAtHospital(eq(built.getId()), any())).thenReturn(Optional.of(built));
         when(invoices.findById(built.getId())).thenReturn(Optional.of(built));
         return built;
     }
@@ -595,7 +595,7 @@ class InvoiceRefundServiceTest {
         actAs(RECEPTION_A);
         assertThatThrownBy(() -> service.approve(invoiceId, anyRefund))
             .isInstanceOf(ClientSafeAccessDeniedException.class);
-        verify(invoices, never()).findLockedById(any());
+        verify(invoices, never()).findLockedAtHospital(any(), any());
     }
 
     @Test
@@ -748,7 +748,7 @@ class InvoiceRefundServiceTest {
         } finally {
             com.example.hms.security.context.ImpersonationContextHolder.clear();
         }
-        verify(invoices, never()).findLockedById(any());
+        verify(invoices, never()).findLockedAtHospital(any(), any());
         verify(audit).logEvent(org.mockito.ArgumentMatchers.argThat(e ->
             e.getEventType() == AuditEventType.SECURITY_ALERT_TRIGGERED
                 && e.getEventDescription().contains("(money)")));

@@ -6,6 +6,7 @@ import com.example.hms.cdshooks.CdsCardText;
 import com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard;
 import com.example.hms.cdshooks.dto.CdsHookDtos.CdsLink;
 import com.example.hms.cdshooks.dto.CdsHookDtos.Source;
+import com.example.hms.cdshooks.bpa.BpaRuleContext.OrderSupply;
 import com.example.hms.cdshooks.rules.DrugDrugInteractionRule;
 import com.example.hms.model.BpaProtocol;
 import com.example.hms.model.PatientProblem;
@@ -19,7 +20,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Best-Practice Advisory: febrile patient without an active malaria
@@ -92,7 +95,7 @@ public class MalariaFeverProtocolRule implements BpaRule {
         if (feverEvent.isEmpty()) return List.of();
 
         if (hasActiveMalariaProblem(context.activeProblems())) return List.of();
-        if (hasActiveAntimalarial(context.activePrescriptions())) return List.of();
+        if (hasActiveAntimalarial(context.activePrescriptions(), context.orderSupply())) return List.of();
 
         Optional<BpaProtocol> protocol = protocolRepository.findByProtocolCodeAndActiveTrue(PROTOCOL_CODE);
         if (protocol.isEmpty()) return List.of();
@@ -128,9 +131,17 @@ public class MalariaFeverProtocolRule implements BpaRule {
                 || ChartWords.anyIn(p.getProblemDisplay(), MALARIA_PROBLEM_HINTS));
     }
 
+    /** With no supply history read: every waiting order is one nothing was handed over for. */
     boolean hasActiveAntimalarial(List<Prescription> prescriptions) {
+        return hasActiveAntimalarial(prescriptions, Map.of());
+    }
+
+    boolean hasActiveAntimalarial(List<Prescription> prescriptions, Map<UUID, OrderSupply> supply) {
+        Map<UUID, OrderSupply> read = supply == null ? Map.of() : supply;
         return prescriptions.stream().anyMatch(p ->
-            ChartWords.anyIn(p.getMedicationName(), ANTIMALARIAL_HINTS) && isTreatmentNow(p));
+            ChartWords.anyIn(p.getMedicationName(), ANTIMALARIAL_HINTS)
+                && isTreatmentNow(p, p.getId() == null ? OrderSupply.NONE
+                    : read.getOrDefault(p.getId(), OrderSupply.NONE)));
     }
 
     /**
@@ -138,8 +149,15 @@ public class MalariaFeverProtocolRule implements BpaRule {
      * for ever, so a course finished last month hid the advisory for a new fever; and an order still waiting for
      * its medicine (out of stock, at a partner) treats nobody, so it counts only while it is fresh: the doctor who
      * has just prescribed is not asked again. An order with no date on record counts, as before.
+     *
+     * <p>Follow-up: "waiting" is also the status of an order partly supplied whose remainder is out of stock, and of
+     * an older order a refill sent back to the pharmacy. The first is being taken: its course runs from the last
+     * time medicine was handed over. The second was released now, whatever its signing date says: it is fresh from
+     * the release.
      */
-    static boolean isTreatmentNow(Prescription order) {
+    static boolean isTreatmentNow(Prescription order, OrderSupply supplyRead) {
+        // No supply history read is the history of an order nothing was handed over for.
+        OrderSupply supply = supplyRead == null ? OrderSupply.NONE : supplyRead;
         LocalDateTime started = DrugDrugInteractionRule.lastStarted(order);
         if (started == null) {
             return true;
@@ -147,13 +165,31 @@ public class MalariaFeverProtocolRule implements BpaRule {
         LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
         if (order.getStatus() != null && order.getStatus().isAwaitingSupply()) {
             // From when it was ordered: a pharmacist marking it out of stock later changes the row, not the patient.
-            // An order partly supplied and then set to wait for stock reads as waiting too; the advisory then shows
-            // once more than needed, which is the safe side.
             LocalDateTime ordered = order.getSignedAt() != null ? order.getSignedAt() : order.getCreatedAt();
-            return !(ordered != null ? ordered : started).isBefore(now.minus(AWAITING_SUPPLY_COUNTS_FOR));
+            LocalDateTime released = latest(ordered != null ? ordered : started, supply.lastRefillReleasedAt());
+            if (!released.isBefore(now.minus(AWAITING_SUPPLY_COUNTS_FOR))) {
+                return true;
+            }
+            return courseRuns(order, supply.lastDispensedAt(), now);
         }
         LocalDate end = DrugDrugInteractionRule.courseEnd(order);
         return end != null ? !end.isBefore(now.toLocalDate()) : !started.isBefore(now.minus(UNSTATED_COURSE));
+    }
+
+    /**
+     * The course counted from {@code from}: to its stated end, or for {@link #UNSTATED_COURSE} when it states none.
+     * No hand-over on record ({@code from} is null) is no course running.
+     */
+    private static boolean courseRuns(Prescription order, LocalDateTime from, LocalDateTime now) {
+        if (from == null) {
+            return false;
+        }
+        LocalDate end = DrugDrugInteractionRule.courseEndFrom(order, from);
+        return end != null ? !end.isBefore(now.toLocalDate()) : !from.isBefore(now.minus(UNSTATED_COURSE));
+    }
+
+    private static LocalDateTime latest(LocalDateTime first, LocalDateTime second) {
+        return second != null && second.isAfter(first) ? second : first;
     }
 
     private CdsCard buildCard(BpaProtocol protocol, PatientVitalSign feverEvent,

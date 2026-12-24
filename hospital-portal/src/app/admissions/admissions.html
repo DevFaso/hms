@@ -226,7 +226,7 @@
           </thead>
           <tbody>
             @for (a of pagedAdmissions(); track a.id) {
-              <tr class="data-row">
+              <tr class="data-row" [class.has-stay-left-note]="!!leftInLabourOf(a)">
                 @if (isSuperAdmin() && globalView()) {
                   <td>
                     <div class="cell-primary">{{ a.hospitalName || '—' }}</div>
@@ -237,33 +237,11 @@
                     {{ a.patientName ? a.patientName : ('COMMON.UNKNOWN' | translate) }}
                   </div>
                   @if (a.encounterCode) {
-                    <div class="cell-secondary" [title]="'BILLING.ENCOUNTER_REFERENCE' | translate">
-                      {{ a.encounterCode }}
-                    </div>
-                  }
-                  <!-- Re-test of R117-I-01: she left in labour for another hospital; this stay, and its
-                       bed, stay open until a physician here discharges her. -->
-                  @if (leftInLabourOf(a); as left) {
                     <div
-                      class="stay-left-flag"
-                      role="note"
-                      [attr.data-testid]="'admission-left-in-labour-' + a.id"
+                      class="cell-secondary id-nowrap"
+                      [title]="'BILLING.ENCOUNTER_REFERENCE' | translate"
                     >
-                      <span class="material-symbols-outlined" aria-hidden="true"
-                        >transfer_within_a_station</span
-                      >
-                      <span>
-                        {{
-                          (left.handedOver
-                            ? 'ADMISSIONS.LEFT_IN_LABOUR.TRANSFERRED'
-                            : 'ADMISSIONS.LEFT_IN_LABOUR.LEFT'
-                          ) | translate: { hospital: left.destinationHospitalName || '—' }
-                        }}
-                        @if (left.leftAt) {
-                          · {{ fromServerDateTime(left.leftAt) | dateTime }}
-                        }
-                        — {{ 'ADMISSIONS.LEFT_IN_LABOUR.TO_CLOSE' | translate }}
-                      </span>
+                      {{ a.encounterCode }}
                     </div>
                   }
                 </td>
@@ -383,6 +361,45 @@
                   </td>
                 }
               </tr>
+              <!-- Re-test of R117-I-01: she left in labour for another hospital; this stay, and its
+                   bed, stay open until a physician here discharges her.
+                   QA R117 RT-F-01: the note is a row of its own under the stay's, across every column.
+                   Inside the name cell it was as narrow as that column (89 px at 1280 px) and its words
+                   were cut. On a phone the row is the stay's card continued. -->
+              @if (leftInLabourOf(a); as left) {
+                <tr
+                  class="stay-left-row"
+                  [attr.data-testid]="'admission-left-in-labour-row-' + a.id"
+                >
+                  <td class="stay-left-cell" [attr.colspan]="listColumnCount()">
+                    <div
+                      class="stay-left-flag"
+                      role="note"
+                      [attr.data-testid]="'admission-left-in-labour-' + a.id"
+                    >
+                      <span class="material-symbols-outlined" aria-hidden="true"
+                        >transfer_within_a_station</span
+                      >
+                      <span>
+                        <span class="sr-only"
+                          >{{ a.patientName ? a.patientName : ('COMMON.UNKNOWN' | translate)
+                          }}{{ 'COMMON.COLON' | translate }}
+                        </span>
+                        {{
+                          (left.handedOver
+                            ? 'ADMISSIONS.LEFT_IN_LABOUR.TRANSFERRED'
+                            : 'ADMISSIONS.LEFT_IN_LABOUR.LEFT'
+                          ) | translate: { hospital: left.destinationHospitalName || '—' }
+                        }}
+                        @if (left.leftAt) {
+                          · {{ fromServerDateTime(left.leftAt) | dateTime }}
+                        }
+                        — {{ 'ADMISSIONS.LEFT_IN_LABOUR.TO_CLOSE' | translate }}
+                      </span>
+                    </div>
+                  </td>
+                </tr>
+              }
             }
           </tbody>
         </table>
@@ -793,6 +810,8 @@
               id="adm-dateTime"
               [(ngModel)]="form.admissionDateTime"
               (ngModelChange)="markAdmissionTimeEdited()"
+              (focusin)="refreshAdmissionTimeMax()"
+              [max]="editing() ? null : admissionTimeMax()"
               [readonly]="editing()"
               required
             />

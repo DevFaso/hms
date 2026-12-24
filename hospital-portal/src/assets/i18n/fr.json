@@ -398,6 +398,9 @@
     "ENTRIES": "Entrées",
     "ENTRY_REQUIRED": "Enregistrez au moins une observation.",
     "ENTRY_SAVED": "Entrée du partogramme enregistrée",
+    "OTHER_PATIENT_SAVED": "L’enregistrement lancé depuis le dossier précédent est terminé.",
+    "OTHER_PATIENT_SAVED_ACTION_NEEDED": "L’enregistrement lancé depuis le dossier précédent est terminé et son résultat demande une action immédiate. Rouvrez ce dossier.",
+    "OTHER_PATIENT_SAVE_FAILED": "L’enregistrement lancé depuis le dossier précédent a échoué. Rouvrez ce dossier pour vérifier et recommencer.",
     "ENTRY_SAVE_ERROR": "Échec de l’enregistrement de l’entrée du partogramme",
     "EPISODE_HISTORY": "Historique des épisodes",
     "EPISODE_STARTED": "Épisode de travail démarré",
@@ -518,10 +521,10 @@
       "ERROR": "Le travail n’a pas pu être transféré.",
       "CONTINUES": "Suite de son épisode de travail à {{hospital}}",
       "PREVIOUS_PARTOGRAPH": "Partogramme à {{hospital}} avant le transfert, lecture seule",
-      "CLOSED_TRANSFERRED": "Travail transféré vers {{hospital}}",
+      "CLOSED_TRANSFERRED": "Travail transféré vers l’établissement {{hospital}}",
       "STAY_TO_CLOSE": "Si elle était hospitalisée ici, son séjour reste ouvert : un médecin doit le clôturer.",
       "STAY_OPEN_TITLE": "Son séjour ici est toujours ouvert",
-      "STAY_OPEN_TRANSFERRED": "Son travail a été transféré vers {{hospital}}",
+      "STAY_OPEN_TRANSFERRED": "Son travail a été transféré vers l’établissement {{hospital}}",
       "STAY_OPEN_LEFT": "Elle est arrivée à {{hospital}} sans transmission",
       "STAY_OPEN_ACTION": "Elle reste hospitalisée ici tant qu’un médecin n’a pas prononcé sa sortie.",
       "STAY_OPEN_ACTION_BED": "Elle reste hospitalisée ici et son lit reste occupé tant qu’un médecin n’a pas prononcé sa sortie.",
@@ -1412,7 +1415,8 @@
       "WARNING": "Avertissement",
       "CRITICAL": "Critique"
     },
-    "HARD_STOP": "Cette dose dépasse un maximum absolu et ne peut pas être outrepassée. Modifiez la dose ou la fréquence."
+    "HARD_STOP": "Cette dose dépasse un maximum absolu et ne peut pas être outrepassée. Modifiez la dose ou la fréquence.",
+    "STRENGTH_CONFLICT": "Le nom et l’article du catalogue n’indiquent pas le même dosage, et aucun motif ne permet de passer cette alerte. Choisissez une des actions ci-dessous : l’alerte disparaît et la dose est contrôlée de nouveau."
   },
   "BPA": {
     "ACK_FAILED": "Impossible d’enregistrer la prise en compte de l’avis.",
@@ -1863,7 +1867,7 @@
   },
   "ADMISSIONS": {
     "LEFT_IN_LABOUR": {
-      "TRANSFERRED": "Transférée en travail vers {{hospital}}",
+      "TRANSFERRED": "Transférée en travail vers l’établissement {{hospital}}",
       "LEFT": "Partie en travail à {{hospital}}, sans transmission",
       "TO_CLOSE": "séjour toujours ouvert ici : un médecin doit prononcer la sortie"
     },
@@ -2658,6 +2662,7 @@
       "QUEUE_CLAIM_RELEASED": "Élément de la file de travail libéré ({{why}}), pris le {{claimed}}, ordonnance {{rx}}",
       "ADMISSION_BED_RELEASED": "Lit {{bed}} libéré de l’hospitalisation {{admission}}",
       "PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED": "Revue de dose pédiatrique enregistrée",
+      "PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED": "Dosage indiqué par le nom et par l’article du catalogue mis en accord",
       "PAYMENT_EVENT": "{{what}} : paiement {{payment}} sur la facture {{invoice}}",
       "STATUS_WAS": "{{what}} (était {{previous}})",
       "PLATFORM_SERVICE_UPDATED": "Service de plateforme modifié : {{details}}",
@@ -8910,6 +8915,7 @@
         "PRESCRIPTION_CDS_OVERRIDDEN": "Alerte d’aide à la décision outrepassée sur une ordonnance",
         "PRESCRIPTION_SIGN_REAUTHENTICATION": "Réauthentification pour signer une ordonnance de stupéfiant",
         "PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED": "Revue de dose pédiatrique enregistrée",
+        "PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED": "Conflit de dosage entre le nom et l’article du catalogue résolu",
         "ADMISSION_BED_RELEASED": "Lit d’hospitalisation libéré",
         "MAR_ALLERGY_ACKNOWLEDGED": "Conflit allergique franchi lors d’une administration",
         "DISPENSE_ALLERGY_ACKNOWLEDGED": "Conflit allergique franchi à la pharmacie",
@@ -9160,6 +9166,7 @@
         "MEWS_ESCALATION": "Alerte précoce maternelle (MEWS)",
         "NURSE_HANDOFF": "Transmission infirmière",
         "TRANSFUSION_EMERGENCY_REQUEST": "Demande de sang en urgence",
+        "IMAGING_REPORT_SIGNED": "Compte rendu d’imagerie signé",
         "TRANSFUSION_REACTION_NOTICE": "Réaction transfusionnelle"
       },
       "ORGANIZATION_TYPE": {
@@ -10196,6 +10203,12 @@
     "ROUTE_REQUIRED_FOR_FORM": "Choisissez la voie : la forme de ce produit se donne par des voies précises.",
     "ROUTE_FORM_MISMATCH_RECORDED": "Attention : la voie prescrite ne correspond pas à la forme de ce produit. Contrôlez la voie et le motif du prescripteur avant de continuer.",
     "ROUTE_FORM_MISMATCH_SHORT": "Voie inadaptée à la forme",
+    "STRENGTH_CONFLICT_USED_ITEM": "Le nom a été remplacé par celui de l’article du catalogue. Vérifiez la dose, puis enregistrez.",
+    "STRENGTH_CONFLICT_NO_ITEM": "L’ordonnance sera enregistrée sans article du catalogue : sa dose n’est pas contrôlée sur un produit du catalogue. Enregistrez pour continuer.",
+    "STRENGTH_NOT_CONFIRMED": "Dosage non confirmé : le nom indique {{named}}, l’article du catalogue {{item}}. Renvoyez l’ordonnance au prescripteur par une demande de clarification.",
+    "STRENGTH_NOT_CONFIRMED_SHORT": "Dosage non confirmé : nom {{named}}, article du catalogue {{item}}",
+    "NO_CATALOGUE_ITEM": "Prescrit sans article du catalogue : la dose n’a pas été contrôlée sur un produit du catalogue. Vérifiez le dosage indiqué dans le nom avant de valider.",
+    "NO_CATALOGUE_ITEM_SHORT": "Hors catalogue : dose non contrôlée",
     "SIGN_ROUTE": {
       "TITLE": "Contrôlez la voie avant de signer"
     },

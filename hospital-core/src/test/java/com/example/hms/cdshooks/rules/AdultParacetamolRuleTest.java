@@ -68,7 +68,7 @@ class AdultParacetamolRuleTest {
 
     private List<CdsCard> evaluateWith(Order order, ParacetamolFacts facts) {
         Double weight = order.weight;
-        Double doseMg = CdsRuleEngine.parseDoseMg(order.dose, weight, order.item);
+        Double doseMg = CdsRuleEngine.parseDoseMg(order.dose, weight, order.item, null);
         return rule.evaluate(new CdsRuleContext(order.patient, UUID.randomUUID(), "Paracétamol", null, null, doseMg,
             order.item, weight, List.of(), List.of(), order.frequency, CdsRuleEngine.parseDoseUnits(order.dose),
             order.weighedAt, prn(order.prnHours), facts).withRoute("PO", null));

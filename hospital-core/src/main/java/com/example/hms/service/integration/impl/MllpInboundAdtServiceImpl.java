@@ -198,6 +198,11 @@ public class MllpInboundAdtServiceImpl implements MllpInboundAdtService {
                 // MSH-10 quoted, one correlation id per sender and reason.
                 recordReject(parsed, receivingHospital, sendingApplication, sendingFacility,
                     messageControlId, REASON_VISIT_NUMBER_OVER_WIDTH);
+            } else if (projected == VisitProjectionResult.SKIPPED_INVALID_TIME) {
+                // QA R117 RT-F-02: the same reasoning, for an admission dated in the future or a
+                // discharge dated before its admission: accepted, not applied, and visible.
+                recordReject(parsed, receivingHospital, sendingApplication, sendingFacility,
+                    messageControlId, REASON_VISIT_TIME_REFUSED);
             }
         } catch (RuntimeException ex) {
             // Note: at this point demographics have been WRITTEN to
@@ -302,6 +307,10 @@ public class MllpInboundAdtServiceImpl implements MllpInboundAdtService {
     /** Dead-letter reason for an accepted ADT whose visit step was refused for PV1-19's width. */
     static final String REASON_VISIT_NUMBER_OVER_WIDTH = "visit sync skipped: PV1-19 exceeds "
         + Hl7FieldBounds.VISIT_NUMBER_MAX + " characters";
+
+    /** Dead-letter reason for an accepted ADT whose visit step was refused for its admit or discharge time. */
+    static final String REASON_VISIT_TIME_REFUSED =
+        "visit sync skipped: admit time in the future, or discharge time before the admission";
 
     private static String messageTypeOf(ParsedAdtMessage parsed) {
         String trigger = parsed == null ? null : parsed.triggerEvent();

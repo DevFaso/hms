@@ -46,7 +46,7 @@ class PediatricDoseWhoArtemetherLumefantrineTest {
     private static CdsRuleContext ctx(String name, MedicationCatalogItem item, String dosage, String frequency,
                                       Double weightKg) {
         return new CdsRuleContext(childAged(2), UUID.randomUUID(), name, null, null,
-            CdsRuleEngine.parseDoseMg(dosage, weightKg, item), item, weightKg, List.of(), List.of(),
+            CdsRuleEngine.parseDoseMg(dosage, weightKg, item, null), item, weightKg, List.of(), List.of(),
             frequency, CdsRuleEngine.parseDoseUnits(dosage), LocalDateTime.now()).withRoute("PO", null);
     }
 

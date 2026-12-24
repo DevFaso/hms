@@ -152,16 +152,18 @@ public class BpaRuleEngine {
             return new BpaRuleContext(null, hospitalId, List.of(), List.of(), List.of());
         }
         UUID patientId = patient.getId();
+        List<Prescription> prescriptions = loadActivePrescriptions(patientId, hospitalId);
         return new BpaRuleContext(
             patient,
             hospitalId,
             loadRecentVitals(patientId, hospitalId),
             loadActiveProblems(patientId, hospitalId),
-            loadActivePrescriptions(patientId, hospitalId),
+            prescriptions,
             com.example.hms.utility.ObstetricEligibility.isRecordedMale(patient) ? null
                 : loadEstimatedDueDate(patientId, hospitalId),
             com.example.hms.utility.ObstetricEligibility.isRecordedMale(patient) ? List.of()
-                : loadPostpartumBloodPressures(patientId, hospitalId)
+                : loadPostpartumBloodPressures(patientId, hospitalId),
+            loadOrderSupply(prescriptions)
         );
     }
 
@@ -246,7 +248,8 @@ public class BpaRuleEngine {
         }
         Set<String> sameOrWorse = sameRuleSameOrWorse(cardUuid);
         BpaRuleContext sinceAcknowledgement = new BpaRuleContext(context.patient(), context.hospitalId(), newer,
-            context.activeProblems(), context.activePrescriptions(), context.estimatedDueDate(), newerPostpartum);
+            context.activeProblems(), context.activePrescriptions(), context.estimatedDueDate(), newerPostpartum,
+            context.orderSupply());
         return evaluate(sinceAcknowledgement).stream().anyMatch(c -> sameOrWorse.contains(c.uuid()));
     }
 
@@ -364,6 +367,42 @@ public class BpaRuleEngine {
             // QA D1515: the one definition of an order in force; a draft antimalarial is not treatment.
             .filter(com.example.hms.cdshooks.rules.CdsRuleEngine::inForce)
             .toList();
+    }
+
+    /** The fills that put medicine in the patient's hands: a prepared fill not collected and a cancelled one did not. */
+    private static final Set<com.example.hms.enums.DispenseStatus> HANDED_OVER = EnumSet.of(
+        com.example.hms.enums.DispenseStatus.COMPLETED, com.example.hms.enums.DispenseStatus.PARTIAL);
+    /** A refill request that released a fill: approved, and approved then dispensed. */
+    private static final Set<com.example.hms.enums.RefillStatus> RELEASED = EnumSet.of(
+        com.example.hms.enums.RefillStatus.APPROVED, com.example.hms.enums.RefillStatus.DISPENSED);
+
+    /**
+     * QA R117-J-10 (follow-up): what the pharmacy did with the orders still waiting for medicine, in one query for
+     * all of them. Their status says "waiting" both for an order nothing was handed over for and for one partly
+     * supplied or sent back by a refill; the rules tell them apart by this. An order that is not waiting has its
+     * own dates and is not read.
+     */
+    java.util.Map<UUID, BpaRuleContext.OrderSupply> loadOrderSupply(List<Prescription> prescriptions) {
+        List<UUID> waiting = prescriptions.stream()
+            .filter(p -> p.getId() != null && p.getStatus() != null && p.getStatus().isAwaitingSupply())
+            .map(Prescription::getId)
+            .distinct()
+            .toList();
+        if (waiting.isEmpty()) {
+            return java.util.Map.of();
+        }
+        List<Object[]> rows = prescriptionRepository.findSupplyHistory(waiting, HANDED_OVER, RELEASED);
+        java.util.Map<UUID, BpaRuleContext.OrderSupply> supply = new java.util.HashMap<>();
+        if (rows != null) {
+            for (Object[] row : rows) {
+                LocalDateTime dispensed = (LocalDateTime) row[1];
+                LocalDateTime released = (LocalDateTime) row[2];
+                if (dispensed != null || released != null) {
+                    supply.put((UUID) row[0], new BpaRuleContext.OrderSupply(dispensed, released));
+                }
+            }
+        }
+        return supply;
     }
 
     /** A failed read leaves the advisory standing: the chart still loads (QA D1121). */

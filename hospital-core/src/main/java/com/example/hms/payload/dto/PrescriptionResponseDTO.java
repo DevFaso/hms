@@ -64,6 +64,15 @@ public class PrescriptionResponseDTO {
      * signature, to the verifying pharmacist and at dispensing, with the prescriber's reason ({@code overrideReason}).
      */
     private boolean routeFormMismatch;
+    /**
+     * Owner decision 2026-12-24: set, with {@link #strengthOfCatalogItem}, on an order whose name states another
+     * strength than its catalogue item (one saved before such an order was refused): the strength was not
+     * confirmed. Shown to the prescriber and to the verifying pharmacist, who asks for a clarification. Null on
+     * every other order.
+     */
+    private String strengthInName;
+    /** The strength of the catalogue item, when the name states another ({@link #strengthInName}). */
+    private String strengthOfCatalogItem;
     private String instructions;
     private String notes;
 

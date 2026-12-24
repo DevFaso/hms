@@ -236,7 +236,7 @@ class InvoiceCoverageServiceTest {
             .invoiceNumber("CHWF-2026-000042").invoiceDate(SERVICE_DAY).totalAmount(BigDecimal.ZERO)
             .amountPaid(BigDecimal.ZERO).status(InvoiceStatus.SENT).build();
         built.setId(UUID.randomUUID());
-        when(invoices.findLockedById(built.getId())).thenReturn(Optional.of(built));
+        when(invoices.findLockedAtHospital(eq(built.getId()), any())).thenReturn(Optional.of(built));
         when(invoices.findById(built.getId())).thenReturn(Optional.of(built));
         return built;
     }

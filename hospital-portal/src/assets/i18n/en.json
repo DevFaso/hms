@@ -398,6 +398,9 @@
     "ENTRIES": "Entries",
     "ENTRY_REQUIRED": "Record at least one observation.",
     "ENTRY_SAVED": "Partograph entry saved",
+    "OTHER_PATIENT_SAVED": "The save started from the previous record is complete.",
+    "OTHER_PATIENT_SAVED_ACTION_NEEDED": "The save started from the previous record is complete, and its result needs attention now. Open that record again.",
+    "OTHER_PATIENT_SAVE_FAILED": "The save started from the previous record failed. Open that record again to check and retry.",
     "ENTRY_SAVE_ERROR": "Failed to save partograph entry",
     "EPISODE_HISTORY": "Episode history",
     "EPISODE_STARTED": "Labor episode started",
@@ -1412,7 +1415,8 @@
       "WARNING": "Warning",
       "CRITICAL": "Critical"
     },
-    "HARD_STOP": "This dose is above an absolute maximum and cannot be overridden. Change the dose or the frequency."
+    "HARD_STOP": "This dose is above an absolute maximum and cannot be overridden. Change the dose or the frequency.",
+    "STRENGTH_CONFLICT": "The name and the catalogue item do not state the same strength, and no reason passes this alert. Choose one of the actions below: the alert goes and the dose is checked again."
   },
   "BPA": {
     "ACK_FAILED": "Could not record advisory acknowledgement.",
@@ -2660,6 +2664,7 @@
       "QUEUE_CLAIM_RELEASED": "Work-queue item released ({{why}}), taken {{claimed}}, prescription {{rx}}",
       "ADMISSION_BED_RELEASED": "Bed {{bed}} released from admission {{admission}}",
       "PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED": "Paediatric dose review recorded",
+      "PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED": "Strength stated by the name and by the catalogue item reconciled",
       "PAYMENT_EVENT": "{{what}}: payment {{payment}} on invoice {{invoice}}",
       "STATUS_WAS": "{{what}} (was {{previous}})",
       "PLATFORM_SERVICE_UPDATED": "Platform service updated: {{details}}",
@@ -8944,6 +8949,7 @@
         "PRESCRIPTION_CDS_OVERRIDDEN": "Prescription decision-support alert overridden",
         "PRESCRIPTION_SIGN_REAUTHENTICATION": "Re-authentication to sign a controlled-drug prescription",
         "PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED": "Paediatric dose review recorded",
+        "PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED": "Strength conflict between name and catalogue item resolved",
         "ADMISSION_BED_RELEASED": "Inpatient bed released",
         "MAR_ALLERGY_ACKNOWLEDGED": "Allergy conflict passed at a dose",
         "DISPENSE_ALLERGY_ACKNOWLEDGED": "Allergy conflict passed at the pharmacy",
@@ -9194,6 +9200,7 @@
         "MEWS_ESCALATION": "Maternal early warning (MEWS)",
         "NURSE_HANDOFF": "Nursing handover",
         "TRANSFUSION_EMERGENCY_REQUEST": "Emergency blood request",
+        "IMAGING_REPORT_SIGNED": "Imaging report signed",
         "TRANSFUSION_REACTION_NOTICE": "Transfusion reaction"
       },
       "ORGANIZATION_TYPE": {
@@ -10196,6 +10203,12 @@
     "ROUTE_REQUIRED_FOR_FORM": "Choose the route: the form of this product is given by specific routes.",
     "ROUTE_FORM_MISMATCH_RECORDED": "Warning: the ordered route does not fit the form of this product. Check the route against the prescriber’s reason before going on.",
     "ROUTE_FORM_MISMATCH_SHORT": "Route does not fit the form",
+    "STRENGTH_CONFLICT_USED_ITEM": "The name was replaced by the catalogue item’s. Check the dose, then save.",
+    "STRENGTH_CONFLICT_NO_ITEM": "The prescription will be saved without a catalogue item: its dose is not checked against a catalogue product. Save to continue.",
+    "STRENGTH_NOT_CONFIRMED": "Strength not confirmed: the name states {{named}}, the catalogue item {{item}}. Send the prescription back to the prescriber with a clarification request.",
+    "STRENGTH_NOT_CONFIRMED_SHORT": "Strength not confirmed: name {{named}}, catalogue item {{item}}",
+    "NO_CATALOGUE_ITEM": "Written without a catalogue item: the dose was not checked against a catalogue product. Check the strength in the name before validating.",
+    "NO_CATALOGUE_ITEM_SHORT": "No catalogue item: dose not checked",
     "SIGN_ROUTE": {
       "TITLE": "Check the route before signing"
     },
