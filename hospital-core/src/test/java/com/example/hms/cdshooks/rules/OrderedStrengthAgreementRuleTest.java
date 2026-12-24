@@ -79,7 +79,6 @@ class OrderedStrengthAgreementRuleTest {
         "Artéméther/luméfantrine 120/20 mg | Artéméther/luméfantrine | 20/120 | mg | 120/20 mg  | 20/120 mg",
         // Review: the pack is taken out before the ingredients are read, as it is before the amounts are.
         "Amoxicilline/acide clavulanique boîte de 16 125/500 mg | Amoxicilline/acide clavulanique | 500/125 | mg | 125/500 mg | 500/125 mg",
-        "Amoxicilline/acide clavulanique 16 cp 125/500 mg | Amoxicilline/acide clavulanique | 500/125 | mg | 125/500 mg | 500/125 mg",
         "Amoxicilline/acide clavulanique B/16 125 mg/500 mg | Amoxicilline/acide clavulanique | 500/125 | mg | 125/500 mg | 500/125 mg",
         // The ingredients permuted, the amounts not: shown in the item's order.
         "Acide clavulanique/amoxicilline 500 mg/125 mg | Amoxicilline/acide clavulanique | 500/125 | mg | 125/500 mg | 500/125 mg",
@@ -157,6 +156,24 @@ class OrderedStrengthAgreementRuleTest {
         "Paracetamol 1000 mg/2 tablets   | Paracétamol          | 500  | mg       | an amount per two tablets",
         "Paracétamol 1 g /2 cp           | Paracétamol          | 500  | mg       | an amount per two tablets, a space before",
         "Paracétamol 1 g/ 2 comprimés    | Paracétamol          | 500  | mg       | an amount per two tablets, a space after",
+        // Review: a count is the pack only right after the strength or the form. Any word between is not.
+        "Paracetamol 1000 mg per 2 tablets | Paracétamol        | 500  | mg       | per, in English",
+        "Paracetamol 1000 mg each 2 tablets | Paracétamol       | 500  | mg       | each",
+        "Paracetamol 1000 mg every 2 tablets | Paracétamol      | 500  | mg       | every",
+        "Paracetamol 1000 mg in 2 tablets | Paracétamol         | 500  | mg       | in",
+        "Paracetamol 1000 mg for 2 tablets | Paracétamol        | 500  | mg       | for",
+        "Paracétamol 1 g par 2 comprimés | Paracétamol          | 500  | mg       | par, in French",
+        "Paracétamol 1 g pour 2 comprimés | Paracétamol         | 500  | mg       | pour",
+        "Paracétamol 1 g chaque 2 cp     | Paracétamol          | 500  | mg       | chaque",
+        "Paracétamol 1 g dans 2 comprimés | Paracétamol         | 500  | mg       | dans",
+        "Paracetamol 1 g por 2 comprimidos | Paracétamol        | 500  | mg       | por, in Spanish (a form word not listed)",
+        "Paracetamol 1 g por 2 tabs      | Paracétamol          | 500  | mg       | por, in Spanish",
+        "Paracetamol 1 g cada 2 capsules | Paracétamol          | 500  | mg       | cada",
+        "Paracétamol 1 g pro 2 cp        | Paracétamol          | 500  | mg       | pro",
+        "Paracétamol 1 g soit 2 cp       | Paracétamol          | 500  | mg       | a word on no list",
+        "Paracétamol 1 g - 2 cp          | Paracétamol          | 500  | mg       | a dash is not on the list",
+        "Paracétamol 2 cp 1 g            | Paracétamol          | 500  | mg       | a count after the name alone",
+        "Amoxicilline/acide clavulanique 16 cp 125/500 mg | Amoxicilline/acide clavulanique | 500/125 | mg | a count before the strength",
         "Paracétamol 1.000 mg            | Paracétamol          | 500  | mg       | a number read two ways",
         "Amoxicilline 500 mg + acide clavulanique 125 mg | Amoxicilline | 250 | mg | a strength not read in full",
         "Paracétamol 250 mg/5 mL 100 mL  | Paracétamol sirop    | 120  | mg/5 mL  | a volume that may be the pack",
@@ -182,14 +199,26 @@ class OrderedStrengthAgreementRuleTest {
         MedicationCatalogItem tablet = item("Paracétamol", "500", "mg");
 
         for (String name : List.of("Paracetamol 1000 mg / 2 tablets", "Paracetamol 1000 mg/2 tablets",
-                "Paracétamol 1 g / 2 cp", "Paracétamol 1 g /2 comprimés")) {
+                "Paracétamol 1 g / 2 cp", "Paracétamol 1 g /2 comprimés", "Paracetamol 1000 mg per 2 tablets",
+                "Paracétamol 1 g par 2 comprimés", "Paracétamol 1 g pour 2 cp", "Paracetamol 1 g por 2 tabs",
+                "Paracetamol 1000 mg each 2 tablets", "Paracétamol 1 g chaque 2 cp")) {
             assertThat(ProductStrength.milligramsInName(name)).as(name).isEmpty();
             assertThat(ProductStrength.statesAStrengthNotRead(name)).as(name).isTrue();
             // Neither the name's 1000 mg nor the item's 500 mg per tablet: the dose is not read.
             assertThat(CdsRuleEngine.parseDoseMg("3 cp", 70d, tablet, name)).as(name).isNull();
         }
-        // A pack count with no slash before it is still the pack.
-        assertThat(ProductStrength.milligramsInName("Paracétamol 1 g 8 cp")).contains(new java.math.BigDecimal("1000"));
+        // The same amount on the 1 g item: not read either, so the item is not refused for it.
+        MedicationCatalogItem oneGram = item("Paracétamol", "1", "g");
+        assertThat(ProductStrength.disagreement("Paracetamol 1000 mg per 2 tablets", item("Paracétamol", "500", "mg"),
+            Locale.ROOT)).isEmpty();
+        assertThat(ProductStrength.disagreement("Paracetamol 1000 mg per 2 tablets", oneGram, Locale.ROOT)).isEmpty();
+        // The pack forms: right after the strength, or after the form word, with at most a comma between.
+        for (String pack : List.of("Paracétamol 1 g 8 cp", "Paracétamol 1g 8 cp", "Paracétamol 1 g, 8 cp",
+                "Paracétamol 1 g (8 cp)", "Paracétamol 1 g comprimé, 16 comprimés", "Paracétamol 1 g comprimé 16 cp",
+                "Paracetamol 1 g tablets; 20 tablets", "Paracétamol 1 g boîte de 16", "Paracétamol 1 g B/16",
+                "Paracetamol 1 g box of 20 tablets")) {
+            assertThat(ProductStrength.milligramsInName(pack)).as(pack).contains(new java.math.BigDecimal("1000"));
+        }
     }
 
     @Test

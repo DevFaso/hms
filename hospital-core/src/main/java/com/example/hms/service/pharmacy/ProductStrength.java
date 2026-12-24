@@ -458,8 +458,11 @@ public final class ProductStrength {
         return PACK_AFTER_ITS_CONTAINER.matcher(withoutBrackets).replaceAll(" ");
     }
 
-    /** What a pack of tablets is called, and the tablets it counts. */
-    private static final String COUNTED = "(?:cp|cps|cpr|comprim\\p{L}{1,2}|tabs?|tablets?|g\\p{L}lules?|capsules?|caps|sachets?)";
+    /**
+     * What a pack of tablets is called, and the tablets it counts. The longer spelling first: inside a possessive
+     * group the first alternative that matches is kept, and « tab » kept for « tablets » left the count unread.
+     */
+    private static final String COUNTED = "(?:comprim\\p{L}{1,2}|cps|cpr|cp|tablets?|tabs?|g\\p{L}lules?|capsules?|caps|sachets?)";
     /**
      * The count of a pack after the word for the pack: « boîte de 16 », « boîte de 16 cp », « B/16 », « box of
      * 20 ». Never a number with a unit after it, which is an amount.
@@ -468,13 +471,48 @@ public final class ProductStrength {
         "(?<![\\p{L}\\d])(?:(?:bo\\p{L}tes?|btes?|box|caja|pack)\\s{0,3}+(?:(?:de|of)\\s{1,3}+)?+|b\\s{0,3}+/\\s{0,3}+)"
             + "\\d{1,4}+(?:\\s{0,3}+" + COUNTED + ")?+(?![\\p{L}\\d.,/%])(?!\\s{0,3}+(?:" + UNIT + "|ml|l(?!\\p{L})))",
         FLAGS);
-    /**
-     * A count of tablets on its own: « 8 cp », « 16 comprimés », « 20 tablets ». Review: never a count after a
-     * slash, with or without spaces around it: « 1000 mg / 2 tablets » states what two tablets hold, and that
-     * denominator stays in the text, so the strength is not understood rather than read as one tablet's.
-     */
+    /** A count of tablets: « 8 cp », « 16 comprimés », « 20 tablets ». A pack only where {@link #introducesAPack} says so. */
     private static final Pattern PACK_COUNT_OF_TABLETS = Pattern.compile(
-        "(?<![\\p{L}\\d.,/])(?<!/ {1,4})\\d{1,4}+\\s{0,3}+" + COUNTED + "(?!\\p{L})", FLAGS);
+        "(?<![\\p{L}\\d.,/])\\d{1,4}+\\s{0,3}+" + COUNTED + "(?!\\p{L})", FLAGS);
+    /** The end of a strength: a unit right after its number, or after the slash of a concentration (« /ml »). */
+    private static final Pattern ENDS_WITH_A_STRENGTH = Pattern.compile(
+        "(?:\\d ?|/ ?)(?:mg|g|mcg|" + MICRO + "|ug|ui|iu|meq|mmol|%|ml|l)$", FLAGS);
+    /** The end of a form word: « comprimé », « cp », « tablets », « gélules ». */
+    private static final Pattern ENDS_WITH_A_FORM = Pattern.compile("(?<![\\p{L}\\d])" + COUNTED + "$", FLAGS);
+    /** How much of the text before a count is looked at: a strength or a form word ends well within it. */
+    private static final int BEFORE_A_COUNT = 24;
+    private static final String PUNCTUATION_BEFORE_A_COUNT = " ,;(";
+
+    /**
+     * Review: whether what stands before a count of tablets makes it the size of the pack. A closed list: the
+     * strength itself (« 1 g 8 cp ») or the word for the form (« 1 g comprimé, 16 comprimés »), with at most a
+     * comma, a semicolon or an opening bracket between. Anything else between the amount and the count, a slash,
+     * « per », « par », « por », « pour », « each », « chaque », « in », any other word, the name of the drug,
+     * leaves the count in the text: it may be what the amount is per (« 1000 mg per 2 tablets »), and the strength
+     * is then not understood rather than read as one tablet's.
+     */
+    private static boolean introducesAPack(String text, int countStart) {
+        int end = countStart;
+        while (end > 0 && PUNCTUATION_BEFORE_A_COUNT.indexOf(text.charAt(end - 1)) >= 0) {
+            end--;
+        }
+        String before = text.substring(Math.max(0, end - BEFORE_A_COUNT), end);
+        return ENDS_WITH_A_STRENGTH.matcher(before).find() || ENDS_WITH_A_FORM.matcher(before).find();
+    }
+
+    /** The text less each count of tablets that is the size of the pack; any other count stays. */
+    private static String withoutPackCountOfTablets(String text) {
+        Matcher count = PACK_COUNT_OF_TABLETS.matcher(text);
+        StringBuilder kept = new StringBuilder();
+        int from = 0;
+        while (count.find()) {
+            if (introducesAPack(text, count.start())) {
+                kept.append(text, from, count.start()).append(' ');
+                from = count.end();
+            }
+        }
+        return kept.append(text, from, text.length()).toString();
+    }
     /** A thousand written with a space before its unit: « 1 000 mg », « 100 000 UI ». Only whole thousands. */
     private static final Pattern SPACED_THOUSANDS = Pattern.compile(
         "(?<![\\d.,])([1-9]\\d{0,2}+) (000)(?: (000))?+(?=\\s{0,3}+" + UNIT + ")", FLAGS);
@@ -489,7 +527,7 @@ public final class ProductStrength {
             return null;
         }
         String text = PACK_COUNT_AFTER_ITS_BOX.matcher(withoutPackVolume(orderName)).replaceAll(" ");
-        text = PACK_COUNT_OF_TABLETS.matcher(text).replaceAll(" ");
+        text = withoutPackCountOfTablets(text);
         Matcher thousands = SPACED_THOUSANDS.matcher(text);
         StringBuilder joined = new StringBuilder();
         while (thousands.find()) {
