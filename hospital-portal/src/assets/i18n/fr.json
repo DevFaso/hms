@@ -1141,7 +1141,7 @@
     "USES": "Requêtes réussies aujourd’hui : {{ count }}",
     "NO_REPORT": "Aucun problème signalé.",
     "NOT_SHOWN": "Signalements non affichés ici : {{ count }}",
-    "PRIVACY": "Les agents ne lisent ni le nom du patient, ni celui de l’utilisateur, ni le contenu saisi.",
+    "PRIVACY": "Les signalements ne contiennent ni le nom du patient, ni celui de l’utilisateur, ni le contenu saisi.",
     "FINDINGS": "Problèmes confirmés",
     "NO_FINDING": "Aucun problème confirmé.",
     "RESOLVE": "Marquer comme corrigé",

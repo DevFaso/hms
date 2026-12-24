@@ -109,7 +109,9 @@ public class MainWatchAgent {
     }
 
     private void decide(WatchFinding finding, LocalDateTime now) {
-        WatchVerdict verdict = agents.get(finding.getFunction().agent()).checkAgain(finding, now);
+        WatchAgent agent = agents.get(finding.getFunction().agent());
+        WatchSignal recordNow = agent.readAgain(finding).orElse(null);
+        WatchVerdict verdict = agent.checkAgain(finding, recordNow, now);
         finding.setChecks(finding.getChecks() + 1);
         switch (verdict) {
             case REPEATED -> {
@@ -129,6 +131,10 @@ public class MainWatchAgent {
             }
         }
         findings.saveAndFlush(finding);
+        if (verdict == WatchVerdict.GONE && recordNow != null) {
+            // The payment may repeat another one by now; the next round may no longer read that far back.
+            take(recordNow, now);
+        }
     }
 
     private static void close(WatchFinding finding, LocalDateTime now) {
