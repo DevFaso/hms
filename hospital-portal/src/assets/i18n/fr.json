@@ -1163,7 +1163,8 @@
       "PHARMACY": "Pharmacie",
       "BILLING": "Facturation",
       "PRESCRIBING": "Prescription",
-      "LAB": "Laboratoire"
+      "LAB": "Laboratoire",
+      "STAYS": "Hospitalisations"
     },
     "FUNCTION": {
       "DISPENSING": "Dispensation",
@@ -1177,7 +1178,10 @@
       "MEDICINE_CHECKS": "Contrôles des médicaments",
       "LAB_ORDERS": "Demandes et prélèvements",
       "LAB_RESULTS": "Résultats d’analyses et cultures",
-      "LAB_BENCH": "Automates et contrôle qualité"
+      "LAB_BENCH": "Automates et contrôle qualité",
+      "ADMISSIONS": "Admissions et protocoles de soins",
+      "DISCHARGES": "Sorties",
+      "TRANSFERS": "Transferts"
     },
     "STATE": {
       "WORKING": "Fonctionne",
@@ -1200,7 +1204,8 @@
       "DUPLICATE_PAYMENT": "Le même paiement a été enregistré deux fois en quelques secondes.",
       "CHECK_FAILED": "Un contrôle de médicament est tombé en panne pendant la vérification d’une ordonnance.",
       "SIGNED_WITHOUT_SIGNATURE": "Une ordonnance porte une heure de signature, mais le signataire ou la preuve de signature manque.",
-      "CRITICAL_RESULT_WITHOUT_ALERT": "Un résultat critique a été validé, mais son alerte n’a jamais été enregistrée."
+      "CRITICAL_RESULT_WITHOUT_ALERT": "Un résultat critique a été validé, mais son alerte n’a jamais été enregistrée.",
+      "CLOSED_STAY_HOLDS_BED": "Un séjour a été clôturé, mais il occupe toujours son lit."
     },
     "SPEAKER": {
       "WATCH": "Agent de surveillance",

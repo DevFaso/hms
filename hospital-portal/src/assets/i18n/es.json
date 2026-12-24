@@ -1163,7 +1163,8 @@
       "PHARMACY": "Farmacia",
       "BILLING": "Facturación",
       "PRESCRIBING": "Prescripción",
-      "LAB": "Laboratorio"
+      "LAB": "Laboratorio",
+      "STAYS": "Hospitalizaciones"
     },
     "FUNCTION": {
       "DISPENSING": "Dispensación",
@@ -1177,7 +1178,10 @@
       "MEDICINE_CHECKS": "Controles de medicamentos",
       "LAB_ORDERS": "Solicitudes y muestras",
       "LAB_RESULTS": "Resultados de laboratorio y cultivos",
-      "LAB_BENCH": "Equipos y control de calidad"
+      "LAB_BENCH": "Equipos y control de calidad",
+      "ADMISSIONS": "Ingresos y protocolos",
+      "DISCHARGES": "Altas",
+      "TRANSFERS": "Traslados"
     },
     "STATE": {
       "WORKING": "Funciona",
@@ -1200,7 +1204,8 @@
       "DUPLICATE_PAYMENT": "El mismo pago se registró dos veces en pocos segundos.",
       "CHECK_FAILED": "Un control de medicamento falló mientras se comprobaba una receta.",
       "SIGNED_WITHOUT_SIGNATURE": "Una receta tiene hora de firma, pero falta el firmante o la prueba de firma.",
-      "CRITICAL_RESULT_WITHOUT_ALERT": "Se validó un resultado crítico, pero su alerta nunca se registró."
+      "CRITICAL_RESULT_WITHOUT_ALERT": "Se validó un resultado crítico, pero su alerta nunca se registró.",
+      "CLOSED_STAY_HOLDS_BED": "Una estancia se cerró, pero sigue ocupando su cama."
     },
     "SPEAKER": {
       "WATCH": "Agente de vigilancia",

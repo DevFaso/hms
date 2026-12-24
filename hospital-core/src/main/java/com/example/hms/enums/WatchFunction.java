@@ -16,7 +16,10 @@ public enum WatchFunction {
     MEDICINE_CHECKS(WatchAgentName.PRESCRIBING),
     LAB_ORDERS(WatchAgentName.LAB),
     LAB_RESULTS(WatchAgentName.LAB),
-    LAB_BENCH(WatchAgentName.LAB);
+    LAB_BENCH(WatchAgentName.LAB),
+    ADMISSIONS(WatchAgentName.STAYS),
+    DISCHARGES(WatchAgentName.STAYS),
+    TRANSFERS(WatchAgentName.STAYS);
 
     private static final Map<String, WatchFunction> ROOTS = Map.ofEntries(
         Map.entry("/pharmacy/dispense", DISPENSING),
@@ -49,7 +52,12 @@ public enum WatchFunction {
         Map.entry("/lab/inventory", LAB_BENCH),
         Map.entry("/lab/hl7", LAB_BENCH),
         Map.entry("/lab-qc-events", LAB_BENCH),
-        Map.entry("/lab-qc-targets", LAB_BENCH));
+        Map.entry("/lab-qc-targets", LAB_BENCH),
+        Map.entry("/admissions", ADMISSIONS),
+        Map.entry("/order-sets", ADMISSIONS),
+        Map.entry("/discharge-approvals", DISCHARGES),
+        Map.entry("/discharge-summaries", DISCHARGES),
+        Map.entry("/transfers", TRANSFERS));
 
     private final WatchAgentName agent;
 

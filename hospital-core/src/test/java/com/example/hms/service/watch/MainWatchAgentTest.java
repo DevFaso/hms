@@ -68,6 +68,7 @@ class MainWatchAgentTest {
     private final List<PaymentRow> sales = new ArrayList<>();
     private final List<RecordRow> signedWithoutProof = new ArrayList<>();
     private final List<RecordRow> unalerted = new ArrayList<>();
+    private final List<RecordRow> holdingABed = new ArrayList<>();
     private final MovingClock clock = new MovingClock();
     private WatchActivityLog activityLog;
     private MainWatchAgent mainAgent;
@@ -114,10 +115,12 @@ class MainWatchAgentTest {
             .filter(order -> within(order.at(), call.getArgument(0), call.getArgument(1))).toList());
         when(repository.criticalResultsWithoutAlert(any(), any())).thenAnswer(call -> unalerted.stream()
             .filter(result -> within(result.at(), call.getArgument(0), call.getArgument(1))).toList());
+        when(repository.closedStaysHoldingABed()).thenAnswer(call -> List.copyOf(holdingABed));
         mainAgent = new MainWatchAgent(List.of(new PharmacyWatchAgent(repository, activityLog, properties),
             new BillingWatchAgent(repository, activityLog, properties),
             new PrescribingWatchAgent(repository, activityLog, properties),
-            new LabWatchAgent(repository, activityLog, properties)), repository, activityLog, properties, clock, transactions);
+            new LabWatchAgent(repository, activityLog, properties),
+            new StayWatchAgent(repository, activityLog, properties)), repository, activityLog, properties, clock, transactions);
     }
 
     private WatchFinding keep(WatchFinding finding) {
@@ -723,6 +726,27 @@ class MainWatchAgentTest {
         unalerted.removeIf(row -> row.id().equals(late));
         roundAfter(31);
         assertThat(saved.get(1).getStatus()).as("its alert was written meanwhile").isEqualTo(WatchFindingStatus.DISMISSED);
+    }
+
+    @Test
+    void aClosedStayThatStillHoldsItsBedIsConfirmedOnceHoweverLongItStays() {
+        UUID stay = UUID.randomUUID();
+        holdingABed.add(new RecordRow(stay, LocalDateTime.now(clock).minusDays(3)));
+        roundAfter(20);
+        assertThat(only().getRule()).isEqualTo(WatchRule.CLOSED_STAY_HOLDS_BED);
+        assertThat(only().getFunction()).isEqualTo(WatchFunction.DISCHARGES);
+        roundAfter(31);
+        assertThat(only().getStatus()).as("closed three days ago and still found").isEqualTo(WatchFindingStatus.CONFIRMED);
+        assertThat(only().getSeverity()).isEqualTo(WatchSeverity.HIGH);
+        roundAfter(31);
+        assertThat(saved).as("one stay is one finding").hasSize(1);
+
+        UUID released = UUID.randomUUID();
+        holdingABed.add(new RecordRow(released, LocalDateTime.now(clock)));
+        roundAfter(20);
+        holdingABed.removeIf(row -> row.id().equals(released));
+        roundAfter(31);
+        assertThat(saved.get(1).getStatus()).as("its bed was released meanwhile").isEqualTo(WatchFindingStatus.DISMISSED);
     }
 
     private static final class MovingClock extends Clock {

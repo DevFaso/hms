@@ -5,5 +5,6 @@ public enum WatchAgentName {
     PHARMACY,
     BILLING,
     PRESCRIBING,
-    LAB
+    LAB,
+    STAYS
 }

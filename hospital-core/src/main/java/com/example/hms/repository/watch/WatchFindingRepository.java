@@ -133,4 +133,14 @@ public interface WatchFindingRepository extends JpaRepository<WatchFinding, UUID
         + "FROM LabResult r WHERE r.released = true AND r.releasedAt >= :from AND r.releasedAt < :to "
         + "AND r.abnormalFlag = com.example.hms.enums.AbnormalFlag.CRITICAL AND r.criticalNotifiedAt IS NULL")
     List<RecordRow> criticalResultsWithoutAlert(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    /**
+     * Closed stays that still hold a bed, with when the stay was last written. Closing a stay ends its bed stay in the same
+     * transaction; one left open keeps the bed from the next patient. A transferred stay is not read.
+     */
+    @Query("SELECT new com.example.hms.repository.watch.WatchFindingRepository$RecordRow(a.id, a.updatedAt) "
+        + "FROM AdmissionBedStay s, Admission a WHERE a.id = s.admissionId AND s.endedAt IS NULL "
+        + "AND a.status IN (com.example.hms.enums.AdmissionStatus.DISCHARGED, com.example.hms.enums.AdmissionStatus.CANCELLED, "
+        + "com.example.hms.enums.AdmissionStatus.DECEASED, com.example.hms.enums.AdmissionStatus.CLOSED_IN_ERROR)")
+    List<RecordRow> closedStaysHoldingABed();
 }

@@ -1,14 +1,15 @@
 # Watch agents
 
-Agents that follow what people do in pharmacy, billing, prescribing and the laboratory, and list the problems they confirm. On for the dev
-environment only (`app.watch.enabled`, variable `WATCH_AGENTS_ENABLED`). Page: `/super-admin/watch`, super admin only.
+Agents that follow what people do in pharmacy, billing, prescribing, the laboratory and hospital stays, and list the
+problems they confirm. On for the dev environment only (`app.watch.enabled`, variable `WATCH_AGENTS_ENABLED`). Page:
+`/super-admin/watch`, super admin only.
 
 ## How it works
 
 1. `WatchActivityInterceptor` notes each finished request on a watched route: method, route pattern, response code, time
    taken. No patient, user, body or query string.
 2. Every 15 seconds the watch agents (`PharmacyWatchAgent`, `BillingWatchAgent`, `PrescribingWatchAgent`,
-   `LabWatchAgent`) report what looks wrong.
+   `LabWatchAgent`, `StayWatchAgent`) report what looks wrong.
 3. The main agent (`MainWatchAgent`) asks the agent that reported it to check again after 30 seconds.
 4. Found again: confirmed, numbered, in the Excel file under its severity. Not found again: dismissed. Not used enough
    since: asked again later, and the function stays orange; after 24 hours it is dismissed. A refused request (4xx)
@@ -31,6 +32,7 @@ A second check only reads. It never repeats a person's action, so it cannot crea
 | Medicine check broke | a check of the order being written throws (`CdsRuleEngine`); whether that order was held or went on depends on the check, and the finding does not say | at the second check, whether or not it breaks again | High |
 | Signed without signature | a prescription has a signing time but no signer or no digest | still so when read again | High |
 | Critical result without alert | a released lab result is flagged critical and has no alert stamp | still so when read again | Critical |
+| Closed stay holds a bed | a stay that was discharged, cancelled, or closed by a death or in error still has an open bed stay | still so when read again | High |
 
 A payment a patient declared is compared with the ones declared beside it when it is confirmed, however late.
 A database refusal is an issue of its own, apart from a server error on the same route, and keeps the 400 people
@@ -56,6 +58,11 @@ step ran with the release, not who was reached: where the prescriber has no acco
 and the cover and stamps all the same, and whether anybody answered is the escalation sweep's matter, not the agent's.
 The lab settings (`/lab-test-definitions`, `/lab-reflex-rules`), a patient's own results
 (`/patients/{patientId}/lab-results`) and the platform's list of lab orders (`/super-admin/lab-orders`) are not watched.
+
+The stays agent follows admissions and order sets, discharges and transfers. Closing a stay ends its bed stay in the
+same transaction; one left open keeps the bed from the next patient. This rule reads every open bed stay, whenever its
+stay was closed, through the index V680 already built. The agent reads the stay's status and the bed stay's end, never
+the patient, the reason or the notes. A transferred stay is not read.
 
 These are fixed rules. No AI model is called and nothing leaves the server. To find a duplicate, the payment rule compares
 who paid, who recorded it and the reference typed; a finding keeps none of them, only the ids of the two payments.

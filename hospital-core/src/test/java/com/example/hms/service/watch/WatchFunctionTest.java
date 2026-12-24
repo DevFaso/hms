@@ -45,7 +45,12 @@ class WatchFunctionTest {
         "/micro-cultures/{id}, LAB_RESULTS",
         "/lab/instruments/{id}, LAB_BENCH",
         "/lab/hl7/adapter, LAB_BENCH",
-        "/lab-qc-events, LAB_BENCH"
+        "/lab-qc-events, LAB_BENCH",
+        "/admissions/{id}/discharge, ADMISSIONS",
+        "/order-sets/{id}, ADMISSIONS",
+        "/discharge-approvals/{id}/approve, DISCHARGES",
+        "/discharge-summaries/{id}, DISCHARGES",
+        "/transfers/{id}/complete, TRANSFERS"
     })
     void aWatchedRouteHasItsFunction(String route, WatchFunction function) {
         assertThat(WatchFunction.ofRoute(route)).contains(function);
