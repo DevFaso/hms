@@ -539,7 +539,22 @@ export class MaternityComponent implements OnInit {
     if (refuseInvalidDates(this.hostEl.nativeElement)) return;
     this.worklist.set(w);
     this.boardPage.set(0);
+    this.forgetBoardRows();
     this.loadBoard(false);
+  }
+
+  /**
+   * Second review of #1809: the rows shown are those of what is chosen NOW. They are emptied the moment
+   * the choice changes (a patient, a filter, a worklist), before the request: a read that then fails
+   * leaves an empty table, never the earlier choice's rows and pages under the new one.
+   */
+  private forgetBoardRows(): void {
+    // The read still on its way was for the earlier choice.
+    this.late.dropRead('board');
+    this.historiesLoading.set(false);
+    this.histories.set([]);
+    this.boardTotalPages.set(0);
+    this.boardTotal.set(0);
   }
 
   boardPrev(): void {
@@ -947,27 +962,26 @@ export class MaternityComponent implements OnInit {
   setReferralMode(mode: ReferralListMode): void {
     this.referralMode.set(mode);
     this.referralPage.set(0);
-    if (mode === 'patient' && !this.referralPatient()) {
-      this.clearReferrals();
-      return;
-    }
+    // Second review of #1809: the rows of the mode left are not shown under the mode chosen, whether
+    // its read is on its way, fails, or is not asked for at all (no patient picked yet).
+    this.clearReferrals();
+    if (mode === 'patient' && !this.referralPatient()) return;
     this.loadReferrals();
   }
 
   onReferralPatientPicked(p: PatientResponse | null): void {
     this.referralPatient.set(p);
     this.referralPage.set(0);
-    if (p) {
-      this.loadReferrals();
-    } else {
-      this.clearReferrals();
-    }
+    // Second review of #1809: never one patient's referrals under another: emptied before the read,
+    // so a read that fails for the second leaves an empty table and no pages of the first.
+    this.clearReferrals();
+    if (p) this.loadReferrals();
   }
 
   /**
-   * Review of #1809: nothing is chosen to list (the patient was cleared, or none is picked yet). The
-   * list is emptied AND the read still on its way for the earlier choice is dropped: its answer put
-   * the previous patient's referrals back in the table, under no patient.
+   * Review of #1809: what the list was read for is no longer chosen (another patient, another mode,
+   * the patient cleared, none picked yet). The list is emptied AND the read still on its way for the
+   * earlier choice is dropped: its answer put the previous patient's referrals back in the table.
    */
   private clearReferrals(): void {
     this.late.dropRead('referrals');
@@ -1222,7 +1236,9 @@ export class MaternityComponent implements OnInit {
       next: (message) =>
         settle('saved', () => {
           this.messages.update((list) => [...list, message]);
-          this.messageDraft = '';
+          // Second review of #1809: the box stays open to the keyboard while its message is sent.
+          // It is emptied only of the text that was sent, never of what was typed since.
+          if (this.messageDraft.trim() === body) this.messageDraft = '';
         }),
       error: (err: unknown) =>
         settle('failed', () => {

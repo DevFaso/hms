@@ -63,7 +63,12 @@ export class MaternityChanges {
 export interface WatchedRecord {
   /** Names the record now on screen (the same name in every view of it), or nothing when none is. */
   readonly key: () => string | null | undefined;
-  /** Reads that record again. */
+  /**
+   * True when the view also shows something a save of ANOTHER record changes (a list every record of
+   * its kind belongs to), given the name of the record saved.
+   */
+  readonly concerns?: (key: string) => boolean;
+  /** Reads again what the view shows. */
   readonly reread: () => void;
 }
 
@@ -131,7 +136,7 @@ export class LateAnswers {
     const stop = changes?.listen((change) => {
       if (this.destroyed || !watched) return;
       if (change.source === this && change.seenBySource) return;
-      if (change.key === watched.key()) watched.reread();
+      if (change.key === watched.key() || watched.concerns?.(change.key)) watched.reread();
     });
     destroyRef.onDestroy(() => {
       this.destroyed = true;

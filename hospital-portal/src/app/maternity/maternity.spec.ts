@@ -1176,4 +1176,95 @@ describe('MaternityComponent: an answer that comes late touches nothing of what 
     expect(toast.success).toHaveBeenCalledOnceWith('MATERNITY.REFERRAL_ACKNOWLEDGED');
     expect(toast.info).not.toHaveBeenCalled();
   });
+
+  // Second review of #1809: the rows shown are those of what is chosen now, also when its read fails.
+  it('the referrals of one patient are not left in the table, nor their pages, under the patient picked next whose read fails', () => {
+    const cmp = fixture.componentInstance;
+    const byPatient = ((referrals as unknown as { byPatient: jasmine.Spy }).byPatient = jasmine
+      .createSpy('byPatient')
+      .and.returnValue(
+        of({ ...emptyPage, content: [referral('r-a1'), referral('r-a2')], totalPages: 3 }),
+      ));
+    cmp.setReferralMode('patient');
+    cmp.onReferralPatientPicked({ id: 'p-a' } as never);
+    expect(cmp.referrals().map((r) => r.id)).toEqual(['r-a1', 'r-a2']);
+    expect(cmp.referralTotalPages()).toBe(3);
+
+    const failing = new Subject<never>();
+    byPatient.and.returnValue(failing);
+    cmp.onReferralPatientPicked({ id: 'p-b' } as never);
+    // Not even while the second patient's list is being read.
+    expect(cmp.referrals()).toEqual([]);
+    expect(cmp.referralTotalPages()).toBe(0);
+    failing.error(new Error('500'));
+
+    expect(cmp.referrals()).toEqual([]);
+    expect(cmp.referralTotalPages()).toBe(0);
+    expect(cmp.referralsLoading()).toBeFalse();
+    expect(toast.error).toHaveBeenCalledOnceWith('MATERNITY.REFERRALS_LOAD_ERROR');
+  });
+
+  it('the referrals of one mode are not left under the mode chosen next whose read fails', () => {
+    const cmp = fixture.componentInstance;
+    (cmp as unknown as { canListHospitalReferrals: boolean }).canListHospitalReferrals = true;
+    referrals.byHospital.and.returnValue(
+      of({ ...emptyPage, content: [referral('r-h1')], totalPages: 2 }) as never,
+    );
+    cmp.setReferralMode('hospital');
+    expect(cmp.referrals().map((r) => r.id)).toEqual(['r-h1']);
+    (referrals as unknown as { byPatient: jasmine.Spy }).byPatient = jasmine
+      .createSpy('byPatient')
+      .and.returnValue(throwError(() => new Error('500')));
+    cmp.referralPatient.set({ id: 'p-b' } as never);
+
+    cmp.setReferralMode('patient');
+
+    expect(cmp.referrals()).toEqual([]);
+    expect(cmp.referralTotalPages()).toBe(0);
+  });
+
+  it('a page of the same list that fails keeps the rows shown: they are still the same choice', () => {
+    const cmp = fixture.componentInstance;
+    (cmp as unknown as { canListHospitalReferrals: boolean }).canListHospitalReferrals = true;
+    referrals.byHospital.and.returnValue(
+      of({ ...emptyPage, content: [referral('r-h1')], totalPages: 2 }) as never,
+    );
+    cmp.setReferralMode('hospital');
+    referrals.byHospital.and.returnValue(throwError(() => new Error('500')));
+
+    cmp.referralNext();
+
+    expect(cmp.referrals().map((r) => r.id)).toEqual(['r-h1']);
+  });
+
+  it('the histories of one worklist are not left on the board under the worklist chosen next whose read fails', () => {
+    const cmp = fixture.componentInstance;
+    maternity.search.and.returnValue(
+      of({ ...(pageOf(['h-1', 'h-2']) as object), totalPages: 4 }) as never,
+    );
+    cmp.loadBoard(false);
+    expect(cmp.histories().map((h) => h.id)).toEqual(['h-1', 'h-2']);
+    maternity.pendingReview.and.returnValue(throwError(() => new Error('500')));
+
+    cmp.setWorklist('pending-review');
+
+    expect(cmp.histories()).toEqual([]);
+    expect(cmp.boardTotalPages()).toBe(0);
+    expect(cmp.historiesLoading()).toBeFalse();
+  });
+
+  it('a message that is sent empties the box only of the text sent, never of what was typed meanwhile', () => {
+    const cmp = fixture.componentInstance;
+    const pending = new Subject<never>();
+    referrals.postMessage.and.returnValue(pending);
+    cmp.openReferral(referral('r-a'));
+    cmp.messageDraft = 'Vu';
+    cmp.sendMessage();
+
+    cmp.messageDraft = 'Vu, et à revoir demain';
+    pending.next({ id: 'm-a', body: 'Vu' } as never);
+
+    expect(cmp.messages().map((m) => m.id)).toEqual(['m-a']);
+    expect(cmp.messageDraft).toBe('Vu, et à revoir demain');
+  });
 });

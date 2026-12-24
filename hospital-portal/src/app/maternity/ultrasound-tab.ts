@@ -489,7 +489,21 @@ export class UltrasoundTabComponent implements OnInit {
     // Review of #1674: refused before the selection moves, so it keeps naming the rows shown.
     if (refuseInvalidDates(this.host.nativeElement)) return;
     this.worklist.set(w);
+    this.forgetRows();
     this.load(false);
+  }
+
+  /**
+   * Second review of #1809: the rows shown are those of what is chosen NOW. They are emptied the moment
+   * the choice changes (a patient, a filter, a worklist), before the request: a read that then fails
+   * leaves an empty table, never the earlier choice's rows and pages under the new one.
+   */
+  private forgetRows(): void {
+    // The read still on its way was for the earlier choice.
+    this.late.dropRead('list');
+    this.loading.set(false);
+    this.orders.set([]);
+    this.reports.set([]);
   }
 
   private loadCounts(hospitalId: string): void {

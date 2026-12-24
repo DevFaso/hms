@@ -135,13 +135,28 @@ export class BirthPlanTabComponent implements OnInit {
     if (refuseInvalidDates(this.host?.nativeElement)) return;
     this.filter.set(filter);
     this.page.set(0);
+    this.forgetRows();
     this.load(false);
+  }
+
+  /**
+   * Second review of #1809: the rows shown are those of what is chosen NOW. They are emptied the moment
+   * the choice changes (a patient, a filter, a worklist), before the request: a read that then fails
+   * leaves an empty table, never the earlier choice's rows and pages under the new one.
+   */
+  private forgetRows(): void {
+    // The read still on its way was for the earlier choice.
+    this.late.dropRead('list');
+    this.loading.set(false);
+    this.plans.set([]);
+    this.totalPages.set(0);
   }
 
   onFilterPatientPicked(p: PatientResponse | null): void {
     if (refuseInvalidDates(this.host?.nativeElement)) return;
     this.filterPatient.set(p);
     this.page.set(0);
+    this.forgetRows();
     this.load();
   }
 

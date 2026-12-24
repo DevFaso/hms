@@ -448,6 +448,99 @@ function resetProblems(name, text) {
   return out;
 }
 
+/** What empties a signal: no row, no record, no page. */
+const EMPTY = String.raw`(?:\[\]|null|undefined|0)`;
+
+/**
+ * 2, second review of #1809: the rows on screen are those of what is selected NOW. A read that fails
+ * only said so and stopped its loading mark: patient A's referrals, and their pages, stayed in the
+ * table under patient B, whose read had failed. For every signal the success of a read fills and its
+ * failure leaves as it was:
+ *  - a list (a shared read): every function that changes WHOSE rows they are (it sets a signal the
+ *    read builds its request from: a patient, a mode, a filter, a worklist; a page number is the same
+ *    rows' and is set aside) empties it before the request;
+ *  - a record (a read of the open patient): the function that changes the record empties it.
+ */
+function staleRowProblems(name, text) {
+  const out = [];
+  const members = membersOf(text);
+  const bodyOf = (member) => members.find((m) => m.name === member)?.body ?? '';
+  const own = (body) => {
+    const at = body.indexOf('.subscribe(');
+    return at < 0 ? body : body.slice(0, at);
+  };
+  const setsIn = (code) => [...code.matchAll(/this\.(\w+)\.set\(/g)].map((m) => m[1]);
+  // What a callback sets, itself or in a function of the component it hands its answer to.
+  const setsOf = (code) =>
+    new Set([
+      ...setsIn(code),
+      ...[...code.matchAll(/this\.(\w+)\(/g)].flatMap((call) => setsIn(bodyOf(call[1]))),
+    ]);
+  // A mark (loading, failed) is only ever set to true or false: it is not rows.
+  const isMark = (signal) =>
+    [...text.matchAll(new RegExp(String.raw`this\.${signal}\.set\(([^)]*)\)`, 'g'))].every((m) =>
+      /^(?:true|false)$/.test(m[1].trim()),
+    );
+  // Set anew whatever the branch taken: a statement of the function itself, beside its change of
+  // record when it makes one and never inside a narrower `if`, or of a function it calls there.
+  const empties = (member, signal, seen = new Set()) => {
+    if (seen.has(member)) return false;
+    seen.add(member);
+    const body = bodyOf(member);
+    const indent = /\n( +)this\.late\.recordChanged\(\);/.exec(body)?.[1] ?? '    ';
+    if (new RegExp(String.raw`\n${indent}this\.${signal}\.set\(`).test(body)) return true;
+    return [...body.matchAll(new RegExp(String.raw`\n${indent}this\.(\w+)\(`, 'g'))].some((call) =>
+      empties(call[1], signal, seen),
+    );
+  };
+  const changesRecord = members.filter(({ body }) => /this\.late\.recordChanged\(\)/.test(body));
+  const callersOf = (member) =>
+    members.filter(
+      ({ name: caller, body }) => caller !== member && body.includes(`this.${member}(`),
+    );
+
+  for (const sub of subscriptions(text)) {
+    const { next, error } = sub.callbacks;
+    if (sub.kind !== 'read' || !next || !error) continue;
+    const failed = setsOf(error);
+    const left = [...setsOf(next)].filter((signal) => !failed.has(signal) && !isMark(signal));
+    if (left.length === 0) continue;
+    const before = own(bodyOf(sub.member));
+    const ofRecord = /late\.beginRead\(/.test(before) || /: StillCurrent\b/.test(before);
+    for (const signal of left) {
+      if (ofRecord) {
+        for (const change of changesRecord) {
+          const callers = callersOf(change.name);
+          const emptied =
+            empties(change.name, signal) ||
+            (callers.length > 0 && callers.every((caller) => empties(caller.name, signal)));
+          if (!emptied) {
+            out.push(
+              `${name} (${change.name}): changes the record and leaves ${signal}, which a failed read of ${sub.member} does not empty`,
+            );
+          }
+        }
+        continue;
+      }
+      const mine = setsOf(bodyOf(sub.member));
+      const selection = [...before.matchAll(/this\.(\w+)\(\)/g)]
+        .map((m) => m[1])
+        .filter((chosen) => !mine.has(chosen) && !/page/i.test(chosen));
+      for (const { name: member, body } of members) {
+        // Before anything was read there is nothing to empty.
+        if (member === sub.member || member === 'ngOnInit') continue;
+        const chosen = selection.filter((s) => own(body).includes(`this.${s}.set(`));
+        if (chosen.length > 0 && !empties(member, signal)) {
+          out.push(
+            `${name} (${member}): changes ${[...new Set(chosen)].join(', ')} and leaves ${signal}, which a failed read of ${sub.member} does not empty`,
+          );
+        }
+      }
+    }
+  }
+  return [...new Set(out)];
+}
+
 /** 3. A patient picked in a template changes a draft, the record, or what is read. */
 function pickerProblems(name, template, text) {
   const out = [];
@@ -470,7 +563,12 @@ function pickerProblems(name, template, text) {
 const allProblems = (changed = new Map()) => [
   ...[...sources].flatMap(([name, text]) => {
     const now = changed.get(name) ?? text;
-    return [...problems(name, now), ...saveProblems(name, now), ...resetProblems(name, now)];
+    return [
+      ...problems(name, now),
+      ...saveProblems(name, now),
+      ...resetProblems(name, now),
+      ...staleRowProblems(name, now),
+    ];
   }),
   ...[...templates].flatMap(([name, template]) => {
     const component = name.replace(/\.html$/, '.ts');
@@ -751,5 +849,57 @@ test('maternity tabs: the scan holds the three lifetimes apart (request, record,
   assert.match(
     allProblems(emptied).join('\n'),
     /maternity\.ts \(clearReferrals\): empties referrals, which a read fills, and leaves the read on its way/,
+  );
+});
+
+test('maternity tabs: the scan refuses rows left on screen under another choice when its read fails', () => {
+  // Second review of #1809: patient A's referrals under patient B, whose read failed.
+  const underNext = mutated('maternity.ts', (text) =>
+    text.replace(
+      '    this.clearReferrals();\n    if (p) this.loadReferrals();',
+      '    if (p) this.loadReferrals();\n    else this.clearReferrals();',
+    ),
+  );
+  const found = allProblems(underNext).join('\n');
+  assert.match(
+    found,
+    /maternity\.ts \(onReferralPatientPicked\): changes referralPatient and leaves referrals, which a failed read of loadReferrals does not empty/,
+  );
+  assert.match(
+    found,
+    /\(onReferralPatientPicked\): changes referralPatient and leaves referralTotalPages/,
+  );
+
+  // Emptied in one branch only is not emptied.
+  const oneBranch = mutated('birth-plan-tab.ts', (text) =>
+    text.replace(
+      '    this.forgetRows();\n    this.load(false);',
+      '    if (filter === "all") this.forgetRows();\n    this.load(false);',
+    ),
+  );
+  assert.match(
+    allProblems(oneBranch).join('\n'),
+    /birth-plan-tab\.ts \(setFilter\): changes filter and leaves plans/,
+  );
+
+  // The rows a callback hands to another function of the component are seen too (the board).
+  const board = mutated('maternity.ts', (text) =>
+    text.replace(
+      '    this.forgetBoardRows();\n    this.loadBoard(false);',
+      '    this.loadBoard(false);',
+    ),
+  );
+  assert.match(
+    allProblems(board).join('\n'),
+    /maternity\.ts \(setWorklist\): changes worklist and leaves histories, which a failed read of loadBoard does not empty/,
+  );
+
+  // A record: the card moved to another patient keeps the first one's stay if its read fails.
+  const record = mutated('maternity-stay.component.ts', (text) =>
+    text.replace('      this.beds.set([]);\n', ''),
+  );
+  assert.match(
+    allProblems(record).join('\n'),
+    /maternity-stay\.component\.ts \(ngOnChanges\): changes the record and leaves beds/,
   );
 });

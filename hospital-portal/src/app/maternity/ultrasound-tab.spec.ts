@@ -1366,5 +1366,20 @@ describe('UltrasoundTabComponent', () => {
       expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
       expect(cmp.orderSaving()).toBeFalse();
     });
+
+    it('second review of #1809: the orders of one worklist are not left under the worklist chosen next whose read fails', () => {
+      create(['ROLE_DOCTOR'], [order({ id: 'o-all-1' }), order({ id: 'o-all-2' })]);
+      const cmp = fixture.componentInstance;
+      expect(cmp.orders().map((o) => o.id)).toEqual(['o-all-1', 'o-all-2']);
+      const failing = new Subject<UltrasoundOrderResponse[]>();
+      service.pendingOrders.and.returnValue(failing);
+
+      cmp.setWorklist('pending');
+      expect(cmp.orders()).toEqual([]);
+      failing.error(new Error('500'));
+
+      expect(cmp.orders()).toEqual([]);
+      expect(cmp.loading()).toBeFalse();
+    });
   });
 });

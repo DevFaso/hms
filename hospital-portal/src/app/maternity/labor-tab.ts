@@ -304,9 +304,13 @@ export class LaborTabComponent {
   private readonly late = injectLateAnswers({
     // Review of #1809: a save of this labour that ended in a tab since left is read here again.
     key: () => (this.patient() ? `labor:${this.patient()!.id}` : null),
+    // Second review of #1809: with no record open the tab shows the ward list, which every labour
+    // saved changes (a labour started joins it, a birth or a transfer leaves it).
+    concerns: (key) => !this.patient() && key.startsWith('labor:'),
     reread: () => {
       const patient = this.patient();
       if (patient) this.rereadIfShown(patient.id);
+      else this.loadWard();
     },
   });
   /** One draft per form: opening one never detaches the save of another (review of #1809). */
@@ -464,6 +468,12 @@ export class LaborTabComponent {
    * way is read again, since what was read at her opening may predate the save.
    */
   private rereadIfShown(patientId: string): void {
+    // Second review of #1809: back on the ward list before the answer came. The list was read as it
+    // was before the save (a labour just started was missing from it): it is read again.
+    if (!this.patient()) {
+      this.loadWard();
+      return;
+    }
     if (!this.isShown(patientId)) return;
     this.loadEpisodes(patientId);
     this.loadStayLeftOpen(patientId);

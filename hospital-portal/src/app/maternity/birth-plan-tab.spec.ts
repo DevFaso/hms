@@ -377,5 +377,40 @@ describe('BirthPlanTabComponent', () => {
       expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
       expect(cmp.planSaving()).toBeFalse();
     });
+
+    for (const [changed, change] of [
+      [
+        'patient',
+        (cmp: BirthPlanTabComponent) => cmp.onFilterPatientPicked({ id: 'p-b' } as never),
+      ],
+      ['filter', (cmp: BirthPlanTabComponent) => cmp.setFilter('reviewed')],
+    ] as const) {
+      it(`second review of #1809: the plans shown are not left, nor their pages, under the ${changed} chosen next whose read fails`, () => {
+        service.search.and.returnValue(
+          of({ ...page([plan({ id: 'bp-a1' }), plan({ id: 'bp-a2' })]), totalPages: 3 }),
+        );
+        roleCtx.set({ roles: ['ROLE_MIDWIFE'] });
+        fixture = TestBed.createComponent(BirthPlanTabComponent);
+        fixture.detectChanges();
+        const cmp = fixture.componentInstance;
+        cmp.onFilterPatientPicked({ id: 'p-a' } as never);
+        expect(cmp.plans().map((p) => p.id)).toEqual(['bp-a1', 'bp-a2']);
+        expect(cmp.totalPages()).toBe(3);
+
+        const failing = new Subject<PageResponse<BirthPlanResponse>>();
+        service.search.and.returnValue(failing);
+        (service as unknown as { pendingReview: jasmine.Spy }).pendingReview ??=
+          jasmine.createSpy();
+        change(cmp);
+        // Not even while the next list is being read.
+        expect(cmp.plans()).toEqual([]);
+        expect(cmp.totalPages()).toBe(0);
+        failing.error(new Error('500'));
+
+        expect(cmp.plans()).toEqual([]);
+        expect(cmp.totalPages()).toBe(0);
+        expect(cmp.loading()).toBeFalse();
+      });
+    }
   });
 });

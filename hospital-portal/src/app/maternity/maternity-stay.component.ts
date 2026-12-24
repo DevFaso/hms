@@ -323,6 +323,7 @@ export class MaternityStayComponent implements OnChanges {
       // Another patient in the same card: what was chosen and read for the first is not hers.
       this.late.recordChanged();
       this.stay.set(null);
+      this.hidden.set(false);
       this.beds.set([]);
       this.bedsLoading.set(false);
       this.acuity = '';

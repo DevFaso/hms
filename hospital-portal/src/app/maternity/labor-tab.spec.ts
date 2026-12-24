@@ -2599,4 +2599,47 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
     expect(second.componentInstance.entryFormOpen()).toBeFalse();
     other.destroy();
   });
+
+  // Second review of #1809: back on the ward list before a save is answered, the list was read as it
+  // was BEFORE the save. The save that succeeds reads it again.
+  for (const path of savePaths) {
+    it(`second review of #1809: a ${path.name} that succeeds after the ward list was come back to reads the list again`, () => {
+      const pending = new Subject<never>();
+      laborSpy[path.spy].and.returnValue(pending as never);
+      admissionSpy.leftInLabour.and.returnValue(of([]));
+      const fixture = render(path.episodes());
+      const cmp = fixture.componentInstance;
+      path.send(cmp);
+      expect(laborSpy[path.spy]).toHaveBeenCalledTimes(1);
+
+      // Back to the list, which loads before the save is answered.
+      cmp.onPatientChange(null);
+      const listReads = laborSpy.activeEpisodes.calls.count();
+      laborSpy.activeEpisodes.and.returnValue(of([{ ...episode('e-after', 'ACTIVE') }]));
+      pending.next(path.answer() as never);
+      pending.complete();
+
+      expect(laborSpy.activeEpisodes.calls.count()).toBe(listReads + 1);
+      expect(cmp.ward().map((row) => row.id)).toEqual(['e-after']);
+    });
+  }
+
+  it('second review of #1809: a labour saved in a tab since left is read by the tab that shows the ward list now', () => {
+    const pending = new Subject<never>();
+    laborSpy.startEpisode.and.returnValue(pending as never);
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    const first = render([]);
+    first.componentInstance.openStartForm();
+    first.componentInstance.startForm = { laborOnsetAt: '2026-08-20T06:00' };
+    first.componentInstance.submitStart();
+    first.destroy();
+    const onList = TestBed.createComponent(LaborTabComponent);
+    onList.detectChanges();
+    const listReads = laborSpy.activeEpisodes.calls.count();
+
+    pending.next(episode('e-after', 'ACTIVE') as never);
+
+    expect(laborSpy.activeEpisodes.calls.count()).toBe(listReads + 1);
+    onList.destroy();
+  });
 });
