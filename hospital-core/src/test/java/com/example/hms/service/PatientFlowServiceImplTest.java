@@ -54,7 +54,7 @@ class PatientFlowServiceImplTest {
     @BeforeEach
     void stubNoAdmissions() {
         service = serviceAt(java.time.Clock.systemDefaultZone());
-        lenient().when(admissionRepository.findActiveByAdmittingProvider(any(UUID.class)))
+        lenient().when(admissionRepository.findActiveByAdmittingProvider(any(UUID.class), any()))
                 .thenReturn(Collections.emptyList());
     }
 
@@ -92,7 +92,7 @@ class PatientFlowServiceImplTest {
         givenStaffFor(userId, stubStaff(staffId));
 
         // No encounters for any status
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(EncounterStatus.class)))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any(EncounterStatus.class)))
                 .thenReturn(Collections.emptyList());
 
         Map<String, List<PatientFlowItemDTO>> result = service.getPatientFlow(userId);
@@ -123,24 +123,24 @@ class PatientFlowServiceImplTest {
         when(enc.getPatient()).thenReturn(patient);
         when(enc.getEncounterDate()).thenReturn(LocalDateTime.now().minusMinutes(15));
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
         // Other statuses return empty
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.COMPLETED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.COMPLETED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.CANCELLED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.CANCELLED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.TRIAGE))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.TRIAGE)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.WAITING_FOR_PHYSICIAN))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.WAITING_FOR_PHYSICIAN)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.AWAITING_RESULTS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.AWAITING_RESULTS)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.READY_FOR_DISCHARGE))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.READY_FOR_DISCHARGE)))
                 .thenReturn(Collections.emptyList());
 
         Map<String, List<PatientFlowItemDTO>> result = service.getPatientFlow(userId);
@@ -174,9 +174,9 @@ class PatientFlowServiceImplTest {
         org.mockito.Mockito.lenient().when(enc.getEncounterDate())
             .thenReturn(java.time.LocalDate.now().atStartOfDay());
         when(enc.getArrivalTimestamp()).thenReturn(LocalDateTime.now().minusMinutes(10));
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(EncounterStatus.class)))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any(EncounterStatus.class)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(List.of(enc));
 
         PatientFlowItemDTO item = service.getPatientFlow(userId).values().stream()
@@ -207,9 +207,9 @@ class PatientFlowServiceImplTest {
             .thenReturn(entered.toLocalDate().atStartOfDay());
         when(enc.getArrivalTimestamp()).thenReturn(null);
         when(enc.getCreatedAt()).thenReturn(entered);
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(EncounterStatus.class)))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any(EncounterStatus.class)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
 
         PatientFlowItemDTO item = service.getPatientFlow(userId).values().stream()
@@ -228,23 +228,23 @@ class PatientFlowServiceImplTest {
         Encounter enc = mock(Encounter.class);
         when(enc.getPatient()).thenReturn(null);
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(List.of(enc));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.COMPLETED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.COMPLETED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.CANCELLED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.CANCELLED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.TRIAGE))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.TRIAGE)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.WAITING_FOR_PHYSICIAN))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.WAITING_FOR_PHYSICIAN)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.AWAITING_RESULTS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.AWAITING_RESULTS)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.READY_FOR_DISCHARGE))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.READY_FOR_DISCHARGE)))
                 .thenReturn(Collections.emptyList());
 
         Map<String, List<PatientFlowItemDTO>> result = service.getPatientFlow(userId);
@@ -269,23 +269,23 @@ class PatientFlowServiceImplTest {
         when(enc.getPatient()).thenReturn(patient);
         when(enc.getEncounterDate()).thenReturn(null); // no encounter date
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.COMPLETED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.COMPLETED)))
                 .thenReturn(List.of(enc));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.CANCELLED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.CANCELLED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.TRIAGE))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.TRIAGE)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.WAITING_FOR_PHYSICIAN))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.WAITING_FOR_PHYSICIAN)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.AWAITING_RESULTS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.AWAITING_RESULTS)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.READY_FOR_DISCHARGE))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.READY_FOR_DISCHARGE)))
                 .thenReturn(Collections.emptyList());
 
         Map<String, List<PatientFlowItemDTO>> result = service.getPatientFlow(userId);
@@ -322,23 +322,23 @@ class PatientFlowServiceImplTest {
         when(enc2.getPatient()).thenReturn(p2);
         when(enc2.getEncounterDate()).thenReturn(LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(List.of(enc1, enc2));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.COMPLETED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.COMPLETED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.CANCELLED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.CANCELLED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.TRIAGE))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.TRIAGE)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.WAITING_FOR_PHYSICIAN))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.WAITING_FOR_PHYSICIAN)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.AWAITING_RESULTS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.AWAITING_RESULTS)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.READY_FOR_DISCHARGE))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.READY_FOR_DISCHARGE)))
                 .thenReturn(Collections.emptyList());
 
         Map<String, List<PatientFlowItemDTO>> result = service.getPatientFlow(userId);
@@ -366,23 +366,23 @@ class PatientFlowServiceImplTest {
         when(enc.getEncounterDate()).thenReturn(LocalDateTime.now().minusMinutes(10));
         when(enc.getUrgency()).thenReturn(EncounterUrgency.URGENT);
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(List.of(enc));
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.COMPLETED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.COMPLETED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.CANCELLED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.CANCELLED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.TRIAGE))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.TRIAGE)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.WAITING_FOR_PHYSICIAN))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.WAITING_FOR_PHYSICIAN)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.AWAITING_RESULTS))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.AWAITING_RESULTS)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.READY_FOR_DISCHARGE))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.READY_FOR_DISCHARGE)))
                 .thenReturn(Collections.emptyList());
 
         Map<String, List<PatientFlowItemDTO>> result = service.getPatientFlow(userId);
@@ -408,23 +408,23 @@ class PatientFlowServiceImplTest {
         when(enc.getEncounterDate()).thenReturn(LocalDateTime.now().minusMinutes(90)); // >= 60
         when(enc.getUrgency()).thenReturn(null); // no explicit urgency
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.COMPLETED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.COMPLETED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.CANCELLED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.CANCELLED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.TRIAGE))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.TRIAGE)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.WAITING_FOR_PHYSICIAN))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.WAITING_FOR_PHYSICIAN)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.AWAITING_RESULTS))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.AWAITING_RESULTS)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.READY_FOR_DISCHARGE))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.READY_FOR_DISCHARGE)))
                 .thenReturn(Collections.emptyList());
 
         Map<String, List<PatientFlowItemDTO>> result = service.getPatientFlow(userId);
@@ -450,23 +450,23 @@ class PatientFlowServiceImplTest {
         when(enc.getEncounterDate()).thenReturn(LocalDateTime.now().minusMinutes(45)); // >= 30 but < 60
         when(enc.getUrgency()).thenReturn(null);
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(List.of(enc));
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.COMPLETED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.COMPLETED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.CANCELLED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.CANCELLED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.TRIAGE))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.TRIAGE)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.WAITING_FOR_PHYSICIAN))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.WAITING_FOR_PHYSICIAN)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.AWAITING_RESULTS))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.AWAITING_RESULTS)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.READY_FOR_DISCHARGE))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.READY_FOR_DISCHARGE)))
                 .thenReturn(Collections.emptyList());
 
         Map<String, List<PatientFlowItemDTO>> result = service.getPatientFlow(userId);
@@ -481,7 +481,7 @@ class PatientFlowServiceImplTest {
         UUID userId = UUID.randomUUID();
         UUID staffId = UUID.randomUUID();
         givenStaffFor(userId, stubStaff(staffId));
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(EncounterStatus.class)))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any(EncounterStatus.class)))
                 .thenReturn(Collections.emptyList());
 
         Patient p = mock(Patient.class);
@@ -500,7 +500,7 @@ class PatientFlowServiceImplTest {
         when(adm.getAdmissionDateTime()).thenReturn(LocalDateTime.now().minusHours(2));
         when(adm.getAcuityLevel()).thenReturn(AcuityLevel.LEVEL_4_SEVERE);
 
-        when(admissionRepository.findActiveByAdmittingProvider(staffId)).thenReturn(List.of(adm));
+        when(admissionRepository.findActiveByAdmittingProvider(eq(staffId), any())).thenReturn(List.of(adm));
 
         Map<String, List<PatientFlowItemDTO>> result = service.getPatientFlow(userId);
 
@@ -521,7 +521,7 @@ class PatientFlowServiceImplTest {
         UUID userId = UUID.randomUUID();
         UUID staffId = UUID.randomUUID();
         givenStaffFor(userId, stubStaff(staffId));
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(EncounterStatus.class)))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any(EncounterStatus.class)))
                 .thenReturn(Collections.emptyList());
 
         Patient p = mock(Patient.class);
@@ -538,7 +538,7 @@ class PatientFlowServiceImplTest {
         when(adm.getAdmissionDateTime()).thenReturn(LocalDateTime.now().minusDays(3));
         when(adm.getAcuityLevel()).thenReturn(null);
 
-        when(admissionRepository.findActiveByAdmittingProvider(staffId)).thenReturn(List.of(adm));
+        when(admissionRepository.findActiveByAdmittingProvider(eq(staffId), any())).thenReturn(List.of(adm));
 
         Map<String, List<PatientFlowItemDTO>> result = service.getPatientFlow(userId);
 
@@ -553,14 +553,14 @@ class PatientFlowServiceImplTest {
         UUID userId = UUID.randomUUID();
         UUID staffId = UUID.randomUUID();
         givenStaffFor(userId, stubStaff(staffId));
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(EncounterStatus.class)))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any(EncounterStatus.class)))
                 .thenReturn(Collections.emptyList());
 
         Admission adm = mock(Admission.class);
         when(adm.getStatus()).thenReturn(AdmissionStatus.ACTIVE);
         when(adm.getPatient()).thenReturn(null);
 
-        when(admissionRepository.findActiveByAdmittingProvider(staffId)).thenReturn(List.of(adm));
+        when(admissionRepository.findActiveByAdmittingProvider(eq(staffId), any())).thenReturn(List.of(adm));
 
         Map<String, List<PatientFlowItemDTO>> result = service.getPatientFlow(userId);
 
@@ -585,9 +585,9 @@ class PatientFlowServiceImplTest {
         when(enc.getPatient()).thenReturn(encPatient);
         when(enc.getEncounterDate()).thenReturn(LocalDateTime.now().minusMinutes(10));
 
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(EncounterStatus.class)))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any(EncounterStatus.class)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
 
         // Inpatient admission — also IN_PROGRESS (ACTIVE)
@@ -604,7 +604,7 @@ class PatientFlowServiceImplTest {
         when(adm.getAdmissionDateTime()).thenReturn(LocalDateTime.now().minusHours(1));
         when(adm.getAcuityLevel()).thenReturn(AcuityLevel.LEVEL_1_MINIMAL);
 
-        when(admissionRepository.findActiveByAdmittingProvider(staffId)).thenReturn(List.of(adm));
+        when(admissionRepository.findActiveByAdmittingProvider(eq(staffId), any())).thenReturn(List.of(adm));
 
         Map<String, List<PatientFlowItemDTO>> result = service.getPatientFlow(userId);
 

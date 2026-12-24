@@ -150,6 +150,24 @@ class OrdonnancePdfServiceTest {
         }
     }
 
+    /** Review of #1807: the prescriber's record moved to another hospital; they still hold a role here. */
+    @Test
+    void thePrescriberWhoseRecordMovedPrintsTheirOrdonnanceWithAPrescribingRoleHere() throws Exception {
+        when(staffRepository.findByUserIdAndHospitalId(doctorUserId, hospitalId)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.forPrescriber(rx.getId())).as("no role here any more")
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+
+        when(roleValidator.canCreatePrescription(doctorUserId, hospitalId)).thenReturn(true);
+        assertThat(textOf(service.forPrescriber(rx.getId()))).contains("Métronidazole");
+
+        UUID colleague = UUID.randomUUID();
+        when(roleValidator.getCurrentUserId()).thenReturn(colleague);
+        when(staffRepository.findByUserIdAndHospitalId(colleague, hospitalId)).thenReturn(Optional.empty());
+        when(roleValidator.canCreatePrescription(colleague, hospitalId)).thenReturn(true);
+        assertThatThrownBy(() -> service.forPrescriber(rx.getId())).as("a colleague's order")
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+    }
+
     @Test
     void asNeededInstructionAlignsWithTheMedicineFields() throws Exception {
         rx.setAsNeeded(true);

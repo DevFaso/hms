@@ -67,7 +67,7 @@ import java.util.Objects;
 @ToString(exclude = {"patient", "staff", "encounter", "assignment", "hospital", "structuredInstructions", "alerts", "transmissions",
     "pediatricDoseReviewedBy", "pediatricDoseReviewReason"})
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
-public class Prescription extends BaseEntity {
+public class Prescription extends WorkOfStaff {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "patient_id", nullable = false,
@@ -662,8 +662,7 @@ public class Prescription extends BaseEntity {
     }
 
     private void validateContextIntegrity() {
-        if (hospital == null || staff == null || staff.getHospital() == null
-            || !Objects.equals(staff.getHospital().getId(), hospital.getId())) {
+        if (!doneByStaffOf(hospital)) {
             throw new IllegalStateException("Staff.hospital must match Prescription.hospital");
         }
         if (assignment == null || assignment.getHospital() == null
@@ -700,5 +699,15 @@ public class Prescription extends BaseEntity {
             return false;
         }
         return status == null || status.isRefillable();
+    }
+
+    @Override
+    protected Staff whoDidIt() {
+        return staff;
+    }
+
+    @Override
+    protected BaseEntity whereItWasDone() {
+        return hospital;
     }
 }

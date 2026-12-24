@@ -317,6 +317,21 @@ class DischargeSummaryServiceImplTest {
         assertThat(result.getId()).isEqualTo(summaryId);
     }
 
+    /** Review of #1807: any staff record of the author names the author; a colleague's does not. */
+    @Test void theAuthorFinalizesNamingAnotherOfTheirRecords() {
+        UUID moved = UUID.randomUUID();
+        UUID colleague = UUID.randomUUID();
+        org.mockito.Mockito.lenient().when(staffRepository.existsByIdAndUser_Id(moved, staff.getUser().getId())).thenReturn(true);
+        when(dischargeSummaryRepository.findById(summaryId)).thenReturn(Optional.of(summary));
+        when(dischargeSummaryRepository.save(any())).thenReturn(summary);
+        when(dischargeSummaryMapper.toResponseDTO(any())).thenReturn(responseDTO);
+        assertThatThrownBy(() -> service.finalizeDischargeSummary(summaryId, "Dr. Sig", colleague, Locale.ENGLISH))
+            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+
+        service.finalizeDischargeSummary(summaryId, "Dr. Sig", moved, Locale.ENGLISH);
+        assertThat(summary.getIsFinalized()).isTrue();
+    }
+
     @Test void finalizeDischargeSummary_wrongProvider_throws() {
         when(dischargeSummaryRepository.findById(summaryId)).thenReturn(Optional.of(summary));
         UUID randomId = UUID.randomUUID();
@@ -568,6 +583,7 @@ class DischargeSummaryServiceImplTest {
         when(dischargeSummaryRepository.findById(summaryId)).thenReturn(Optional.of(summary));
         when(dischargeSummaryMapper.toResponseDTO(summary)).thenReturn(own);
         assertThat(service.getDischargeSummaryById(summaryId, Locale.ENGLISH).getEditableByCaller()).isTrue();
+        assertThat(own.getWrittenByCaller()).as("the only one who finalizes it").isTrue();
 
         com.example.hms.model.User doctorTwo = new com.example.hms.model.User();
         doctorTwo.setId(UUID.randomUUID());
@@ -577,6 +593,7 @@ class DischargeSummaryServiceImplTest {
         DischargeSummaryResponseDTO theirs = DischargeSummaryResponseDTO.builder().id(summaryId).build();
         when(dischargeSummaryMapper.toResponseDTO(summary)).thenReturn(theirs);
         assertThat(service.getDischargeSummaryById(summaryId, Locale.ENGLISH).getEditableByCaller()).isFalse();
+        assertThat(theirs.getWrittenByCaller()).isFalse();
     }
 
     @Test void qaD930_anotherDoctorCannotRewriteTheAuthorsDraft() {

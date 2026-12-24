@@ -163,10 +163,11 @@ public interface EncounterRepository
 
     // Find active (in-progress) encounters for a specific doctor — used for "roomed patients"
     @org.springframework.data.jpa.repository.Query("SELECT e FROM Encounter e WHERE e.staff.user.id" + StaffRepository.PERSON
-            + " AND e.hospital.id" + StaffRepository.ITS_HOSPITAL
+            + " AND e.hospital.id = :hospitalId"
             + " AND e.status = :status")
     List<Encounter> findByStaff_IdAndStatus(
         @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
         @org.springframework.data.repository.query.Param("status") EncounterStatus status);
 
     /**

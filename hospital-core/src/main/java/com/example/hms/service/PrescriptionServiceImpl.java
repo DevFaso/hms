@@ -2353,11 +2353,13 @@ public class PrescriptionServiceImpl implements PrescriptionService {
 
         Patient patient = resolvePatient(request, locale);
 
-        Staff staff = resolveStaffContext(request, currentUserId, actingHospitalId);
+        Staff staff = prescriberOnEdit(existing, resolveStaffContext(request, currentUserId, actingHospitalId));
         Encounter encounter = resolveEncounterContext(request, patient, staff, actingHospitalId,
             existing.getEncounter() == null ? null : existing.getEncounter().getId());
 
-        ensureContextConsistency(patient, staff, encounter);
+        if (!staysTheirsOnItsVisit(existing, patient, staff, encounter)) {
+            ensureContextConsistency(patient, staff, encounter);
+        }
 
         UUID hospitalId = encounterHospitalForUpdate(encounter, actingHospitalId);
         // QA D401: the order is written into the chart at hospitalId, so the
@@ -3084,6 +3086,33 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             throw new ResourceNotFoundException("patient.notFoundByIdentifier", identifier);
         }
         throw new com.example.hms.exception.FieldBusinessException("patientId", "prescription.patient.required");
+    }
+
+    /**
+     * Review of #1807: the prescriber editing their own order, whose staff record moved to another hospital since: their
+     * record at the order's hospital when they have one now, else the record it was written under.
+     */
+    private Staff prescriberOnEdit(Prescription existing, Staff named) {
+        UUID orderHospital = existing.getHospital() == null ? null : existing.getHospital().getId();
+        if (orderHospital == null || !com.example.hms.security.CallerIdentity.sameUser(named, existing.getStaff())
+            || (named.getHospital() != null && orderHospital.equals(named.getHospital().getId()))) {
+            return named;
+        }
+        return staffRepository.findByUserIdAndHospitalId(named.getUser().getId(), orderHospital).orElse(existing.getStaff());
+    }
+
+    /**
+     * An order kept on its own patient and visit, by the record that wrote it: who may order there was judged when it
+     * was written, and that the record is of another hospital now changes nothing. The caller is its author
+     * ({@code requireDraftAuthor}) and holds a prescribing role at the visit's hospital (checked next).
+     */
+    private static boolean staysTheirsOnItsVisit(Prescription existing, Patient patient, Staff staff, Encounter encounter) {
+        return existing.getStaff() != null && existing.getEncounter() != null && existing.getPatient() != null
+            && existing.getStaff().getId() != null && existing.getStaff().getId().equals(staff.getId())
+            && existing.getEncounter().getId().equals(encounter.getId())
+            && existing.getPatient().getId().equals(patient.getId())
+            && encounter.getHospital() != null && staff.getHospital() != null
+            && !encounter.getHospital().getId().equals(staff.getHospital().getId());
     }
 
     private void ensureContextConsistency(Patient patient, Staff staff, Encounter encounter) {
