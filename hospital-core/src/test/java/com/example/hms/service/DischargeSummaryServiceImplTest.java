@@ -321,7 +321,7 @@ class DischargeSummaryServiceImplTest {
     @Test void theAuthorFinalizesNamingAnotherOfTheirRecords() {
         UUID moved = UUID.randomUUID();
         UUID colleague = UUID.randomUUID();
-        when(staffRepository.existsByIdAndUser_Id(moved, staff.getUser().getId())).thenReturn(true);
+        org.mockito.Mockito.lenient().when(staffRepository.existsByIdAndUser_Id(moved, staff.getUser().getId())).thenReturn(true);
         when(dischargeSummaryRepository.findById(summaryId)).thenReturn(Optional.of(summary));
         when(dischargeSummaryRepository.save(any())).thenReturn(summary);
         when(dischargeSummaryMapper.toResponseDTO(any())).thenReturn(responseDTO);
