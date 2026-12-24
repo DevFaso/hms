@@ -1880,6 +1880,89 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
     expect(shown('labor-stay-still-open')).toBeNull();
   });
 
+  // Review of #1800 (Medium): the save's callback asked again for the patient it was for, which took the
+  // request counter from the read made for the patient now on screen; that read's answer was then dropped.
+  for (const save of ['transfer', 'arrival', 'labour start'] as const) {
+    it(`a ${save} saved for patient A that ends after the clinician opened patient B leaves B's notice, and B's record, alone`, () => {
+      const saved = new Subject<LaborEpisodeResponse>();
+      laborSpy.transfer.and.returnValue(saved);
+      laborSpy.arrivalWithoutHandover.and.returnValue(saved);
+      laborSpy.startEpisode.and.returnValue(saved);
+      const forA = new Subject<StayLeftInLabour[]>();
+      const forB = new Subject<StayLeftInLabour[]>();
+      admissionSpy.leftInLabour.and.callFake((patientId?: string) =>
+        patientId === 'p2' ? forB : forA,
+      );
+      const fixture = render(
+        save === 'labour start'
+          ? []
+          : save === 'arrival'
+            ? [activeAtB()]
+            : [episode('e1', 'ACTIVE')],
+      );
+      const cmp = fixture.componentInstance;
+      forA.next([]);
+      if (save === 'transfer') {
+        cmp.transferForm = { destinationHospitalId: 'hB', reason: 'Bloc opératoire' };
+        cmp.submitTransfer();
+      } else if (save === 'arrival') {
+        cmp.arrivalReason = 'Venue par ses propres moyens';
+        cmp.submitArrival();
+      } else {
+        cmp.startForm = { laborOnsetAt: '2026-08-20T06:00' };
+        cmp.submitStart();
+      }
+      const sent = {
+        transfer: laborSpy.transfer,
+        arrival: laborSpy.arrivalWithoutHandover,
+        'labour start': laborSpy.startEpisode,
+      }[save];
+      expect(sent).toHaveBeenCalledTimes(1);
+
+      // The clinician opens patient B while A's save is still on its way: B's own record and read.
+      const episodesOfB = [
+        { ...activeAtB(), id: 'eB2', patientId: 'p2' },
+        { ...transferredOut(), id: 'e2', patientId: 'p2' },
+      ];
+      laborSpy.episodes.and.returnValue(of(episodesOfB));
+      cmp.onPatientChange({ id: 'p2' } as PatientResponse);
+      const readsBefore = admissionSpy.leftInLabour.calls.count();
+      const episodeReadsBefore = laborSpy.episodes.calls.count();
+
+      // A's save ends now. A's episodes, were they read again, would be these.
+      laborSpy.episodes.and.returnValue(of([episode('eA-after', 'ACTIVE')]));
+      saved.next(episode('eA-after', 'ACTIVE'));
+      saved.complete();
+      // B's read, asked for when B opened, answers: her stay here is still open.
+      forB.next([{ ...left, admissionId: 'a2', patientId: 'p2' }]);
+      fixture.detectChanges();
+
+      expect(cmp.stayLeftOpen()?.admissionId).toBe('a2');
+      expect(shown('labor-stay-still-open')).not.toBeNull();
+      // Nothing was asked for A once B was on screen, and A's episodes are not shown under B.
+      expect(admissionSpy.leftInLabour.calls.count()).toBe(readsBefore);
+      expect(laborSpy.episodes.calls.count()).toBe(episodeReadsBefore);
+      expect(cmp.episodes().map((e) => e.id)).toEqual(['eB2', 'e2']);
+      expect(cmp.saving()).toBeFalse();
+    });
+  }
+
+  it('a record read for patient A that answers after the clinician opened patient B is not shown under B', () => {
+    const episodesOfA = new Subject<LaborEpisodeResponse[]>();
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    const fixture = render([]);
+    const cmp = fixture.componentInstance;
+    laborSpy.episodes.and.returnValue(episodesOfA);
+    cmp.onPatientChange({ id: 'pA' } as PatientResponse);
+    laborSpy.episodes.and.returnValue(of([{ ...episode('eB2', 'ACTIVE'), patientId: 'p2' }]));
+    cmp.onPatientChange({ id: 'p2' } as PatientResponse);
+
+    episodesOfA.next([episode('eA', 'ACTIVE')]);
+    fixture.detectChanges();
+
+    expect(cmp.episodes().map((e) => e.id)).toEqual(['eB2']);
+  });
+
   it('the transfer itself answers that the stay she leaves stays open', () => {
     admissionSpy.leftInLabour.and.returnValue(of([]));
     laborSpy.transfer.and.returnValue(of({ ...episode('eB', 'ACTIVE'), hospitalId: 'hB' }));

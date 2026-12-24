@@ -349,11 +349,30 @@ public class Admission {
     }
 
     /**
+     * QA R117 RT-F-02: a stay never ends before it began. The time a stay may end at, given the time
+     * proposed: that time itself; the admission time when the proposed one precedes it by no more than the
+     * clock lead an admission time is allowed
+     * ({@link com.example.hms.validation.NotInClinicalFutureValidator#CLOCK_SKEW}: the stay was admitted from
+     * a device whose clock ran ahead, and ended at once); empty when it is earlier than that, which the
+     * caller refuses. A stay with no admission time has nothing to compare.
+     */
+    public java.util.Optional<LocalDateTime> endNotBeforeAdmission(LocalDateTime proposed) {
+        if (proposed == null || admissionDateTime == null || !proposed.isBefore(admissionDateTime)) {
+            return java.util.Optional.ofNullable(proposed);
+        }
+        return proposed.plus(com.example.hms.validation.NotInClinicalFutureValidator.CLOCK_SKEW).isBefore(admissionDateTime)
+            ? java.util.Optional.empty() : java.util.Optional.of(admissionDateTime);
+    }
+
+    /**
      * Discharge the patient
      */
     public void discharge(DischargeDisposition disposition, String summary, String instructions, Staff provider) {
+        // QA R117 RT-F-02: refused before anything is written, so a refused discharge leaves the stay as it was.
+        LocalDateTime endedAt = endNotBeforeAdmission(LocalDateTime.now())
+            .orElseThrow(() -> new ConflictException("admission.discharge.beforeAdmission"));
         this.status = AdmissionStatus.DISCHARGED;
-        this.actualDischargeDateTime = LocalDateTime.now();
+        this.actualDischargeDateTime = endedAt;
         this.dischargeDisposition = disposition;
         this.dischargeSummary = summary;
         this.dischargeInstructions = instructions;

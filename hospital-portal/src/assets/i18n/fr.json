@@ -518,10 +518,10 @@
       "ERROR": "Le travail n’a pas pu être transféré.",
       "CONTINUES": "Suite de son épisode de travail à {{hospital}}",
       "PREVIOUS_PARTOGRAPH": "Partogramme à {{hospital}} avant le transfert, lecture seule",
-      "CLOSED_TRANSFERRED": "Travail transféré vers {{hospital}}",
+      "CLOSED_TRANSFERRED": "Travail transféré à {{hospital}}",
       "STAY_TO_CLOSE": "Si elle était hospitalisée ici, son séjour reste ouvert : un médecin doit le clôturer.",
       "STAY_OPEN_TITLE": "Son séjour ici est toujours ouvert",
-      "STAY_OPEN_TRANSFERRED": "Son travail a été transféré vers {{hospital}}",
+      "STAY_OPEN_TRANSFERRED": "Son travail a été transféré à {{hospital}}",
       "STAY_OPEN_LEFT": "Elle est arrivée à {{hospital}} sans transmission",
       "STAY_OPEN_ACTION": "Elle reste hospitalisée ici tant qu’un médecin n’a pas prononcé sa sortie.",
       "STAY_OPEN_ACTION_BED": "Elle reste hospitalisée ici et son lit reste occupé tant qu’un médecin n’a pas prononcé sa sortie.",
@@ -1826,7 +1826,7 @@
   },
   "ADMISSIONS": {
     "LEFT_IN_LABOUR": {
-      "TRANSFERRED": "Transférée en travail vers {{hospital}}",
+      "TRANSFERRED": "Transférée en travail à {{hospital}}",
       "LEFT": "Partie en travail à {{hospital}}, sans transmission",
       "TO_CLOSE": "séjour toujours ouvert ici : un médecin doit prononcer la sortie"
     },

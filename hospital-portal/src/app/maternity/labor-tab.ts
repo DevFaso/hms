@@ -421,10 +421,23 @@ export class LaborTabComponent {
   private stayLeftRequest = 0;
 
   /**
+   * Review of #1800: true while `patientId` is the patient on screen. A save or a read that ends after the
+   * clinician opened another patient writes nothing here: not that patient's episodes or partograph under this
+   * one's name, and no form of this one's closed or emptied.
+   */
+  private isShown(patientId: string): boolean {
+    return this.patient()?.id === patientId;
+  }
+
+  /**
    * Read when the patient opens and after every write that moves her labour between hospitals or opens one here
    * (a transfer, an arrival without handover, a labour started): she may have left, or come back.
    */
   private loadStayLeftOpen(patientId: string, afterTransfer = false): void {
+    // Review of #1800: a save that finishes after the clinician moved to another patient asks nothing. Asking
+    // would take the counter from the read made for the patient now on screen, whose answer would then be
+    // dropped as an old one: her notice would be missing.
+    if (!this.isShown(patientId)) return;
     const request = ++this.stayLeftRequest;
     this.admissionService.leftInLabour(patientId).subscribe({
       next: (rows) => {
@@ -505,6 +518,7 @@ export class LaborTabComponent {
     this.stayLeftOpen.set(undefined);
     // Another patient, or none: an answer still on its way is for nobody.
     this.stayLeftRequest++;
+    this.episodesLoading.set(false);
     if (patient) {
       this.loadEpisodes(patient.id);
       this.loadStayLeftOpen(patient.id);
@@ -518,6 +532,7 @@ export class LaborTabComponent {
     this.episodesLoading.set(true);
     this.laborService.episodes(patientId).subscribe({
       next: (episodes) => {
+        if (!this.isShown(patientId)) return;
         this.episodes.set(episodes);
         this.episodesLoading.set(false);
         const current = episodes.find((episode) => episode.status === 'ACTIVE') ?? episodes[0];
@@ -530,6 +545,7 @@ export class LaborTabComponent {
         this.loadPreviousEntries(patientId, current?.transferredFromEpisodeId ?? null);
       },
       error: () => {
+        if (!this.isShown(patientId)) return;
         this.toast.error(this.translate.instant('LABOR.LOAD_ERROR'));
         this.episodesLoading.set(false);
       },
@@ -538,8 +554,12 @@ export class LaborTabComponent {
 
   private loadEntries(patientId: string, episodeId: string): void {
     this.laborService.entries(patientId, episodeId).subscribe({
-      next: (entries) => this.entries.set(entries),
-      error: () => this.toast.error(this.translate.instant('LABOR.LOAD_ERROR')),
+      next: (entries) => {
+        if (this.isShown(patientId)) this.entries.set(entries);
+      },
+      error: () => {
+        if (this.isShown(patientId)) this.toast.error(this.translate.instant('LABOR.LOAD_ERROR'));
+      },
     });
   }
 
@@ -551,15 +571,23 @@ export class LaborTabComponent {
     this.previousEntries.set([]);
     if (!episodeId) return;
     this.laborService.entries(patientId, episodeId).subscribe({
-      next: (entries) => this.previousEntries.set(entries),
-      error: () => this.previousEntries.set([]),
+      next: (entries) => {
+        if (this.isShown(patientId)) this.previousEntries.set(entries);
+      },
+      error: () => {
+        if (this.isShown(patientId)) this.previousEntries.set([]);
+      },
     });
   }
 
   private loadDelivery(patientId: string, episodeId: string): void {
     this.laborService.delivery(patientId, episodeId).subscribe({
-      next: (delivery) => this.delivery.set(delivery),
-      error: () => this.delivery.set(null),
+      next: (delivery) => {
+        if (this.isShown(patientId)) this.delivery.set(delivery);
+      },
+      error: () => {
+        if (this.isShown(patientId)) this.delivery.set(null);
+      },
     });
   }
 
@@ -618,6 +646,8 @@ export class LaborTabComponent {
         next: () => {
           this.toast.success(this.translate.instant('LABOR.EPISODE_STARTED'));
           this.saving.set(false);
+          // Saved for a patient no longer on screen: said, and nothing of the patient shown is touched.
+          if (!this.isShown(patient.id)) return;
           this.startFormOpen.set(false);
           this.loadEpisodes(patient.id);
           // Review of #1800: a labour started here means she is here; an earlier departure no longer stands.
@@ -724,6 +754,8 @@ export class LaborTabComponent {
             }
           }
           this.saving.set(false);
+          // Saved for a patient no longer on screen: said, and nothing of the patient shown is touched.
+          if (!this.isShown(patient.id)) return;
           this.entryForm = {};
           this.entryFormOpen.set(false);
           this.loadEpisodes(patient.id);
@@ -896,6 +928,8 @@ export class LaborTabComponent {
             }
           }
           this.saving.set(false);
+          // Saved for a patient no longer on screen: said, and nothing of the patient shown is touched.
+          if (!this.isShown(patient.id)) return;
           this.deliveryFormOpen.set(false);
           this.loadEpisodes(patient.id);
         },
@@ -1023,6 +1057,8 @@ export class LaborTabComponent {
         next: () => {
           this.toast.success(this.translate.instant('LABOR.TRANSFER.DONE'));
           this.saving.set(false);
+          // Saved for a patient no longer on screen: said, and nothing of the patient shown is touched.
+          if (!this.isShown(patient.id)) return;
           this.transferOpen.set(false);
           this.loadEpisodes(patient.id);
           this.loadStayLeftOpen(patient.id, true);
@@ -1068,6 +1104,8 @@ export class LaborTabComponent {
           this.translate.instant('LABOR.ARRIVAL.DONE', { hospital: episode.hospitalName || '—' }),
         );
         this.saving.set(false);
+        // Saved for a patient no longer on screen: said, and nothing of the patient shown is touched.
+        if (!this.isShown(patient.id)) return;
         this.arrivalOpen.set(false);
         this.loadEpisodes(patient.id);
         // Review of #1800: she has come back (A → B → A): the notice of her earlier departure goes.

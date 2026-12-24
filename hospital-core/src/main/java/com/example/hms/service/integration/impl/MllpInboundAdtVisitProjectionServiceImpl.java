@@ -212,7 +212,18 @@ public class MllpInboundAdtVisitProjectionServiceImpl
         VisitProjectionResult result = VisitProjectionResult.ADMISSION_RECONCILED;
         String trigger = ctx.parsed.triggerEvent();
         if (TRIGGER_A03.equalsIgnoreCase(trigger)) {
-            result = applyDischarge(row, ctx);
+            // QA R117 RT-F-02: a stay never ends before it began, on this path as on screen. The discharge
+            // is refused whole (the stay stays as it is, for a person to close) and the caller leaves a
+            // dead letter; the time is never replaced by one the sender did not send.
+            LocalDateTime proposed = ctx.parsed.dischargeDateTime() != null
+                ? ctx.parsed.dischargeDateTime() : LocalDateTime.now();
+            Optional<LocalDateTime> dischargeAt = row.endNotBeforeAdmission(proposed);
+            if (dischargeAt.isEmpty()) {
+                log.warn("ADT visit-sync skipped — A03 discharge time is earlier than the stay's admission "
+                        + "(admission={} hospital={} msgCtrlId={})", row.getId(), ctx.hospitalId, ctx.loggedControlId);
+                return Optional.of(VisitProjectionResult.SKIPPED_INVALID_TIME);
+            }
+            result = applyDischarge(row, ctx, dischargeAt.get());
         } else if (TRIGGER_A02.equalsIgnoreCase(trigger)) {
             result = applyTransfer(row, ctx);
         }
@@ -238,11 +249,7 @@ public class MllpInboundAdtVisitProjectionServiceImpl
      * reporting picks up the closed window without a separate batch
      * job.
      */
-    private VisitProjectionResult applyDischarge(Admission row, ProjectionContext ctx) {
-        LocalDateTime dischargeAt = ctx.parsed.dischargeDateTime() != null
-            ? ctx.parsed.dischargeDateTime()
-            : LocalDateTime.now();
-
+    private VisitProjectionResult applyDischarge(Admission row, ProjectionContext ctx, LocalDateTime dischargeAt) {
         boolean firstTransition = row.getStatus() != AdmissionStatus.DISCHARGED
             && row.getStatus() != AdmissionStatus.DECEASED
             // QA D1516: its bed was released when the voided death closed it.
@@ -467,6 +474,13 @@ public class MllpInboundAdtVisitProjectionServiceImpl
             log.warn("ADT auto-create skipped — patient {} already has an open admission at hospital {}",
                 ctx.patient.getId(), ctx.hospitalId);
             return Optional.empty();
+        }
+        // QA R117 RT-F-02: an A01 says she is admitted, so its admit time is not in the future. One that is
+        // opens no stay (the screen refuses the same), and the caller leaves a dead letter.
+        if (com.example.hms.service.support.StayTimeRule.opensInFuture(ctx.parsed.admitDateTime())) {
+            log.warn("ADT auto-create skipped — A01 admit time is in the future (patient={} hospital={} msgCtrlId={})",
+                ctx.patient.getId(), ctx.hospitalId, ctx.loggedControlId);
+            return Optional.of(VisitProjectionResult.SKIPPED_INVALID_TIME);
         }
 
         Admission admission = buildAdmission(ctx, ac.config(), ac.provider(), ac.department());

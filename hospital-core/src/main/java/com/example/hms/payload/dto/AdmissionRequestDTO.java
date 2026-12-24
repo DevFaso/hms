@@ -43,6 +43,7 @@ public class AdmissionRequestDTO {
     private AcuityLevel acuityLevel;
 
     @NotNull(message = "{admission.admissionDateTime.required}")
+    @com.example.hms.validation.NotInClinicalFuture
     private LocalDateTime admissionDateTime;
 
     private LocalDateTime expectedDischargeDateTime;
