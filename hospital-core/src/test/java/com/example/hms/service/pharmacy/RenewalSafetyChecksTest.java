@@ -60,7 +60,11 @@ class RenewalSafetyChecksTest {
     @Mock private CdsRuleEngine cdsRuleEngine;
     @Mock private AuditEventLogService audit;
 
+    @org.mockito.Spy private com.example.hms.cdshooks.CdsCardText text = com.example.hms.cdshooks.CdsCardText.ENGLISH;
+
     @InjectMocks private RenewalSafetyChecks checks;
+
+    private final UUID requestId = UUID.randomUUID();
 
     private UUID approver;
     private UUID hospitalId;
@@ -109,14 +113,14 @@ class RenewalSafetyChecksTest {
     }
 
     private CdsCriticalBlockException refused(String token, String reason) {
-        return catchThrowableOfType(() -> checks.requirePassed(order, approver, token, reason),
+        return catchThrowableOfType(() -> checks.requirePassed(requestId, order, approver, token, reason),
             CdsCriticalBlockException.class);
     }
 
     @Test
     @DisplayName("nothing found: the approval passes with no token, and nothing is audited")
     void nothingFoundPasses() {
-        assertThatCode(() -> checks.requirePassed(order, approver, null, null)).doesNotThrowAnyException();
+        assertThatCode(() -> checks.requirePassed(requestId, order, approver, null, null)).doesNotThrowAnyException();
         verify(audit, never()).logEvent(any());
     }
 
@@ -134,7 +138,7 @@ class RenewalSafetyChecksTest {
         assertThat(token).startsWith(RenewalSafetyChecks.KEY_PREFIX);
 
         // The engine gives each card a new random id on every read: the token is about what the card says.
-        assertThatCode(() -> checks.requirePassed(order, approver, token, null)).doesNotThrowAnyException();
+        assertThatCode(() -> checks.requirePassed(requestId, order, approver, token, null)).doesNotThrowAnyException();
         ArgumentCaptor<AuditEventRequestDTO> event = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(audit).logEvent(event.capture());
         assertThat(event.getValue().getResourceId()).isEqualTo(order.getId().toString());
@@ -159,13 +163,13 @@ class RenewalSafetyChecksTest {
 
         when(prescriptions.holdsAtSignatureOfSavedOrder(eq(order), any()))
             .thenReturn(holds(card(CdsCard.Indicator.WARNING, "Interaction : warfarine")));
-        assertThat(catchThrowableOfType(() -> checks.requirePassed(order, UUID.randomUUID(), token, null),
+        assertThat(catchThrowableOfType(() -> checks.requirePassed(requestId, order, UUID.randomUUID(), token, null),
             CdsCriticalBlockException.class)).as("another approver").isNotNull();
         verify(audit, never()).logEvent(any());
     }
 
     @Test
-    @DisplayName("a critical finding is approved only with a sufficient reason, which stays on the order")
+    @DisplayName("a critical finding is approved only with a sufficient reason; the audit carries its digest, never its text")
     void aCriticalFindingNeedsAReason() {
         when(prescriptions.holdsAtSignatureOfSavedOrder(eq(order), any()))
             .thenReturn(holds(card(CdsCard.Indicator.CRITICAL, "Interaction majeure")));
@@ -174,13 +178,14 @@ class RenewalSafetyChecksTest {
         CdsCriticalBlockException noReason = refused(token, "ok");
         assertThat(noReason).isNotNull();
         assertThat(noReason.getField()).isEqualTo(RenewalSafetyChecks.REASON_FIELD);
-        assertThat(order.getOverrideReason()).isNull();
 
-        assertThatCode(() -> checks.requirePassed(order, approver, token, "  " + REASON + " ")).doesNotThrowAnyException();
-        assertThat(order.getOverrideReason()).isEqualTo(REASON);
+        assertThatCode(() -> checks.requirePassed(requestId, order, approver, token, "  " + REASON + " ")).doesNotThrowAnyException();
+        assertThat(order.getOverrideReason()).as("the order's reason is the signed one: an approval never writes it").isNull();
         ArgumentCaptor<AuditEventRequestDTO> event = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(audit).logEvent(event.capture());
-        assertThat(String.valueOf(event.getValue().getDetails())).contains("\"criticalAlerts\":1").doesNotContain(REASON);
+        assertThat(String.valueOf(event.getValue().getDetails())).contains("\"criticalAlerts\":1")
+            .contains("\"refillRequestId\":\"" + requestId + "\"").contains("\"reasonLength\":" + REASON.length())
+            .doesNotContain(REASON);
     }
 
     @Test
@@ -206,8 +211,43 @@ class RenewalSafetyChecksTest {
         assertThat(noReason).isNotNull();
         assertThat(noReason.getField()).isEqualTo(RenewalSafetyChecks.REASON_FIELD);
 
-        assertThatCode(() -> checks.requirePassed(order, approver, token, REASON)).doesNotThrowAnyException();
-        assertThat(order.getOverrideReason()).isEqualTo(REASON);
+        assertThatCode(() -> checks.requirePassed(requestId, order, approver, token, REASON)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("Rex on #1814: a confirmation answers one renewal request; a later request of the same order, with the same findings, needs its own")
+    void aConfirmationIsNotReusedForALaterRequest() {
+        when(prescriptions.holdsAtSignatureOfSavedOrder(eq(order), any()))
+            .thenReturn(holds(card(CdsCard.Indicator.WARNING, "Interaction : warfarine")));
+        String first = refused(null, null).getCards().get(0).exceptionKey();
+        assertThatCode(() -> checks.requirePassed(requestId, order, approver, first, null)).doesNotThrowAnyException();
+
+        UUID laterRequest = UUID.randomUUID();
+        CdsCriticalBlockException again = catchThrowableOfType(
+            () -> checks.requirePassed(laterRequest, order, approver, first, null), CdsCriticalBlockException.class);
+        assertThat(again).as("the earlier confirmation passes nothing").isNotNull();
+        assertThat(again.getField()).isEqualTo(RenewalSafetyChecks.FIELD);
+        String second = again.getCards().get(0).exceptionKey();
+        assertThat(second).isNotEqualTo(first);
+        assertThatCode(() -> checks.requirePassed(laterRequest, order, approver, second, null)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("Rex on #1814: the signed override reason is untouched by an approval's reason, which the patient's ordonnance never prints")
+    void theSignedReasonIsNeverWritten() {
+        String signed = "Allergie connue, bénéfice jugé supérieur ; surveillance. ".repeat(18);
+        assertThat(signed.length()).as("near the column's limit: an append would have cut it").isGreaterThan(1000);
+        order.setOverrideReason(signed);
+        order.setAllergiesReviewed(true);
+        when(prescriptions.holdsAtSignatureOfSavedOrder(eq(order), any()))
+            .thenReturn(holds(card(CdsCard.Indicator.CRITICAL, "Interaction majeure")));
+        String token = refused(null, null).getCards().get(0).exceptionKey();
+
+        assertThatCode(() -> checks.requirePassed(requestId, order, approver, token, REASON)).doesNotThrowAnyException();
+
+        assertThat(order.getOverrideReason()).isEqualTo(signed);
+        assertThat(PrescriptionAllergyNotice.overrideReason(order)).isEqualTo(signed.trim()).doesNotContain(REASON);
+        verify(prescriptionRepository, never()).save(any());
     }
 
     @Test
@@ -228,7 +268,7 @@ class RenewalSafetyChecksTest {
             .thenReturn(new PrescriptionService.SignatureHolds(List.of(review), PrescriptionService.DoseReview.RECORDED));
         String token = refused(null, null).getCards().get(0).exceptionKey();
         assertThat(refused(token, null).getField()).isEqualTo(RenewalSafetyChecks.REASON_FIELD);
-        assertThatCode(() -> checks.requirePassed(order, approver, token, REASON)).doesNotThrowAnyException();
+        assertThatCode(() -> checks.requirePassed(requestId, order, approver, token, REASON)).doesNotThrowAnyException();
     }
 
     @Test
@@ -258,7 +298,7 @@ class RenewalSafetyChecksTest {
         when(prescriptions.holdsAtSignatureOfSavedOrder(eq(order), any()))
             .thenReturn(new PrescriptionService.SignatureHolds(List.of(review), PrescriptionService.DoseReview.RECORDED));
         String token = refused(null, null).getCards().get(0).exceptionKey();
-        assertThatCode(() -> checks.requirePassed(order, approver, token, REASON)).doesNotThrowAnyException();
+        assertThatCode(() -> checks.requirePassed(requestId, order, approver, token, REASON)).doesNotThrowAnyException();
     }
 
     @Test
@@ -278,7 +318,7 @@ class RenewalSafetyChecksTest {
     @Test
     @DisplayName("the releaser the signature's gates are asked for is the approver")
     void theGatesAreAskedForTheApprover() {
-        checks.requirePassed(order, approver, null, null);
+        checks.requirePassed(requestId, order, approver, null, null);
         verify(prescriptions).holdsAtSignatureOfSavedOrder(order, approver);
     }
 
@@ -328,7 +368,7 @@ class RenewalSafetyChecksTest {
         assertThat(shown.getCards()).extracting(CdsCard::summary).containsExactly("Allergie documentée : pénicilline");
         String token = shown.getCards().get(0).exceptionKey();
         assertThat(refused(token, null).getField()).as("the allergy card is critical").isEqualTo(RenewalSafetyChecks.REASON_FIELD);
-        assertThatCode(() -> checks.requirePassed(order, approver, token, REASON)).doesNotThrowAnyException();
+        assertThatCode(() -> checks.requirePassed(requestId, order, approver, token, REASON)).doesNotThrowAnyException();
     }
 
     @Test
@@ -350,7 +390,7 @@ class RenewalSafetyChecksTest {
         assertThat(shown).isNotNull();
         assertThat(shown.getCards()).hasSize(1);
         assertThat(shown.getCards().get(0).indicator()).isEqualTo(CdsCard.Indicator.WARNING);
-        assertThatCode(() -> checks.requirePassed(order, approver, shown.getCards().get(0).exceptionKey(), null))
+        assertThatCode(() -> checks.requirePassed(requestId, order, approver, shown.getCards().get(0).exceptionKey(), null))
             .doesNotThrowAnyException();
     }
 

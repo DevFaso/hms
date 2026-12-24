@@ -238,7 +238,7 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
             requireRefillable(prescription);
             // QA R117 RT-K: the order is read as its signature would read it now (interactions, duplicates, dose,
             // the allergies recorded since): whatever is found is shown first, and approved only once acknowledged.
-            renewalChecks.requirePassed(prescription, deciderId,
+            renewalChecks.requirePassed(refill.getId(), prescription, deciderId,
                 decision == null ? null : decision.getChecksToken(),
                 decision == null ? null : decision.getChecksReason());
             releaseRefillToPharmacy(prescription);

@@ -223,6 +223,22 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
         }
     }
 
+    /**
+     * The time an edit leaves on the summary. The portal sends the stored time back, having no field for it: when
+     * that unchanged time is before the stay's admission (a draft from before the rule, or an admission corrected
+     * since), it is dropped, so the corrected day stands alone and the summary can be signed. A time the request
+     * states itself was checked above and is kept.
+     */
+    private LocalDateTime timeToKeep(Encounter encounter, DischargeSummaryRequestDTO request, LocalDateTime heldTime) {
+        LocalDateTime sent = request.getDischargeTime();
+        boolean unchanged = java.util.Objects.equals(toTheSecond(sent), toTheSecond(heldTime));
+        if (unchanged && encounter != null && encounter.getAdmissionId() != null
+                && com.example.hms.service.support.StayTimeRule.endsBeforeStart(toTheSecond(sent), toTheSecond(startOf(encounter)))) {
+            return null;
+        }
+        return sent;
+    }
+
     private static LocalDateTime toTheSecond(LocalDateTime time) {
         return time == null ? null : time.truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
     }
@@ -249,6 +265,15 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
         if (com.example.hms.service.support.StayTimeRule.endsBeforeStart(day, startOf(summary.getEncounter()))) {
             throw new BusinessException(com.example.hms.service.support.StayTimeRule.END_BEFORE_START,
                 com.example.hms.utility.DisplayDates.date(startOf(summary.getEncounter()).toLocalDate()));
+        }
+        // The stored time of a stay too (review of #1814): a draft whose day was corrected kept a time before
+        // the admission. Saving the summary again drops such a time (the portal has no field for it).
+        Encounter encounter = summary.getEncounter();
+        if (encounter != null && encounter.getAdmissionId() != null
+                && com.example.hms.service.support.StayTimeRule.endsBeforeStart(
+                    toTheSecond(summary.getDischargeTime()), toTheSecond(startOf(encounter)))) {
+            throw new BusinessException(com.example.hms.service.support.StayTimeRule.END_BEFORE_START,
+                com.example.hms.utility.DisplayDates.date(startOf(encounter).toLocalDate()));
         }
         java.time.LocalDate latest = latestSignableDay(LocalDateTime.now(java.time.Clock.systemDefaultZone()),
             com.example.hms.utility.HospitalTime.zoneOf(summary.getHospital()));
@@ -311,7 +336,7 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
 
         // Update fields
         existing.setDischargeDate(request.getDischargeDate());
-        existing.setDischargeTime(request.getDischargeTime());
+        existing.setDischargeTime(timeToKeep(existing.getEncounter(), request, existing.getDischargeTime()));
         existing.setDisposition(request.getDisposition());
         existing.setDischargeDiagnosis(request.getDischargeDiagnosis());
         existing.setHospitalCourse(request.getHospitalCourse());

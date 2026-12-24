@@ -62,7 +62,9 @@ import java.util.UUID;
  * </ul>
  * Whatever is found is answered to the first press of « Approuver » with the cards and a token; the approval
  * passes only when the same findings come back with that token (so they were shown), and with a written reason
- * whenever a card is critical or is one the signature holds ({@link #needsReason}). The acknowledgement is audited.
+ * whenever a card is critical or is one the signature holds ({@link #needsReason}). The acknowledgement is audited
+ * (the request, the counts, the reason's digest). The order itself is never written by an approval's reason: its
+ * override reason is the signed one.
  *
  * <p>The engine's cards are read through the signature's own gates
  * ({@code PrescriptionService#holdsAtSignatureOfSavedOrder}), so an approval never releases with one confirmation
@@ -90,16 +92,13 @@ public class RenewalSafetyChecks {
     static final String MSG_DOSE_REVIEW_FIRST = "patient.refill.approve.doseReviewFirst";
     static final String MSG_DOSE_REVIEW_OWN = "patient.refill.approve.doseReviewOwn";
 
-    /** {@code Prescription.overrideReason}'s {@code @Size}. */
-    private static final int REASON_MAX = 1024;
-    private static final String REASON_SEPARATOR = " | ";
-
     private final PrescriptionService prescriptions;
     private final PrescriptionRepository prescriptionRepository;
     private final DispenseRepository dispenseRepository;
     private final CurrentAllergyRecheck allergyRecheck;
     private final CdsRuleEngine cdsRuleEngine;
     private final AuditEventLogService audit;
+    private final com.example.hms.cdshooks.CdsCardText text;
 
     /** The order as the prescriber wrote it, with its dates and the count of its running namesakes. */
     public RenewalOrderContextDTO contextOf(Prescription order) {
@@ -196,12 +195,13 @@ public class RenewalSafetyChecks {
      *         its review or was stopped, a dose review not recorded, findings not shown yet (or changed since),
      *         or a missing reason
      */
-    public void requirePassed(Prescription order, UUID approverUserId, String givenToken, String givenReason) {
+    public void requirePassed(UUID requestId, Prescription order, UUID approverUserId, String givenToken,
+                              String givenReason) {
         List<CdsCard> found = findings(order, approverUserId);
         if (found.isEmpty()) {
             return;
         }
-        String token = token(order, approverUserId, found);
+        String token = token(requestId, order, approverUserId, found);
         List<CdsCard> shown = found.stream().map(card -> card.withExceptionKey(KEY_PREFIX + token)).toList();
         if (!token.equals(stripPrefix(givenToken))) {
             throw new CdsCriticalBlockException(MessageUtil.resolveOrRaw(MSG_CONFIRM), shown, FIELD);
@@ -211,10 +211,9 @@ public class RenewalSafetyChecks {
         if (reasoned && !ClinicalOverrideReason.isSufficient(reason)) {
             throw new CdsCriticalBlockException(MessageUtil.resolveOrRaw("clinical.override.reasonMin"), shown, REASON_FIELD);
         }
-        if (reasoned) {
-            keepReason(order, reason);
-        }
-        auditAfterCommit(order, approverUserId, found, token, reasoned ? reason : null);
+        // The order is not written: its override reason is the SIGNED one (it is in the signature's record and
+        // may be printed on the patient's ordonnance), and a renewal's reason never joins or shortens it.
+        auditAfterCommit(requestId, order, approverUserId, found, token, reasoned ? reason : null);
     }
 
     /**
@@ -224,21 +223,6 @@ public class RenewalSafetyChecks {
      */
     public static boolean needsReason(CdsCard card) {
         return card.indicator() == CdsCard.Indicator.CRITICAL || card.needsReasonAtSignature() || card.requiresReview();
-    }
-
-    /**
-     * The reason stays on the order, where the reason of a signature stays (the caller saves the order with the
-     * released fill). When both do not fit the column, the older text is cut: this approval rests on the new one.
-     */
-    private static void keepReason(Prescription order, String reason) {
-        String held = order.getOverrideReason();
-        if (held == null || held.isBlank()) {
-            order.setOverrideReason(reason);
-        } else if (!held.contains(reason)) {
-            int room = REASON_MAX - reason.length() - REASON_SEPARATOR.length();
-            order.setOverrideReason(room > 0
-                ? held.substring(0, Math.min(room, held.length())) + REASON_SEPARATOR + reason : reason);
-        }
     }
 
     /** What the approval must be shown: the engine's cards, the allergy cards, the other running orders. */
@@ -324,17 +308,19 @@ public class RenewalSafetyChecks {
             .toList();
         String detail = MessageUtil.resolveOrRaw("refill.checks.otherOrders.detail", String.join(" ; ", named));
         return Optional.of(new CdsCard(summary, detail, CdsCard.Indicator.WARNING,
-            new Source(MessageUtil.resolveOrRaw("refill.checks.source"), null, null),
+            new Source(text.get("cds.source.renewalOrders", "e-Keneya renewal review"), null, null),
             null, null, null, "renewal-other-orders-" + order.getId()));
     }
 
     /**
-     * What the acknowledgement answers: this order, this approver and these findings as they read (the cards'
+     * What the acknowledgement answers: this renewal request (a later request for the same order, with the same
+     * findings, is confirmed for itself), this order, this approver and these findings as they read (the cards'
      * own identifiers are random, so their wording is what is compared). A finding added, removed or reworded
      * since the cards were shown gives another token, and the cards are shown again.
      */
-    static String token(Prescription order, UUID approverUserId, List<CdsCard> found) {
-        StringBuilder payload = new StringBuilder().append(order.getId()).append('|').append(approverUserId);
+    static String token(UUID requestId, Prescription order, UUID approverUserId, List<CdsCard> found) {
+        StringBuilder payload = new StringBuilder().append(requestId).append('|').append(order.getId())
+            .append('|').append(approverUserId);
         found.stream()
             .map(card -> card.indicator() + "|" + card.summary() + "|" + card.detail())
             .sorted()
@@ -359,18 +345,23 @@ public class RenewalSafetyChecks {
         return trimmed.startsWith(KEY_PREFIX) ? trimmed.substring(KEY_PREFIX.length()) : trimmed;
     }
 
-    /** Ids, digests and counts only, as the prescription's own override audit (the row is not encrypted). */
-    private void auditAfterCommit(Prescription order, UUID approverUserId, List<CdsCard> found, String token,
-                                  String reason) {
+    /**
+     * Ids, digests and counts only, as the prescription's own override audit (the row is not encrypted, and its
+     * readers are not all clinicians): the reason's digest and length, never its text.
+     */
+    private void auditAfterCommit(UUID requestId, Prescription order, UUID approverUserId, List<CdsCard> found,
+                                  String token, String reason) {
         UUID orderId = order.getId();
         UUID patientId = order.getPatient() != null ? order.getPatient().getId() : null;
         UUID assignmentId = order.getAssignment() != null ? order.getAssignment().getId() : null;
         long critical = found.stream().filter(card -> card.indicator() == CdsCard.Indicator.CRITICAL).count();
         long held = found.stream().filter(RenewalSafetyChecks::needsReason).count();
-        String details = "{\"findings\":" + found.size() + ",\"criticalAlerts\":" + critical
+        String details = "{\"refillRequestId\":" + (requestId == null ? "null" : "\"" + requestId + "\"")
+            + ",\"findings\":" + found.size() + ",\"criticalAlerts\":" + critical
             + ",\"heldAlerts\":" + held
             + ",\"checksToken\":\"" + token + "\",\"reasonDigest\":"
-            + (reason == null ? "null" : "\"" + digest(reason) + "\"") + "}";
+            + (reason == null ? "null" : "\"" + digest(reason) + "\"")
+            + ",\"reasonLength\":" + (reason == null ? 0 : reason.length()) + "}";
         TransactionCallbacks.afterCommit(() -> {
             try {
                 audit.logEvent(AuditEventRequestDTO.builder()

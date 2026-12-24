@@ -489,6 +489,23 @@ class AdmissionServiceImplTest {
         assertThat(admission.getChiefComplaint()).isEqualTo("Complainte corrigée");
     }
 
+    /** Review of #1814: the same refusal at the admission itself, before anything is saved. */
+    @Test
+    void rtk_anExpectedDischargeBeforeTheAdmissionIsRefusedAtAdmission() {
+        patient.setGender("FEMALE");
+        AdmissionRequestDTO request = midwifeRequest(com.example.hms.enums.AdmissionType.LABOR_DELIVERY);
+        request.setAdmissionDateTime(java.time.LocalDateTime.now().minusHours(1));
+        request.setExpectedDischargeDateTime(java.time.LocalDateTime.now().minusDays(1));
+
+        assertThatThrownBy(() -> service.admitPatient(request))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .satisfies(e -> {
+                assertThat(e).extracting("messageKey").isEqualTo("stay.end.beforeStart");
+                assertThat(((com.example.hms.exception.FieldBusinessException) e).getField()).isEqualTo("expectedDischargeDateTime");
+            });
+        verify(admissionRepository, never()).save(any());
+    }
+
     /** QA R117 RT-K: an expected end before the admission is refused on its field, and nothing is saved. */
     @Test
     void rtk_anExpectedDischargeBeforeTheAdmissionIsRefusedOnEdit() {

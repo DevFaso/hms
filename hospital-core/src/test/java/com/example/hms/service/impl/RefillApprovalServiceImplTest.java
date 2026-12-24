@@ -253,7 +253,7 @@ class RefillApprovalServiceImplTest {
         service.approve(auth, refillId, decision);
 
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(renewalChecks, prescriptionRepository);
-        order.verify(renewalChecks).requirePassed(prescription, userId, "renewal:abc",
+        order.verify(renewalChecks).requirePassed(refillId, prescription, userId, "renewal:abc",
                 "Bénéfice supérieur au risque, surveillance prévue");
         order.verify(prescriptionRepository).save(prescription);
     }
@@ -266,7 +266,7 @@ class RefillApprovalServiceImplTest {
         when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pending));
         org.mockito.Mockito.doThrow(new com.example.hms.cdshooks.CdsCriticalBlockException("read these first", List.of(),
                 com.example.hms.service.pharmacy.RenewalSafetyChecks.FIELD))
-            .when(renewalChecks).requirePassed(eq(prescription), eq(userId), any(), any());
+            .when(renewalChecks).requirePassed(eq(refillId), eq(prescription), eq(userId), any(), any());
 
         assertThatThrownBy(() -> service.approve(auth, refillId, new RefillDecisionRequestDTO()))
                 .isInstanceOf(com.example.hms.cdshooks.CdsCriticalBlockException.class);
@@ -289,7 +289,7 @@ class RefillApprovalServiceImplTest {
         service.pause(auth, refillId, decision);
         service.reject(auth, refillId, decision);
 
-        verify(renewalChecks, never()).requirePassed(any(), any(), any(), any());
+        verify(renewalChecks, never()).requirePassed(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -870,7 +870,7 @@ class RefillApprovalServiceImplTest {
                 .matches(e -> "patient.refill.approveNotRefillable".equals(((com.example.hms.exception.BusinessException) e).getMessageKey()));
 
         // Review of #1814: no alert is shown, and no reason asked, for an order refused whatever the answer.
-        verify(renewalChecks, never()).requirePassed(any(), any(), any(), any());
+        verify(renewalChecks, never()).requirePassed(any(), any(), any(), any(), any());
         // The whole point: never leave a request APPROVED with nothing behind it.
         assertThat(pending.getStatus()).isEqualTo(RefillStatus.REQUESTED);
         verify(refillRequestRepository, never()).save(any(RefillRequest.class));

@@ -389,6 +389,32 @@ class DischargeSummaryServiceImplTest {
         }
     }
 
+    /** Review of #1814: the signature reads the stored time of a stay too; saving the summary again drops a time before the admission. */
+    @Test void rtk_aStoredTimeBeforeTheAdmissionIsNotSignedAndAnEditDropsIt() {
+        java.time.LocalDateTime admittedAt = LocalDate.now().atTime(10, 0);
+        stayAdmittedAt(admittedAt);
+        summary.setDischargeDate(LocalDate.now());
+        summary.setDischargeTime(admittedAt.minusHours(2).plusNanos(123_456_000));
+        when(dischargeSummaryRepository.findById(summaryId)).thenReturn(Optional.of(summary));
+
+        assertThatThrownBy(() -> service.finalizeDischargeSummary(summaryId, "Dr. Sig", staffId, Locale.ENGLISH))
+            .isInstanceOf(BusinessException.class).extracting("messageKey").isEqualTo("stay.end.beforeStart");
+        assertThat(summary.getIsFinalized()).isFalse();
+
+        // The way out: the portal sends the stored time back with the day, and the edit drops it.
+        DischargeSummaryRequestDTO req = buildRequest();
+        req.setDischargeDate(LocalDate.now());
+        req.setDischargeTime(admittedAt.minusHours(2));
+        when(dischargeSummaryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        service.updateDischargeSummary(summaryId, req, Locale.ENGLISH);
+        assertThat(summary.getDischargeTime()).isNull();
+
+        // A time at or after the admission is kept as sent.
+        req.setDischargeTime(admittedAt.plusHours(3));
+        service.updateDischargeSummary(summaryId, req, Locale.ENGLISH);
+        assertThat(summary.getDischargeTime()).isEqualTo(admittedAt.plusHours(3));
+    }
+
     @Test void rtk_aNewSummaryDatedBeforeTheAdmissionIsRefused() {
         stayAdmittedAt(java.time.LocalDateTime.now().minusDays(2));
         createPathStubs();
