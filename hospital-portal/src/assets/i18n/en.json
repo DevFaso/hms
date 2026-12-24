@@ -13284,7 +13284,7 @@
       "SUBMIT": "Record the run",
       "SAVED_ACCEPTED": "QC run recorded and accepted.",
       "SAVED_REJECTED": "QC run recorded as rejected. Results for this test are held.",
-      "SAVED_NOT_EVALUABLE": "Control recorded as not evaluable: no target is set for this level.",
+      "SAVED_NOT_EVALUABLE": "Control recorded as not evaluable: no target is set for this level. If a rejected control is holding this test’s results, this control will not lift the hold: set the target first, then rerun the control.",
       "LOT_MISMATCH": "This lot ({{lot}}) is not the lot of the target ({{target}}). Check the lot entered; a target holds for the lot it was set for.",
       "SAVE_FAILED": "Could not record the QC run.",
       "TESTS_LOAD_FAILED": "Could not load the list of tests.",
@@ -13292,7 +13292,7 @@
     },
     "TARGET": {
       "CURRENT": "Target: mean {{mean}}, SD {{sd}} (lot {{lot}})",
-      "NONE": "No target for this level: the control cannot be judged. It will be recorded as not evaluable and will not count as a conforming control. Ask the laboratory director to set the target.",
+      "NONE": "No target for this level: the control cannot be judged. It will be recorded as not evaluable and will not count as a conforming control. Ask the laboratory director to set the target. If a rejected control is holding this test’s results, this control will not lift the hold: set the target first, then rerun the control.",
       "EDIT_TITLE": "Target for this level (lab director)",
       "MEAN": "Target mean",
       "SD": "Target SD",

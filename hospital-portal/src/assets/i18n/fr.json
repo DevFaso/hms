@@ -13284,7 +13284,7 @@
       "SUBMIT": "Enregistrer le contrôle",
       "SAVED_ACCEPTED": "Contrôle enregistré et accepté.",
       "SAVED_REJECTED": "Contrôle enregistré comme rejeté. Les résultats de cette analyse sont bloqués.",
-      "SAVED_NOT_EVALUABLE": "Contrôle enregistré comme non évaluable : aucune cible n’est définie pour ce niveau.",
+      "SAVED_NOT_EVALUABLE": "Contrôle enregistré comme non évaluable : aucune cible n’est définie pour ce niveau. Si un contrôle rejeté retient les résultats de ce test, ce contrôle ne lèvera pas la retenue : définissez d’abord la cible, puis refaites le contrôle.",
       "LOT_MISMATCH": "Ce lot ({{lot}}) n’est pas celui de la cible ({{target}}). Vérifiez le lot saisi ; une cible vaut pour le lot pour lequel elle a été définie.",
       "SAVE_FAILED": "Impossible d’enregistrer le contrôle.",
       "TESTS_LOAD_FAILED": "Impossible de charger la liste des analyses.",
@@ -13292,7 +13292,7 @@
     },
     "TARGET": {
       "CURRENT": "Cible : moyenne {{mean}}, ÉT {{sd}} (lot {{lot}})",
-      "NONE": "Aucune cible pour ce niveau : le contrôle ne peut pas être jugé. Il sera enregistré comme non évaluable et ne comptera pas comme contrôle conforme. Demandez au directeur du laboratoire de définir la cible.",
+      "NONE": "Aucune cible pour ce niveau : le contrôle ne peut pas être jugé. Il sera enregistré comme non évaluable et ne comptera pas comme contrôle conforme. Demandez au directeur du laboratoire de définir la cible. Si un contrôle rejeté retient les résultats de ce test, ce contrôle ne lèvera pas la retenue : définissez d’abord la cible, puis refaites le contrôle.",
       "EDIT_TITLE": "Cible de ce niveau (biologiste responsable)",
       "MEAN": "Moyenne cible",
       "SD": "Écart-type cible",

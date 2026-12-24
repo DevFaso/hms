@@ -304,6 +304,47 @@ class TransfusionRepeatScreenPostgresIT {
             .isInstanceOf(BusinessException.class);
     }
 
+    private Object invalidatedAt(UUID requestId) {
+        return entityManager.createNativeQuery(
+                "SELECT invalidated_at FROM clinical.transfusion_crossmatches WHERE request_id = :r")
+            .setParameter("r", requestId).getSingleResult();
+    }
+
+    @Test
+    @DisplayName("QA r117: a corrected group marks the open request's crossmatch here, not a closed request's nor another hospital's")
+    void correctedGroupMarksOnlyTheStandingCrossmatchesOfThisHospital() {
+        UUID elsewhere = UUID.randomUUID();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            entityManager.createNativeQuery("SET LOCAL session_replication_role = replica").executeUpdate();
+            String tag = UUID.randomUUID().toString().substring(0, 8);
+            entityManager.createNativeQuery("""
+                INSERT INTO hospital.hospitals (id, code, name, active, created_at, updated_at)
+                VALUES (:id, :code, :name, true, now(), now())
+                """).setParameter("id", elsewhere).setParameter("code", "CX11B-" + tag)
+                .setParameter("name", "Hopital CX11 B " + tag).executeUpdate();
+        });
+        when(roleValidator.requireActiveHospitalId()).thenReturn(elsewhere);
+        service.recordBloodGroup(screen(AboGroup.A, RhFactor.POSITIVE, null));
+        TransfusionRequestResponseDTO atOtherHospital = request();
+        crossmatch(atOtherHospital.getId(), unit(AboGroup.A, RhFactor.POSITIVE).getId());
+
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospital);
+        service.recordBloodGroup(screen(AboGroup.A, RhFactor.POSITIVE, null));
+        TransfusionRequestResponseDTO open = request();
+        crossmatch(open.getId(), unit(AboGroup.A, RhFactor.POSITIVE).getId());
+        TransfusionRequestResponseDTO closed = request();
+        crossmatch(closed.getId(), unit(AboGroup.A, RhFactor.POSITIVE).getId());
+        service.cancelRequest(closed.getId(), "CX-011 no longer needed");
+
+        service.recordBloodGroup(screen(AboGroup.O, RhFactor.POSITIVE, "CX-011 sample mislabelled"));
+
+        assertThat(invalidatedAt(open.getId())).as("the open request's crossmatch is marked").isNotNull();
+        assertThat(invalidatedAt(closed.getId())).as("a closed request is history").isNull();
+        assertThat(invalidatedAt(atOtherHospital.getId())).as("another hospital's crossmatch is its own").isNull();
+        assertThat(service.listCrossmatches(open.getId())).singleElement()
+            .satisfies(row -> assertThat(row.getInvalidationReason()).isEqualTo("PATIENT_GROUP_CHANGED"));
+    }
+
     @Test
     @DisplayName("a screen lapsed since the crossmatch stops the issue; the repeat lets it go")
     void lapsedScreenStopsTheIssueUntilRepeated() {

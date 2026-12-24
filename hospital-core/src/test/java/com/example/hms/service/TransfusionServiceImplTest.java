@@ -3388,6 +3388,85 @@ class TransfusionServiceImplTest {
         verify(administrationRepository, never()).save(any());
     }
 
+    // ── QA r117 (review of #1813): an emergency release made since the mark still reaches the bedside ──
+
+    /** A marked crossmatch on an EMERGENCY request of a patient now typed O+, its bag out, released at the given time. */
+    private TransfusionAdministrationRequestDTO hangOfAMarkedBagReleased(RhFactor bagRh,
+            com.example.hms.enums.EmergencyReleaseType type, LocalDateTime markedAt, LocalDateTime releasedAt) {
+        TransfusionRequest request = request(group(AboGroup.O, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE), TransfusionUrgency.EMERGENCY);
+        BloodUnit bag = unit(AboGroup.O, bagRh, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.ISSUED);
+        bag.setRequest(request);
+        TransfusionCrossmatch crossmatch = usableCrossmatch(request, bag);
+        crossmatch.setInvalidatedAt(markedAt);
+        crossmatch.setInvalidationReason(TransfusionCrossmatch.INVALIDATED_GROUP_CHANGED);
+        when(releaseRepository.findFirstByRequest_IdAndBloodUnit_IdOrderByIssuedAtDesc(request.getId(), bag.getId()))
+            .thenReturn(Optional.of(com.example.hms.model.EmergencyBloodRelease.builder()
+                .request(request).bloodUnit(bag).releaseType(type).issuedAt(releasedAt).build()));
+        UUID secondUserId = UUID.randomUUID();
+        when(staffRepository.findByUserIdAndHospitalId(secondUserId, hospitalId)).thenReturn(Optional.of(second));
+        when(administrationRepository.save(any(TransfusionAdministration.class))).thenAnswer(call -> call.getArgument(0));
+        return TransfusionAdministrationRequestDTO.builder().verificationMethod("WRISTBAND_SCAN").identityConfirmed(true)
+            .requestId(request.getId()).bloodUnitId(bag.getId()).verifiedByUserId(secondUserId).build();
+    }
+
+    @Test
+    void r117_aBagReleasedUncrossmatchedSinceTheMarkIsHung() {
+        LocalDateTime marked = LocalDateTime.now().minusMinutes(30);
+        TransfusionAdministrationRequestDTO hang = hangOfAMarkedBagReleased(RhFactor.NEGATIVE,
+            com.example.hms.enums.EmergencyReleaseType.UNCROSSMATCHED, marked, marked.plusMinutes(10));
+
+        assertThat(service.startAdministration(hang)).isNotNull();
+        verify(administrationRepository).save(any(TransfusionAdministration.class));
+    }
+
+    @Test
+    void r117_anOPositiveBagReleasedOnADocumentedDecisionSinceTheMarkIsHung() {
+        LocalDateTime marked = LocalDateTime.now().minusMinutes(30);
+        TransfusionAdministrationRequestDTO hang = hangOfAMarkedBagReleased(RhFactor.POSITIVE,
+            com.example.hms.enums.EmergencyReleaseType.O_POSITIVE_DECISION, marked, marked.plusMinutes(10));
+
+        assertThat(service.startAdministration(hang)).isNotNull();
+        verify(administrationRepository).save(any(TransfusionAdministration.class));
+    }
+
+    @Test
+    void r117_aReleaseMadeBeforeTheMarkDoesNotCount_theMarkWins() {
+        LocalDateTime marked = LocalDateTime.now().minusMinutes(30);
+        TransfusionAdministrationRequestDTO uncrossmatched = hangOfAMarkedBagReleased(RhFactor.NEGATIVE,
+            com.example.hms.enums.EmergencyReleaseType.UNCROSSMATCHED, marked, marked.minusMinutes(10));
+        TransfusionAdministrationRequestDTO documented = hangOfAMarkedBagReleased(RhFactor.POSITIVE,
+            com.example.hms.enums.EmergencyReleaseType.O_POSITIVE_DECISION, marked, marked.minusMinutes(10));
+
+        assertThatThrownBy(() -> service.startAdministration(uncrossmatched))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                refused -> assertThat(refused.getMessageKey()).isEqualTo("transfusion.administration.crossmatchInvalidated"));
+        assertThatThrownBy(() -> service.startAdministration(documented))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                refused -> assertThat(refused.getMessageKey()).isEqualTo("transfusion.administration.crossmatchInvalidated"));
+        verify(administrationRepository, never()).save(any());
+    }
+
+    @Test
+    void r117_theRequestSaysWhichMarkedBagWasReleasedSince_soTheScreenOffersTheStartAgain() {
+        TransfusionRequest request = request(group(AboGroup.O, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE), TransfusionUrgency.EMERGENCY);
+        BloodUnit released = unit(AboGroup.O, RhFactor.NEGATIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.ISSUED);
+        BloodUnit held = unit(AboGroup.O, RhFactor.POSITIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.CROSSMATCHED);
+        LocalDateTime marked = LocalDateTime.now().minusMinutes(30);
+        TransfusionCrossmatch ofReleased = TransfusionCrossmatch.builder().request(request).bloodUnit(released)
+            .hospital(hospital).compatible(Boolean.TRUE).performedAt(marked.minusHours(1)).invalidatedAt(marked).build();
+        TransfusionCrossmatch ofHeld = TransfusionCrossmatch.builder().request(request).bloodUnit(held)
+            .hospital(hospital).compatible(Boolean.TRUE).performedAt(marked.minusHours(1)).invalidatedAt(marked).build();
+        com.example.hms.model.EmergencyBloodRelease release = com.example.hms.model.EmergencyBloodRelease.builder()
+            .request(request).bloodUnit(released).releaseType(com.example.hms.enums.EmergencyReleaseType.UNCROSSMATCHED)
+            .issuedAt(marked.plusMinutes(5)).build();
+        com.example.hms.mapper.TransfusionMapper plain = new com.example.hms.mapper.TransfusionMapper(java.time.Clock.systemDefaultZone());
+
+        assertThat(plain.toDto(ofReleased, List.of(release)).isReleasedSinceInvalidation()).isTrue();
+        assertThat(plain.toDto(ofHeld, List.of(release)).isReleasedSinceInvalidation()).isFalse();
+        release.setIssuedAt(marked.minusMinutes(5));
+        assertThat(plain.toDto(ofReleased, List.of(release)).isReleasedSinceInvalidation()).isFalse();
+    }
+
     @Test
     void r117_repeatingTheCrossmatchClearsTheMark() {
         TransfusionRequest request = request(group(AboGroup.A, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE), TransfusionUrgency.ROUTINE);

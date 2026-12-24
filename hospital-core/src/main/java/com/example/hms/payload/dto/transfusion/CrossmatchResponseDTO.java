@@ -33,6 +33,11 @@ public class CrossmatchResponseDTO {
      */
     private LocalDateTime invalidatedAt;
     private String invalidationReason;
+    /**
+     * QA r117: an emergency release let this bag out after the result was marked. The bedside start is then
+     * offered again (the server allows it); the screens read this flag, they do not derive it.
+     */
+    private boolean releasedSinceInvalidation;
 
     /** QA D3351: what makes it « compatibilisé » for an allo-immunised patient; null otherwise. */
     private LocalDateTime sampleCollectedAt;

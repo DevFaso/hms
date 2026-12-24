@@ -1785,11 +1785,13 @@ export class TransfusionComponent implements OnInit {
 
   /**
    * QA r117: the crossmatch of this bag was invalidated by the server (the patient's group was corrected, or
-   * antibodies were found, after it). It is shown as to be redone and nothing is offered on it: the mark is
-   * read from the server, never recomputed here.
+   * antibodies were found, after it) and no emergency release has let the bag out since. It is shown as to be
+   * redone and nothing is offered on it. A bag released since the mark keeps its bedside start, as the server
+   * allows it. Both facts are read from the server, never recomputed here.
    */
-  crossmatchInvalidated(unitId: string): boolean {
-    return !!this.crossmatchFor(unitId)?.invalidatedAt;
+  crossmatchBlocks(unitId: string): boolean {
+    const crossmatch = this.crossmatchFor(unitId);
+    return !!crossmatch?.invalidatedAt && !crossmatch.releasedSinceInvalidation;
   }
 
   /** A bag on the open request found incompatible while it is running. Nothing stops it: the clinician decides. */

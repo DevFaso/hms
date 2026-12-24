@@ -184,6 +184,22 @@ describe('TransfusionComponent — r117 (invalidated crossmatch, volume, bedside
     expect(button('redo-crossmatch')).toBeNull();
   });
 
+  it("D2: a bag an emergency release let out since the mark keeps « Poser l'unité »", () => {
+    setUp(
+      ['ROLE_NURSE'],
+      request({
+        status: 'ISSUED',
+        units: [unit({ status: 'ISSUED' })],
+        crossmatches: [{ ...invalidated(), releasedSinceInvalidation: true }],
+      }),
+    );
+
+    // The server allows this start: the screen offers it, and still never prints « Compatible ».
+    expect(button('hang-unit')).not.toBeNull();
+    expect(q('xm-blocks-u1')).toBeNull();
+    expect(q('xm-invalidated-u1')).not.toBeNull();
+  });
+
   it('D2: a refusal stays in the panel after the toast, and the panel is read again', () => {
     setUp(['ROLE_LAB_SCIENTIST'], request());
     tx.issueUnit.and.returnValue(refusal('La poche UNIT-A1 ne peut pas être délivrée.'));

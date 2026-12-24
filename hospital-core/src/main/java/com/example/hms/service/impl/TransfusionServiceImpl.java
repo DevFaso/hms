@@ -2359,8 +2359,18 @@ public class TransfusionServiceImpl implements TransfusionService {
         }
         if (crossmatch.isInvalidated()) {
             // QA r117: marked when the group was corrected, even if the pairing would pass the rules again.
-            throw new FieldBusinessException(FIELD_BLOOD_UNIT_ID, "transfusion.administration.crossmatchInvalidated",
-                unit.getUnitNumber());
+            // Review of #1813: an emergency release made since the mark let this bag out knowing the result no
+            // longer stood (the release form offers exactly such a bag). It is then held to what a bag with no
+            // crossmatch is held to, and to the group and antibody re-check below; a release made before the
+            // mark does not count.
+            if (!releasedSinceInvalidation(request, unit, crossmatch)) {
+                throw new FieldBusinessException(FIELD_BLOOD_UNIT_ID, "transfusion.administration.crossmatchInvalidated",
+                    unit.getUnitNumber());
+            }
+            if (foundIncompatibleForPatient(request, unit)) {
+                throw new FieldBusinessException(FIELD_BLOOD_UNIT_ID, "transfusion.issue.crossmatchIncompatible",
+                    unit.getUnitNumber());
+            }
         }
         PatientBloodGroup screen = currentScreen(request);
         if (screen != null
@@ -2381,12 +2391,23 @@ public class TransfusionServiceImpl implements TransfusionService {
         if (release == null) {
             return false;
         }
+        if (crossmatch != null && crossmatch.isInvalidated() && !crossmatch.isReleasedSinceInvalidation(release)) {
+            // QA r117: documented before the result was marked, so it knew nothing of the correction.
+            return false;
+        }
         if (crossmatch != null && !Boolean.TRUE.equals(crossmatch.getCompatible())
                 && (release.getReleaseType() != EmergencyReleaseType.SEROLOGICALLY_INCOMPATIBLE
                     || release.getIssuedAt().isBefore(crossmatch.getPerformedAt()))) {
             return false;
         }
         return documentedReleaseAllows(request, unit);
+    }
+
+    /** QA r117: the latest release of this bag on this request, of any kind, was made once the result was marked. */
+    private boolean releasedSinceInvalidation(TransfusionRequest request, BloodUnit unit, TransfusionCrossmatch crossmatch) {
+        return releaseRepository.findFirstByRequest_IdAndBloodUnit_IdOrderByIssuedAtDesc(request.getId(), unit.getId())
+            .filter(crossmatch::isReleasedSinceInvalidation)
+            .isPresent();
     }
 
     /** The latest release of this bag on this request, when it carried a reason and a name. */

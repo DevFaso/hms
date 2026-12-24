@@ -30,15 +30,18 @@ public interface TransfusionCrossmatchRepository extends JpaRepository<Transfusi
                                                  @Param("requestId") UUID requestId);
 
     /**
-     * QA r117: the compatible results of a patient that are still being acted on: their request is open and the
-     * bag is reserved or out (a running bag is still ISSUED). These are what a corrected group invalidates.
+     * QA r117: the compatible results of a patient that could still be acted on: their request is open and the
+     * bag is in a state from which that result can still send it out: reserved, out (a running bag is still
+     * ISSUED), or back in stock (RETURNED fit for stock, AVAILABLE again) with its result still on file. These
+     * are what a corrected group invalidates.
      */
     @Query("SELECT c FROM TransfusionCrossmatch c WHERE c.request.patient.id = :patientId "
         + "AND c.hospital.id = :hospitalId AND c.compatible = TRUE AND c.invalidatedAt IS NULL "
         + "AND c.request.status NOT IN (com.example.hms.enums.TransfusionRequestStatus.COMPLETED, "
         + "com.example.hms.enums.TransfusionRequestStatus.CANCELLED) "
         + "AND c.bloodUnit.status IN (com.example.hms.enums.BloodUnitStatus.CROSSMATCHED, "
-        + "com.example.hms.enums.BloodUnitStatus.ISSUED)")
+        + "com.example.hms.enums.BloodUnitStatus.ISSUED, com.example.hms.enums.BloodUnitStatus.RETURNED, "
+        + "com.example.hms.enums.BloodUnitStatus.AVAILABLE)")
     List<TransfusionCrossmatch> findStandingForPatient(@Param("patientId") UUID patientId,
                                                        @Param("hospitalId") UUID hospitalId);
 

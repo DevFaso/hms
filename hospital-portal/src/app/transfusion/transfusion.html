@@ -960,8 +960,9 @@
                       <td>
                         <div class="action-group">
                           <!-- QA r117: nothing is offered on a bag whose crossmatch was invalidated; the
-                               laboratory is offered the one thing to do: the crossmatch again. -->
-                          @if (crossmatchInvalidated(u.id)) {
+                               laboratory is offered the one thing to do: the crossmatch again. A bag an
+                               emergency release let out since the mark keeps its bedside start. -->
+                          @if (crossmatchBlocks(u.id)) {
                             <span class="xm-lapsed" [attr.data-testid]="'xm-blocks-' + u.id">{{
                               'TRANSFUSION.CROSSMATCH_REDO_BLOCKS' | translate
                             }}</span>

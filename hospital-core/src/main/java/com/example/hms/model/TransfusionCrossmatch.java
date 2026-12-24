@@ -134,6 +134,16 @@ public class TransfusionCrossmatch extends BaseEntity {
         return invalidatedAt != null;
     }
 
+    /**
+     * QA r117 (review of #1813): the bag was let out by an emergency release made once this result was already
+     * marked. That release was decided knowing the crossmatch no longer stood, so the mark does not stop the bag
+     * a second time at the bedside. A release made BEFORE the mark knew nothing of the correction: the mark wins.
+     */
+    public boolean isReleasedSinceInvalidation(EmergencyBloodRelease release) {
+        return invalidatedAt != null && release != null && release.getIssuedAt() != null
+            && !release.getIssuedAt().isBefore(invalidatedAt);
+    }
+
     /** Compatible, still standing on the group it was read against, and the reservation has not lapsed. */
     public boolean isUsableAt(LocalDateTime now) {
         return Boolean.TRUE.equals(compatible)

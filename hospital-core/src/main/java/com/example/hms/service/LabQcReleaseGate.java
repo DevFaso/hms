@@ -36,6 +36,20 @@ import java.util.UUID;
 public class LabQcReleaseGate {
 
     private final LabQcEventRepository qcEventRepository;
+    private final com.example.hms.repository.LabQcTargetRepository qcTargetRepository;
+
+    /**
+     * QA r117 (review of #1813): the level of this blocking run has no target today. A rerun there cannot be
+     * judged, so it would not lift the hold: the next step is to set the target, then rerun the control.
+     */
+    public boolean needsTargetFirst(LabQcEvent blocking) {
+        if (blocking == null || blocking.getHospitalId() == null || blocking.getTestDefinition() == null
+                || blocking.getQcLevel() == null) {
+            return false;
+        }
+        return qcTargetRepository.findByHospitalIdAndTestDefinition_IdAndQcLevel(
+            blocking.getHospitalId(), blocking.getTestDefinition().getId(), blocking.getQcLevel()).isEmpty();
+    }
 
     /** The rejected run that blocks release of this order's results, if any. */
     public Optional<LabQcEvent> blockingRun(LabOrder order) {

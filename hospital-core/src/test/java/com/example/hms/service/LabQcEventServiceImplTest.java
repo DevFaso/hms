@@ -871,6 +871,31 @@ class LabQcEventServiceImplTest {
         assertThat(run.isPassed()).isFalse();
     }
 
+    /**
+     * Review of #1813: with no verdict given and no target, the legacy computation still rejects a value more
+     * than 10 % off the expected one (it held results before, it still does); a value within 10 % would have
+     * counted as conforming, and that is what cannot be said without a target.
+     */
+    @Test
+    void r117_withNoVerdictAndNoTarget_aValueFarOffIsStillARejectionThatHolds() {
+        LabQcEvent farOff = recorded(LabQcEventRequestDTO.builder()
+            .hospitalId(hospitalId).qcLevel("LOW_CONTROL")
+            .measuredValue(new BigDecimal("90")).expectedValue(new BigDecimal("40")).build());
+
+        assertThat(farOff.isEvaluable()).isTrue();
+        assertThat(farOff.isPassed()).isFalse();
+    }
+
+    @Test
+    void r117_withNoVerdictAndNoTarget_aValueCloseToTheExpectedOneIsNotEvaluable() {
+        LabQcEvent close = recorded(LabQcEventRequestDTO.builder()
+            .hospitalId(hospitalId).qcLevel("LOW_CONTROL")
+            .measuredValue(new BigDecimal("41")).expectedValue(new BigDecimal("40")).build());
+
+        assertThat(close.isEvaluable()).isFalse();
+        assertThat(close.isPassed()).isFalse();
+    }
+
     @Test
     void r117_aControlWithATargetIsEvaluable_andALotOtherThanTheTargetsIsFlaggedNotRefused() {
         LabTestDefinition testDef = new LabTestDefinition();

@@ -220,6 +220,8 @@ export interface CrossmatchResponse {
    * be done again: no bag is issued or hung on it, whatever `compatible` says.
    */
   invalidatedAt?: string | null;
+  /** QA r117: an emergency release let this bag out since the mark; the server allows the bedside start. */
+  releasedSinceInvalidation?: boolean;
   invalidationReason?: 'PATIENT_GROUP_CHANGED' | 'ANTIBODY_FOUND' | null;
   /**
    * The one pairing this facility's platelet protocol permits and nobody has

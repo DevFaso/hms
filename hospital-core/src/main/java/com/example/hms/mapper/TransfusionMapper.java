@@ -101,6 +101,18 @@ public class TransfusionMapper {
             .build();
     }
 
+    /** A crossmatch with the releases of its request: says whether one let the bag out since the result was marked. */
+    public CrossmatchResponseDTO toDto(TransfusionCrossmatch crossmatch, List<EmergencyBloodRelease> releases) {
+        CrossmatchResponseDTO dto = toDto(crossmatch);
+        if (dto != null && crossmatch.isInvalidated() && releases != null && crossmatch.getBloodUnit() != null) {
+            dto.setReleasedSinceInvalidation(releases.stream()
+                .filter(release -> release.getBloodUnit() != null
+                    && crossmatch.getBloodUnit().getId().equals(release.getBloodUnit().getId()))
+                .anyMatch(crossmatch::isReleasedSinceInvalidation));
+        }
+        return dto;
+    }
+
     public CrossmatchResponseDTO toDto(TransfusionCrossmatch crossmatch) {
         if (crossmatch == null) {
             return null;
@@ -214,7 +226,7 @@ public class TransfusionMapper {
             .notes(request.getNotes())
             .units(units == null ? List.of() : units.stream().map(this::toDto).toList())
             .crossmatches(crossmatches == null ? List.of()
-                : crossmatches.stream().map(this::toDto).toList())
+                : crossmatches.stream().map(crossmatch -> toDto(crossmatch, releases)).toList())
             .emergencyReleases(releases == null ? List.of() : releases.stream().map(this::toDto).toList())
             .createdAt(request.getCreatedAt());
         withPatient(builder, patient, hospitalId);

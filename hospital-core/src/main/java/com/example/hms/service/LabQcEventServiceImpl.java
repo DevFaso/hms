@@ -105,21 +105,23 @@ public class LabQcEventServiceImpl implements LabQcEventService {
             LabQcStatistics.zScore(request.getMeasuredValue(), targetMean, targetSd));
         com.example.hms.service.lab.LabQcAcceptanceRule.requireAcceptableByMultirule(request.getAccepted(), westgardRule);
         // QA r117: with no target for the test and level there is nothing to judge the control against: 90 was
-        // accepted against an expected 40 with no warning. An acceptance (or the legacy computation) is then
-        // recorded as NOT EVALUABLE: neither passed nor failed, and not a conforming control for the release
-        // gate. The operator's own rejection needs no target: it is cautious, it stands and holds as before.
-        boolean evaluable = target != null || Boolean.FALSE.equals(request.getAccepted());
-        boolean passed;
-        if (!evaluable) {
-            passed = false;
-        } else if (request.getAccepted() != null) {
-            passed = request.getAccepted();
+        // accepted against an expected 40 with no warning. A control that would count as conforming (the
+        // operator's acceptance, or a value the legacy computation finds within 10 %) is then recorded as NOT
+        // EVALUABLE: neither passed nor failed, and not a conforming control for the release gate. A rejection
+        // needs no target: the operator's own, or a value the legacy computation finds more than 10 % off the
+        // expected one, is cautious; it stands and holds results as before. A non-evaluable rerun never lifts
+        // such a hold: the target is set first (the refusal at release says so), then the control is rerun.
+        boolean verdict;
+        if (request.getAccepted() != null) {
+            verdict = request.getAccepted();
         } else {
             double measured = request.getMeasuredValue().doubleValue();
             double expected = expectedValue.doubleValue();
-            passed = expected != 0 && Math.abs((measured - expected) / expected) <= 0.10
+            verdict = expected != 0 && Math.abs((measured - expected) / expected) <= 0.10
                 && !com.example.hms.service.lab.LabQcWestgardRules.rejects(westgardRule);
         }
+        boolean evaluable = target != null || !verdict;
+        boolean passed = evaluable && verdict;
 
         UUID operatorId = roleValidator.getCurrentUserId();
         LabQcEvent event = LabQcEvent.builder()

@@ -23,6 +23,7 @@ class LabQcReleaseGateTest {
 
     private LabQcEventRepository repository;
     private LabQcReleaseGate gate;
+    private com.example.hms.repository.LabQcTargetRepository targets;
     private LabOrder order;
     private UUID hospitalId;
     private UUID testId;
@@ -30,7 +31,8 @@ class LabQcReleaseGateTest {
     @BeforeEach
     void setUp() {
         repository = mock(LabQcEventRepository.class);
-        gate = new LabQcReleaseGate(repository);
+        targets = mock(com.example.hms.repository.LabQcTargetRepository.class);
+        gate = new LabQcReleaseGate(repository, targets);
         hospitalId = UUID.randomUUID();
         testId = UUID.randomUUID();
         Hospital hospital = new Hospital();
@@ -126,5 +128,25 @@ class LabQcReleaseGateTest {
             .findFirstByHospitalIdAndTestDefinition_IdAndQcLevelAndEvaluableTrueOrderByRecordedAtDescCreatedAtDesc(
                 hospitalId, testId, LabQcEventLevel.LOW_CONTROL);
         org.mockito.Mockito.verifyNoMoreInteractions(repository);
+    }
+
+    /**
+     * Review of #1813: a rerun at a level with no target cannot be judged and so lifts no hold. The gate says
+     * when that is the case, so the refusal can name the step that does: set the target, then rerun.
+     */
+    @Test
+    void r117_aBlockingRunWhoseLevelHasNoTargetNeedsTheTargetFirst() {
+        LabQcEvent rejected = run(false);
+        rejected.setHospitalId(hospitalId);
+        rejected.setTestDefinition(order.getLabTestDefinition());
+        rejected.setQcLevel(LabQcEventLevel.LOW_CONTROL);
+        org.mockito.Mockito.when(targets.findByHospitalIdAndTestDefinition_IdAndQcLevel(hospitalId, testId,
+            LabQcEventLevel.LOW_CONTROL)).thenReturn(Optional.empty());
+        assertThat(gate.needsTargetFirst(rejected)).isTrue();
+
+        org.mockito.Mockito.when(targets.findByHospitalIdAndTestDefinition_IdAndQcLevel(hospitalId, testId,
+            LabQcEventLevel.LOW_CONTROL)).thenReturn(Optional.of(new com.example.hms.model.LabQcTarget()));
+        assertThat(gate.needsTargetFirst(rejected)).isFalse();
+        assertThat(gate.needsTargetFirst(null)).isFalse();
     }
 }
