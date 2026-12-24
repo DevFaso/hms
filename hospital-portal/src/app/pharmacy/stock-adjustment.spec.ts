@@ -102,7 +102,6 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
   });
 
   it('R1754-03: offers an administrator the transfers to return, never a patient fill', () => {
-    svc.listReturnableDispenses.calls.reset();
     const load = () => {
       const c = create();
       c.form = { ...c.form, inventoryItemId: 'item-1' };
