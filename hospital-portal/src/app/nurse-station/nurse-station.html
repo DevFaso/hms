@@ -489,6 +489,18 @@
                             'ORDER_REVIEW.HELD_FLAG' | translate
                           }}</span>
                         }
+                        @if (m.strengthConflict) {
+                          {{ ' '
+                          }}<span
+                            class="status-badge status-controlled"
+                            [attr.data-testid]="'med-strength-conflict-' + m.id"
+                            >{{
+                              'NURSE.STRENGTH_CONFLICT.FLAG'
+                                | translate
+                                  : { named: m.strengthInName, item: m.strengthOfCatalogItem }
+                            }}</span
+                          >
+                        }
                         @if (m.controlledSubstance) {
                           {{ ' '
                           }}<span
@@ -1586,6 +1598,17 @@
             <app-allergy-review-state [review]="promptAllergyReview()" />
           </div>
         }
+        <!-- The order's name and its catalogue item state two strengths: the warning, and what
+             the nurse states to give the dose all the same. -->
+        @if (promptStrengthConflict(); as conflict) {
+          <app-strength-conflict-ack
+            inputId="mar-strength"
+            [strengthInName]="conflict.strengthInName"
+            [strengthOfCatalogItem]="conflict.strengthOfCatalogItem"
+            [controlled]="!!conflict.controlledSubstance"
+            (answerChange)="strengthAnswer.set($event)"
+          />
+        }
         <p>{{ 'NURSE.OVERRIDE_EXPLAIN' | translate }}</p>
         <p>
           <a routerLink="/emar">{{ 'NURSE.OPEN_EMAR' | translate }}</a>
@@ -1633,6 +1656,8 @@
           (click)="confirmHoldRefuse()"
           [appSubmitGuard]="confirmBlockReason()"
           [submitGuardFields]="[
+            'mar-strength-given',
+            'mar-strength-reason',
             'mar-reason-input',
             'mar-witness',
             'mar-witness-secret',

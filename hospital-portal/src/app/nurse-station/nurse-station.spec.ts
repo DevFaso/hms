@@ -1830,6 +1830,81 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(component.reasonPrompt()).toBeNull();
     });
 
+    it('a strength conflict: Give waits for the strength given and the reason, and sends them', () => {
+      nurseServiceSpy.administerMedication.and.returnValue(of({} as any));
+      component.medications.set([
+        {
+          id: 'rx-para',
+          medication: 'Paracétamol 1 g',
+          strengthConflict: true,
+          strengthInName: '1000 mg',
+          strengthOfCatalogItem: '500 mg',
+        } as any,
+        { id: 'rx-plain', medication: 'Amoxicilline 500 mg' } as any,
+      ]);
+      component.administerMedication('rx-para');
+      component.reasonText.set('Pas de scanner au chevet');
+      expect(component.promptStrengthConflict()?.id).toBe('rx-para');
+      expect(component.confirmBlockReason()).toContain('SUBMIT_GUARD.STRENGTH_GIVEN');
+
+      component.confirmHoldRefuse();
+      expect(nurseServiceSpy.administerMedication).not.toHaveBeenCalled();
+      expect(toastSpy.error).toHaveBeenCalledWith('SUBMIT_GUARD.STRENGTH_GIVEN');
+
+      component.strengthAnswer.set({ strengthGiven: '500 mg', reason: 'court' });
+      component.confirmHoldRefuse();
+      expect(nurseServiceSpy.administerMedication).not.toHaveBeenCalled();
+      expect(toastSpy.error).toHaveBeenCalledWith('SUBMIT_GUARD.STRENGTH_REASON');
+
+      component.strengthAnswer.set({
+        strengthGiven: '500 mg',
+        reason: 'Seuls des 500 mg disponibles',
+      });
+      expect(component.confirmBlockReason()).toBeNull();
+      component.confirmHoldRefuse();
+      expect(nurseServiceSpy.administerMedication).toHaveBeenCalledWith('rx-para', {
+        status: 'GIVEN',
+        overrideReason: 'Pas de scanner au chevet',
+        strengthGiven: '500 mg',
+        strengthConflictReason: 'Seuls des 500 mg disponibles',
+      });
+
+      // What was typed is not carried to the next dose, and an order without the conflict asks nothing.
+      component.administerMedication('rx-para');
+      expect(component.strengthAnswer()).toBeNull();
+      component.administerMedication('rx-plain');
+      expect(component.promptStrengthConflict()).toBeNull();
+    });
+
+    it('a strength conflict: holding the dose is never held up, and a controlled one is not given', () => {
+      nurseServiceSpy.administerMedication.and.returnValue(of({} as any));
+      component.medications.set([
+        {
+          id: 'rx-mor',
+          medication: 'Morphine 30 mg',
+          strengthConflict: true,
+          controlledSubstance: true,
+        } as any,
+      ]);
+      component.administerMedication('rx-mor');
+      component.reasonText.set('Pas de scanner au chevet');
+      component.witnessUserId.set('u-witness');
+      component.witnessConfirmed.set(true);
+      component.strengthAnswer.set({ strengthGiven: '10 mg', reason: 'Une raison assez longue' });
+      component.confirmHoldRefuse();
+      expect(nurseServiceSpy.administerMedication).not.toHaveBeenCalled();
+      expect(toastSpy.error).toHaveBeenCalledWith('SUBMIT_GUARD.STRENGTH_CONTROLLED');
+
+      component.reasonPrompt.set({ taskId: 'rx-mor', action: 'HELD' });
+      component.reasonText.set('Dosage à confirmer');
+      expect(component.promptStrengthConflict()).toBeNull();
+      component.confirmHoldRefuse();
+      expect(nurseServiceSpy.administerMedication).toHaveBeenCalledWith('rx-mor', {
+        status: 'HELD',
+        note: 'Dosage à confirmer',
+      });
+    });
+
     it('D922: Give of a controlled drug from the station asks for a witness and sends it', () => {
       nurseServiceSpy.administerMedication.and.returnValue(of({} as any));
       component.medications.set([

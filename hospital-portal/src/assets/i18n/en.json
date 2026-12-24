@@ -2664,6 +2664,7 @@
       "ADMISSION_BED_RELEASED": "Bed {{bed}} released from admission {{admission}}",
       "PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED": "Paediatric dose review recorded",
       "PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED": "Strength stated by the name and by the catalogue item reconciled",
+      "MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT": "Dose given despite a strength conflict between the name and the catalogue item",
       "PAYMENT_EVENT": "{{what}}: payment {{payment}} on invoice {{invoice}}",
       "STATUS_WAS": "{{what}} (was {{previous}})",
       "PLATFORM_SERVICE_UPDATED": "Platform service updated: {{details}}",
@@ -6729,6 +6730,15 @@
     "NOT_YET_DUE": "Not yet due",
     "COURSE_ENDED": "Course ended",
     "CONTROLLED_SUBSTANCE": "Controlled substance",
+    "STRENGTH_CONFLICT": {
+      "TITLE": "Strength to confirm",
+      "BODY": "The name of this order states {{named}}, its catalogue item {{item}}. Contact the prescriber or the pharmacist.",
+      "CONTROLLED": "A controlled medicine is not given until its strength is settled. You can record the dose as held, with the reason.",
+      "TO_GIVE": "To record this dose as given now, state the strength actually given and the reason. The prescriber is told.",
+      "GIVEN_LABEL": "Strength actually given",
+      "REASON_LABEL": "Reason",
+      "FLAG": "Strength: name {{named}}, item {{item}}"
+    },
     "WITNESS": {
       "LABEL": "Witness (second clinician)",
       "CHOOSE": "Choose the witness",
@@ -8949,6 +8959,7 @@
         "PRESCRIPTION_SIGN_REAUTHENTICATION": "Re-authentication to sign a controlled-drug prescription",
         "PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED": "Paediatric dose review recorded",
         "PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED": "Strength conflict between name and catalogue item resolved",
+        "MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT": "Dose given despite a strength conflict",
         "ADMISSION_BED_RELEASED": "Inpatient bed released",
         "MAR_ALLERGY_ACKNOWLEDGED": "Allergy conflict passed at a dose",
         "DISPENSE_ALLERGY_ACKNOWLEDGED": "Allergy conflict passed at the pharmacy",
@@ -16972,7 +16983,10 @@
     "WITNESS_QUANTITY": "the quantity drawn or discarded is not a number",
     "WITNESS_EXCEEDS": "the quantity discarded is more than the quantity drawn",
     "REASON": "Give the reason.",
-    "WITNESS": "Choose the witness (a second clinician of this hospital)."
+    "WITNESS": "Choose the witness (a second clinician of this hospital).",
+    "STRENGTH_GIVEN": "State the strength actually given.",
+    "STRENGTH_REASON": "Give the reason for giving the dose despite the strength conflict (at least 10 characters).",
+    "STRENGTH_CONTROLLED": "The strength of this controlled medicine is not settled: contact the prescriber or the pharmacist."
   },
   "INLINE_FORM": {
     "DISCARD_ASK": "Discard what you have typed?",

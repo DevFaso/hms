@@ -104,6 +104,12 @@ import { TriageFormComponent } from './triage-form/triage-form.component';
 import { NursingIntakeFormComponent } from './nursing-intake-form/nursing-intake-form.component';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import {
+  StrengthConflictAckComponent,
+  StrengthConflictAnswer,
+  strengthConflictFields,
+  strengthConflictGap,
+} from './strength-conflict-ack/strength-conflict-ack.component';
+import {
   ControlledDoseWaste,
   WitnessPickerComponent,
   wasteBlocksDose,
@@ -205,6 +211,7 @@ const RECORD_RETURN_PATTERN =
     ServerTimePipe,
     CdsCardListComponent,
     WitnessPickerComponent,
+    StrengthConflictAckComponent,
     ReasonDialogComponent,
     AllergyHoldDialogComponent,
     AllergyReviewStateComponent,
@@ -745,6 +752,21 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     this.witnessUserId.set(null);
     this.witnessConfirmed.set(false);
     this.doseWaste.set(null);
+    this.strengthAnswer.set(null);
+  }
+
+  /** What the nurse typed under the strength warning of the Give prompt. */
+  readonly strengthAnswer = signal<StrengthConflictAnswer | null>(null);
+
+  /**
+   * The dose of the Give prompt when its order's name and catalogue item state two strengths; null
+   * otherwise, and for a dose being held or refused, which is never asked anything.
+   */
+  promptStrengthConflict(): NurseMedicationTask | null {
+    const prompt = this.reasonPrompt();
+    if (prompt?.action !== 'GIVEN') return null;
+    const task = this.medications().find((m) => m.id === prompt.taskId);
+    return task?.strengthConflict ? task : null;
   }
 
   /**
@@ -827,7 +849,9 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   confirmBlockReason(): string | null {
     const needsWitness = this.promptNeedsWitness();
     const waste = this.doseWaste();
+    const strength = strengthConflictGap(this.promptStrengthConflict(), this.strengthAnswer());
     return joinReasons([
+      !!strength && this.translate.instant('SUBMIT_GUARD.' + strength),
       !this.reasonText().trim() && this.translate.instant('SUBMIT_GUARD.REASON'),
       needsWitness && !this.witnessUserId() && this.translate.instant('SUBMIT_GUARD.WITNESS'),
       needsWitness &&
@@ -853,7 +877,13 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     refuseFields(
       this.host.nativeElement,
       [],
-      ['mar-reason-input', 'mar-witness', 'mar-witness-secret'],
+      [
+        'mar-reason-input',
+        'mar-witness',
+        'mar-witness-secret',
+        'mar-strength-given',
+        'mar-strength-reason',
+      ],
     );
     const prompt = this.reasonPrompt();
     if (!prompt) return;
@@ -905,12 +935,24 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
       this.toast.error(quantityMessage);
       return;
     }
+    // The order's name and item state two strengths: never sent as given without the nurse's answer
+    // (the server refuses it the same way).
+    const strength = strengthConflictGap(this.promptStrengthConflict(), this.strengthAnswer());
+    if (strength) {
+      const message = this.translate.instant('SUBMIT_GUARD.' + strength);
+      const fields =
+        strength === 'STRENGTH_REASON' ? ['mar-strength-reason'] : ['mar-strength-given'];
+      refuseFields(this.host.nativeElement, fields, fields, message);
+      this.toast.error(message);
+      return;
+    }
     const witness = this.witnessUserId();
     const payload: MedicationAdministrationRequest =
       prompt.action === 'GIVEN'
         ? {
             status: 'GIVEN',
             overrideReason: reason,
+            ...strengthConflictFields(this.promptStrengthConflict(), this.strengthAnswer()),
             ...(this.promptNeedsWitness() && witness
               ? { witnessUserId: witness, ...wasteFields(this.doseWaste()) }
               : {}),

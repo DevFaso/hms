@@ -2664,6 +2664,7 @@
       "ADMISSION_BED_RELEASED": "Cama {{bed}} liberada de la hospitalización {{admission}}",
       "PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED": "Revisión de dosis pediátrica registrada",
       "PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED": "Concentración indicada por el nombre y por el artículo del catálogo puesta de acuerdo",
+      "MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT": "Dosis administrada a pesar de una discrepancia de concentración entre el nombre y el artículo del catálogo",
       "PAYMENT_EVENT": "{{what}}: pago {{payment}} en la factura {{invoice}}",
       "STATUS_WAS": "{{what}} (estaba {{previous}})",
       "PLATFORM_SERVICE_UPDATED": "Servicio de plataforma modificado: {{details}}",
@@ -6729,6 +6730,15 @@
     "NOT_YET_DUE": "Aún no corresponde",
     "COURSE_ENDED": "Tratamiento terminado",
     "CONTROLLED_SUBSTANCE": "Estupefaciente",
+    "STRENGTH_CONFLICT": {
+      "TITLE": "Concentración por confirmar",
+      "BODY": "El nombre de esta prescripción indica {{named}}, su artículo del catálogo {{item}}. Contacte con el prescriptor o el farmacéutico.",
+      "CONTROLLED": "Un medicamento controlado no se administra mientras su concentración no esté establecida. Puede registrar la dosis como suspendida, con el motivo.",
+      "TO_GIVE": "Para registrar esta dosis como administrada ahora, indique la concentración realmente administrada y el motivo. Se informa al prescriptor.",
+      "GIVEN_LABEL": "Concentración realmente administrada",
+      "REASON_LABEL": "Motivo",
+      "FLAG": "Concentración: nombre {{named}}, artículo {{item}}"
+    },
     "WITNESS": {
       "LABEL": "Testigo (segundo profesional)",
       "CHOOSE": "Elegir al testigo",
@@ -8949,6 +8959,7 @@
         "PRESCRIPTION_SIGN_REAUTHENTICATION": "Reautenticación para firmar una receta de estupefaciente",
         "PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED": "Revisión de dosis pediátrica registrada",
         "PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED": "Conflicto de concentración entre el nombre y el artículo del catálogo resuelto",
+        "MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT": "Dosis administrada a pesar de una discrepancia de concentración",
         "ADMISSION_BED_RELEASED": "Cama de hospitalización liberada",
         "MAR_ALLERGY_ACKNOWLEDGED": "Conflicto alérgico superado en una administración",
         "DISPENSE_ALLERGY_ACKNOWLEDGED": "Conflicto alérgico superado en la farmacia",
@@ -16972,7 +16983,10 @@
     "WITNESS_QUANTITY": "la cantidad extraída o desechada no es un número",
     "WITNESS_EXCEEDS": "la cantidad desechada supera la cantidad extraída",
     "REASON": "Indique el motivo.",
-    "WITNESS": "Elija el testigo (un segundo profesional de este establecimiento)."
+    "WITNESS": "Elija el testigo (un segundo profesional de este establecimiento).",
+    "STRENGTH_GIVEN": "Indique la concentración realmente administrada.",
+    "STRENGTH_REASON": "Indique el motivo de la administración a pesar de la discrepancia (al menos 10 caracteres).",
+    "STRENGTH_CONTROLLED": "La concentración de este medicamento controlado no está establecida: contacte con el prescriptor o el farmacéutico."
   },
   "INLINE_FORM": {
     "DISCARD_ASK": "¿Descartar el texto escrito?",
