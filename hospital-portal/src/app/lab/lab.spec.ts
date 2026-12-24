@@ -29,6 +29,7 @@ import { AuthService } from '../auth/auth.service';
 import { PrintLabelService } from '../services/print-label.service';
 import { RoleContextStub, roleContextStub } from '../testing/role-context.stub';
 import { isSubmitBlocked } from '../shared/forms/submit-guard.testing';
+import { toLocalInputValue, toServerDateTime } from '../shared/date-utils';
 import { expectReadableSeparator } from '../testing/readable-separators';
 import { installFocusRescue, uninstallFocusRescue } from '../shared/a11y/focus-rescue';
 
@@ -1433,6 +1434,38 @@ describe('LabComponent — performing laboratory', () => {
       expect(component.showApprovalModal()).toBeTrue();
       expect(toast.success).not.toHaveBeenCalled();
       expect(component.processingApproval()).toBeFalse();
+    });
+
+    it('asks the reason only for a sample collected before its order, and sends it', async () => {
+      await setup(['ROLE_LAB_TECH'], []);
+      labService.createSpecimen.and.returnValue(new Subject<LabSpecimen>());
+      component.openSpecimens(
+        order({ id: 'o-a', status: 'ORDERED', orderDatetime: '2026-12-01T09:10:42' }),
+      );
+      component.specimenForm.specimenType = 'BLOOD';
+      const reason = () => fixture.nativeElement.querySelector('#specimen-before-order');
+
+      component.specimenForm.collectedAt = toLocalInputValue('2026-12-01T09:30:00');
+      fixture.detectChanges();
+      expect(reason()).toBeNull();
+      expect(component.specimenRefusal()).toBeFalse();
+
+      component.specimenForm.collectedAt = toLocalInputValue('2026-12-01T08:55:00');
+      fixture.detectChanges();
+      expect(reason()).toBeTruthy();
+      expect(component.specimenRefusal()).toBeTrue();
+      component.collectSpecimen();
+      expect(labService.createSpecimen).not.toHaveBeenCalled();
+
+      component.specimenForm.collectedBeforeOrderReason = '  Emergency, ordered afterwards ';
+      component.collectSpecimen();
+      expect(labService.createSpecimen).toHaveBeenCalledOnceWith(
+        'o-a',
+        jasmine.objectContaining({
+          collectedAt: toServerDateTime(component.specimenForm.collectedAt),
+          collectedBeforeOrderReason: 'Emergency, ordered afterwards',
+        }),
+      );
     });
 
     it('a specimen collected late does not reset or reload another order specimens', async () => {

@@ -4748,6 +4748,10 @@
         <sqlFile path="V753__dispense_recent_index.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V770 (owner decision, lab): why a sample was collected before its order was entered, on the specimen and on
+         the culture report. Additive. V747-V769 are reserved for branches in flight. -->
+    <changeSet id="V770-lab-collected-before-order-reason" author="hms-team" runOnChange="false">
+        <sqlFile path="V770__lab_collected_before_order_reason.sql" relativeToChangelogFile="true"
     <!-- V755: the watch agents' daily counts and the pull request that fixed an issue. Additive. -->
     <changeSet id="V755-watch-uses-and-fix-number" author="hms-team" runOnChange="false">
         <sqlFile path="V755__watch_uses_and_fix_number.sql" relativeToChangelogFile="true"

@@ -427,7 +427,10 @@ public class LabOrderServiceImpl implements LabOrderService {
         labOrder.setPerformingHospital(resolvePerformingHospital(request, hospital, base));
         labOrder.setLabTestDefinition(testDefinition);
         labOrder.setAssignment(assignment);
-        labOrder.setOrderDatetime(request.getOrderDatetime());
+        // An update that says nothing of the order time keeps it (@PreUpdate stamped « now » on a null).
+        if (base == null || request.getOrderDatetime() != null) {
+            labOrder.setOrderDatetime(request.getOrderDatetime());
+        }
         applyRequestedStatus(labOrder, request.getStatus(), isNew);
         labOrder.setPriority(resolvePriority(request.getPriority(), base));
         labOrder.setClinicalIndication(clinicalIndication);

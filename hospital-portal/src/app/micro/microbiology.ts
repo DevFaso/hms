@@ -18,6 +18,12 @@ import { RoleContextService } from '../core/role-context.service';
 import { finalize } from 'rxjs';
 import { LabOrderResponse, LabService } from '../services/lab.service';
 import { shortOrderCode } from '../shared/lab/order-code';
+import { ORDER_STATUSES_AWAITING_SPECIMEN } from '../shared/lab/awaiting-specimen';
+import {
+  BEFORE_ORDER_REASON_MAX,
+  beforeOrderReasonGiven,
+  collectedBeforeOrder,
+} from '../shared/lab/before-order';
 import { ActivatedRoute } from '@angular/router';
 import {
   GROWTH_RESULTS,
@@ -50,7 +56,12 @@ import { DateTimeFieldComponent } from '../shared/forms/date-time-field.componen
 const CLOSED_TO_A_NEW_CULTURE = new Set(['COMPLETED', 'CANCELLED', 'ENTERED_IN_ERROR']);
 
 export function takesNewCulture(order: LabOrderResponse): boolean {
-  return order.labTestCulture === true && !CLOSED_TO_A_NEW_CULTURE.has(order.status);
+  return (
+    order.labTestCulture === true &&
+    !CLOSED_TO_A_NEW_CULTURE.has(order.status) &&
+    // R117-D-06: as « New result », an order still waiting for its specimen is not offered.
+    (!!order.labTestPointOfCare || !ORDER_STATUSES_AWAITING_SPECIMEN.has(order.status))
+  );
 }
 
 /**
@@ -114,6 +125,18 @@ export class MicrobiologyComponent implements OnInit {
   readonly formOrderId = signal('');
   readonly formSpecimenSource = signal('');
   readonly formCollectedAt = signal('');
+  /** Asked only when the collection time typed precedes the order. */
+  readonly formBeforeOrderReason = signal('');
+  readonly reasonMax = BEFORE_ORDER_REASON_MAX;
+  readonly formBeforeOrder = computed(() =>
+    collectedBeforeOrder(
+      this.formCollectedAt(),
+      this.orders().find((o) => o.id === this.formOrderId())?.orderDatetime,
+    ),
+  );
+  readonly beforeOrderReasonMissing = computed(
+    () => this.formBeforeOrder() && !beforeOrderReasonGiven(this.formBeforeOrderReason()),
+  );
   readonly formGramStain = signal('');
   readonly formNotes = signal('');
 
@@ -297,6 +320,7 @@ export class MicrobiologyComponent implements OnInit {
     this.formOrderId.set('');
     this.formSpecimenSource.set('');
     this.formCollectedAt.set('');
+    this.formBeforeOrderReason.set('');
     this.formGramStain.set('');
     this.formNotes.set('');
     this.showCreateModal.set(true);
@@ -320,6 +344,13 @@ export class MicrobiologyComponent implements OnInit {
     this.showCreateModal.set(false);
   }
 
+  /** Why Create is refused: the reason itself when one is typed and too short, else the blank fields. */
+  createRefusal(): boolean | string {
+    if (this.beforeOrderReasonMissing() && this.formBeforeOrderReason().trim())
+      return this.translate.instant('LAB.BEFORE_ORDER.REQUIRED');
+    return !this.formOrderId() || this.beforeOrderReasonMissing();
+  }
+
   submitCreate(): void {
     if (!this.formOrderId()) {
       // QA D1305 (D1306 class): the order select is marked, not only a toast.
@@ -328,7 +359,9 @@ export class MicrobiologyComponent implements OnInit {
       this.toast.error(message);
       return;
     }
-    if (this.creating()) return;
+    // The Create button's guard says it (createRefusal).
+    if (this.creating() || this.beforeOrderReasonMissing()) return;
+    const early = this.formBeforeOrder();
     this.creating.set(true);
     this.microService
       .create({
@@ -336,6 +369,7 @@ export class MicrobiologyComponent implements OnInit {
         specimenSource: this.formSpecimenSource() || undefined,
         // QA D777/D784: the picker gives local wall time; the server keeps UTC.
         collectedAt: this.formCollectedAt() ? toServerDateTime(this.formCollectedAt()) : undefined,
+        collectedBeforeOrderReason: early ? this.formBeforeOrderReason().trim() : undefined,
         gramStain: this.formGramStain() || undefined,
         notes: this.formNotes() || undefined,
       })

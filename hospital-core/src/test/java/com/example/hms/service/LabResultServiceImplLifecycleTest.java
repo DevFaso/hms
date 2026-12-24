@@ -2463,6 +2463,32 @@ class LabResultServiceImplLifecycleTest {
     }
 
     @Test
+    @DisplayName("a reflex order is announced with the number the database gave it, never its id")
+    void aReflexOrderIsAnnouncedWithItsNumber() {
+        stubEntryPath();
+        stubNfsRule();
+        // The number is the database's, on insert: nobody has it before the flush.
+        List<LabOrder> inserted = new java.util.ArrayList<>();
+        when(labOrderRepository.save(any(LabOrder.class))).thenAnswer(inv -> {
+            inserted.add(inv.getArgument(0));
+            return inv.getArgument(0);
+        });
+        org.mockito.Mockito.doAnswer(inv -> {
+            inserted.forEach(saved -> saved.setOrderNumber("LAB-000099"));
+            return null;
+        }).when(labOrderRepository).flush();
+        List<String> announced = new java.util.ArrayList<>();
+        org.mockito.Mockito.doAnswer(inv -> announced.add(inv.getArgument(0, LabOrder.class).getOrderNumber()))
+            .when(routingNotifier).notifyReflexOrderAdded(any());
+        org.mockito.Mockito.doAnswer(inv -> announced.add(inv.getArgument(0, LabOrder.class).getOrderNumber()))
+            .when(releaseNotifier).prescriberReflexOrderAdded(any());
+
+        validateAs(UUID.randomUUID(), enterValue("1.42"));
+
+        assertThat(announced).containsExactly("LAB-000099", "LAB-000099");
+    }
+
+    @Test
     @DisplayName("R116-P2-02 — entered 1,42, returned, corrected to 0,58 and validated: no reflex order")
     void aReturnedValueCorrectedBelowTheThresholdAddsNothing() {
         stubEntryPath();

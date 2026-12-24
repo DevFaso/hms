@@ -548,8 +548,19 @@ final class ComputedKeys {
             new Open("an obstetric alert message key stored on the escalation row (labor/newborn/postpartum alert codes, registered)"));
         r.put("com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|row.getAlertMessageKey() #3",
             new Open("an obstetric alert message key stored on the escalation row (labor/newborn/postpartum alert codes, registered)"));
-        site(r, d, "com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|typePrefix(sourceType) + \"type.\" + alertType",
+        site(r, d, "com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|return alertType == null"
+                + " || alertType.isBlank() ? null : typePrefix(sourceType) + \"type.\" + alertType",
             "ObstetricAlertEscalationWorker.java|type.");
+        // QA R117: the open alerts read at the discharge, and a notice to staff, both from keys written elsewhere.
+        r.put("com/example/hms/service/support/DischargeOpenAlerts.java|row.getAlertMessageKey()",
+            new Open("an alert message key stored on the escalation row (labor/newborn/postpartum alert codes, registered)"));
+        for (String staffNotice : List.of("notice.titleKey()", "notice.bodyKey()", "bodyKey")) {
+            r.put("com/example/hms/service/support/StaffNoticeDelivery.java|" + staffNotice,
+                new Open("the *_TITLE_KEY / *_BODY_KEY constant of the caller that composes the notice"
+                    + " (StaffNoticeKeysTest resolves each in every bundle)"));
+        }
+        r.put("com/example/hms/service/support/StaffNoticeDelivery.java|key",
+            new Open("a notice argument that is itself a message key, composed with the notice (StaffNoticeKeysTest)"));
         // K4: the urgent alerts that are not obstetric: their type label, and the sentence of their type.
         r.put("com/example/hms/service/escalation/UrgentAlerts.java|TYPE_PREFIX + alertType",
             values("urgentAlert.type.", com.example.hms.service.escalation.UrgentAlerts.TYPES));

@@ -124,6 +124,12 @@ class PlatformAnalyticsCountsPostgresIT {
                 VALUES (:id, :u, :h, 'Awa', 'Kaboré', DATE '1990-06-15', :phone, true, now(), now())
                 """).setParameter("id", patient).setParameter("u", UUID.randomUUID()).setParameter("h", hospitalA)
                 .setParameter("phone", "+226 70 " + tag).executeUpdate();
+            // QA R117-P-01: a patient counts where they are registered, not at the first hospital on their row.
+            entityManager.createNativeQuery("""
+                INSERT INTO clinical.patient_hospital_registrations (id, patient_id, hospital_id, mrn, is_active, stay_status,
+                    registration_date, created_at, updated_at)
+                VALUES (gen_random_uuid(), :p, :h, :mrn, true, 'REGISTERED', CURRENT_DATE, now(), now())
+                """).setParameter("p", patient).setParameter("h", hospitalA).setParameter("mrn", "PA-" + tag).executeUpdate();
 
             LocalDateTime today = LocalDate.now().atTime(9, 0);
             encounter(busyDepartment, "COMPLETED", null, today);
@@ -144,6 +150,8 @@ class PlatformAnalyticsCountsPostgresIT {
             entityManager.createNativeQuery("SET LOCAL session_replication_role = replica").executeUpdate();
             delete("clinical.appointments", appointmentRows);
             delete("clinical.encounters", encounterRows);
+            entityManager.createNativeQuery("DELETE FROM clinical.patient_hospital_registrations WHERE patient_id = :p")
+                .setParameter("p", patient).executeUpdate();
             delete("clinical.patients", List.of(patient));
             delete("hospital.departments", departmentRows);
             delete("hospital.staff", staffRows);

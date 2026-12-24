@@ -458,7 +458,7 @@ public class MllpInboundAdtVisitProjectionServiceImpl
 
         // QA D304: one open stay per patient, on this path too. An A01 for a
         // patient already in a bed does not open a second, bedless stay.
-        if (admissionRepository.existsOpenAdmissionForPatient(ctx.patient.getId())) {
+        if (admissionRepository.existsOpenAdmissionBlocking(ctx.patient.getId(), ctx.hospitalId)) {
             log.warn("ADT auto-create skipped — patient {} already has an open admission at hospital {}",
                 ctx.patient.getId(), ctx.hospitalId);
             return Optional.empty();

@@ -10,18 +10,22 @@ import com.example.hms.model.InvoiceItem;
 import com.example.hms.model.LabOrder;
 import com.example.hms.model.LabTestDefinition;
 import com.example.hms.model.ProcedureOrder;
+import com.example.hms.model.TransfusionAdministration;
 import com.example.hms.model.TransfusionRequest;
 import com.example.hms.model.UserRoleHospitalAssignment;
 import com.example.hms.repository.BloodUnitRepository;
 import com.example.hms.repository.ImagingOrderRepository;
 import com.example.hms.repository.LabOrderRepository;
 import com.example.hms.repository.ProcedureOrderRepository;
+import com.example.hms.repository.TransfusionAdministrationRepository;
 import com.example.hms.repository.TransfusionRequestRepository;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -95,6 +99,53 @@ class CancelledOrderChargeSourceTest {
 
         assertThat(charges).singleElement().extracting(VisitChargeSource.VisitCharge::sourceOrderId)
             .isEqualTo(request.getId());
+    }
+
+    @Test
+    @DisplayName("QA R117-I-05: a bag hung and stopped for a reaction is charged once, whatever became of it")
+    void aBagStoppedForAReactionIsChargedOnce() {
+        for (BloodUnitStatus after : List.of(BloodUnitStatus.QUARANTINED, BloodUnitStatus.DISCARDED)) {
+            assertThat(bloodCharges(2, hung(after)))
+                .as(after.name()).singleElement().extracting(VisitChargeSource.VisitCharge::quantity).isEqualTo(1);
+            assertThat(bloodCharges(2, hung(after), hung(BloodUnitStatus.TRANSFUSED)))
+                .as(after + " beside a bag given").singleElement()
+                .extracting(VisitChargeSource.VisitCharge::quantity).isEqualTo(2);
+        }
+    }
+
+    @Test
+    @DisplayName("QA R117-I-05: the units requested are charged only where no bag was recorded on the request")
+    void theUnitsRequestedStandInOnlyWithoutABag() {
+        assertThat(bloodCharges(3)).singleElement().extracting(VisitChargeSource.VisitCharge::quantity).isEqualTo(3);
+        assertThat(bloodCharges(3, neverHung(BloodUnitStatus.RETURNED), neverHung(BloodUnitStatus.DISCARDED))).isEmpty();
+    }
+
+    private final TransfusionAdministrationRepository administrations = mock(TransfusionAdministrationRepository.class);
+
+    private BloodUnit hung(BloodUnitStatus status) {
+        BloodUnit bag = neverHung(status);
+        when(administrations.findByBloodUnit_Id(bag.getId())).thenReturn(Optional.of(new TransfusionAdministration()));
+        return bag;
+    }
+
+    private static BloodUnit neverHung(BloodUnitStatus status) {
+        BloodUnit bag = new BloodUnit();
+        bag.setId(UUID.randomUUID());
+        bag.setStatus(status);
+        return bag;
+    }
+
+    private List<VisitChargeSource.VisitCharge> bloodCharges(int requested, BloodUnit... bags) {
+        TransfusionRequestRepository repo = mock(TransfusionRequestRepository.class);
+        BloodUnitRepository units = mock(BloodUnitRepository.class);
+        TransfusionRequest request = new TransfusionRequest();
+        request.setId(UUID.randomUUID());
+        request.setProductType(BloodProductType.PACKED_RED_CELLS);
+        request.setUnitsRequested(requested);
+        when(repo.findByEncounter_IdAndStatusIn(encounter.getId(), TransfusionChargeSource.BILLED))
+            .thenReturn(List.of(request));
+        when(units.findByRequest_IdOrderByUnitNumberAsc(request.getId())).thenReturn(List.of(bags));
+        return new TransfusionChargeSource(repo, units, administrations).charges(visit);
     }
 
     @Test

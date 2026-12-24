@@ -63,6 +63,10 @@ class ImagingDraftReaderGuardTest {
         Map.entry("ImagingCriticalNotificationService.java",
             "sends the critical-finding alert to the ordering provider and the doctors on the ladder; the"
                 + " ordering provider then reads that draft (ImagingRoleScope.careTeamReads)"),
+        // QA R117-D-03: the critical mark of a worklist row, and the item that waits for the acknowledgement.
+        Map.entry("ImagingOrderServiceImpl.java",
+            "whether an order's report carries a critical finding and whether it is acknowledged: two flags"),
+        Map.entry("InBasketServiceImpl.java", "whether a critical finding is acknowledged; never a report's text"),
         Map.entry("FhirTenantBoundary.java", "ids, to hold a bundle to its hospital"),
         Map.entry("RestrictedChartGate.java", "the patient a report belongs to, an id"),
         Map.entry("DepartmentRepository.java", "whether a department is still referenced"));

@@ -54,6 +54,7 @@ import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { nowLocalDatetime, toServerDateTime } from '../shared/date-utils';
 import { refusalReason } from '../shared/refusal-reason';
 import { BackdropCloseDirective } from '../shared/a11y/backdrop-close.directive';
+import { PreviousReactionsComponent } from '../shared/previous-reactions/previous-reactions.component';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { AuthorshipService } from '../shared/authorship.service';
 
@@ -102,6 +103,7 @@ type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
     EnumLabelPipe,
     PatientPickerComponent,
     OPositiveReleasesComponent,
+    PreviousReactionsComponent,
     IncompatibleReleasesComponent,
   ],
   templateUrl: './transfusion.html',
@@ -187,7 +189,7 @@ export class TransfusionComponent implements OnInit {
   /** A compatible result on red cells for an allo-immunised patient carries the four attestations. */
   get crossmatchNeedsCompatibilisation(): boolean {
     const request = this.selectedRequest();
-    return !!request?.alloImmunised && this.crossmatchForm.compatible && !this.lateResultUnit();
+    return !!request?.alloImmunised && !!this.crossmatchForm.compatible && !this.lateResultUnit();
   }
 
   get crossmatchCompatibilised(): boolean {
@@ -717,7 +719,7 @@ export class TransfusionComponent implements OnInit {
   }
 
   /** « O+ », « AB- »: the lab's ABO and Rh written the way the chart writes a group. */
-  labGroupCode(abo?: AboGroup | null, rh?: RhFactor | null): string {
+  labGroupCode(abo?: AboGroup | '' | null, rh?: RhFactor | '' | null): string {
     if (!abo || !rh) return '';
     return `${abo}${rh === 'POSITIVE' ? '+' : '-'}`;
   }
@@ -728,8 +730,8 @@ export class TransfusionComponent implements OnInit {
    */
   groupsDisagree(
     declared: string | null | undefined,
-    abo?: AboGroup | null,
-    rh?: RhFactor | null,
+    abo?: AboGroup | '' | null,
+    rh?: RhFactor | '' | null,
   ): boolean {
     const typed = this.labGroupCode(abo, rh);
     if (!declared || !typed) return false;
@@ -742,14 +744,15 @@ export class TransfusionComponent implements OnInit {
   }
 
   submitGroup(): void {
-    if (!this.groupForm.patientId) return;
+    const { patientId, aboGroup, rhFactor, antibodyScreen } = this.groupForm;
+    if (!patientId || !aboGroup || !rhFactor || !antibodyScreen) return;
     this.groupSubmitting.set(true);
     this.transfusion
       .recordBloodGroup({
-        patientId: this.groupForm.patientId,
-        aboGroup: this.groupForm.aboGroup,
-        rhFactor: this.groupForm.rhFactor,
-        antibodyScreen: this.groupForm.antibodyScreen,
+        patientId,
+        aboGroup,
+        rhFactor,
+        antibodyScreen,
         antibodyDetail: this.groupForm.antibodyDetail.trim() || undefined,
         correctionReason: this.groupForm.correctionReason.trim() || undefined,
         notes: this.groupForm.notes.trim() || undefined,
@@ -842,13 +845,15 @@ export class TransfusionComponent implements OnInit {
   }
 
   submitUnit(): void {
+    const { productType, aboGroup, rhFactor } = this.unitForm;
+    if (!productType || !aboGroup || !rhFactor) return;
     this.unitSubmitting.set(true);
     this.transfusion
       .receiveUnit({
         unitNumber: this.unitForm.unitNumber.trim(),
-        productType: this.unitForm.productType,
-        aboGroup: this.unitForm.aboGroup,
-        rhFactor: this.unitForm.rhFactor,
+        productType,
+        aboGroup,
+        rhFactor,
         volumeMl: this.unitForm.volumeMl || undefined,
         collectedOn: this.unitForm.collectedOn || undefined,
         expiresOn: this.unitForm.expiresOn,
@@ -1045,17 +1050,17 @@ export class TransfusionComponent implements OnInit {
 
   submitCrossmatch(): void {
     const request = this.selectedRequest();
-    if (!request || !this.crossmatchForm.bloodUnitId) return;
+    const compatible = this.crossmatchForm.compatible;
+    if (!request || !this.crossmatchForm.bloodUnitId || compatible === null) return;
     // QA D1507: an incompatible crossmatch records why.
-    if (!this.crossmatchForm.compatible && !this.crossmatchForm.incompatibilityReason.trim())
-      return;
+    if (!compatible && !this.crossmatchForm.incompatibilityReason.trim()) return;
     if (!this.crossmatchCompatibilised) return;
     const attested = this.crossmatchNeedsCompatibilisation;
     this.crossmatchSubmitting.set(true);
     this.transfusion
       .recordCrossmatch(request.id, {
         bloodUnitId: this.crossmatchForm.bloodUnitId,
-        compatible: this.crossmatchForm.compatible,
+        compatible,
         method: this.crossmatchForm.method.trim() || undefined,
         incompatibilityReason: this.crossmatchForm.incompatibilityReason.trim() || undefined,
         // QA D3351: sent only for an allo-immunised patient; every other result keeps its payload.
@@ -1550,12 +1555,14 @@ export class TransfusionComponent implements OnInit {
 
   submitReaction(): void {
     const administrationId = this.reactionTarget();
-    if (!administrationId || !this.reactionForm.signsSymptoms.trim()) return;
+    const { reactionType, severity } = this.reactionForm;
+    if (!administrationId || !reactionType || !severity) return;
+    if (!this.reactionForm.signsSymptoms.trim()) return;
     this.reactionSubmitting.set(true);
     this.transfusion
       .recordReaction(administrationId, {
-        reactionType: this.reactionForm.reactionType,
-        severity: this.reactionForm.severity,
+        reactionType,
+        severity,
         onsetAt: toServerDateTime(this.reactionForm.onsetAt), // QA D777/D784: the picker gives local wall time; the server keeps UTC.
         signsSymptoms: this.reactionForm.signsSymptoms.trim(),
         actionsTaken: this.reactionForm.actionsTaken.trim() || undefined,
@@ -1740,10 +1747,12 @@ export class TransfusionComponent implements OnInit {
     };
   }
 
+  // QA R117-I-12: a finding (a group, a screen, a crossmatch, a reaction, a bag's label) starts empty. One already
+  // chosen reads as found, and is saved by whoever does not look.
   private emptyCrossmatchForm() {
     return {
       bloodUnitId: '',
-      compatible: true,
+      compatible: null as boolean | null,
       method: '',
       incompatibilityReason: '',
       sampleCollectedAt: '',
@@ -1756,9 +1765,9 @@ export class TransfusionComponent implements OnInit {
   private emptyGroupForm() {
     return {
       patientId: '',
-      aboGroup: 'O' as AboGroup,
-      rhFactor: 'POSITIVE' as RhFactor,
-      antibodyScreen: 'NEGATIVE' as AntibodyScreenResult,
+      aboGroup: '' as AboGroup | '',
+      rhFactor: '' as RhFactor | '',
+      antibodyScreen: '' as AntibodyScreenResult | '',
       antibodyDetail: '',
       correctionReason: '',
       notes: '',
@@ -1768,9 +1777,9 @@ export class TransfusionComponent implements OnInit {
   private emptyUnitForm() {
     return {
       unitNumber: '',
-      productType: 'PACKED_RED_CELLS' as BloodProductType,
-      aboGroup: 'O' as AboGroup,
-      rhFactor: 'NEGATIVE' as RhFactor,
+      productType: '' as BloodProductType | '',
+      aboGroup: '' as AboGroup | '',
+      rhFactor: '' as RhFactor | '',
       volumeMl: 0,
       collectedOn: '',
       expiresOn: '',
@@ -1780,8 +1789,8 @@ export class TransfusionComponent implements OnInit {
 
   private emptyReactionForm() {
     return {
-      reactionType: 'FEBRILE_NON_HEMOLYTIC' as TransfusionReactionType,
-      severity: 'MILD' as TransfusionReactionSeverity,
+      reactionType: '' as TransfusionReactionType | '',
+      severity: '' as TransfusionReactionSeverity | '',
       onsetAt: '',
       signsSymptoms: '',
       actionsTaken: '',

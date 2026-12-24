@@ -693,6 +693,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Cross-hospital allergies read while dispensing$/,
   },
   {
+    // QA R117-J-09 / D-01: the duplicate and interaction checks name another hospital's order.
+    key: 'AUDIT.DESC.CROSS_HOSPITAL_READ_MEDICINE_CHECK',
+    re: /^Medicine check showed an order of another hospital$/,
+  },
+  {
     // QA R116-P5-07: the weight on the dispense strip follows the patient across hospitals.
     key: 'AUDIT.DESC.CROSS_HOSPITAL_READ_DISPENSE_WEIGHT',
     re: /^Cross-hospital weight read while dispensing$/,
@@ -829,6 +834,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     // R115: a discharge made in the application (an HL7 one reads as AUDIT.DESC.HL7_ADT).
     key: 'AUDIT.DESC.ADMISSION_DISCHARGED',
     re: /^Stay discharged$/,
+  },
+  {
+    // R117: urgent alerts were still open, and the physician confirmed the discharge.
+    key: 'AUDIT.DESC.ADMISSION_DISCHARGED_ALERTS_OPEN',
+    re: /^Stay discharged with urgent alerts not acknowledged \((\d+)\), confirmed by the discharging physician$/,
+    params: ['count'],
   },
   {
     key: 'AUDIT.DESC.IMPERSONATION_ENDED',

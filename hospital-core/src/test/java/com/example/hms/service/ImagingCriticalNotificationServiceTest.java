@@ -462,7 +462,7 @@ class ImagingCriticalNotificationServiceTest {
         ImagingReport v1 = supersededBy(draft);
         when(ladder.openIncidents(com.example.hms.model.UrgentAlertIncident.SOURCE_IMAGING_REPORT)).thenReturn(List.of(
             com.example.hms.model.UrgentAlertIncident.builder().sourceId(v1.getId()).build()));
-        when(imagingReportRepository.findById(v1.getId())).thenReturn(Optional.of(v1));
+        when(imagingReportRepository.findByIdUnscoped(v1.getId())).thenReturn(Optional.of(v1));
         when(imagingReportRepository.findCriticalAwaitingEscalation(any())).thenReturn(List.of());
 
         service.escalateOverdue();
@@ -484,13 +484,32 @@ class ImagingCriticalNotificationServiceTest {
         report.setCriticalResultAcknowledgedAt(acknowledgedAt);
         when(ladder.openIncidents(com.example.hms.model.UrgentAlertIncident.SOURCE_IMAGING_REPORT)).thenReturn(List.of(
             com.example.hms.model.UrgentAlertIncident.builder().sourceId(report.getId()).build()));
-        when(imagingReportRepository.findById(report.getId())).thenReturn(Optional.of(report));
+        when(imagingReportRepository.findByIdUnscoped(report.getId())).thenReturn(Optional.of(report));
         when(imagingReportRepository.findCriticalAwaitingEscalation(any())).thenReturn(List.of());
 
         service.escalateOverdue();
 
         verify(ladder).closeIncident(com.example.hms.model.UrgentAlertIncident.SOURCE_IMAGING_REPORT, report.getId(),
             com.example.hms.model.UrgentAlertIncident.RESOLVED_ACKNOWLEDGED, null, acknowledgedAt);
+    }
+
+    @Test
+    void r117_theIncidentClosesInTheNameOfWhoAcknowledged_andNotBeforeAnybodyDid() {
+        ImagingReport report = flagged();
+        service.closeAcknowledgedIncident(report);
+        verify(ladder, never()).closeIncident(any(), any(), any(), any(), any());
+
+        User clinician = new User();
+        clinician.setId(UUID.randomUUID());
+        com.example.hms.model.Staff staff = new com.example.hms.model.Staff();
+        staff.setUser(clinician);
+        LocalDateTime at = LocalDateTime.now();
+        report.setCriticalResultAcknowledgedBy(staff);
+        report.setCriticalResultAcknowledgedAt(at);
+        service.closeAcknowledgedIncident(report);
+
+        verify(ladder).closeIncident(com.example.hms.model.UrgentAlertIncident.SOURCE_IMAGING_REPORT, report.getId(),
+            com.example.hms.model.UrgentAlertIncident.RESOLVED_ACKNOWLEDGED, clinician.getId(), at);
     }
 
     @Test
@@ -531,5 +550,100 @@ class ImagingCriticalNotificationServiceTest {
         verify(notificationService, never()).created(anyString(), anyString(), anyString());
         assertThat(report.getCriticalEscalatedAt()).isNotNull();
         assertThat(report.getCriticalEscalationLevel()).isEqualTo((short) 1);
+    }
+
+    // ── QA R117: the finding in the In-Basket, as a critical laboratory result ──
+
+    private com.example.hms.service.support.StaffNoticeDelivery inBasketWired(boolean clinicianHere) {
+        com.example.hms.service.support.StaffNoticeDelivery delivery =
+            org.mockito.Mockito.mock(com.example.hms.service.support.StaffNoticeDelivery.class);
+        com.example.hms.repository.UserRoleHospitalAssignmentRepository assignments =
+            org.mockito.Mockito.mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class);
+        when(assignments.existsActiveWitness(any(), eq(hospitalId),
+            eq(ImagingCriticalNotificationService.IN_BASKET_ROLE_CODES))).thenReturn(clinicianHere);
+        com.example.hms.service.support.IsolatedReads reads =
+            org.mockito.Mockito.mock(com.example.hms.service.support.IsolatedReads.class);
+        when(reads.attempt(any(), any())).thenAnswer(call -> {
+            call.getArgument(1, Runnable.class).run();
+            return true;
+        });
+        service.setStaffNotices(delivery, assignments, reads);
+        return delivery;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> filedTo(com.example.hms.service.support.StaffNoticeDelivery delivery, ImagingReport report) {
+        ArgumentCaptor<com.example.hms.service.support.StaffNoticeDelivery.Notice> notice =
+            ArgumentCaptor.forClass(com.example.hms.service.support.StaffNoticeDelivery.Notice.class);
+        ArgumentCaptor<java.util.Collection<com.example.hms.service.support.StaffNoticeDelivery.Reader>> readers =
+            ArgumentCaptor.forClass(java.util.Collection.class);
+        // The bell keeps its own notices: none is added here.
+        verify(delivery).afterCommit(notice.capture(), readers.capture(), eq(List.of()));
+        assertThat(notice.getValue().referenceId()).isEqualTo(report.getId());
+        assertThat(notice.getValue().referenceType()).isEqualTo("IMAGING_CRITICAL_RESULT");
+        assertThat(notice.getValue().itemType()).isEqualTo(com.example.hms.enums.InBasketItemType.RESULT);
+        assertThat(notice.getValue().priority()).isEqualTo(com.example.hms.enums.InBasketPriority.CRITICAL);
+        return readers.getValue().stream().map(com.example.hms.service.support.StaffNoticeDelivery.Reader::username).toList();
+    }
+
+    @Test
+    void r117_theFindingIsFiledInTheOrderingClinicianSInBasket() {
+        com.example.hms.service.support.StaffNoticeDelivery delivery = inBasketWired(true);
+        ImagingReport report = flagged();
+
+        service.notifyIfCritical(report);
+
+        assertThat(filedTo(delivery, report)).containsExactly("dr.ordering");
+    }
+
+    @Test
+    void r117_nothingIsFiledForAClinicianWhoNoLongerWorksThere() {
+        com.example.hms.service.support.StaffNoticeDelivery delivery = inBasketWired(false);
+        ImagingReport report = flagged();
+
+        service.notifyIfCritical(report);
+
+        assertThat(filedTo(delivery, report)).isEmpty();
+    }
+
+    @Test
+    void r117_eachStepOfTheLadderFilesItForThoseItAdds() {
+        com.example.hms.service.support.StaffNoticeDelivery delivery = inBasketWired(true);
+        ImagingReport report = flagged();
+        report.setCriticalNotifiedAt(LocalDateTime.now().minusMinutes(20));
+        when(imagingReportRepository.findCriticalAwaitingEscalation(any())).thenReturn(List.of(report));
+        when(ladder.seniors(hospitalId, com.example.hms.service.lab.CriticalResultEscalationLadder.Step.COVER,
+            "dr.ordering")).thenReturn(new java.util.LinkedHashSet<>(List.of("dr.cover")));
+        User cover = new User();
+        cover.setId(UUID.randomUUID());
+        cover.setUsername("dr.cover");
+        when(userRepository.findByUsernameInIgnoreCase(org.mockito.ArgumentMatchers.argThat(
+            names -> names != null && names.contains("dr.cover")))).thenReturn(List.of(cover));
+
+        service.escalateOverdue();
+
+        assertThat(filedTo(delivery, report)).containsExactly("dr.cover");
+    }
+
+    @Test
+    void r117_anItemHandedOverToANewerVersionIsWithdrawn() {
+        com.example.hms.service.support.StaffNoticeDelivery delivery = inBasketWired(true);
+        ImagingReport first = flagged();
+        first.setReportVersion(1);
+        first.setLatestVersion(false);
+        first.setCriticalNotifiedAt(LocalDateTime.now().minusMinutes(20));
+        ImagingReport second = flagged();
+        second.setReportVersion(2);
+        second.setLatestVersion(true);
+        second.setCriticalNotifiedAt(LocalDateTime.now());
+        second.setReportStatus(com.example.hms.enums.ImagingReportStatus.FINAL);
+        second.setSignedAt(LocalDateTime.now());
+        when(imagingReportRepository.findCriticalAwaitingEscalation(any())).thenReturn(List.of(first));
+        when(imagingReportRepository.findByImagingOrder_IdOrderByReportVersionDesc(order.getId()))
+            .thenReturn(List.of(second, first));
+
+        service.escalateOverdue();
+
+        verify(delivery).withdraw(first.getId(), "IMAGING_CRITICAL_RESULT");
     }
 }

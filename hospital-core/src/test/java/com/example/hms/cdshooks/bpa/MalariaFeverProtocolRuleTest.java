@@ -1,6 +1,7 @@
 package com.example.hms.cdshooks.bpa;
 
 import com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard;
+import com.example.hms.enums.PrescriptionStatus;
 import com.example.hms.model.BpaProtocol;
 import com.example.hms.model.Patient;
 import com.example.hms.model.PatientProblem;
@@ -140,6 +141,38 @@ class MalariaFeverProtocolRuleTest {
             List.of(prescription("Artemether/Lumefantrine 80/480 mg"))
         );
         assertThat(rule.evaluate(ctx)).isEmpty();
+    }
+
+    private static Prescription antimalarial(PrescriptionStatus status, int daysAgo, String duration) {
+        Prescription order = Prescription.builder().medicationName("Artemether/Lumefantrine 80/480 mg")
+            .status(status).duration(duration).build();
+        order.setCreatedAt(LocalDateTime.now().minusDays(daysAgo));
+        return order;
+    }
+
+    @Test
+    void anAntimalarialCourseIsTreatmentOnlyWhileItRuns() {
+        // QA R117-J-10 (review): "dispensed" is for ever; the course is not.
+        assertThat(rule.hasActiveAntimalarial(List.of(antimalarial(PrescriptionStatus.DISPENSED, 1, "3 jours"))))
+            .isTrue();
+        assertThat(rule.hasActiveAntimalarial(List.of(antimalarial(PrescriptionStatus.DISPENSED, 30, "3 jours"))))
+            .isFalse();
+        assertThat(rule.hasActiveAntimalarial(List.of(antimalarial(PrescriptionStatus.DISPENSED, 30, null))))
+            .isFalse();
+        assertThat(rule.hasActiveAntimalarial(List.of(antimalarial(PrescriptionStatus.DISPENSED, 2, null))))
+            .isTrue();
+    }
+
+    @Test
+    void anAntimalarialStillWaitingForItsMedicineCountsOnlyTheDayItWasWritten() {
+        assertThat(rule.hasActiveAntimalarial(List.of(antimalarial(PrescriptionStatus.SIGNED, 0, "3 jours"))))
+            .isTrue();
+        assertThat(rule.hasActiveAntimalarial(List.of(antimalarial(PrescriptionStatus.PENDING_STOCK, 2, "3 jours"))))
+            .isFalse();
+        // Marked out of stock an hour ago: the row changed, the order is still two days old.
+        Prescription backordered = antimalarial(PrescriptionStatus.PENDING_STOCK, 2, "3 jours");
+        backordered.setUpdatedAt(LocalDateTime.now().minusHours(1));
+        assertThat(rule.hasActiveAntimalarial(List.of(backordered))).isFalse();
     }
 
     @Test

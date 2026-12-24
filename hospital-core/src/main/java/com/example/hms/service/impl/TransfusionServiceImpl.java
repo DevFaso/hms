@@ -219,6 +219,21 @@ public class TransfusionServiceImpl implements TransfusionService {
         this.severeReactions = severeReactions;
     }
 
+    /** QA R117: tells the blood bank and the doctors, after the commit; null in a hand-built unit test. */
+    private com.example.hms.service.transfusion.BloodBankNotices bloodBankNotices;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setBloodBankNotices(com.example.hms.service.transfusion.BloodBankNotices bloodBankNotices) {
+        this.bloodBankNotices = bloodBankNotices;
+    }
+
+    /** QA R117: an emergency request that is answered (a bag out, or cancelled) waits on nobody any more. */
+    private void emergencyAnswered(TransfusionRequest request) {
+        if (bloodBankNotices != null && request.isEmergency()) {
+            bloodBankNotices.emergencyAnswered(request.getId());
+        }
+    }
+
     @Override
     @Transactional(readOnly = true)
     public com.example.hms.payload.dto.transfusion.AntibodyStatusResponseDTO getAntibodyStatus(UUID patientId) {
@@ -238,12 +253,17 @@ public class TransfusionServiceImpl implements TransfusionService {
         }
         // QA D4151: a severe reaction on record, at any hospital, warns whoever asks for blood again.
         if (status != null && severeReactions != null) {
-            severeReactions.shownAt(patient.getId(), hospitalId).ifPresent(reaction -> {
+            java.util.Optional<com.example.hms.service.transfusion.SevereTransfusionReactionLookup.SevereReaction> severe =
+                severeReactions.shownAt(patient.getId(), hospitalId);
+            severe.ifPresent(reaction -> {
                 status.setSevereTransfusionReaction(true);
                 status.setSevereTransfusionReactionType(reaction.type());
                 status.setSevereTransfusionReactionAt(reaction.onsetAt());
                 status.setSevereTransfusionReactionHospitalName(reaction.hospitalName());
             });
+            status.setPreviousReactions(severeReactions.previousAt(patient.getId(), hospitalId, severe
+                .map(com.example.hms.service.transfusion.SevereTransfusionReactionLookup.SevereReaction::hospitalId)
+                .orElse(null)));
         }
         return status;
     }
@@ -619,6 +639,9 @@ public class TransfusionServiceImpl implements TransfusionService {
             log.warn("EMERGENCY transfusion request {} raised with no type and screen on file; "
                 + "only group O red cells can be released", saved.getId());
         }
+        if (emergency && bloodBankNotices != null) {
+            notifySafely(() -> bloodBankNotices.emergencyRequested(saved), saved.getId());
+        }
         return toDetail(saved);
     }
 
@@ -728,6 +751,7 @@ public class TransfusionServiceImpl implements TransfusionService {
         request.setCancelReason(reason);
         TransfusionRequest saved = requestRepository.save(request);
         releaseInvoiceLines(saved.getId(), saved.getHospital());
+        emergencyAnswered(saved);
         if (!outOfTheLab.isEmpty()) {
             notifySafely(() -> fileBagsToRecoverAfterCommit(saved, outOfTheLab), requestId);
         }
@@ -1567,6 +1591,7 @@ public class TransfusionServiceImpl implements TransfusionService {
             }
             requestRepository.save(request);
         }
+        emergencyAnswered(request);
         return mapper.toDto(saved);
     }
 
@@ -2085,6 +2110,9 @@ public class TransfusionServiceImpl implements TransfusionService {
                 administration.getPatient() != null ? administration.getPatient().getId() : null);
             fileSevereReactionForAcknowledgement(saved, administration);
         }
+        if (bloodBankNotices != null) {
+            notifySafely(() -> bloodBankNotices.reactionRecorded(saved), saved.getId());
+        }
         return mapper.toDto(saved);
     }
 
@@ -2127,7 +2155,19 @@ public class TransfusionServiceImpl implements TransfusionService {
                 com.example.hms.service.maternity.ObstetricAlertEscalationService.SOURCE_TRANSFUSION_REACTION,
                 reaction.getId(), com.example.hms.service.escalation.UrgentAlerts.TYPE_SEVERE_TRANSFUSION_REACTION,
                 null, reporterUserId)
-            .withNamedRecipients(requesterUsername == null ? List.of() : List.of(requesterUsername)));
+            .withNamedRecipients(doctorsOf(requesterUsername, patient.getId(), administration.getHospital().getId())));
+    }
+
+    /** QA R117: who asked for the blood, then the doctor who answers for the patient's stay when that is another. */
+    private List<String> doctorsOf(String requesterUsername, UUID patientId, UUID hospitalId) {
+        Set<String> named = new java.util.LinkedHashSet<>();
+        if (requesterUsername != null) {
+            named.add(requesterUsername);
+        }
+        if (bloodBankNotices != null) {
+            bloodBankNotices.responsibleDoctorUsername(patientId, hospitalId).ifPresent(named::add);
+        }
+        return List.copyOf(named);
     }
 
     @Override
@@ -2461,6 +2501,11 @@ public class TransfusionServiceImpl implements TransfusionService {
             detail.setAntibodyWorkupServes(antibodyScreen.workupServes(request));
         }
         withPositiveDecisions(detail, request);
+        if (severeReactions != null && request.getPatient() != null && request.getHospital() != null) {
+            // QA R117: read again at issue and at the bedside, where this detail is what is on screen.
+            detail.setPreviousReactions(severeReactions.previousAt(request.getPatient().getId(),
+                request.getHospital().getId()));
+        }
         return detail;
     }
 

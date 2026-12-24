@@ -1,0 +1,88 @@
+package com.example.hms.service.support;
+
+import com.example.hms.exception.FieldBusinessException;
+import com.example.hms.model.labor.ObstetricAlertEscalation;
+import com.example.hms.payload.dto.discharge.DischargeOpenAlertDTO;
+import com.example.hms.repository.ObstetricAlertEscalationRepository;
+import com.example.hms.service.i18n.NotificationLocalizer;
+import com.example.hms.service.maternity.ObstetricAlertEscalationWorker;
+import lombok.RequiredArgsConstructor;
+import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.stereotype.Component;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+/**
+ * QA R117: a patient is not discharged with urgent alerts nobody has acknowledged without somebody saying so. The
+ * discharge screen lists them, and the discharge names the ones it showed and the clinician confirmed. It warns and
+ * never blocks: once every alert open now is confirmed the discharge goes through, and its audit row says which.
+ *
+ * <p>Every way a clinician closes a stay asks {@link #requireConfirmed} ({@code DischargeOpenAlertsGuardTest}). The
+ * alerts themselves stay open on the escalation ladder: a discharge acknowledges nothing.
+ */
+@Component
+@RequiredArgsConstructor
+public class DischargeOpenAlerts {
+
+    public static final String FIELD_CONFIRM = "confirmedOpenAlerts";
+    static final String CONFIRM_KEY = "admission.discharge.openAlerts";
+    /** Some alerts were confirmed, and another one, or a worse reading of one, came after the list was read. */
+    static final String CHANGED_KEY = "admission.discharge.openAlertsChanged";
+
+    private final ObstetricAlertEscalationRepository escalations;
+    private final NotificationLocalizer localizer;
+
+    /** The urgent alerts of the patient at the hospital that wait for an acknowledgement, the oldest first. */
+    public List<DischargeOpenAlertDTO> openAt(UUID patientId, UUID hospitalId) {
+        Locale locale = LocaleContextHolder.getLocale();
+        return rows(patientId, hospitalId).stream().map(row -> new DischargeOpenAlertDTO(keyOf(row),
+            typeOf(row, locale), messageOf(row, locale),
+            row.getFirstNoticeFiledAt() != null ? row.getFirstNoticeFiledAt() : row.getCreatedAt())).toList();
+    }
+
+    /**
+     * Asks for the confirmation of every alert open now. One the clinician was not shown refuses the discharge, on
+     * {@link #FIELD_CONFIRM}, and the screen reads the list again.
+     *
+     * @param shown the keys ({@link DischargeOpenAlertDTO#key()}) of the alerts shown and confirmed
+     * @return the keys of the open alerts, every one of them shown and confirmed
+     */
+    public List<String> requireConfirmed(UUID patientId, UUID hospitalId, Collection<String> shown) {
+        List<String> open = rows(patientId, hospitalId).stream().map(DischargeOpenAlerts::keyOf).toList();
+        long unseen = open.stream().filter(key -> shown == null || !shown.contains(key)).count();
+        if (unseen > 0) {
+            boolean noneShown = shown == null || shown.isEmpty();
+            throw new FieldBusinessException(FIELD_CONFIRM, noneShown ? CONFIRM_KEY : CHANGED_KEY, unseen);
+        }
+        return open;
+    }
+
+    /**
+     * The alert and the reading it rests on: a worse reading is written on the open row
+     * ({@code ObstetricAlertEscalationWorker.worsened}), so the row's id alone would confirm a value nobody saw.
+     */
+    private static String keyOf(ObstetricAlertEscalation row) {
+        return row.getId() + ":" + row.getSourceId();
+    }
+
+    private List<ObstetricAlertEscalation> rows(UUID patientId, UUID hospitalId) {
+        return patientId == null || hospitalId == null ? List.of()
+            : escalations.findOpenOfPatient(hospitalId, patientId);
+    }
+
+    private String typeOf(ObstetricAlertEscalation row, Locale locale) {
+        String key = ObstetricAlertEscalationWorker.typeLabelKey(row.getSourceType(), row.getAlertType());
+        return key == null ? row.getTypeLabel() : localizer.render(key, List.of(), locale);
+    }
+
+    private String messageOf(ObstetricAlertEscalation row, Locale locale) {
+        if (row.getAlertMessageKey() == null || row.getAlertMessageKey().isBlank()) {
+            return row.getAlertMessage();
+        }
+        return localizer.render(row.getAlertMessageKey(),
+            row.getAlertMessageArgs() == null ? List.of() : row.getAlertMessageArgs(), locale);
+    }
+}

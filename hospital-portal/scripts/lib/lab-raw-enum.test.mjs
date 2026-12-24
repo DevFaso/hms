@@ -55,6 +55,12 @@ const LAB_FREE_TEXT = {
     'LabTestDefinition.category is a label typed by the lab',
   'src/app/lab/lab-test-config/lab-test-config.html::def.expectedResult':
     'the expected answer typed on the test definition',
+  'src/app/lab/lab-results/lab-results.html::r.specimenCollectedBeforeOrderReason':
+    'a person typed why the sample was collected before its order was entered (3 to 500 characters)',
+  'src/app/lab/lab.html::step.beforeOrderReason':
+    'a person typed why the sample was collected before its order was entered (3 to 500 characters)',
+  'src/app/lab/lab.html::s.collectedBeforeOrderReason':
+    'a person typed why the sample was collected before its order was entered (3 to 500 characters)',
   'src/app/lab/lab.html::o.cancellationReason': 'a person typed the cancellation or void reason',
   'src/app/lab/lab.html::rs.rejectionReason':
     'the lab typed why it rejected the specimen (QA D962)',

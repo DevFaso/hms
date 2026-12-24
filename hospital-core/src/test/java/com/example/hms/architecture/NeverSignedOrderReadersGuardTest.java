@@ -85,6 +85,8 @@ class NeverSignedOrderReadersGuardTest {
             "orders in force only")),
         Map.entry("cdshooks/rules/ParacetamolFactsReader.java", new Reader("CdsRuleEngine::inForce",
             "orders in force only")),
+        Map.entry("cdshooks/rules/OtherHospitalOrders.java", new Reader("CdsRuleEngine::inForce",
+            "another hospital's orders in force only: one never sent is left out in the query too")),
         Map.entry("service/pharmacy/CdsCheckServiceImpl.java", new Reader("ACTIVE_STATUSES.contains",
             "active statuses only, none withdrawn or unsigned")),
         Map.entry("service/pharmacy/MtmReviewServiceImpl.java", new Reader("ACTIVE_STATUSES.contains",

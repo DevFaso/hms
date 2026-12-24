@@ -60,13 +60,18 @@
           }}
         </p>
       </div>
-      @if (hospitals().length > 0) {
+      @if (listedHospital(); as hospital) {
+        <p class="hospital-control" data-testid="listed-hospital">
+          {{ 'ENCOUNTERS.HOSPITAL' | translate }}
+          <strong>{{ hospital.name }}</strong>
+        </p>
+      } @else if (hospitals().length > 0) {
         <label class="hospital-control" for="directoryHospital"
           >{{ 'ENCOUNTERS.HOSPITAL' | translate
           }}<select
             id="directoryHospital"
             [(ngModel)]="hospitalFilter"
-            (ngModelChange)="onFilterChange()"
+            (ngModelChange)="onHospitalChange()"
           >
             <option value="">{{ 'PATIENTS.LOADED_HOSPITALS' | translate }}</option>
             @for (h of hospitals(); track h.id) {

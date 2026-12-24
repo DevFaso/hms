@@ -2491,8 +2491,10 @@ describe('PrescriptionsComponent — signing', () => {
     expect(fields.disabled).withContext('every field is locked').toBeTrue();
     const buttons = Array.from(host.querySelectorAll<HTMLButtonElement>('.modal-actions button'));
     expect(buttons.map((b) => b.getAttribute('data-testid'))).toEqual(['rx-created-close']);
-    await new Promise((r) => setTimeout(r, 0));
-    expect(document.activeElement?.getAttribute('data-testid')).toBe('rx-created-close');
+    // QA R117-D-02: focus is on the alert itself (Close is the next stop), so it is in view.
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('cds-advisories');
+    const label = document.activeElement?.getAttribute('aria-labelledby') ?? '';
+    expect(host.querySelector(`#${label}`)?.textContent).toContain('CDS.SECTION_LABEL');
 
     // A second submit (a double press, Enter) never posts again.
     component.submitForm();

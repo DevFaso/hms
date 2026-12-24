@@ -124,6 +124,16 @@ public class AdmissionController {
         return ResponseEntity.ok(admissionService.unassignBed(admissionId, reason));
     }
 
+    @GetMapping("/{admissionId}/open-alerts")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR')")
+    @Operation(summary = "Open urgent alerts before a discharge",
+        description = "The urgent alerts of the stay's patient nobody has acknowledged; the discharge asks to confirm them.")
+    public ResponseEntity<java.util.List<com.example.hms.payload.dto.discharge.DischargeOpenAlertDTO>> getOpenAlerts(
+        @PathVariable UUID admissionId
+    ) {
+        return ResponseEntity.ok(admissionService.getOpenAlerts(admissionId));
+    }
+
     @PostMapping("/{admissionId}/discharge")
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR')")
     @Operation(summary = "Discharge patient", description = "Discharge a patient from hospital")

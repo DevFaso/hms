@@ -6,7 +6,9 @@ import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { MicrobiologyComponent } from './microbiology';
 import { MicroCultureResponse, MicroService } from '../services/micro.service';
-import { LabService } from '../services/lab.service';
+import { LabOrderResponse, LabService } from '../services/lab.service';
+import { toLocalInputValue } from '../shared/date-utils';
+import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { RoleContextStub, roleContextStub } from '../testing/role-context.stub';
@@ -273,6 +275,43 @@ describe('MicrobiologyComponent', () => {
     );
   });
 
+  it('asks the reason only for a sample collected before its order, and sends it', () => {
+    fixture.detectChanges();
+    component.openCreateModal();
+    component.orders.set([
+      { id: 'o1', orderDatetime: '2026-12-01T09:10:42' } as unknown as LabOrderResponse,
+    ]);
+    component.formOrderId.set('o1');
+    const reason = () => fixture.nativeElement.querySelector('#create-before-order');
+
+    component.formCollectedAt.set(toLocalInputValue('2026-12-01T09:30:00'));
+    fixture.detectChanges();
+    expect(reason()).toBeNull();
+
+    component.formCollectedAt.set(toLocalInputValue('2026-12-01T08:55:00'));
+    fixture.detectChanges();
+    expect(reason()).toBeTruthy();
+    const marked = expectEmptySubmitRefusal(fixture, { button: '[data-testid="create-save"]' });
+    expect(marked).toEqual(['create-before-order']);
+    expect(microServiceSpy.create).not.toHaveBeenCalled();
+
+    component.formBeforeOrderReason.set('  Emergency, ordered afterwards ');
+    microServiceSpy.create.and.returnValue(of(culture({})));
+    component.submitCreate();
+    expect(microServiceSpy.create).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ collectedBeforeOrderReason: 'Emergency, ordered afterwards' }),
+    );
+  });
+
+  it('Create marks the order left blank', () => {
+    fixture.detectChanges();
+    component.openCreateModal();
+    fixture.detectChanges();
+    const marked = expectEmptySubmitRefusal(fixture, { button: '[data-testid="create-save"]' });
+    expect(marked).toEqual(['create-order']);
+    expect(microServiceSpy.create).not.toHaveBeenCalled();
+  });
+
   it('creating a culture requires an order and guards double submit', () => {
     fixture.detectChanges();
     component.openCreateModal();
@@ -303,6 +342,9 @@ describe('MicrobiologyComponent', () => {
       of([
         order({ id: 'culture-open' }),
         order({ id: 'culture-done', status: 'COMPLETED' }),
+        // R117-D-06: never collected, the server refuses its report.
+        order({ id: 'culture-ordered', status: 'ORDERED' }),
+        order({ id: 'culture-pending', status: 'PENDING' }),
         order({ id: 'culture-void', status: 'ENTERED_IN_ERROR' }),
         order({ id: 'glycaemia', labTestName: 'Glycémie à jeun', labTestCulture: false }),
         order({ id: 'old-server', labTestName: 'Kaliémie', labTestCulture: undefined }),
