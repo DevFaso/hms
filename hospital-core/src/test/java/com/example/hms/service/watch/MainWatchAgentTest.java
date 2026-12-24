@@ -105,10 +105,9 @@ class MainWatchAgentTest {
             .filter(finding -> finding.getRule() == call.getArgument(0))
             .map(finding -> finding.getStatus() == WatchFindingStatus.DISMISSED ? finding.getDecidedAt() : finding.getResolvedAt())
             .anyMatch(closed -> closed != null && closed.isAfter(call.getArgument(3))));
-        when(repository.closedSince(any(), any(), any(), any())).thenAnswer(call -> saved.stream()
-            .filter(finding -> finding.getRule() == call.getArgument(0))
-            .map(finding -> finding.getStatus() == WatchFindingStatus.DISMISSED ? finding.getDecidedAt() : finding.getResolvedAt())
-            .anyMatch(closed -> closed != null && !closed.isBefore(call.getArgument(3))));
+        when(repository.existsByRuleAndHttpMethodAndRouteAndResolvedAtGreaterThanEqual(any(), any(), any(), any()))
+            .thenAnswer(call -> saved.stream().anyMatch(finding -> finding.getRule() == call.getArgument(0)
+                && finding.getResolvedAt() != null && !finding.getResolvedAt().isBefore(call.getArgument(3))));
         when(repository.findFirstByRuleAndHttpMethodAndRouteAndStatusAndDecidedAtGreaterThanEqualOrderByDecidedAtAsc(
             any(), any(), any(), any(), any())).thenAnswer(call -> saved.stream()
             .filter(finding -> finding.getRule() == call.getArgument(0) && finding.getStatus() == call.getArgument(3)
@@ -1041,6 +1040,59 @@ class MainWatchAgentTest {
         assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
         assertThat(only().getOccurrences()).isEqualTo(2);
         assertThat(only().getFindingNumber()).isEqualTo(1);
+    }
+
+    /** The other way round: the earlier of two failures fifteen seconds apart is the one saved after the dismissal. */
+    @Test
+    void anEarlierFailureSavedAfterTheIssueWasDismissedHasItCheckedAgainAndConfirmed() {
+        WatchActivityLog other = new WatchActivityLog(clock);
+        clock.move(Duration.ofSeconds(1));
+        other.note(WatchFunction.INVOICES, "GET", true, ROUTE, 500, 40);
+        LocalDateTime first = WatchActivityLog.now(clock);
+        clock.move(Duration.ofSeconds(14));
+        request(500, 50);
+        roundAfter(1);
+        for (int worked = 0; worked < WatchAgent.CLEAN_REQUESTS; worked++) {
+            request(200, 50);
+        }
+        roundAfter(31);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.DISMISSED);
+
+        serverWith(other).saveFailures();
+        roundAfter(1);
+
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
+        assertThat(only().getFirstSeenAt()).isEqualTo(first);
+    }
+
+    /** Dismissed, then back, confirmed and marked as fixed: a repeat of the dismissed one, saved after the fix, is of before it. */
+    @Test
+    void aRepeatOfADismissedIssueSavedAfterTheLaterFixBringsNothingBack() {
+        WatchActivityLog other = new WatchActivityLog(clock);
+        request(500, 50);
+        roundAfter(1);
+        clock.move(Duration.ofSeconds(15));
+        other.note(WatchFunction.INVOICES, "GET", true, ROUTE, 500, 40);
+        for (int worked = 0; worked < WatchAgent.CLEAN_REQUESTS; worked++) {
+            request(200, 50);
+        }
+        roundAfter(31);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.DISMISSED);
+        request(500, 50);
+        roundAfter(1);
+        roundAfter(31);
+        WatchFinding back = saved.get(1);
+        assertThat(back.getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
+        clock.move(Duration.ofSeconds(1));
+        back.setStatus(WatchFindingStatus.RESOLVED);
+        back.setResolvedAt(LocalDateTime.now(clock));
+
+        serverWith(other).saveFailures();
+        roundAfter(1);
+
+        assertThat(saved).hasSize(2);
+        assertThat(saved.get(0).getStatus()).isEqualTo(WatchFindingStatus.DISMISSED);
+        assertThat(saved.get(0).getOccurrences()).isEqualTo(1);
     }
 
     /** One place left: one failure and one lock are saved, and only those leave memory. */

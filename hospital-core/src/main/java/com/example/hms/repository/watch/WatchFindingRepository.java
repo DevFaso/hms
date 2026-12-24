@@ -56,13 +56,8 @@ public interface WatchFindingRepository extends JpaRepository<WatchFinding, UUID
     boolean closedAfter(@Param("rule") WatchRule rule, @Param("httpMethod") String httpMethod,
                         @Param("route") String route, @Param("after") LocalDateTime after);
 
-    /** Whether the same problem was dismissed, or marked as fixed, at {@code at} or later: what happened at {@code at} is its. */
-    @Query("SELECT COUNT(f) > 0 FROM WatchFinding f "
-        + "WHERE f.rule = :rule AND f.httpMethod = :httpMethod AND f.route = :route "
-        + "AND ((f.status = com.example.hms.enums.WatchFindingStatus.DISMISSED AND f.decidedAt >= :at) "
-        + "OR (f.status = com.example.hms.enums.WatchFindingStatus.RESOLVED AND f.resolvedAt >= :at))")
-    boolean closedSince(@Param("rule") WatchRule rule, @Param("httpMethod") String httpMethod,
-                        @Param("route") String route, @Param("at") LocalDateTime at);
+    boolean existsByRuleAndHttpMethodAndRouteAndResolvedAtGreaterThanEqual(
+        WatchRule rule, String httpMethod, String route, LocalDateTime at);
 
     /** The issue of this problem that was in the given state at {@code at} and left it first after. */
     Optional<WatchFinding> findFirstByRuleAndHttpMethodAndRouteAndStatusAndDecidedAtGreaterThanEqualOrderByDecidedAtAsc(

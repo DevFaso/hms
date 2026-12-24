@@ -181,48 +181,47 @@ public class MainWatchAgent {
             }
             return;
         }
-        if (findings.closedSince(signal.rule(), signal.method(), signal.route(), signal.at())) {
-            // What happened before « Mark as fixed », or before the issue was dismissed, and is only read now belongs to
-            // the issue that was closed: it opens none, and adds nothing to one that came back since.
-            askAgainIfItRepeated(signal, now);
+        if (findings.existsByRuleAndHttpMethodAndRouteAndResolvedAtGreaterThanEqual(signal.rule(), signal.method(),
+            signal.route(), signal.at())) {
+            // What happened before « Mark as fixed » and is only read now belongs to the issue that was fixed: it opens
+            // none, brings back none, and adds nothing to one that came back since.
             return;
         }
         Optional<WatchFinding> standing = findings.findFirstByRuleAndHttpMethodAndRouteAndStatusInOrderByFirstSeenAtDesc(
             signal.rule(), signal.method(), signal.route(), STANDING);
-        if (standing.isPresent()) {
-            WatchFinding finding = standing.get();
-            finding.setOccurrences(finding.getOccurrences() + 1);
-            // Another server may save an earlier failure later: the first stays the first and the latest the latest,
-            // so how long the problem lasted does not depend on the order the servers saved in.
-            if (signal.at().isAfter(finding.getLastSeenAt())) {
-                finding.setLastSeenAt(signal.at());
-            } else if (signal.at().isBefore(finding.getFirstSeenAt())) {
-                finding.setFirstSeenAt(signal.at());
+        Optional<WatchFinding> dismissedSince =
+            findings.findFirstByRuleAndHttpMethodAndRouteAndStatusAndDecidedAtGreaterThanEqualOrderByDecidedAtAsc(
+                signal.rule(), signal.method(), signal.route(), WatchFindingStatus.DISMISSED, signal.at());
+        if (dismissedSince.isPresent()) {
+            // Read only after its issue was dismissed: the issue was dismissed without it. Where the problem is not
+            // being followed again already, the issue is checked again, in this round, with the failure counted.
+            if (standing.isEmpty()) {
+                WatchFinding dismissed = dismissedSince.get();
+                count(dismissed, signal);
+                dismissed.setStatus(WatchFindingStatus.CHECKING);
+                dismissed.setDecidedAt(null);
+                dismissed.setNextCheckAt(now);
+                findings.saveAndFlush(dismissed);
             }
-            findings.save(finding);
+        } else if (standing.isPresent()) {
+            count(standing.get(), signal);
+            findings.save(standing.get());
         } else {
             open(signal, now);
         }
     }
 
     /**
-     * A failure that came after the first of an issue since dismissed, and was read only after the dismissal: the issue
-     * was dismissed without it. It is checked again, in this round, with the failure counted.
+     * Another server may save an earlier failure later: the first stays the first and the latest the latest, so how long
+     * the problem lasted does not depend on the order the servers saved in.
      */
-    private void askAgainIfItRepeated(WatchSignal signal, LocalDateTime now) {
-        findings.findFirstByRuleAndHttpMethodAndRouteAndStatusAndDecidedAtGreaterThanEqualOrderByDecidedAtAsc(
-                signal.rule(), signal.method(), signal.route(), WatchFindingStatus.DISMISSED, signal.at())
-            .filter(dismissed -> signal.at().isAfter(dismissed.getFirstSeenAt()))
-            .ifPresent(dismissed -> {
-                dismissed.setOccurrences(dismissed.getOccurrences() + 1);
-                if (signal.at().isAfter(dismissed.getLastSeenAt())) {
-                    dismissed.setLastSeenAt(signal.at());
-                }
-                dismissed.setStatus(WatchFindingStatus.CHECKING);
-                dismissed.setDecidedAt(null);
-                dismissed.setNextCheckAt(now);
-                findings.saveAndFlush(dismissed);
-            });
+    private static void count(WatchFinding finding, WatchSignal signal) {
+        finding.setOccurrences(finding.getOccurrences() + 1);
+        if (signal.at().isAfter(finding.getLastSeenAt())) {
+            finding.setLastSeenAt(signal.at());
+        } else if (signal.at().isBefore(finding.getFirstSeenAt())) {
+            finding.setFirstSeenAt(signal.at());
+        }
     }
 
     private void open(WatchSignal signal, LocalDateTime now) {
