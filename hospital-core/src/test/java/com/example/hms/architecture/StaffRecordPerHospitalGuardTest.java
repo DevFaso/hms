@@ -90,6 +90,14 @@ class StaffRecordPerHospitalGuardTest {
                 // Today's list and today's count of the record of this hospital: shown, not checked.
                 "service/DoctorWorklistServiceImpl.java", 1,
                 "service/ClinicalDashboardServiceImpl.java", 1)));
+        assertThat(count(Pattern.compile("ClinicianBookings\\s*\\.onDay\\("))).as("only a display reads the bookings without "
+            + "the lock; a write calls ClinicianBookings.toBook" + SourceScan.MANDATE).isEqualTo(new TreeMap<>(Map.of(
+                // The open slots searched.
+                "service/scheduling/SlotInventoryServiceImpl.java", 1,
+                // The time check of the booking form.
+                "service/AppointmentServiceImpl.java", 1,
+                // The open slots offered, and the clinician picked among them, who is checked again to book.
+                "service/impl/PatientPortalServiceImpl.java", 2)));
         // Every booking checks the clinician here: all their records are locked before the check, or two hospitals
         // book the same minute at once.
         assertThat(count(Pattern.compile("staffRepository\\.lockAllOfSamePerson\\(staffId\\);\\s+"

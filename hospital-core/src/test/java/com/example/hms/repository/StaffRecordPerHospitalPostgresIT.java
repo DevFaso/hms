@@ -163,12 +163,18 @@ class StaffRecordPerHospitalPostgresIT {
     }
 
     private UUID booking(UUID staffId, UUID hospital, LocalDate day, String from, String to) {
+        UUID[] id = new UUID[1];
+        seeded(() -> id[0] = insertBooking(staffId, hospital, day, from, to));
+        return id[0];
+    }
+
+    private UUID insertBooking(UUID staffId, UUID hospital, LocalDate day, String from, String to) {
         UUID id = UUID.randomUUID();
-        seeded(() -> jdbc.update("""
+        jdbc.update("""
             INSERT INTO clinical.appointments (id, patient_id, staff_id, hospital_id, department_id, assignment_id,
                 appointment_date, start_time, end_time, status, pre_checked_in, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?::time, ?::time, 'SCHEDULED', false, now(), now())
-            """, id, UUID.randomUUID(), staffId, hospital, UUID.randomUUID(), UUID.randomUUID(), day, from, to));
+            """, id, UUID.randomUUID(), staffId, hospital, UUID.randomUUID(), UUID.randomUUID(), day, from, to);
         return id;
     }
 
@@ -202,23 +208,27 @@ class StaffRecordPerHospitalPostgresIT {
     }
 
     @Test
-    @DisplayName("review of #1788: two hospitals booking the same person at once wait for each other")
+    @DisplayName("review of #1788: two hospitals booking the same person at once: the second waits, then sees the first")
     void bothRecordsAreLocked() throws Exception {
-        java.util.concurrent.CountDownLatch locked = new java.util.concurrent.CountDownLatch(1);
+        LocalDate day = LocalDate.of(2026, 7, 17);
+        java.util.concurrent.CountDownLatch checked = new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.CountDownLatch mayCommit = new java.util.concurrent.CountDownLatch(1);
         var one = java.util.concurrent.CompletableFuture.runAsync(() ->
             new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                assertThat(staff.lockAllOfSamePerson(atA)).hasSize(2);
-                locked.countDown();
+                assertThat(ClinicianBookings.toBook(staff, appointments, atA, day)).isEmpty();
+                checked.countDown();
                 try {
                     mayCommit.await(30, java.util.concurrent.TimeUnit.SECONDS);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
+                jdbc.execute("SET LOCAL session_replication_role = replica");
+                insertBooking(atA, hospitalA, day, "09:00", "09:30");
             }));
-        assertThat(locked.await(30, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        assertThat(checked.await(30, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
         var two = java.util.concurrent.CompletableFuture.supplyAsync(() ->
-            new TransactionTemplate(transactions).execute(status -> staff.lockAllOfSamePerson(atB).size()));
+            new TransactionTemplate(transactions).execute(status ->
+                ClinicianBookings.toBook(staff, appointments, atB, day).size()));
         try {
             assertThatThrownBy(() -> two.get(2, java.util.concurrent.TimeUnit.SECONDS)).as("it waits")
                 .isInstanceOf(java.util.concurrent.TimeoutException.class);
@@ -226,7 +236,7 @@ class StaffRecordPerHospitalPostgresIT {
             mayCommit.countDown();
         }
         one.get(30, java.util.concurrent.TimeUnit.SECONDS);
-        assertThat(two.get(30, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(2);
+        assertThat(two.get(30, java.util.concurrent.TimeUnit.SECONDS)).as("the time is taken").isEqualTo(1);
     }
 
     @Test

@@ -109,7 +109,7 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
 
     /** QA D3301: who is told of a renewal request and answers it, over this service's role reader. */
     private com.example.hms.service.pharmacy.RenewalAlertRouting routing() {
-        return new com.example.hms.service.pharmacy.RenewalAlertRouting(roleValidator);
+        return new com.example.hms.service.pharmacy.RenewalAlertRouting(roleValidator, staffRepository);
     }
 
     /**

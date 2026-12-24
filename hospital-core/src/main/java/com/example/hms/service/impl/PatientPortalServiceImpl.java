@@ -882,7 +882,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
 
         // Overlap check. QA D937: a cancelled booking or a no-show frees its slot.
         boolean hasConflict = com.example.hms.service.AppointmentSlotRules.overlapsHeldSlot(
-                com.example.hms.service.support.ClinicianBookings.onDay(appointmentRepository, staff.getId(), dto.getDate()),
+                com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, staff.getId(), dto.getDate()),
                 null, requestedStart, requestedEnd);
         if (hasConflict) {
             throw new BusinessException(MessageUtil.resolve("portal.booking.providerBusy"));
@@ -1207,7 +1207,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
             throw new com.example.hms.exception.FieldBusinessException("newDate", MessageUtil.resolve(PROVIDER_UNAVAILABLE_KEY));
         }
         if (com.example.hms.service.AppointmentSlotRules.overlapsHeldSlot(
-                com.example.hms.service.support.ClinicianBookings.onDay(appointmentRepository, staffId, newStart.toLocalDate()),
+                com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, staffId, newStart.toLocalDate()),
                 appointment.getId(), newStart, newEnd)) {
             throw new com.example.hms.exception.FieldBusinessException("newDate", MessageUtil.resolve("portal.booking.providerBusy"));
         }

@@ -3,6 +3,7 @@ package com.example.hms.service.support;
 import com.example.hms.model.Appointment;
 import com.example.hms.model.Hospital;
 import com.example.hms.repository.AppointmentRepository;
+import com.example.hms.repository.StaffRepository;
 import com.example.hms.utility.HospitalTime;
 
 import java.time.LocalDate;
@@ -19,15 +20,28 @@ import java.util.UUID;
  *
  * <p>A booking at another hospital comes back as its time alone, on this hospital's clock: no patient, no place, no
  * id. The time is refused like any other time already taken. Every overlap check reads its bookings here
- * ({@code StaffRecordPerHospitalGuardTest}); the write that follows holds the lock of all the person's records
- * ({@link ActivePractitionerGuard#servesNowUnderLock}).
+ * ({@code StaffRecordPerHospitalGuardTest}); a check that a write follows takes the lock of all the person's records
+ * ({@link #toBook}).
  */
 public final class ClinicianBookings {
 
     private ClinicianBookings() {
     }
 
-    /** The bookings of the clinician of {@code staffId} on {@code day}, by the clock of that record's hospital. */
+    /**
+     * {@link #onDay} for a write that gives the clinician's time: every record of the person is locked first, to the
+     * end of the transaction, so two hospitals booking them at once see each other's booking. A check that goes on to
+     * write and reads {@link #onDay} fails {@code StaffRecordPerHospitalGuardTest}.
+     */
+    public static List<Appointment> toBook(StaffRepository records, AppointmentRepository appointments, UUID staffId,
+                                           LocalDate day) {
+        if (records != null && staffId != null) {
+            records.lockAllOfSamePerson(staffId);
+        }
+        return onDay(appointments, staffId, day);
+    }
+
+    /** For a display. The bookings of the clinician of {@code staffId} on {@code day}, by the clock of that record's hospital. */
     public static List<Appointment> onDay(AppointmentRepository appointments, UUID staffId, LocalDate day) {
         List<Appointment> here = appointments.findByStaff_IdAndAppointmentDate(staffId, day);
         List<Object[]> elsewhere = staffId == null || day == null ? List.of()

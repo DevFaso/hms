@@ -3186,7 +3186,7 @@ public class EncounterServiceImpl implements EncounterService {
         // path. A cancelled or missed booking frees its time, and a held one
         // blocks any half-hour it overlaps, not only one starting at its minute.
         java.util.List<Appointment> sameDay = staffId == null ? java.util.List.of()
-            : com.example.hms.service.support.ClinicianBookings.onDay(appointmentRepository, staffId, date);
+            : com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, staffId, date);
         com.example.hms.service.scheduling.AppointmentSlotPolicy.PublishedPick pick = slotPolicy.firstFreePublished(
             staffId, hospitalId, date,
             s -> !AppointmentSlotRules.overlapsHeldSlot(sameDay, null, s.getStartAt(), s.getEndAt()));

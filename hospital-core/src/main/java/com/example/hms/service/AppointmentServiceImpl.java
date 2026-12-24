@@ -380,7 +380,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         }
         LocalDate day = appointment.getAppointmentDate();
         boolean taken = AppointmentSlotRules.overlapsHeldSlot(
-            com.example.hms.service.support.ClinicianBookings.onDay(appointmentRepository, appointment.getStaff().getId(), day),
+            com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, appointment.getStaff().getId(), day),
             appointment.getId(),
             LocalDateTime.of(day, appointment.getStartTime()),
             LocalDateTime.of(day, appointment.getEndTime()));
@@ -1083,7 +1083,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         // overlap check
         // QA D937: a cancelled booking or a no-show frees its slot.
         boolean hasConflict = AppointmentSlotRules.overlapsHeldSlot(
-            com.example.hms.service.support.ClinicianBookings.onDay(appointmentRepository, staff.getId(), request.getAppointmentDate()),
+            com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, staff.getId(), request.getAppointmentDate()),
             null, requestedStart, requestedEnd);
         if (hasConflict) {
             // QA D1367 (round 31): the time the slot is held at is named, so the form marks it.
@@ -1247,7 +1247,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         AppointmentStatus resultingStatus = request.getStatus() != null ? request.getStatus() : existing.getStatus();
         boolean hasConflict = AppointmentStatus.holdsSlot(resultingStatus)
             && AppointmentSlotRules.overlapsHeldSlot(
-                com.example.hms.service.support.ClinicianBookings.onDay(appointmentRepository, staff.getId(), request.getAppointmentDate()),
+                com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, staff.getId(), request.getAppointmentDate()),
                 id, requestedStart, requestedEnd);
         if (hasConflict) {
             // QA D1367 (round 31): the time the slot is held at is named, so the form marks it.
