@@ -144,8 +144,12 @@ class PriceLinkUsePostgresIT {
             + " updated_at) VALUES (?1, ?2, ?3, ?4, now(), now())", UUID.randomUUID(), treated, UUID.randomUUID(), when);
         encounter(at, when, "CANCELLED", "CONSULTATION");
         encounter(at, when, "SENT", "OTHER_SERVICE");
+        // The checkout's own line, issued at 0 F with a reason, still counts.
+        run("UPDATE billing.invoice_items SET override_reason = 'Acte gratuit' WHERE billing_invoice_id IN"
+            + " (SELECT id FROM billing.billing_invoices WHERE encounter_id = ?1)", visit);
+        // One the cashier typed does not, even once its reason is gone (overridden, then back at the price list).
         UUID byHand = encounter(at, when, "SENT", "CONSULTATION");
-        run("UPDATE billing.invoice_items SET override_reason = 'Oubli' WHERE billing_invoice_id IN"
+        run("UPDATE billing.invoice_items SET added_by_hand = true WHERE billing_invoice_id IN"
             + " (SELECT id FROM billing.billing_invoices WHERE encounter_id = ?1)", byHand);
     }
 

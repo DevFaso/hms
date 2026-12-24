@@ -31,7 +31,8 @@ public interface PriceLinkUseRepository extends Repository<PriceListItem, UUID> 
      * {@code [Encounter, scheduled visit type's code, its name]}: the visits the checkout gave its automatic
      * consultation, the latest first. The invoice says so (a consultation line, and no service recorded on the visit),
      * so a planned stay, an episode already billed its fee and a visit billed by its own services are not among them. A
-     * line with a reason was added or priced by the cashier: it says nothing of the price the checkout looked for.
+     * line the cashier typed says nothing of the price the checkout looked for; one the checkout posted counts, also
+     * once the cashier priced it or issued it at 0 F with a reason.
      */
     @Query("SELECT e, vt.code, vt.name FROM Encounter e LEFT JOIN FETCH e.department LEFT JOIN FETCH e.staff"
         + " LEFT JOIN FETCH e.appointment b LEFT JOIN AppointmentSlot sl ON sl.appointment = b AND sl.hospital = e.hospital"
@@ -39,7 +40,7 @@ public interface PriceLinkUseRepository extends Repository<PriceListItem, UUID> 
         + " WHERE e.hospital.id = :hospitalId AND e.encounterDate >= :since"
         + " AND NOT EXISTS (SELECT 1 FROM EncounterTreatment t WHERE t.encounter = e)"
         + " AND EXISTS (SELECT 1 FROM InvoiceItem i WHERE i.billingInvoice.encounter = e"
-        + " AND i.coverageCategory = com.example.hms.enums.PriceListCategory.CONSULTATION AND i.overrideReason IS NULL"
+        + " AND i.coverageCategory = com.example.hms.enums.PriceListCategory.CONSULTATION AND i.addedByHand = false"
         + " AND i.billingInvoice.status <> com.example.hms.enums.InvoiceStatus.CANCELLED)"
         + " ORDER BY e.encounterDate DESC")
     List<Object[]> visitsBilledAConsultation(@Param("hospitalId") UUID hospitalId, @Param("since") LocalDateTime since,

@@ -112,6 +112,7 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         InvoiceItem item = invoiceItemMapper.toInvoiceItem(dto, invoice, assignment, related);
         String reason = handAddedLineReason(invoice, dto.getOverrideReason());
         item.setOverrideReason(reason);
+        item.setAddedByHand(true);
         // QA D3980 (r77): a line typed at the till bills the price-list act the cashier picked, or no act at all
         // (never claimed from an insurer: InvoiceCoverageService reads a line with no category as not covered).
         PriceChange linked = dto.getPriceListItemId() == null ? PriceChange.NONE

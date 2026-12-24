@@ -4761,4 +4761,9 @@
         <sqlFile path="V771__one_open_admission_per_patient_per_hospital.sql" relativeToChangelogFile="true"
                  splitStatements="false" stripComments="false"/>
     </changeSet>
+    <!-- V744 (review of #1801): a line typed at the till says so, whatever its reason or price become. Additive. -->
+    <changeSet id="V744-invoice-line-added-by-hand" author="hms-team" runOnChange="false">
+        <sqlFile path="V744__invoice_line_added_by_hand.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>
