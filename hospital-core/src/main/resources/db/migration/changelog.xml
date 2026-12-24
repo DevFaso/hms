@@ -4713,6 +4713,11 @@
         <sqlFile path="V745__watch_findings.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V754: a duplicate payment names the one it repeats (review of #1765). Next to V745, whose table it extends. -->
+    <changeSet id="V754-watch-finding-paired-payment" author="hms-team" runOnChange="false">
+        <sqlFile path="V754__watch_finding_paired_payment.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 
     <!-- V746 (QA R116 RT2-L1): a reflex order added on a validated result says so; one from before V725's fix
          (column NULL) names its parent neutrally. Additive. V747-V749 stay reserved for the same branch. -->

@@ -26,7 +26,7 @@ A second check only reads. It never repeats a person's action, so it cannot crea
 A payment a patient declared is compared with the ones declared beside it when it is confirmed, however late.
 A record the database refuses is answered 400 but counted as a server error (500), except a duplicate. "Mark as fixed"
 closes an issue; what failed before it opens no new one. A payment or a dispense is reported once only, so correct the
-record first.
+record first; a dismissed payment is reported again only if it then repeats another one.
 
 These are fixed rules. No AI model is called and nothing leaves the server.
 
@@ -39,6 +39,8 @@ These are fixed rules. No AI model is called and nothing leaves the server.
   pharmacy or billing route is neither watched nor listed here.
 - A repeat the cashier confirmed on purpose within 15 seconds is listed too: the confirmation is not stored.
 - A stock movement has no link to its dispense, so two dispenses of one lot within 30 seconds can hide a missing one.
+- When rounds stop for a while, the log keeps the first and the last 99 unread failures of each route, and the last 5,000
+  other requests: no failing route is lost, but an older slow response can be.
 - Request counts live in one instance's memory and restart with it. Move them to a shared store before turning the agents
   on where more than one instance runs.
 
