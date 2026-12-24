@@ -392,7 +392,8 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
      *       {@code overrideReason}, and only by a billing specialist or a hospital admin of the invoice's hospital
      *       (never the super-admin alone). It becomes MANUAL, keeps the tariff's price in {@code tariffUnitPrice}
      *       and the reason, and an audit row is written (returns true).</li>
-     *   <li>Set back to the tariff's price, it is a TARIFF line again, with no reason.</li>
+     *   <li>Set back to the tariff's price, it is a TARIFF line again, with no reason. One added by hand at that price
+     *       and never overridden keeps the reason it was added for.</li>
      *   <li>Any other line priced by hand is MANUAL. QA D2703: pricing a line that stood at 0 F (an unpriced line),
      *       or setting one to 0 F, needs {@code overrideReason}; the reason is kept on the line, an audit row is
      *       written and the day report lists it. Any other change of a hand-priced line needs no reason.</li>
@@ -424,7 +425,10 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
             item.setUnitPrice(newPrice);
             item.setPriceSource(InvoiceLinePriceSource.TARIFF);
             item.setTariffUnitPrice(null);
-            item.setOverrideReason(null);
+            if (wasOverridden) {
+                // Otherwise it is why the cashier added the line (handAddedLineReason), whatever its quantity.
+                item.setOverrideReason(null);
+            }
             return wasOverridden ? PriceChange.RESTORED : PriceChange.NONE;
         }
         if (!changed) {

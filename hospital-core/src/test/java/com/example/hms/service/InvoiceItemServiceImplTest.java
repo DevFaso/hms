@@ -565,6 +565,28 @@ class InvoiceItemServiceImplTest {
         assertThat(line.getOverrideReason()).isNull();
     }
 
+    /** Review of #1801: the price-link check tells an added consultation from the checkout's by this reason. */
+    @Test
+    void aLineAddedAtTheGridPriceKeepsItsReasonWhenItsQuantityChanges() {
+        InvoiceItem added = InvoiceItem.builder().itemDescription("Consultation générale").quantity(1)
+            .unitPrice(new BigDecimal("2000")).totalPrice(new BigDecimal("2000")).itemCategory(ItemCategory.SERVICE)
+            .priceListItemId(UUID.randomUUID()).priceListPriceId(UUID.randomUUID())
+            .priceSource(com.example.hms.enums.InvoiceLinePriceSource.TARIFF)
+            .overrideReason("Seconde consultation").build();
+        added.setId(UUID.randomUUID());
+        added.setBillingInvoice(invoice);
+        when(itemRepository.findById(added.getId())).thenReturn(Optional.of(added));
+        InvoiceItemRequestDTO two = typed(null, "2000");
+        two.setItemDescription("Consultation générale");
+        two.setQuantity(2);
+
+        service.updateInvoiceItem(added.getId(), two, Locale.FRENCH);
+
+        assertThat(added.getQuantity()).isEqualTo(2);
+        assertThat(added.getPriceSource()).isEqualTo(com.example.hms.enums.InvoiceLinePriceSource.TARIFF);
+        assertThat(added.getOverrideReason()).isEqualTo("Seconde consultation");
+    }
+
     @Test
     void aPickedActAtAnotherPriceIsAnOverride_D3980() {
         var widal = widal();
