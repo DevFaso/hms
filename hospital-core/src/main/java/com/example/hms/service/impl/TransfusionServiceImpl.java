@@ -356,7 +356,10 @@ public class TransfusionServiceImpl implements TransfusionService {
 
         PatientBloodGroup saved = bloodGroupRepository.save(group);
         moveOpenRequestsOnto(saved);
-        invalidateStandingCrossmatches(replaced, saved, now);
+        // Review of #1813: the mark is timed once the open requests are locked (just above), on the clock a
+        // release is stamped with. A release that held a request's lock is then stamped before the mark and
+        // does not count as made since it; taken before the wait, the mark's time could precede that release.
+        invalidateStandingCrossmatches(replaced, saved, LocalDateTime.now(clock));
         if (groupingOrders != null) {
             // QA D3905: the blood-group order this grouping answers leaves « En analyse »; one entry, one truth.
             groupingOrders.closeAnsweredOrders(patient.getId(), hospitalId);

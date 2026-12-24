@@ -3446,6 +3446,47 @@ class TransfusionServiceImplTest {
         verify(administrationRepository, never()).save(any());
     }
 
+    /** Review of #1813: a second correction moves the mark past a release made after the first one. */
+    @Test
+    void r117_aSecondCorrectionAfterTheReleaseMovesTheMark_andTheStartIsRefused() {
+        LocalDateTime firstMark = LocalDateTime.now().minusMinutes(30);
+        TransfusionAdministrationRequestDTO hang = hangOfAMarkedBagReleased(RhFactor.POSITIVE,
+            com.example.hms.enums.EmergencyReleaseType.O_POSITIVE_DECISION, firstMark, firstMark.plusMinutes(10));
+        TransfusionCrossmatch crossmatch = crossmatchRepository
+            .findByRequest_IdAndBloodUnit_Id(hang.getRequestId(), hang.getBloodUnitId()).orElseThrow();
+        when(crossmatchRepository.findStandingForPatient(patientId, hospitalId)).thenReturn(List.of(crossmatch));
+        when(bloodGroupRepository.findByPatient_IdAndHospital_IdAndSupersededFalse(patientId, hospitalId))
+            .thenReturn(Optional.of(group(AboGroup.O, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE)));
+        when(bloodGroupRepository.save(any(PatientBloodGroup.class))).thenAnswer(call -> call.getArgument(0));
+
+        service.recordBloodGroup(screenOf(AboGroup.A, AntibodyScreenResult.NEGATIVE, "Second sample disagrees again"));
+
+        assertThat(crossmatch.getInvalidatedAt()).isAfter(firstMark.plusMinutes(10));
+        assertThatThrownBy(() -> service.startAdministration(hang))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                refused -> assertThat(refused.getMessageKey()).isEqualTo("transfusion.administration.crossmatchInvalidated"));
+        verify(administrationRepository, never()).save(any());
+    }
+
+    /** The way out of a release made before the mark: the crossmatch is repeated on the bag that is out. */
+    @Test
+    void r117_repeatingTheCrossmatchOnABagThatIsOutLetsItBeHung() {
+        LocalDateTime marked = LocalDateTime.now().minusMinutes(30);
+        TransfusionAdministrationRequestDTO hang = hangOfAMarkedBagReleased(RhFactor.NEGATIVE,
+            com.example.hms.enums.EmergencyReleaseType.UNCROSSMATCHED, marked, marked.minusMinutes(10));
+        TransfusionCrossmatch crossmatch = crossmatchRepository
+            .findByRequest_IdAndBloodUnit_Id(hang.getRequestId(), hang.getBloodUnitId()).orElseThrow();
+        crossmatch.setId(UUID.randomUUID());
+        assertThatThrownBy(() -> service.startAdministration(hang)).isInstanceOf(FieldBusinessException.class);
+
+        service.recordCrossmatch(hang.getRequestId(),
+            CrossmatchRequestDTO.builder().bloodUnitId(hang.getBloodUnitId()).compatible(Boolean.TRUE).build());
+
+        assertThat(crossmatch.isInvalidated()).isFalse();
+        assertThat(service.startAdministration(hang)).isNotNull();
+        verify(administrationRepository).save(any(TransfusionAdministration.class));
+    }
+
     @Test
     void r117_theRequestSaysWhichMarkedBagWasReleasedSince_soTheScreenOffersTheStartAgain() {
         TransfusionRequest request = request(group(AboGroup.O, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE), TransfusionUrgency.EMERGENCY);

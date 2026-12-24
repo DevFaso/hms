@@ -345,6 +345,43 @@ class TransfusionRepeatScreenPostgresIT {
             .satisfies(row -> assertThat(row.getInvalidationReason()).isEqualTo("PATIENT_GROUP_CHANGED"));
     }
 
+    private LocalDateTime markOfUnit(UUID unitId) {
+        entityManager.clear();
+        return (LocalDateTime) entityManager.createNativeQuery(
+                "SELECT invalidated_at FROM clinical.transfusion_crossmatches WHERE blood_unit_id = :u")
+            .setParameter("u", unitId).getSingleResult();
+    }
+
+    @Test
+    @DisplayName("QA r117: a bag back in stock with its result on file is marked too, and a second correction refreshes the mark")
+    void correctedGroupMarksBagsBackInStockAndASecondCorrectionRefreshesTheMark() {
+        service.recordBloodGroup(screen(AboGroup.A, RhFactor.POSITIVE, null));
+        TransfusionRequestResponseDTO open = request();
+        UUID reserved = unit(AboGroup.A, RhFactor.POSITIVE).getId();
+        UUID returned = unit(AboGroup.A, RhFactor.POSITIVE).getId();
+        UUID available = unit(AboGroup.A, RhFactor.POSITIVE).getId();
+        crossmatch(open.getId(), reserved);
+        crossmatch(open.getId(), returned);
+        crossmatch(open.getId(), available);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            entityManager.createNativeQuery("UPDATE clinical.blood_units SET status = 'RETURNED' WHERE id = :u")
+                .setParameter("u", returned).executeUpdate();
+            entityManager.createNativeQuery("UPDATE clinical.blood_units SET status = 'AVAILABLE' WHERE id = :u")
+                .setParameter("u", available).executeUpdate();
+        });
+
+        service.recordBloodGroup(screen(AboGroup.O, RhFactor.POSITIVE, "CX-011 sample mislabelled"));
+
+        LocalDateTime first = markOfUnit(reserved);
+        assertThat(first).isNotNull();
+        assertThat(markOfUnit(returned)).as("RETURNED fit for stock").isNotNull();
+        assertThat(markOfUnit(available)).as("AVAILABLE again").isNotNull();
+
+        service.recordBloodGroup(screen(AboGroup.O, RhFactor.NEGATIVE, "CX-011 second sample disagrees"));
+
+        assertThat(markOfUnit(reserved)).as("the second correction moves the mark").isAfter(first);
+    }
+
     @Test
     @DisplayName("a screen lapsed since the crossmatch stops the issue; the repeat lets it go")
     void lapsedScreenStopsTheIssueUntilRepeated() {
