@@ -55,6 +55,8 @@ import { refusalReason } from '../shared/refusal-reason';
 import { earlierLotWithStock, fefoFirstLot } from './fefo-lots';
 import { textMatches } from '../shared/person-search';
 import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { LocalDayService } from '../shared/local-day.service';
 
 /** How many matching items the picker lists at once (the search narrows the rest). */
 const PICKER_LIMIT = 12;
@@ -76,6 +78,9 @@ const SALE_FIELD_IDS = [
   'saleOperator',
   'saleRef',
   'saleNotes',
+  'salePaperPrescriber',
+  'salePaperDate',
+  'salePaperReference',
 ];
 
 /** The server's sale-level keys, and the control each one names. */
@@ -87,6 +92,9 @@ const SALE_FIELD_BY_KEY: Readonly<Record<string, string>> = {
   mobileMoneyOperator: 'saleOperator',
   referenceNumber: 'saleRef',
   notes: 'saleNotes',
+  paperPrescriberName: 'salePaperPrescriber',
+  paperPrescriptionDate: 'salePaperDate',
+  paperPrescriberReference: 'salePaperReference',
 };
 
 /** One basket line, as the pharmacist edits it. */
@@ -107,7 +115,9 @@ type LotsState = 'loading' | 'failed' | 'ready';
  * QA D2309: the pharmacy's counter sale (OTC, walk-in, no prescription).
  *
  * The pharmacist builds a basket from the pharmacy's sellable stock (active,
- * not controlled, in stock), each line from its first-expired lot (QA D964:
+ * not controlled, in stock; QA r117: a prescription-only medicine is marked
+ * « sur ordonnance » and the sale then states the paper prescription it is
+ * sold against), each line from its first-expired lot (QA D964:
  * a later lot needs a reason), and takes cash or mobile money. The server
  * prices every line from the list price (QA D2671), so no price is sent: the
  * total shown is a preview. One request key per open sale (QA D2430): a press
@@ -117,6 +127,7 @@ type LotsState = 'loading' | 'failed' | 'ready';
   selector: 'app-counter-sale',
   standalone: true,
   imports: [
+    DateFieldDirective,
     NumberEntryDirective,
     MedicationLabelPipe,
     HospitalOfPipe,
@@ -175,6 +186,18 @@ export class CounterSaleComponent implements OnInit {
   mobileMoneyOperator: MobileMoneyOperator | null = null;
   referenceNumber = '';
   notes = '';
+  /**
+   * QA r117: the paper prescription the sale is made against (one per sale). Asked as soon as the basket
+   * holds a prescription-only medicine, offered when it holds an unclassified one.
+   */
+  paperPrescriberName = '';
+  paperPrescriptionDate = '';
+  paperPrescriberReference = '';
+  private readonly localDay = inject(LocalDayService);
+  /** The latest date a paper prescription can carry: today, read at each check (it follows midnight). */
+  get today(): string {
+    return this.localDay.today();
+  }
 
   saving = signal(false);
   /** The server's reason for the last refusal, shown by the submit button. */
@@ -207,6 +230,16 @@ export class CounterSaleComponent implements OnInit {
     this.inventoryItems()
       .filter((i) => i.active !== false && !i.controlled && (i.quantityOnHand ?? 0) > 0)
       .sort((a, b) => this.itemName(a).localeCompare(this.itemName(b))),
+  );
+
+  /** QA r117: the basket holds a medicine sold only against a prescription: the sale must state it. */
+  readonly paperPrescriptionRequired = computed(() =>
+    this.lines().some((l) => this.prescriptionOnly(l.item)),
+  );
+
+  /** QA r117: the prescription fields are shown: required, or offered for an unclassified medicine. */
+  readonly paperPrescriptionOffered = computed(
+    () => this.paperPrescriptionRequired() || this.lines().some((l) => this.unclassified(l.item)),
   );
 
   readonly matchingItems = computed(() => {
@@ -310,6 +343,16 @@ export class CounterSaleComponent implements OnInit {
     return (
       item.medicationName ?? item.medicationCode ?? this.translate.instant('PHARMACY.UNKNOWN_ITEM')
     );
+  }
+
+  /** QA r117: sold at the counter only against a paper prescription recorded on the sale. */
+  prescriptionOnly(item: InventoryItemResponse): boolean {
+    return item.dispensingClass === 'PRESCRIPTION_ONLY';
+  }
+
+  /** QA r117: nobody classified it yet (also an answer that predates the field). */
+  unclassified(item: InventoryItemResponse): boolean {
+    return !item.dispensingClass || item.dispensingClass === 'UNCLASSIFIED';
   }
 
   hasPrice(item: InventoryItemResponse): boolean {
@@ -504,6 +547,7 @@ export class CounterSaleComponent implements OnInit {
         : {}),
       ...(this.notes.trim() ? { notes: this.notes.trim() } : {}),
       ...(this.clientRequestId ? { clientRequestId: this.clientRequestId } : {}),
+      ...this.paperPrescriptionRequest(),
       lines: this.lines().map((line) => this.lineRequest(line)),
     };
     this.send(req);
@@ -545,6 +589,46 @@ export class CounterSaleComponent implements OnInit {
           }
         },
       });
+  }
+
+  /** QA r117: the paper prescription as sent; nothing when its fields are not shown or left empty. */
+  private paperPrescriptionRequest(): Partial<CounterSaleRequest> {
+    if (!this.paperPrescriptionOffered()) return {};
+    const name = this.paperPrescriberName.trim();
+    const reference = this.paperPrescriberReference.trim();
+    return {
+      ...(name ? { paperPrescriberName: name } : {}),
+      ...(this.paperPrescriptionDate ? { paperPrescriptionDate: this.paperPrescriptionDate } : {}),
+      ...(reference ? { paperPrescriberReference: reference } : {}),
+    };
+  }
+
+  /** QA r117: what the server refuses about the paper prescription, said before anything is sent. */
+  private paperPrescriptionRefusals(t: (key: string) => string): FieldRefusal[] {
+    if (!this.paperPrescriptionOffered()) return [];
+    const refusals: FieldRefusal[] = [];
+    const name = this.paperPrescriberName.trim();
+    const date = this.paperPrescriptionDate;
+    const stated = !!name || !!date || !!this.paperPrescriberReference.trim();
+    if (!this.paperPrescriptionRequired() && !stated) return [];
+    if (!name) {
+      refusals.push({
+        id: 'salePaperPrescriber',
+        message: t('PHARMACY_SALE.PAPER_RX.PRESCRIBER_REQUIRED'),
+      });
+    }
+    if (!date) {
+      refusals.push({ id: 'salePaperDate', message: t('PHARMACY_SALE.PAPER_RX.DATE_REQUIRED') });
+    } else if (date > this.today) {
+      refusals.push({ id: 'salePaperDate', message: t('PHARMACY_SALE.PAPER_RX.DATE_FUTURE') });
+    }
+    if (containsCardNumber(this.paperPrescriberName)) {
+      refusals.push({ id: 'salePaperPrescriber', message: t('MOBILE_MONEY.CARD_NUMBER_REFUSED') });
+    }
+    if (containsCardNumber(this.paperPrescriberReference)) {
+      refusals.push({ id: 'salePaperReference', message: t('MOBILE_MONEY.CARD_NUMBER_REFUSED') });
+    }
+    return refusals;
   }
 
   private lineRequest(line: BasketLine): CounterSaleLineRequest {
@@ -605,6 +689,7 @@ export class CounterSaleComponent implements OnInit {
     if (containsCardNumber(this.notes)) {
       refusals.push({ id: 'saleNotes', message: t('MOBILE_MONEY.CARD_NUMBER_REFUSED') });
     }
+    refusals.push(...this.paperPrescriptionRefusals(t));
     // An unreadable quantity ("2,5" in a Firefox or Safari field) reads as
     // empty: it is refused as such, not as a quantity left out.
     return withUnreadableNumbers(
@@ -682,6 +767,9 @@ export class CounterSaleComponent implements OnInit {
     this.mobileMoneyOperator = null;
     this.referenceNumber = '';
     this.notes = '';
+    this.paperPrescriberName = '';
+    this.paperPrescriptionDate = '';
+    this.paperPrescriberReference = '';
     this.searchTerm.set('');
     this.serverError.set(null);
     this.unsettledRequest.set(null);

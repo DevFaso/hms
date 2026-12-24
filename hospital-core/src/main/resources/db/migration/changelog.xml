@@ -4792,4 +4792,9 @@
         <sqlFile path="V744__invoice_line_added_by_hand.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V779 (QA r117): a medicine's dispensing class (unclassified by default) and the paper prescription of a counter sale. Additive. -->
+    <changeSet id="V779-medication-dispensing-class-and-paper-prescription" author="hms-team" runOnChange="false">
+        <sqlFile path="V779__medication_dispensing_class_and_paper_prescription.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

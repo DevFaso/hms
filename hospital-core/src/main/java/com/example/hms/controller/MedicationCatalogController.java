@@ -107,7 +107,7 @@ public class MedicationCatalogController {
             @RequestParam(required = false) MedicationCatalogScope scope) {
         com.example.hms.model.medication.FormularySnapshot proposed =
             new com.example.hms.model.medication.FormularySnapshot(nameFr, null, null, null, form, strength,
-                strengthUnit, null, null, null, false, true, null, false, null, null);
+                strengthUnit, null, null, null, false, true, null, false, null, null, null);
         return ResponseEntity.ok(versionService.similarEntries(proposed, excludeId, scope));
     }
 
@@ -179,8 +179,14 @@ public class MedicationCatalogController {
             @RequestParam(required = false) UUID hospitalId,
             // QA r82 D5152: NATIONAL lists the national list only, HOSPITAL the hospitals' own entries only.
             @RequestParam(required = false) MedicationCatalogScope owner,
+            // QA r117: UNCLASSIFIED lists the entries nobody classified yet (the owner filter is then not applied).
+            @RequestParam(required = false) com.example.hms.enums.MedicationDispensingClass dispensingClass,
             Pageable pageable,
             Authentication auth) {
+        if (dispensingClass != null) {
+            return ResponseEntity.ok(catalogService.listByDispensingClass(resolveCatalogScope(auth, hospitalId),
+                dispensingClass, pageable));
+        }
         return ResponseEntity.ok(catalogService.listByHospital(resolveCatalogScope(auth, hospitalId), owner,
             pageable));
     }

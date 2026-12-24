@@ -475,6 +475,38 @@ class MedicationCatalogItemServiceImplTest {
     }
 
     @Test
+    void update_aChangeOfDispensingClass_isProposed_andTheRowStaysUnclassified_untilApproved() {
+        actingAtTheItemsHospital();
+        when(catalogRepository.save(any(MedicationCatalogItem.class))).thenReturn(item);
+        when(mapper.toResponseDTO(item)).thenReturn(responseDTO);
+        requestDTO.setDispensingClass(com.example.hms.enums.MedicationDispensingClass.PRESCRIPTION_ONLY);
+        requestDTO.setChangeReason("Liste I");
+
+        service.update(itemId, requestDTO);
+
+        ArgumentCaptor<FormularySnapshot> proposed = ArgumentCaptor.forClass(FormularySnapshot.class);
+        verify(versionService).proposeFormulary(same(item), proposed.capture(), eq("Liste I"));
+        assertThat(proposed.getValue().dispensingClass())
+            .isEqualTo(com.example.hms.enums.MedicationDispensingClass.PRESCRIPTION_ONLY);
+        assertThat(item.getDispensingClass()).isEqualTo(com.example.hms.enums.MedicationDispensingClass.UNCLASSIFIED);
+    }
+
+    @Test
+    void update_thatLeavesTheDispensingClassOut_keepsTheClassInForce_withNoVersion() {
+        actingAtTheItemsHospital();
+        when(catalogRepository.save(any(MedicationCatalogItem.class))).thenReturn(item);
+        when(mapper.toResponseDTO(item)).thenReturn(responseDTO);
+        item.setDispensingClass(com.example.hms.enums.MedicationDispensingClass.PRESCRIPTION_ONLY);
+        requestDTO.setDispensingClass(null);
+
+        service.update(itemId, requestDTO);
+
+        verify(versionService, never()).proposeFormulary(any(), any(), any());
+        assertThat(item.getDispensingClass())
+            .isEqualTo(com.example.hms.enums.MedicationDispensingClass.PRESCRIPTION_ONLY);
+    }
+
+    @Test
     void update_ofTheDescriptionAndCategoryOnly_isSavedAtOnce_withNoVersion() {
         actingAtTheItemsHospital();
         when(catalogRepository.save(any(MedicationCatalogItem.class))).thenReturn(item);

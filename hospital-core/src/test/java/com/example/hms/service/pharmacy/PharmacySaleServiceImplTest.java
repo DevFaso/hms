@@ -986,4 +986,127 @@ class PharmacySaleServiceImplTest {
                 .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
                 .extracting("messageKey").isEqualTo("pharmacy.pack.noPackSize");
     }
+
+    // ── QA r117: prescription-only medicines at the counter ──
+
+    private static final java.time.LocalDate RX_DATE = java.time.LocalDate.now().minusDays(3);
+
+    private PharmacySale savedSale() {
+        ArgumentCaptor<PharmacySale> captor = ArgumentCaptor.forClass(PharmacySale.class);
+        verify(saleRepository).save(captor.capture());
+        return captor.getValue();
+    }
+
+    @Test
+    @DisplayName("QA r117: a prescription-only medicine with no paper prescription is refused, and nothing is saved")
+    void r117_aPrescriptionOnlyLineWithoutAPaperPrescriptionIsRefused() {
+        stubNewUnkeyedSale();
+        item.setDispensingClass(com.example.hms.enums.MedicationDispensingClass.PRESCRIPTION_ONLY);
+
+        assertThatThrownBy(() -> service.createSale(request(List.of(line(BigDecimal.ONE, null)))))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .satisfies(refused -> {
+                    assertThat(refused).extracting("messageKey")
+                            .isEqualTo("pharmacy.sale.prescriptionOnlyNeedsPaper");
+                    assertThat(refused).extracting("field").isEqualTo("paperPrescriberName");
+                });
+        org.mockito.Mockito.verify(saleRepository, org.mockito.Mockito.never()).save(any(PharmacySale.class));
+        org.mockito.Mockito.verify(inventoryItemRepository, org.mockito.Mockito.never())
+                .decrementOnHand(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("QA r117: sold against the paper prescription, which is stored on the sale and audited without a name")
+    void r117_aPrescriptionOnlyLineIsSoldAgainstTheRecordedPaperPrescription() {
+        stubNewUnkeyedSale();
+        item.setDispensingClass(com.example.hms.enums.MedicationDispensingClass.PRESCRIPTION_ONLY);
+        PharmacySaleRequestDTO dto = request(List.of(line(BigDecimal.ONE, null)));
+        dto.setPaperPrescriberName("  Dr Exemple  ");
+        dto.setPaperPrescriptionDate(RX_DATE);
+        dto.setPaperPrescriberReference(" CSPS Secteur 12 ");
+
+        service.createSale(dto);
+
+        PharmacySale saved = savedSale();
+        assertThat(saved.getPaperPrescriberName()).isEqualTo("Dr Exemple");
+        assertThat(saved.getPaperPrescriptionDate()).isEqualTo(RX_DATE);
+        assertThat(saved.getPaperPrescriberReference()).isEqualTo("CSPS Secteur 12");
+        verify(support).logCounterSalePaperPrescriptionAfterCommit(saved.getId(), 1L, 1, hospitalId);
+    }
+
+    @Test
+    @DisplayName("QA r117: the paper prescription needs its prescriber and its date, and is never dated in the future")
+    void r117_aHalfStatedOrFutureDatedPaperPrescriptionIsRefused() {
+        stubNewUnkeyedSale();
+        item.setDispensingClass(com.example.hms.enums.MedicationDispensingClass.PRESCRIPTION_ONLY);
+
+        PharmacySaleRequestDTO noName = request(List.of(line(BigDecimal.ONE, null)));
+        noName.setPaperPrescriberName("   ");
+        noName.setPaperPrescriptionDate(RX_DATE);
+        assertThatThrownBy(() -> service.createSale(noName))
+                .extracting("messageKey").isEqualTo("pharmacy.sale.paperPrescription.prescriberRequired");
+
+        PharmacySaleRequestDTO noDate = request(List.of(line(BigDecimal.ONE, null)));
+        noDate.setPaperPrescriberName("Dr Exemple");
+        assertThatThrownBy(() -> service.createSale(noDate))
+                .extracting("messageKey").isEqualTo("pharmacy.sale.paperPrescription.dateRequired");
+
+        PharmacySaleRequestDTO future = request(List.of(line(BigDecimal.ONE, null)));
+        future.setPaperPrescriberName("Dr Exemple");
+        future.setPaperPrescriptionDate(java.time.LocalDate.now().plusDays(2));
+        assertThatThrownBy(() -> service.createSale(future))
+                .extracting("messageKey").isEqualTo("pharmacy.sale.paperPrescription.dateInFuture");
+
+        org.mockito.Mockito.verify(saleRepository, org.mockito.Mockito.never()).save(any(PharmacySale.class));
+    }
+
+    @Test
+    @DisplayName("QA r117: an over-the-counter or unclassified medicine is sold as before, with no paper prescription")
+    void r117_overTheCounterAndUnclassifiedLinesNeedNothing() {
+        stubNewUnkeyedSale();
+        assertThat(item.getDispensingClass()).isEqualTo(com.example.hms.enums.MedicationDispensingClass.UNCLASSIFIED);
+
+        service.createSale(request(List.of(line(BigDecimal.ONE, null))));
+
+        PharmacySale unclassified = savedSale();
+        assertThat(unclassified.getPaperPrescriberName()).isNull();
+        org.mockito.Mockito.verify(support, org.mockito.Mockito.never())
+                .logCounterSalePaperPrescriptionAfterCommit(any(), org.mockito.ArgumentMatchers.anyLong(),
+                        org.mockito.ArgumentMatchers.anyInt(), any());
+
+        org.mockito.Mockito.clearInvocations(saleRepository);
+        item.setDispensingClass(com.example.hms.enums.MedicationDispensingClass.OVER_THE_COUNTER);
+        service.createSale(request(List.of(line(BigDecimal.ONE, null))));
+        assertThat(savedSale().getPaperPrescriberName()).isNull();
+    }
+
+    @Test
+    @DisplayName("QA r117: a paper prescription offered for an unclassified medicine is kept, and audited as zero required lines")
+    void r117_anOptionalPaperPrescriptionIsKept() {
+        stubNewUnkeyedSale();
+        PharmacySaleRequestDTO dto = request(List.of(line(BigDecimal.ONE, null)));
+        dto.setPaperPrescriberName("Dr Exemple");
+        dto.setPaperPrescriptionDate(RX_DATE);
+
+        service.createSale(dto);
+
+        PharmacySale saved = savedSale();
+        assertThat(saved.getPaperPrescriberName()).isEqualTo("Dr Exemple");
+        assertThat(saved.getPaperPrescriberReference()).isNull();
+        verify(support).logCounterSalePaperPrescriptionAfterCommit(saved.getId(), 0L, 1, hospitalId);
+    }
+
+    @Test
+    @DisplayName("QA r117: a controlled substance stays refused, paper prescription or not, whatever its class")
+    void r117_aControlledSubstanceStaysRefusedWithAPaperPrescription() {
+        stubNewUnkeyedSale();
+        item.setControlled(true);
+        item.setDispensingClass(com.example.hms.enums.MedicationDispensingClass.OVER_THE_COUNTER);
+        PharmacySaleRequestDTO dto = request(List.of(line(BigDecimal.ONE, null)));
+        dto.setPaperPrescriberName("Dr Exemple");
+        dto.setPaperPrescriptionDate(RX_DATE);
+
+        assertThatThrownBy(() -> service.createSale(dto))
+                .extracting("messageKey").isEqualTo("pharmacy.sale.controlledNeedsPrescription");
+    }
 }

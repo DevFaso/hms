@@ -39,6 +39,15 @@ export interface CounterSaleRequest {
   notes?: string;
   /** QA D2430: one key per open sale form, sent again on a retry. */
   clientRequestId?: string;
+  /**
+   * QA r117: the paper prescription the sale is made against. Name and date are required when a line is a
+   * prescription-only medicine (the server refuses the sale without them); one prescription per sale.
+   */
+  paperPrescriberName?: string;
+  /** ISO YYYY-MM-DD, never in the future. */
+  paperPrescriptionDate?: string;
+  /** The prescriber's facility or licence number, when the prescription shows one. */
+  paperPrescriberReference?: string;
   lines: CounterSaleLineRequest[];
 }
 
@@ -70,6 +79,10 @@ export interface CounterSaleResponse {
   mobileMoneyOperator?: string | null;
   status?: string | null;
   notes?: string | null;
+  /** QA r117: the paper prescription the sale was made against. */
+  paperPrescriberName?: string | null;
+  paperPrescriptionDate?: string | null;
+  paperPrescriberReference?: string | null;
   lines?: CounterSaleLineResponse[];
   /** QA D6204 (r94): the hospital's tax office, for the receipt's fiscal notice (absent: the soft notice). */
   taxAttachment?: TaxAttachment | null;

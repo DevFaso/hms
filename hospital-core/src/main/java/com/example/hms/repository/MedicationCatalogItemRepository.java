@@ -80,6 +80,50 @@ public interface MedicationCatalogItemRepository extends JpaRepository<Medicatio
     Page<MedicationCatalogItem> findActivePage(@Param("hospitalId") UUID hospitalId, Pageable pageable);
 
     /**
+     * QA r117 (V779): the active catalogue as {@link #findActivePage} reads it (the hospital's own entries and the
+     * national list; every tenant's for the super-admin's global view), narrowed to one dispensing class, so that
+     * a pharmacist works through the entries nobody classified yet.
+     */
+    @Query(value = """
+        SELECT m FROM MedicationCatalogItem m
+        WHERE m.active = true
+          AND m.dispensingClass = :dispensingClass
+          AND (:hospitalId IS NULL
+               OR m.hospital IS NULL
+               OR m.hospital.id = :hospitalId)
+        ORDER BY LOWER(m.nameFr)
+        """,
+        countQuery = """
+        SELECT COUNT(m) FROM MedicationCatalogItem m
+        WHERE m.active = true
+          AND m.dispensingClass = :dispensingClass
+          AND (:hospitalId IS NULL
+               OR m.hospital IS NULL
+               OR m.hospital.id = :hospitalId)
+        """)
+    Page<MedicationCatalogItem> findActivePageByDispensingClass(
+        @Param("hospitalId") UUID hospitalId,
+        @Param("dispensingClass") com.example.hms.enums.MedicationDispensingClass dispensingClass,
+        Pageable pageable);
+
+    /** QA r117: the active entries one hospital prescribes and sells from (its own and the national list). */
+    @Query("""
+        SELECT COUNT(m) FROM MedicationCatalogItem m
+        WHERE m.active = true AND (m.hospital IS NULL OR m.hospital.id = :hospitalId)
+        """)
+    long countActiveAt(@Param("hospitalId") UUID hospitalId);
+
+    /** QA r117: of {@link #countActiveAt}, those still in {@code dispensingClass}. */
+    @Query("""
+        SELECT COUNT(m) FROM MedicationCatalogItem m
+        WHERE m.active = true AND m.dispensingClass = :dispensingClass
+          AND (m.hospital IS NULL OR m.hospital.id = :hospitalId)
+        """)
+    long countActiveAtByDispensingClass(
+        @Param("hospitalId") UUID hospitalId,
+        @Param("dispensingClass") com.example.hms.enums.MedicationDispensingClass dispensingClass);
+
+    /**
      * QA r82 D5152: the active catalogue as {@link #findActivePage} reads it, narrowed to one owner: {@code NATIONAL}
      * the national list only, {@code HOSPITAL} the hospitals' own entries only (one hospital's when
      * {@code hospitalId} is set, every hospital's in global view). The super-admin's global view filters by it.

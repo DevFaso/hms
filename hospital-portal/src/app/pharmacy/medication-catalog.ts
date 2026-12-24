@@ -24,6 +24,8 @@ import {
   MedicationCatalogItemResponse,
   MedicationCatalogOwnerFilter,
   MedicationCatalogScope,
+  MedicationDispensingClass,
+  MEDICATION_DISPENSING_CLASSES,
   MedicationCatalogSimilarEntry,
   PediatricDosingRequest,
   PediatricWeightBand,
@@ -185,7 +187,26 @@ export class MedicationCatalogComponent implements OnInit {
   ownerFilter = '';
   readonly hospitals = signal<HospitalResponse[]>([]);
 
+  /** QA r117: only the entries nobody classified yet, so a pharmacist works through them. */
+  unclassifiedOnly = false;
+
+  onUnclassifiedFilter(): void {
+    this.currentPage = 0;
+    this.loadItems();
+  }
+
+  readonly dispensingClasses = MEDICATION_DISPENSING_CLASSES;
+
+  /** The class of an entry; one that predates the field is unclassified. */
+  dispensingClassOf(item: {
+    dispensingClass?: MedicationDispensingClass | null;
+  }): MedicationDispensingClass {
+    return item.dispensingClass ?? 'UNCLASSIFIED';
+  }
+
   private ownerFilterParams(): MedicationCatalogOwnerFilter | undefined {
+    // The server lists one class across the whole scope: the search and the owner are then not applied.
+    if (this.unclassifiedOnly) return { dispensingClass: 'UNCLASSIFIED' };
     if (!this.inGlobalView() || !this.ownerFilter) return undefined;
     if (this.ownerFilter === 'NATIONAL' || this.ownerFilter === 'HOSPITAL') {
       return { owner: this.ownerFilter };
@@ -394,9 +415,15 @@ export class MedicationCatalogComponent implements OnInit {
     this.loadFailed.set(false);
     this.loading.set(true);
     const filter = this.ownerFilterParams();
-    const obs = this.searchTerm.trim()
-      ? this.svc.searchMedications(this.searchTerm.trim(), this.currentPage, this.pageSize, filter)
-      : this.svc.listMedications(this.currentPage, this.pageSize, filter);
+    const obs =
+      this.searchTerm.trim() && !this.unclassifiedOnly
+        ? this.svc.searchMedications(
+            this.searchTerm.trim(),
+            this.currentPage,
+            this.pageSize,
+            filter,
+          )
+        : this.svc.listMedications(this.currentPage, this.pageSize, filter);
 
     obs.subscribe({
       next: (page) => {
@@ -483,6 +510,7 @@ export class MedicationCatalogComponent implements OnInit {
       category: item.category ?? '',
       essentialList: item.essentialList ?? false,
       controlled: item.controlled ?? false,
+      dispensingClass: this.dispensingClassOf(item),
       description: item.description ?? '',
       changeReason: '',
     };
@@ -492,7 +520,7 @@ export class MedicationCatalogComponent implements OnInit {
   /**
    * Go-live D2 (V385): whether the editor changes what prescribing and dispensing read. A new
    * entry always does; an edit does when a name, the ATC or RxNorm code, the form, the strength,
-   * the route or the controlled flag differs from the entry in force.
+   * the route, the controlled flag or the dispensing class (QA r117) differs from the entry in force.
    */
   needsApproval(): boolean {
     const existing = this.editing();
@@ -500,7 +528,8 @@ export class MedicationCatalogComponent implements OnInit {
     const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
     return (
       APPROVED_FIELDS.some((field) => text(this.form[field]) !== text(existing[field])) ||
-      (this.form.controlled ?? false) !== (existing.controlled ?? false)
+      (this.form.controlled ?? false) !== (existing.controlled ?? false) ||
+      this.dispensingClassOf(this.form) !== this.dispensingClassOf(existing)
     );
   }
 
@@ -799,6 +828,7 @@ export class MedicationCatalogComponent implements OnInit {
       category: '',
       essentialList: false,
       controlled: false,
+      dispensingClass: 'UNCLASSIFIED',
       description: '',
       changeReason: '',
     };

@@ -159,6 +159,16 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
         for (SaleLineRequestDTO lineDto : dto.getLines()) {
             priced.add(price(lineDto, pharmacy));
         }
+        // QA r117 (provisional rule): a prescription-only medicine is sold against the paper prescription the
+        // seller records, or not at all. Judged here, on the catalogue's class, whatever the portal listed.
+        CounterSalePaperPrescription paper = CounterSalePaperPrescription.of(dto,
+                com.example.hms.utility.HospitalCalendar.today(hospital));
+        long prescriptionOnlyLines = requirePaperPrescription(priced, paper);
+        if (paper != null) {
+            sale.setPaperPrescriberName(paper.prescriberName());
+            sale.setPaperPrescriptionDate(paper.prescriptionDate());
+            sale.setPaperPrescriberReference(paper.prescriberReference());
+        }
         BigDecimal runningTotal = BigDecimal.ZERO;
         // What the sale's lines take off each lot (nothing moves until the
         // sale is saved), so FEFO judges each line on what the others leave,
@@ -186,9 +196,37 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
             support.logPaymentPostedAfterCommit("Pharmacy counter sale " + saved.getPaymentMethod() + " "
                     + saved.getTotalAmount() + " " + saved.getCurrency(), saved.getId(), AUDIT_ENTITY, activeHospitalId);
         }
+        if (paper != null) {
+            // Ids and the fact only: neither the prescriber's name nor the patient's is written to the trail.
+            support.logCounterSalePaperPrescriptionAfterCommit(saved.getId(), prescriptionOnlyLines,
+                    saved.getLines().size(), activeHospitalId);
+        }
         log.info("Recorded pharmacy sale {} ({} lines, total {})",
                 saved.getId(), saved.getLines().size(), saved.getTotalAmount());
         return withNotice(mapper.toResponseDTO(saved), activeHospitalId);
+    }
+
+    /**
+     * QA r117: the number of prescription-only lines of the sale. With one or more and no paper prescription
+     * stated, the sale is refused on the prescriber's field, naming the first such medicine. An unclassified
+     * medicine is sold as before; an over-the-counter one needs nothing.
+     */
+    private static long requirePaperPrescription(java.util.List<PricedLine> lines,
+                                                 CounterSalePaperPrescription paper) {
+        long prescriptionOnly = 0;
+        for (PricedLine line : lines) {
+            if (line.item().getDispensingClass()
+                    != com.example.hms.enums.MedicationDispensingClass.PRESCRIPTION_ONLY) {
+                continue;
+            }
+            if (paper == null) {
+                throw new com.example.hms.exception.FieldBusinessException(
+                        CounterSalePaperPrescription.FIELD_NAME, "pharmacy.sale.prescriptionOnlyNeedsPaper",
+                        line.item().getNameFr());
+            }
+            prescriptionOnly++;
+        }
+        return prescriptionOnly;
     }
 
     /** QA D4186: the receipt counter. Setter-injected so hand-built test instances keep working. */

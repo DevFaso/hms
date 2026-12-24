@@ -60,6 +60,7 @@ class HospitalOnboardingReadinessServiceTest {
     @Mock private AppointmentSlotPolicy slotPolicy;
     @Mock private com.example.hms.service.clinicalrules.HospitalRuleSignoffService ruleSignoffService;
     @Mock private com.example.hms.repository.LabTestDefinitionRepository labTestDefinitionRepository;
+    @Mock private com.example.hms.repository.MedicationCatalogItemRepository medicationCatalogItemRepository;
 
     @InjectMocks private HospitalOnboardingReadinessService service;
 
@@ -242,5 +243,20 @@ class HospitalOnboardingReadinessServiceTest {
         controller.get(hospitalId);
 
         verify(readinessService).readiness(hospitalId);
+    }
+
+    @Test
+    @DisplayName("QA r117: the checklist says how many medicines are classified of the active ones, done only at all")
+    void medicineClassesStepCountsTheClassifiedMedicines() {
+        when(medicationCatalogItemRepository.countActiveAt(hospitalId)).thenReturn(40L);
+        when(medicationCatalogItemRepository.countActiveAtByDispensingClass(hospitalId,
+            com.example.hms.enums.MedicationDispensingClass.UNCLASSIFIED)).thenReturn(28L);
+
+        assertThat(item(service.readiness(hospitalId), Step.MEDICINE_CLASSES))
+            .isEqualTo(new Item(Step.MEDICINE_CLASSES, false, 12, false, 40L));
+
+        when(medicationCatalogItemRepository.countActiveAtByDispensingClass(hospitalId,
+            com.example.hms.enums.MedicationDispensingClass.UNCLASSIFIED)).thenReturn(0L);
+        assertThat(item(service.readiness(hospitalId), Step.MEDICINE_CLASSES).done()).isTrue();
     }
 }
