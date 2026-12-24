@@ -357,11 +357,15 @@ export class WatchComponent {
   }
 
   /**
-   * A number only: nothing else can be typed there, so no name can. The length is cut here, after the filter: a limit
-   * on the field itself would cut a pasted « PR #1790 » before its digits were kept.
+   * A number only: nothing else can be typed there, so no name can. Of a pasted « PR #1790 (V771) » the first number
+   * is the pull request. A number too long to be one is refused, not cut: the field keeps what it held, so a wrong
+   * number is never saved. No limit on the field itself: it would cut the pasted text before its number was read.
    */
   keepDigits(typed: string): string {
-    this.pullRequest.set(typed.replace(/\D/g, '').slice(0, PULL_REQUEST_DIGITS));
+    const first = /\d+/.exec(typed)?.[0] ?? '';
+    if (first.length <= PULL_REQUEST_DIGITS) {
+      this.pullRequest.set(first);
+    }
     return this.pullRequest();
   }
 
