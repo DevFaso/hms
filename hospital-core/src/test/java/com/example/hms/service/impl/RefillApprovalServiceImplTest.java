@@ -152,7 +152,34 @@ class RefillApprovalServiceImplTest {
 
     private void stubStaffResolution() {
         when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of(prescriber));
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.of(prescriber));
+    }
+
+    @Test
+    @DisplayName("review of #1788: a prescriber answers what they prescribed here under a record since moved; nobody else does")
+    void thePersonWhoPrescribedAnswersWhicheverRecordDid() {
+        com.example.hms.model.User account = new com.example.hms.model.User();
+        account.setId(userId);
+        Staff moved = new Staff();
+        moved.setId(UUID.randomUUID());
+        moved.setUser(account);
+        prescription.setStaff(moved);
+        stubStaffResolution();
+        RefillRequest refill = pendingRefill();
+        when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(refill));
+        lenient().when(refillRequestRepository.save(any())).thenAnswer(saved -> saved.getArgument(0));
+        RefillDecisionRequestDTO decision = new RefillDecisionRequestDTO();
+        decision.setProviderNotes("Vu en consultation");
+
+        service.reject(auth, refillId, decision);
+        assertThat(refill.getStatus()).isEqualTo(RefillStatus.DENIED);
+
+        refill.setStatus(RefillStatus.REQUESTED);
+        com.example.hms.model.User colleague = new com.example.hms.model.User();
+        colleague.setId(UUID.randomUUID());
+        moved.setUser(colleague);
+        assertThatThrownBy(() -> service.reject(auth, refillId, decision))
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
     }
 
     @Test
@@ -245,7 +272,7 @@ class RefillApprovalServiceImplTest {
         when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
         Staff someoneElse = new Staff();
         someoneElse.setId(UUID.randomUUID());
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of(someoneElse));
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.of(someoneElse));
         when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pendingRefill()));
 
         // QA D4904 (r82): the second doctor reads who may decide, never a bare « Accès refusé ».
@@ -274,7 +301,7 @@ class RefillApprovalServiceImplTest {
         department.setHeadOfDepartment(cover);
         prescriber.setDepartment(department);
         when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of(cover));
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.of(cover));
         // The caller acts at the prescribing hospital, where this staff record is theirs.
         lenient().when(roleValidator.getCurrentHospitalId()).thenReturn(prescribingHospitalId);
         lenient().when(staffRepository.findByUserIdAndHospitalId(userId, prescribingHospitalId))
@@ -337,7 +364,7 @@ class RefillApprovalServiceImplTest {
         when(staffRepository.findInDepartmentsHeadedBy(cover.getId(), prescribingHospitalId))
                 .thenReturn(List.of(prescriber));
         Pageable pageable = PageRequest.of(0, 10);
-        when(refillRequestRepository.findAnsweredBy(any(), any(), eq(pageable)))
+        when(refillRequestRepository.findAnsweredBy(any(), any(), any(), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(pendingRefill())));
 
         assertThat(service.listForProvider(auth, RefillStatus.REQUESTED, pageable).getContent()).hasSize(1);
@@ -346,7 +373,7 @@ class RefillApprovalServiceImplTest {
                 org.mockito.ArgumentCaptor.forClass(java.util.Collection.class);
         org.mockito.ArgumentCaptor<java.util.Collection<RefillStatus>> statuses =
                 org.mockito.ArgumentCaptor.forClass(java.util.Collection.class);
-        verify(refillRequestRepository).findAnsweredBy(prescribers.capture(), statuses.capture(), eq(pageable));
+        verify(refillRequestRepository).findAnsweredBy(prescribers.capture(), eq(prescribingHospitalId), statuses.capture(), eq(pageable));
         assertThat(prescribers.getValue()).containsExactlyInAnyOrder(cover.getId(), prescriber.getId());
         assertThat(statuses.getValue()).containsExactly(RefillStatus.REQUESTED);
         verify(refillRequestRepository, never()).findByPrescription_Staff_IdAndStatus(any(), any(), any());
@@ -364,7 +391,7 @@ class RefillApprovalServiceImplTest {
 
         service.listForProvider(auth, RefillStatus.REQUESTED, pageable);
 
-        verify(refillRequestRepository, never()).findAnsweredBy(any(), any(), any());
+        verify(refillRequestRepository, never()).findAnsweredBy(any(), any(), any(), any());
     }
 
     @Test
@@ -391,7 +418,7 @@ class RefillApprovalServiceImplTest {
         // The account's first staff row is at another hospital; the head's row is the second.
         Staff elsewhere = new Staff();
         elsewhere.setId(UUID.randomUUID());
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of(elsewhere, cover));
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.of(elsewhere));
         RefillRequest pending = pendingRefill();
         when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pending));
         when(refillRequestRepository.save(any(RefillRequest.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -413,7 +440,7 @@ class RefillApprovalServiceImplTest {
         when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
         Staff someoneElse = new Staff();
         someoneElse.setId(UUID.randomUUID());
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of(someoneElse));
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.of(someoneElse));
         when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pendingRefill()));
         UUID unknown = UUID.randomUUID();
         when(refillRequestRepository.findById(unknown)).thenReturn(Optional.empty());
@@ -632,7 +659,7 @@ class RefillApprovalServiceImplTest {
         when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
         Staff someoneElse = new Staff();
         someoneElse.setId(UUID.randomUUID());
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of(someoneElse));
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.of(someoneElse));
         when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pendingRefill()));
 
         assertThatThrownBy(() -> service.pause(auth, refillId,
@@ -893,7 +920,7 @@ class RefillApprovalServiceImplTest {
     @DisplayName("resolveStaffId — fails when user has no staff record")
     void resolveStaffId_missing() {
         when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of());
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.countPendingForProvider(auth))
                 .isInstanceOf(BusinessException.class)

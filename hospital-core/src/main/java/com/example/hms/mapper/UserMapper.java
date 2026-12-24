@@ -1,5 +1,8 @@
 package com.example.hms.mapper;
 
+import com.example.hms.model.Staff;
+import com.example.hms.security.tenant.ActingScopeResolver;
+import com.example.hms.service.support.StaffRecords;
 import com.example.hms.model.Role;
 import com.example.hms.model.User;
 import com.example.hms.model.UserRole;
@@ -36,7 +39,8 @@ public class UserMapper {
 
         // profile derivation
         String profileType = deriveProfileType(user);
-        String licenseNumber = user.getStaffProfile() != null ? user.getStaffProfile().getLicenseNumber() : null;
+        Staff staff = staffRecordOf(user);
+        String licenseNumber = staff != null ? staff.getLicenseNumber() : null;
 
         // primary role by priority
         String roleName = pickPrimaryRole(roles, /* fallbackNames */ true);
@@ -59,7 +63,7 @@ public class UserMapper {
                 .licenseNumber(licenseNumber)
                 .roleName(roleName)
                 .patientId(user.getPatientProfile() != null ? user.getPatientProfile().getId() : null)
-                .staffId(user.getStaffProfile() != null ? user.getStaffProfile().getId() : null)
+                .staffId(staff != null ? staff.getId() : null)
                 .build();
     }
 
@@ -95,7 +99,8 @@ public class UserMapper {
 
         // profile derivation
         String profileType = deriveProfileType(user);
-        String licenseNumber = user.getStaffProfile() != null ? user.getStaffProfile().getLicenseNumber() : null;
+        Staff staff = staffRecordOf(user);
+        String licenseNumber = staff != null ? staff.getLicenseNumber() : null;
 
         // primary role by priority, prefer active & newest assignments first
         String roleName = pickPrimaryRoleWithAssignments(assignments, roles);
@@ -118,7 +123,7 @@ public class UserMapper {
                 .licenseNumber(licenseNumber)
                 .roleName(roleName)
                 .patientId(user.getPatientProfile() != null ? user.getPatientProfile().getId() : null)
-                .staffId(user.getStaffProfile() != null ? user.getStaffProfile().getId() : null)
+                .staffId(staff != null ? staff.getId() : null)
                 .build();
     }
 
@@ -267,10 +272,15 @@ public class UserMapper {
         return dto;
     }
 
+    /** The account's staff record at the hospital the reader acts at, else its oldest. */
+    private static Staff staffRecordOf(User user) {
+        return StaffRecords.pick(user.getStaffRecords(), ActingScopeResolver.pinnedHospitalIdOrNull()).orElse(null);
+    }
+
     private String deriveProfileType(User user) {
         if (user == null)
             return null;
-        boolean hasStaff = user.getStaffProfile() != null;
+        boolean hasStaff = staffRecordOf(user) != null;
         boolean hasPatient = user.getPatientProfile() != null;
         if (hasStaff && hasPatient)
             return "STAFF"; // prefer STAFF if both exist (tweak if needed)

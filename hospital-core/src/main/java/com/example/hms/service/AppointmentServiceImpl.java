@@ -380,7 +380,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         }
         LocalDate day = appointment.getAppointmentDate();
         boolean taken = AppointmentSlotRules.overlapsHeldSlot(
-            appointmentRepository.findByStaff_IdAndAppointmentDate(appointment.getStaff().getId(), day),
+            com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, appointment.getStaff().getId(), day),
             appointment.getId(),
             LocalDateTime.of(day, appointment.getStartTime()),
             LocalDateTime.of(day, appointment.getEndTime()));
@@ -583,7 +583,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         }
 
         // --- Staff resolution ---
-        final Staff staff = resolveStaff(request);
+        final Staff staff = resolveStaff(request, hospital.getId());
 
         // staff must belong to hospital
         if (!staff.getHospital().getId().equals(hospital.getId())) {
@@ -812,7 +812,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         throw new FieldBusinessException("hospitalId", "appointment.hospital.required");
     }
 
-    private Staff resolveStaff(AppointmentRequestDTO request) {
+    private Staff resolveStaff(AppointmentRequestDTO request, UUID hospitalId) {
         if (request.getStaffId() != null) {
             return staffRepository.findById(request.getStaffId())
                 .orElseThrow(() -> new ResourceNotFoundException("staff.notfound", request.getStaffId()));
@@ -820,13 +820,13 @@ public class AppointmentServiceImpl implements AppointmentService {
             UUID userId = userRepository.findByEmail(request.getStaffEmail())
                 .orElseThrow(() -> new ResourceNotFoundException("user.notFoundByEmail", request.getStaffEmail()))
                 .getId();
-            return staffRepository.findByUserId(userId).stream().findFirst()
+            return com.example.hms.service.support.StaffRecords.at(staffRepository, userId, hospitalId)
                 .orElseThrow(() -> new ResourceNotFoundException("staff.notFoundByIdentifier", request.getStaffEmail()));
         } else if (request.getStaffUsername() != null) {
             UUID userId = userRepository.findByUsername(request.getStaffUsername())
                 .orElseThrow(() -> new ResourceNotFoundException(USER_NOT_FOUND_BY_USERNAME_KEY, request.getStaffUsername()))
                 .getId();
-            return staffRepository.findByUserId(userId).stream().findFirst()
+            return com.example.hms.service.support.StaffRecords.at(staffRepository, userId, hospitalId)
                 .orElseThrow(() -> new ResourceNotFoundException("staff.notFoundByIdentifier", request.getStaffUsername()));
         }
         throw new FieldBusinessException(FIELD_STAFF_ID, "appointment.staff.required");
@@ -1083,7 +1083,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         // overlap check
         // QA D937: a cancelled booking or a no-show frees its slot.
         boolean hasConflict = AppointmentSlotRules.overlapsHeldSlot(
-            appointmentRepository.findByStaff_IdAndAppointmentDate(staff.getId(), request.getAppointmentDate()),
+            com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, staff.getId(), request.getAppointmentDate()),
             null, requestedStart, requestedEnd);
         if (hasConflict) {
             // QA D1367 (round 31): the time the slot is held at is named, so the form marks it.
@@ -1145,7 +1145,7 @@ public class AppointmentServiceImpl implements AppointmentService {
             return messageSource.getMessage("appointment.staff.unavailable.schedule", args, locale);
         }
         boolean taken = AppointmentSlotRules.overlapsHeldSlot(
-            appointmentRepository.findByStaff_IdAndAppointmentDate(staffId, date), movedAppointmentId, start, end);
+            com.example.hms.service.support.ClinicianBookings.onDay(appointmentRepository, staffId, date), movedAppointmentId, start, end);
         return taken ? messageSource.getMessage("appointment.staff.unavailable", args, locale) : null;
     }
 
@@ -1247,7 +1247,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         AppointmentStatus resultingStatus = request.getStatus() != null ? request.getStatus() : existing.getStatus();
         boolean hasConflict = AppointmentStatus.holdsSlot(resultingStatus)
             && AppointmentSlotRules.overlapsHeldSlot(
-                appointmentRepository.findByStaff_IdAndAppointmentDate(staff.getId(), request.getAppointmentDate()),
+                com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, staff.getId(), request.getAppointmentDate()),
                 id, requestedStart, requestedEnd);
         if (hasConflict) {
             // QA D1367 (round 31): the time the slot is held at is named, so the form marks it.
@@ -1601,10 +1601,8 @@ public class AppointmentServiceImpl implements AppointmentService {
 
         requireHospitalScope(user, staff.getHospital().getId());
         // Review of #1759: a clinician who changed hospital keeps the visits made at the former one, which are not
-        // the new one's to read.
-        Set<UUID> hospitalScope = resolveHospitalScope(user);
-        return appointmentRepository.findByStaff_Id(staffId).stream()
-            .filter(visit -> visit.getHospital() != null && hospitalScope.contains(visit.getHospital().getId()))
+        // the new one's to read. The visits at this record's hospital, under any of the person's records.
+        return appointmentRepository.findByHospital_IdAndStaff_Id(staff.getHospital().getId(), staffId).stream()
             .map(appointmentMapper::toAppointmentResponseDTO)
             .toList();
     }

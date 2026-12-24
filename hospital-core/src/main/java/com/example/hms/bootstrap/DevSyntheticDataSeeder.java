@@ -568,7 +568,6 @@ public class DevSyntheticDataSeeder implements ApplicationRunner {
             .active(true)
             .build();
         Staff persisted = staffRepository.save(staff);
-        user.setStaffProfile(persisted);
         userRepository.save(user);
         return persisted;
     }
@@ -603,7 +602,6 @@ public class DevSyntheticDataSeeder implements ApplicationRunner {
             .active(true)
             .build();
         Staff persisted = staffRepository.save(staff);
-        user.setStaffProfile(persisted);
         userRepository.save(user);
         return persisted;
     }

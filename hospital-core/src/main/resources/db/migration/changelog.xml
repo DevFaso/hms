@@ -4725,6 +4725,12 @@
         <sqlFile path="V746__lab_reflex_after_validation.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V743 (review of #1772): one staff record per person and hospital, no longer one per account. No row changes.
+         V744 stays reserved for the same branch. -->
+    <changeSet id="V743-staff-record-per-hospital" author="hms-team" runOnChange="false">
+        <sqlFile path="V743__staff_record_per_hospital.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
     <!-- V735 (R116-P5-03): a fill counted in units keeps the packs it gives of an order written in packs. Additive. -->
     <changeSet id="V735-dispense-ordered-packs" author="hms-team">
         <sqlFile path="V735__dispense_ordered_packs.sql" relativeToChangelogFile="true"
@@ -4779,6 +4785,11 @@
     <!-- V775: the blood bank watch agent reads the transfusions started in the last minutes every 15 seconds. Additive. -->
     <changeSet id="V775-transfusion-started-index" author="hms-team" runOnChange="false">
         <sqlFile path="V775__transfusion_started_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V744 (review of #1801): a line typed at the till says so, whatever its reason or price become. Additive. -->
+    <changeSet id="V744-invoice-line-added-by-hand" author="hms-team" runOnChange="false">
+        <sqlFile path="V744__invoice_line_added_by_hand.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 </databaseChangeLog>

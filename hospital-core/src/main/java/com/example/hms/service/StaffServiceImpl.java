@@ -320,8 +320,9 @@ public class StaffServiceImpl implements StaffService {
                 .orElseThrow(StaffServiceImpl::accountUnavailable);
         }
 
-        validateStaffFields(dto, assignment, true, true);
+        validateStaffFields(dto, assignment, user.getId(), true, true);
         requireEndNotBeforeStart(dto);
+        requireNoRecordAt(hospital, user);
 
         Staff staff = staffMapper.toStaff(dto, user, hospital, department, assignment);
         Staff savedStaff = staffRepository.save(staff);
@@ -404,8 +405,11 @@ public class StaffServiceImpl implements StaffService {
         // The licence is never required; the specialization is asked when the edit gives the
         // record a title it never had (Rex's receptionist-to-radiologist case stays refused).
         boolean titleChanged = existingStaff.getJobTitle() != com.example.hms.mapper.StaffMapper.jobTitle(dto.getJobTitle());
-        validateStaffFields(dto, assignment, licenceChanged, titleChanged);
+        validateStaffFields(dto, assignment, user.getId(), licenceChanged, titleChanged);
         requireEndNotBeforeStart(dto);
+        if (existingStaff.getHospital() == null || !hospital.getId().equals(existingStaff.getHospital().getId())) {
+            requireNoRecordAt(hospital, user);
+        }
 
         boolean wasActive = existingStaff.isActive();
         Hospital leftHospital = existingStaff.getHospital();
@@ -426,6 +430,13 @@ public class StaffServiceImpl implements StaffService {
 
         handleHeadOfDepartmentUpdates(dto, existingStaff, department);
         return staffMapper.toStaffDTO(updatedStaff);
+    }
+
+    /** One record per person and hospital (V743): a second one, or one moved here beside it, is refused on the person. */
+    private void requireNoRecordAt(Hospital hospital, User user) {
+        if (staffRepository.findByUserIdAndHospitalId(user.getId(), hospital.getId()).isPresent()) {
+            throw new com.example.hms.exception.FieldBusinessException("userEmail", "staff.record.alreadyHere");
+        }
     }
 
     /**
@@ -451,14 +462,14 @@ public class StaffServiceImpl implements StaffService {
     @Transactional
     @Override
     public void updateStaffDepartment(String staffEmail, String departmentName, String hospitalName, Locale locale) {
-        Staff staff = userRepository.findByEmail(staffEmail)
-            .flatMap(user -> staffRepository.findFirstByUserIdOrderByCreatedAtAsc(user.getId()))
-            .orElseThrow(() -> new ResourceNotFoundException(STAFF_NOT_FOUND_KEY, staffEmail));
-
         Hospital hospital = hospitalRepository.findByName(hospitalName)
             .orElseThrow(() -> new ResourceNotFoundException(HOSPITAL_NOT_FOUND_KEY, hospitalName));
 
         requireHospitalScope(hospital.getId(), locale);
+
+        Staff staff = userRepository.findByEmail(staffEmail)
+            .flatMap(user -> com.example.hms.service.support.StaffRecords.at(staffRepository, user.getId(), hospital.getId()))
+            .orElseThrow(() -> new ResourceNotFoundException(STAFF_NOT_FOUND_KEY, staffEmail));
 
         Department department = departmentRepository.findByHospitalIdAndNameIgnoreCase(hospital.getId(), departmentName)
             .orElseThrow(() -> new ResourceNotFoundException(DEPARTMENT_NOT_FOUND_KEY, departmentName));
@@ -813,7 +824,8 @@ public class StaffServiceImpl implements StaffService {
      * @param titleIsNew     whether the record takes this job title now: always on create, on
      *                       an update when the title changes
      */
-    private void validateStaffFields(StaffRequestDTO dto, UserRoleHospitalAssignment assignment, boolean checkLicence,
+    private void validateStaffFields(StaffRequestDTO dto, UserRoleHospitalAssignment assignment, UUID userId,
+                                     boolean checkLicence,
                                      boolean titleIsNew) {
         boolean specialty = titleIsNew && titleIn(dto, SPECIALTY_JOB_TITLES);
         com.example.hms.exception.RequiredFields required = com.example.hms.exception.RequiredFields.check();
@@ -842,7 +854,7 @@ public class StaffServiceImpl implements StaffService {
         }
         required.orThrow();
         if (checkLicence && org.springframework.util.StringUtils.hasText(dto.getLicenseNumber())
-                && staffRepository.existsByLicenseNumber(dto.getLicenseNumber())) {
+                && staffRepository.existsByLicenseNumberAndUserIdNot(dto.getLicenseNumber(), userId)) {
             // QA D1301 class (round 29): a licence number another record holds is marked on its field.
             throw new com.example.hms.exception.FieldBusinessException("licenseNumber", "staff.license.duplicate",
                 dto.getLicenseNumber());

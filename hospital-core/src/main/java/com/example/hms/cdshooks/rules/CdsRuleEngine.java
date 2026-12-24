@@ -708,12 +708,40 @@ public class CdsRuleEngine {
         String plain = COMBINING_MARKS.matcher(java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD))
             .replaceAll("").toLowerCase(Locale.ROOT).replace("/", " / ");
         List<String> words = new ArrayList<>();
-        for (String word : BETWEEN_WORDS.split(plain)) {
-            if (!word.isEmpty()) {
-                words.add(word);
+        StringBuilder word = new StringBuilder();
+        for (int i = 0; i < plain.length(); i++) {
+            if (standsBetweenWords(plain, i)) {
+                if (word.length() > 0) {
+                    words.add(word.toString());
+                    word.setLength(0);
+                }
+            } else {
+                word.append(plain.charAt(i));
             }
         }
+        if (word.length() > 0) {
+            words.add(word.toString());
+        }
         return words;
+    }
+
+    /**
+     * Whether the character at {@code at} separates two words: a space, a bracket, a semicolon or a colon; a
+     * point or a comma too, unless it stands alone between two digits, where it is a decimal mark. One look at
+     * each character and its two neighbours: linear in the length of the text.
+     */
+    private static boolean standsBetweenWords(String text, int at) {
+        char c = text.charAt(at);
+        if (c == '.' || c == ',') {
+            boolean afterADigit = at > 0 && isAsciiDigit(text.charAt(at - 1));
+            boolean beforeADigit = at + 1 < text.length() && isAsciiDigit(text.charAt(at + 1));
+            return !(afterADigit && beforeADigit);
+        }
+        return WORD_BREAKS.indexOf(c) >= 0;
+    }
+
+    private static boolean isAsciiDigit(char c) {
+        return c >= '0' && c <= '9';
     }
 
     /**
@@ -747,10 +775,7 @@ public class CdsRuleEngine {
                 strengthMg = com.example.hms.service.pharmacy.ProductStrength.milligramsInName(medicationName)
                     .map(java.math.BigDecimal::doubleValue).orElse(null);
             } else {
-                // A name that states another strength than the item, or one that is not read ("1 g" beside a
-                // number nothing explains), says nothing of the tablet meant: the item's strength is not used.
                 strengthMg = com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(medicationName, item)
-                    || com.example.hms.service.pharmacy.ProductStrength.statesAStrengthNotRead(medicationName)
                     ? null : strengthMgOf(item);
             }
             return count == null || strengthMg == null ? null : count * strengthMg;
@@ -908,9 +933,8 @@ public class CdsRuleEngine {
     /** The longest entry of {@link #AFTER_A_WHOLE_VOLUME}, in words. */
     private static final int LONGEST_ALLOWED_WORDS = 4;
     private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{M}+");
-    /** Spaces, brackets and punctuation; a point or a comma between two digits is a decimal mark and stays. */
-    private static final Pattern BETWEEN_WORDS = Pattern.compile(
-        "[\\s;:()\\[\\]]+|(?<!\\d)[.,]+|[.,]+(?!\\d)");
+    /** With the spaces, what separates two words; a point or a comma does too, see {@link #standsBetweenWords}. */
+    private static final String WORD_BREAKS = " \t\n\u000B\f\r;:()[]";
 
     /**
      * Review of R117-D-16: whether the volume read is all the dose says: nothing follows it, or only words of

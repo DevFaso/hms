@@ -2274,7 +2274,7 @@ class ReceptionServiceImplTest {
             when(assignment.getRole()).thenReturn(receptionistRole);
             Staff adminStaff = mock(Staff.class);
             when(adminStaff.getAssignment()).thenReturn(assignment);
-            when(staffRepo.findByUsernameOrLicenseOrRoleCode("receptionist1"))
+            when(staffRepo.findByUsernameOrLicenseOrRoleCode(org.mockito.ArgumentMatchers.eq("receptionist1"), any()))
                     .thenReturn(Optional.of(adminStaff));
 
             service.updateEncounterStatus(encounterId, EncounterStatus.ARRIVED, hospitalId, "receptionist1");
@@ -2290,7 +2290,7 @@ class ReceptionServiceImplTest {
             when(assignment.getRole()).thenReturn(receptionistRole);
             Staff adminStaff = mock(Staff.class);
             when(adminStaff.getAssignment()).thenReturn(assignment);
-            when(staffRepo.findByUsernameOrLicenseOrRoleCode(username)).thenReturn(Optional.of(adminStaff));
+            when(staffRepo.findByUsernameOrLicenseOrRoleCode(org.mockito.ArgumentMatchers.eq(username), any())).thenReturn(Optional.of(adminStaff));
         }
 
         private Encounter encounterIn(UUID encounterId, EncounterStatus status) {
@@ -2421,7 +2421,7 @@ class ReceptionServiceImplTest {
             Staff callerStaff = mock(Staff.class);
             when(callerStaff.getId()).thenReturn(callerStaffId);
             when(callerStaff.getAssignment()).thenReturn(callerAssignment);
-            when(staffRepo.findByUsernameOrLicenseOrRoleCode("doctor1"))
+            when(staffRepo.findByUsernameOrLicenseOrRoleCode(org.mockito.ArgumentMatchers.eq("doctor1"), any()))
                     .thenReturn(Optional.of(callerStaff));
 
             assertThatThrownBy(() ->

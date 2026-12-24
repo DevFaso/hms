@@ -143,6 +143,22 @@ class OrderStrengthConflictAtThePharmacyTest {
         assertThat(check.strengthConflictOf(linked("Paracétamol 500 mg", tablet500))).isEmpty();
     }
 
+    /** Review: a count of tablets beside the strength is not interpreted; no item is refused for it. */
+    @Test
+    void anAmountBesideACountThatMayBeTheTakeRefusesNoItem() {
+        for (String name : java.util.List.of("Paracétamol 1 g (2 cp)", "Paracétamol 1 g pour 2 cp",
+                "Paracétamol 1000 mg pour 2 comprimés", "Paracétamol 1 g soit 2 cp", "Paracétamol 1 g = 2 cp",
+                "Paracétamol 1 g - 2 cp", "Paracétamol 1 g 2 cp", "Paracétamol 1 g, 2 cp", "Paracétamol 1 g 4 cp",
+                "Paracétamol 1 g (8 cp)")) {
+            assertThat(check.strengthConflictOf(linked(name, tablet500))).as(name).isEmpty();
+        }
+        // A bare count is not interpreted at all, whatever its size.
+        assertThat(check.strengthConflictOf(linked("Paracétamol 1 g 8 cp", tablet500))).isEmpty();
+        assertThat(check.strengthConflictOf(linked("Paracétamol 500 mg 16 cp", tablet1g))).isEmpty();
+        // A pack its own word names is read through: the item is another strength.
+        assertThat(check.strengthConflictOf(linked("Paracétamol 1 g (boîte de 16)", tablet500))).isPresent();
+    }
+
     @Test
     void anOrderWrittenWithoutACatalogueItemIsFilledAtTheStrengthItsNameStates() {
         Prescription rx = linked("Paracétamol 1 g", null);

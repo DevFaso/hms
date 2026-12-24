@@ -122,7 +122,9 @@ public class ResultReviewServiceImpl implements ResultReviewService {
     public List<DoctorResultQueueItemDTO> getResultReviewQueue(UUID userId, UUID hospitalId) {
         log.info("Building result review queue for user: {}", userId);
 
-        Optional<Staff> staffOpt = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId);
+        // Any record of theirs names the person; the read itself is kept to hospitalId. Someone whose record moved away
+        // still answers for the results of what they ordered here (review of #1788).
+        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.acting(staffRepository, userId);
         if (staffOpt.isEmpty()) {
             return Collections.emptyList();
         }
@@ -136,18 +138,13 @@ public class ResultReviewServiceImpl implements ResultReviewService {
         // orders for this staff id, and with them every patient name, id and
         // released value on them.
         //
-        // That it leaks is not obvious, so it is worth writing down. A user has
-        // exactly ONE Staff row for the whole platform — uq_staff_user on
-        // (user_id) in the entity plus the uq_staff_user_id index V8 created
-        // after deleting the duplicates; uq_staff_user_hospital is subsumed by
-        // it and cannot make a second row. Multi-hospital membership is
-        // UserRoleHospitalAssignment, not a second staff row. Meanwhile
-        // buildLabOrder takes the ORDER's hospital from the encounter (or the
-        // requested hospitalId) and never compares it to staff.getHospital().
-        // So the one staff id of a clinician assigned at two hospitals owns
-        // orders at both, and this finder unions them — including orders from
-        // a hospital whose assignment has since been revoked, because the staff
-        // row outlives the assignment.
+        // That it leaks is not obvious, so it is worth writing down. A person
+        // has one staff row per hospital (V743), but had one in all before
+        // that, and a row can move: orders of several hospitals can hang on
+        // one row, including a hospital whose assignment has since been
+        // revoked, because the staff row outlives the assignment. The other
+        // way round, orders placed here can hang on a row that has moved
+        // away, so the finder reads the person's orders, under any row.
         //
         // Scoped to the acting hospital instead. Scope is a property of the
         // CALLER: deriving it from staff.getHospital() would pin the queue to
@@ -247,7 +244,8 @@ public class ResultReviewServiceImpl implements ResultReviewService {
         if (hospitalId == null) {
             return 0;
         }
-        Optional<Staff> staffOpt = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId);
+        // Any record of theirs names the person; the read itself is kept to hospitalId. Someone whose record moved away
+        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.acting(staffRepository, userId);
         if (staffOpt.isEmpty()) {
             return 0;
         }
@@ -293,7 +291,7 @@ public class ResultReviewServiceImpl implements ResultReviewService {
     public List<ClinicalInboxItemDTO> getInboxItems(UUID userId) {
         log.info("Building clinical inbox items for user: {}", userId);
 
-        Optional<Staff> staffOpt = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId);
+        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.here(staffRepository, userId);
         if (staffOpt.isEmpty()) {
             return Collections.emptyList();
         }

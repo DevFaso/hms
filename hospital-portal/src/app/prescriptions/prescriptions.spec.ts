@@ -6159,6 +6159,29 @@ describe('PrescriptionsComponent — row actions per role and status (QA D611/D6
     return out;
   }
 
+  it('treats an order written under a record since moved as the prescriber own (review of #1788)', async () => {
+    const out = await render('ROLE_DOCTOR');
+    spyOn(TestBed.inject(AuthService), 'getUserProfile').and.returnValue({
+      id: 'u-me',
+      staffRecords: [
+        { hospitalId: 'h1', staffId: 'staff-here' },
+        { hospitalId: 'h2', staffId: 'staff-moved' },
+      ],
+    } as LoginUserProfile);
+    const c = out.fixture.componentInstance;
+    c.staffMembers.set([{ id: 'staff-here', userId: 'u-me', name: 'Moi' } as StaffResponse]);
+    const row = (staffId: string): PrescriptionResponse =>
+      ({ id: 'rx', status: 'DRAFT', staffId, requiresCosign: true }) as PrescriptionResponse;
+
+    expect(c.canEditRow(row('staff-moved'))).toBeTrue();
+    expect(c.canSign(row('staff-moved'))).toBeTrue();
+    expect(c.canCosign(row('staff-moved')))
+      .withContext('never its own co-signer')
+      .toBeFalse();
+    expect(c.canEditRow(row('staff-other'))).toBeFalse();
+    expect(c.canSign(row('staff-other'))).toBeFalse();
+  });
+
   for (const persona of PERSONAS) {
     it(`QA D677: ${persona.name} ${persona.edits ? 'keeps' : 'is offered no'} Edit on DOCTOR_A's draft and pending rows`, async () => {
       const { el } = await renderAs(persona);

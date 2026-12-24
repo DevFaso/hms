@@ -38,6 +38,19 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
     @Query("SELECT bi FROM BillingInvoice bi WHERE bi.id = :id AND bi.hospital.id = :hospitalId")
     Optional<BillingInvoice> findLockedAtHospital(@Param("id") UUID id, @Param("hospitalId") UUID hospitalId);
 
+    /**
+     * The same for a staff request: at the hospital they act at, or any when {@code hospitalId} is null (a super-admin
+     * in global view alone).
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT bi FROM BillingInvoice bi WHERE bi.id = :id AND (:hospitalId IS NULL OR bi.hospital.id = :hospitalId)")
+    Optional<BillingInvoice> findLockedForStaff(@Param("id") UUID id, @Param("hospitalId") UUID hospitalId);
+
+    /** The same for the patient it bills: another patient's invoice answers like an unknown one, and is not locked. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT bi FROM BillingInvoice bi WHERE bi.id = :id AND bi.patient.id = :patientId")
+    Optional<BillingInvoice> findLockedOfPatient(@Param("id") UUID id, @Param("patientId") UUID patientId);
+
     /** The visit an invoice bills, without loading the invoice: the visit is locked before it. */
     @Query("SELECT bi.encounter.id FROM BillingInvoice bi WHERE bi.id = :id")
     Optional<UUID> findEncounterIdOf(@Param("id") UUID id);

@@ -307,6 +307,49 @@ class AdmissionServiceImplTest {
     }
 
     @Test
+    void rtF02_admitPatient_refusesAnAdmissionDatedInTheFuture() {
+        // QA R117 RT-F-02: an admission dated tomorrow answered 201 and was then discharged before it began.
+        AdmissionRequestDTO request = new AdmissionRequestDTO();
+        request.setPatientId(patientId);
+        request.setHospitalId(hospitalId);
+        request.setAdmittingProviderId(staffId);
+        request.setAdmissionDateTime(java.time.LocalDateTime.now().plusDays(1));
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+
+        assertThatThrownBy(() -> service.admitPatient(request))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .satisfies(e -> {
+                assertThat(((com.example.hms.exception.FieldBusinessException) e).getField()).isEqualTo("admissionDateTime");
+                assertThat(((com.example.hms.exception.FieldBusinessException) e).getMessageKey())
+                    .isEqualTo("clinical.timestamp.future");
+            });
+        verify(admissionRepository, never()).save(any());
+    }
+
+    @Test
+    void rtF02_dischargePatient_refusesAStayDatedInTheFutureAndLeavesItOpen() {
+        Admission admission = new Admission();
+        admission.setId(admissionId);
+        admission.setStatus(AdmissionStatus.ACTIVE);
+        admission.setPatient(patient);
+        admission.setHospital(hospital);
+        admission.setAdmissionDateTime(java.time.LocalDateTime.now().plusDays(1));
+        AdmissionDischargeRequestDTO request = new AdmissionDischargeRequestDTO();
+        request.setDischargingProviderId(staffId);
+        request.setDischargeDisposition(DischargeDisposition.HOME);
+        when(admissionRepository.findById(admissionId)).thenReturn(Optional.of(admission));
+        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+
+        assertThatThrownBy(() -> service.dischargePatient(admissionId, request))
+            .isInstanceOf(com.example.hms.exception.ConflictException.class)
+            .hasMessage("admission.discharge.beforeAdmission");
+        assertThat(admission.getStatus()).isEqualTo(AdmissionStatus.ACTIVE);
+        assertThat(admission.getActualDischargeDateTime()).isNull();
+        verify(admissionRepository, never()).save(any());
+    }
+
+    @Test
     void admitPatient_success() {
         AdmissionRequestDTO request = new AdmissionRequestDTO();
         request.setPatientId(patientId);

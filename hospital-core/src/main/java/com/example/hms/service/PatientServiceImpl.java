@@ -2287,7 +2287,8 @@ public class PatientServiceImpl implements PatientService {
             .toList();
         List<Encounter> own = open.stream()
             .filter(visit -> staff != null && visit.getStaff() != null
-                && staff.getId() != null && staff.getId().equals(visit.getStaff().getId()))
+                && ((staff.getId() != null && staff.getId().equals(visit.getStaff().getId()))
+                    || com.example.hms.security.CallerIdentity.sameUser(staff, visit.getStaff())))
             .toList();
         return (own.isEmpty() ? open : own).stream()
             .max(Comparator

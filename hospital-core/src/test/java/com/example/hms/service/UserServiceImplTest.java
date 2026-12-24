@@ -2506,7 +2506,7 @@ class UserServiceImplTest {
             staff.setJobTitle(com.example.hms.enums.JobTitle.values()[0]);
             staff.setEmploymentType(com.example.hms.enums.EmploymentType.values()[0]);
             staff.setSpecialization("Pediatrics");
-            user.setStaffProfile(staff);
+            user.setStaffRecords(java.util.Set.of(staff));
             when(userRepository.findByIdWithRolesAndProfiles(userId)).thenReturn(Optional.of(user));
             when(accountAccess.canView(user)).thenReturn(true);
             when(accountAccess.canViewStaffDetailsAt(user, hospital.getId())).thenReturn(true);
@@ -2532,7 +2532,7 @@ class UserServiceImplTest {
             staff.setJobTitle(com.example.hms.enums.JobTitle.values()[0]);
             staff.setEmploymentType(com.example.hms.enums.EmploymentType.values()[0]);
             staff.setSpecialization("Pediatrics");
-            user.setStaffProfile(staff);
+            user.setStaffRecords(java.util.Set.of(staff));
             when(userRepository.findByIdWithRolesAndProfiles(userId)).thenReturn(Optional.of(user));
             // Admin of A: the account is active at A, so canView admits them...
             when(accountAccess.canView(user)).thenReturn(true);
@@ -2897,7 +2897,7 @@ class UserServiceImplTest {
         @DisplayName("QA D198: an account that is a patient stays masked even when it also has a staff record")
         void patientWithStaffRecordStaysMasked() {
             User account = new User();
-            account.setStaffProfile(new com.example.hms.model.Staff());
+            account.setStaffRecords(java.util.Set.of(new com.example.hms.model.Staff()));
             account.setPatientProfile(new com.example.hms.model.Patient());
             when(accountAccess.requireDirectoryAccess())
                     .thenReturn(new UserAccountAccess.DirectoryScope(false, Set.of(UUID.randomUUID()), false));
@@ -2915,7 +2915,7 @@ class UserServiceImplTest {
         @DisplayName("QA D347: a non-administrator gets the minimal row for a staff account too")
         void nonAdministratorGetsMinimalRowForStaffAccounts() {
             User staffAccount = new User();
-            staffAccount.setStaffProfile(new com.example.hms.model.Staff());
+            staffAccount.setStaffRecords(java.util.Set.of(new com.example.hms.model.Staff()));
             when(accountAccess.requireDirectoryAccess())
                     .thenReturn(new UserAccountAccess.DirectoryScope(false, Set.of(UUID.randomUUID()), false));
             when(userRepository.findStaffDirectoryPaged(anyBoolean(), any(), anyBoolean(), anyBoolean(), any()))

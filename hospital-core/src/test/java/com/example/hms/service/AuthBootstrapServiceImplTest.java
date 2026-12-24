@@ -117,14 +117,36 @@ class AuthBootstrapServiceImplTest {
     class StaffInternalAuth {
 
         @Test
+        @DisplayName("review of #1772: names the record of the primary hospital, and each of the session's")
+        void namesARecordPerHospital() {
+            Hospital second = new Hospital();
+            second.setId(UUID.randomUUID());
+            Staff elsewhere = Staff.builder().hospital(second).user(staffUser).build();
+            elsewhere.setId(UUID.randomUUID());
+            when(userRepository.findByUsername("john.doe")).thenReturn(Optional.of(staffUser));
+            when(tenantRoleAssignmentAccessor.findAssignmentsForUser(USER_ID)).thenReturn(List.of(
+                activeAssignment(HOSPITAL_ID, "ROLE_NURSE"), activeAssignment(second.getId(), "ROLE_NURSE")));
+            when(hospitalRepository.findById(HOSPITAL_ID)).thenReturn(Optional.of(hospital));
+            when(staffRepository.findByUserId(USER_ID)).thenReturn(List.of(elsewhere, staff));
+            when(patientRepository.findByUserId(USER_ID)).thenReturn(Optional.empty());
+
+            SessionBootstrapResponseDTO result = service.resolveCurrentSession("john.doe");
+
+            assertThat(result.getStaffId()).isEqualTo(STAFF_ID);
+            assertThat(result.getStaffRecords()).containsExactlyInAnyOrder(
+                new SessionBootstrapResponseDTO.StaffRecordRef(HOSPITAL_ID, STAFF_ID),
+                new SessionBootstrapResponseDTO.StaffRecordRef(second.getId(), elsewhere.getId()));
+        }
+
+        @Test
         @DisplayName("returns full DTO with staff, hospital and role data")
         void returnsFullDtoForStaffUser() {
             when(userRepository.findByUsername("john.doe")).thenReturn(Optional.of(staffUser));
             when(tenantRoleAssignmentAccessor.findAssignmentsForUser(USER_ID))
                     .thenReturn(List.of(activeAssignment(HOSPITAL_ID, "ROLE_NURSE")));
             when(hospitalRepository.findById(HOSPITAL_ID)).thenReturn(Optional.of(hospital));
-            when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(USER_ID))
-                    .thenReturn(Optional.of(staff));
+            when(staffRepository.findByUserId(USER_ID))
+                    .thenReturn(List.of(staff));
             when(patientRepository.findByUserId(USER_ID)).thenReturn(Optional.empty());
 
             SessionBootstrapResponseDTO result = service.resolveCurrentSession("john.doe");
@@ -156,8 +178,8 @@ class AuthBootstrapServiceImplTest {
             when(tenantRoleAssignmentAccessor.findAssignmentsForUser(USER_ID))
                     .thenReturn(List.of(activeAssignment(HOSPITAL_ID, "ROLE_NURSE")));
             when(hospitalRepository.findById(HOSPITAL_ID)).thenReturn(Optional.of(hospital));
-            when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(USER_ID))
-                    .thenReturn(Optional.empty());
+            when(staffRepository.findByUserId(USER_ID))
+                    .thenReturn(List.of());
             when(patientRepository.findByUserId(USER_ID)).thenReturn(Optional.empty());
 
             service.resolveCurrentSession("john.doe");
@@ -180,8 +202,8 @@ class AuthBootstrapServiceImplTest {
             when(tenantRoleAssignmentAccessor.findAssignmentsForUser(USER_ID))
                     .thenReturn(List.of(activeAssignment(HOSPITAL_ID, "ROLE_DOCTOR")));
             when(hospitalRepository.findById(HOSPITAL_ID)).thenReturn(Optional.of(hospital));
-            when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(USER_ID))
-                    .thenReturn(Optional.empty());
+            when(staffRepository.findByUserId(USER_ID))
+                    .thenReturn(List.of());
             when(patientRepository.findByUserId(USER_ID)).thenReturn(Optional.empty());
 
             SessionBootstrapResponseDTO result = service.resolveCurrentSession("john.doe");
@@ -217,8 +239,8 @@ class AuthBootstrapServiceImplTest {
             when(tenantRoleAssignmentAccessor.findAssignmentsForUser(USER_ID))
                     .thenReturn(List.of(activeAssignment(HOSPITAL_ID, "ROLE_PATIENT")));
             when(hospitalRepository.findById(HOSPITAL_ID)).thenReturn(Optional.of(hospital));
-            when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(USER_ID))
-                    .thenReturn(Optional.empty());
+            when(staffRepository.findByUserId(USER_ID))
+                    .thenReturn(List.of());
             when(patientRepository.findByUserId(USER_ID)).thenReturn(Optional.of(patient));
 
             SessionBootstrapResponseDTO result = service.resolveCurrentSession("jane.doe");
@@ -239,8 +261,8 @@ class AuthBootstrapServiceImplTest {
             when(tenantRoleAssignmentAccessor.findAssignmentsForUser(USER_ID))
                     .thenReturn(List.of(activeAssignment(HOSPITAL_ID, "ROLE_SUPER_ADMIN")));
             when(hospitalRepository.findById(HOSPITAL_ID)).thenReturn(Optional.of(hospital));
-            when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(USER_ID))
-                    .thenReturn(Optional.empty());
+            when(staffRepository.findByUserId(USER_ID))
+                    .thenReturn(List.of());
             when(patientRepository.findByUserId(USER_ID)).thenReturn(Optional.empty());
 
             SessionBootstrapResponseDTO result = service.resolveCurrentSession("superadmin");
@@ -259,7 +281,7 @@ class AuthBootstrapServiceImplTest {
         void flagsAProviderUser() {
             UUID pharmacy = UUID.randomUUID();
             when(userRepository.findByUsername("pharm")).thenReturn(Optional.of(staffUser));
-            when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(USER_ID)).thenReturn(Optional.empty());
+            when(staffRepository.findByUserId(USER_ID)).thenReturn(List.of());
             when(patientRepository.findByUserId(USER_ID)).thenReturn(Optional.empty());
 
             when(tenantRoleAssignmentAccessor.findAssignmentsForUser(USER_ID)).thenReturn(List.of(
@@ -308,7 +330,7 @@ class AuthBootstrapServiceImplTest {
             when(tenantRoleAssignmentAccessor.findAssignmentsForUser(USER_ID)).thenReturn(List.of(
                 activeAssignment(treatedAt, "ROLE_PATIENT"), activeAssignment(HOSPITAL_ID, "ROLE_NURSE")));
             when(hospitalRepository.findById(HOSPITAL_ID)).thenReturn(Optional.of(hospital));
-            when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(USER_ID)).thenReturn(Optional.of(staff));
+            when(staffRepository.findByUserId(USER_ID)).thenReturn(List.of(staff));
             when(patientRepository.findByUserId(USER_ID)).thenReturn(Optional.empty());
 
             SessionBootstrapResponseDTO result = service.resolveCurrentSession("john.doe");
@@ -327,7 +349,7 @@ class AuthBootstrapServiceImplTest {
             when(tenantRoleAssignmentAccessor.findAssignmentsForUser(USER_ID)).thenReturn(List.of(
                 activeAssignment(HOSPITAL_ID, "ROLE_PATIENT"), activeAssignment(other, "ROLE_PATIENT")));
             when(hospitalRepository.findById(HOSPITAL_ID)).thenReturn(Optional.of(hospital));
-            when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(USER_ID)).thenReturn(Optional.empty());
+            when(staffRepository.findByUserId(USER_ID)).thenReturn(List.of());
             when(patientRepository.findByUserId(USER_ID)).thenReturn(Optional.empty());
 
             SessionBootstrapResponseDTO result = service.resolveCurrentSession("john.doe");
@@ -347,8 +369,8 @@ class AuthBootstrapServiceImplTest {
             when(userRepository.findByUsername("john.doe")).thenReturn(Optional.of(staffUser));
             when(tenantRoleAssignmentAccessor.findAssignmentsForUser(USER_ID))
                     .thenReturn(List.of());
-            when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(USER_ID))
-                    .thenReturn(Optional.empty());
+            when(staffRepository.findByUserId(USER_ID))
+                    .thenReturn(List.of());
             when(patientRepository.findByUserId(USER_ID)).thenReturn(Optional.empty());
 
             SessionBootstrapResponseDTO result = service.resolveCurrentSession("john.doe");
@@ -368,7 +390,7 @@ class AuthBootstrapServiceImplTest {
         private void account(TenantRoleAssignment... rows) {
             when(userRepository.findByUsername("john.doe")).thenReturn(Optional.of(staffUser));
             when(tenantRoleAssignmentAccessor.findAssignmentsForUser(USER_ID)).thenReturn(List.of(rows));
-            when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(USER_ID)).thenReturn(Optional.of(staff));
+            when(staffRepository.findByUserId(USER_ID)).thenReturn(List.of(staff));
             when(patientRepository.findByUserId(USER_ID)).thenReturn(Optional.empty());
         }
 

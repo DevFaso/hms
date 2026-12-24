@@ -313,9 +313,12 @@ select {
     padding: 16px;
     font-size: 0.8125rem;
   }
+  // QA R117 RT-F-01: « anywhere » lets a column shrink to one letter's width, so a name was cut
+  // mid-word once another cell of the row asked for room. A word is kept whole unless it is longer
+  // than the 240 px the column may take.
   .cell-primary {
     max-width: 240px;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 }
 .pagination-bar {
@@ -787,22 +790,68 @@ select:focus-visible {
   color: #52667b;
 }
 /* Re-test of R117-I-01: an open stay whose patient left in labour for another hospital. */
+/* QA R117 RT-F-01: the note about a stay left open is a row of its own, across every column. In the
+   name cell it took that column's width (89 px at 1280 px, 490 px tall) and its words were cut.
+   The table is wider than its scroller on a laptop, so the note keeps to the part on screen: it
+   sticks to the scroller's left edge and is never wider than the scroller (a container, for cqw). */
+.list-panel .data-table {
+  container-type: inline-size;
+  // The stay's row and its note read as one: no rule between them.
+  tbody tr.has-stay-left-note > td {
+    border-bottom: 0;
+    padding-bottom: 6px;
+  }
+  tbody tr.stay-left-row > td.stay-left-cell {
+    padding-top: 0;
+  }
+}
 .stay-left-flag {
+  position: sticky;
+  left: 16px;
+  box-sizing: border-box;
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  margin-top: 4px;
-  padding: 5px 8px;
+  width: fit-content;
+  max-width: calc(100cqw - 32px);
+  padding: 6px 10px;
   border-radius: 6px;
   color: #92400e;
   background: #fff3d0;
   font-size: 0.8rem;
   font-weight: 600;
+  line-height: 1.4;
   white-space: normal;
-  overflow-wrap: anywhere;
+  // A word moves to the next line whole; only one longer than the line is ever cut.
+  overflow-wrap: break-word;
   .material-symbols-outlined {
     flex: 0 0 auto;
     font-size: 1.1rem;
+  }
+}
+@media (max-width: 599px) {
+  // Card mode (styles.scss): the note is the end of the stay's own card, not a card of its own.
+  .list-panel .data-table tbody tr.has-stay-left-note {
+    margin-bottom: 0 !important;
+    border-bottom: 0 !important;
+    border-bottom-left-radius: 0 !important;
+    border-bottom-right-radius: 0 !important;
+  }
+  .list-panel .data-table tbody tr.stay-left-row {
+    border-top: 0 !important;
+    border-top-left-radius: 0 !important;
+    border-top-right-radius: 0 !important;
+  }
+  .stay-left-flag {
+    position: static;
+    width: auto;
+    max-width: 100%;
+  }
+}
+@media print {
+  // The print sheet drops the last cell of each row (the actions column): the note is not one.
+  .list-panel .data-table tbody tr.stay-left-row > td.stay-left-cell {
+    display: table-cell !important;
   }
 }
 .bed-missing {
