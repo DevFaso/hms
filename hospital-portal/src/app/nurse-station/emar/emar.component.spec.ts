@@ -1371,7 +1371,18 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
       verifiedAt: '2026-04-30T08:01:00',
     };
 
-    function open(task: NurseMedicationTask, verification = checked): void {
+    /** The bedside check's answer for a dose: it says the conflict the order has, as the server does. */
+    function checkOf(task: NurseMedicationTask): MarVerificationResponse {
+      return {
+        ...checked,
+        marId: task.id,
+        strengthConflict: !!task.strengthConflict,
+        strengthInName: task.strengthInName,
+        strengthOfCatalogItem: task.strengthOfCatalogItem,
+      };
+    }
+
+    function open(task: NurseMedicationTask, verification = checkOf(task)): void {
       nurseSpy.getMedicationMAR.and.returnValue(of([task, sampleTask]));
       nurseSpy.administerMedication.and.returnValue(of(task));
       fixture.detectChanges();
@@ -1468,6 +1479,71 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
       expect(component['canAdminister']()).toBeFalse();
     });
 
+    it('a bedside check that answers no conflict clears the one the list showed', () => {
+      // The prescriber corrected the order after the list was read: the check is the later reading.
+      open(conflicting, { ...checked, strengthConflict: false });
+
+      expect(root().querySelector('[data-testid="strength-conflict-warning"]')).toBeNull();
+      expect(component['canAdminister']()).toBeTrue();
+      component['administer']('GIVEN');
+      expect(nurseSpy.administerMedication).toHaveBeenCalledOnceWith(conflicting.id, {
+        status: 'GIVEN',
+      });
+    });
+
+    it('a new bedside check makes the block again with the answer still shown, never hidden', () => {
+      open(conflicting);
+      type('strength-conflict-given', '500 mg');
+      type('strength-conflict-reason', 'Seuls des comprimés de 500 mg disponibles');
+
+      // Checked again: the block leaves with the check and comes back with the next one.
+      component['verification'].set({ ...checked, strengthConflict: false });
+      fixture.detectChanges();
+      expect(root().querySelector('[data-testid="strength-conflict-warning"]')).toBeNull();
+      component['verification'].set({
+        ...checked,
+        strengthConflict: true,
+        strengthInName: '1000 mg',
+        strengthOfCatalogItem: '500 mg',
+      });
+      fixture.detectChanges();
+
+      const given = root().querySelector(
+        '[data-testid="strength-conflict-given"]',
+      ) as HTMLInputElement;
+      const reason = root().querySelector(
+        '[data-testid="strength-conflict-reason"]',
+      ) as HTMLTextAreaElement;
+      expect(given.value).toBe('500 mg');
+      expect(reason.value).toBe('Seuls des comprimés de 500 mg disponibles');
+    });
+
+    it('a conflict the server is first to see is asked at once, with its words', () => {
+      open(sampleTask, { ...checked, marId: sampleTask.id });
+      nurseSpy.administerMedication.and.returnValue(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 400,
+              error: {
+                fieldErrors: {
+                  strengthConflictReason: 'Le nom indique 1000 mg, l’article 500 mg.',
+                },
+              },
+            }),
+        ),
+      );
+
+      component['administer']('GIVEN');
+      fixture.detectChanges();
+
+      expect(
+        root().querySelector('[data-testid="strength-conflict-refusal"]')?.textContent,
+      ).toContain('1000 mg');
+      expect(root().querySelector('[data-testid="strength-conflict-given"]')).not.toBeNull();
+      expect(component['canAdminister']()).toBeFalse();
+    });
+
     it('an order without the conflict is given as before, with nothing more asked or sent', () => {
       open(sampleTask, { ...checked, marId: sampleTask.id });
 
@@ -1485,7 +1561,7 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
       type('strength-conflict-reason', 'Seuls des comprimés de 500 mg disponibles');
 
       component['selectTask']({ ...conflicting, id: 'task-strength-2' });
-      component['verification'].set({ ...checked, marId: 'task-strength-2' });
+      component['verification'].set(checkOf({ ...conflicting, id: 'task-strength-2' }));
       fixture.detectChanges();
 
       expect(component['strengthAnswer']()).toBeNull();

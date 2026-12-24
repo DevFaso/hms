@@ -1823,6 +1823,8 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             .overrideReason(dose.getOverrideReason())
             .administeredBy(by != null ? by.getFullName() : null)
             .witnessName(witnessName(dose.getWitnessUser()))
+            .strengthConflictNote(dose.getStatus() == MedicationAdministrationStatus.GIVEN
+                ? com.example.hms.service.emar.StrengthConflictAtBedside.recordLineOf(dose.getNotes()) : null)
             .build();
     }
 
@@ -2029,8 +2031,17 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         if (!pharmacistVerificationService.blocksAdministration(rx)) {
             return;
         }
-        throw new BusinessException("nurse.mar.pharmacistVerificationRequired",
-            rx.getMedicationName() != null ? rx.getMedicationName() : "-");
+        String name = rx.getMedicationName() != null ? rx.getMedicationName() : "-";
+        // The gate stands whatever the nurse states: her acknowledgement of a strength conflict does not replace
+        // a pharmacist's verification. But the pharmacist cannot verify an order whose name and item state two
+        // strengths, so the refusal says what unblocks the dose: the prescriber corrects the order.
+        com.example.hms.service.pharmacy.ProductStrength.Disagreement conflict =
+            strengthConflict == null ? null : strengthConflict.conflictOf(rx).orElse(null);
+        if (conflict != null) {
+            throw new BusinessException("nurse.mar.strengthConflict.pharmacistVerification", name,
+                conflict.named(), conflict.ofItem());
+        }
+        throw new BusinessException("nurse.mar.pharmacistVerificationRequired", name);
     }
 
     private NurseMedicationTaskResponseDTO persistMarRecord(

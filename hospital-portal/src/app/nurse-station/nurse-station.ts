@@ -108,6 +108,7 @@ import {
   StrengthConflictAnswer,
   strengthConflictFields,
   strengthConflictGap,
+  strengthConflictRefusal,
 } from './strength-conflict-ack/strength-conflict-ack.component';
 import {
   ControlledDoseWaste,
@@ -753,10 +754,13 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     this.witnessConfirmed.set(false);
     this.doseWaste.set(null);
     this.strengthAnswer.set(null);
+    this.strengthRefusal.set(null);
   }
 
   /** What the nurse typed under the strength warning of the Give prompt. */
   readonly strengthAnswer = signal<StrengthConflictAnswer | null>(null);
+  /** The server refused this dose for a conflict the list had not shown: the dose, and its words. */
+  readonly strengthRefusal = signal<{ taskId: string; message: string } | null>(null);
 
   /**
    * The dose of the Give prompt when its order's name and catalogue item state two strengths; null
@@ -766,7 +770,22 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     const prompt = this.reasonPrompt();
     if (prompt?.action !== 'GIVEN') return null;
     const task = this.medications().find((m) => m.id === prompt.taskId);
-    return task?.strengthConflict ? task : null;
+    if (task?.strengthConflict) return task;
+    // Refused by the server for a conflict that appeared after the list was read: asked all the same.
+    const refused = this.strengthRefusal();
+    if (refused?.taskId !== prompt.taskId) return null;
+    return {
+      ...(task ?? ({ id: prompt.taskId } as NurseMedicationTask)),
+      strengthConflict: true,
+      strengthInName: null,
+      strengthOfCatalogItem: null,
+    };
+  }
+
+  /** The server's words for the strength block of the Give prompt, when it refused the dose for it. */
+  promptStrengthRefusal(): string | null {
+    const refused = this.strengthRefusal();
+    return refused && refused.taskId === this.reasonPrompt()?.taskId ? refused.message : null;
   }
 
   /**
@@ -1094,6 +1113,12 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
           return;
         }
         this.earlyDose.set(null);
+        // The order's strengths conflict and the prompt did not ask (or asked less): the two fields are
+        // shown at once, with the server's words; the toast says it too.
+        const strength = strengthConflictRefusal(err);
+        if (strength && prompt.action === 'GIVEN') {
+          this.strengthRefusal.set({ taskId: prompt.taskId, message: strength });
+        }
         this.toast.error(this.actionError(err));
         // QA D1392: the order changed since this list was read (withdrawn by the
         // prescriber): its row is stale and no retry can help.

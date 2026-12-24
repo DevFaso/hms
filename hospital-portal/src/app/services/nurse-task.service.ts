@@ -60,13 +60,18 @@ export interface MarDoseHistoryEntry {
   overrideReason?: string | null;
   administeredBy?: string | null;
   witnessName?: string | null;
+  /**
+   * A dose given although the order's name and catalogue item stated two strengths: the line the
+   * nurse's acknowledgement left on it (both strengths, the strength given, the reason).
+   */
+  strengthConflictNote?: string | null;
 }
 
 export interface NurseMedicationTask {
   /**
    * The order's name states another strength than its catalogue item (both in `strengthInName` and
    * `strengthOfCatalogItem`). A dose is recorded as given only with the strength actually given and
-   * a reason; never for a controlled medicine.
+   * a reason. A controlled or co-signed order also waits for the pharmacist's verification.
    */
   strengthConflict?: boolean;
   strengthInName?: string | null;

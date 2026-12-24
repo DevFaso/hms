@@ -6735,7 +6735,7 @@
       "BODY": "El nombre de esta prescripción indica {{named}}, su artículo del catálogo {{item}}. Contacte con el prescriptor o el farmacéutico.",
       "CONTROLLED": "Es un medicamento controlado: contacte con el prescriptor o el farmacéutico antes de administrarlo.",
       "TO_GIVE": "Para registrar esta dosis como administrada ahora, indique la concentración realmente administrada y el motivo. Se informa al prescriptor.",
-      "GIVEN_LABEL": "Concentración realmente administrada",
+      "GIVEN_LABEL": "Concentración realmente administrada (por ejemplo 500 mg)",
       "REASON_LABEL": "Motivo",
       "FLAG": "Concentración: nombre {{named}}, artículo {{item}}"
     },
@@ -16984,7 +16984,7 @@
     "WITNESS_EXCEEDS": "la cantidad desechada supera la cantidad extraída",
     "REASON": "Indique el motivo.",
     "WITNESS": "Elija el testigo (un segundo profesional de este establecimiento).",
-    "STRENGTH_GIVEN": "Indique la concentración realmente administrada.",
+    "STRENGTH_GIVEN": "Indique la concentración realmente administrada como una cantidad y su unidad, por ejemplo 500 mg.",
     "STRENGTH_REASON": "Indique el motivo de la administración a pesar de la discrepancia (al menos 10 caracteres)."
   },
   "INLINE_FORM": {
@@ -17017,7 +17017,8 @@
     "REASON": "Motivo:",
     "OVERRIDE": "Motivo de la excepción a los cinco correctos:",
     "BY": "por {{name}}",
-    "WITNESS": "Testigo:"
+    "WITNESS": "Testigo:",
+    "STRENGTH_CONFLICT": "Discrepancia de concentración"
   },
   "ORDER_REVIEW": {
     "TITLE": "Órdenes por revisar tras un fallecimiento impugnado",

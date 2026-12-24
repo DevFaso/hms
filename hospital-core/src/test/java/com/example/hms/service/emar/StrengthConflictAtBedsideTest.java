@@ -204,6 +204,100 @@ class StrengthConflictAtBedsideTest {
     }
 
     @Test
+    void theStrengthGivenIsReadAsAStrengthAndOnlyThatReadingIsKept() {
+        Prescription rx = order("Paracétamol 1 g", tablet.getId());
+
+        for (String notAStrength : List.of("deux comprimés", "500", "Awa Fictive", "2 comprimés de 500 mg", "mg")) {
+            assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+                notAStrength)).as(notAStrength)
+                .isInstanceOfSatisfying(FieldBusinessException.class, refusal -> {
+                    assertThat(refusal.getField()).isEqualTo(StrengthConflictAtBedside.GIVEN_FIELD);
+                    assertThat(refusal.getMessage()).contains("500 mg");
+                });
+        }
+        // A name typed beside the strength is not kept: the reading is.
+        assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+            "Awa 500 mg").strengthGiven()).isEqualTo("500 mg");
+        assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+            "0,5 g").strengthGiven()).isEqualTo("500 mg");
+        assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+            "120 mg/5 mL").strengthGiven()).isEqualTo("120 mg/5 ml");
+    }
+
+    @Test
+    void theLineOfTheDoseIsFoundAgainForTheHistoryInWhateverLanguageItWasWritten() {
+        Prescription rx = order("Paracétamol 1 g", tablet.getId());
+        StrengthConflictAtBedside.Acknowledgement ack =
+            bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "500 mg");
+        LocaleContextHolder.setLocale(Locale.FRENCH);
+        String written = StrengthConflictAtBedside.withRecordLine("Donné avec de l'eau", ack, 2000, "note");
+        LocaleContextHolder.setLocale(Locale.ENGLISH);
+
+        String line = StrengthConflictAtBedside.recordLineOf(written);
+
+        assertThat(line).startsWith("Écart de dosage").contains("500 mg").contains(REASON)
+            .doesNotContain("Donné avec de l'eau");
+        assertThat(StrengthConflictAtBedside.recordLineOf("Donné avec de l'eau")).isNull();
+        assertThat(StrengthConflictAtBedside.recordLineOf(null)).isNull();
+        assertThat(StrengthConflictAtBedside.recordLineOf("  ")).isNull();
+    }
+
+    /** The in-basket's own rule: one item per reference, type and recipient, whatever its status. */
+    private com.example.hms.service.InBasketService inBasketWithItsDeduplication(List<com.example.hms.model.InBasketItem> filed) {
+        com.example.hms.repository.InBasketItemRepository items = mock(com.example.hms.repository.InBasketItemRepository.class);
+        com.example.hms.repository.UserRepository users = mock(com.example.hms.repository.UserRepository.class);
+        com.example.hms.repository.HospitalRepository hospitals = mock(com.example.hms.repository.HospitalRepository.class);
+        when(items.existsByReferenceIdAndReferenceTypeAndRecipientUser_Id(any(), any(), any())).thenAnswer(call ->
+            filed.stream().anyMatch(item -> item.getReferenceId().equals(call.getArgument(0))
+                && item.getReferenceType().equals(call.getArgument(1))
+                && item.getRecipientUser().getId().equals(call.getArgument(2))));
+        when(items.save(any(com.example.hms.model.InBasketItem.class))).thenAnswer(call -> {
+            filed.add(call.getArgument(0));
+            return call.getArgument(0);
+        });
+        when(users.findById(any())).thenAnswer(call -> {
+            com.example.hms.model.User user = new com.example.hms.model.User();
+            user.setId(call.getArgument(0));
+            return Optional.of(user);
+        });
+        when(hospitals.findClinicalById(hospital.getId())).thenReturn(Optional.of(hospital));
+        return new com.example.hms.service.impl.InBasketServiceImpl(items, users, hospitals,
+            mock(com.example.hms.repository.PatientRepository.class),
+            mock(com.example.hms.repository.EncounterRepository.class),
+            mock(com.example.hms.mapper.InBasketMapper.class),
+            mock(com.example.hms.repository.LabResultRepository.class), null);
+    }
+
+    @Test
+    void everyDoseGivenIsToldNotOnlyTheFirstOfTheOrder() {
+        List<com.example.hms.model.InBasketItem> filed = new java.util.ArrayList<>();
+        bedside.setNotices(inBasketWithItsDeduplication(filed));
+        Prescription rx = order("Paracétamol 1 g", tablet.getId());
+        UUID prescriber = UUID.randomUUID();
+        rx.setStaff(staffOf(prescriber));
+        UUID firstDose = UUID.randomUUID();
+        UUID secondDose = UUID.randomUUID();
+
+        bedside.recordAfterCommit(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "500 mg"),
+            rx, UUID.randomUUID(), hospital.getId(), firstDose);
+        // The second dose, at another strength, and with no acting hospital on the call.
+        bedside.recordAfterCommit(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "250 mg"),
+            rx, UUID.randomUUID(), null, secondDose);
+        // The same dose told again is the one case that files nothing more.
+        bedside.recordAfterCommit(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "250 mg"),
+            rx, UUID.randomUUID(), hospital.getId(), secondDose);
+
+        assertThat(filed).extracting(com.example.hms.model.InBasketItem::getReferenceId)
+            .containsExactly(firstDose, secondDose);
+        assertThat(filed).allSatisfy(item -> {
+            assertThat(item.getRecipientUser().getId()).isEqualTo(prescriber);
+            assertThat(item.getReferenceType()).isEqualTo(StrengthConflictAtBedside.NOTICE_REFERENCE_TYPE);
+            assertThat(item.getHospital()).isSameAs(hospital);
+        });
+        assertThat(filed.get(1).getBody()).contains("250 mg");
+    }
+
+    @Test
     void theAcknowledgementIsKeptOnTheDoseAndAnOverflowIsRefused() {
         Prescription rx = order("Paracétamol 1 g", tablet.getId());
         StrengthConflictAtBedside.Acknowledgement ack =
@@ -250,7 +344,7 @@ class StrengthConflictAtBedsideTest {
         ArgumentCaptor<CreateInBasketItemRequest> notice = ArgumentCaptor.forClass(CreateInBasketItemRequest.class);
         verify(notices, times(1)).createItemInNewTransaction(notice.capture());
         assertThat(notice.getValue().getRecipientUserId()).isEqualTo(prescriber);
-        assertThat(notice.getValue().getReferenceId()).isEqualTo(rx.getId());
+        assertThat(notice.getValue().getReferenceId()).as("the dose, not the order").isEqualTo(doseId);
         assertThat(notice.getValue().getReferenceType()).isEqualTo(StrengthConflictAtBedside.NOTICE_REFERENCE_TYPE);
         assertThat(notice.getValue().getHospitalId()).isEqualTo(hospital.getId());
     }

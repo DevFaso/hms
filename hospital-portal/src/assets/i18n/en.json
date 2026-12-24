@@ -6735,7 +6735,7 @@
       "BODY": "The name of this order states {{named}}, its catalogue item {{item}}. Contact the prescriber or the pharmacist.",
       "CONTROLLED": "This is a controlled medicine: contact the prescriber or the pharmacist before giving it.",
       "TO_GIVE": "To record this dose as given now, state the strength actually given and the reason. The prescriber is told.",
-      "GIVEN_LABEL": "Strength actually given",
+      "GIVEN_LABEL": "Strength actually given (for example 500 mg)",
       "REASON_LABEL": "Reason",
       "FLAG": "Strength: name {{named}}, item {{item}}"
     },
@@ -16984,7 +16984,7 @@
     "WITNESS_EXCEEDS": "the quantity discarded is more than the quantity drawn",
     "REASON": "Give the reason.",
     "WITNESS": "Choose the witness (a second clinician of this hospital).",
-    "STRENGTH_GIVEN": "State the strength actually given.",
+    "STRENGTH_GIVEN": "State the strength actually given as an amount and its unit, for example 500 mg.",
     "STRENGTH_REASON": "Give the reason for giving the dose despite the strength conflict (at least 10 characters)."
   },
   "INLINE_FORM": {
@@ -17017,7 +17017,8 @@
     "REASON": "Reason:",
     "OVERRIDE": "Five-rights override reason:",
     "BY": "by {{name}}",
-    "WITNESS": "Witness:"
+    "WITNESS": "Witness:",
+    "STRENGTH_CONFLICT": "Strength conflict"
   },
   "ORDER_REVIEW": {
     "TITLE": "Orders to review after a disputed death",

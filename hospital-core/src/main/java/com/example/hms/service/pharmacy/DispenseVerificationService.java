@@ -281,6 +281,15 @@ public class DispenseVerificationService {
                                         boolean controlled) {
     }
 
+    /**
+     * A strength someone states on its own ("500 mg", "120 mg/5 ml"), as it is written for no particular reader;
+     * empty when the text is not read in full as one strength. What is kept is this reading, never the text
+     * typed: nothing else a person wrote beside the strength goes with it.
+     */
+    public static java.util.Optional<String> strengthStated(String text) {
+        return ProductStrength.inText(text).map(value -> value.label(java.util.Locale.ROOT));
+    }
+
     /** {@link #strengthConflictOf} with its item: for a gate that records what it let through (the eMAR). */
     public java.util.Optional<OrderStrengthConflict> strengthConflictDetailOf(Prescription rx) {
         return conflictBetween(rx, ownItemOf(rx));

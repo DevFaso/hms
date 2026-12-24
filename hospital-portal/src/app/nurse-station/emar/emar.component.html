@@ -512,6 +512,8 @@
                       [strengthInName]="conflict.strengthInName"
                       [strengthOfCatalogItem]="conflict.strengthOfCatalogItem"
                       [controlled]="conflict.controlledSubstance"
+                      [serverMessage]="conflict.refused"
+                      [answer]="strengthAnswer()"
                       (answerChange)="strengthAnswer.set($event)"
                     />
                   }

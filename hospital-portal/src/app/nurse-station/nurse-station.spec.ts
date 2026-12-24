@@ -1876,6 +1876,30 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(component.promptStrengthConflict()).toBeNull();
     });
 
+    it('a strength conflict the server is first to see: the prompt asks at once, with its words', () => {
+      nurseServiceSpy.administerMedication.and.returnValue(
+        throwError(() => ({
+          status: 400,
+          error: {
+            fieldErrors: { strengthConflictReason: 'Le nom indique 1000 mg, l’article 500 mg.' },
+          },
+        })),
+      );
+      component.medications.set([{ id: 'rx-para', medication: 'Paracétamol 1 g' } as any]);
+      component.administerMedication('rx-para');
+      component.reasonText.set('Pas de scanner au chevet');
+      expect(component.promptStrengthConflict()).toBeNull();
+
+      component.confirmHoldRefuse();
+
+      expect(component.promptStrengthConflict()?.strengthConflict).toBeTrue();
+      expect(component.promptStrengthRefusal()).toContain('1000 mg');
+      expect(component.confirmBlockReason()).toContain('SUBMIT_GUARD.STRENGTH_GIVEN');
+      // Asked for this dose only, and forgotten when another prompt opens.
+      component.administerMedication('rx-para');
+      expect(component.promptStrengthConflict()).toBeNull();
+    });
+
     it('a strength conflict: a controlled dose is given on the same statement, and holding asks nothing', () => {
       nurseServiceSpy.administerMedication.and.returnValue(of({} as any));
       component.medications.set([

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 
 import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
@@ -11,6 +11,34 @@ export interface StrengthConflictAnswer {
 
 /** The server's minimum for a clinical reason (ClinicalOverrideReason): ten characters that are not spaces. */
 const REASON_MINIMUM = 10;
+
+/** A strength as the server reads one: an amount and its unit ("500 mg", "120 mg/5 ml"). */
+const A_STRENGTH = /\d\s*(?:mg|g|mcg|µg|μg|ug|ui|iu|meq|mmol|%)(?![a-z])/iu;
+
+/** The request fields the server names when it refuses a GIVEN dose for the strength conflict. */
+const REFUSED_FIELDS = ['strengthConflictReason', 'strengthGiven'];
+
+/**
+ * The server's reason when `err` is its refusal of a GIVEN dose for a strength conflict, else null.
+ * A conflict that appeared after the list was read (the order or its item was changed) is first
+ * seen here: the screen then shows the two fields with this message, not a toast alone.
+ */
+export function strengthConflictRefusal(err: unknown): string | null {
+  if ((err as { status?: unknown } | null)?.status !== 400) return null;
+  const body = (err as { error?: unknown }).error as
+    | { field?: unknown; fieldErrors?: Record<string, unknown> | null; message?: unknown }
+    | null
+    | undefined;
+  if (!body || typeof body !== 'object') return null;
+  for (const field of REFUSED_FIELDS) {
+    const onField = body.fieldErrors?.[field];
+    if (typeof onField === 'string' && onField.trim()) return onField.trim();
+    if (body.field === field && typeof body.message === 'string' && body.message.trim()) {
+      return body.message.trim();
+    }
+  }
+  return null;
+}
 
 /** The dose's row, as far as the strength conflict reads it (the MAR task, or the bedside check's answer). */
 export interface StrengthConflictSubject {
@@ -27,7 +55,7 @@ export function strengthConflictGap(
   answer: StrengthConflictAnswer | null,
 ): 'STRENGTH_GIVEN' | 'STRENGTH_REASON' | null {
   if (!subject?.strengthConflict) return null;
-  if (!answer?.strengthGiven.trim()) return 'STRENGTH_GIVEN';
+  if (!answer || !A_STRENGTH.test(answer.strengthGiven)) return 'STRENGTH_GIVEN';
   if ((answer.reason.match(/\S/gu) ?? []).length < REASON_MINIMUM) return 'STRENGTH_REASON';
   return null;
 }
@@ -48,7 +76,11 @@ export function strengthConflictFields(
  * Owner decision 2026-12-24: the order's name states one strength, its catalogue item another. The one
  * warning the station MAR and the eMAR both show before a dose is given: both strengths, who to contact,
  * and what the nurse states to record the dose as given all the same (the strength actually given and a
- * reason). A controlled medicine is asked the same (owner decision 2026-12-24), under a stronger warning.
+ * reason). A controlled medicine is asked the same under a stronger warning; the pharmacist's verification
+ * it needs is the server's to refuse, with its own message.
+ *
+ * The block keeps nothing of its own: it shows the answer its parent holds, so a block made again
+ * (a new bedside check, a list read again) never leaves a typed answer that is sent and not shown.
  */
 @Component({
   selector: 'app-strength-conflict-ack',
@@ -60,12 +92,17 @@ export function strengthConflictFields(
       <strong class="strength-conflict__title">{{
         'NURSE.STRENGTH_CONFLICT.TITLE' | translate
       }}</strong>
-      <p class="strength-conflict__body">
-        {{
-          'NURSE.STRENGTH_CONFLICT.BODY'
-            | translate: { named: strengthInName(), item: strengthOfCatalogItem() }
-        }}
-      </p>
+      @if (strengthInName() && strengthOfCatalogItem()) {
+        <p class="strength-conflict__body">
+          {{
+            'NURSE.STRENGTH_CONFLICT.BODY'
+              | translate: { named: strengthInName(), item: strengthOfCatalogItem() }
+          }}
+        </p>
+      }
+      @if (serverMessage(); as refused) {
+        <p class="strength-conflict__body" data-testid="strength-conflict-refusal">{{ refused }}</p>
+      }
       @if (controlled()) {
         <p class="strength-conflict__body" data-testid="strength-conflict-controlled">
           {{ 'NURSE.STRENGTH_CONFLICT.CONTROLLED' | translate }}
@@ -85,7 +122,7 @@ export function strengthConflictFields(
         [id]="inputId() + '-given'"
         data-server-field="strengthGiven"
         data-testid="strength-conflict-given"
-        [value]="given()"
+        [value]="answer()?.strengthGiven ?? ''"
         (input)="setGiven($any($event.target).value)"
       />
       <label [for]="inputId() + '-reason'">
@@ -101,7 +138,7 @@ export function strengthConflictFields(
         [id]="inputId() + '-reason'"
         data-server-field="strengthConflictReason"
         data-testid="strength-conflict-reason"
-        [value]="reason()"
+        [value]="answer()?.reason ?? ''"
         (input)="setReason($any($event.target).value)"
       ></textarea>
     </div>
@@ -143,23 +180,18 @@ export class StrengthConflictAckComponent {
   readonly strengthOfCatalogItem = input<string | null | undefined>(null);
   /** A controlled medicine: one more line of warning above the two fields. */
   readonly controlled = input(false);
-  /** What the nurse has typed so far, on every keystroke. */
+  /** The server's own words when it refused the dose for the conflict (shown as they came). */
+  readonly serverMessage = input<string | null | undefined>(null);
+  /** What the nurse has typed so far, held by the parent: the two fields show exactly this. */
+  readonly answer = input<StrengthConflictAnswer | null>(null);
+  /** The answer after each keystroke. */
   readonly answerChange = output<StrengthConflictAnswer>();
 
-  protected readonly given = signal('');
-  protected readonly reason = signal('');
-
   protected setGiven(value: string): void {
-    this.given.set(value);
-    this.emit();
+    this.answerChange.emit({ strengthGiven: value, reason: this.answer()?.reason ?? '' });
   }
 
   protected setReason(value: string): void {
-    this.reason.set(value);
-    this.emit();
-  }
-
-  private emit(): void {
-    this.answerChange.emit({ strengthGiven: this.given(), reason: this.reason() });
+    this.answerChange.emit({ strengthGiven: this.answer()?.strengthGiven ?? '', reason: value });
   }
 }

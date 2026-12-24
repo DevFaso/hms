@@ -28,6 +28,7 @@ import org.springframework.stereotype.Component;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -46,8 +47,10 @@ import java.util.UUID;
  *       (the minimum of {@link ClinicalOverrideReason}); it is then recorded with both on the dose, audited
  *       ({@link AuditEventType#MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT}) and the order's prescriber,
  *       signer and encounter clinician are told by an urgent in-basket notice;</li>
- *   <li>a controlled medicine takes the same path (owner decision 2026-12-24: an acknowledgement with a written
- *       reason, not a hard block), under a refusal worded more strongly;</li>
+ *   <li>this rule asks a controlled medicine the same, in stronger words. It replaces nothing: a controlled or
+ *       co-signed order is still given only once a pharmacist has verified it, and a pharmacist cannot verify an
+ *       order whose strengths conflict, so in practice such a dose waits for the prescriber to correct the order
+ *       (the eMAR's refusal says so);</li>
  *   <li>HELD and REFUSED are never asked anything.</li>
  * </ul>
  */
@@ -63,7 +66,11 @@ public class StrengthConflictAtBedside {
     /** The longest strength a nurse states ("500 mg", "120 mg/5 ml"). */
     public static final int GIVEN_MAX = 60;
 
-    /** The in-basket reference type of the prescriber's notice (its reference id is the order). */
+    /**
+     * The in-basket reference type of the prescriber's notice. Its reference id is the dose given (the MAR row),
+     * not the order: the in-basket files one item per reference and recipient, and every dose given this way is
+     * told.
+     */
     public static final String NOTICE_REFERENCE_TYPE = "PRESCRIPTION_STRENGTH_CONFLICT_GIVEN";
     static final String NOTICE_TITLE_KEY = "nurse.mar.strengthConflict.notice.title";
     static final String NOTICE_BODY_KEY = "nurse.mar.strengthConflict.notice.body";
@@ -129,7 +136,11 @@ public class StrengthConflictAtBedside {
         if (given.length() > GIVEN_MAX) {
             throw new FieldBusinessException(GIVEN_FIELD, "nurse.mar.strengthConflict.givenTooLong", GIVEN_MAX);
         }
-        return new Acknowledgement(conflict, given, ClinicalOverrideReason.trim(reason));
+        // A strength, read as the order's own is: an amount and its unit. What is kept is that reading, never
+        // the text typed, so nothing else written in the field reaches the record, the notice or the audit.
+        String read = DispenseVerificationService.strengthStated(given).orElseThrow(() ->
+            new FieldBusinessException(GIVEN_FIELD, "nurse.mar.strengthConflict.givenUnreadable", named, ofItem));
+        return new Acknowledgement(conflict, read, ClinicalOverrideReason.trim(reason));
     }
 
     /** The dose's note with the acknowledgement's line first; an overflow is refused, never cut. */
@@ -145,6 +156,30 @@ public class StrengthConflictAtBedside {
             throw new FieldBusinessException(noteField, MessageUtil.resolveOrRaw("nurse.mar.strengthConflict.noteTooLong", max));
         }
         return joined;
+    }
+
+    private static final List<Locale> RECORD_LANGUAGES = List.of(Locale.ENGLISH, Locale.FRENCH, Locale.forLanguageTag("es"));
+    private static final String PLACEHOLDER = "\u0001";
+
+    /**
+     * The acknowledgement's line of a dose's notes ({@link #withRecordLine} writes it first), for the dose
+     * history: the next nurse reads that another strength was given, and why. Null when the notes hold none.
+     * The line is found by how it starts in each language it may have been written in.
+     */
+    public static String recordLineOf(String notes) {
+        if (notes == null || notes.isBlank()) {
+            return null;
+        }
+        String first = notes.strip().lines().findFirst().orElse("");
+        for (Locale language : RECORD_LANGUAGES) {
+            String line = MessageUtil.resolveOrNull(language, "nurse.mar.strengthConflict.recordLine",
+                new Object[] {PLACEHOLDER, PLACEHOLDER, PLACEHOLDER, PLACEHOLDER});
+            int at = line == null ? -1 : line.indexOf(PLACEHOLDER);
+            if (at > 0 && first.startsWith(line.substring(0, at))) {
+                return first;
+            }
+        }
+        return null;
     }
 
     /**
@@ -166,7 +201,7 @@ public class StrengthConflictAtBedside {
             + "\",\"strengthGiven\":\"" + json(ack.strengthGiven()) + "\",\"controlled\":" + ack.conflict().controlled()
             + "}";
         Set<UUID> recipients = recipientsOf(rx);
-        CreateInBasketItemRequest template = noticeFor(rx, ack, plain, hospitalId);
+        CreateInBasketItemRequest template = noticeFor(rx, ack, plain, hospitalId, administrationId);
         TransactionCallbacks.afterCommit(() -> {
             try {
                 if (audit != null) {
@@ -222,13 +257,17 @@ public class StrengthConflictAtBedside {
     }
 
     private static CreateInBasketItemRequest noticeFor(Prescription rx, Acknowledgement ack,
-                                                       ProductStrength.Disagreement plain, UUID hospitalId) {
+                                                       ProductStrength.Disagreement plain, UUID actingHospitalId,
+                                                       UUID administrationId) {
         String patientName = rx.getPatient() != null ? rx.getPatient().getFullName() : null;
         CreateInBasketItemRequest item = new CreateInBasketItemRequest();
-        item.setHospitalId(hospitalId);
+        // The order's own hospital, as the allergy notice: the acting one may be absent, and the notice is not.
+        item.setHospitalId(rx.getHospital() != null && rx.getHospital().getId() != null
+            ? rx.getHospital().getId() : actingHospitalId);
         item.setItemType(InBasketItemType.TASK);
         item.setPriority(InBasketPriority.URGENT);
-        item.setReferenceId(rx.getId());
+        // One notice per dose given: the in-basket keeps one item per reference and recipient.
+        item.setReferenceId(administrationId != null ? administrationId : rx.getId());
         item.setReferenceType(NOTICE_REFERENCE_TYPE);
         item.setEncounterId(rx.getEncounter() != null ? rx.getEncounter().getId() : null);
         item.setPatientId(rx.getPatient() != null ? rx.getPatient().getId() : null);

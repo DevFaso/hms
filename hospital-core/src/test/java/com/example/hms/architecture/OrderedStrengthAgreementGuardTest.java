@@ -350,7 +350,17 @@ class OrderedStrengthAgreementGuardTest {
         assertThat(rule).doesNotContain("if (conflict.controlled())");
         // The audit keeps ids and strengths: never the nurse's free text.
         assertThat(body(bedside, "public void recordAfterCommit(")).doesNotContain("ack.reason()")
-            .contains("noticeFor(rx, ack, plain, hospitalId)");
+            // One notice per dose: the notice's reference is the dose given, never the order alone.
+            .contains("noticeFor(rx, ack, plain, hospitalId, administrationId)");
+        assertThat(bedside).contains("item.setReferenceId(administrationId != null ? administrationId : rx.getId())");
+        // The strength given is kept as it is read, never as it was typed.
+        assertThat(rule).contains("DispenseVerificationService.strengthStated(given)");
+        // The nurse's acknowledgement replaces no pharmacist: the verification gate stands before it, and only
+        // its words change when the cause is the conflict.
+        String gate = body(code(NURSE), "private void requirePharmacistVerification(");
+        assertThat(gate).contains("pharmacistVerificationService.blocksAdministration(rx)")
+            .contains("nurse.mar.strengthConflict.pharmacistVerification")
+            .contains("nurse.mar.pharmacistVerificationRequired").doesNotContain("requireAcknowledged");
         // No second comparison: the bedside never reads a strength itself to decide.
         assertThat(rule).doesNotContain("ProductStrength.");
         assertThat(bedside).doesNotContain("OrderedDrugIdentity").doesNotContain("nameContradictsItem");

@@ -60,6 +60,14 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
                   {{ 'MAR_HISTORY.OVERRIDE' | translate }} {{ d.overrideReason }}
                 </p>
               }
+              @if (d.strengthConflictNote) {
+                <p class="mar-history__reason" [attr.data-testid]="'mar-dose-strength-' + d.id">
+                  <span class="mar-history__early">{{
+                    'MAR_HISTORY.STRENGTH_CONFLICT' | translate
+                  }}</span>
+                  {{ ' ' }}{{ d.strengthConflictNote }}
+                </p>
+              }
               @if (d.witnessName) {
                 <p class="mar-history__witness">
                   {{ 'MAR_HISTORY.WITNESS' | translate }} {{ d.witnessName }}

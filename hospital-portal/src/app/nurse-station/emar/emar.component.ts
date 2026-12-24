@@ -37,6 +37,7 @@ import {
   StrengthConflictAnswer,
   strengthConflictFields,
   strengthConflictGap,
+  strengthConflictRefusal,
 } from '../strength-conflict-ack/strength-conflict-ack.component';
 import {
   ControlledDoseWaste,
@@ -237,16 +238,23 @@ export class EmarComponent implements OnInit, OnDestroy {
    */
   protected readonly strengthConflict = computed(() => {
     const task = this.activeTask();
-    const checked = this.verification();
-    const source = checked?.strengthConflict ? checked : task;
-    if (!task || !source?.strengthConflict) return null;
+    if (!task) return null;
+    // The bedside check's answer when a check was made, a conflict or none: it is the later reading.
+    const source = this.verification() ?? task;
+    const refused = this.strengthRefusal();
+    if (!source.strengthConflict && !refused) return null;
     return {
       strengthConflict: true,
       controlledSubstance: !!task.controlledSubstance,
-      strengthInName: source.strengthInName ?? null,
-      strengthOfCatalogItem: source.strengthOfCatalogItem ?? null,
+      strengthInName: source.strengthConflict ? (source.strengthInName ?? null) : null,
+      strengthOfCatalogItem: source.strengthConflict
+        ? (source.strengthOfCatalogItem ?? null)
+        : null,
+      refused,
     };
   });
+  /** The server refused the open dose for a conflict the screen had not shown: its own words. */
+  protected readonly strengthRefusal = signal<string | null>(null);
   /** Why the strength conflict holds a GIVEN dose, as a SUBMIT_GUARD key; null when it does not. */
   protected readonly strengthGap = computed(() =>
     strengthConflictGap(this.strengthConflict(), this.strengthAnswer()),
@@ -374,6 +382,7 @@ export class EmarComponent implements OnInit, OnDestroy {
     this.witnessConfirmed.set(false);
     this.doseWaste.set(null);
     this.strengthAnswer.set(null);
+    this.strengthRefusal.set(null);
     this.verification.set(null);
     this.scannerError.set(null);
     this.stopScanner();
@@ -645,6 +654,10 @@ export class EmarComponent implements OnInit, OnDestroy {
           }
           this.earlyDose.set(null);
           if (this.closeOnOrderChange(err)) return;
+          // The order's strengths conflict and the screen did not ask (or asked less): the two fields
+          // are shown at once, with the server's words.
+          const strength = strengthConflictRefusal(err);
+          if (strength) this.strengthRefusal.set(strength);
           // QA D233: a five-rights refusal carries its reason; show it.
           this.toast.error(
             this.serverReason(err) ?? this.translate.instant('EMAR.TOAST.ADMINISTER_FAILED'),

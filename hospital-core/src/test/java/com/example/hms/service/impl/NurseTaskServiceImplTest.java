@@ -6411,7 +6411,7 @@ class NurseTaskServiceImplTest {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"HELD", "REFUSED"})
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"HELD", "REFUSED", "MISSED"})
     void strengthConflict_recordingThatADoseWasNotGivenIsNeverBlocked(String status) {
         UUID marId = UUID.randomUUID();
         UUID hospitalId = UUID.randomUUID();
@@ -6467,31 +6467,54 @@ class NurseTaskServiceImplTest {
     }
 
     @Test
-    void strengthConflict_aControlledMedicineIsAskedTheSameInStrongerWordsAndNeverHardBlocked() {
+    void strengthConflict_aControlledMedicineStillWaitsForThePharmacistAndIsToldWhatUnblocksIt() {
         UUID marId = UUID.randomUUID();
         UUID hospitalId = UUID.randomUUID();
-        com.example.hms.model.medication.MedicationCatalogItem controlledTablet = strengthRuleWithA500MgTablet(hospitalId);
-        // Controlled by its catalogue item, as the pharmacy's register reads it.
-        controlledTablet.setControlled(true);
-        MedicationAdministrationRecord mar = conflictingMar(UUID.randomUUID(), hospitalId, controlledTablet.getId());
+        com.example.hms.model.medication.MedicationCatalogItem tablet = strengthRuleWithA500MgTablet(hospitalId);
+        MedicationAdministrationRecord mar = conflictingMar(UUID.randomUUID(), hospitalId, tablet.getId());
+        mar.getPrescription().setControlledSubstance(true);
         when(marRepository.findById(marId)).thenReturn(Optional.of(mar));
         NurseMedicationAdministrationRequestDTO request = strengthRequest("GIVEN");
         request.setStrengthConflictReason(STRENGTH_REASON);
         request.setStrengthGiven("500 mg");
 
+        // As production wires it: one answer to "is this order controlled".
+        pharmacistVerificationService.setControlledResolver(
+            new com.example.hms.service.pharmacy.PrescriptionControlledResolver(strengthCatalogue));
         com.example.hms.utility.MessageUtil.setMessageSource(com.example.hms.i18n.TestMessageSources.bundles());
         try {
-            // Without the reason: the strength question, in the words for a controlled medicine.
+            // No pharmacist has verified it: the nurse's reason and strength do not replace that. The refusal
+            // says why the pharmacist cannot verify, and who unblocks the dose.
+            assertThatThrownBy(() -> service.recordMedicationAdministration(marId, UUID.randomUUID(), hospitalId, request))
+                .isInstanceOfSatisfying(BusinessException.class, refusal -> {
+                    assertThat(refusal).isNotInstanceOf(com.example.hms.exception.FieldBusinessException.class);
+                    assertThat(refusal.getMessage()).contains("pharmacist").contains("1000 mg").contains("500 mg")
+                        .contains("prescriber").contains("held");
+                });
+            assertThat(mar.getStatus()).isEqualTo(MedicationAdministrationStatus.PENDING);
+            verify(marRepository, never()).save(any(MedicationAdministrationRecord.class));
+            verify(strengthAudit, never()).logEvent(any());
+
+            // An order with no conflict keeps the plain refusal.
+            mar.getPrescription().setMedicationName("Paracétamol 500 mg");
+            assertThatThrownBy(() -> service.recordMedicationAdministration(marId, UUID.randomUUID(), hospitalId, request))
+                .isInstanceOfSatisfying(BusinessException.class, refusal ->
+                    assertThat(refusal.getMessage()).contains("pharmacist").doesNotContain("prescriber"));
+            mar.getPrescription().setMedicationName("Paracétamol 1 g");
+
+            // Verified by a pharmacist (before the conflict appeared): the strength question is then asked, in
+            // the words for a controlled medicine, and answered like any other.
+            mar.getPrescription().setPharmacistVerifiedAt(LocalDateTime.now());
             assertThatThrownBy(() -> service.recordMedicationAdministration(marId, UUID.randomUUID(), hospitalId,
                 strengthRequest("GIVEN")))
                 .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class, refusal -> {
                     assertThat(refusal.getField()).isEqualTo("strengthConflictReason");
                     assertThat(refusal.getMessage()).contains("controlled medicine");
                 });
-            // With it, the dose is recorded, with the line on the dose and the audit: no hard block.
             service.recordMedicationAdministration(marId, UUID.randomUUID(), hospitalId, request);
         } finally {
             com.example.hms.utility.MessageUtil.setMessageSource(null);
+            pharmacistVerificationService.setControlledResolver(null);
         }
         assertThat(mar.getStatus()).isEqualTo(MedicationAdministrationStatus.GIVEN);
         assertThat(mar.getNotes()).contains(STRENGTH_REASON);
@@ -6500,6 +6523,34 @@ class NurseTaskServiceImplTest {
         verify(strengthAudit).logEvent(event.capture());
         assertThat(String.valueOf(event.getValue().getDetails())).contains("\"controlled\":true")
             .doesNotContain(STRENGTH_REASON);
+    }
+
+    @Test
+    void strengthConflict_theDoseHistoryShowsTheNextNurseThatAnotherStrengthWasGiven() {
+        UUID hospitalId = UUID.randomUUID();
+        Prescription rx = scheduledRx(hospitalId, "q4h");
+        rx.setStatus(PrescriptionStatus.SIGNED);
+        rx.setCreatedAt(LocalDateTime.now().minusHours(9));
+        MedicationAdministrationRecord plain = givenAt(rx, rx.getCreatedAt(), LocalDateTime.now().minusHours(5));
+        plain.setNotes("Donné avec de l'eau");
+        MedicationAdministrationRecord onAReason =
+            givenAt(rx, rx.getCreatedAt().plusHours(4), LocalDateTime.now().minusMinutes(1));
+        com.example.hms.utility.MessageUtil.setMessageSource(com.example.hms.i18n.TestMessageSources.bundles());
+        List<NurseMedicationTaskResponseDTO> tasks;
+        try {
+            onAReason.setNotes(com.example.hms.utility.MessageUtil.resolve(java.util.Locale.FRENCH,
+                "nurse.mar.strengthConflict.recordLine", "1000 mg", "500 mg", "500 mg", STRENGTH_REASON)
+                + "\nDonné avec de l'eau");
+            tasks = marFor(UUID.randomUUID(), hospitalId, rx, null, onAReason, plain);
+        } finally {
+            com.example.hms.utility.MessageUtil.setMessageSource(null);
+        }
+
+        List<com.example.hms.payload.dto.nurse.MarDoseHistoryDTO> history = tasks.get(0).getDoseHistory();
+        assertThat(history).hasSize(2);
+        assertThat(history.get(0).getStrengthConflictNote()).contains("1000 mg").contains("500 mg")
+            .contains(STRENGTH_REASON).doesNotContain("Donné avec de l'eau");
+        assertThat(history.get(1).getStrengthConflictNote()).isNull();
     }
 
     @Test

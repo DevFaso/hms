@@ -1606,6 +1606,8 @@
             [strengthInName]="conflict.strengthInName"
             [strengthOfCatalogItem]="conflict.strengthOfCatalogItem"
             [controlled]="!!conflict.controlledSubstance"
+            [serverMessage]="promptStrengthRefusal()"
+            [answer]="strengthAnswer()"
             (answerChange)="strengthAnswer.set($event)"
           />
         }

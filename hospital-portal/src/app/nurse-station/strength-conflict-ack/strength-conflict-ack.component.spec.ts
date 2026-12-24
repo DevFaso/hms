@@ -6,6 +6,7 @@ import {
   StrengthConflictAnswer,
   strengthConflictFields,
   strengthConflictGap,
+  strengthConflictRefusal,
 } from './strength-conflict-ack.component';
 
 describe('strength conflict at the bedside', () => {
@@ -43,6 +44,9 @@ describe('strength conflict at the bedside', () => {
 
     given.value = '500 mg';
     given.dispatchEvent(new Event('input'));
+    // The parent holds the answer and hands it back: the block keeps nothing of its own.
+    fixture.componentRef.setInput('answer', answers.at(-1));
+    fixture.detectChanges();
     reason.value = 'Seuls des comprimés de 500 mg';
     reason.dispatchEvent(new Event('input'));
 
@@ -50,6 +54,61 @@ describe('strength conflict at the bedside', () => {
       strengthGiven: '500 mg',
       reason: 'Seuls des comprimés de 500 mg',
     });
+  });
+
+  it('shows exactly the answer its parent holds, also when the block is made again', () => {
+    const fixture = shown(false);
+    fixture.componentRef.setInput('answer', {
+      strengthGiven: '250 mg',
+      reason: 'Motif déjà saisi',
+    });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    expect(host.querySelector<HTMLInputElement>('#dose-strength-given')!.value).toBe('250 mg');
+    expect(host.querySelector<HTMLTextAreaElement>('#dose-strength-reason')!.value).toBe(
+      'Motif déjà saisi',
+    );
+
+    fixture.componentRef.setInput('answer', null);
+    fixture.detectChanges();
+    expect(host.querySelector<HTMLInputElement>('#dose-strength-given')!.value).toBe('');
+    expect(host.querySelector<HTMLTextAreaElement>('#dose-strength-reason')!.value).toBe('');
+  });
+
+  it('a conflict first seen in the server refusal shows its words, and the two fields', () => {
+    const fixture = TestBed.createComponent(StrengthConflictAckComponent);
+    fixture.componentRef.setInput('inputId', 'dose-strength');
+    fixture.componentRef.setInput('serverMessage', 'Le nom indique 1000 mg et l’article 500 mg.');
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    expect(host.querySelector('[data-testid="strength-conflict-refusal"]')?.textContent).toContain(
+      '1000 mg',
+    );
+    expect(host.querySelector('[data-testid="strength-conflict-given"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="strength-conflict-reason"]')).not.toBeNull();
+  });
+
+  it('reads the server refusal of a strength conflict, and no other refusal', () => {
+    const refusal = (status: number, error: unknown) => ({ status, error });
+    expect(
+      strengthConflictRefusal(
+        refusal(400, { fieldErrors: { strengthConflictReason: ' Le nom indique 1000 mg. ' } }),
+      ),
+    ).toBe('Le nom indique 1000 mg.');
+    expect(
+      strengthConflictRefusal(
+        refusal(400, { field: 'strengthGiven', message: 'Indiquez le dosage.' }),
+      ),
+    ).toBe('Indiquez le dosage.');
+    expect(
+      strengthConflictRefusal(refusal(400, { fieldErrors: { earlyDoseReason: 'x' } })),
+    ).toBeNull();
+    expect(
+      strengthConflictRefusal(refusal(409, { fieldErrors: { strengthGiven: 'x' } })),
+    ).toBeNull();
+    expect(strengthConflictRefusal(null)).toBeNull();
   });
 
   it('a controlled medicine gets one more line of warning, and the same two fields', () => {
@@ -81,6 +140,21 @@ describe('strength conflict at the bedside', () => {
     expect(
       strengthConflictGap(order, { strengthGiven: '  ', reason: 'Une raison assez longue' }),
     ).toBe('STRENGTH_GIVEN');
+    // A strength is an amount and its unit, as the server reads it: words alone are not one.
+    for (const notAStrength of ['deux comprimés', '500', 'mg', 'Awa Fictive']) {
+      expect(
+        strengthConflictGap(order, {
+          strengthGiven: notAStrength,
+          reason: 'Une raison assez longue',
+        }),
+      ).toBe('STRENGTH_GIVEN');
+    }
+    expect(
+      strengthConflictGap(order, {
+        strengthGiven: '120 mg/5 mL',
+        reason: 'Une raison assez longue',
+      }),
+    ).toBeNull();
     // Ten characters that are not spaces, as the server counts them.
     expect(strengthConflictGap(order, { strengthGiven: '500 mg', reason: 'a b c d e' })).toBe(
       'STRENGTH_REASON',

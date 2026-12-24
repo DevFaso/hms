@@ -6735,7 +6735,7 @@
       "BODY": "Le nom de cette prescription indique {{named}}, son article du catalogue {{item}}. Contactez le prescripteur ou le pharmacien.",
       "CONTROLLED": "C’est un médicament contrôlé : contactez le prescripteur ou le pharmacien avant de l’administrer.",
       "TO_GIVE": "Pour enregistrer cette dose comme administrée maintenant, indiquez le dosage réellement administré et le motif. Le prescripteur est informé.",
-      "GIVEN_LABEL": "Dosage réellement administré",
+      "GIVEN_LABEL": "Dosage réellement administré (par exemple 500 mg)",
       "REASON_LABEL": "Motif",
       "FLAG": "Dosage : nom {{named}}, article {{item}}"
     },
@@ -16984,7 +16984,7 @@
     "WITNESS_EXCEEDS": "la quantité jetée dépasse la quantité prélevée",
     "REASON": "Indiquez le motif.",
     "WITNESS": "Choisissez le témoin (un second soignant de cet établissement).",
-    "STRENGTH_GIVEN": "Indiquez le dosage réellement administré.",
+    "STRENGTH_GIVEN": "Indiquez le dosage réellement administré sous la forme d’une quantité et de son unité, par exemple 500 mg.",
     "STRENGTH_REASON": "Indiquez le motif de l’administration malgré l’écart de dosage (au moins 10 caractères)."
   },
   "INLINE_FORM": {
@@ -17017,7 +17017,8 @@
     "REASON": "Motif :",
     "OVERRIDE": "Motif de la dérogation aux cinq vérifications :",
     "BY": "par {{name}}",
-    "WITNESS": "Témoin :"
+    "WITNESS": "Témoin :",
+    "STRENGTH_CONFLICT": "Écart de dosage"
   },
   "ORDER_REVIEW": {
     "TITLE": "Prescriptions à revoir après un décès contesté",

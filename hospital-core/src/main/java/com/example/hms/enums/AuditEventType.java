@@ -287,7 +287,8 @@ public enum AuditEventType {
     PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED,
     /**
      * Owner decision 2026-12-24: a nurse gave a dose of an order whose name and catalogue item state two
-     * strengths, on a documented reason: the order, the item, both strengths, the strength given and the reason.
+     * strengths, on a documented reason: the order, the item, both strengths, the strength given and whether the
+     * medicine is controlled. The reason itself stays on the dose.
      */
     MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT,
     PHARMACY_DEACTIVATED,
