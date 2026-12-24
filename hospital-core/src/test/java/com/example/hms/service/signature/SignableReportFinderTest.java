@@ -78,7 +78,7 @@ class SignableReportFinderTest {
         notes.add(new Object[] {newer, null, LocalDateTime.of(2026, 2, 1, 0, 0)});
         notes.add(new Object[] {noteSignedAsEd, null, null});
         rowsFor("EncounterNote", notes);
-        when(signatures.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staff, SignatureStatus.SIGNED))
+        when(signatures.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(eq(staff), any(), eq(SignatureStatus.SIGNED)))
             .thenReturn(List.of(signed(SignatureType.DISCHARGE_SUMMARY, signedOne),
                 signed(SignatureType.ED_NOTE, noteSignedAsEd)));
 
@@ -94,7 +94,7 @@ class SignableReportFinderTest {
     void withoutAUserIdTheLabResultQueryIsNotRun() {
         ReflectionTestUtils.setField(finder, "entityManager", em);
         noRowsAnywhere();
-        when(signatures.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staff, SignatureStatus.SIGNED))
+        when(signatures.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(eq(staff), any(), eq(SignatureStatus.SIGNED)))
             .thenReturn(List.of());
 
         assertThat(finder.find(hospital, staff, null)).isEmpty();

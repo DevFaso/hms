@@ -114,30 +114,30 @@ public class ClinicalDashboardServiceImpl implements ClinicalDashboardService {
         long unreadMessages = chatMessageRepository.countByRecipient_IdAndReadFalse(userId);
 
         // Pending refill requests for prescriptions belonging to this doctor's staff record
-        long pendingRefills = com.example.hms.service.support.StaffRecords.here(staffRepository, userId)
-                .map(staff -> refillRequestRepository
-                        .countByPrescription_Staff_IdAndStatus(staff.getId(), RefillStatus.REQUESTED))
+        long pendingRefills = com.example.hms.service.support.StaffRecords.work(staffRepository, userId)
+                .map(work -> refillRequestRepository
+                        .countByPrescription_Staff_IdAndStatus(work.staffId(), work.hospitalId(), RefillStatus.REQUESTED))
                 .orElse(0L);
 
         // Lab orders placed by this doctor's staff record that are still pending / in-progress
-        long pendingResults = com.example.hms.service.support.StaffRecords.here(staffRepository, userId)
-                .map(staff -> labOrderRepository
-                        .countByOrderingStaff_IdAndStatus(staff.getId(), LabOrderStatus.PENDING)
+        long pendingResults = com.example.hms.service.support.StaffRecords.work(staffRepository, userId)
+                .map(work -> labOrderRepository
+                        .countByOrderingStaff_IdAndStatus(work.staffId(), work.hospitalId(), LabOrderStatus.PENDING)
                         + labOrderRepository
-                        .countByOrderingStaff_IdAndStatus(staff.getId(), LabOrderStatus.IN_PROGRESS))
+                        .countByOrderingStaff_IdAndStatus(work.staffId(), work.hospitalId(), LabOrderStatus.IN_PROGRESS))
                 .orElse(0L);
 
         // Active in-progress encounters assigned to this doctor (open "tasks")
-        long tasksToComplete = com.example.hms.service.support.StaffRecords.here(staffRepository, userId)
-                .map(staff -> (long) encounterRepository
-                        .findByStaff_IdAndStatus(staff.getId(), EncounterStatus.IN_PROGRESS).size())
+        long tasksToComplete = com.example.hms.service.support.StaffRecords.work(staffRepository, userId)
+                .map(work -> (long) encounterRepository
+                        .findByStaff_IdAndStatus(work.staffId(), work.hospitalId(), EncounterStatus.IN_PROGRESS).size())
                 .orElse(0L);
 
         // Documents awaiting signature by this doctor's staff record
         // DigitalSignature.signedBy links to Staff, so we look up the staff id first
-        long documentsToSign = com.example.hms.service.support.StaffRecords.here(staffRepository, userId)
-                .map(staff -> digitalSignatureRepository
-                        .countBySignedBy_IdAndStatus(staff.getId(),
+        long documentsToSign = com.example.hms.service.support.StaffRecords.work(staffRepository, userId)
+                .map(work -> digitalSignatureRepository
+                        .countBySignedBy_IdAndStatus(work.staffId(), work.hospitalId(),
                                 com.example.hms.enums.SignatureStatus.PENDING))
                 .orElse(0L);
 
@@ -154,10 +154,10 @@ public class ClinicalDashboardServiceImpl implements ClinicalDashboardService {
     public List<RoomedPatientDTO> getRoomedPatients(UUID userId) {
         log.info("Fetching roomed patients for user: {}", userId);
 
-        return com.example.hms.service.support.StaffRecords.here(staffRepository, userId)
-                .map(staff -> {
+        return com.example.hms.service.support.StaffRecords.work(staffRepository, userId)
+                .map(work -> {
                     List<Encounter> active = encounterRepository
-                            .findByStaff_IdAndStatus(staff.getId(), EncounterStatus.IN_PROGRESS);
+                            .findByStaff_IdAndStatus(work.staffId(), work.hospitalId(), EncounterStatus.IN_PROGRESS);
                     List<RoomedPatientDTO> result = new ArrayList<>();
                     for (Encounter enc : active) {
                         Patient p = enc.getPatient();
@@ -194,16 +194,14 @@ public class ClinicalDashboardServiceImpl implements ClinicalDashboardService {
 
     @Override
     public List<PatientResponse> getRecentPatients(UUID userId) {
-        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.here(staffRepository, userId);
-        if (staffOpt.isEmpty()) return Collections.emptyList();
-        Staff staff = staffOpt.get();
-        if (staff.getHospital() == null) return Collections.emptyList();
+        Optional<com.example.hms.service.support.StaffRecords.Work> workOpt = com.example.hms.service.support.StaffRecords.work(staffRepository, userId);
+        if (workOpt.isEmpty() || workOpt.get().hospitalId() == null) return Collections.emptyList();
 
         List<PatientResponse> result = new ArrayList<>();
         Set<UUID> seen = new LinkedHashSet<>();
         try {
             // QA D791: patients seen in a visit; a prescription's anchor is not one.
-            encounterRepository.findByStaff_IdAndHospital_Id(staff.getId(), staff.getHospital().getId()).stream()
+            encounterRepository.findByStaff_IdAndHospital_Id(workOpt.get().staffId(), workOpt.get().hospitalId()).stream()
                     .filter(e -> e.getPatient() != null && !e.isPrescriptionAnchor())
                     .sorted(Comparator.comparing(
                             e -> e.getEncounterDate() != null ? e.getEncounterDate() : LocalDateTime.MIN,
@@ -267,12 +265,13 @@ public class ClinicalDashboardServiceImpl implements ClinicalDashboardService {
         List<DashboardKPI> kpis = new ArrayList<>();
 
         // Resolve the primary staff record for this user
-        java.util.Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.here(staffRepository, userId);
+        java.util.Optional<com.example.hms.service.support.StaffRecords.Work> workOpt =
+                com.example.hms.service.support.StaffRecords.work(staffRepository, userId);
 
         // --- Patients / Appointments today ---
-        int appointmentsToday = staffOpt
-                .map(staff -> appointmentRepository
-                        .findByStaff_IdAndAppointmentDate(staff.getId(), LocalDate.now()).size())
+        int appointmentsToday = workOpt
+                .map(work -> appointmentRepository
+                        .findOfPersonAtHospitalOn(work.staffId(), work.hospitalId(), LocalDate.now()).size())
                 .orElse(0);
 
         kpis.add(DashboardKPI.builder()
@@ -284,11 +283,11 @@ public class ClinicalDashboardServiceImpl implements ClinicalDashboardService {
                 .build());
 
         // --- Pending lab results ---
-        long pendingLabs = staffOpt
-                .map(staff -> labOrderRepository
-                        .countByOrderingStaff_IdAndStatus(staff.getId(), LabOrderStatus.PENDING)
+        long pendingLabs = workOpt
+                .map(work -> labOrderRepository
+                        .countByOrderingStaff_IdAndStatus(work.staffId(), work.hospitalId(), LabOrderStatus.PENDING)
                         + labOrderRepository
-                        .countByOrderingStaff_IdAndStatus(staff.getId(), LabOrderStatus.IN_PROGRESS))
+                        .countByOrderingStaff_IdAndStatus(work.staffId(), work.hospitalId(), LabOrderStatus.IN_PROGRESS))
                 .orElse(0L);
 
         kpis.add(DashboardKPI.builder()
@@ -300,9 +299,9 @@ public class ClinicalDashboardServiceImpl implements ClinicalDashboardService {
                 .build());
 
         // --- Active encounters (patients currently being seen) ---
-        int activeEncounters = staffOpt
-                .map(staff -> encounterRepository
-                        .findByStaff_IdAndStatus(staff.getId(), EncounterStatus.IN_PROGRESS).size())
+        int activeEncounters = workOpt
+                .map(work -> encounterRepository
+                        .findByStaff_IdAndStatus(work.staffId(), work.hospitalId(), EncounterStatus.IN_PROGRESS).size())
                 .orElse(0);
 
         kpis.add(DashboardKPI.builder()
@@ -314,9 +313,9 @@ public class ClinicalDashboardServiceImpl implements ClinicalDashboardService {
                 .build());
 
         // --- Pending refill requests ---
-        long pendingRefills = staffOpt
-                .map(staff -> refillRequestRepository
-                        .countByPrescription_Staff_IdAndStatus(staff.getId(), RefillStatus.REQUESTED))
+        long pendingRefills = workOpt
+                .map(work -> refillRequestRepository
+                        .countByPrescription_Staff_IdAndStatus(work.staffId(), work.hospitalId(), RefillStatus.REQUESTED))
                 .orElse(0L);
 
         kpis.add(DashboardKPI.builder()
