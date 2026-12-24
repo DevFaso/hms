@@ -160,9 +160,10 @@ public final class DispenseUnitForms {
      * Solid doses given by another route than the mouth, by their one name ({@link #canonical}): a sachet never
      * stands in for one, nor the reverse. S1777-3: nor does a tablet or a capsule. An order in « comprimé » was
      * accepted against stock counted in « suppositoire » or « ovule », because both are solid doses; such a dose
-     * fits only the same one ({@link #notSwallowed}).
+     * fits only the same one ({@link #notSwallowed}). Each with the route it is given by when the unit names none:
+     * a suppository is rectal, an ovule or a pessary vaginal.
      */
-    private static final Set<String> NOT_SWALLOWED = Set.of(SUPPOSITORY, OVULE);
+    private static final Map<String, String> NOT_SWALLOWED = Map.of(SUPPOSITORY, "rectal", OVULE, "vaginal");
 
     /**
      * S1777-3: the words that say a tablet or a capsule is not swallowed (« comprimé vaginal », « rectal capsule »,
@@ -410,20 +411,19 @@ public final class DispenseUnitForms {
     }
 
     /**
-     * S1777-3: what a solid dose that is not swallowed is, or null for one taken by mouth: the dose itself for a
-     * suppository, an ovule or a pessary in any of the three languages, the dose and its route for a tablet or a
-     * capsule said to be vaginal or rectal. Two solid doses fit only when this is the same for both.
+     * S1777-3: what a solid dose that is not swallowed is, or null for one taken by mouth: the dose and its route.
+     * The route is the one the unit names (« suppositoire vaginal », « rectal capsule »); a suppository, an ovule or
+     * a pessary that names none has its usual one, so « suppositoire » is « suppositoire rectal » and never a
+     * « suppositoire vaginal ». Two solid doses fit only when this is the same for both.
      */
     private static String notSwallowed(String unit) {
         String dose = doseWord(unit);
         if (dose == null) {
             return null;
         }
-        if (NOT_SWALLOWED.contains(dose)) {
-            return dose;
-        }
-        return Arrays.stream(singularWords(key(unit)).split(" ")).map(ROUTE_WORDS::get)
-            .filter(Objects::nonNull).findFirst().map(route -> dose + " " + route).orElse(null);
+        String route = Arrays.stream(singularWords(key(unit)).split(" ")).map(ROUTE_WORDS::get)
+            .filter(Objects::nonNull).findFirst().orElse(NOT_SWALLOWED.get(dose));
+        return route == null ? null : dose + " " + route;
     }
 
     /** The one word of a unit that names a solid dose (« comprime », « gelule »), or null. */
@@ -435,7 +435,7 @@ public final class DispenseUnitForms {
     /** Whether the unit names a tablet, a capsule or a suppository while the product is another of the three. */
     private static boolean namesAnotherDose(String unit, DosageForm product) {
         String dose = doseWord(unit);
-        return dose != null && (DOSE_OF_PRODUCT.containsValue(dose) || NOT_SWALLOWED.contains(dose))
+        return dose != null && (DOSE_OF_PRODUCT.containsValue(dose) || NOT_SWALLOWED.containsKey(dose))
             && !dose.equals(DOSE_OF_PRODUCT.get(product));
     }
 

@@ -517,6 +517,9 @@ public class InventoryServiceImpl implements InventoryService {
                 throw new com.example.hms.exception.FieldBusinessException("packUnit", "pharmacy.pack.nameNotTheStocks",
                         packUnit, countedIn);
             }
+            // The typed label is checked before the item's own name replaces it: « plaquette de 14 comprimés »
+            // typed for stock named « plaquette » and a size of 10 would multiply the stock by the wrong number.
+            requireAsLabelled(packUnit, unit, perPack);
             packUnit = countedIn;
         }
         if (packUnit.isEmpty()) {

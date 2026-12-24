@@ -1891,6 +1891,33 @@ class InventoryServiceImplTest {
         assertThat(inventoryItem.getUnitsPerPack()).isNull();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest(name = "stock in « {0} », pack typed « {1} »: {2}")
+    @org.junit.jupiter.params.provider.CsvSource({
+        // Review of #1786: the stock's name states no size, so the typed label is the only one that does.
+        "plaquette, plaquette de 14 comprimés, pharmacy.pack.sizeNotAsLabelled",
+        "plaquette, Blister (14 cp), pharmacy.pack.sizeNotAsLabelled",
+        "plaquette, plaquette de 10 gélules, pharmacy.pack.unitNotAsLabelled",
+        // The reverse: the stock's name states the size, whatever the request types or leaves out.
+        "plaquette de 14 comprimés, plaquette, pharmacy.pack.sizeNotAsLabelled",
+        "plaquette de 14 comprimés, '', pharmacy.pack.sizeNotAsLabelled",
+        "plaquette de 14 comprimés, plaquette de 10 comprimés, pharmacy.pack.nameNotTheStocks"})
+    @org.junit.jupiter.api.DisplayName("review of #1786: a label that states another size than the one given is "
+            + "refused, typed or the item's own, before anything is multiplied")
+    void s1777_aLabelOfAnotherSizeIsRefused(String countedIn, String typed, String key) {
+        inventoryItem.setUnit(countedIn);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(inventoryItemRepository.findById(inventoryItemId)).thenReturn(Optional.of(inventoryItem));
+        when(inventoryItemRepository.lockById(inventoryItemId)).thenReturn(Optional.of(inventoryItem));
+
+        assertThatThrownBy(() -> service.setPackSize(inventoryItemId, com.example.hms.payload.dto.pharmacy.PackSizeRequestDTO
+                .builder().unitsPerPack(10).unit("comprimé").packUnit(typed).reason("Stock reçu en plaquettes").build()))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .extracting("messageKey").isEqualTo(key);
+        verify(stockLotRepository, never()).scaleQuantitiesOfItem(any(), any(), any());
+        verify(inventoryItemRepository, never()).scaleOnHand(any(), any(), any());
+        assertThat(inventoryItem.getUnitsPerPack()).isNull();
+    }
+
     @org.junit.jupiter.params.ParameterizedTest(name = "stock in « {0} », pack typed « {1} », kept as « {2} »")
     @org.junit.jupiter.params.provider.CsvSource({"plaquette de 10, plaquette, plaquette de 10",
         "plaquette de 10, Blisters, plaquette de 10", "plaquette de 10, '', plaquette de 10",

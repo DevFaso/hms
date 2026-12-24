@@ -191,7 +191,12 @@ class DispenseUnitFormsTest {
         "comprimé, comprimé vaginal", "comprimé vaginal, comprimé", "comprimés, comprimés vaginaux",
         "gélule, capsule vaginale", "tablet, vaginal tablet", "comprimido, comprimido vaginal",
         "gélule, gélule rectale", "capsule, rectal capsule", "comprimé vaginal, gélule rectale",
-        "ovule, comprimé vaginal", "comprimé pelliculé, suppositoire", "comprimé gynécologique, comprimé"})
+        "ovule, comprimé vaginal", "comprimé pelliculé, suppositoire", "comprimé gynécologique, comprimé",
+        // Review of #1786: a route the unit names is kept for a suppository or an ovule too.
+        "vaginal suppository, rectal suppository", "suppositoire vaginal, suppositoire rectal",
+        "supositorio vaginal, supositorio rectal", "suppositoire, suppositoire vaginal",
+        "suppositoires vaginaux, Suppositoires", "suppository, vaginal suppository", "ovule, ovule rectal",
+        "rectal pessary, pessary", "óvulo rectal, óvulo vaginal", "suppositoire vaginal, ovule"})
     void aDoseThatIsNotSwallowedFitsOnlyTheSameDose(String fill, String lot) {
         assertThat(DispenseUnitForms.fits(fill, lot)).isFalse();
         assertThatThrownBy(() -> DispenseUnitForms.requireCompatible(fill, lot))
@@ -206,7 +211,11 @@ class DispenseUnitFormsTest {
     @CsvSource({"suppositoire, Suppositoires", "suppository, suppositoire", "suppositories, supositorio",
         "ovule, Ovules", "óvulo, ovule", "pessary, ovule", "pessaries, pessaire", "pesario, óvulos",
         "comprimé vaginal, comprimés vaginaux", "vaginal tablet, comprimé vaginal", "comprimido vaginal, vaginal tablets",
-        "gélule rectale, rectal capsule", "comprimé, gélule", "comprimé pelliculé, cp", "tablet, cápsula"})
+        "gélule rectale, rectal capsule", "comprimé, gélule", "comprimé pelliculé, cp", "tablet, cápsula",
+        // Review of #1786: a unit that names no route has the dose's usual one.
+        "suppositoire, suppositoire rectal", "rectal suppository, suppositoires", "supositorio, supositorios rectales",
+        "ovule, ovule vaginal", "ovules vaginaux, óvulo", "vaginal pessary, pessaire",
+        "suppositoire vaginal, vaginal suppositories"})
     void theSameDoseStillFits(String fill, String lot) {
         assertThat(DispenseUnitForms.fits(fill, lot)).isTrue();
     }
