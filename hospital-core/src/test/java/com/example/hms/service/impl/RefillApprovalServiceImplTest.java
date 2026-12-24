@@ -299,12 +299,12 @@ class RefillApprovalServiceImplTest {
         com.example.hms.payload.dto.prescription.RenewalOrderContextDTO context =
             com.example.hms.payload.dto.prescription.RenewalOrderContextDTO.builder()
                 .dosage("500 mg").frequency("2 fois par jour").otherActiveOrders(1).build();
-        when(renewalChecks.contextOf(prescription)).thenReturn(context);
+        when(renewalChecks.contextOf(eq(prescription), any())).thenReturn(context);
         RefillRequest open = pendingRefill();
         RefillRequest decided = pendingRefill();
         decided.setStatus(RefillStatus.DENIED);
         Pageable pageable = PageRequest.of(0, 10);
-        when(refillRequestRepository.findByPrescription_Staff_Id(staffId, pageable))
+        when(refillRequestRepository.findByPrescription_Staff_Id(eq(staffId), any(), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(open, decided)));
 
         List<MedicationRefillResponseDTO> rows = service.listForProvider(auth, null, pageable).getContent();
@@ -318,7 +318,7 @@ class RefillApprovalServiceImplTest {
                 .thenReturn(new PageImpl<>(List.of(open)));
         assertThat(service.listForProvider(auth, null, pageable).getContent().get(0).getOrder())
                 .as("the pharmacy's view of the queue").isNull();
-        verify(renewalChecks, org.mockito.Mockito.times(1)).contextOf(any());
+        verify(renewalChecks, org.mockito.Mockito.times(1)).contextOf(any(), any());
     }
 
     @Test
@@ -869,6 +869,8 @@ class RefillApprovalServiceImplTest {
                 .isInstanceOf(BusinessException.class)
                 .matches(e -> "patient.refill.approveNotRefillable".equals(((com.example.hms.exception.BusinessException) e).getMessageKey()));
 
+        // Review of #1814: no alert is shown, and no reason asked, for an order refused whatever the answer.
+        verify(renewalChecks, never()).requirePassed(any(), any(), any(), any());
         // The whole point: never leave a request APPROVED with nothing behind it.
         assertThat(pending.getStatus()).isEqualTo(RefillStatus.REQUESTED);
         verify(refillRequestRepository, never()).save(any(RefillRequest.class));

@@ -37,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -73,7 +74,7 @@ class RenewalSafetyChecksTest {
         patient = new Patient();
         patient.setId(UUID.randomUUID());
         order = orderOf("Amoxicilline 500 mg", PrescriptionStatus.DISPENSED, LocalDateTime.now().minusDays(40));
-        lenient().when(prescriptions.decisionSupportOfSavedOrder(order)).thenReturn(List.of());
+        lenient().when(prescriptions.holdsAtSignatureOfSavedOrder(eq(order), any())).thenReturn(holds());
         lenient().when(allergyRecheck.currentConflict(order)).thenReturn(Optional.empty());
         lenient().when(allergyRecheck.currentAllergies(order)).thenReturn(List.of());
         lenient().when(prescriptionRepository.findByPatient_IdAndHospital_Id(patient.getId(), hospitalId))
@@ -98,6 +99,15 @@ class RenewalSafetyChecksTest {
             UUID.randomUUID().toString());
     }
 
+    private static PrescriptionService.SignatureHolds holds(CdsCard... cards) {
+        return new PrescriptionService.SignatureHolds(List.of(cards), PrescriptionService.DoseReview.NOT_NEEDED);
+    }
+
+    private static CdsCard flagged(String summary, Boolean reviewRequired, Boolean reasonAtSignature) {
+        return new CdsCard(summary, "detail", CdsCard.Indicator.WARNING, new Source("test", null, null), null, null,
+            null, UUID.randomUUID().toString(), null, reviewRequired, reasonAtSignature);
+    }
+
     private CdsCriticalBlockException refused(String token, String reason) {
         return catchThrowableOfType(() -> checks.requirePassed(order, approver, token, reason),
             CdsCriticalBlockException.class);
@@ -113,8 +123,8 @@ class RenewalSafetyChecksTest {
     @Test
     @DisplayName("a warning is shown first, with a token on each card; the approval passes with that token and is audited")
     void aFindingIsShownThenAcknowledged() {
-        when(prescriptions.decisionSupportOfSavedOrder(order))
-            .thenAnswer(read -> List.of(card(CdsCard.Indicator.WARNING, "Interaction : warfarine")));
+        when(prescriptions.holdsAtSignatureOfSavedOrder(eq(order), any()))
+            .thenAnswer(read -> holds(card(CdsCard.Indicator.WARNING, "Interaction : warfarine")));
 
         CdsCriticalBlockException first = refused(null, null);
         assertThat(first).isNotNull();
@@ -135,20 +145,20 @@ class RenewalSafetyChecksTest {
     @Test
     @DisplayName("a token made for other findings, another order or another approver passes nothing: the cards are shown again")
     void aStaleTokenShowsTheCardsAgain() {
-        when(prescriptions.decisionSupportOfSavedOrder(order))
-            .thenReturn(List.of(card(CdsCard.Indicator.WARNING, "Interaction : warfarine")));
+        when(prescriptions.holdsAtSignatureOfSavedOrder(eq(order), any()))
+            .thenReturn(holds(card(CdsCard.Indicator.WARNING, "Interaction : warfarine")));
         String token = refused(null, null).getCards().get(0).exceptionKey();
 
-        when(prescriptions.decisionSupportOfSavedOrder(order))
-            .thenReturn(List.of(card(CdsCard.Indicator.WARNING, "Interaction : warfarine"),
+        when(prescriptions.holdsAtSignatureOfSavedOrder(eq(order), any()))
+            .thenReturn(holds(card(CdsCard.Indicator.WARNING, "Interaction : warfarine"),
                 card(CdsCard.Indicator.WARNING, "Doublon possible")));
         CdsCriticalBlockException again = refused(token, null);
         assertThat(again).isNotNull();
         assertThat(again.getCards()).hasSize(2);
         assertThat(again.getCards().get(0).exceptionKey()).isNotEqualTo(token);
 
-        when(prescriptions.decisionSupportOfSavedOrder(order))
-            .thenReturn(List.of(card(CdsCard.Indicator.WARNING, "Interaction : warfarine")));
+        when(prescriptions.holdsAtSignatureOfSavedOrder(eq(order), any()))
+            .thenReturn(holds(card(CdsCard.Indicator.WARNING, "Interaction : warfarine")));
         assertThat(catchThrowableOfType(() -> checks.requirePassed(order, UUID.randomUUID(), token, null),
             CdsCriticalBlockException.class)).as("another approver").isNotNull();
         verify(audit, never()).logEvent(any());
@@ -157,8 +167,8 @@ class RenewalSafetyChecksTest {
     @Test
     @DisplayName("a critical finding is approved only with a sufficient reason, which stays on the order")
     void aCriticalFindingNeedsAReason() {
-        when(prescriptions.decisionSupportOfSavedOrder(order))
-            .thenReturn(List.of(card(CdsCard.Indicator.CRITICAL, "Interaction majeure")));
+        when(prescriptions.holdsAtSignatureOfSavedOrder(eq(order), any()))
+            .thenReturn(holds(card(CdsCard.Indicator.CRITICAL, "Interaction majeure")));
         String token = refused(null, null).getCards().get(0).exceptionKey();
 
         CdsCriticalBlockException noReason = refused(token, "ok");
@@ -174,16 +184,58 @@ class RenewalSafetyChecksTest {
     }
 
     @Test
-    @DisplayName("a hard stop refuses the approval whatever is sent back, as it refuses a signature")
+    @DisplayName("a hard stop is refused by the signature's own gate: its refusal comes back as it is, whatever is sent")
     void aHardStopIsNeverApproved() {
         CdsCard hardStop = new CdsCard("Dose au-dessus du maximum absolu", "detail", CdsCard.Indicator.CRITICAL,
             new Source("test", null, null), null, null, null, "fixed", Boolean.TRUE);
-        when(prescriptions.decisionSupportOfSavedOrder(order)).thenReturn(List.of(hardStop));
+        CdsCriticalBlockException signaturesRefusal = new CdsCriticalBlockException("refusal of the signature", List.of(hardStop));
+        when(prescriptions.holdsAtSignatureOfSavedOrder(eq(order), any())).thenThrow(signaturesRefusal);
 
-        CdsCriticalBlockException refusal = refused("renewal:anything", REASON);
-        assertThat(refusal).isNotNull();
-        assertThat(refusal.getField()).isNull();
-        assertThat(refusal.getCards()).extracting(CdsCard::exceptionKey).containsOnlyNulls();
+        assertThat(refused("renewal:anything", REASON)).isSameAs(signaturesRefusal);
+        verify(audit, never()).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("review of #1814: a WARNING the signature holds for a reason is approved only with a reason, like a critical one")
+    void aWarningHeldAtTheSignatureNeedsAReason() {
+        when(prescriptions.holdsAtSignatureOfSavedOrder(eq(order), any()))
+            .thenReturn(holds(flagged("Paracétamol : plus de 4 g par 24 h", null, Boolean.TRUE)));
+        String token = refused(null, null).getCards().get(0).exceptionKey();
+
+        CdsCriticalBlockException noReason = refused(token, null);
+        assertThat(noReason).isNotNull();
+        assertThat(noReason.getField()).isEqualTo(RenewalSafetyChecks.REASON_FIELD);
+
+        assertThatCode(() -> checks.requirePassed(order, approver, token, REASON)).doesNotThrowAnyException();
+        assertThat(order.getOverrideReason()).isEqualTo(REASON);
+    }
+
+    @Test
+    @DisplayName("review of #1814: a dose under review is approved only once the review is recorded by somebody else, then with a reason")
+    void aDoseUnderReviewWaitsForItsReview() {
+        CdsCard review = flagged("Dose pédiatrique à revoir", Boolean.TRUE, null);
+        for (PrescriptionService.DoseReview open : List.of(PrescriptionService.DoseReview.OPEN,
+                PrescriptionService.DoseReview.OPEN_URGENT_ADMITTED, PrescriptionService.DoseReview.RECORDED_BY_RELEASER)) {
+            when(prescriptions.holdsAtSignatureOfSavedOrder(eq(order), any()))
+                .thenReturn(new PrescriptionService.SignatureHolds(List.of(review), open));
+            CdsCriticalBlockException refusal = refused("renewal:anything", REASON);
+            assertThat(refusal).as(open.name()).isNotNull();
+            assertThat(refusal.getCards()).as("no token: nothing sent back passes it")
+                .extracting(CdsCard::exceptionKey).containsOnlyNulls();
+        }
+
+        when(prescriptions.holdsAtSignatureOfSavedOrder(eq(order), any()))
+            .thenReturn(new PrescriptionService.SignatureHolds(List.of(review), PrescriptionService.DoseReview.RECORDED));
+        String token = refused(null, null).getCards().get(0).exceptionKey();
+        assertThat(refused(token, null).getField()).isEqualTo(RenewalSafetyChecks.REASON_FIELD);
+        assertThatCode(() -> checks.requirePassed(order, approver, token, REASON)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("the releaser the signature's gates are asked for is the approver")
+    void theGatesAreAskedForTheApprover() {
+        checks.requirePassed(order, approver, null, null);
+        verify(prescriptions).holdsAtSignatureOfSavedOrder(order, approver);
     }
 
     private CurrentAllergyRecheck.Conflict conflict(String reviewToken) {
@@ -204,6 +256,12 @@ class RenewalSafetyChecksTest {
         assertThat(refusal.getField()).isEqualTo(CurrentAllergyRecheck.HOLD_FIELD);
         assertThat(refusal.getReviewState()).isEqualTo("AWAITING_REVIEW");
         assertThat(refusal.getCards()).hasSize(1);
+
+        // Review of #1814: an approver who cannot record that review (a nurse, a midwife) is told who can.
+        when(prescriptions.mayReviewAllergyConflict(order, approver)).thenReturn(true);
+        assertThat(refused("renewal:anything", REASON).getMessage()).as("the approver may review it themselves")
+            .isNotEqualTo(refusal.getMessage());
+        verify(prescriptions, org.mockito.Mockito.atLeastOnce()).mayReviewAllergyConflict(order, approver);
 
         // A review of an earlier state of the conflict answers nothing.
         order.setAllergyReviewDecision(AllergyReviewDecision.CONTINUE);
@@ -281,5 +339,18 @@ class RenewalSafetyChecksTest {
         assertThat(context.getPrescribedAt()).isEqualTo(LocalDateTime.of(2026, 11, 2, 9, 30));
         assertThat(context.getLastDispensedAt()).isEqualTo(LocalDateTime.of(2026, 11, 3, 10, 0));
         assertThat(context.getOtherActiveOrders()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("review of #1814: in one list a patient's orders are read once, however many of their requests it holds")
+    void aListReadsAPatientsOrdersOnce() {
+        Prescription second = orderOf("Amoxicilline", PrescriptionStatus.SIGNED, LocalDateTime.now());
+        when(prescriptionRepository.findByPatient_IdAndHospital_Id(patient.getId(), hospitalId))
+            .thenReturn(List.of(order, second));
+        java.util.Map<String, List<Prescription>> memo = new java.util.HashMap<>();
+
+        assertThat(checks.contextOf(order, memo).getOtherActiveOrders()).isEqualTo(1);
+        assertThat(checks.contextOf(second, memo).getOtherActiveOrders()).as("the first is dispensed: not running").isZero();
+        verify(prescriptionRepository, org.mockito.Mockito.times(1)).findByPatient_IdAndHospital_Id(patient.getId(), hospitalId);
     }
 }

@@ -75,7 +75,10 @@ interface RenewalChecks {
    * (an allergy conflict to review on the order first, a dose above an absolute maximum).
    */
   token: string | null;
-  /** A critical finding: the approval is justified in writing. */
+  /**
+   * The approval is justified in writing: a critical finding, or one the signature of a prescription
+   * holds whatever its colour (a reason at the signature, a dose under review). The server asks the same.
+   */
   needsReason: boolean;
 }
 
@@ -195,7 +198,12 @@ export class RefillApprovalListComponent implements OnInit {
       cards,
       message: refusalReason(err),
       token,
-      needsReason: !!token && cards.some((c) => c.indicator === 'critical'),
+      needsReason:
+        !!token &&
+        cards.some(
+          (c) =>
+            c.indicator === 'critical' || c.reasonAtSignature === true || c.reviewRequired === true,
+        ),
     };
   }
 

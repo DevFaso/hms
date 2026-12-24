@@ -1830,7 +1830,7 @@
     "VIEW_ORDERS": "Voir l’ordonnance d’origine et les autres ordonnances du patient",
     "CHECKS_TITLE": "Alertes à lire avant d’approuver",
     "CHECKS_BLOCKED": "Cette demande ne peut pas être approuvée tant que ce point n’est pas réglé sur l’ordonnance.",
-    "CHECKS_REASON": "Motif clinique de l’approbation malgré l’alerte critique",
+    "CHECKS_REASON": "Motif clinique de l’approbation malgré ces alertes",
     "CHECKS_REASON_HINT": "Conservé sur l’ordonnance ; le patient ne le lit pas.",
     "CHECKS_REASON_REQUIRED": "Indiquez un motif d’au moins 10 caractères.",
     "CHECKS_DISMISS": "Ne pas approuver maintenant",

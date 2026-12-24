@@ -86,7 +86,7 @@ class StayEndWriterGuardTest {
             MAIN.resolve("service/DischargeSummaryServiceImpl.java"), StandardCharsets.UTF_8));
         assertThat(between(service, "public DischargeSummaryResponseDTO createDischargeSummary(",
             "public DischargeSummaryResponseDTO updateDischargeSummary("))
-            .as("creation").contains("requireDischargeNotBeforeStart(encounter, request)");
+            .as("creation").contains("requireDischargeNotBeforeStart(encounter, request, null)");
         assertThat(between(service, "public DischargeSummaryResponseDTO updateDischargeSummary(",
             "public DischargeSummaryResponseDTO finalizeDischargeSummary("))
             .as("edit: checked before the day is written")

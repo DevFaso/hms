@@ -1830,7 +1830,7 @@
     "VIEW_ORDERS": "Ver la receta original y las demás recetas del paciente",
     "CHECKS_TITLE": "Alertas que leer antes de aprobar",
     "CHECKS_BLOCKED": "Esta solicitud no se puede aprobar hasta que esto se resuelva en la receta.",
-    "CHECKS_REASON": "Motivo clínico de la aprobación pese a la alerta crítica",
+    "CHECKS_REASON": "Motivo clínico de la aprobación a pesar de estas alertas",
     "CHECKS_REASON_HINT": "Se conserva en la receta; el paciente no lo lee.",
     "CHECKS_REASON_REQUIRED": "Indique un motivo de al menos 10 caracteres.",
     "CHECKS_DISMISS": "No aprobar ahora",

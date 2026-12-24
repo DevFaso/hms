@@ -246,3 +246,8 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+// The patient-safety band is read when the card comes into view: its place is held until then.
+.refill-card__safety-wait {
+  min-height: 1px;
+}

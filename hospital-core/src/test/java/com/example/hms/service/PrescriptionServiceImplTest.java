@@ -8823,6 +8823,57 @@ class PrescriptionServiceImplTest {
         verify(prescriptionRepository, never()).save(any());
     }
 
+    /** Review of #1814 (QA R117 RT-K): a renewal's approval reads a hard stop through the signature's gate, message included. */
+    @Test
+    void rtk_aRenewalIsRefusedAHardStopWithTheSignaturesOwnMessage() {
+        Prescription rx = signablePrescription(UUID.randomUUID());
+        when(cdsRuleEngine.evaluateProposedPrescription(any(), any(), any(com.example.hms.cdshooks.rules.CdsRuleEngine.ProposedOrder.class)))
+            .thenReturn(List.of(strengthAlert()));
+
+        assertThatThrownBy(() -> prescriptionService.holdsAtSignatureOfSavedOrder(rx, UUID.randomUUID()))
+            .isInstanceOfSatisfying(com.example.hms.cdshooks.CdsCriticalBlockException.class, ex ->
+                assertThat(ex.getMessage()).contains("two different strengths").doesNotContain("absolute maximum"));
+    }
+
+    /** Review of #1814: what a signature holds by a card's flags, whatever its colour, a renewal's approval is handed too. */
+    @Test
+    void rtk_theHoldsOfASavedOrderAreTheSignaturesOwn() {
+        UUID releaser = UUID.randomUUID();
+        Prescription rx = signablePrescription(UUID.randomUUID());
+        com.example.hms.cdshooks.dto.CdsHookDtos.Source source = new com.example.hms.cdshooks.dto.CdsHookDtos.Source("test", null, null);
+        com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard held = new com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard(
+            "Paracetamol above 4 g in 24 h", "detail", com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard.Indicator.WARNING,
+            source, null, null, null, "held", null, null, Boolean.TRUE);
+        com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard review = new com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard(
+            "Dose to be reviewed", "detail", com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard.Indicator.WARNING,
+            source, null, null, null, "review", null, Boolean.TRUE);
+        when(cdsRuleEngine.evaluateProposedPrescription(any(), any(), any(com.example.hms.cdshooks.rules.CdsRuleEngine.ProposedOrder.class)))
+            .thenReturn(List.of(held, review));
+
+        PrescriptionService.SignatureHolds holds = prescriptionService.holdsAtSignatureOfSavedOrder(rx, releaser);
+        assertThat(holds.cards()).filteredOn(com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard::needsReasonAtSignature).hasSize(1);
+        assertThat(holds.doseReview()).as("no review recorded, and no key: the urgent exception is not admitted")
+            .isEqualTo(PrescriptionService.DoseReview.OPEN);
+        assertThat(PrescriptionServiceImpl.doseReviewState(rx, List.of(review.withExceptionKey("paed:1")), releaser))
+            .isEqualTo(PrescriptionService.DoseReview.OPEN_URGENT_ADMITTED);
+
+        com.example.hms.model.User reviewer = new com.example.hms.model.User();
+        reviewer.setId(UUID.randomUUID());
+        rx.setPediatricDoseReviewedAt(java.time.LocalDateTime.now());
+        rx.setPediatricDoseReviewedBy(reviewer);
+        assertThat(prescriptionService.holdsAtSignatureOfSavedOrder(rx, releaser).doseReview())
+            .isEqualTo(PrescriptionService.DoseReview.RECORDED);
+        assertThat(prescriptionService.holdsAtSignatureOfSavedOrder(rx, reviewer.getId()).doseReview())
+            .as("two judgments: the reviewer is not also the one who releases").isEqualTo(PrescriptionService.DoseReview.RECORDED_BY_RELEASER);
+
+        // An order carrying the requirement from its signature keeps it when no card explains it now.
+        rx.setPediatricDoseReviewRequired(true);
+        rx.setPediatricDoseReviewedAt(null);
+        assertThat(PrescriptionServiceImpl.doseReviewState(rx, List.of(), releaser)).isEqualTo(PrescriptionService.DoseReview.OPEN);
+        rx.setPediatricDoseReviewRequired(false);
+        assertThat(PrescriptionServiceImpl.doseReviewState(rx, List.of(), releaser)).isEqualTo(PrescriptionService.DoseReview.NOT_NEEDED);
+    }
+
     @Test
     void strengthConflict_noOverrideAndNoReasonSavesTheOrder() {
         PrescriptionRequestDTO request = buildRequest();

@@ -1830,7 +1830,7 @@
     "VIEW_ORDERS": "View the original prescription and the patient’s other prescriptions",
     "CHECKS_TITLE": "Alerts to read before approving",
     "CHECKS_BLOCKED": "This request cannot be approved until this is settled on the prescription.",
-    "CHECKS_REASON": "Clinical reason for approving despite the critical alert",
+    "CHECKS_REASON": "Clinical reason for approving despite these alerts",
     "CHECKS_REASON_HINT": "Kept on the prescription; the patient does not read it.",
     "CHECKS_REASON_REQUIRED": "Give a reason of at least 10 characters.",
     "CHECKS_DISMISS": "Do not approve now",

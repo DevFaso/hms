@@ -148,7 +148,7 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
         UserRoleHospitalAssignment assignment = assignmentRepository.findById(request.getAssignmentId())
             .orElseThrow(() -> new ResourceNotFoundException("roleAssignment.notFound", request.getAssignmentId()));
 
-        requireDischargeNotBeforeStart(encounter, request);
+        requireDischargeNotBeforeStart(encounter, request, null);
 
         DischargeApproval approvalRecord = null;
         if (request.getApprovalRecordId() != null) {
@@ -206,11 +206,17 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
      * jour »). The day somebody types is never before the day the stay began (the admission of an inpatient
      * stay, else the visit's own start); for a stay, a stated discharge time is not before the admission time
      * either. A visit's time of day is not compared: it is seen when the patient arrives, not at the booked hour.
+     *
+     * <p>The time is compared only when this request states another one than the summary holds
+     * ({@code heldTime}; null for a new summary): the portal offers no field for it and sends the stored value
+     * back, so a draft whose stored time is before a corrected admission stays editable, day and all.
      */
-    private void requireDischargeNotBeforeStart(Encounter encounter, DischargeSummaryRequestDTO request) {
+    private void requireDischargeNotBeforeStart(Encounter encounter, DischargeSummaryRequestDTO request,
+                                                LocalDateTime heldTime) {
         com.example.hms.service.support.StayTimeRule.requireEndNotBeforeStart(
             "dischargeDate", request.getDischargeDate(), startOf(encounter));
-        if (encounter != null && encounter.getAdmissionId() != null) {
+        if (encounter != null && encounter.getAdmissionId() != null
+                && !java.util.Objects.equals(request.getDischargeTime(), heldTime)) {
             com.example.hms.service.support.StayTimeRule.requireEndNotBeforeStart(
                 "dischargeTime", request.getDischargeTime(), startOf(encounter));
         }
@@ -229,8 +235,9 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
 
     /**
      * A summary is signed with dates that can be true: a draft saved before the rule above, or one dated ahead
-     * for a planned discharge, is corrected before its signature. The day is read with the clock tolerance every
-     * clinical time has.
+     * for a planned discharge, is corrected before its signature. "Today" is the hospital's own day (a summary
+     * dated today is not "future" just after local midnight east of the server's clock), read with the clock
+     * tolerance every clinical time has.
      */
     private void requireSignableDischargeDay(DischargeSummary summary) {
         java.time.LocalDate day = summary.getDischargeDate();
@@ -238,11 +245,17 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
             throw new BusinessException(com.example.hms.service.support.StayTimeRule.END_BEFORE_START,
                 com.example.hms.utility.DisplayDates.date(startOf(summary.getEncounter()).toLocalDate()));
         }
-        java.time.LocalDate latest = LocalDateTime.now(java.time.Clock.systemDefaultZone())
-            .plus(com.example.hms.validation.NotInClinicalFutureValidator.CLOCK_SKEW).toLocalDate();
+        java.time.LocalDate latest = latestSignableDay(LocalDateTime.now(java.time.Clock.systemDefaultZone()),
+            com.example.hms.utility.HospitalTime.zoneOf(summary.getHospital()));
         if (day != null && day.isAfter(latest)) {
             throw new BusinessException("dischargeSummary.dischargeDate.future");
         }
+    }
+
+    /** The last day a summary signed at {@code serverNow} may carry: the day it is in {@code zone}, tolerance included. */
+    static java.time.LocalDate latestSignableDay(LocalDateTime serverNow, java.time.ZoneId zone) {
+        return com.example.hms.utility.HospitalTime.at(
+            serverNow.plus(com.example.hms.validation.NotInClinicalFutureValidator.CLOCK_SKEW), zone).toLocalDate();
     }
 
     private void addMedications(DischargeSummary summary, DischargeSummaryRequestDTO request) {
@@ -282,7 +295,7 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
             throw new BusinessException("dischargeSummary.finalized.noUpdate");
         }
         takeOverFromNonPhysician(existing);
-        requireDischargeNotBeforeStart(existing.getEncounter(), request);
+        requireDischargeNotBeforeStart(existing.getEncounter(), request, existing.getDischargeTime());
 
         // Update fields
         existing.setDischargeDate(request.getDischargeDate());

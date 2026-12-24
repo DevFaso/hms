@@ -34,9 +34,11 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -58,8 +60,15 @@ import java.util.UUID;
  *       (the duplicate rule looks back seven days only, which a renewal usually outlives).</li>
  * </ul>
  * Whatever is found is answered to the first press of « Approuver » with the cards and a token; the approval
- * passes only when the same findings come back with that token (so they were shown), and, when one is critical,
- * with a written reason, as a prescription's critical alert needs. The acknowledgement is audited.
+ * passes only when the same findings come back with that token (so they were shown), and with a written reason
+ * whenever a card is critical or is one the signature holds ({@link #needsReason}). The acknowledgement is audited.
+ *
+ * <p>The engine's cards are read through the signature's own gates
+ * ({@code PrescriptionService#holdsAtSignatureOfSavedOrder}), so an approval never releases with one confirmation
+ * what a signature holds: a hard stop is refused with the signature's message; a card held at the signature
+ * needs the reason; a dose that waits for a second person's review is released only once that review is
+ * recorded on the order, by somebody other than the approver. The signature's urgent exception is not offered
+ * here: a renewal is asked for in advance, and the review it would defer is the one still missing.
  */
 @Slf4j
 @Component
@@ -76,6 +85,9 @@ public class RenewalSafetyChecks {
     static final String MSG_CONFIRM = "patient.refill.approve.checksToConfirm";
     static final String MSG_ALLERGY_REVIEW_FIRST = "patient.refill.approve.allergyReviewFirst";
     static final String MSG_ALLERGY_STOPPED = "patient.refill.approve.allergyStopped";
+    static final String MSG_ALLERGY_REVIEW_BY_PHYSICIAN = "patient.refill.approve.allergyReviewByPhysician";
+    static final String MSG_DOSE_REVIEW_FIRST = "patient.refill.approve.doseReviewFirst";
+    static final String MSG_DOSE_REVIEW_OWN = "patient.refill.approve.doseReviewOwn";
 
     /** {@code Prescription.overrideReason}'s {@code @Size}. */
     private static final int REASON_MAX = 1024;
@@ -90,6 +102,14 @@ public class RenewalSafetyChecks {
 
     /** The order as the prescriber wrote it, with its dates and the count of its running namesakes. */
     public RenewalOrderContextDTO contextOf(Prescription order) {
+        return contextOf(order, new HashMap<>());
+    }
+
+    /**
+     * The same, for a list of requests: {@code patientOrders} is the caller's memo for that one list (the
+     * patient's orders at a hospital, read once however many of their requests the list holds).
+     */
+    public RenewalOrderContextDTO contextOf(Prescription order, Map<String, List<Prescription>> patientOrders) {
         return RenewalOrderContextDTO.builder()
             .dosage(order.getDosage())
             .doseUnit(order.getDoseUnit())
@@ -103,7 +123,7 @@ public class RenewalSafetyChecks {
             .lastDispensedAt(lastDispensedAt(order))
             .refillsAllowed(order.getRefillsAllowed())
             .refillsUsed(order.getRefillsUsed())
-            .otherActiveOrders(otherRunningOrders(order).size())
+            .otherActiveOrders(otherRunningOrders(order, patientOrders).size())
             .build();
     }
 
@@ -124,16 +144,24 @@ public class RenewalSafetyChecks {
      * that contains the other, or a name the order's catalogue item answers to (a brand of its ingredient).
      */
     public List<Prescription> otherRunningOrders(Prescription order) {
+        return otherRunningOrders(order, new HashMap<>());
+    }
+
+    private List<Prescription> otherRunningOrders(Prescription order, Map<String, List<Prescription>> patientOrders) {
         UUID hospitalId = order.getHospital() != null ? order.getHospital().getId() : null;
         UUID patientId = order.getPatient() != null ? order.getPatient().getId() : null;
         if (hospitalId == null || patientId == null) {
             return List.of();
         }
         MedicationCatalogItem item = cdsRuleEngine.itemOf(order, hospitalId);
-        return prescriptionRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId).stream()
+        // Only the orders that still run are kept: the test on the medicine is then about a handful of rows.
+        List<Prescription> running = patientOrders.computeIfAbsent(patientId + "|" + hospitalId,
+            key -> prescriptionRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId).stream()
+                .filter(CdsRuleEngine::inForceOrProposed)
+                .filter(OtherHospitalOrders::stillRunning)
+                .toList());
+        return running.stream()
             .filter(other -> other.getId() != null && !other.getId().equals(order.getId()))
-            .filter(CdsRuleEngine::inForceOrProposed)
-            .filter(OtherHospitalOrders::stillRunning)
             .filter(other -> sameMedicine(order, item, other))
             .toList();
     }
@@ -161,13 +189,14 @@ public class RenewalSafetyChecks {
 
     /**
      * The gate of an approval. Nothing found: it passes. Otherwise it passes only with the token of these very
-     * findings and, when one is critical, a sufficient reason.
+     * findings and, when one is critical or held at the signature, a sufficient reason.
      *
      * @throws CdsCriticalBlockException with the cards to show: a hard stop, an allergy conflict that waits for
-     *         its review or was stopped, findings not shown yet (or changed since), or a missing reason
+     *         its review or was stopped, a dose review not recorded, findings not shown yet (or changed since),
+     *         or a missing reason
      */
     public void requirePassed(Prescription order, UUID approverUserId, String givenToken, String givenReason) {
-        List<CdsCard> found = findings(order);
+        List<CdsCard> found = findings(order, approverUserId);
         if (found.isEmpty()) {
             return;
         }
@@ -176,15 +205,24 @@ public class RenewalSafetyChecks {
         if (!token.equals(stripPrefix(givenToken))) {
             throw new CdsCriticalBlockException(MessageUtil.resolveOrRaw(MSG_CONFIRM), shown, FIELD);
         }
-        boolean critical = found.stream().anyMatch(card -> card.indicator() == CdsCard.Indicator.CRITICAL);
+        boolean reasoned = found.stream().anyMatch(RenewalSafetyChecks::needsReason);
         String reason = givenReason == null ? "" : ClinicalOverrideReason.trim(givenReason);
-        if (critical && !ClinicalOverrideReason.isSufficient(reason)) {
+        if (reasoned && !ClinicalOverrideReason.isSufficient(reason)) {
             throw new CdsCriticalBlockException(MessageUtil.resolveOrRaw("clinical.override.reasonMin"), shown, REASON_FIELD);
         }
-        if (critical) {
+        if (reasoned) {
             keepReason(order, reason);
         }
-        auditAfterCommit(order, approverUserId, found, token, critical ? reason : null);
+        auditAfterCommit(order, approverUserId, found, token, reasoned ? reason : null);
+    }
+
+    /**
+     * Whether a finding is approved only with a written reason: a critical one, and one the signature holds
+     * by its flags whatever its colour (a dose check that failed, an adult paracetamol alert, a route mismatch
+     * not acknowledged, a dose under review). The portal reads the same three properties of the card.
+     */
+    public static boolean needsReason(CdsCard card) {
+        return card.indicator() == CdsCard.Indicator.CRITICAL || card.needsReasonAtSignature() || card.requiresReview();
     }
 
     /**
@@ -203,25 +241,34 @@ public class RenewalSafetyChecks {
     }
 
     /** What the approval must be shown: the engine's cards, the allergy cards, the other running orders. */
-    private List<CdsCard> findings(Prescription order) {
-        List<CdsCard> engine = prescriptions.decisionSupportOfSavedOrder(order);
-        for (CdsCard card : engine) {
-            if (card.blocksOverride()) {
-                throw new CdsCriticalBlockException(
-                    MessageUtil.resolveOrRaw("prescription.cds.hardStop", card.summary()), engine);
-            }
-        }
-        List<CdsCard> found = new ArrayList<>(allergyCards(order));
-        found.addAll(engine);
+    private List<CdsCard> findings(Prescription order, UUID approverUserId) {
+        // The signature's own gates: a hard stop is refused in there, with the signature's message.
+        PrescriptionService.SignatureHolds holds = prescriptions.holdsAtSignatureOfSavedOrder(order, approverUserId);
+        List<CdsCard> found = new ArrayList<>(allergyCards(order, approverUserId));
+        requireDoseReviewRecorded(holds);
+        found.addAll(holds.cards());
         otherOrdersCard(order).ifPresent(found::add);
         return found;
+    }
+
+    /** A dose that waits for its second person's review is not released again before that review is recorded. */
+    private static void requireDoseReviewRecorded(PrescriptionService.SignatureHolds holds) {
+        PrescriptionService.DoseReview review = holds.doseReview();
+        if (review == PrescriptionService.DoseReview.OPEN || review == PrescriptionService.DoseReview.OPEN_URGENT_ADMITTED) {
+            throw new CdsCriticalBlockException(MessageUtil.resolveOrRaw(MSG_DOSE_REVIEW_FIRST),
+                holds.cards().stream().filter(CdsCard::requiresReview).toList());
+        }
+        if (review == PrescriptionService.DoseReview.RECORDED_BY_RELEASER) {
+            throw new CdsCriticalBlockException(MessageUtil.resolveOrRaw(MSG_DOSE_REVIEW_OWN),
+                holds.cards().stream().filter(CdsCard::requiresReview).toList());
+        }
     }
 
     /**
      * The allergy conflict as it stands now. Policy 4: only an authorized prescriber's CONTINUE review of this
      * very conflict, recorded on the order, lets the medicine through; nothing sent with the approval replaces it.
      */
-    private List<CdsCard> allergyCards(Prescription order) {
+    private List<CdsCard> allergyCards(Prescription order, UUID approverUserId) {
         List<CdsCard> cards = new ArrayList<>();
         Optional<CurrentAllergyRecheck.Conflict> conflict = allergyRecheck.currentConflict(order);
         if (conflict.isPresent()) {
@@ -233,8 +280,10 @@ public class RenewalSafetyChecks {
                     List.of(stop.card()), CurrentAllergyRecheck.HOLD_FIELD, AllergyReviewStateDTO.State.STOP.name());
             }
             if (decision != AllergyReviewDecision.CONTINUE) {
+                // A nurse or a midwife who prescribed cannot record that review: the refusal names who can.
                 throw new CdsCriticalBlockException(
-                    MessageUtil.resolveOrRaw(MSG_ALLERGY_REVIEW_FIRST, stop.allergen()),
+                    MessageUtil.resolveOrRaw(prescriptions.mayReviewAllergyConflict(order, approverUserId)
+                        ? MSG_ALLERGY_REVIEW_FIRST : MSG_ALLERGY_REVIEW_BY_PHYSICIAN, stop.allergen()),
                     List.of(stop.card()), CurrentAllergyRecheck.HOLD_FIELD,
                     AllergyReviewStateDTO.State.AWAITING_REVIEW.name());
             }
@@ -304,7 +353,9 @@ public class RenewalSafetyChecks {
         UUID patientId = order.getPatient() != null ? order.getPatient().getId() : null;
         UUID assignmentId = order.getAssignment() != null ? order.getAssignment().getId() : null;
         long critical = found.stream().filter(card -> card.indicator() == CdsCard.Indicator.CRITICAL).count();
+        long held = found.stream().filter(RenewalSafetyChecks::needsReason).count();
         String details = "{\"findings\":" + found.size() + ",\"criticalAlerts\":" + critical
+            + ",\"heldAlerts\":" + held
             + ",\"checksToken\":\"" + token + "\",\"reasonDigest\":"
             + (reason == null ? "null" : "\"" + digest(reason) + "\"") + "}";
         TransactionCallbacks.afterCommit(() -> {

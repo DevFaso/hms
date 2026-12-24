@@ -40,7 +40,7 @@
 
   @if (refills().length > 0) {
     <ul class="refill-list__items">
-      @for (r of refills(); track r) {
+      @for (r of refills(); track r.id) {
         <li class="refill-card" [attr.data-testid]="'refill-card-' + r.id">
           <div class="refill-card__head">
             <h2>{{ r.medicationName || ('REFILLS.UNKNOWN_MEDICATION' | translate) }}</h2>
@@ -102,7 +102,13 @@
                  was written, when it was prescribed and last dispensed, and the patient's other running
                  orders of the same medicine. The server sends it to the prescriber's queue only. -->
             <section class="refill-card__order" [attr.data-testid]="'refill-order-' + r.id">
-              <app-patient-safety-header [patientId]="r.patientId" [showName]="false" />
+              <!-- Read when the card comes into view, and once per card (the list tracks requests by
+                   id): not for every row of the whole queue, nor again after each decision. -->
+              @defer (on viewport) {
+                <app-patient-safety-header [patientId]="r.patientId" [showName]="false" />
+              } @placeholder {
+                <div class="refill-card__safety-wait" aria-hidden="true"></div>
+              }
               <h3>{{ 'REFILLS.ORDER_TITLE' | translate }}</h3>
               <dl class="refill-card__meta">
                 <div data-testid="refill-order-posology">

@@ -348,6 +348,35 @@ class DischargeSummaryServiceImplTest {
         verify(dischargeSummaryRepository, never()).save(any());
     }
 
+    /** Review of #1814: the portal has no time field and sends the stored time back; that never blocks an edit. */
+    @Test void rtk_anUnchangedStoredTimeBeforeTheAdmissionDoesNotBlockAnEdit() {
+        java.time.LocalDateTime admittedAt = LocalDate.now().atTime(10, 0);
+        stayAdmittedAt(admittedAt);
+        summary.setDischargeTime(admittedAt.minusHours(2));
+        DischargeSummaryRequestDTO req = buildRequest();
+        req.setDischargeDate(LocalDate.now());
+        req.setDischargeTime(admittedAt.minusHours(2));
+        when(dischargeSummaryRepository.findById(summaryId)).thenReturn(Optional.of(summary));
+        when(dischargeSummaryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        org.assertj.core.api.Assertions.assertThatCode(() -> service.updateDischargeSummary(summaryId, req, Locale.ENGLISH))
+            .doesNotThrowAnyException();
+        assertThat(summary.getDischargeDate()).isEqualTo(LocalDate.now());
+    }
+
+    /** Review of #1814: "today" is the hospital's day. 23:30 on the server's clock is already tomorrow at UTC+1. */
+    @Test void rtk_theLastSignableDayIsTheHospitalsOwnDay() {
+        java.time.ZoneId server = java.time.ZoneId.systemDefault();
+        java.time.LocalDateTime instantUtc = java.time.LocalDateTime.of(2026, 12, 24, 23, 30);
+        java.time.LocalDateTime serverNow = instantUtc.atZone(java.time.ZoneOffset.UTC)
+            .withZoneSameInstant(server).toLocalDateTime();
+
+        assertThat(DischargeSummaryServiceImpl.latestSignableDay(serverNow, java.time.ZoneOffset.ofHours(1)))
+            .isEqualTo(LocalDate.of(2026, 12, 25));
+        assertThat(DischargeSummaryServiceImpl.latestSignableDay(serverNow, java.time.ZoneOffset.UTC))
+            .isEqualTo(LocalDate.of(2026, 12, 24));
+    }
+
     @Test void rtk_aNewSummaryDatedBeforeTheAdmissionIsRefused() {
         stayAdmittedAt(java.time.LocalDateTime.now().minusDays(2));
         createPathStubs();

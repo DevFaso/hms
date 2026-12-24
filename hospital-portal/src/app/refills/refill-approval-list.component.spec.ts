@@ -1,4 +1,9 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import {
+  ComponentFixture,
+  DeferBlockBehavior,
+  DeferBlockState,
+  TestBed,
+} from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { NEVER, of, throwError } from 'rxjs';
@@ -55,7 +60,10 @@ describe('RefillApprovalListComponent', () => {
     statusBadgeClass(s: RefillStatus): string;
     decisionNotes: Record<string, string>;
     setFilter(v: RefillStatus | 'ALL'): void;
+    dismissChecks(r: RefillRequest): void;
   }
+
+  let storyboardReads = 0;
 
   function api(): TemplateApi {
     return component as unknown as TemplateApi;
@@ -77,8 +85,11 @@ describe('RefillApprovalListComponent', () => {
     service.pause.and.returnValue(of(refill({ status: 'PAUSED' })));
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info']);
 
+    storyboardReads = 0;
     await TestBed.configureTestingModule({
       imports: [RefillApprovalListComponent, TranslateModule.forRoot()],
+      // The patient-safety band waits for its card to come into view: the specs say when it does.
+      deferBlockBehavior: DeferBlockBehavior.Manual,
       providers: [
         provideRouter([]),
         { provide: RefillApprovalService, useValue: service },
@@ -86,7 +97,13 @@ describe('RefillApprovalListComponent', () => {
         // The patient-safety band of a prescriber's open card reads the storyboard.
         {
           provide: StoryboardService,
-          useValue: { getStoryboard: () => NEVER, getDispenseStrip: () => NEVER },
+          useValue: {
+            getStoryboard: () => {
+              storyboardReads++;
+              return NEVER;
+            },
+            getDispenseStrip: () => NEVER,
+          },
         },
       ],
     }).compileComponents();
@@ -390,7 +407,13 @@ describe('RefillApprovalListComponent', () => {
 
     /** The body of an approval the server answered with findings. */
     function findings(
-      cards: { summary: string; indicator: 'warning' | 'critical'; exceptionKey?: string }[],
+      cards: {
+        summary: string;
+        indicator: 'warning' | 'critical';
+        exceptionKey?: string;
+        reasonAtSignature?: boolean;
+        reviewRequired?: boolean;
+      }[],
       extra: Record<string, unknown> = {},
     ) {
       return throwError(() => ({
@@ -403,7 +426,7 @@ describe('RefillApprovalListComponent', () => {
       }));
     }
 
-    it('shows the dose, frequency, duration, quantity, the dates, the patient safety band and a link to the orders', () => {
+    it('shows the dose, frequency, duration, quantity, the dates, the patient safety band and a link to the orders', async () => {
       service.list.and.returnValue(
         page([
           refill({
@@ -429,7 +452,13 @@ describe('RefillApprovalListComponent', () => {
       expect(text('refill-order-prescribed')).not.toContain('ORDER_NOT_RECORDED');
       expect(text('refill-order-last-dispensed')).toContain('REFILLS.ORDER_NEVER_DISPENSED');
       expect(text('refill-order-refills')).toContain('REFILLS.ORDER_REFILLS_VALUE');
+      // Review of #1814: the band is read when its card comes into view, not for every row of the queue.
+      expect(host().querySelector('app-patient-safety-header')).toBeNull();
+      expect(storyboardReads).toBe(0);
+      const [band] = await fixture.getDeferBlocks();
+      await band.render(DeferBlockState.Complete);
       expect(host().querySelector('app-patient-safety-header')).not.toBeNull();
+      expect(storyboardReads).toBe(1);
       expect(host().querySelector('[data-testid="refill-other-orders"]')).toBeNull();
       const link = host().querySelector<HTMLAnchorElement>('[data-testid="refill-view-orders-r1"]');
       expect(link?.getAttribute('href')).toBe('/prescriptions?patientId=p1');
@@ -471,6 +500,52 @@ describe('RefillApprovalListComponent', () => {
       expect(toast.success).toHaveBeenCalled();
       fixture.detectChanges();
       expect(host().querySelector('[data-testid="refill-checks-r1"]')).toBeNull();
+    });
+
+    it('review of #1814: a reload keeps the cards of the same requests, so their safety band is not read again', async () => {
+      service.list.and.returnValue(page([refill({ order: { otherActiveOrders: 0 } })]));
+      fixture.detectChanges();
+      const [band] = await fixture.getDeferBlocks();
+      await band.render(DeferBlockState.Complete);
+      const card = host().querySelector('[data-testid="refill-card-r1"]');
+      expect(storyboardReads).toBe(1);
+
+      // The same request, a new object: what every decision's reload answers.
+      service.list.and.returnValue(page([refill({ order: { otherActiveOrders: 0 } })]));
+      api().setFilter('REQUESTED');
+      fixture.detectChanges();
+
+      expect(host().querySelector('[data-testid="refill-card-r1"]')).toBe(card);
+      expect(host().querySelector('app-patient-safety-header')).not.toBeNull();
+      expect(storyboardReads).toBe(1);
+    });
+
+    it('review of #1814: a warning the signature holds (a reason at the signature, a dose under review) needs the written reason too', () => {
+      for (const flag of [{ reasonAtSignature: true }, { reviewRequired: true }]) {
+        service.list.and.returnValue(page([refill()]));
+        service.approve.and.returnValue(
+          findings([
+            {
+              summary: 'Paracétamol : plus de 4 g par 24 h',
+              indicator: 'warning',
+              exceptionKey: 'renewal:held',
+              ...flag,
+            },
+          ]),
+        );
+        fixture.detectChanges();
+        api().approve(refill());
+        fixture.detectChanges();
+        expect(host().querySelector('[data-testid="refill-checks-reason-r1"]'))
+          .withContext(JSON.stringify(flag))
+          .not.toBeNull();
+
+        service.approve.calls.reset();
+        api().approve(refill());
+        expect(service.approve).withContext(JSON.stringify(flag)).not.toHaveBeenCalled();
+        api().dismissChecks(refill());
+        fixture.detectChanges();
+      }
     });
 
     it('a critical finding is confirmed only with a written reason, sent with the token', () => {
