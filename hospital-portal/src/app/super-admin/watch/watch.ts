@@ -31,7 +31,7 @@ import { saveResponse } from '../../shared/download-file';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
-import { WatchDataChecksComponent } from './watch-data-checks';
+import { WatchDataChecksComponent, countOf } from './watch-data-checks';
 
 export const WATCH_REFRESH_MS = 5000;
 /** How long one sentence of the agents stays on the graph. */
@@ -211,11 +211,18 @@ export class WatchComponent {
     return agent.partlyUsed ? 'WATCH.STEP.PART_USED' : 'WATCH.STEP.ALL_GOOD';
   }
 
-  /** How many records the agent's data checks found. */
-  private dataFound(agent: WatchAgentName): number {
-    return (this.overview()?.dataChecks ?? [])
-      .filter((check) => check.agent === agent && check.state === 'FOUND')
-      .reduce((sum, check) => sum + check.found, 0);
+  /** How many records the agent's data checks found: « 50+ » when a check has more than it lists; null for none. */
+  private dataFound(agent: WatchAgentName): string | null {
+    const found = (this.overview()?.dataChecks ?? []).filter(
+      (check) => check.agent === agent && check.state === 'FOUND',
+    );
+    const listed = found.reduce((sum, check) => sum + check.found, 0);
+    return listed
+      ? countOf(
+          listed,
+          found.some((check) => check.more),
+        )
+      : null;
   }
 
   /** In the order the server lists the functions. */
@@ -313,11 +320,16 @@ export class WatchComponent {
       });
       const top = findings.filter((finding) => finding.agent === agent.name).sort(byUrgency)[0];
       if (!top) {
-        // Requests that all succeed do not make the records right: an agent whose data check found some says so.
+        // Requests that all succeed do not make the records right: an agent whose data check found some says so. Only
+        // an agent whose functions were used today can add that its requests succeed.
         const found = this.dataFound(agent.name);
         return [
           found
-            ? line(agent.name, 'WATCH.STEP.DATA_FOUND', { params: { count: found } })
+            ? line(
+                agent.name,
+                agent.state === 'WORKING' ? 'WATCH.STEP.DATA_FOUND' : 'WATCH.STEP.DATA_FOUND_ONLY',
+                { params: { count: found } },
+              )
             : line(agent.name, this.quietKey(agent)),
           line('MAIN', 'WATCH.STEP.NOTED'),
         ];

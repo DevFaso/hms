@@ -122,9 +122,27 @@ describe('WatchDataChecksComponent', () => {
     expect(summary(el, 'BILLING')).toBe('WATCH.DATA.SUMMARY.FOUND_TOO');
   });
 
-  it('adds up what several checks found and says when a check has more than it lists', () => {
+  it('does not say that requests succeed for an agent nobody used today', () => {
+    const el = show(
+      [found()],
+      [{ agent: 'BILLING', function: 'INVOICES', state: 'NOT_USED', usesToday: 0 }],
+    );
+
+    expect(summary(el, 'BILLING')).toBe('WATCH.DATA.SUMMARY.FOUND_TOO');
+  });
+
+  it('does not say that requests succeed for an agent that follows no request', () => {
+    const el = show(
+      [found({ check: 'MESSAGE_NOT_SENT', agent: 'MESSAGES' })],
+      [{ agent: 'BILLING', function: 'INVOICES', state: 'WORKING', usesToday: 9 }],
+    );
+
+    expect(summary(el, 'MESSAGES')).toBe('WATCH.DATA.SUMMARY.FOUND_TOO');
+  });
+
+  it('adds up what several checks found', () => {
     const el = show([
-      found({ more: true }),
+      found(),
       found({
         check: 'INVOICE_REFUNDED_ABOVE_RECEIVED',
         found: 1,
@@ -132,9 +150,38 @@ describe('WatchDataChecksComponent', () => {
       }),
     ]);
 
-    expect(fixture.componentInstance.cards()[0].found).toBe(4);
-    expect(el.querySelectorAll('[data-testid="more"]').length).toBe(1);
+    expect(fixture.componentInstance.cards()[0].found).toBe('4');
+    expect(el.querySelector('[data-testid="more"]')).toBeNull();
     expect(el.textContent).toContain('WATCH.DATA.NO_HOSPITAL');
+  });
+
+  it('shows 50+ and never a bare 50 when a check has more records than it lists', () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', {
+      WATCH: { DATA: { SUMMARY: { FOUND_TOO: 'Trouvés : {{ count }}.' } } },
+    });
+    translate.use('fr');
+    const el = show([
+      found({ found: 50, more: true }),
+      found({ check: 'INVOICE_REFUNDED_ABOVE_RECEIVED', found: 1 }),
+    ]);
+
+    expect(summary(el, 'BILLING')).toBe('Trouvés : 51+.');
+    const counts = Array.from(el.querySelectorAll('[data-testid="count"]')).map(
+      (count) => count.textContent,
+    );
+    expect(counts).toEqual(['50+', '1']);
+    expect(el.querySelectorAll('[data-testid="more"]').length).toBe(1);
+  });
+
+  it('never shows a check of something switched off on this server as all fine', () => {
+    const el = show([
+      check({ check: 'MESSAGE_NOT_SENT', agent: 'MESSAGES', state: 'OFF', ranAt: null }),
+    ]);
+
+    expect(card(el, 'MESSAGES').dataset['summary']).toBe('NOT_RUN');
+    expect(card(el, 'MESSAGES').querySelector('.result b')!.textContent).toBe('OFF');
+    expect(el.querySelector('.ids')).toBeNull();
   });
 
   it('never shows a check that did not run, or could not, as all fine', () => {

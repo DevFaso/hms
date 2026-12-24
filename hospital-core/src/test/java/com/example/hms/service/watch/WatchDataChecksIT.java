@@ -113,14 +113,23 @@ class WatchDataChecksIT {
     }
 
     @Test
-    void aControlAcceptedWithoutATargetIsFound() {
-        UUID wrong = UUID.randomUUID();
+    void aControlAcceptedAgainstWhatIsStoredOnItIsFound() {
+        UUID beyondThreeSd = UUID.randomUUID();
+        UUID rejectedByAMultirule = UUID.randomUUID();
         withoutParents(jdbc -> {
-            qcRun(jdbc, UUID.randomUUID(), true, 5.0, 0.2);
-            qcRun(jdbc, UUID.randomUUID(), false, null, null);
-            qcRun(jdbc, wrong, true, null, null);
+            // Accepted inside its limits, or with a warning only: the operator's decision.
+            qcRun(jdbc, UUID.randomUUID(), true, 5.0, "WITHIN_2SD", null);
+            qcRun(jdbc, UUID.randomUUID(), true, 5.0, "OUTSIDE_2SD", "1_2S");
+            // Accepted with no target: nothing is stored that could reject it, and the product allows it.
+            qcRun(jdbc, UUID.randomUUID(), true, null, null, null);
+            // Out by rule and recorded as rejected: as it should be.
+            qcRun(jdbc, UUID.randomUUID(), false, 5.0, "OUTSIDE_3SD", "1_3S");
+            qcRun(jdbc, UUID.randomUUID(), false, 5.0, "OUTSIDE_2SD", "2_2S");
+            qcRun(jdbc, beyondThreeSd, true, 5.0, "OUTSIDE_3SD", null);
+            qcRun(jdbc, rejectedByAMultirule, true, 5.0, "OUTSIDE_2SD", "R_4S");
 
-            assertThat(found(WatchDataCheck.QC_ACCEPTED_WITHOUT_TARGET)).containsExactly(wrong);
+            assertThat(found(WatchDataCheck.QC_ACCEPTED_AGAINST_ITS_OWN_RULE))
+                .containsExactlyInAnyOrder(beyondThreeSd, rejectedByAMultirule);
         });
     }
 
@@ -252,10 +261,12 @@ class WatchDataChecksIT {
             + "now() - interval '1 hour', ?)", id, UUID.randomUUID(), bag, PATIENT, HOSPITAL, givenMl);
     }
 
-    private static void qcRun(JdbcTemplate jdbc, UUID id, boolean accepted, Double targetMean, Double targetSd) {
+    private static void qcRun(JdbcTemplate jdbc, UUID id, boolean accepted, Double targetMean, String sdFlag,
+                              String westgardRule) {
         jdbc.update("INSERT INTO lab.qc_events (id, hospital_id, qc_level, measured_value, expected_value, passed, "
-            + "recorded_at, target_mean, target_sd) VALUES (?, ?, 'LOW_CONTROL', 5.1, 5.0, ?, now() - interval '1 hour', "
-            + "?, ?)", id, HOSPITAL, accepted, targetMean, targetSd);
+            + "recorded_at, target_mean, target_sd, sd_flag, westgard_rule) VALUES (?, ?, 'LOW_CONTROL', 5.1, 5.0, ?, "
+            + "now() - interval '1 hour', ?, ?, ?, ?)", id, HOSPITAL, accepted, targetMean, targetMean == null ? null : 0.2,
+            sdFlag, westgardRule);
     }
 
     private static void admission(JdbcTemplate jdbc, UUID id, UUID patient, String status, String admittedAt,

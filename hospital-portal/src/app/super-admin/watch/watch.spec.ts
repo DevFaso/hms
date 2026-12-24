@@ -499,7 +499,7 @@ describe('WatchComponent', () => {
           findings: [],
           dataChecks: [
             {
-              check: 'QC_ACCEPTED_WITHOUT_TARGET',
+              check: 'QC_ACCEPTED_AGAINST_ITS_OWN_RULE',
               agent: 'LAB',
               state: 'FOUND',
               ranAt: '2026-12-24T10:00:00',
@@ -518,7 +518,37 @@ describe('WatchComponent', () => {
       'WATCH.STEP.DATA_FOUND',
       'WATCH.STEP.NOTED',
     ]);
-    expect(fixture.componentInstance.script()[0].params).toEqual({ count: 2 });
+    expect(fixture.componentInstance.script()[0].params).toEqual({ count: '2' });
+    fixture.destroy();
+  }));
+
+  it('does not say that its requests succeed when nobody used the agent today, and says 50+ for a capped check', fakeAsync(() => {
+    service.overview.and.returnValue(
+      of(
+        overview({
+          functions: [{ agent: 'LAB', function: 'LAB_BENCH', state: 'NOT_USED', usesToday: 0 }],
+          findings: [],
+          dataChecks: [
+            {
+              check: 'QC_ACCEPTED_AGAINST_ITS_OWN_RULE',
+              agent: 'LAB',
+              state: 'FOUND',
+              ranAt: '2026-12-24T10:00:00',
+              found: 50,
+              more: true,
+              hospitals: [{ hospitalId: 'h-1', count: 50, recordIds: ['q-1'] }],
+            },
+          ],
+        }),
+      ),
+    );
+    open();
+
+    expect(fixture.componentInstance.script().map((line) => line.textKey)).toEqual([
+      'WATCH.STEP.DATA_FOUND_ONLY',
+      'WATCH.STEP.NOTED',
+    ]);
+    expect(fixture.componentInstance.script()[0].params).toEqual({ count: '50+' });
     fixture.destroy();
   }));
 

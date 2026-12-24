@@ -16,13 +16,21 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
  */
 export type DataSummary = 'FOUND' | 'NOT_RUN' | 'CLEAN';
 
+/** A check lists 50 records at most: when it has more, the number shown is « 50+ », not a total it does not know. */
+export function countOf(found: number, more: boolean): string {
+  return more ? `${found}+` : `${found}`;
+}
+
 interface AgentCard {
   agent: WatchAgentName;
   summary: DataSummary;
-  /** Whether the requests the agent follows show no problem: only then is « requests fine, but… » true. */
+  /**
+   * Whether requests of the agent were seen to succeed today and none shows a problem: only then is « requests fine,
+   * but… » true. An agent nobody used today, or one that follows no request, cannot say it.
+   */
   requestsFine: boolean;
-  /** Records found by all its checks. */
-  found: number;
+  /** Records found by all its checks: « 50+ » when a check has more than it lists, never a bare 50. */
+  found: string;
   checks: WatchDataCheckState[];
 }
 
@@ -51,15 +59,18 @@ export class WatchDataChecksComponent {
       const found = own
         .filter((check) => check.state === 'FOUND')
         .reduce((sum, check) => sum + check.found, 0);
-      const unknown = own.some((check) => check.state === 'NOT_RUN' || check.state === 'FAILED');
+      const unknown = own.some((check) => check.state !== 'FOUND' && check.state !== 'CLEAN');
+      const followed = this.functions().filter((entry) => entry.agent === agent);
       return {
         agent,
         summary: this.summaryOf(found, unknown),
-        requestsFine: !this.functions().some(
-          (entry) =>
-            entry.agent === agent && (entry.state === 'ISSUE' || entry.state === 'CHECKING'),
+        requestsFine:
+          followed.some((entry) => entry.state === 'WORKING') &&
+          !followed.some((entry) => entry.state === 'ISSUE' || entry.state === 'CHECKING'),
+        found: countOf(
+          found,
+          own.some((check) => check.state === 'FOUND' && check.more),
         ),
-        found,
         checks: own,
       };
     });
@@ -74,5 +85,9 @@ export class WatchDataChecksComponent {
   summaryKey(card: AgentCard): string {
     if (card.summary !== 'FOUND') return `WATCH.DATA.SUMMARY.${card.summary}`;
     return card.requestsFine ? 'WATCH.DATA.SUMMARY.FOUND' : 'WATCH.DATA.SUMMARY.FOUND_TOO';
+  }
+
+  countOf(check: WatchDataCheckState): string {
+    return countOf(check.found, check.more);
   }
 }

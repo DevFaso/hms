@@ -7,6 +7,7 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -38,12 +39,15 @@ public class WatchDataCheckRunner {
     private EntityManager entityManager;
     private final WatchDataCheckProperties properties;
     private final Clock clock;
+    private final Environment environment;
     private final TransactionTemplate readOnly;
     private final Map<WatchDataCheck, WatchDataCheckResult> results = new EnumMap<>(WatchDataCheck.class);
 
-    public WatchDataCheckRunner(WatchDataCheckProperties properties, Clock clock, PlatformTransactionManager transactions) {
+    public WatchDataCheckRunner(WatchDataCheckProperties properties, Clock clock, Environment environment,
+                                PlatformTransactionManager transactions) {
         this.properties = properties;
         this.clock = clock;
+        this.environment = environment;
         this.readOnly = new TransactionTemplate(transactions);
         this.readOnly.setReadOnly(true);
         this.readOnly.setTimeout(TIMEOUT_SECONDS);
@@ -68,14 +72,17 @@ public class WatchDataCheckRunner {
 
     WatchDataCheckResult read(WatchDataCheck check) {
         LocalDateTime now = WatchActivityLog.now(clock);
+        if (check.onlyWhere() != null && !environment.getProperty(check.onlyWhere(), Boolean.class, Boolean.TRUE)) {
+            return new WatchDataCheckResult(check, now, false, true, List.of(), false);
+        }
         try {
             List<WatchDataCheckRow> rows = readOnly.execute(status -> rows(check, now));
             boolean more = rows.size() > check.cap();
-            return new WatchDataCheckResult(check, now, false, more ? rows.subList(0, check.cap()) : rows, more);
+            return new WatchDataCheckResult(check, now, false, false, more ? rows.subList(0, check.cap()) : rows, more);
         } catch (RuntimeException ex) {
             // The exception's class only: a database message can quote a row.
             log.warn("[WATCH] Data check {} could not be read: {}", check, ex.getClass().getSimpleName());
-            return new WatchDataCheckResult(check, now, true, List.of(), false);
+            return new WatchDataCheckResult(check, now, true, false, List.of(), false);
         }
     }
 

@@ -40,8 +40,9 @@ final class WatchDataCheckStates {
             return new WatchDataCheckDTO(check, check.agent(), State.NOT_RUN, result == null ? null : result.ranAt(), 0,
                 false, List.of());
         }
-        if (result.failed()) {
-            return new WatchDataCheckDTO(check, check.agent(), State.FAILED, result.ranAt(), 0, false, List.of());
+        if (result.failed() || result.off()) {
+            return new WatchDataCheckDTO(check, check.agent(), result.off() ? State.OFF : State.FAILED, result.ranAt(), 0,
+                false, List.of());
         }
         Map<UUID, List<UUID>> byHospital = new LinkedHashMap<>();
         for (WatchDataCheckRow row : result.rows()) {

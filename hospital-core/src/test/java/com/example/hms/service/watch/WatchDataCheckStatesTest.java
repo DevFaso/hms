@@ -35,7 +35,7 @@ class WatchDataCheckStatesTest {
 
     @Test
     void aCheckReadWithNothingFoundIsCleanAndOneNotReadYetIsNotRun() {
-        ran(new WatchDataCheckResult(CHECK, NOW, false, List.of(), false));
+        ran(new WatchDataCheckResult(CHECK, NOW, false, false, List.of(), false));
 
         assertThat(state(CHECK).state()).isEqualTo(State.CLEAN);
         assertThat(state(WatchDataCheck.STOCK_BELOW_ZERO).state()).isEqualTo(State.NOT_RUN);
@@ -48,7 +48,7 @@ class WatchDataCheckStatesTest {
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
         UUID third = UUID.randomUUID();
-        ran(new WatchDataCheckResult(CHECK, NOW, false, List.of(new WatchDataCheckRow(first, here),
+        ran(new WatchDataCheckResult(CHECK, NOW, false, false, List.of(new WatchDataCheckRow(first, here),
             new WatchDataCheckRow(second, there), new WatchDataCheckRow(third, here)), true));
 
         WatchDataCheckDTO state = state(CHECK);
@@ -63,14 +63,21 @@ class WatchDataCheckStatesTest {
 
     @Test
     void aCheckThatCouldNotBeReadIsNeverShownAsClean() {
-        ran(new WatchDataCheckResult(CHECK, NOW, true, List.of(), false));
+        ran(new WatchDataCheckResult(CHECK, NOW, true, false, List.of(), false));
 
         assertThat(state(CHECK).state()).isEqualTo(State.FAILED);
     }
 
     @Test
+    void aCheckOfSomethingSwitchedOffHereSaysSoAndIsNeverShownAsClean() {
+        ran(new WatchDataCheckResult(CHECK, NOW, false, true, List.of(), false));
+
+        assertThat(state(CHECK).state()).isEqualTo(State.OFF);
+    }
+
+    @Test
     void whatWasReadTooLongAgoIsNotRunWhateverItFoundThen() {
-        ran(new WatchDataCheckResult(CHECK, NOW.minusHours(1), false, List.of(), false));
+        ran(new WatchDataCheckResult(CHECK, NOW.minusHours(1), false, false, List.of(), false));
 
         WatchDataCheckDTO state = state(CHECK);
 

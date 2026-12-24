@@ -20,6 +20,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,10 +40,11 @@ class WatchDataCheckGuardTest {
         "\\b(UPDATE|DELETE|INSERT|MERGE|TRUNCATE|DROP|ALTER|CREATE|CALL|LOCK)\\b", Pattern.CASE_INSENSITIVE);
     private static final String ROW = "SELECT new " + WatchDataCheckRow.class.getName() + "(";
     private static final int HIGHEST_CAP = 100;
+    private static final Pattern PERIOD = Pattern.compile("(\\w+\\.\\w+) >= :since");
 
     /** Checks no period can bound, each with the set that bounds it instead. Add one only with such a reason. */
     private static final Map<WatchDataCheck, String> BOUNDED_BY_A_SMALL_SET = Map.of(
-        WatchDataCheck.STOCK_BELOW_ZERO, "the stock summaries: one row per medicine and pharmacy, undated by stock writes");
+        WatchDataCheck.STOCK_BELOW_ZERO, "every stock summary, one row per medicine and pharmacy: an old negative stock stays");
 
     @Test
     @DisplayName("every check is one SELECT of the record's id and its hospital's id")
@@ -69,8 +71,11 @@ class WatchDataCheckGuardTest {
             if (BOUNDED_BY_A_SMALL_SET.containsKey(check)) {
                 assertThat(check.query()).as(check + " is listed as not bounded by a period").doesNotContain(":since");
             } else {
-                assertThat(check.query()).as(check + " reads a period, or is listed here with what bounds it")
-                    .contains(" >= :since");
+                Matcher period = PERIOD.matcher(check.query());
+                assertThat(period.find()).as(check + " reads a period, or is listed here with what bounds it").isTrue();
+                // Ordered by anything else, the cap makes PostgreSQL walk another index and read every row.
+                assertThat(check.query()).as(check + " reads the latest of its period first, so the cap stops the read")
+                    .endsWith(" ORDER BY " + period.group(1) + " DESC, " + period.group(1).split("\\.")[0] + ".id");
             }
         }
     }

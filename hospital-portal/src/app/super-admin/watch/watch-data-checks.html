@@ -20,7 +20,7 @@
               <p class="result">
                 <b>{{ check.state | keyLabel: 'WATCH.DATA.STATE.' }}</b>
                 @if (check.state === 'FOUND') {
-                  : {{ check.found }}
+                  : <span data-testid="count">{{ countOf(check) }}</span>
                 }
                 @if (check.ranAt) {
                   <span class="at">

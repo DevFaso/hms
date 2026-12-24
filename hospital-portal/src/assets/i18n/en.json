@@ -1241,7 +1241,8 @@
       "NOTED": "Noted.",
       "BROKE_ONCE": "Checked: it broke once, and once is enough to record it.",
       "BURST_SEEN": "Checked: it happened, whether or not it happens again.",
-      "DATA_FOUND": "My requests succeed, but a data check found wrong records: {{ count }}."
+      "DATA_FOUND": "My requests succeed, but a data check found wrong records: {{ count }}.",
+      "DATA_FOUND_ONLY": "A data check found wrong records: {{ count }}."
     },
     "COLUMN": {
       "NUMBER": "No.",
@@ -1270,6 +1271,7 @@
       "STATE": {
         "NOT_RUN": "Not run",
         "FAILED": "Could not be run",
+        "OFF": "Not run: what it checks is switched off on this server",
         "CLEAN": "Nothing found",
         "FOUND": "Wrong records"
       }
@@ -1278,7 +1280,7 @@
       "INVOICE_TOTAL_NOT_ITS_LINES": "The total of an issued invoice equals the sum of its lines, less its discounts, waivers and credit notes.",
       "INVOICE_REFUNDED_ABOVE_RECEIVED": "The amount refunded on an invoice is never above the amount received.",
       "TRANSFUSED_ABOVE_THE_BAG": "The transfused volume is never above the volume of the bag.",
-      "QC_ACCEPTED_WITHOUT_TARGET": "An accepted quality control run has a target and a target deviation.",
+      "QC_ACCEPTED_AGAINST_ITS_OWN_RULE": "An accepted quality control run is neither beyond 3 standard deviations from its target nor rejected by a Westgard rule.",
       "DISCHARGED_BEFORE_ADMITTED": "A stay’s discharge is never before its admission.",
       "TWO_OPEN_STAYS": "A patient never has two open stays at the same facility.",
       "STOCK_BELOW_ZERO": "The stock of a medicine is never below zero.",

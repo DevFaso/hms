@@ -687,24 +687,67 @@ class LiquibaseSchemaIT {
         }
     }
 
-    /** V778: the watch agents' data checks read the invoices written in the last days every 5 minutes. */
+    /**
+     * V778: the watch agents' data checks read the invoices written in the last days every 5 minutes. The queries are
+     * explained as they run, with their order and their cap and with sequential scans allowed, on a table of invoices
+     * most of which are older than the period: ordered by anything but the period, the cap makes PostgreSQL read them all.
+     */
     @Test
     void v778RecentlyWrittenInvoicesAreReadThroughAnIndex() throws Exception {
         runLiquibaseUpdate();
 
         try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
-            stmt.execute("SET enable_seqscan = off");
-            assertThat(plan(stmt, "billing.billing_invoices WHERE updated_at >= now() - interval '14 days'"))
-                .contains("idx_bi_updated_at");
-            // The other checks bounded by a period read through indexes that were already there.
-            assertThat(plan(stmt, "public.admissions WHERE created_at >= now() - interval '14 days'"))
-                .contains("idx_admissions_created_at_desc");
-            assertThat(plan(stmt, "lab.qc_events WHERE recorded_at >= now() - interval '14 days'"))
-                .contains("idx_qc_events_recorded_at");
-            assertThat(plan(stmt, "clinical.patient_notification_deliveries WHERE status IN ('PENDING', 'RETRYING') "
-                + "AND next_attempt_at >= now() - interval '14 days' AND next_attempt_at < now() - interval '15 minutes'"))
-                .contains("idx_pnd_dispatch");
+            conn.setAutoCommit(false);
+            stmt.execute("SET LOCAL session_replication_role = replica");
+            stmt.execute("INSERT INTO billing.billing_invoices (id, patient_id, hospital_id, invoice_number, invoice_date, "
+                + "due_date, total_amount, amount_paid, amount_refunded, status, created_at, updated_at) "
+                + "SELECT gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'T-' || n, current_date, current_date, "
+                + "1000, 1000, 0, 'PAID', now(), now() - (n * 30 || ' minutes')::interval FROM generate_series(1, 20000) n");
+            // One line each: an invoice table with no line at all would be read from its lines, whatever the index.
+            stmt.execute("INSERT INTO billing.invoice_items (id, billing_invoice_id, assignment_id, item_description, "
+                + "item_category, quantity, unit_price, total_price, created_at, updated_at) "
+                + "SELECT gen_random_uuid(), i.id, gen_random_uuid(), 'test', 'GENERAL', 1, 1000, 1000, now(), now() "
+                + "FROM billing.billing_invoices i");
+            stmt.execute("ANALYZE billing.billing_invoices");
+            stmt.execute("ANALYZE billing.invoice_items");
+            String latestOfThePeriod = " ORDER BY i.updated_at DESC, i.id LIMIT 51";
+
+            assertThat(explain(stmt, "SELECT i.id, i.hospital_id FROM billing.billing_invoices i "
+                + "WHERE i.updated_at >= now() - interval '14 days' AND i.amount_refunded > i.amount_paid" + latestOfThePeriod))
+                .contains("idx_bi_updated_at").doesNotContain("Seq Scan on billing_invoices");
+            assertThat(explain(stmt, "SELECT i.id, i.hospital_id FROM billing.billing_invoices i "
+                + "WHERE i.updated_at >= now() - interval '14 days' AND i.status IN ('SENT', 'PARTIALLY_PAID', 'PAID') "
+                + "AND EXISTS (SELECT 1 FROM billing.invoice_items l WHERE l.billing_invoice_id = i.id) "
+                + "AND i.total_amount <> (SELECT COALESCE(SUM(l.total_price), 0) FROM billing.invoice_items l "
+                + "WHERE l.billing_invoice_id = i.id) - (SELECT COALESCE(SUM(a.amount), 0) "
+                + "FROM billing.invoice_adjustments a WHERE a.invoice_id = i.id AND a.reversed_at IS NULL)" + latestOfThePeriod))
+                .contains("idx_bi_updated_at").doesNotContain("Seq Scan on billing_invoices");
+            conn.rollback();
         }
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            // The other checks bounded by a period read through indexes that were already there. Their tables are empty
+            // here, where the planner would read them whole whatever the index.
+            stmt.execute("SET enable_seqscan = off");
+            assertThat(plan(stmt, "public.admissions WHERE created_at >= now() - interval '14 days' "
+                + "ORDER BY created_at DESC, id LIMIT 51")).contains("idx_admissions_created_at_desc");
+            assertThat(plan(stmt, "lab.qc_events WHERE recorded_at >= now() - interval '14 days' "
+                + "ORDER BY recorded_at DESC, id LIMIT 51")).contains("idx_qc_events_recorded_at");
+            assertThat(plan(stmt, "clinical.transfusion_administrations WHERE started_at >= now() - interval '14 days' "
+                + "ORDER BY started_at DESC, id LIMIT 51")).contains("idx_admin_started_at");
+            assertThat(plan(stmt, "clinical.patient_notification_deliveries WHERE status IN ('PENDING', 'RETRYING') "
+                + "AND next_attempt_at >= now() - interval '14 days' AND next_attempt_at < now() - interval '15 minutes' "
+                + "ORDER BY next_attempt_at DESC, id LIMIT 51")).contains("idx_pnd_dispatch");
+        }
+    }
+
+    private static String explain(Statement stmt, String query) throws Exception {
+        StringBuilder plan = new StringBuilder();
+        try (ResultSet rs = stmt.executeQuery("EXPLAIN " + query)) {
+            while (rs.next()) {
+                plan.append(rs.getString(1)).append('\n');
+            }
+        }
+        return plan.toString();
     }
 
     private static String plan(Statement stmt, String fromAndWhere) throws Exception {

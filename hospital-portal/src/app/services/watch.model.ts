@@ -71,8 +71,11 @@ export interface WatchFinding {
  * the server needs no change here: only its sentence under WATCH.DATA_CHECK, which the server's guard test requires.
  */
 export type WatchDataCheckName = string;
-/** NOT_RUN and FAILED both mean that nothing is known of the records: never shown as « nothing found ». */
-export type WatchDataCheckStateName = 'NOT_RUN' | 'FAILED' | 'CLEAN' | 'FOUND';
+/**
+ * NOT_RUN, FAILED and OFF all mean that nothing is known of the records: never shown as « nothing found ». OFF is a
+ * check of something that is switched off on this server, which is why it is not read.
+ */
+export type WatchDataCheckStateName = 'NOT_RUN' | 'FAILED' | 'OFF' | 'CLEAN' | 'FOUND';
 
 /** The records of one hospital that break a rule: ids only. */
 export interface WatchDataCheckHospital {
@@ -87,6 +90,7 @@ export interface WatchDataCheckState {
   agent: WatchAgentName;
   state: WatchDataCheckStateName;
   ranAt: string | null;
+  /** As many as are listed: 50 at most. With `more`, there are others. */
   found: number;
   more: boolean;
   hospitals: WatchDataCheckHospital[];
