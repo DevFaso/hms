@@ -786,9 +786,7 @@ public class ReceptionServiceImpl implements ReceptionService {
         Patient p = walkIn.getPatient();
         UUID walkInHospitalId = walkIn.getHospital() != null ? walkIn.getHospital().getId() : null;
         int waitMins = 0;
-        if (walkIn.getStatus() == EncounterStatus.ARRIVED
-                || walkIn.getStatus() == EncounterStatus.TRIAGE
-                || walkIn.getStatus() == EncounterStatus.WAITING_FOR_PHYSICIAN) {
+        if (walkIn.getStatus() != null && walkIn.getStatus().isWaitingForCare()) {
             // QA D1039 class: from the arrival, never from the visit day's midnight.
             waitMins = (int) com.example.hms.utility.EncounterWait.minutes(walkIn, LocalDateTime.now(java.time.ZoneId.systemDefault()));
         }
@@ -956,7 +954,9 @@ public class ReceptionServiceImpl implements ReceptionService {
     }
 
     private int computeWaitMinutes(Encounter encounter) {
-        if (encounter != null && encounter.getStatus() == EncounterStatus.ARRIVED) {
+        // QA r117: a booked visit in triage or waiting for the doctor is shown « Arrivé » like a walk-in,
+        // and waits like one; only ARRIVED was counted, so its wait read 0.
+        if (encounter != null && encounter.getStatus() != null && encounter.getStatus().isWaitingForCare()) {
             // QA D1039 class: from the arrival, never from the visit day's midnight.
             return (int) com.example.hms.utility.EncounterWait.minutes(encounter, LocalDateTime.now(java.time.ZoneId.systemDefault()));
         }

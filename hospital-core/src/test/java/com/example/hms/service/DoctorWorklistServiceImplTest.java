@@ -148,7 +148,7 @@ class DoctorWorklistServiceImplTest {
         when(longWait.getEncounterDate()).thenReturn(LocalDateTime.now().minusMinutes(45));
         Encounter shortWait = mock(Encounter.class);
         when(shortWait.getEncounterDate()).thenReturn(LocalDateTime.now().minusMinutes(10));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
                 .thenReturn(List.of(longWait, shortWait));
 
         // Pending consults
@@ -249,8 +249,6 @@ class DoctorWorklistServiceImplTest {
         when(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(
                 eq(staffId), floor.capture())).thenReturn(2L);
         when(labOrderRepository.countByOrderingStaff_IdAndStatusIn(eq(staffId), any())).thenReturn(0L);
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
-                .thenReturn(Collections.emptyList());
         when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
                 .thenReturn(Collections.emptyList());
 
@@ -287,8 +285,6 @@ class DoctorWorklistServiceImplTest {
         when(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(
                 eq(staffId), any(LocalDateTime.class))).thenReturn(0L);
         when(labOrderRepository.countByOrderingStaff_IdAndStatusIn(eq(staffId), statuses.capture())).thenReturn(4L);
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
-                .thenReturn(Collections.emptyList());
         when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
                 .thenReturn(Collections.emptyList());
 
@@ -318,14 +314,69 @@ class DoctorWorklistServiceImplTest {
         when(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(
                 eq(staffId), any(LocalDateTime.class))).thenReturn(0L);
         when(labOrderRepository.countByOrderingStaff_IdAndStatusIn(eq(staffId), any())).thenReturn(0L);
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
-                .thenReturn(Collections.emptyList());
         when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
                 .thenThrow(new RuntimeException("DB error"));
 
         CriticalStripDTO result = service.getCriticalStrip(userId);
 
         assertEquals(0, result.getPendingConsultsCount());
+    }
+
+    private static Encounter waitingSince(LocalDateTime arrival) {
+        Encounter visit = mock(Encounter.class);
+        lenient().when(visit.getArrivalTimestamp()).thenReturn(arrival);
+        return visit;
+    }
+
+    @Test
+    void getCriticalStrip_longWaitCountsThePatientsStillWaiting_notTheOnesBeingSeen_r117() {
+        UUID userId = UUID.randomUUID();
+        UUID staffId = UUID.randomUUID();
+        givenStaffFor(userId, stubStaff(staffId));
+        LocalDateTime now = LocalDateTime.now();
+        // Waiting, each status the reception board shows as « Arrivé »: 6 h, 45 min, and a visit left open 7 days ago.
+        // (Built before the stubbing: a mock stubbed inside another stubbing's arguments is an unfinished one.)
+        List<Encounter> arrived = List.of(waitingSince(now.minusHours(6)), waitingSince(now.minusMinutes(10)));
+        List<Encounter> inTriage = List.of(waitingSince(now.minusMinutes(45)), waitingSince(now.minusMinutes(29)));
+        List<Encounter> forTheDoctor = List.of(waitingSince(now.minusDays(7)));
+        List<Encounter> notWaitingAnyMore = List.of(waitingSince(now.minusHours(3)));
+        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED)).thenReturn(arrived);
+        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.TRIAGE)).thenReturn(inTriage);
+        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.WAITING_FOR_PHYSICIAN))
+                .thenReturn(forTheDoctor);
+        // Being seen, results awaited, ready to leave, not arrived yet: nobody is waiting for the doctor.
+        for (EncounterStatus notWaiting : List.of(EncounterStatus.IN_PROGRESS, EncounterStatus.AWAITING_RESULTS,
+                EncounterStatus.READY_FOR_DISCHARGE, EncounterStatus.SCHEDULED)) {
+            lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, notWaiting))
+                    .thenReturn(notWaitingAnyMore);
+        }
+
+        CriticalStripDTO strip = service.getCriticalStrip(userId);
+
+        assertEquals(3, strip.getWaitingLongCount(),
+                "6 h arrived + 45 min in triage + 7 days waiting for the doctor; 10 and 29 minutes are under the threshold");
+        verify(encounterRepository, never()).findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS);
+    }
+
+    @Test
+    void getCriticalStrip_longWaitReadsTheStaffRecordsOwnVisitsOnly_r117() {
+        // Tenancy: the one read is the query scoped to the person at the hospital of their staff record
+        // (StaffRecordPerHospitalPostgresIT proves the query); another record's waiting visits are never asked for.
+        UUID userId = UUID.randomUUID();
+        UUID staffId = UUID.randomUUID();
+        UUID recordAtAnotherHospital = UUID.randomUUID();
+        givenStaffFor(userId, stubStaff(staffId));
+        List<Encounter> waitingElsewhere = List.of(waitingSince(LocalDateTime.now().minusHours(2)));
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(recordAtAnotherHospital), any()))
+                .thenReturn(waitingElsewhere);
+
+        CriticalStripDTO strip = service.getCriticalStrip(userId, UUID.randomUUID());
+
+        assertEquals(0, strip.getWaitingLongCount());
+        for (EncounterStatus waiting : EncounterStatus.WAITING_FOR_CARE) {
+            verify(encounterRepository).findByStaff_IdAndStatus(staffId, waiting);
+        }
+        verify(encounterRepository, never()).findByStaff_IdAndStatus(eq(recordAtAnotherHospital), any());
     }
 
     // ========== getWorklist() ==========
@@ -1155,7 +1206,7 @@ class DoctorWorklistServiceImplTest {
 
         Encounter nullDateEnc = mock(Encounter.class);
         when(nullDateEnc.getEncounterDate()).thenReturn(null);
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
                 .thenReturn(List.of(nullDateEnc));
 
         when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
