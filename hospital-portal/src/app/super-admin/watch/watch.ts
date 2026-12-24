@@ -40,6 +40,8 @@ const SEVERITIES: readonly WatchSeverity[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW
 const STATES: readonly WatchState[] = ['WORKING', 'CHECKING', 'ISSUE', 'NOT_USED'];
 /** How many findings of a function its panel holds. */
 const SHOWN = 3;
+/** The longest pull request number kept. */
+const PULL_REQUEST_DIGITS = 7;
 const PLACES: Readonly<Record<WatchFindingStatus, number>> = {
   CONFIRMED: 0,
   CHECKING: 1,
@@ -354,9 +356,12 @@ export class WatchComponent {
     this.fixing.set(finding);
   }
 
-  /** A number only: nothing else can be typed there, so no name can. */
+  /**
+   * A number only: nothing else can be typed there, so no name can. The length is cut here, after the filter: a limit
+   * on the field itself would cut a pasted « PR #1790 » before its digits were kept.
+   */
   keepDigits(typed: string): string {
-    this.pullRequest.set(typed.replace(/\D/g, ''));
+    this.pullRequest.set(typed.replace(/\D/g, '').slice(0, PULL_REQUEST_DIGITS));
     return this.pullRequest();
   }
 
