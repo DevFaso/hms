@@ -440,8 +440,7 @@ public class ResultReviewServiceImpl implements ResultReviewService {
                     .map(Staff::getUser).map(com.example.hms.model.User::getUsername).orElse(null);
             if (username != null) {
                 notificationRepository
-                        .findByRecipientUsernameAndTypeAndReadFalseOrderByCreatedAtDesc(
-                                username, PHARMACY_EVENT_NOTIFICATION_TYPE)
+                        .findUnreadPrescriptionNotices(username, PHARMACY_EVENT_NOTIFICATION_TYPE, workHospitalId)
                         .stream()
                         // QA D1286: rendered from its key in the reader's language,
                         // not the staff-language copy stored with the row.

@@ -2328,9 +2328,10 @@ class ReceptionServiceImplTest {
         }
 
         /** Review of #1807: at the desk and a clinician here, with no record here: their own visit is theirs to move on. */
-        @Test
+        @org.junit.jupiter.params.ParameterizedTest(name = "desk and {0}")
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"ROLE_DOCTOR", "ROLE_PHYSICIAN", "ROLE_SURGEON", "ROLE_NURSE", "ROLE_MIDWIFE"})
         @DisplayName("both roles here, no record here: a clinical status on their own visit, not on a colleague's")
-        void bothRolesHere() {
+        void bothRolesHere(String clinical) {
             com.example.hms.model.Hospital other = new com.example.hms.model.Hospital();
             other.setId(UUID.randomUUID());
             com.example.hms.model.User person = new com.example.hms.model.User();
@@ -2343,13 +2344,18 @@ class ReceptionServiceImplTest {
             com.example.hms.repository.UserRoleHospitalAssignmentRepository assignments =
                 mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class);
             when(assignments.findAllByUser_IdAndHospital_IdAndActiveTrue(person.getId(), hospitalId))
-                .thenReturn(java.util.List.of(holding("ROLE_RECEPTIONIST"), holding("ROLE_DOCTOR")));
+                .thenReturn(java.util.List.of(holding("ROLE_RECEPTIONIST"), holding(clinical)));
             service.setAssignmentRepo(assignments);
             UUID own = UUID.randomUUID();
             Encounter ownVisit = encounterIn(own, EncounterStatus.IN_PROGRESS);
             when(ownVisit.getStaff()).thenReturn(record);
             UUID theirs = UUID.randomUUID();
             Encounter colleaguesVisit = encounterIn(theirs, EncounterStatus.IN_PROGRESS);
+            Staff colleague = new Staff();
+            colleague.setId(UUID.randomUUID());
+            colleague.setUser(new com.example.hms.model.User());
+            colleague.getUser().setId(UUID.randomUUID());
+            org.mockito.Mockito.lenient().when(colleaguesVisit.getStaff()).thenReturn(colleague);
 
             service.updateEncounterStatus(own, EncounterStatus.AWAITING_RESULTS, hospitalId, "both");
             verify(ownVisit).setStatus(EncounterStatus.AWAITING_RESULTS);

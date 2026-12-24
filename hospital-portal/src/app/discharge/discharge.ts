@@ -699,7 +699,7 @@ export class DischargeComponent implements OnInit {
 
   /** An own draft may be edited with no staff record here now: it keeps the record and role it was written under. */
   openEditSummary(summary: DischargeSummary): void {
-    const keepsItsOwn = !!this.hospitalId && !!summary.assignmentId;
+    const keepsItsOwn = !!this.hospitalId && !!summary.assignmentId && !!summary.writtenByCaller;
     if (!keepsItsOwn && !this.requireStaffContext(true)) return;
     this.summaryForm = {
       patientId: summary.patientId,

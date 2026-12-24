@@ -44,9 +44,22 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
 
     long countByRecipientUsernameAndReadFalse(String recipientUsername);
 
-    /** Unread rows of one type, newest first — the clinical inbox's pharmacy section (gap G6). */
-    List<Notification> findByRecipientUsernameAndTypeAndReadFalseOrderByCreatedAtDesc(
-            String recipientUsername, String type);
+    /**
+     * A prescriber's unread notices of one type about their prescriptions AT {@code hospitalId}, newest first — the
+     * clinical inbox's pharmacy section (gap G6). Review of #1807: read by account alone, they showed the patients and
+     * medicines of another hospital. A notice names its prescription; one written before that names none, and is this
+     * hospital's only when the prescriber has no prescription anywhere else.
+     */
+    @Query("""
+        SELECT n FROM Notification n
+         WHERE n.recipientUsername = :username AND n.type = :type AND n.read = false
+           AND (EXISTS (SELECT p.id FROM Prescription p WHERE p.id = n.subjectId AND p.hospital.id = :hospitalId)
+             OR (n.subjectId IS NULL AND NOT EXISTS (SELECT o.id FROM Prescription o
+                  WHERE o.staff.user.username = :username AND o.hospital.id <> :hospitalId)))
+         ORDER BY n.createdAt DESC
+        """)
+    List<Notification> findUnreadPrescriptionNotices(@Param("username") String username, @Param("type") String type,
+                                                     @Param("hospitalId") UUID hospitalId);
 
     long countByReadFalseAndCreatedAtBefore(LocalDateTime timestamp);
 }
