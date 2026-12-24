@@ -3359,7 +3359,7 @@
     "REMOVE_REASON_PLACEHOLDER": "Pourquoi cette ligne de la grille est-elle retirée de la facture ?",
     "REMOVE_REASON_REQUIRED": "Indiquez le motif du retrait de cette ligne de la grille.",
     "OVERRIDE_REASON": "Prix modifié — motif",
-    "INSURER_WITHOUT_PLAN": "Assurance « {{insurer}} » enregistrée sans formule : rien n’est demandé à l’assureur, le patient paie toute la facture.",
+    "INSURER_WITHOUT_PLAN": "Assurance « {{insurer}} » enregistrée sans formule : rien n’est demandé à l’assureur, le patient paie toute la facture.",
     "INSURER_WITHOUT_PLAN_DRAFT": "Pour partager la facture, choisissez une formule dans la couverture du patient avant de l’émettre.",
     "ADDED_LINE_REASON_VALUE": "Ligne ajoutée à la main — motif : {{ reason }}",
     "HAND_PRICE_REASON_VALUE": "Prix saisi à la main — motif : {{ reason }}",
@@ -3403,9 +3403,9 @@
       "NOT_LINKED": "Non lié (prix choisi à la caisse)",
       "GAPS": {
         "TITLE": "Prix à lier",
-        "HELP": "Sur les 90 derniers jours, ces séjours, consultations et actes n’avaient pas de prix lié. Ouvrez le prix concerné dans la liste, puis choisissez à quoi le lier dans « Lier à ».",
+        "HELP": "Sur les 90 derniers jours, ces séjours, consultations et actes n’avaient pas de prix lié. Ouvrez le prix concerné dans la liste, puis choisissez à quoi le lier dans « Lier à ».",
         "USES": "{{count}} sur la période",
-        "BILLED_AS": "facturé au prix de « {{price}} »",
+        "BILLED_AS": "facturé au prix de « {{price}} »",
         "AT_ZERO": "ligne à 0 F, prix à saisir à la caisse",
         "SHOW_ALL": "Tout afficher ({{count}})"
       },
