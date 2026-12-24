@@ -1,4 +1,5 @@
 @use '../shared/styles/page-common';
+@use '../shared/styles/desktop-fit';
 
 .admissions-dashboard {
   max-width: none;
@@ -299,7 +300,7 @@ select {
   overflow: auto;
   max-height: 65dvh;
   table {
-    min-width: 980px;
+    @include desktop-fit.scroll-floor(980px);
   }
   thead th {
     position: sticky;
@@ -972,4 +973,138 @@ td:has(> .action-group) {
 /* r96: a row with no action in a page that has some. */
 .no-action {
   color: var(--color-text-muted, var(--text-secondary));
+}
+
+/* QA r117 RT-G defect 5: at 1280 px the list was wider than its box (1078 px in 899), so the
+   pinned « Actions » column sat over « Statut » (and over the date). At a desktop width a table
+   fits its box (styles.scss, r64): this one could not, held open by a 980 px floor, 16 px of
+   padding on each side of every cell, a reason kept on one line and five buttons in a row.
+   From 1024 px the floor goes, the reason takes the room that is left on two lines at most (the
+   whole of it stays in the cell's title), and on a laptop the buttons wrap three to a line. Below 1024 px
+   the list scrolls under its pinned column as before, and is cards on a phone.
+   Guarded by admissions-list-layout.spec.ts. */
+@media (min-width: 1024px) {
+  .list-panel .data-table {
+    thead th,
+    tbody td {
+      padding-left: 10px;
+      padding-right: 10px;
+    }
+    thead th:first-child,
+    tbody td:first-child {
+      padding-left: 16px;
+    }
+    .complaint-cell {
+      max-width: none;
+      white-space: normal;
+    }
+    .complaint-text {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      overflow: hidden;
+      // With the cell (`absorb`): a word longer than the column breaks; it never widens it.
+      overflow-wrap: anywhere;
+    }
+    /* CI of #1808 (Linux fonts, 1440 px): beside one line of six buttons the list fitted in one
+       font and not in a wider one. The room comes from the data columns, never from the
+       actions: each gives way down to a floor in pixels (`desktop-fit.absorb`), so the list's
+       least width is a sum of pixels whatever the font. A floor holds its column's longest
+       piece in the page font (the stay's reference, a day, a badge); a wider font takes more
+       lines. Content floors: 630 px here (beside the 232 px strip and 166 px of padding, 29 px
+       under the ~1059 px of a 1440 screen), 598 px on a laptop, 476 px on a 1024 one. */
+    > table > thead > tr > th {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    td.hospital-cell {
+      @include desktop-fit.absorb(80px);
+    }
+    td.patient-cell {
+      @include desktop-fit.absorb(150px);
+      .id-nowrap {
+        white-space: normal;
+      }
+    }
+    td.bed-cell {
+      @include desktop-fit.absorb(74px);
+    }
+    td.type-cell {
+      @include desktop-fit.absorb(84px);
+    }
+    td.acuity-cell {
+      @include desktop-fit.absorb(76px);
+    }
+    td.complaint-cell {
+      @include desktop-fit.absorb(80px);
+    }
+    // A day (« 24 déc. 2026 ») is one piece in the page font.
+    td.admitted-cell {
+      @include desktop-fit.absorb(90px);
+    }
+    td.status-cell {
+      @include desktop-fit.absorb(76px);
+    }
+  }
+  // r94 (e2e/layout-overflow.spec.ts): where the list has the room, at 1440 px and wider, a row's
+  // actions stay one line of icons (up to six). On a laptop they wrap three to a line, inside
+  // their own cell: the cap comes with the wrap (review of #1808).
+  @include desktop-fit.compact {
+    .list-panel .data-table .action-group {
+      @include desktop-fit.action-rows(3);
+      margin-left: auto;
+    }
+    .list-panel .data-table {
+      td.patient-cell {
+        min-width: 144px;
+      }
+      td.hospital-cell,
+      td.bed-cell {
+        min-width: 70px;
+      }
+      td.type-cell {
+        min-width: 80px;
+      }
+      td.admitted-cell {
+        min-width: 84px;
+      }
+      td.acuity-cell,
+      td.status-cell {
+        min-width: 72px;
+      }
+      td.complaint-cell {
+        min-width: 76px;
+      }
+    }
+  }
+}
+// A 1024 laptop leaves ~714 px: the stay's reference and its day take two lines, the buttons two
+// to a line, so the status stays clear of the pinned column there too.
+@media (min-width: 1024px) {
+  @include desktop-fit.tight {
+    .list-panel .data-table {
+      td.patient-cell {
+        min-width: 100px;
+      }
+      td.hospital-cell,
+      td.bed-cell {
+        min-width: 60px;
+      }
+      td.type-cell,
+      td.complaint-cell {
+        min-width: 70px;
+      }
+      td.acuity-cell,
+      td.status-cell {
+        min-width: 66px;
+      }
+      td.admitted-cell {
+        min-width: 44px;
+      }
+      .action-group {
+        @include desktop-fit.action-rows(2);
+      }
+    }
+  }
 }

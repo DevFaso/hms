@@ -248,3 +248,23 @@
   color: #92400e;
   font-weight: 600;
 }
+
+/* QA r117 RT-H Low 6: « Clôturer sans prise en charge clinique » sat 12 px under its own card and
+   6 px above the next one, so it read as the next patient's button. It is now the foot of its
+   card: joined to it (no gap, one outline, the card's lower corners squared), and the next card
+   starts a clear step further down. Still a sibling of the card, never inside it (the card is
+   itself a button). Guarded by flow-board.component.spec.ts. */
+.patient-card:has(+ .card-action) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.patient-card + .card-action {
+  // The column's gap between two items is taken back, and a little more: the outlines meet.
+  margin-top: calc(-0.375rem - 1px);
+  margin-bottom: 0.5rem;
+  padding: 4px 0.625rem;
+  border-color: #e5e7eb;
+  border-top-style: dashed;
+  border-radius: 0 0 0.375rem 0.375rem;
+  background: #fff;
+}

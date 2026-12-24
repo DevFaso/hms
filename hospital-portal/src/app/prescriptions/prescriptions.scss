@@ -1,5 +1,6 @@
 @use '../shared/styles/pharmacy-workspace' as pharmacy;
 @use '../shared/styles/page-common';
+@use '../shared/styles/desktop-fit';
 
 // r96: six counters. The pharmacy workspace fixed five columns, so « Total » sat alone on a
 // second row at 1440–1568 px. The grid now has 6, 3 or 2 columns and nothing else, by its OWN
@@ -653,7 +654,7 @@ td:has(> .action-group) {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-@media (max-width: 1200px) {
+@include desktop-fit.compact {
   .pharmacy-workspace div.data-table > table {
     thead th,
     tbody td {
@@ -670,6 +671,24 @@ td:has(> .action-group) {
 .action-group .action-link {
   flex: 0 0 32px;
   justify-content: center;
+}
+
+/* QA r117 RT-H Low 5 (CI of #1808): the row's actions stay one line of icons (r94): its width is
+   a number of pixels, up to six buttons on a signed order of one's own. The list fits beside
+   it because every other column gives way down to a floor in pixels, at every desktop width
+   and whatever the font (`desktop-fit.absorb`): 8 columns x 44 px, their padding and the strip
+   are under the ~714 px of a 1024 laptop. A header wraps, and breaks inside a word only where
+   the page's language cannot hyphenate it. Guarded by prescriptions-list-layout.spec.ts. */
+@media (min-width: 1024px) {
+  .pharmacy-workspace div.data-table > table {
+    > thead > tr > th {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    > tbody > tr > td:not(:has(> .action-group)) {
+      @include desktop-fit.absorb(44px);
+    }
+  }
 }
 
 /* r94: readable populated lists at desktop and phone widths. */
