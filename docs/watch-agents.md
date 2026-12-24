@@ -36,8 +36,8 @@ got. "Mark as fixed" closes an issue and can name the pull request that fixed it
 there; it is in the Excel file. What failed before it opens no new one. A payment or a dispense is reported once only,
 so correct the record first; a dismissed payment is reported again only if it then repeats another one.
 
-How often each function worked today is kept in `platform.watch_uses` (V771): each server adds its own count at every
-round and when it stops, so a deployment no longer shows every function as unused.
+How often each function worked today is kept in `platform.watch_uses` (V771): each server adds its own count every
+15 seconds and when it stops, so a deployment no longer shows every function as unused.
 
 The prescribing agent follows prescriptions, refills and the medicine checks. A check that broke is named by its fixed
 code (for instance `adult-paracetamol`), shown where a request has its route; it has no response code, because no request
@@ -60,8 +60,8 @@ who paid, who recorded it and the reference typed; a finding keeps none of them,
   other requests: no failing route is lost, but an older slow response can be.
 - The day's counts and the findings are shared by every instance. The recent requests are not: each instance reports the
   failures it answered itself and checks again with its own requests, so a second check can take longer where several
-  instances run. An instance adds its count when it runs a round, also a round that failed, and when it stops; a server that
-  is killed loses what succeeded since then.
+  instances run. Every instance adds its own count on its own schedule, whichever instance runs the round and whatever
+  the round did, and once more when it stops; a server that is killed loses what succeeded since its last save.
 
 ## Turning it on in production
 
