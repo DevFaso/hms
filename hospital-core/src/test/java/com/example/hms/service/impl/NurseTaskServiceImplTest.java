@@ -2282,6 +2282,11 @@ class NurseTaskServiceImplTest {
 
         assertThat(board.getActive()).hasSize(1);
         assertThat(board.getActive().get(0).getPatientName()).isEqualTo("Dept Pat");
+
+        // The same department read for another hospital: an empty board, as for an unknown one.
+        NurseFlowBoardDTO elsewhere = service.getPatientFlow(UUID.randomUUID(), deptId);
+        assertThat(elsewhere.getActive()).isEmpty();
+        assertThat(elsewhere.getCritical()).isEmpty();
     }
 
     @Test

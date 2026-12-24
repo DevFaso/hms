@@ -2438,8 +2438,11 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         List<Admission> all;
         if (departmentId != null) {
             // Department-scoped: only ACTIVE, no AWAITING_DISCHARGE cross-filter needed
+            // and only the stays of the hospital the board is read for.
             all = admissionRepository.findByDepartmentIdAndStatusOrderByAdmissionDateTimeDesc(
-                departmentId, AdmissionStatus.ACTIVE);
+                    departmentId, AdmissionStatus.ACTIVE).stream()
+                .filter(a -> a.getHospital() != null && hospitalId.equals(a.getHospital().getId()))
+                .toList();
         } else {
             // Hospital-wide: single query fetching ACTIVE, ON_LEAVE, and AWAITING_DISCHARGE
             // with JOIN FETCH to avoid N+1 on patient.hospitalRegistrations
