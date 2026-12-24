@@ -40,6 +40,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** The whole exchange, on a clock the test moves: report, second check, decision. */
@@ -479,6 +481,8 @@ class MainWatchAgentTest {
         roundAfter(40 * 60); // the rounds stopped for longer than they look back
         assertThat(saved).extracting(WatchFinding::getStatus)
             .containsExactly(WatchFindingStatus.DISMISSED, WatchFindingStatus.REPORTED);
+        // Two rounds and one second check: a dismissal reads nothing more.
+        verify(repository, times(3)).invoicePayments(any(), any());
         roundAfter(31);
         assertThat(saved).hasSize(2);
         assertThat(saved.get(1).getPairedWithId()).isEqualTo(confirmedLate.id());

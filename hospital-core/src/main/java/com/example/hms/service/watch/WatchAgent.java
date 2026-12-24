@@ -70,11 +70,13 @@ public abstract class WatchAgent {
         return signals;
     }
 
-    WatchVerdict checkAgain(WatchFinding finding, LocalDateTime now) {
+    /** {@code recordNow}: what {@link #readAgain} found for this finding, null when nothing. */
+    WatchVerdict checkAgain(WatchFinding finding, WatchSignal recordNow, LocalDateTime now) {
         return switch (finding.getRule()) {
             case SERVER_ERROR -> checkErrorAgain(finding, now);
             case SLOW_RESPONSE -> checkSlowAgain(finding, now);
-            case DISPENSE_WITHOUT_STOCK_MOVEMENT, DUPLICATE_PAYMENT -> checkRecordAgain(finding);
+            case DISPENSE_WITHOUT_STOCK_MOVEMENT, DUPLICATE_PAYMENT -> recordNow != null && repeatsTheSame(finding, recordNow)
+                ? WatchVerdict.REPEATED : WatchVerdict.GONE;
         };
     }
 
@@ -101,11 +103,6 @@ public abstract class WatchAgent {
         }
         long slow = since.stream().filter(this::slow).count();
         return slow * 2 > since.size() ? WatchVerdict.REPEATED : WatchVerdict.GONE;
-    }
-
-    private WatchVerdict checkRecordAgain(WatchFinding finding) {
-        return readAgain(finding).filter(signal -> repeatsTheSame(finding, signal)).isPresent()
-            ? WatchVerdict.REPEATED : WatchVerdict.GONE;
     }
 
     /** What is wrong with the record of this finding now, if anything, whichever payment it repeats. */
