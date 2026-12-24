@@ -849,6 +849,10 @@ export class LaborTabComponent {
       return;
     }
     refuseFields(this.host.nativeElement, [], PARTOGRAPH_IDS, '');
+    // Third review of #1809: Escape keeps what was typed, and this form is not emptied when it opens.
+    // What was sent is emptied when it is saved, the form dismissed meanwhile or not: left in the form,
+    // « Nouvelle entrée » offered the saved values again, to be saved a second time.
+    const sentEntry = JSON.stringify(this.entryForm);
     const settle = this.late.beginSave(this.saving, this.entryScope, () =>
       this.rereadIfShown(patient.id),
     );
@@ -856,19 +860,26 @@ export class LaborTabComponent {
       .addEntry(patient.id, episode.id, withServerDateTimes(form, ['observationTime']))
       .subscribe({
         next: (entry) =>
-          settle(hasUrgentAlert(entry.alerts) ? 'action-needed' : 'saved', () => {
-            this.toast.success(this.translate.instant('LABOR.ENTRY_SAVED'));
-            for (const alert of entry.alerts ?? []) {
-              if (alert.severity === 'URGENT') {
-                this.toast.error(alert.message);
-              } else if (alert.severity === 'CAUTION') {
-                this.toast.info(alert.message);
+          settle(
+            hasUrgentAlert(entry.alerts) ? 'action-needed' : 'saved',
+            () => {
+              this.toast.success(this.translate.instant('LABOR.ENTRY_SAVED'));
+              for (const alert of entry.alerts ?? []) {
+                if (alert.severity === 'URGENT') {
+                  this.toast.error(alert.message);
+                } else if (alert.severity === 'CAUTION') {
+                  this.toast.info(alert.message);
+                }
               }
-            }
-            this.entryForm = {};
-            this.closeEntryForm();
-            this.loadEpisodes(patient.id);
-          }),
+              this.closeEntryForm();
+            },
+            // Only what was sent: an entry typed since (the form dismissed and opened again) stays.
+            // The partograph is read here and not in the body: it is the record's, form open or not.
+            () => {
+              if (JSON.stringify(this.entryForm) === sentEntry) this.entryForm = {};
+              this.loadEpisodes(patient.id);
+            },
+          ),
         error: (err: unknown) =>
           settle('failed', () => {
             // QA D1446: the fields the refusal names are marked, as on the delivery form.

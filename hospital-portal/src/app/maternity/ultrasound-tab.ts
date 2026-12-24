@@ -832,6 +832,8 @@ export class UltrasoundTabComponent implements OnInit {
                 ? list.filter((o) => o.id !== updated.id)
                 : list.map((o) => (o.id === updated.id ? updated : o)),
             );
+            // Third review of #1809: a list still being read was asked before the cancellation.
+            if (this.loading()) this.reloadAfterChange();
           },
         ),
       error: (err: unknown) =>

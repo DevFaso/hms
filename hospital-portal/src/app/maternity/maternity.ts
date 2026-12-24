@@ -723,6 +723,9 @@ export class MaternityComponent implements OnInit {
 
   private replaceHistory(updated: MaternalHistoryResponse): void {
     this.histories.update((list) => list.map((h) => (h.id === updated.id ? updated : h)));
+    // Third review of #1809: a read of the board still on its way was asked before the save: its
+    // answer would put the row back as it was. It is asked again.
+    if (this.historiesLoading()) this.loadBoard(false);
     // The detail stays open on the same history: its content is brought up to date, nothing opens.
     this.viewedHistory.update((shown) => (shown?.id === updated.id ? updated : shown));
   }
@@ -1235,7 +1238,11 @@ export class MaternityComponent implements OnInit {
     this.referralService.postMessage(referral.id, body).subscribe({
       next: (message) =>
         settle('saved', () => {
-          this.messages.update((list) => [...list, message]);
+          // Third review of #1809: the thread still being read was asked before the message was
+          // sent: its answer replaced the thread and the message was gone, as if never sent. The
+          // thread is then read again; otherwise the message joins what is shown.
+          if (this.messagesLoading()) this.loadMessages(referral.id);
+          else this.messages.update((list) => [...list, message]);
           // Second review of #1809: the box stays open to the keyboard while its message is sent.
           // It is emptied only of the text that was sent, never of what was typed since.
           if (this.messageDraft.trim() === body) this.messageDraft = '';
@@ -1330,6 +1337,8 @@ export class MaternityComponent implements OnInit {
   private referralChanged(updated: ObgynReferralResponse): void {
     this.viewedReferral.update((shown) => (shown?.id === updated.id ? updated : shown));
     this.referrals.update((list) => list.map((r) => (r.id === updated.id ? updated : r)));
+    // A read of the list asked before the action would put the row back as it was: asked again.
+    if (this.referralsLoading()) this.loadReferrals();
     this.loadSummary();
   }
 

@@ -480,6 +480,7 @@ export class PostpartumTabComponent {
     this.observationsLoading.set(false);
     this.assessmentsLoading.set(false);
     this.screeningsLoading.set(false);
+    this.scheduleReadPending = false;
     if (p) this.load();
   }
 
@@ -541,14 +542,22 @@ export class PostpartumTabComponent {
   // Both loaders drop an answer that is no longer the latest for the patient on screen, on EVERY path:
   // a failed request for the previous patient must not blank the next one's schedule or flag their
   // history as broken, and neither must a read from an earlier opening of the same patient.
+  /** True while a read of the schedule is on its way (it has no mark on screen). */
+  private scheduleReadPending = false;
+
   private loadSchedule(patientId: string): void {
     const current = this.late.beginRead('schedule');
+    this.scheduleReadPending = true;
     this.postpartumService.schedule(patientId).subscribe({
       next: (schedule) => {
-        if (current()) this.schedule.set(schedule);
+        if (!current()) return;
+        this.scheduleReadPending = false;
+        this.schedule.set(schedule);
       },
       error: () => {
-        if (current()) this.schedule.set(null);
+        if (!current()) return;
+        this.scheduleReadPending = false;
+        this.schedule.set(null);
       },
     });
   }
@@ -720,6 +729,9 @@ export class PostpartumTabComponent {
             this.closeObservation();
             if (created.schedule) this.schedule.set(created.schedule);
             this.observations.update((list) => [created, ...list]);
+            // Third review of #1809: a read still on its way was asked before the save and would put
+            // the list back as it was: it is asked again.
+            if (this.observationsLoading() || this.scheduleReadPending) this.load();
             for (const alert of created.alerts ?? []) {
               if (alert.severity === 'URGENT') this.toast.error(alert.message);
               else this.toast.info(alert.message);
@@ -836,6 +848,8 @@ export class PostpartumTabComponent {
             this.toast.success(this.translate.instant('POSTPARTUM.ASSESSMENT_SAVED'));
             this.closeAssessment();
             this.assessments.update((list) => [created, ...list]);
+            // A read still on its way was asked before the save: asked again (third review of #1809).
+            if (this.assessmentsLoading()) this.load();
             for (const alert of created.alerts ?? []) {
               if (alert.severity === 'URGENT') this.toast.error(alert.message);
               else this.toast.info(alert.message);
@@ -1086,6 +1100,8 @@ export class PostpartumTabComponent {
             () => {
               this.closeScreening();
               this.screenings.update((list) => [created, ...list]);
+              // A read still on its way was asked before the save: asked again (third review of #1809).
+              if (this.screeningsLoading()) this.loadScreenings(patient.id);
               this.loadSchedule(patient.id);
               if (created.criticalItemPositive) {
                 this.toast.error(this.translate.instant('PRO.SAVED_CRITICAL'));
@@ -1161,6 +1177,8 @@ export class PostpartumTabComponent {
         settle('saved', () => {
           this.closeAcknowledge();
           this.screenings.update((list) => list.map((r) => (r.id === updated.id ? updated : r)));
+          // A read still on its way was asked before the save: asked again (third review of #1809).
+          if (this.screeningsLoading()) this.loadScreenings(patient.id);
           this.loadSchedule(patient.id);
           this.toast.success(this.translate.instant('PRO.ACKNOWLEDGED'));
         }),

@@ -581,4 +581,26 @@ describe('MaternityStayComponent (QA D2594)', () => {
       expect(admissions.getCurrentByPatient.calls.count()).toBe(reads);
     });
   });
+
+  it('third review of #1809: an admission that succeeds while the stay is still being read is not shown « not admitted » when the earlier read answers', () => {
+    roles = ['ROLE_MIDWIFE', 'ROLE_NURSE'];
+    const fixture = render();
+    const cmp = fixture.componentInstance;
+    // A read of the stay asked before the admission, still on its way.
+    const firstRead = new Subject<AdmissionResponse | null>();
+    admissions.getCurrentByPatient.and.returnValue(firstRead as never);
+    cmp.ngOnChanges();
+    admissions.getCurrentByPatient.and.returnValue(of(stay('MAT65A/M-01')));
+    admissions.create.and.returnValue(of(stay('MAT65A/M-01')));
+    cmp.acuity = 'LEVEL_3_MAJOR';
+
+    cmp.admit();
+    firstRead.next(null);
+    fixture.detectChanges();
+
+    expect(cmp.stay()?.roomBed).toBe('MAT65A/M-01');
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="maternity-stay-admit"]'),
+    ).toBeNull();
+  });
 });

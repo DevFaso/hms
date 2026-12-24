@@ -2488,6 +2488,43 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
     fixture.detectChanges();
     expect(cmp.saving()).toBeFalse();
     expect(save().disabled).toBeFalse();
+    // Third review of #1809: what was saved is no longer in the form: Save again sends nothing.
+    expect(cmp.entryForm).toEqual({});
+    save().click();
+    fixture.detectChanges();
+    expect(laborSpy.addEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it('third review of #1809: an entry saved after Escape is not offered again when « Nouvelle entrée » is opened: Save sends no second entry', () => {
+    const pending = new Subject<never>();
+    laborSpy.addEntry.and.returnValue(pending as never);
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    const fixture = render([episode('e1', 'ACTIVE')]);
+    const cmp = fixture.componentInstance;
+    cmp.openEntryForm();
+    cmp.entryForm = { fetalHeartRateBpm: 90, notes: 'one entry' };
+    cmp.submitEntry();
+    fixture.detectChanges();
+    attached!
+      .querySelector('.modal-backdrop')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+
+    // The save succeeds while the form is closed.
+    pending.next({ id: 'pe1', alerts: [urgent] } as never);
+    pending.complete();
+    fixture.detectChanges();
+    expect(cmp.saving()).toBeFalse();
+
+    cmp.openEntryForm();
+    fixture.detectChanges();
+    expect(cmp.entryForm).toEqual({});
+    const save = [
+      ...attached!.querySelectorAll<HTMLButtonElement>('.modal-actions .btn-primary'),
+    ].find((button) => button.textContent?.includes('LABOR.SAVE_ENTRY'))!;
+    save.click();
+    fixture.detectChanges();
+    expect(laborSpy.addEntry).toHaveBeenCalledTimes(1);
   });
 
   const forms: Record<

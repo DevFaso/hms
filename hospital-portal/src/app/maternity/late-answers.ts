@@ -22,6 +22,7 @@ export interface BusyFlag {
  *  - `onRecord` is for the RECORD the save changed (put the answer in the row it concerns): it runs
  *    whenever that record is still the one on screen, the form dismissed or not. A save that gives
  *    none has the record read again instead (the `reread` of {@link LateAnswers.beginSave}).
+ *    An `onRecord` therefore does ALL the record needs, a read of it included: the body may not run.
  */
 export type Settle = (outcome: SaveOutcome, body: () => void, onRecord?: () => void) => void;
 
@@ -173,7 +174,11 @@ export class LateAnswers {
    *
    * A save that succeeds is also said to the other views of the record it was sent for.
    */
-  beginSave(busy: BusyFlag, draft: DraftScope | null, reread: (() => void) | null): Settle {
+  beginSave(
+    busy: BusyFlag,
+    draft: DraftScope | null,
+    reread: ((outcome: SaveOutcome) => void) | null,
+  ): Settle {
     const opening = this.opening;
     const sameDraft = draft?.still() ?? (() => true);
     const key = this.watched?.key();
@@ -195,7 +200,7 @@ export class LateAnswers {
         body();
       } else {
         if (sameRecord && onRecord) onRecord();
-        else if (!this.destroyed) reread?.();
+        else if (!this.destroyed) reread?.(outcome);
         this.say(outcome);
       }
       if (outcome !== 'failed' && key) {

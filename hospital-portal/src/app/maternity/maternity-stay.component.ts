@@ -430,7 +430,10 @@ export class MaternityStayComponent implements OnChanges {
               this.translate.instant('MATERNITY_STAY.ADMITTED', { patient: patientName }),
             );
             this.stay.set(stay);
-            if (!stay.roomBed && this.canAssignBed()) this.loadBeds();
+            // Third review of #1809: a read of the stay still on its way was asked before the
+            // admission: its answer would put « not admitted » back. It is asked again.
+            if (this.loading()) this.load();
+            else if (!stay.roomBed && this.canAssignBed()) this.loadBeds();
           }),
         error: (err: unknown) =>
           settle('failed', () => {
@@ -453,6 +456,7 @@ export class MaternityStayComponent implements OnChanges {
       next: (updated) =>
         settle('saved', () => {
           this.stay.set(updated);
+          if (this.loading()) this.load();
           this.toast.success(
             this.translate.instant(
               physicianAsked

@@ -1267,4 +1267,44 @@ describe('MaternityComponent: an answer that comes late touches nothing of what 
     expect(cmp.messages().map((m) => m.id)).toEqual(['m-a']);
     expect(cmp.messageDraft).toBe('Vu, et à revoir demain');
   });
+
+  // Third review of #1809: a read asked BEFORE a save, answered after it, does not undo it on screen.
+  it('a message sent while its thread is still being read is not lost when the earlier read answers', () => {
+    const cmp = fixture.componentInstance;
+    const firstRead = new Subject<never[]>();
+    referrals.messages.and.returnValue(firstRead);
+    cmp.openReferral(referral('r-a'));
+    expect(cmp.messagesLoading()).toBeTrue();
+    // The thread as the server has it once the message is sent.
+    referrals.messages.and.returnValue(
+      of([{ id: 'm-old' }, { id: 'm-new', body: 'Vu' }] as never[]),
+    );
+    referrals.postMessage.and.returnValue(of({ id: 'm-new', body: 'Vu' }) as never);
+    cmp.messageDraft = 'Vu';
+
+    cmp.sendMessage();
+    // The read asked before the send answers last, with the thread as it was.
+    firstRead.next([{ id: 'm-old' }] as never[]);
+
+    expect(cmp.messages().map((m) => m.id)).toEqual(['m-old', 'm-new']);
+    expect(cmp.messageDraft).toBe('');
+  });
+
+  it('a history reviewed while the board is still being read is not shown unreviewed when the earlier read answers', () => {
+    const cmp = fixture.componentInstance;
+    const row = { id: 'h-1', patientId: 'p-1', reviewedByProvider: false };
+    cmp.histories.set([row as never]);
+    const firstRead = new Subject<never>();
+    maternity.search.and.returnValue(firstRead);
+    cmp.loadBoard(false);
+    maternity.search.and.returnValue(
+      of({ ...emptyPage, content: [{ ...row, reviewedByProvider: true }] }) as never,
+    );
+    maternity.markReviewed.and.returnValue(of({ ...row, reviewedByProvider: true }) as never);
+
+    cmp.markReviewed(row as never);
+    firstRead.next({ ...emptyPage, content: [row] } as never);
+
+    expect(cmp.histories()[0].reviewedByProvider).toBeTrue();
+  });
 });

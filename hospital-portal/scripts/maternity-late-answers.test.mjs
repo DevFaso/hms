@@ -387,6 +387,15 @@ function saveProblems(name, text) {
       );
       continue;
     }
+    // A save that names nothing to read again says why, in the comment above it.
+    if (given[2] === 'null') {
+      const above = text.slice(0, text.lastIndexOf('\n', m.index)).split('\n').pop() ?? '';
+      if (!/^\s*\/\//.test(above)) {
+        out.push(
+          `${name}:${line}: a save reads nothing again after it (reread null) and no comment above it says why`,
+        );
+      }
+    }
     const scope = /^this\.(\w+)$/.exec(given[1])?.[1];
     if (given[1] !== 'null' && !(scope && scopes.has(scope))) {
       out.push(`${name}:${line}: the form of a save is not a draft of the component (${given[1]})`);
@@ -447,9 +456,6 @@ function resetProblems(name, text) {
   }
   return out;
 }
-
-/** What empties a signal: no row, no record, no page. */
-const EMPTY = String.raw`(?:\[\]|null|undefined|0)`;
 
 /**
  * 2, second review of #1809: the rows on screen are those of what is selected NOW. A read that fails
@@ -541,6 +547,79 @@ function staleRowProblems(name, text) {
   return [...new Set(out)];
 }
 
+/**
+ * Third review of #1809, two ways a save that succeeded left the screen as if it had not:
+ *  - a form that keeps what was typed when it closes and is not emptied when it opens (the partograph
+ *    entry) was emptied only by the `body` of its save, which does not run once the form was dismissed:
+ *    opened again it offered the saved values, to be saved a second time. A function that opens a form
+ *    (it changes the draft, and is neither the one that closes it nor its save) empties or fills
+ *    something of it, or the save of that form empties what it sent in its `onRecord`;
+ *  - what a read fills, patched from the answer of a save while a read of it was still on its way: the
+ *    read, asked before the save, put it back as it was (a message sent was gone from its thread). A
+ *    save that patches what a read fills also asks for that read again.
+ */
+function savedButShownUnsavedProblems(name, text) {
+  const out = [];
+  const members = membersOf(text);
+  const bodyOf = (member) => members.find((m) => m.name === member)?.body ?? '';
+  const subs = subscriptions(text);
+  // What each read fills, itself or through a function it hands its answer to.
+  const readers = new Map();
+  for (const sub of subs) {
+    if (sub.kind !== 'read' || !sub.callbacks.next) continue;
+    const code = [
+      sub.callbacks.next,
+      ...[...sub.callbacks.next.matchAll(/this\.(\w+)\(/g)].map((call) => bodyOf(call[1])),
+    ].join('\n');
+    for (const set of code.matchAll(/this\.(\w+)\.set\(/g)) {
+      if (!readers.has(set[1])) readers.set(set[1], new Set());
+      readers.get(set[1]).add(sub.member);
+    }
+  }
+  for (const sub of subs) {
+    if (sub.kind !== 'save' || !sub.callbacks.next) continue;
+    const where = `${name}:${sub.line} (${sub.member})`;
+    const next = sub.callbacks.next;
+    const begun = /late\.beginSave\(/.exec(bodyOf(sub.member));
+    const given = begun ? callArguments(bodyOf(sub.member), begun.index + begun[0].length - 1) : [];
+    const scope = /^this\.(\w+Scope)$/.exec(given[1] ?? '')?.[1];
+    const settled = callArguments(next, next.indexOf(`${sub.handle}(`) + sub.handle.length);
+    const emptiesWhatWasSent = settled.length === 3 && /this\.\w+(?:\.\w+)* = /.test(settled[2]);
+    if (scope && !emptiesWhatWasSent) {
+      for (const { name: member, body } of members) {
+        if (member === sub.member || !body.includes(`this.${scope}.changed()`)) continue;
+        const closes = /this\.\w+\.set\((?:false|null)\)/.test(body);
+        const fills =
+          /\n\s*this\.\w+(?:\.\w+)* = /.test(body) ||
+          /this\.\w+\.set\((?!(?:true|false|null)\))/.test(body);
+        if (!closes && !fills) {
+          out.push(
+            `${where}: ${member}() opens the form without emptying it, and the save does not empty what it sent (onRecord)`,
+          );
+        }
+      }
+    }
+    const called = [...next.matchAll(/this\.(\w+)\(/g)].map((call) => call[1]);
+    const code = [next, ...called.map((callee) => bodyOf(callee))].join('\n');
+    for (const patch of code.matchAll(/this\.(\w+)\.(?:set|update)\(/g)) {
+      const filledBy = readers.get(patch[1]);
+      if (!filledBy) continue;
+      const asksAgain = [...code.matchAll(/this\.(\w+)\(/g)].some((call) =>
+        [...filledBy].some(
+          (reader) =>
+            call[1] === reader || reaches(text, call[1], new RegExp(String.raw`this\.${reader}\(`)),
+        ),
+      );
+      if (!asksAgain) {
+        out.push(
+          `${where}: patches ${patch[1]}, which a read fills, and does not ask for that read again if it is on its way`,
+        );
+      }
+    }
+  }
+  return [...new Set(out)];
+}
+
 /** 3. A patient picked in a template changes a draft, the record, or what is read. */
 function pickerProblems(name, template, text) {
   const out = [];
@@ -568,6 +647,7 @@ const allProblems = (changed = new Map()) => [
       ...saveProblems(name, now),
       ...resetProblems(name, now),
       ...staleRowProblems(name, now),
+      ...savedButShownUnsavedProblems(name, now),
     ];
   }),
   ...[...templates].flatMap(([name, template]) => {
@@ -782,8 +862,8 @@ test('maternity tabs: the scan refuses a form opened or closed without a word to
   // The save that ended in place and lowers the flag itself.
   const inPlace = mutated('labor-tab.ts', (text) =>
     text.replace(
-      '            this.entryForm = {};\n            this.closeEntryForm();',
-      '            this.entryForm = {};\n            this.entryFormOpen.set(false);',
+      '              this.closeEntryForm();\n            },\n            // Only what was sent',
+      '              this.entryFormOpen.set(false);\n            },\n            // Only what was sent',
     ),
   );
   assert.match(
@@ -795,8 +875,8 @@ test('maternity tabs: the scan refuses a form opened or closed without a word to
 test('maternity tabs: the scan refuses a save that does not say what is read again after it', () => {
   const unsaid = mutated('prenatal-tab.ts', (text) =>
     text.replace(
-      'this.late.beginSave(this.rescheduleBusy, this.rescheduleScope, null)',
-      'this.late.beginSave(this.rescheduleBusy, this.rescheduleScope)',
+      'this.late.beginSave(this.reminderBusy, this.reminderScope, null)',
+      'this.late.beginSave(this.reminderBusy, this.reminderScope)',
     ),
   );
   assert.match(
@@ -901,5 +981,50 @@ test('maternity tabs: the scan refuses rows left on screen under another choice 
   assert.match(
     allProblems(record).join('\n'),
     /maternity-stay\.component\.ts \(ngOnChanges\): changes the record and leaves beds/,
+  );
+});
+
+test('maternity tabs: the scan refuses a save that succeeded and leaves the screen as if it had not', () => {
+  // Third review of #1809: the entry form keeps its draft and is not emptied when it opens; emptied
+  // only in the body of its save, it offered the saved values again once dismissed.
+  const keptDraft = mutated('labor-tab.ts', (text) =>
+    text.replace(
+      /\n\s*if \(JSON\.stringify\(this\.entryForm\) === sentEntry\) this\.entryForm = \{\};\n/,
+      '\n',
+    ),
+  );
+  assert.match(
+    allProblems(keptDraft).join('\n'),
+    /labor-tab\.ts:\d+ \(submitEntry\): openEntryForm\(\) opens the form without emptying it, and the save does not empty what it sent/,
+  );
+
+  // A message joined to its thread while the thread is still being read.
+  const patched = mutated('maternity.ts', (text) =>
+    text.replace(
+      '          if (this.messagesLoading()) this.loadMessages(referral.id);\n          else this.messages.update',
+      '          this.messages.update',
+    ),
+  );
+  assert.match(
+    allProblems(patched).join('\n'),
+    /maternity\.ts:\d+ \(sendMessage\): patches messages, which a read fills, and does not ask for that read again/,
+  );
+
+  // The same through a function the save hands its answer to (a row of the board).
+  const row = mutated('maternity.ts', (text) =>
+    text.replace('    if (this.historiesLoading()) this.loadBoard(false);\n', ''),
+  );
+  assert.match(
+    allProblems(row).join('\n'),
+    /maternity\.ts:\d+ \(markReviewed\): patches histories, which a read fills/,
+  );
+
+  // Nothing to read again, and nothing says why.
+  const unexplained = mutated('prenatal-tab.ts', (text) =>
+    text.replace('    // A reminder changes nothing this tab shows.\n', '\n'),
+  );
+  assert.match(
+    allProblems(unexplained).join('\n'),
+    /prenatal-tab\.ts:\d+: a save reads nothing again after it \(reread null\) and no comment above it says why/,
   );
 });

@@ -698,6 +698,41 @@ describe('PrenatalTabComponent', () => {
       expect(component.schedule()).toBeNull();
     });
 
+    // Third review of #1809: another patient picked and the first come back to before the answer.
+    for (const generated of ['before', 'after'] as const) {
+      it(`a reschedule that ends after another patient was picked and the first come back to moves the visit in the schedule generated ${generated} the answer`, () => {
+        generateFor(schedule());
+        const pending = sendReschedule();
+        component.closeReschedule();
+        component.onPatientPicked({ id: 'p-2' } as PatientResponse);
+        // Back to the first patient; her schedule is read as it was before the save.
+        const read = new Subject<PrenatalScheduleResponse>();
+        service.schedule.and.returnValue(read);
+        component.onPatientPicked({ id: 'p-1' } as PatientResponse);
+        component.lmpDate = '2026-05-10';
+        component.generate();
+        if (generated === 'before') read.next(schedule());
+
+        pending.next({});
+        if (generated === 'after') read.next(schedule());
+
+        const row = component.schedule()?.existingAppointments[0];
+        expect([row?.appointmentDate, row?.startTime]).toEqual(['2026-10-08', '10:30']);
+        expect(component.generating()).toBeFalse();
+      });
+    }
+
+    it('a reschedule that fails after another patient was picked and the first come back to moves nothing', () => {
+      generateFor(schedule());
+      const pending = sendReschedule();
+      component.onPatientPicked({ id: 'p-2' } as PatientResponse);
+      generateFor(schedule());
+
+      pending.error(new HttpErrorResponse({ status: 400, error: { message: 'Refusé' } }));
+
+      expect(component.schedule()?.existingAppointments[0].appointmentDate).toBe('2026-10-01');
+    });
+
     it('a reschedule that ends in place still moves the visit and closes its dialog', () => {
       generateFor(schedule());
       const pending = sendReschedule();

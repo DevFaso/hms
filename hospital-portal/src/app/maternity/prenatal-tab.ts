@@ -260,6 +260,7 @@ export class PrenatalTabComponent implements OnInit {
         if (!current()) return;
         this.schedule.set(schedule);
         this.generating.set(false);
+        this.showMovedVisits();
       },
       error: (err: unknown) => {
         if (!current()) return;
@@ -357,13 +358,20 @@ export class PrenatalTabComponent implements OnInit {
       this.toast.error(message);
       return;
     }
-    // Nothing to read again: the schedule on screen is the one generated here, and the answer is put
-    // in its row (below) whether the dialog is still open or not.
-    const settle = this.late.beginSave(this.rescheduleBusy, this.rescheduleScope, null);
     // Review of #1752: what was sent; a refusal that comes back after the dialog moved on is not this one's.
     const sentChoice = this.rescheduleChoice();
     const sentDate = this.rescheduleDate;
     const sentTime = this.rescheduleTime;
+    // The visit's new day is the patient's, not the dialog's: it is put in its row whenever the
+    // schedule on screen holds that visit, the dialog dismissed or not (review of #1809), and also
+    // after another patient was picked and this one come back to before the answer (third review).
+    const moved = (): void => {
+      this.movedVisits.set(target.appointmentId, { date: sentDate, time: sentTime });
+      this.showMovedVisits();
+    };
+    const settle = this.late.beginSave(this.rescheduleBusy, this.rescheduleScope, (outcome) => {
+      if (outcome !== 'failed') moved();
+    });
     this.prenatalService
       .reschedule({
         appointmentId: target.appointmentId,
@@ -384,27 +392,7 @@ export class PrenatalTabComponent implements OnInit {
               this.toast.success(this.translate.instant('PRENATAL.RESCHEDULED'));
               this.closeReschedule();
             },
-            // Review of #1809: the visit's new day is the patient's, not the dialog's. The dialog
-            // dismissed while the save was on its way, the row kept the old date after success.
-            () => {
-              // Patch the row in place rather than re-running generate(): the
-              // generate form is live state the user may have edited or cleared
-              // since, so regenerating could toast a spurious required-fields
-              // error or repaint the table with a different LMP's cadence.
-              const appointmentId = target.appointmentId;
-              this.schedule.update((s) =>
-                s
-                  ? {
-                      ...s,
-                      existingAppointments: (s.existingAppointments ?? []).map((a) =>
-                        a.appointmentId === appointmentId
-                          ? { ...a, appointmentDate: sentDate, startTime: sentTime }
-                          : a,
-                      ),
-                    }
-                  : s,
-              );
-            },
+            () => moved(),
           ),
         error: (err: unknown) =>
           settle('failed', () => {
@@ -430,6 +418,33 @@ export class PrenatalTabComponent implements OnInit {
             this.toast.error(this.reasonOr(err, 'PRENATAL.RESCHEDULE_ERROR'));
           }),
       });
+  }
+
+  /** The visits a reschedule moved, until the schedule on screen shows them. */
+  private readonly movedVisits = new Map<string, { date: string; time: string }>();
+
+  /**
+   * Puts the visits moved in their rows. The row is patched in place rather than re-running
+   * generate(): the generate form is live state the user may have edited or cleared since, so
+   * regenerating could toast a spurious required-fields error or repaint the table with a different
+   * LMP's cadence. A schedule still being read was asked for before the visit moved: the move is kept
+   * until that read answers, and put in its rows too.
+   */
+  private showMovedVisits(): void {
+    if (this.movedVisits.size > 0) {
+      this.schedule.update((s) =>
+        s
+          ? {
+              ...s,
+              existingAppointments: (s.existingAppointments ?? []).map((a) => {
+                const moved = this.movedVisits.get(a.appointmentId);
+                return moved ? { ...a, appointmentDate: moved.date, startTime: moved.time } : a;
+              }),
+            }
+          : s,
+      );
+    }
+    if (!this.generating()) this.movedVisits.clear();
   }
 
   /* ── Reminder ── */
