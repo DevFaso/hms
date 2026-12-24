@@ -242,6 +242,7 @@ describe('DischargeComponent — encounter picker label', () => {
     fixture.detectChanges();
     approve.click();
     const again = http.expectOne((r) => r.url.endsWith('/discharge-approvals/ap-1/approve'));
-    expect(again.request.body.confirmedOpenAlerts).toEqual(['al-1', 'al-2']);
+    // Re-test of R117 (F4): the alert raised since the list was read is listed first.
+    expect(again.request.body.confirmedOpenAlerts).toEqual(['al-2', 'al-1']);
   });
 });

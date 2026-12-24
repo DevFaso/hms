@@ -86,6 +86,8 @@ public class MllpInboundAdtVisitProjectionServiceImpl
     private static final String NULL_HOSPITAL_PLACEHOLDER = "<null>";
 
     private final AdmissionRepository admissionRepository;
+    // QA R117-I-01: the auto-created stay is checked under the patient row lock.
+    private final com.example.hms.repository.PatientRepository patientRepository;
     private final EncounterRepository encounterRepository;
     private final AdtVisitSyncProperties properties;
 
@@ -458,7 +460,10 @@ public class MllpInboundAdtVisitProjectionServiceImpl
 
         // QA D304: one open stay per patient, on this path too. An A01 for a
         // patient already in a bed does not open a second, bedless stay.
-        if (admissionRepository.existsOpenAdmissionBlocking(ctx.patient.getId(), ctx.hospitalId)) {
+        // QA R117-I-01: under the patient row lock, like the in-app admission: the cross-hospital half of the
+        // rule is no longer the database's, so this path must not race an admission at another hospital.
+        if (com.example.hms.service.support.OpenStayRule.refusalUnderPatientLock(
+                patientRepository, admissionRepository, ctx.patient.getId(), ctx.hospitalId).isPresent()) {
             log.warn("ADT auto-create skipped — patient {} already has an open admission at hospital {}",
                 ctx.patient.getId(), ctx.hospitalId);
             return Optional.empty();

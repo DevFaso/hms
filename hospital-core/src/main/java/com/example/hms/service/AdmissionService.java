@@ -89,6 +89,13 @@ public interface AdmissionService {
     AdmissionResponseDTO getCurrentAdmissionForPatient(UUID patientId);
 
     /**
+     * Re-test of QA R117-I-01: the acting hospital's open stays whose patient has left in labour for another
+     * hospital, so the ward and the maternity screens say the stay is still to be closed. One row per stay; of one
+     * patient only when {@code patientId} is given. Empty without an acting hospital.
+     */
+    List<com.example.hms.payload.dto.StayLeftInLabourDTO> getOpenStaysLeftInLabour(UUID patientId);
+
+    /**
      * Create order set template
      */
     AdmissionOrderSetResponseDTO createOrderSet(AdmissionOrderSetRequestDTO request);

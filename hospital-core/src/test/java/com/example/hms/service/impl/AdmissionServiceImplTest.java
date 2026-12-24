@@ -287,8 +287,10 @@ class AdmissionServiceImplTest {
         when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
-        when(admissionRepository.existsOpenAdmissionBlocking(patientId, hospitalId)).thenReturn(true);
-        when(admissionRepository.existsOpenAdmissionAt(patientId, hospitalId)).thenReturn(true, false);
+        java.time.LocalDateTime since = java.time.LocalDateTime.now().minusDays(1);
+        when(admissionRepository.findOpenStayRowsOfPatient(patientId)).thenReturn(
+            List.of(new com.example.hms.payload.dto.OpenStayRow(UUID.randomUUID(), patientId, hospitalId, since, false)),
+            List.of(new com.example.hms.payload.dto.OpenStayRow(UUID.randomUUID(), patientId, UUID.randomUUID(), since, false)));
 
         assertThatThrownBy(() -> service.admitPatient(request))
             .isInstanceOf(com.example.hms.exception.ConflictException.class)
@@ -300,7 +302,7 @@ class AdmissionServiceImplTest {
         // The check runs under the patient row lock, so two concurrent admits serialise.
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(patientRepository, admissionRepository);
         order.verify(patientRepository).lockByIdUnscoped(patientId);
-        order.verify(admissionRepository).existsOpenAdmissionBlocking(patientId, hospitalId);
+        order.verify(admissionRepository).findOpenStayRowsOfPatient(patientId);
         verify(admissionRepository, never()).save(any());
     }
 
