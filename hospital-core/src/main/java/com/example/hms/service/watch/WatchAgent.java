@@ -75,8 +75,8 @@ public abstract class WatchAgent {
         return switch (finding.getRule()) {
             case SERVER_ERROR, DATABASE_REFUSAL, CHECK_FAILED -> checkErrorAgain(finding, now);
             case SLOW_RESPONSE -> checkSlowAgain(finding, now);
-            case DISPENSE_WITHOUT_STOCK_MOVEMENT, DUPLICATE_PAYMENT, SIGNED_WITHOUT_SIGNATURE -> recordNow != null && repeatsTheSame(finding, recordNow)
-                ? WatchVerdict.REPEATED : WatchVerdict.GONE;
+            // Every other rule is about one record: read again, it is still so or it is not.
+            default -> recordNow != null && repeatsTheSame(finding, recordNow) ? WatchVerdict.REPEATED : WatchVerdict.GONE;
         };
     }
 
