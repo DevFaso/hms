@@ -263,4 +263,27 @@ class LoginAttemptServiceTest {
             .isEqualTo(LoginAttemptService.PasswordCheck.LOCKED);
         assertThat(compared[0]).isFalse();
     }
+
+    /** The watch agents count locks: one per lock, told nothing about whose, and never at the cost of the answer. */
+    @Test
+    void aLockIsToldOnceAndAListenerThatBreaksChangesNothing() {
+        java.util.concurrent.atomic.AtomicInteger told = new java.util.concurrent.atomic.AtomicInteger();
+        service.setLockListener(told::incrementAndGet);
+        UUID id = UUID.randomUUID();
+        account("nurse1", id);
+
+        fail("nurse1", LoginAttemptService.MAX_ATTEMPTS - 1);
+        assertThat(told).hasValue(0);
+        fail("nurse1", 1);
+        assertThat(told).as("the name and the account lock together: one lock").hasValue(1);
+        fail("nurse1", 3);
+        assertThat(told).as("wrong passwords on a locked account lock nothing new").hasValue(1);
+
+        service.setLockListener(() -> {
+            throw new IllegalStateException("the listener broke");
+        });
+        account("nurse2", UUID.randomUUID());
+        fail("nurse2", LoginAttemptService.MAX_ATTEMPTS);
+        assertThat(service.isLocked("nurse2")).isTrue();
+    }
 }

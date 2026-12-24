@@ -130,6 +130,8 @@ class WatchAgentsIT {
     @Autowired
     private BloodBankWatchAgent bloodBankAgent;
     @Autowired
+    private com.example.hms.security.LoginAttemptService signInThrottle;
+    @Autowired
     private com.example.hms.cdshooks.rules.CdsRuleEngine medicineChecks;
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
@@ -391,6 +393,18 @@ class WatchAgentsIT {
             + "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'Test', 'SIGNED', false, false, false, false, false, false, "
             + "false, ?, ?, ?, now(), now())", id, PATIENT, HOSPITAL, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
             signedAt == null ? null : stored(signedAt), signer, digest);
+    }
+
+    /** The sign-in throttle the application runs is wired to the agents: a lock there is counted here. */
+    @Test
+    void theSignInThrottleTellsTheAgentsOfALock() {
+        LocalDateTime before = LocalDateTime.now().minusSeconds(1);
+        String name = "watch-it-" + UUID.randomUUID();
+        for (int attempt = 0; attempt < 5; attempt++) {
+            signInThrottle.recordFailure(name);
+        }
+
+        assertThat(activityLog.locksBetween(before, LocalDateTime.now().plusSeconds(1))).hasSize(1);
     }
 
     /** The engine the application runs is wired to the agents: a check that breaks there reaches the page. */

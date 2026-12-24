@@ -123,7 +123,8 @@ class MainWatchAgentTest {
             new PrescribingWatchAgent(repository, activityLog, properties),
             new LabWatchAgent(repository, activityLog, properties),
             new StayWatchAgent(repository, activityLog, properties),
-            new BloodBankWatchAgent(repository, activityLog, properties)), repository, activityLog, properties, clock, transactions);
+            new BloodBankWatchAgent(repository, activityLog, properties),
+            new SignInWatchAgent(repository, activityLog, properties)), repository, activityLog, properties, clock, transactions);
     }
 
     private WatchFinding keep(WatchFinding finding) {
@@ -722,6 +723,36 @@ class MainWatchAgentTest {
         assertThat(only().getReferenceId()).isEqualTo(transfusion);
         roundAfter(31);
         assertThat(saved).as("one transfusion is one finding").hasSize(1);
+    }
+
+    @Test
+    void afewLockedAccountsAreOrdinaryAndABurstIsOneConfirmedIssue() {
+        for (int lock = 0; lock < SignInWatchAgent.BURST - 1; lock++) {
+            clock.move(Duration.ofSeconds(20));
+            activityLog.noteLock();
+        }
+        roundAfter(5);
+        assertThat(saved).as("people forget passwords").isEmpty();
+
+        clock.move(Duration.ofSeconds(20));
+        activityLog.noteLock();
+        roundAfter(5);
+        assertThat(only().getRule()).isEqualTo(WatchRule.LOCKOUT_BURST);
+        assertThat(only().getFunction()).isEqualTo(WatchFunction.SIGNING_IN);
+        assertThat(only().getRoute()).as("a count, never an account").isEqualTo("account-locks");
+        roundAfter(31);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
+        assertThat(only().getSeverity()).isEqualTo(WatchSeverity.HIGH);
+        roundAfter(31);
+        assertThat(only().getOccurrences()).as("the same locks read again add nothing").isEqualTo(1);
+
+        clock.move(Duration.ofSeconds(5));
+        activityLog.noteLock();
+        roundAfter(5);
+        assertThat(only().getOccurrences()).as("one more lock in the same burst").isEqualTo(2);
+
+        roundAfter(700);
+        assertThat(only().getOccurrences()).as("the burst is over").isEqualTo(2);
     }
 
     private static final class MovingClock extends Clock {

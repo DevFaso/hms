@@ -1158,7 +1158,8 @@
       "PRESCRIBING": "Prescribing",
       "LAB": "Laboratory",
       "STAYS": "Hospital stays",
-      "BLOOD_BANK": "Blood bank"
+      "BLOOD_BANK": "Blood bank",
+      "SIGN_IN": "Sign-in"
     },
     "FUNCTION": {
       "DISPENSING": "Dispensing",
@@ -1178,7 +1179,10 @@
       "TRANSFERS": "Transfers",
       "BLOOD_STOCK": "Blood stock and groups",
       "BLOOD_REQUESTS": "Blood requests",
-      "TRANSFUSIONS": "Transfusions"
+      "TRANSFUSIONS": "Transfusions",
+      "SIGNING_IN": "Signing in and out",
+      "SECOND_STEP": "Second step of sign-in",
+      "ACCOUNT_ACCESS": "Passwords and account access"
     },
     "STATE": {
       "WORKING": "Working",
@@ -1203,7 +1207,8 @@
       "SIGNED_WITHOUT_SIGNATURE": "A prescription has a signing time, but the signer or the proof of signature is missing.",
       "CRITICAL_RESULT_WITHOUT_ALERT": "A critical lab result was released, but its alert was never written.",
       "CLOSED_STAY_HOLDS_BED": "A stay was closed, but it still holds its bed.",
-      "TRANSFUSION_WITHOUT_SAFEGUARD": "A transfusion was recorded without a safeguard: one person checked alone, or the bag or the patient is not the request’s."
+      "TRANSFUSION_WITHOUT_SAFEGUARD": "A transfusion was recorded without a safeguard: one person checked alone, or the bag or the patient is not the request’s.",
+      "LOCKOUT_BURST": "Several accounts were locked after wrong passwords within ten minutes."
     },
     "SPEAKER": {
       "WATCH": "Watch agent",
@@ -1222,7 +1227,8 @@
       "ALL_GOOD": "Everything I follow is working.",
       "NOTHING_SEEN": "Nobody has used my functions today.",
       "NOTED": "Noted.",
-      "BROKE_ONCE": "Checked: it broke once, and once is enough to record it."
+      "BROKE_ONCE": "Checked: it broke once, and once is enough to record it.",
+      "BURST_SEEN": "Checked: it happened, whether or not it happens again."
     },
     "COLUMN": {
       "NUMBER": "No.",

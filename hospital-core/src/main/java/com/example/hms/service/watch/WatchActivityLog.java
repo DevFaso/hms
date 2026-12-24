@@ -32,12 +32,17 @@ public class WatchActivityLog {
     static final int FAILURES_PER_ROUTE = 100;
     /** Where a request has its method, a medicine check has this. */
     static final String CHECK = "CHECK";
+    /** And an account lock has this. */
+    static final String LOCK = "LOCK";
+    /** The account locks remembered: their times only. */
+    static final int LOCKS_KEPT = 500;
 
     private final Clock clock;
     private final LocalDateTime startedAt;
     private final Deque<WatchActivity> recent = new ArrayDeque<>();
     private final Map<String, Deque<WatchActivity>> unreadFailures = new HashMap<>();
     private final Map<Use, Integer> unsavedUses = new HashMap<>();
+    private final Deque<LocalDateTime> locks = new ArrayDeque<>();
 
     public WatchActivityLog(Clock clock) {
         this.clock = clock;
@@ -46,6 +51,19 @@ public class WatchActivityLog {
 
     public void note(WatchFunction function, String method, boolean readsOnly, String route, int status, long durationMs) {
         note(function, method, readsOnly, route, status, status >= 500 ? WatchRule.SERVER_ERROR : null, durationMs);
+    }
+
+    /** An account was locked after wrong passwords: the time only, never whose. */
+    synchronized void noteLock() {
+        if (locks.size() == LOCKS_KEPT) {
+            locks.removeFirst();
+        }
+        locks.addLast(now(clock));
+    }
+
+    /** When accounts were locked after {@code after} and no later than {@code until}, oldest first. */
+    synchronized List<LocalDateTime> locksBetween(LocalDateTime after, LocalDateTime until) {
+        return locks.stream().filter(at -> at.isAfter(after) && !at.isAfter(until)).toList();
     }
 
     /** A medicine check that broke inside a request: {@code check} is its fixed code, never what was prescribed. */

@@ -1,6 +1,6 @@
 # Watch agents
 
-Agents that follow what people do in pharmacy, billing, prescribing, the laboratory, hospital stays and the blood bank, and list the
+Agents that follow what people do in pharmacy, billing, prescribing, the laboratory, hospital stays, the blood bank and sign-in, and list the
 problems they confirm. On for the dev environment only (`app.watch.enabled`, variable `WATCH_AGENTS_ENABLED`). Page:
 `/super-admin/watch`, super admin only.
 
@@ -9,7 +9,8 @@ problems they confirm. On for the dev environment only (`app.watch.enabled`, var
 1. `WatchActivityInterceptor` notes each finished request on a watched route: method, route pattern, response code, time
    taken. No patient, user, body or query string.
 2. Every 15 seconds the watch agents (`PharmacyWatchAgent`, `BillingWatchAgent`, `PrescribingWatchAgent`,
-   `LabWatchAgent`, `StayWatchAgent`, `BloodBankWatchAgent`) report what looks wrong.
+   `LabWatchAgent`, `StayWatchAgent`, `BloodBankWatchAgent`,
+   `SignInWatchAgent`) report what looks wrong.
 3. The main agent (`MainWatchAgent`) asks the agent that reported it to check again after 30 seconds.
 4. Found again: confirmed, numbered, in the Excel file under its severity. Not found again: dismissed. Not used enough
    since: asked again later, and the function stays orange; after 24 hours it is dismissed. A refused request (4xx)
@@ -34,6 +35,7 @@ A second check only reads. It never repeats a person's action, so it cannot crea
 | Critical result without alert | a released lab result is flagged critical and has no alert stamp | still so when read again | Critical |
 | Closed stay holds a bed | a stay that was discharged, cancelled, or closed by a death or in error still has an open bed stay | still so when read again | High |
 | Transfusion without a safeguard | a transfusion was hung and checked by the same staff member, or its bag was issued for another request, or its patient is not that of the request | still so when read again | Critical |
+| Burst of locked accounts | 5 accounts or sign-in names are locked after wrong passwords within 10 minutes | at the second check, whether or not it goes on | High |
 
 A payment a patient declared is compared with the ones declared beside it when it is confirmed, however late.
 A database refusal is an issue of its own, apart from a server error on the same route, and keeps the 400 people
@@ -66,6 +68,13 @@ The blood bank agent follows the blood stock and groups, blood requests (crossma
 at the bedside. The application refuses a transfusion one person checks alone, a bag issued for another request and a
 patient who is not the request's; the rule reads the saved transfusion for the same three, by id, so a path that went
 round those checks shows. It does not judge compatibility: that needs the groups, which the agent never reads.
+
+The sign-in agent follows signing in and out, the second step, and passwords and account access. The sign-in throttle
+tells it that an account was locked, and nothing else: no name, no account, no address. Five locks within ten minutes
+are reported once, as a count; more locks in the same burst add to it. A burst can be people guessing passwords or a
+sign-in that stopped working. The locks are counted on each server apart and forgotten at a restart. The routes asked all
+the time (`/auth/ping`, `/auth/token/refresh`, `/auth/csrf-token`) are not watched: they would push the other requests
+out of the log.
 
 These are fixed rules. No AI model is called and nothing leaves the server. To find a duplicate, the payment rule compares
 who paid, who recorded it and the reference typed; a finding keeps none of them, only the ids of the two payments.
