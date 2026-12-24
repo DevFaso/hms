@@ -4102,7 +4102,7 @@ class EncounterServiceImplTest {
         UUID other = UUID.randomUUID();
         when(roleValidator.requireActiveHospitalId()).thenReturn(mine);
         // Unknown everywhere.
-        when(staffRepository.findByUsernameOrLicenseOrRoleCode("nobody")).thenReturn(java.util.Optional.empty());
+        when(staffRepository.findByUsernameOrLicenseOrRoleCode(org.mockito.ArgumentMatchers.eq("nobody"), any())).thenReturn(java.util.Optional.empty());
         // A doctor of another hospital.
         Hospital elsewhere = new Hospital();
         elsewhere.setId(other);
@@ -4112,7 +4112,7 @@ class EncounterServiceImplTest {
         theirs.setId(UUID.randomUUID());
         theirs.setHospital(elsewhere);
         theirs.setUser(theirUser);
-        when(staffRepository.findByUsernameOrLicenseOrRoleCode("dr.elsewhere")).thenReturn(java.util.Optional.of(theirs));
+        when(staffRepository.findByUsernameOrLicenseOrRoleCode(org.mockito.ArgumentMatchers.eq("dr.elsewhere"), any())).thenReturn(java.util.Optional.of(theirs));
 
         assertThat(service.getEncountersByDoctorIdentifier("nobody", java.util.Locale.FRENCH)).isEmpty();
         assertThat(service.getEncountersByDoctorIdentifier("dr.elsewhere", java.util.Locale.FRENCH)).isEmpty();
@@ -4136,7 +4136,7 @@ class EncounterServiceImplTest {
         deskRow.setId(UUID.randomUUID());
         deskRow.setHospital(here);
         deskRow.setUser(desk);
-        when(staffRepository.findByUsernameOrLicenseOrRoleCode("desk.here")).thenReturn(java.util.Optional.of(deskRow));
+        when(staffRepository.findByUsernameOrLicenseOrRoleCode(org.mockito.ArgumentMatchers.eq("desk.here"), any())).thenReturn(java.util.Optional.of(deskRow));
         when(roleValidator.isEncounterProvider(desk.getId(), mine)).thenReturn(false);
         assertThat(service.getEncountersByDoctorIdentifier("desk.here", java.util.Locale.FRENCH)).isEmpty();
 

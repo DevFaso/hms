@@ -122,7 +122,7 @@ public class ResultReviewServiceImpl implements ResultReviewService {
     public List<DoctorResultQueueItemDTO> getResultReviewQueue(UUID userId, UUID hospitalId) {
         log.info("Building result review queue for user: {}", userId);
 
-        Optional<Staff> staffOpt = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId);
+        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.acting(staffRepository, userId);
         if (staffOpt.isEmpty()) {
             return Collections.emptyList();
         }
@@ -247,7 +247,7 @@ public class ResultReviewServiceImpl implements ResultReviewService {
         if (hospitalId == null) {
             return 0;
         }
-        Optional<Staff> staffOpt = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId);
+        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.acting(staffRepository, userId);
         if (staffOpt.isEmpty()) {
             return 0;
         }
@@ -293,7 +293,7 @@ public class ResultReviewServiceImpl implements ResultReviewService {
     public List<ClinicalInboxItemDTO> getInboxItems(UUID userId) {
         log.info("Building clinical inbox items for user: {}", userId);
 
-        Optional<Staff> staffOpt = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId);
+        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.acting(staffRepository, userId);
         if (staffOpt.isEmpty()) {
             return Collections.emptyList();
         }

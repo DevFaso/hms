@@ -583,7 +583,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         }
 
         // --- Staff resolution ---
-        final Staff staff = resolveStaff(request);
+        final Staff staff = resolveStaff(request, hospital.getId());
 
         // staff must belong to hospital
         if (!staff.getHospital().getId().equals(hospital.getId())) {
@@ -812,7 +812,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         throw new FieldBusinessException("hospitalId", "appointment.hospital.required");
     }
 
-    private Staff resolveStaff(AppointmentRequestDTO request) {
+    private Staff resolveStaff(AppointmentRequestDTO request, UUID hospitalId) {
         if (request.getStaffId() != null) {
             return staffRepository.findById(request.getStaffId())
                 .orElseThrow(() -> new ResourceNotFoundException("staff.notfound", request.getStaffId()));
@@ -820,13 +820,13 @@ public class AppointmentServiceImpl implements AppointmentService {
             UUID userId = userRepository.findByEmail(request.getStaffEmail())
                 .orElseThrow(() -> new ResourceNotFoundException("user.notFoundByEmail", request.getStaffEmail()))
                 .getId();
-            return staffRepository.findByUserId(userId).stream().findFirst()
+            return com.example.hms.service.support.StaffRecords.at(staffRepository, userId, hospitalId)
                 .orElseThrow(() -> new ResourceNotFoundException("staff.notFoundByIdentifier", request.getStaffEmail()));
         } else if (request.getStaffUsername() != null) {
             UUID userId = userRepository.findByUsername(request.getStaffUsername())
                 .orElseThrow(() -> new ResourceNotFoundException(USER_NOT_FOUND_BY_USERNAME_KEY, request.getStaffUsername()))
                 .getId();
-            return staffRepository.findByUserId(userId).stream().findFirst()
+            return com.example.hms.service.support.StaffRecords.at(staffRepository, userId, hospitalId)
                 .orElseThrow(() -> new ResourceNotFoundException("staff.notFoundByIdentifier", request.getStaffUsername()));
         }
         throw new FieldBusinessException(FIELD_STAFF_ID, "appointment.staff.required");

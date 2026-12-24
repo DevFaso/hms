@@ -241,7 +241,7 @@ public class EncounterServiceImpl implements EncounterService {
             named = matches.isEmpty() ? null : matches.get(0);
         }
         if (named == null) {
-            named = staffRepository.findByUsernameOrLicenseOrRoleCode(typed).orElse(null);
+            named = staffRepository.findByUsernameOrLicenseOrRoleCode(typed, hospitalId).orElse(null);
         }
         if (named == null) {
             return null;
@@ -272,11 +272,11 @@ public class EncounterServiceImpl implements EncounterService {
         // Email?
         if (identifier.contains("@")) {
             java.util.List<Staff> matches = staffRepository.findByUserEmail(identifier);
-            if (!matches.isEmpty()) return matches.get(0).getId();
+            if (!matches.isEmpty()) return com.example.hms.service.support.StaffRecords.pick(matches, null).orElseThrow().getId();
         }
 
         // Username / license / role code
-        return staffRepository.findByUsernameOrLicenseOrRoleCode(identifier)
+        return staffRepository.findByUsernameOrLicenseOrRoleCode(identifier, null)
             .map(Staff::getId)
             .orElseThrow(() -> new ResourceNotFoundException("staff.notFoundByIdentifier", identifier));
     }
@@ -308,16 +308,19 @@ public class EncounterServiceImpl implements EncounterService {
 
     private UUID resolveStaffId(EncounterRequestDTO dto, Locale locale) {
         if (dto.getStaffId() != null) return dto.getStaffId();
+        // Named by a person's name or address: their record at the hospital of the visit, which is the acting one.
+        UUID here = com.example.hms.security.tenant.ActingScopeResolver.pinnedHospitalIdOrNull();
+        UUID hospitalId = here != null ? here : dto.getHospitalId();
         // Try staffIdentifier first
         if (dto.getStaffIdentifier() != null) {
-            Staff staff = staffRepository.findByUsernameOrLicenseOrRoleCode(dto.getStaffIdentifier())
+            Staff staff = staffRepository.findByUsernameOrLicenseOrRoleCode(dto.getStaffIdentifier(), hospitalId)
                 .orElse(null);
             if (staff != null) return staff.getId();
         }
         // Try staffEmail if present
         if (dto.getStaffEmail() != null) {
             List<Staff> staffList = staffRepository.findByUserEmail(dto.getStaffEmail());
-            if (!staffList.isEmpty()) return staffList.get(0).getId();
+            if (!staffList.isEmpty()) return com.example.hms.service.support.StaffRecords.pick(staffList, hospitalId).orElseThrow().getId();
         }
         throw new IllegalArgumentException(messageSource.getMessage("staff.identifier.required", null, locale));
     }

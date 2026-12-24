@@ -110,10 +110,15 @@ public class AuthBootstrapServiceImpl implements AuthBootstrapService {
         }
 
         // Staff profile (optional): the account's staff record, when it is this session's
-        // (SessionStaffRecord); every one of the account when no session narrows it.
-        Staff staff = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(user.getId())
-                .filter(s -> sessionRoles == null || SessionStaffRecord.describes(s, workRows))
-                .orElse(null);
+        // (SessionStaffRecord); every one of the account when no session narrows it. The account has
+        // one record per hospital (V743): the portal is given each of the session's, and names the
+        // one of the hospital it acts at.
+        List<Staff> accountRecords = staffRepository.findByUserId(user.getId());
+        List<Staff> sessionRecords = sessionRoles == null ? accountRecords
+                : SessionStaffRecord.describing(accountRecords, workRows);
+        Staff staff = (sessionRoles == null
+                ? com.example.hms.service.support.StaffRecords.pick(accountRecords, primaryHospitalId)
+                : SessionStaffRecord.of(accountRecords, workRows, primaryHospitalId)).orElse(null);
 
         UUID staffId = null;
         String staffRoleCode = null;
@@ -175,6 +180,10 @@ public class AuthBootstrapServiceImpl implements AuthBootstrapService {
                 .primaryHospitalName(primaryHospitalName)
                 .permittedHospitalIds(permittedHospitalIds)
                 .staffId(staffId)
+                .staffRecords(sessionRecords.stream()
+                        .filter(s -> s.getHospital() != null)
+                        .map(s -> new SessionBootstrapResponseDTO.StaffRecordRef(s.getHospital().getId(), s.getId()))
+                        .toList())
                 .staffRoleCode(staffRoleCode)
                 .departmentId(departmentId)
                 .departmentName(departmentName)

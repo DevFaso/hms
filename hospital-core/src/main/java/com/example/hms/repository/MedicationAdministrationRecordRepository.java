@@ -45,7 +45,6 @@ public interface MedicationAdministrationRecordRepository extends JpaRepository<
         LEFT JOIN FETCH su.patientProfile
         LEFT JOIN FETCH m.witnessUser wu
         LEFT JOIN FETCH wu.patientProfile
-        LEFT JOIN FETCH wu.staffProfile
         WHERE m.prescription.id IN :prescriptionIds
         ORDER BY m.scheduledTime DESC, m.administeredAt DESC NULLS LAST, m.createdAt DESC, m.id DESC
     """)

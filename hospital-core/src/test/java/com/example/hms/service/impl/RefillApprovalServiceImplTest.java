@@ -152,7 +152,7 @@ class RefillApprovalServiceImplTest {
 
     private void stubStaffResolution() {
         when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of(prescriber));
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.of(prescriber));
     }
 
     @Test
@@ -245,7 +245,7 @@ class RefillApprovalServiceImplTest {
         when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
         Staff someoneElse = new Staff();
         someoneElse.setId(UUID.randomUUID());
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of(someoneElse));
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.of(someoneElse));
         when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pendingRefill()));
 
         // QA D4904 (r82): the second doctor reads who may decide, never a bare « Accès refusé ».
@@ -274,7 +274,7 @@ class RefillApprovalServiceImplTest {
         department.setHeadOfDepartment(cover);
         prescriber.setDepartment(department);
         when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of(cover));
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.of(cover));
         // The caller acts at the prescribing hospital, where this staff record is theirs.
         lenient().when(roleValidator.getCurrentHospitalId()).thenReturn(prescribingHospitalId);
         lenient().when(staffRepository.findByUserIdAndHospitalId(userId, prescribingHospitalId))
@@ -391,7 +391,7 @@ class RefillApprovalServiceImplTest {
         // The account's first staff row is at another hospital; the head's row is the second.
         Staff elsewhere = new Staff();
         elsewhere.setId(UUID.randomUUID());
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of(elsewhere, cover));
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.of(elsewhere));
         RefillRequest pending = pendingRefill();
         when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pending));
         when(refillRequestRepository.save(any(RefillRequest.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -413,7 +413,7 @@ class RefillApprovalServiceImplTest {
         when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
         Staff someoneElse = new Staff();
         someoneElse.setId(UUID.randomUUID());
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of(someoneElse));
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.of(someoneElse));
         when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pendingRefill()));
         UUID unknown = UUID.randomUUID();
         when(refillRequestRepository.findById(unknown)).thenReturn(Optional.empty());
@@ -632,7 +632,7 @@ class RefillApprovalServiceImplTest {
         when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
         Staff someoneElse = new Staff();
         someoneElse.setId(UUID.randomUUID());
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of(someoneElse));
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.of(someoneElse));
         when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pendingRefill()));
 
         assertThatThrownBy(() -> service.pause(auth, refillId,
@@ -893,7 +893,7 @@ class RefillApprovalServiceImplTest {
     @DisplayName("resolveStaffId — fails when user has no staff record")
     void resolveStaffId_missing() {
         when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
-        when(staffRepository.findByUserId(userId)).thenReturn(List.of());
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.countPendingForProvider(auth))
                 .isInstanceOf(BusinessException.class)

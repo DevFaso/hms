@@ -53,7 +53,7 @@ public class PatientFlowServiceImpl implements PatientFlowService {
     public Map<String, List<PatientFlowItemDTO>> getPatientFlow(UUID userId) {
         log.debug("Building patient-flow board for user: {}", userId);
 
-        Optional<Staff> staffOpt = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId);
+        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.acting(staffRepository, userId);
         if (staffOpt.isEmpty()) {
             return Collections.emptyMap();
         }

@@ -18,17 +18,17 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * QA D1314: {@code User.patientProfile} and {@code User.staffProfile} are loaded
+ * QA D1314: {@code User.patientProfile} (and, until V743, the account's one staff record) is loaded
  * by a unique-key SELECT, forced by {@code @NotFound}. When a query fetches a
  * User, that SELECT runs once per ROW of the result, not once per user: a doctor
  * has no patient row, and a null answer is not remembered. A page of 200 orders
  * ran 200 {@code SELECT ... FROM clinical.patients WHERE user_id = ?} for the
  * same 30 doctors; the MAR ran 5,212. The only thing that avoids it is fetching
- * the two profiles in the query itself ({@code @Fetch(JOIN)} on the mapping does
+ * the profile in the query itself ({@code @Fetch(JOIN)} on the mapping does
  * not: tried, measured, 5,212 again).
  *
  * <p>So every {@code @EntityGraph} path or {@code JOIN FETCH} that reaches a User
- * must also fetch its profiles. {@link #NOT_YET} is the debt, counted per file so
+ * must also fetch its patient profile. {@link #NOT_YET} is the debt, counted per file so
  * it can only shrink: a repository off a hot path that D1314 did not touch.
  */
 @DisplayName("D1314: a query that fetches a User fetches its profiles")
@@ -70,7 +70,7 @@ class UserProfileFetchGuardTest {
             }
             for (String candidate : paths) {
                 boolean user = "user".equals(candidate) || candidate.endsWith(".user");
-                if (user && !(paths.contains(candidate + ".patientProfile") && paths.contains(candidate + ".staffProfile"))) {
+                if (user && !paths.contains(candidate + ".patientProfile")) {
                     found.add("graph path " + candidate);
                 }
             }
@@ -104,7 +104,7 @@ class UserProfileFetchGuardTest {
     @DisplayName("the scan sees a graph and a JOIN FETCH that leave the profiles out")
     void theScanSeesTheShape() {
         assertThat(violations("attributePaths = {\"patient\", \"staff.user\"}")).containsExactly("graph path staff.user");
-        assertThat(violations("attributePaths = {\"staff.user\", \"staff.user.patientProfile\", \"staff.user.staffProfile\"}")).isEmpty();
+        assertThat(violations("attributePaths = {\"staff.user\", \"staff.user.patientProfile\"}")).isEmpty();
         assertThat(violations("LEFT JOIN FETCH s.user\n WHERE")).hasSize(1);
         assertThat(violations("LEFT JOIN FETCH s.user su\n LEFT JOIN FETCH su.patientProfile\n WHERE")).isEmpty();
     }

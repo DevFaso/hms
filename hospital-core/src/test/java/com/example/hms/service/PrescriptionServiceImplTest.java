@@ -4322,11 +4322,11 @@ class PrescriptionServiceImplTest {
 
     @Test
     void cosignAdmitsADoctorWhoseStaffRowIsFiledAtAnotherHospital() {
-        // staff.user_id is UNIQUE (uq_staff_user, V8), so a clinician working
-        // at two hospitals still has exactly ONE staff row - membership lives
-        // in the assignment. Anchoring the credential on a staff row AT the
-        // prescription's hospital would refuse this person; the active doctor
-        // assignment there is what makes them a co-signer.
+        // A clinician given a role at a second hospital before V743 may still
+        // have only their first staff row - membership lives in the assignment.
+        // Anchoring the credential on a staff row AT the prescription's hospital
+        // would refuse this person; the active doctor assignment there is what
+        // makes them a co-signer.
         UUID prescriberUserId = UUID.randomUUID();
         Prescription rx = signablePrescription(prescriberUserId);
         rx.setRequiresCosign(true);
@@ -4352,9 +4352,18 @@ class PrescriptionServiceImplTest {
 
         assertThat(rx.getCosignedBy()).isSameAs(soleStaffRowFiledElsewhere);
         assertThat(rx.getCosignedAt()).isNotNull();
-        // The credential is the assignment, never a staff row at this hospital:
-        // there is none, and looking for one is what would refuse this person.
-        verify(staffRepository, never()).findByUserIdAndHospitalId(any(), any());
+
+        // With a row at the prescription's hospital too (V743), that one is recorded as the co-signer.
+        Staff rowHere = Staff.builder().hospital(rx.getHospital()).build();
+        rowHere.setId(UUID.randomUUID());
+        when(staffRepository.findByUserIdAndHospitalId(cosignerUserId, rx.getHospital().getId()))
+            .thenReturn(Optional.of(rowHere));
+        rx.setCosignedAt(null);
+        rx.setCosignedBy(null);
+
+        prescriptionService.cosignPrescription(rx.getId(), Locale.ENGLISH);
+
+        assertThat(rx.getCosignedBy()).isSameAs(rowHere);
     }
 
     @Test

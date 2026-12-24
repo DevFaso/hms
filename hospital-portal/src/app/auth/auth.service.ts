@@ -48,12 +48,19 @@ export interface SessionBootstrapResponse {
   permittedHospitalIds?: string[];
   /** Null when the user has no staff record */
   staffId?: string;
+  staffRecords?: StaffRecordRef[];
   staffRoleCode?: string;
   departmentId?: string;
   departmentName?: string;
   /** Null when the user has no patient record */
   patientId?: string;
   lastOidcLoginAt?: string;
+}
+
+/** A staff record is per hospital: the one a person writes under changes with the hospital they act at. */
+export interface StaffRecordRef {
+  hospitalId: string;
+  staffId: string;
 }
 
 export interface LoginUserProfile {
@@ -68,6 +75,8 @@ export interface LoginUserProfile {
   profileType?: 'STAFF' | 'PATIENT';
   licenseNumber?: string;
   staffId?: string;
+  /** The person's staff record at each hospital the session works at; {@link staffId} is the primary one's. */
+  staffRecords?: StaffRecordRef[];
   roleName?: string;
   active: boolean;
   forcePasswordChange?: boolean;
@@ -390,7 +399,10 @@ export class AuthService {
 
   getUserProfile(): LoginUserProfile | null {
     if (!this.isBrowser) return null;
-    return this.profileCache;
+    const profile = this.profileCache;
+    const here = this.roleContext.effectiveHospitalIdForRequest();
+    const staffId = profile?.staffRecords?.find((record) => record.hospitalId === here)?.staffId;
+    return profile && staffId && staffId !== profile.staffId ? { ...profile, staffId } : profile;
   }
 
   clearUserProfile(): void {

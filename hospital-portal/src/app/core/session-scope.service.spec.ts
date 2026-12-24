@@ -64,6 +64,15 @@ describe('SessionScopeService', () => {
     service = TestBed.inject(SessionScopeService);
   });
 
+  it("keeps the person's staff record at each hospital the server names", () => {
+    const staffRecords = [
+      { hospitalId: h1, staffId: 's-1' },
+      { hospitalId: h2, staffId: 's-2' },
+    ];
+    service.applyBootstrap(bootstrap({ staffRecords }));
+    expect(stored?.staffRecords).toEqual(staffRecords);
+  });
+
   describe('the session bootstrap belongs to the session that asked for it', () => {
     it('a sign-out cancels a pending bootstrap: its answer applies no profile, roles or scope', () => {
       const answer = new Subject<SessionBootstrapResponse>();

@@ -494,7 +494,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
     private LeaveReader leaveReader() {
         UUID userId = roleValidator.getCurrentUserId();
         Staff actorStaff = userId == null ? null
-            : staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId).orElse(null);
+            : com.example.hms.service.support.StaffRecords.acting(staffRepository, userId).orElse(null);
         return new LeaveReader(userId, actorStaff, new java.util.HashMap<>());
     }
 
@@ -657,7 +657,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         if (isSchedulingAdministrator(currentUserId, hospitalId)) {
             return;
         }
-        Optional<Staff> actorStaffOpt = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(currentUserId);
+        Optional<Staff> actorStaffOpt = com.example.hms.service.support.StaffRecords.acting(staffRepository, currentUserId);
         if (actorStaffOpt.isPresent()) {
             Staff actorStaff = actorStaffOpt.get();
             if (isDepartmentHeadOf(actorStaff, department) || headsTargetStaffDepartment(actorStaff, targetStaff)) {
@@ -692,7 +692,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
             return true;
         }
         // The same actor row the write check reads.
-        return staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)
+        return com.example.hms.service.support.StaffRecords.acting(staffRepository, userId)
             .map(actor -> departmentRepository.existsByHeadOfDepartmentId(actor.getId()))
             .orElse(false);
     }

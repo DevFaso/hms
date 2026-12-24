@@ -4712,4 +4712,10 @@
         <sqlFile path="V746__lab_reflex_after_validation.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V743 (review of #1772): one staff record per person and hospital, no longer one per account. No row changes.
+         V744 stays reserved for the same branch. -->
+    <changeSet id="V743-staff-record-per-hospital" author="hms-team" runOnChange="false">
+        <sqlFile path="V743__staff_record_per_hospital.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

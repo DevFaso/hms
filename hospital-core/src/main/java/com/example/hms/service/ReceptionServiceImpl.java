@@ -1457,9 +1457,9 @@ public class ReceptionServiceImpl implements ReceptionService {
 
         // Ownership check: RECEPTIONIST and admin roles may move any encounter.
         // DOCTOR / NURSE / MIDWIFE may only move encounters assigned to them.
-        boolean isAdminActor = isAdminOrReceptionist(callerUsername);
+        boolean isAdminActor = isAdminOrReceptionist(callerUsername, hospitalId);
         if (!isAdminActor) {
-            Staff callerStaff = staffRepo.findByUsernameOrLicenseOrRoleCode(callerUsername)
+            Staff callerStaff = staffRepo.findByUsernameOrLicenseOrRoleCode(callerUsername, hospitalId)
                     .orElse(null);
             UUID encStaffId = encounter.getStaff() != null ? encounter.getStaff().getId() : null;
             if (callerStaff == null || !callerStaff.getId().equals(encStaffId)) {
@@ -1509,9 +1509,9 @@ public class ReceptionServiceImpl implements ReceptionService {
                 .build());
     }
 
-    private boolean isAdminOrReceptionist(String username) {
+    private boolean isAdminOrReceptionist(String username, UUID hospitalId) {
         if (username == null) return false;
-        return staffRepo.findByUsernameOrLicenseOrRoleCode(username)
+        return staffRepo.findByUsernameOrLicenseOrRoleCode(username, hospitalId)
                 .map(s -> s.getAssignment() != null && s.getAssignment().getRole() != null
                         && isPrivilegedRoleCode(s.getAssignment().getRole().getCode()))
                 .orElse(false);

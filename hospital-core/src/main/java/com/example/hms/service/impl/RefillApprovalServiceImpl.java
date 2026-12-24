@@ -492,11 +492,8 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
         authUtils.requireAuth(auth);
         UUID userId = authUtils.resolveUserId(auth)
                 .orElseThrow(() -> new BusinessException(MSG_USER_UNRESOLVED));
-        List<Staff> staffList = staffRepository.findByUserId(userId);
-        if (staffList.isEmpty()) {
-            throw new BusinessException("patient.refill.decision.noStaffRecord");
-        }
-        return staffList.get(0).getId();
+        return com.example.hms.service.support.StaffRecords.acting(staffRepository, userId).map(Staff::getId)
+            .orElseThrow(() -> new BusinessException("patient.refill.decision.noStaffRecord"));
     }
 
     private void notifyPatient(RefillRequest refill, RefillStatus status) {

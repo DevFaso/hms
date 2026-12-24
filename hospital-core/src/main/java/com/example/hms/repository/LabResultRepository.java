@@ -275,12 +275,10 @@ public interface LabResultRepository extends JpaRepository<LabResult, UUID> {
         "labOrder.orderingStaff",
         "labOrder.orderingStaff.user",
         "labOrder.encounter",
-        "labOrder.orderingStaff.user.staffProfile",
         "labOrder.orderingStaff.user.patientProfile",
         "labOrder.encounter.department",
         "assignment",
         "assignment.user",
-        "assignment.user.staffProfile",
         "assignment.user.patientProfile"
     })
     @Query("""

@@ -80,11 +80,9 @@ public class ProcedureOrderServiceImpl implements ProcedureOrderService {
             .orElseThrow(() -> new ResourceNotFoundException("hospital.notFound", request.getHospitalId()));
 
         // The controller hands over the caller's USER id; a staff id is still
-        // accepted. One staff row per user (uq_staff_user), so the user's row
-        // is found wherever it is filed.
+        // accepted. The user's row at this hospital, else their oldest.
         Staff orderingProvider = staffRepository.findById(orderingProviderId)
-            .or(() -> staffRepository.findByUserIdAndHospitalId(orderingProviderId, hospital.getId()))
-            .or(() -> staffRepository.findFirstByUserIdOrderByCreatedAtAsc(orderingProviderId))
+            .or(() -> com.example.hms.service.support.StaffRecords.at(staffRepository, orderingProviderId, hospital.getId()))
             .orElseThrow(() -> new ResourceNotFoundException("procedureOrder.orderingProvider.notFound", orderingProviderId));
 
         // QA D857: a procedure is not planned for a time already past.

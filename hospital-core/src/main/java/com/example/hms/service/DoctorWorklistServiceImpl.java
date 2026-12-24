@@ -108,7 +108,7 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
     @Override
     public CriticalStripDTO getCriticalStrip(UUID userId, UUID hospitalId) {
         log.info("Building critical strip for user: {}", userId);
-        Optional<Staff> staffOpt = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId);
+        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.acting(staffRepository, userId);
         if (staffOpt.isEmpty()) {
             return CriticalStripDTO.builder().build();
         }
@@ -181,7 +181,7 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
     @Override
     public List<DoctorWorklistItemDTO> getWorklist(UUID userId, String status, String urgency, LocalDate date) {
         log.info("Building worklist for user: {} status={} urgency={} date={}", userId, status, urgency, date);
-        Optional<Staff> staffOpt = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId);
+        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.acting(staffRepository, userId);
         if (staffOpt.isEmpty()) {
             return Collections.emptyList();
         }

@@ -80,6 +80,7 @@ class LoginLockoutIntegrationTest {
 
     @MockitoBean private UserRepository userRepository;
     @MockitoBean private UserRoleHospitalAssignmentRepository assignmentRepository;
+    @MockitoBean private com.example.hms.repository.StaffRepository staffRepository;
     @MockitoBean private AuthenticationManager authenticationManager;
     @MockitoBean private JwtTokenProvider jwtTokenProvider;
     @MockitoBean private AuthNotificationFacade authNotificationFacade;
