@@ -241,6 +241,31 @@
                       {{ a.encounterCode }}
                     </div>
                   }
+                  <!-- Re-test of R117-I-01: she left in labour for another hospital; this stay, and its
+                       bed, stay open until a physician here discharges her. -->
+                  @if (leftInLabourOf(a); as left) {
+                    <div
+                      class="stay-left-flag"
+                      role="note"
+                      [attr.data-testid]="'admission-left-in-labour-' + a.id"
+                    >
+                      <span class="material-symbols-outlined" aria-hidden="true"
+                        >transfer_within_a_station</span
+                      >
+                      <span>
+                        {{
+                          (left.handedOver
+                            ? 'ADMISSIONS.LEFT_IN_LABOUR.TRANSFERRED'
+                            : 'ADMISSIONS.LEFT_IN_LABOUR.LEFT'
+                          ) | translate: { hospital: left.destinationHospitalName || '—' }
+                        }}
+                        @if (left.leftAt) {
+                          · {{ fromServerDateTime(left.leftAt) | dateTime }}
+                        }
+                        — {{ 'ADMISSIONS.LEFT_IN_LABOUR.TO_CLOSE' | translate }}
+                      </span>
+                    </div>
+                  }
                 </td>
                 <td>
                   <span

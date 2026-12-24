@@ -29,6 +29,7 @@ import { contactsWithheld } from './contacts-withheld';
 import { VitalSignService, VitalSignResponse } from '../services/vital-sign.service';
 import { EncounterService, EncounterResponse } from '../services/encounter.service';
 import { AppointmentService, AppointmentResponse } from '../services/appointment.service';
+import { blobRefusalReason } from '../shared/blob-refusal';
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -741,24 +742,10 @@ export class PatientDetailComponent implements OnInit {
       err.status === 404
         ? 'PATIENTS.DOWNLOAD_RECORD_WRONG_HOSPITAL'
         : 'PATIENTS.DOWNLOAD_RECORD_FAILED';
-    if (!(err.error instanceof Blob)) {
-      this.toast.error(this.translate.instant(fallback));
-      return;
-    }
-    err.error
-      .text()
-      .then((text) => {
-        // Show the server's own wording when it sent one; it names the
-        // remedy. Anything unparseable falls back to the translated key.
-        let message: string;
-        try {
-          message = (JSON.parse(text) as { message?: string }).message ?? '';
-        } catch {
-          message = '';
-        }
-        this.toast.error(message || this.translate.instant(fallback));
-      })
-      .catch(() => this.toast.error(this.translate.instant(fallback)));
+    // The server's own wording when it sent one: it names the remedy.
+    void blobRefusalReason(err).then((reason) =>
+      this.toast.error(reason ?? this.translate.instant(fallback)),
+    );
   }
 
   /* ── Wristband printing (P3 #23b) ── */

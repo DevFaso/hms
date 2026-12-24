@@ -29,6 +29,8 @@ import { ToastService } from '../../core/toast.service';
 import { CfaPipe } from '../../shared/pipes/cfa.pipe';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
+import { formatCfa } from '../../shared/i18n/app-locale';
+import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { DialogA11yDirective } from '../../shared/a11y/dialog-a11y.directive';
 import { refuseFields } from '../../shared/forms/invalid-fields';
 import { withUnreadableNumbers } from '../../shared/forms/number-entry';
@@ -110,6 +112,7 @@ export class InvoiceRefundsComponent {
   private readonly roleContext = inject(RoleContextService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly confirm = inject(ConfirmService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -342,10 +345,10 @@ export class InvoiceRefundsComponent {
   }
 
   /**
-   * A cash (or cheque, other) refund is handed over at once. Mobile money and bank transfer are sent now, so the
+   * QA r117 M-08: money leaves the till, so one question names the amount and the patient first. Mobile money and bank transfer are sent now, so the
    * dialog asks for the transaction reference (and the operator for mobile money), as the server requires.
    */
-  handOver(r: InvoiceRefund): void {
+  async handOver(r: InvoiceRefund): Promise<void> {
     if (this.busy()) return;
     if (REFERENCE_REQUIRED.includes(r.method)) {
       this.payOperator.set(r.mobileMoneyOperator ?? '');
@@ -353,10 +356,23 @@ export class InvoiceRefundsComponent {
       this.handingOver.set(r);
       return;
     }
+    const sure = await this.confirm.ask({
+      titleKey: 'BILLING.REFUNDS.HAND_OVER_TITLE',
+      params: this.handOverParams(r),
+      confirmKey: 'BILLING.REFUNDS.HAND_OVER',
+    });
+    if (!sure || this.busy()) return;
     this.busy.set(true);
     this.billing
       .payRefund(r.invoiceId, r.id)
       .subscribe(this.stepObserver(r, 'BILLING.REFUNDS.PAID_TOAST'));
+  }
+
+  handOverParams(r: InvoiceRefund): { amount: string; patient: string } {
+    return {
+      amount: formatCfa(r.amount, 'XOF'),
+      patient: r.patientName || this.invoice().patientFullName || '—',
+    };
   }
 
   closeHandOver(): void {

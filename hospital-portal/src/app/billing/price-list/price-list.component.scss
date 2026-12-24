@@ -190,3 +190,46 @@ tr.inactive {
     box-sizing: border-box;
   }
 }
+
+/* QA r117 M-02: prices not linked. */
+.link-gaps {
+  margin-bottom: 1rem;
+  padding: 1rem 1.25rem;
+  background: #fffbeb;
+  border: 1px solid #f59e0b;
+  border-radius: 12px;
+  color: #78350f;
+
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  p {
+    margin: 0.35rem 0;
+  }
+
+  ul {
+    margin: 0;
+    padding-left: 1.25rem;
+  }
+
+  li {
+    overflow-wrap: anywhere;
+  }
+
+  .muted {
+    color: inherit;
+  }
+}
+
+.detail-row > td {
+  padding: 0 0 1rem;
+}
+
+.detail-row .price-list-detail {
+  margin-top: 0.5rem;
+}

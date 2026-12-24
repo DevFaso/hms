@@ -60,6 +60,7 @@ class MarAsNeededFlagGuardTest {
     private static final Map<String, String> FLAG_READERS = Map.of(
         HELPER, "the one helper, PrnMinInterval.isAsNeeded",
         "mapper/PrescriptionMapper.java", "copies the flag into the response",
+        "service/support/PatientSafeView.java", "copies the response's flag onto the patient's copy of it",
         "service/PrescriptionServiceImpl.java", "compares the requested tick with the stored one (signed-content edit check)");
 
     private static final Pattern FLAG_READ = Pattern.compile("\\.isAsNeeded\\(\\)");

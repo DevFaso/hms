@@ -905,6 +905,79 @@ class PharmacyReconciliationServiceTest {
     }
 
     @Test
+    @DisplayName("QA r117: a box handed over before its conversion and paid after it: 5 of 12 back are listed at 708 F, and the fill then reads 992")
+    void aReturnOfAPackFillPaidAfterItsConversion() {
+        withInsuredReturns();
+        FillCoverShare share = new FillCoverShare(dispenseRepository,
+                mock(com.example.hms.repository.pharmacy.DispenseBillingDeferralRepository.class), inventoryItemRepository,
+                paymentRepository, claimRepository, mock(com.example.hms.service.billing.InvoiceCoverageService.class),
+                java.time.Clock.systemDefaultZone());
+        InsuredFillReturns returnsReader = new InsuredFillReturns(dispenseRepository, stockTransactionRepository,
+                claimRepository, mock(com.example.hms.repository.pharmacy.PharmacyClaimAdjustmentRepository.class),
+                paymentRepository, refundRepository, inventoryItemRepository, mock(PharmacyServiceSupport.class));
+        share.setInsuredFillReturns(returnsReader);
+        service.setInsuredFillReturns(returnsReader);
+        service.setFillCoverShare(share);
+        // The stock counts capsules at 141.67 F since the conversion of the day before: a box of 12 was 1 700 F.
+        LocalDateTime converted = DAY.minusDays(1).atTime(12, 0);
+        paracetamol.setUnit("gélule");
+        paracetamol.setUnitPrice(new BigDecimal("141.67"));
+        paracetamol.setUnitsPerPack(12);
+        paracetamol.setPackSizeSetAt(converted);
+        // 1 box handed over before the conversion, paid 1 700 F after it; the payment kept the capsule's price
+        // as its line total.
+        Dispense box = Dispense.builder().pharmacy(pharmacy).stockLot(lot)
+                .medicationCatalogItem(paracetamol.getMedicationCatalogItem()).medicationName("Paracétamol")
+                .quantityRequested(BigDecimal.ONE).quantityDispensed(BigDecimal.ONE).unit("boîte de 12")
+                .status(DispenseStatus.COMPLETED).build();
+        box.setId(UUID.randomUUID());
+        box.setCreatedAt(converted.minusHours(3));
+        PharmacyPayment kept = PharmacyPayment.builder().dispense(box).amount(new BigDecimal("1700"))
+                .paymentMethod(PharmacyPaymentMethod.CASH).status(PharmacyPaymentStatus.POSTED)
+                .chargedUnitPrice(new BigDecimal("141.67")).chargedLineTotal(new BigDecimal("142")).build();
+        kept.setCreatedAt(converted.plusHours(2));
+        when(paymentRepository.findFirstByDispense_IdOrderByCreatedAtAsc(box.getId())).thenReturn(Optional.of(kept));
+        when(paymentRepository.sumPostedForDispense(box.getId())).thenReturn(new BigDecimal("1700"));
+        when(dispenseRepository.findByIdAndPharmacy_Id(box.getId(), pharmacy.getId())).thenReturn(Optional.of(box));
+        // 5 capsules come back on the day.
+        StockTransaction ret = patientReturn(box.getId(), "5");
+        ret.setCreatedAt(DAY.atTime(9, 0));
+        when(stockTransactionRepository.findByReferenceIdAndTransactionTypeOrderByCreatedAtAscIdAsc(box.getId(),
+                StockTransactionType.RETURN)).thenReturn(List.of(ret));
+        when(refundRepository.sumForDispense(eq(box.getId()), anyCollection())).thenReturn(BigDecimal.ZERO);
+
+        assertThat(service.daily(pharmacy.getId(), DAY).getDifferences()).singleElement().satisfies(d -> {
+            assertThat(d.getType()).isEqualTo("RETURN_NOT_REFUNDED");
+            assertThat(d.getReferenceId()).isEqualTo(ret.getId());
+            assertThat(d.getExpected()).as("1 700 x 5/12 (it read 59: 142 x 5/12)").isEqualByComparingTo("708");
+            assertThat(d.getAmount()).isEqualByComparingTo("708");
+        });
+
+        // The refund is asked for but not what is due (59 F, as the defect proposed): the fill is worth 992 and
+        // the hospital holds 1 641 (it read « expected 83, found 1 641 »).
+        when(refundRepository.findRefundedReturnIds(anyCollection(), anyCollection())).thenReturn(List.of(ret.getId()));
+        when(refundRepository.sumForDispense(eq(box.getId()), anyCollection())).thenReturn(new BigDecimal("59"));
+        assertThat(service.daily(pharmacy.getId(), DAY).getDifferences()).singleElement().satisfies(d -> {
+            assertThat(d.getType()).isEqualTo("RETURN_SPLIT_MISMATCH");
+            assertThat(d.getExpected()).as("the fill after the return").isEqualByComparingTo("992");
+            assertThat(d.getActual()).isEqualByComparingTo("1641");
+            assertThat(d.getAmount()).as("what is still owed back").isEqualByComparingTo("649");
+        });
+
+        // With the 708 asked for, nothing is left to list.
+        when(refundRepository.sumForDispense(eq(box.getId()), anyCollection())).thenReturn(new BigDecimal("708"));
+        assertThat(service.daily(pharmacy.getId(), DAY).getDifferences()).isEmpty();
+
+        // All 12 back, nothing asked: the 1 700 paid are listed.
+        ret.setQuantity(new BigDecimal("12"));
+        when(refundRepository.findRefundedReturnIds(anyCollection(), anyCollection())).thenReturn(List.of());
+        when(refundRepository.sumForDispense(eq(box.getId()), anyCollection())).thenReturn(BigDecimal.ZERO);
+        assertThat(service.daily(pharmacy.getId(), DAY).getDifferences())
+                .filteredOn(d -> "RETURN_NOT_REFUNDED".equals(d.getType())).singleElement()
+                .satisfies(d -> assertThat(d.getAmount()).isEqualByComparingTo("1700"));
+    }
+
+    @Test
     @DisplayName("review of #1482: a PAID claim a return took something off is listed as owed back to the payer until settled")
     void aCreditOwedToThePayerIsListedUntilSettled() {
         Dispense insured = fill("12", true, false);

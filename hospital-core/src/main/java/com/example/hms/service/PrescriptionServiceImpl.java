@@ -281,7 +281,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             if (!readableAsItsPatient(prescription)) {
                 throw new ResourceNotFoundException(PRESCRIPTION_NOT_FOUND);
             }
-            return prescriptionMapper.toResponseDTO(prescription).withoutClarificationExchange();
+            return com.example.hms.service.support.PatientSafeView.prescription(prescriptionMapper.toResponseDTO(prescription));
         }
         // Scope first, before the row is read: a caller refused for having no
         // hospital must get the same answer whether or not the id is real.
@@ -321,7 +321,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             // through here and is ROLE_DOCTOR-only; for it the fallback can
             // only turn a 404 on the read-back of the doctor's own
             // prescription into its patient copy.
-            return prescriptionMapper.toResponseDTO(prescription).withoutClarificationExchange();
+            return com.example.hms.service.support.PatientSafeView.prescription(prescriptionMapper.toResponseDTO(prescription));
         }
         throw new ResourceNotFoundException(PRESCRIPTION_NOT_FOUND);
     }

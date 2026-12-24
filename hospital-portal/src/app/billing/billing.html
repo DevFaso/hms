@@ -377,19 +377,22 @@
                      the invoice; an uninsured patient's row shows the total alone. -->
                 @if (hasInsurerShare(inv)) {
                   <div class="invoice-share" data-testid="invoice-payer-share">
-                    {{ 'BILLING.PAYER_SHARES.PAYER_SHARE' | translate
+                    {{
+                      (payerPartIsEstimate(inv)
+                        ? 'BILLING.PAYER_SHARES.PAYER_SHARE_ESTIMATED'
+                        : 'BILLING.PAYER_SHARES.PAYER_SHARE'
+                      ) | translate
                     }}{{ 'COMMON.COLON' | translate }}
-                    {{ formatCurrency(inv.insuranceCoverageAmount) }}
+                    {{ formatCurrency(payerPart(inv)) }}
                   </div>
                   <div class="invoice-share" data-testid="invoice-patient-share">
-                    {{ 'BILLING.PAYER_SHARES.PATIENT_SHARE' | translate
-                    }}{{ 'COMMON.COLON' | translate }}
                     {{
-                      inv.patientResponsibilityAmount === null ||
-                      inv.patientResponsibilityAmount === undefined
-                        ? '—'
-                        : formatCurrency(inv.patientResponsibilityAmount)
-                    }}
+                      (payerPartIsEstimate(inv)
+                        ? 'BILLING.PAYER_SHARES.PATIENT_SHARE_ESTIMATED'
+                        : 'BILLING.PAYER_SHARES.PATIENT_SHARE'
+                      ) | translate
+                    }}{{ 'COMMON.COLON' | translate }}
+                    {{ patientPart(inv) === null ? '—' : formatCurrency(patientPart(inv) ?? 0) }}
                   </div>
                 }
               </td>
@@ -625,25 +628,39 @@
                 >{{ formatCurrency(inv.totalAmount) }}</span
               >
             </div>
+            @if (inv.insurerWithoutPlan) {
+              <!-- QA r117 M-09: why an insured patient is asked for everything. -->
+              <p class="coverage-note" role="note" data-testid="invoice-insurer-without-plan">
+                {{
+                  'BILLING.INSURER_WITHOUT_PLAN' | translate: { insurer: inv.insurerWithoutPlan }
+                }}
+                @if (inv.status === 'DRAFT') {
+                  {{ 'BILLING.INSURER_WITHOUT_PLAN_DRAFT' | translate }}
+                }
+              </p>
+            }
             <!-- r96 (BL1): no « Part assureur : 0 F CFA » on an uninsured patient's invoice. -->
             @if (hasInsurerShare(inv)) {
               <div class="detail-field">
                 <span class="field-label">{{
-                  'BILLING.PAYER_SHARES.PAYER_SHARE' | translate
+                  (payerPartIsEstimate(inv)
+                    ? 'BILLING.PAYER_SHARES.PAYER_SHARE_ESTIMATED'
+                    : 'BILLING.PAYER_SHARES.PAYER_SHARE'
+                  ) | translate
                 }}</span>
                 <span class="field-value" data-testid="invoice-detail-payer-share">{{
-                  formatCurrency(inv.insuranceCoverageAmount)
+                  formatCurrency(payerPart(inv))
                 }}</span>
               </div>
               <div class="detail-field">
                 <span class="field-label">{{
-                  'BILLING.PAYER_SHARES.PATIENT_SHARE' | translate
+                  (payerPartIsEstimate(inv)
+                    ? 'BILLING.PAYER_SHARES.PATIENT_SHARE_ESTIMATED'
+                    : 'BILLING.PAYER_SHARES.PATIENT_SHARE'
+                  ) | translate
                 }}</span>
                 <span class="field-value" data-testid="invoice-detail-patient-share">{{
-                  inv.patientResponsibilityAmount === null ||
-                  inv.patientResponsibilityAmount === undefined
-                    ? '—'
-                    : formatCurrency(inv.patientResponsibilityAmount)
+                  patientPart(inv) === null ? '—' : formatCurrency(patientPart(inv) ?? 0)
                 }}</span>
               </div>
             }
@@ -928,20 +945,14 @@
                               }}
                             </div>
                             <div class="cell-secondary">
-                              {{
-                                'BILLING.OVERRIDE_REASON_VALUE'
-                                  | translate: { reason: it.overrideReason }
-                              }}
+                              {{ lineReasonKey(it) | translate: { reason: it.overrideReason } }}
                             </div>
                           } @else if (it.overrideReason) {
                             <div
                               class="cell-secondary"
                               [attr.data-testid]="'line-priced-reason-' + it.id"
                             >
-                              {{
-                                'BILLING.OVERRIDE_REASON_VALUE'
-                                  | translate: { reason: it.overrideReason }
-                              }}
+                              {{ lineReasonKey(it) | translate: { reason: it.overrideReason } }}
                             </div>
                           }
                         </td>
@@ -1027,7 +1038,8 @@
                               type="text"
                               maxlength="500"
                               id="line-remove-reason"
-                              class="line-edit-input"
+                              appFormControl
+                              class="line-remove-input"
                               [attr.data-testid]="'line-remove-reason-' + it.id"
                               [placeholder]="'BILLING.LINE_REMOVE_REASON_PLACEHOLDER' | translate"
                               [ngModel]="removeLineReason()"
