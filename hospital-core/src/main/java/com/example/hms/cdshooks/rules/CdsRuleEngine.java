@@ -524,7 +524,7 @@ public class CdsRuleEngine {
             // The amount per kilogram, in whatever unit it is written, then the weight.
             String unit = perKg.group(1) == null ? null : perKg.group(1).toLowerCase(Locale.ROOT);
             Double each = unit == null ? parseDoseMg(read)
-                : doseMgInUnit(read, unit, item, medicationName, read.substring(perKg.end()));
+                : doseMgInUnit(read, unit, item, medicationName, withoutWeightConditions(read.substring(perKg.end())));
             return each == null || weightKg == null || weightKg <= 0d ? null : each * weightKg;
         }
         if (read == null) {
@@ -532,21 +532,107 @@ public class CdsRuleEngine {
         }
         String unit = leadingUnit(read);
         String rest = afterLeadingQuantity(read);
-        Matcher kilogram = KILOGRAM_QUALIFIER.matcher(rest);
-        if (kilogram.find()) {
-            // Review of R117-D-16: a kilogram written anywhere after the amount ("1 mL (par kg)", "3 mL kg",
-            // "15 mg (par kg)", "5 mL de sirop/kg") makes the dose an amount per kilogram, or an unknown one.
-            // It is never read as a fixed dose: with another number beside it ("20 mg (per kg) every 6 hours",
-            // "500 mg si > 50 kg") nothing says whether the kilogram is the dose's or a condition's, and a dose
-            // per kilogram read as fixed is as many times too small as the patient weighs.
-            String without = rest.substring(0, kilogram.start()) + " " + rest.substring(kilogram.end());
-            if (ANY_DIGIT.matcher(without).find() || KILOGRAM_QUALIFIER.matcher(without).find()) {
-                return null;
-            }
-            Double each = unit == null ? parseDoseMg(read) : doseMgInUnit(read, unit, item, medicationName, without);
-            return each == null || weightKg == null || weightKg <= 0d ? null : each * weightKg;
+        if (!KILOGRAM_QUALIFIER.matcher(rest).find()) {
+            return unit == null ? parseDoseMg(read) : doseMgInUnit(read, unit, item, medicationName, rest);
         }
-        return unit == null ? parseDoseMg(read) : doseMgInUnit(read, unit, item, medicationName, rest);
+        // Review of R117-D-16: a kilogram written after the amount, for a mass, a count or a volume alike, is
+        // one of three things.
+        // 1. The weight the dose is for ("2 cp si > 50 kg", "1 g x 4/j (adulte > 50 kg)"): a condition, and the
+        //    amount is the fixed one it always was.
+        String unconditional = withoutWeightConditions(rest);
+        Matcher kilogram = KILOGRAM_QUALIFIER.matcher(unconditional);
+        if (!kilogram.find()) {
+            return unit == null ? parseDoseMg(read) : doseMgInUnit(read, unit, item, medicationName, unconditional);
+        }
+        // 2. A qualifier of the amount ("1 mL (par kg)", "3 mL kg", "15 mg (par kg)", "5 mL de sirop/kg"): the
+        //    dose is per kilogram, when everything else it says is a word that leaves an amount whole.
+        // 3. Anything else ("20 mg (per kg) every 6 hours", "1 g (poids en kg)", "15 mg kg par kg"): nothing says
+        //    what the kilogram is, and a dose per kilogram read as fixed is as many times too small as the
+        //    patient weighs. The dose is not read.
+        String without = unconditional.substring(0, kilogram.start()) + " " + unconditional.substring(kilogram.end());
+        if (!isAllOfTheVolume(without)) {
+            return null;
+        }
+        Double each = unit == null ? parseDoseMg(read) : doseMgInUnit(read, unit, item, medicationName, without);
+        return each == null || weightKg == null || weightKg <= 0d ? null : each * weightKg;
+    }
+
+    /**
+     * What introduces the weight a dose is for, as the words are once lower-cased and without their accents: a
+     * comparison or a word for the weight or for who is weighed. A closed list.
+     */
+    static final Set<String> WEIGHT_CONDITION_WORDS = Set.of(
+        "si", "if", ">", "<", "\u2265", "\u2264", "=", "plus de", "moins de", "au dessus de", "en dessous de",
+        "au-dessus de", "en-dessous de",
+        "a partir de", "superieur a", "inferieur a", "poids", "pesant", "adulte", "adultes", "enfant", "enfants",
+        "adulte de", "enfant de", "adultes de", "enfants de", "de plus de", "de moins de",
+        "over", "under", "above", "below", "more than", "less than", "weight", "weighing", "from", "adult",
+        "adults", "child", "children",
+        "mas de", "menos de", "peso", "desde", "mayor de", "menor de", "adulto", "adultos", "nino", "ninos");
+
+    private static final int LONGEST_CONDITION_WORDS = 3;
+    private static final Set<String> KILOGRAM_WORDS = Set.of(
+        "kg", "kilo", "kilos", "kilogramme", "kilogrammes", "kilogram", "kilograms", "kilogramo", "kilogramos");
+    private static final Pattern A_NUMBER = Pattern.compile("\\d++(?:[.,]\\d++)?+");
+    private static final Pattern COMPARISON = Pattern.compile("[<>=\u2264\u2265]");
+    private static final Pattern NUMBER_THEN_LETTER = Pattern.compile("(\\d)(\\p{L})");
+
+    /**
+     * The text less each weight condition: one or more words of {@link #WEIGHT_CONDITION_WORDS}, then a number,
+     * then a kilogram ("si > 50 kg", "poids > 35 kg", "enfant de 20 kg", "weighing over 50 kg"). A kilogram with
+     * no number before it, or a number no condition word introduces ("max 20 kg", "pour 10 kg"), stays in the
+     * text. The words come back plain, as {@link #isAllOfTheVolume} reads them.
+     */
+    static String withoutWeightConditions(String rest) {
+        List<String> words = plainWords(NUMBER_THEN_LETTER.matcher(COMPARISON.matcher(rest).replaceAll(" $0 "))
+            .replaceAll("$1 $2"));
+        boolean[] dropped = new boolean[words.size()];
+        for (int kilogram = 2; kilogram < words.size(); kilogram++) {
+            if (!KILOGRAM_WORDS.contains(words.get(kilogram)) || !A_NUMBER.matcher(words.get(kilogram - 1)).matches()) {
+                continue;
+            }
+            int from = startOfConditionEndingAt(words, kilogram - 1, dropped);
+            if (from < kilogram - 1) {
+                java.util.Arrays.fill(dropped, from, kilogram + 1, true);
+            }
+        }
+        StringBuilder kept = new StringBuilder();
+        for (int i = 0; i < words.size(); i++) {
+            if (!dropped[i]) {
+                kept.append(' ').append(words.get(i));
+            }
+        }
+        return kept.toString();
+    }
+
+    /** Where the run of condition words that ends just before {@code end} starts; {@code end} when there is none. */
+    private static int startOfConditionEndingAt(List<String> words, int end, boolean[] dropped) {
+        int from = end;
+        boolean found = true;
+        while (found) {
+            found = false;
+            for (int length = Math.min(LONGEST_CONDITION_WORDS, from); length > 0 && !found; length--) {
+                if (!dropped[from - length]
+                        && WEIGHT_CONDITION_WORDS.contains(String.join(" ", words.subList(from - length, from)))) {
+                    from -= length;
+                    found = true;
+                }
+            }
+        }
+        return from;
+    }
+
+    /** The words of a text, lower-cased, without their accents, a slash on its own. */
+    private static List<String> plainWords(String text) {
+        String plain = COMBINING_MARKS.matcher(java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD))
+            .replaceAll("").toLowerCase(Locale.ROOT).replace("/", " / ");
+        List<String> words = new ArrayList<>();
+        for (String word : BETWEEN_WORDS.split(plain)) {
+            if (!word.isEmpty()) {
+                words.add(word);
+            }
+        }
+        return words;
     }
 
     /**
@@ -705,7 +791,6 @@ public class CdsRuleEngine {
     private static final Pattern KILOGRAM_QUALIFIER = Pattern.compile(
         "\\(?+\\s*+(?:/\\s*+|(?<!\\p{L})(?:par|per|por)\\s++)?+(?<!\\p{L})" + KILOGRAM + "\\s*+\\)?+",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-    private static final Pattern ANY_DIGIT = Pattern.compile("\\d");
 
     /** What follows the leading amount and its unit. */
     private static String afterLeadingQuantity(String dosage) {
@@ -749,14 +834,7 @@ public class CdsRuleEngine {
         if (rest == null || rest.isBlank()) {
             return true;
         }
-        String plain = COMBINING_MARKS.matcher(java.text.Normalizer.normalize(rest, java.text.Normalizer.Form.NFD))
-            .replaceAll("").toLowerCase(Locale.ROOT).replace("/", " / ");
-        List<String> words = new ArrayList<>();
-        for (String word : BETWEEN_WORDS.split(plain)) {
-            if (!word.isEmpty()) {
-                words.add(word);
-            }
-        }
+        List<String> words = plainWords(rest);
         int at = 0;
         while (at < words.size()) {
             int taken = allowedWordsAt(words, at);
@@ -785,6 +863,7 @@ public class CdsRuleEngine {
      * cannot be parsed — rules then degrade gracefully.
      */
     static Double parseDoseMg(String dosage) {
+        // DoseRange.highEnd makes every space a plain one before anything is read.
         if (dosage == null || dosage.isBlank()) return null;
         Matcher m = DOSE_NUMBER.matcher(DoseRange.highEnd(dosage));
         if (!m.find()) return null;

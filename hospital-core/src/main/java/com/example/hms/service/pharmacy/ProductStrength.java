@@ -50,6 +50,8 @@ public final class ProductStrength {
     private static final int FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.UNICODE_CHARACTER_CLASS;
     /** Every space a text may carry (no-break, narrow no-break, figure, tab, line breaks): read as one plain space. */
     private static final Pattern SPACES = Pattern.compile("[\\p{Z}\\s\\u00A0\\u2007\\u202F]+", FLAGS);
+    /** Characters with no width, which split a number from its unit without showing. */
+    private static final Pattern NO_WIDTH = Pattern.compile("[\\u200B-\\u200D\\u2060\\uFEFF]");
     /** A number as written, bounded so no input makes the match backtrack ("500", "62,5"). */
     private static final String NUMBER = "\\d{1,7}+(?:[.,]\\d{1,6}+)?+";
     /** The micro sign and the Greek mu (NFKC turns the first into the second). */
@@ -442,7 +444,8 @@ public final class ProductStrength {
         if (text == null) {
             return "";
         }
-        return SPACES.matcher(Normalizer.normalize(text, Normalizer.Form.NFKC)).replaceAll(" ").trim();
+        String visible = NO_WIDTH.matcher(Normalizer.normalize(text, Normalizer.Form.NFKC)).replaceAll("");
+        return SPACES.matcher(visible).replaceAll(" ").trim();
     }
 
     /**

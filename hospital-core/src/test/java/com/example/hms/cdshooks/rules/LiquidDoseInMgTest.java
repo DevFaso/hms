@@ -266,6 +266,45 @@ class LiquidDoseInMgTest {
         "1 mL de sirop per os (par kg) | 120 | mg/5 mL | - | 480",
         "1 ml por kg por toma | 120 | mg/5 mL | - | 480",
         "1 ml/kg PO      | 120 | mg/5 mL | - | 480",
+        // Review: the weight the dose is for is a condition; the amount is the fixed one, as it always was.
+        "2 cp si > 50 kg | 500 | mg      | Paracétamol 500 mg | 1000",
+        "2 cp si plus de 50 kg | 500 | mg | - | 1000",
+        "4 cp 2 fois par jour (poids > 35 kg) | 500 | mg | - | 2000",
+        "1 g si poids > 50 kg | - | -    | - | 1000",
+        "1 g x 4/j (adulte > 50 kg) | - | - | - | 1000",
+        "500 mg si > 50 kg | - | -       | - | 500",
+        "500 mg si poids supérieur à 50 kilos | - | - | - | 500",
+        "500 mg (enfant de plus de 20 kg) | - | - | - | 500",
+        "500 mg à partir de 30 kg | - | - | - | 500",
+        "500 mg au-dessus de 30 kg | - | - | - | 500",
+        "500 mg if over 50 kg | - | -    | - | 500",
+        "500 mg (weight >= 50 kg) | - | - | - | 500",
+        "500 mg weighing under 50kg | - | - | - | 500",
+        "500 mg si peso > 50 kg | - | -  | - | 500",
+        "500 mg desde 30 kg | - | -      | - | 500",
+        "500 mg más de 50 kilogramos | - | - | - | 500",
+        "500 mg si ≥ 50 kg | - | -       | - | 500",
+        "5 mL si plus de 10 kg | 120 | mg/5 mL | - | 120",
+        "5 mL (enfant de 20 kg) | 120 | mg/5 mL | - | 120",
+        "5 mL PO si > 10 kg | 120 | mg/5 mL | - | 120",
+        // Per kilogram and a weight condition together.
+        "15 mg (par kg) si > 10 kg | - | - | - | 300",
+        "1 mL/kg si > 10 kg | 120 | mg/5 mL | - | 480",
+        // Review: a no-break or a narrow no-break space before the unit, as French typography writes it.
+        "10\u00a0mL     | 120 | mg/5 mL | - | 240",
+        "10\u202fmL     | 120 | mg/5 mL | - | 240",
+        "10\u2009mL\u00a0PO | 120 | mg/5 mL | - | 240",
+        "1\u00a0mL/kg   | 120 | mg/5 mL | - | 480",
+        "1\u202fmL/kg   | 120 | mg/5 mL | - | 480",
+        "1\u00a0mL\u00a0(par\u00a0kg) | 120 | mg/5 mL | - | 480",
+        "1\u200b mL/kg  | 120 | mg/5 mL | - | 480",
+        "500\u00a0mg    | -   | -       | - | 500",
+        "500\u202fmg    | -   | -       | - | 500",
+        "15\u00a0mg/kg  | -   | -       | - | 300",
+        "2\u00a0cp      | 500 | mg      | - | 1000",
+        "10\u00a0ml     | -   | -       | Paracétamol 120\u00a0mg/5\u00a0mL | 240",
+        "10 ml           | -   | -       | Paracétamol 120\u202fmg/5\u202fmL | 240",
+        "10 ml           | -   | -       | Paracétamol 120\u200b mg/5 mL | 240",
         // A mass with a clean per-kilogram qualifier, whatever else it says in words.
         "15 mg (par kg) matin et soir | - | - | - | 300",
         "15 mg kg        | -   | -       | - | 300",
@@ -365,17 +404,21 @@ class LiquidDoseInMgTest {
         "10 ml + rinçage | 120 | mg/5 mL | -",
         "10 ml - PO      | 120 | mg/5 mL | -",
         "10 ml /         | 120 | mg/5 mL | -",
-        // A kilogram twice, or beside another number, for a volume or a mass: never a fixed dose.
+        // A kilogram that is neither a clean qualifier nor a weight condition: never a fixed dose.
         "1 mL/kg (max 20 kg) | 120 | mg/5 mL | -",
         "20 mg (per kg) every 6 hours | - | - | -",
-        "500 mg si > 50 kg | - | -       | -",
-        "500 mg si poids supérieur à 50 kilos | - | - | -",
         "20 mg (par kg) x 3 | - | -      | -",
         "15 mg kg par kg | -   | -       | -",
-        "2 cp si plus de 50 kg | 500 | mg | -",
+        "1 g (poids en kg) | - | -       | -",
+        "1 g selon le poids en kg | - | - | -",
+        "3 mL pour 10 kg | 120 | mg/5 mL | -",
+        "500 mg pour 10 kg | - | -       | -",
+        "2 cp max 50 kg  | 500 | mg      | -",
+        "500 mg 50 kg    | -   | -       | -",
+        // A weight condition leaves a volume fixed, and what else it says is still a closed list.
+        "5 mL si > 10 kg toutes les heures | 120 | mg/5 mL | -",
+        "5 mL si > 10 kg x 3 | 120 | mg/5 mL | -",
         // A kilogram beside another number: per kilogram or a condition, nothing says which.
-        "5 mL si plus de 10 kg | 120 | mg/5 mL | -",
-        "5 mL (enfant de 20 kg) | 120 | mg/5 mL | -",
         "1 mL (par kg) x 3 | 120 | mg/5 mL | -",
         // More than one ingredient, on the item or in the name.
         "10 ml           | 20/120 | mg/5 ml | -",
@@ -550,5 +593,30 @@ class LiquidDoseInMgTest {
         assertThat(CdsRuleEngine.parseDoseMg("1 g IV", 20d, null, null)).isEqualTo(1000.0);
         assertThat(CdsRuleEngine.parseDoseMg("15 mg/kg toutes les 6 heures", 20d, null, null)).isEqualTo(300.0);
         assertThat(CdsRuleEngine.parseDoseMg(null, 20d, null, null)).isNull();
+    }
+
+    /** Review: « Paracétamol 500 mg », "2 cp si > 50 kg" every 4 hours is 1000 mg six times, above the adult maximum. */
+    @Test
+    void aDoseForAWeightConditionIsStillJudgedByTheAdultLimit() {
+        MedicationCatalogItem tablet = item("Paracétamol", "500", "mg");
+        List<CdsCard> cards = evaluate("Paracétamol 500 mg", tablet, "2 cp si > 50 kg", "toutes les 4 heures",
+            noOtherOrder());
+        assertThat(summaries(cards)).contains("is above the adult maximum").contains("6000")
+            .doesNotContain("could not be read");
+    }
+
+    /** The condition words are a closed list: a number of kilograms nothing introduces is no condition. */
+    @Test
+    void aWeightConditionNeedsAWordOfTheListThenANumberThenTheKilogram() {
+        assertThat(CdsRuleEngine.withoutWeightConditions(" si > 50 kg")).isBlank();
+        assertThat(CdsRuleEngine.withoutWeightConditions(" PO (poids > 35 kg) le soir")).isEqualTo(" po le soir");
+        assertThat(CdsRuleEngine.withoutWeightConditions(" max 20 kg")).contains("kg");
+        assertThat(CdsRuleEngine.withoutWeightConditions(" si kg")).contains("kg");
+        assertThat(CdsRuleEngine.withoutWeightConditions(" (par kg)")).contains("kg");
+        for (String word : CdsRuleEngine.WEIGHT_CONDITION_WORDS) {
+            assertThat(CdsRuleEngine.parseDoseMg("500 mg " + word + " 50 kg", 20d, null, null)).as(word).isEqualTo(500.0);
+            assertThat(word).as("no number and no kilogram in the list").doesNotContainPattern("\\d|kg|kilo");
+            assertThat(word.split(" ").length).isLessThanOrEqualTo(3);
+        }
     }
 }
