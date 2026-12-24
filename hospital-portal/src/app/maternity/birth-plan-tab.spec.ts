@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { BirthPlanTabComponent } from './birth-plan-tab';
 import { BirthPlanResponse, BirthPlanService } from '../services/birth-plan.service';
@@ -65,7 +65,12 @@ describe('BirthPlanTabComponent', () => {
       'getById',
     ]);
     service.pendingReview.and.returnValue(of(page([])));
-    toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
+    toast = jasmine.createSpyObj<ToastService>('ToastService', [
+      'success',
+      'error',
+      'info',
+      'warning',
+    ]);
     roleCtx = roleContextStub({ superAdmin: false, hospitalId: 'h-1', roles: [] });
     const auth = jasmine.createSpyObj<AuthService>('AuthService', ['getHospitalId']);
     auth.getHospitalId.and.returnValue('h-1');
@@ -272,6 +277,78 @@ describe('BirthPlanTabComponent', () => {
       fixture.detectChanges();
       component().submitDelete('Doublon');
       expect(toast.success).toHaveBeenCalledWith('BIRTH_PLAN.WITHDRAWN');
+    });
+  });
+  describe('review of #1802: an answer that comes late touches nothing of what is on screen now', () => {
+    for (const ending of ['answers', 'fails'] as const) {
+      it(`the list of a filter that ${ending} after another filter was chosen does not replace the one chosen`, () => {
+        const slow = new Subject<PageResponse<BirthPlanResponse>>();
+        service.search.and.returnValue(slow);
+        roleCtx.set({ roles: ['ROLE_MIDWIFE'] });
+        fixture = TestBed.createComponent(BirthPlanTabComponent);
+        fixture.detectChanges();
+        const cmp = fixture.componentInstance;
+        service.search.and.returnValue(of(page([plan({ id: 'bp-reviewed' })])));
+        cmp.setFilter('reviewed');
+        expect(cmp.plans().map((p) => p.id)).toEqual(['bp-reviewed']);
+
+        if (ending === 'answers')
+          slow.next(page([plan({ id: 'bp-all-1' }), plan({ id: 'bp-all-2' })]));
+        else slow.error(new Error('500'));
+
+        expect(cmp.plans().map((p) => p.id)).toEqual(['bp-reviewed']);
+        expect(cmp.loading()).toBeFalse();
+        expect(toast.error).not.toHaveBeenCalled();
+      });
+    }
+
+    for (const ending of ['saved', 'failed'] as const) {
+      it(`a removal that ends (${ending}) after its dialog was closed and another plan's opened leaves that one open`, () => {
+        create(['ROLE_MIDWIFE'], [plan({ id: 'bp-a' }), plan({ id: 'bp-b' })]);
+        const cmp = fixture.componentInstance;
+        const pending = new Subject<void>();
+        service.delete.and.returnValue(pending);
+        service.getById.and.returnValue(throwError(() => ({ status: 404 })));
+        cmp.confirmDelete(plan({ id: 'bp-a' }));
+        cmp.submitDelete('Doublon');
+        expect(cmp.deleteBusy()).toBeTrue();
+
+        cmp.closeDelete();
+        cmp.confirmDelete(plan({ id: 'bp-b' }));
+        expect(cmp.deleteBusy()).toBeFalse();
+        const listReads = service.search.calls.count();
+        if (ending === 'saved') pending.next();
+        else pending.error({ status: 409, error: { message: 'Refusé pour bp-a' } });
+
+        expect(cmp.showDeleteConfirm()).toBeTrue();
+        expect(cmp.deleteTarget()?.id).toBe('bp-b');
+        expect(toast.success).not.toHaveBeenCalled();
+        if (ending === 'saved') {
+          expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+          expect(toast.error).not.toHaveBeenCalled();
+        } else {
+          expect(toast.error).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_FAILED');
+        }
+        expect(service.search.calls.count()).toBeGreaterThan(listReads);
+      });
+    }
+
+    it('a removal that ends after the tab was left reads nothing and is said in one sentence', () => {
+      create(['ROLE_MIDWIFE']);
+      const cmp = fixture.componentInstance;
+      const pending = new Subject<void>();
+      service.delete.and.returnValue(pending);
+      service.getById.and.returnValue(throwError(() => ({ status: 404 })));
+      cmp.confirmDelete(plan());
+      cmp.submitDelete('Doublon');
+      const listReads = service.search.calls.count();
+      fixture.destroy();
+
+      pending.next();
+
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+      expect(service.search.calls.count()).toBe(listReads);
     });
   });
 });

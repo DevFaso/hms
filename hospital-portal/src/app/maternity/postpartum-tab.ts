@@ -10,9 +10,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { Subject, catchError, of, switchMap, tap } from 'rxjs';
 
 import {
   PostpartumService,
@@ -44,6 +42,7 @@ import {
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
+import { hasUrgentAlert, injectLateAnswers } from './late-answers';
 import { labelledRefusalReason, refusedFieldReasons } from '../shared/refusal-reason';
 import { VITAL_SIGN_LIMITS, bloodPressureReversed } from '../shared/vital-sign-limits';
 import { glucoseMmolToMgDl } from '../shared/glucose-units';
@@ -410,40 +409,48 @@ export class PostpartumTabComponent {
   private dialogOpener: HTMLElement | null = null;
 
   /**
-   * One pipeline for the instrument, keyed on language: switching languages
-   * mid-flight cancels the earlier request, so a slow first response can
-   * never land on top of the one the midwife actually asked for.
+   * Review of #1802: an answer that comes after another patient was picked, or after the tab was left,
+   * writes and names nothing here (see {@link LateAnswers}).
    */
-  private readonly instrumentRequests = new Subject<string>();
+  private readonly late = injectLateAnswers();
 
   constructor() {
-    this.screeningService
-      .instruments()
-      .pipe(
-        catchError(() => of([])),
-        takeUntilDestroyed(),
-      )
-      .subscribe((list) => this.loadedInstrumentCodes.set(list.map((i) => i.code)));
-    this.instrumentRequests
-      .pipe(
-        tap(() => {
-          this.screeningInstrumentLoading.set(true);
-          this.screeningInstrumentError.set(false);
-        }),
-        switchMap((language) =>
-          this.screeningService
-            .instrument(this.screeningCode(), language || undefined)
-            .pipe(catchError(() => of(null))),
-        ),
-        takeUntilDestroyed(),
-      )
-      .subscribe((view) => {
+    const current = this.late.beginSharedRead('instruments');
+    this.screeningService.instruments().subscribe({
+      next: (list) => {
+        if (current()) this.loadedInstrumentCodes.set(list.map((i) => i.code));
+      },
+      error: () => {
+        if (current()) this.loadedInstrumentCodes.set([]);
+      },
+    });
+  }
+
+  /**
+   * The instrument in one language. Only the latest one asked for is shown: switching languages while
+   * the earlier request is on its way never lets a slow first answer land on top of the one the midwife
+   * actually asked for.
+   */
+  private loadInstrument(language: string): void {
+    this.screeningInstrumentLoading.set(true);
+    this.screeningInstrumentError.set(false);
+    const current = this.late.beginSharedRead('instrument');
+    this.screeningService.instrument(this.screeningCode(), language || undefined).subscribe({
+      next: (view) => {
+        if (!current()) return;
         this.screeningInstrument.set(view);
         this.screeningInstrumentLoading.set(false);
         this.screeningInstrumentError.set(view === null);
         // The server may have fallen back to English; show what was served.
         if (view) this.screeningLanguage = view.language;
-      });
+      },
+      error: () => {
+        if (!current()) return;
+        this.screeningInstrument.set(null);
+        this.screeningInstrumentLoading.set(false);
+        this.screeningInstrumentError.set(true);
+      },
+    });
   }
 
   onPatientPicked(p: PatientResponse | null): void {
@@ -452,7 +459,27 @@ export class PostpartumTabComponent {
     this.observations.set([]);
     this.assessments.set([]);
     this.screenings.set([]);
+    this.deliveries.set([]);
+    // Review of #1802: what was typed for one patient is never offered, or sent, for the next; a save
+    // or a read still on its way is no longer for this screen.
+    this.late.recordChanged();
+    this.showObservationModal.set(false);
+    this.showAssessmentModal.set(false);
+    this.showScreeningModal.set(false);
+    this.showAckModal.set(false);
+    this.ackTarget.set(null);
+    this.observationsLoading.set(false);
+    this.assessmentsLoading.set(false);
+    this.screeningsLoading.set(false);
     if (p) this.load();
+  }
+
+  /**
+   * After the sentence of a save answered late: the same patient picked again while her save was on its
+   * way is read again, since what was read then may predate the save.
+   */
+  private reloadIfShown(patientId: string): void {
+    if (this.patient()?.id === patientId) this.load();
   }
 
   setSection(section: 'mother' | 'newborn'): void {
@@ -469,12 +496,15 @@ export class PostpartumTabComponent {
     // request was still in flight (or had silently failed).
     this.observationsLoading.set(true);
     this.observationsError.set(false);
+    const observationsCurrent = this.late.beginRead('observations');
     this.postpartumService.recentObservations(patient.id, 20).subscribe({
       next: (list) => {
+        if (!observationsCurrent()) return;
         this.observations.set(list ?? []);
         this.observationsLoading.set(false);
       },
       error: () => {
+        if (!observationsCurrent()) return;
         this.observations.set([]);
         this.observationsLoading.set(false);
         this.observationsError.set(true);
@@ -482,12 +512,15 @@ export class PostpartumTabComponent {
     });
     this.assessmentsLoading.set(true);
     this.assessmentsError.set(false);
+    const assessmentsCurrent = this.late.beginRead('assessments');
     this.postpartumService.recentNewbornAssessments(patient.id, 20).subscribe({
       next: (list) => {
+        if (!assessmentsCurrent()) return;
         this.assessments.set(list ?? []);
         this.assessmentsLoading.set(false);
       },
       error: () => {
+        if (!assessmentsCurrent()) return;
         this.assessments.set([]);
         this.assessmentsLoading.set(false);
         this.assessmentsError.set(true);
@@ -496,16 +529,17 @@ export class PostpartumTabComponent {
     this.loadDeliveries(patient.id);
   }
 
-  // Both loaders guard on the patient still being selected on EVERY path: a
-  // failed request for the previous patient must not blank the next one's
-  // schedule or flag their history as broken.
+  // Both loaders drop an answer that is no longer the latest for the patient on screen, on EVERY path:
+  // a failed request for the previous patient must not blank the next one's schedule or flag their
+  // history as broken, and neither must a read from an earlier opening of the same patient.
   private loadSchedule(patientId: string): void {
+    const current = this.late.beginRead('schedule');
     this.postpartumService.schedule(patientId).subscribe({
       next: (schedule) => {
-        if (this.patient()?.id === patientId) this.schedule.set(schedule);
+        if (current()) this.schedule.set(schedule);
       },
       error: () => {
-        if (this.patient()?.id === patientId) this.schedule.set(null);
+        if (current()) this.schedule.set(null);
       },
     });
   }
@@ -513,14 +547,15 @@ export class PostpartumTabComponent {
   private loadScreenings(patientId: string): void {
     this.screeningsLoading.set(true);
     this.screeningsError.set(false);
+    const current = this.late.beginRead('screenings');
     this.screeningService.history(patientId, this.screeningCode(), 20).subscribe({
       next: (list) => {
-        if (this.patient()?.id !== patientId) return;
+        if (!current()) return;
         this.screenings.set(list ?? []);
         this.screeningsLoading.set(false);
       },
       error: () => {
-        if (this.patient()?.id !== patientId) return;
+        if (!current()) return;
         this.screenings.set([]);
         this.screeningsLoading.set(false);
         this.screeningsError.set(true);
@@ -536,8 +571,10 @@ export class PostpartumTabComponent {
    */
   private loadDeliveries(patientId: string): void {
     this.deliveries.set([]);
+    const current = this.late.beginRead('deliveries');
     this.laborService.episodes(patientId, 10).subscribe({
       next: (episodes) => {
+        if (!current()) return;
         for (const episode of episodes ?? []) {
           if (!episode.deliveryRecorded) continue;
           this.laborService.delivery(patientId, episode.id).subscribe({
@@ -545,11 +582,9 @@ export class PostpartumTabComponent {
             // previous patient's requests are in flight must not put another
             // mother's delivery in the selector — the hospital-only backend
             // check would accept the link, and there is no edit path to undo
-            // it.
+            // it. Nor one of an earlier opening of the same mother, twice.
             next: (record) => {
-              if (this.patient()?.id !== patientId) {
-                return;
-              }
+              if (!current()) return;
               this.deliveries.update((list) => [...list, record]);
             },
             error: () => undefined,
@@ -604,11 +639,13 @@ export class PostpartumTabComponent {
   /* ── Observation ── */
 
   openObservation(): void {
+    this.late.draftChanged();
     this.observationForm = { observationTime: nowLocalDatetime() };
     this.showObservationModal.set(true);
   }
 
   closeObservation(): void {
+    this.late.draftChanged();
     this.showObservationModal.set(false);
   }
 
@@ -662,36 +699,39 @@ export class PostpartumTabComponent {
       this.toast.error(message);
       return;
     }
-    this.observationSaving.set(true);
+    const settle = this.late.beginSave(this.observationSaving, () =>
+      this.reloadIfShown(patient.id),
+    );
     this.postpartumService
       .createObservation(patient.id, withServerDateTimes(this.observationForm, ['observationTime']))
       .subscribe({
-        next: (created) => {
-          this.toast.success(this.translate.instant('POSTPARTUM.OBSERVATION_SAVED'));
-          this.observationSaving.set(false);
-          this.closeObservation();
-          if (created.schedule) this.schedule.set(created.schedule);
-          this.observations.update((list) => [created, ...list]);
-          for (const alert of created.alerts ?? []) {
-            if (alert.severity === 'URGENT') this.toast.error(alert.message);
-            else this.toast.info(alert.message);
-          }
-        },
-        error: (err: unknown) => {
-          // QA D1446: the fields the refusal names are marked, as on the delivery form.
-          this.markServerRefusals(err, OBSERVATION_SERVER_FIELD_IDS, OBSERVATION_IDS);
-          this.toast.error(
-            labelledRefusalReason(err, this.translate, OBSERVATION_LABELS) ??
-              this.translate.instant('POSTPARTUM.OBSERVATION_SAVE_ERROR'),
-          );
-          this.observationSaving.set(false);
-        },
+        next: (created) =>
+          settle(hasUrgentAlert(created.alerts) ? 'action-needed' : 'saved', () => {
+            this.toast.success(this.translate.instant('POSTPARTUM.OBSERVATION_SAVED'));
+            this.closeObservation();
+            if (created.schedule) this.schedule.set(created.schedule);
+            this.observations.update((list) => [created, ...list]);
+            for (const alert of created.alerts ?? []) {
+              if (alert.severity === 'URGENT') this.toast.error(alert.message);
+              else this.toast.info(alert.message);
+            }
+          }),
+        error: (err: unknown) =>
+          settle('failed', () => {
+            // QA D1446: the fields the refusal names are marked, as on the delivery form.
+            this.markServerRefusals(err, OBSERVATION_SERVER_FIELD_IDS, OBSERVATION_IDS);
+            this.toast.error(
+              labelledRefusalReason(err, this.translate, OBSERVATION_LABELS) ??
+                this.translate.instant('POSTPARTUM.OBSERVATION_SAVE_ERROR'),
+            );
+          }),
       });
   }
 
   /* ── Newborn assessment ── */
 
   openAssessment(): void {
+    this.late.draftChanged();
     this.assessmentForm = { assessmentTime: nowLocalDatetime() };
     // One recorded delivery is the overwhelmingly common case; preselect it so
     // the linkage happens by default and a clinician only touches the selector
@@ -720,6 +760,7 @@ export class PostpartumTabComponent {
   }
 
   closeAssessment(): void {
+    this.late.draftChanged();
     this.showAssessmentModal.set(false);
   }
 
@@ -772,32 +813,32 @@ export class PostpartumTabComponent {
       this.toast.error(message);
       return;
     }
-    this.assessmentSaving.set(true);
+    const settle = this.late.beginSave(this.assessmentSaving, () => this.reloadIfShown(patient.id));
     this.postpartumService
       .createNewbornAssessment(
         patient.id,
         withServerDateTimes(this.assessmentForm, ['assessmentTime']),
       )
       .subscribe({
-        next: (created) => {
-          this.toast.success(this.translate.instant('POSTPARTUM.ASSESSMENT_SAVED'));
-          this.assessmentSaving.set(false);
-          this.closeAssessment();
-          this.assessments.update((list) => [created, ...list]);
-          for (const alert of created.alerts ?? []) {
-            if (alert.severity === 'URGENT') this.toast.error(alert.message);
-            else this.toast.info(alert.message);
-          }
-        },
-        error: (err: unknown) => {
-          // QA D1446: the fields the refusal names are marked, as on the delivery form.
-          this.markServerRefusals(err, NEWBORN_SERVER_FIELD_IDS, NEWBORN_IDS);
-          this.toast.error(
-            labelledRefusalReason(err, this.translate, NEWBORN_LABELS) ??
-              this.translate.instant('POSTPARTUM.ASSESSMENT_SAVE_ERROR'),
-          );
-          this.assessmentSaving.set(false);
-        },
+        next: (created) =>
+          settle(hasUrgentAlert(created.alerts) ? 'action-needed' : 'saved', () => {
+            this.toast.success(this.translate.instant('POSTPARTUM.ASSESSMENT_SAVED'));
+            this.closeAssessment();
+            this.assessments.update((list) => [created, ...list]);
+            for (const alert of created.alerts ?? []) {
+              if (alert.severity === 'URGENT') this.toast.error(alert.message);
+              else this.toast.info(alert.message);
+            }
+          }),
+        error: (err: unknown) =>
+          settle('failed', () => {
+            // QA D1446: the fields the refusal names are marked, as on the delivery form.
+            this.markServerRefusals(err, NEWBORN_SERVER_FIELD_IDS, NEWBORN_IDS);
+            this.toast.error(
+              labelledRefusalReason(err, this.translate, NEWBORN_LABELS) ??
+                this.translate.instant('POSTPARTUM.ASSESSMENT_SAVE_ERROR'),
+            );
+          }),
       });
   }
 
@@ -948,17 +989,19 @@ export class PostpartumTabComponent {
   }
 
   openScreening(event?: Event): void {
+    this.late.draftChanged();
     this.dialogOpener = (event?.currentTarget as HTMLElement) ?? null;
     this.screeningAnswers.set({});
     this.screeningNotes = '';
     this.screeningAdministeredAt = nowLocalDatetime();
     this.screeningLanguage = this.translate.currentLang || '';
     this.showScreeningModal.set(true);
-    this.instrumentRequests.next(this.screeningLanguage);
+    this.loadInstrument(this.screeningLanguage);
     this.focusDialogSoon(() => this.screeningDialog()?.nativeElement);
   }
 
   closeScreening(): void {
+    this.late.draftChanged();
     this.showScreeningModal.set(false);
     this.restoreOpenerFocus();
   }
@@ -970,7 +1013,7 @@ export class PostpartumTabComponent {
    */
   changeScreeningLanguage(language: string): void {
     this.screeningLanguage = language;
-    this.instrumentRequests.next(language);
+    this.loadInstrument(language);
   }
 
   screeningUnanswered(): number[] {
@@ -1009,7 +1052,7 @@ export class PostpartumTabComponent {
       return;
     }
     refuseFields(this.host.nativeElement, [], allItems, '');
-    this.screeningSaving.set(true);
+    const settle = this.late.beginSave(this.screeningSaving, () => this.reloadIfShown(patient.id));
     this.screeningService
       .record(patient.id, {
         instrumentCode: instrument.code,
@@ -1023,27 +1066,32 @@ export class PostpartumTabComponent {
         notes: this.screeningNotes.trim() || undefined,
       })
       .subscribe({
-        next: (created) => {
-          this.screeningSaving.set(false);
-          this.closeScreening();
-          this.screenings.update((list) => [created, ...list]);
-          this.loadSchedule(patient.id);
-          if (created.criticalItemPositive) {
-            this.toast.error(this.translate.instant('PRO.SAVED_CRITICAL'));
-          } else if (created.screenPositive) {
-            this.toast.warning(this.translate.instant('PRO.SAVED_POSITIVE'));
-          } else {
-            this.toast.success(this.translate.instant('PRO.SAVED'));
-          }
-        },
-        error: (err: unknown) => {
-          this.toast.error(refusalReason(err) ?? this.translate.instant('PRO.SAVE_ERROR'));
-          this.screeningSaving.set(false);
-        },
+        next: (created) =>
+          // A positive screen, or a safety item answered yes, is to be acted on now.
+          settle(
+            created.criticalItemPositive || created.screenPositive ? 'action-needed' : 'saved',
+            () => {
+              this.closeScreening();
+              this.screenings.update((list) => [created, ...list]);
+              this.loadSchedule(patient.id);
+              if (created.criticalItemPositive) {
+                this.toast.error(this.translate.instant('PRO.SAVED_CRITICAL'));
+              } else if (created.screenPositive) {
+                this.toast.warning(this.translate.instant('PRO.SAVED_POSITIVE'));
+              } else {
+                this.toast.success(this.translate.instant('PRO.SAVED'));
+              }
+            },
+          ),
+        error: (err: unknown) =>
+          settle('failed', () => {
+            this.toast.error(refusalReason(err) ?? this.translate.instant('PRO.SAVE_ERROR'));
+          }),
       });
   }
 
   openAcknowledge(r: ProResponse, event?: Event): void {
+    this.late.draftChanged();
     this.dialogOpener = (event?.currentTarget as HTMLElement) ?? null;
     this.ackTarget.set(r);
     this.ackNote = '';
@@ -1052,6 +1100,7 @@ export class PostpartumTabComponent {
   }
 
   closeAcknowledge(): void {
+    this.late.draftChanged();
     this.showAckModal.set(false);
     this.ackTarget.set(null);
     this.restoreOpenerFocus();
@@ -1091,22 +1140,22 @@ export class PostpartumTabComponent {
     const patient = this.patient();
     const target = this.ackTarget();
     if (!patient || !target) return;
-    this.ackSaving.set(true);
+    const settle = this.late.beginSave(this.ackSaving, () => this.reloadIfShown(patient.id));
     this.screeningService.acknowledge(patient.id, target.id, this.ackNote).subscribe({
-      next: (updated) => {
-        this.ackSaving.set(false);
-        this.closeAcknowledge();
-        this.screenings.update((list) => list.map((r) => (r.id === updated.id ? updated : r)));
-        this.loadSchedule(patient.id);
-        this.toast.success(this.translate.instant('PRO.ACKNOWLEDGED'));
-      },
-      error: (err: unknown) => {
-        // "Already acknowledged by a colleague" and "reload and retry" are the
-        // usual refusals; both mean the row on screen is stale, so re-fetch.
-        this.toast.error(refusalReason(err) ?? this.translate.instant('PRO.ACKNOWLEDGE_ERROR'));
-        this.ackSaving.set(false);
-        this.loadScreenings(patient.id);
-      },
+      next: (updated) =>
+        settle('saved', () => {
+          this.closeAcknowledge();
+          this.screenings.update((list) => list.map((r) => (r.id === updated.id ? updated : r)));
+          this.loadSchedule(patient.id);
+          this.toast.success(this.translate.instant('PRO.ACKNOWLEDGED'));
+        }),
+      error: (err: unknown) =>
+        settle('failed', () => {
+          // "Already acknowledged by a colleague" and "reload and retry" are the
+          // usual refusals; both mean the row on screen is stale, so re-fetch.
+          this.toast.error(refusalReason(err) ?? this.translate.instant('PRO.ACKNOWLEDGE_ERROR'));
+          this.loadScreenings(patient.id);
+        }),
     });
   }
 }

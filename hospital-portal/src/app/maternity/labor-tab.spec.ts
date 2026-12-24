@@ -1694,6 +1694,7 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
   let laborSpy: jasmine.SpyObj<LaborService>;
   let admissionSpy: jasmine.SpyObj<AdmissionService>;
   let toastSpy: jasmine.SpyObj<ToastService>;
+  let patientSpy: jasmine.SpyObj<PatientService>;
   let attached: HTMLElement | null = null;
 
   const left: StayLeftInLabour = {
@@ -1739,7 +1740,7 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
     toastSpy = jasmine.createSpyObj('ToastService', ['success', 'error', 'info', 'warning']);
     const hospitalSpy = jasmine.createSpyObj('HospitalService', ['directory']);
     hospitalSpy.directory.and.returnValue(of([{ id: 'hB', name: 'Hôpital B', city: null }]));
-    const patientSpy = jasmine.createSpyObj('PatientService', ['search', 'lookup']);
+    patientSpy = jasmine.createSpyObj('PatientService', ['search', 'lookup', 'getById']);
     patientSpy.search.and.returnValue(of([]));
     patientSpy.lookup.and.returnValue(of([]));
     await TestBed.configureTestingModule({
@@ -2160,10 +2161,10 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
               : toastSpy.info;
         const sentence =
           outcome === 'failed'
-            ? 'LABOR.OTHER_PATIENT_SAVE_FAILED'
+            ? 'MATERNITY.LATE_SAVE_FAILED'
             : path.actionNeeded
-              ? 'LABOR.OTHER_PATIENT_SAVED_ACTION_NEEDED'
-              : 'LABOR.OTHER_PATIENT_SAVED';
+              ? 'MATERNITY.LATE_SAVE_ACTION_NEEDED'
+              : 'MATERNITY.LATE_SAVE_DONE';
         expect(said).toEqual([sentence]);
         expect(level).toHaveBeenCalledOnceWith(sentence);
         // B's drafts, forms, record and her own save in flight are as they were.
@@ -2205,7 +2206,7 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
     expect(cmp.entryFormOpen()).toBeTrue();
     expect(toastSpy.error).not.toHaveBeenCalled();
     expect(toastSpy.info).not.toHaveBeenCalled();
-    expect(toastSpy.warning).toHaveBeenCalledOnceWith('LABOR.OTHER_PATIENT_SAVED_ACTION_NEEDED');
+    expect(toastSpy.warning).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_ACTION_NEEDED');
     expect(laborSpy.episodes.calls.count()).toBe(readsBefore + 1);
   });
 
@@ -2243,9 +2244,7 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
         ...toastSpy.warning.calls.allArgs(),
       ].flat();
       expect(said).toEqual([
-        outcome === 'saved'
-          ? 'LABOR.OTHER_PATIENT_SAVED_ACTION_NEEDED'
-          : 'LABOR.OTHER_PATIENT_SAVE_FAILED',
+        outcome === 'saved' ? 'MATERNITY.LATE_SAVE_ACTION_NEEDED' : 'MATERNITY.LATE_SAVE_FAILED',
       ]);
       // Nothing is read again for a screen that is gone.
       expect(laborSpy.episodes.calls.count()).toBe(readsBefore);
@@ -2300,6 +2299,89 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
 
     expect(cmp.entries().map((e) => e.id)).toEqual(['entry-new']);
     expect(toastSpy.error).not.toHaveBeenCalled();
+  });
+
+  for (const ending of ['answers', 'fails'] as const) {
+    it(`review of #1802: a woman opened from the list whose lookup ${ending} after another patient was picked changes nothing of that patient`, () => {
+      admissionSpy.leftInLabour.and.returnValue(of([]));
+      const lookup = new Subject<PatientResponse>();
+      patientSpy.getById.and.returnValue(lookup);
+      const fixture = render([]);
+      const cmp = fixture.componentInstance;
+      cmp.onPatientChange(null);
+      // A is opened from the list; before her lookup returns, B is picked and a draft typed for B.
+      cmp.openFromWard({ ...episode('eA', 'ACTIVE'), patientId: 'pA' });
+      expect(cmp.openingWardPatientId()).toBe('pA');
+      cmp.onPatientChange({ id: 'pB' } as PatientResponse);
+      cmp.openStartForm();
+      cmp.startForm = { gravida: 2 };
+      const reads = laborSpy.episodes.calls.count();
+
+      if (ending === 'answers') lookup.next({ id: 'pA' } as PatientResponse);
+      else lookup.error({ status: 500 });
+
+      expect(cmp.patient()?.id).toBe('pB');
+      expect(cmp.startFormOpen()).toBeTrue();
+      expect(cmp.startForm).toEqual({ gravida: 2 });
+      expect(laborSpy.episodes.calls.count()).toBe(reads);
+      expect(toastSpy.error).not.toHaveBeenCalled();
+      // The list is free again: the next woman can be opened from it.
+      expect(cmp.openingWardPatientId()).toBeNull();
+    });
+  }
+
+  it('review of #1802: a woman opened from the list whose lookup answers after the tab was left opens nothing', () => {
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    const lookup = new Subject<PatientResponse>();
+    patientSpy.getById.and.returnValue(lookup);
+    const fixture = render([]);
+    const cmp = fixture.componentInstance;
+    cmp.onPatientChange(null);
+    cmp.openFromWard({ ...episode('eA', 'ACTIVE'), patientId: 'pA' });
+    const reads = laborSpy.episodes.calls.count();
+    fixture.destroy();
+
+    lookup.next({ id: 'pA' } as PatientResponse);
+
+    expect(cmp.patient()).toBeNull();
+    expect(laborSpy.episodes.calls.count()).toBe(reads);
+  });
+
+  it('opening a woman from the list still opens her record when nothing else was picked', () => {
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    patientSpy.getById.and.returnValue(of({ id: 'pA' } as PatientResponse));
+    const fixture = render([]);
+    const cmp = fixture.componentInstance;
+    cmp.onPatientChange(null);
+
+    cmp.openFromWard({ ...episode('eA', 'ACTIVE'), patientId: 'pA' });
+
+    expect(cmp.patient()?.id).toBe('pA');
+    expect(cmp.openingWardPatientId()).toBeNull();
+  });
+
+  it('debt of #1802: a partograph that could not be read again is said to be out of date, with a way to read it again', () => {
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    laborSpy.entries.and.returnValue(of([{ id: 'entry-1' }] as never[]));
+    const fixture = render([episode('e1', 'ACTIVE')]);
+    const cmp = fixture.componentInstance;
+    expect(shown('labor-record-read-failed')).toBeNull();
+
+    // The record is read again (as after a save) and the partograph read fails: the earlier one stays.
+    laborSpy.entries.and.returnValue(throwError(() => ({ status: 500 })));
+    cmp.rereadRecord();
+    fixture.detectChanges();
+
+    expect(cmp.entries().map((e) => e.id)).toEqual(['entry-1']);
+    const notice = shown('labor-record-read-failed')!;
+    expect(notice.textContent).toContain('LABOR.RECORD_READ_FAILED');
+
+    laborSpy.entries.and.returnValue(of([{ id: 'entry-1' }, { id: 'entry-2' }] as never[]));
+    notice.querySelector('button')!.click();
+    fixture.detectChanges();
+
+    expect(cmp.entries().map((e) => e.id)).toEqual(['entry-1', 'entry-2']);
+    expect(shown('labor-record-read-failed')).toBeNull();
   });
 
   it('the transfer itself answers that the stay she leaves stays open', () => {

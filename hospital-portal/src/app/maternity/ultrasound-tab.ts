@@ -37,6 +37,7 @@ import { PatientResponse } from '../services/patient.service';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
+import { injectLateAnswers } from './late-answers';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import { localDateString } from '../shared/date-utils';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
@@ -464,6 +465,12 @@ export class UltrasoundTabComponent implements OnInit {
   }
   reportActionBusy = signal(false);
 
+  /**
+   * Review of #1802: an answer that comes after another order or report was opened, after another list
+   * was chosen, or after the tab was left, writes and names nothing here (see {@link LateAnswers}).
+   */
+  private readonly late = injectLateAnswers();
+
   ngOnInit(): void {
     this.hospitalId = this.roleContext.effectiveHospitalIdForRequest();
     this.load();
@@ -507,6 +514,8 @@ export class UltrasoundTabComponent implements OnInit {
     const hospitalId = this.hospitalId;
     if (refreshCounts) this.loadCounts(hospitalId);
     this.loading.set(true);
+    // The list of the worklist chosen last: an answer for the one chosen before it is dropped.
+    const current = this.late.beginSharedRead('list');
     if (this.isReportList()) {
       const source =
         this.worklist() === 'follow-up'
@@ -514,10 +523,12 @@ export class UltrasoundTabComponent implements OnInit {
           : this.ultrasoundService.anomalies(hospitalId);
       source.subscribe({
         next: (list) => {
+          if (!current()) return;
           this.reports.set(list ?? []);
           this.loading.set(false);
         },
         error: () => {
+          if (!current()) return;
           this.toast.error(this.translate.instant('ULTRASOUND.LOAD_ERROR'));
           this.loading.set(false);
         },
@@ -532,10 +543,12 @@ export class UltrasoundTabComponent implements OnInit {
           : this.ultrasoundService.ordersByHospital(hospitalId);
     source.subscribe({
       next: (list) => {
+        if (!current()) return;
         this.orders.set(list ?? []);
         this.loading.set(false);
       },
       error: () => {
+        if (!current()) return;
         this.toast.error(this.translate.instant('ULTRASOUND.LOAD_ERROR'));
         this.loading.set(false);
       },
@@ -587,6 +600,7 @@ export class UltrasoundTabComponent implements OnInit {
   }
 
   openCreateOrder(): void {
+    this.late.draftChanged();
     this.editedOrder = null;
     this.orderForm = this.emptyOrderForm();
     this.editingOrderId.set(null);
@@ -632,6 +646,7 @@ export class UltrasoundTabComponent implements OnInit {
   }
 
   openEditOrder(order: UltrasoundOrderResponse): void {
+    this.late.draftChanged();
     this.editedOrder = order;
     this.orderForm = {
       patientId: order.patientId,
@@ -660,6 +675,7 @@ export class UltrasoundTabComponent implements OnInit {
   }
 
   closeOrderModal(): void {
+    this.late.draftChanged();
     this.showOrderModal.set(false);
   }
 
@@ -694,43 +710,46 @@ export class UltrasoundTabComponent implements OnInit {
     }
     refuseFields(this.host.nativeElement, [], ORDER_CHECKED_IDS, '');
     this.orderForm.hospitalId = this.hospitalId;
-    this.orderSaving.set(true);
+    const settle = this.late.beginSave(this.orderSaving, () => this.reloadAfterChange());
     const editingId = this.editingOrderId();
     const op = editingId
       ? this.ultrasoundService.updateOrder(editingId, this.orderForm)
       : this.ultrasoundService.createOrder(this.orderForm);
     op.subscribe({
-      next: () => {
-        this.toast.success(
-          this.translate.instant(
-            editingId ? 'ULTRASOUND.ORDER_UPDATED' : 'ULTRASOUND.ORDER_CREATED',
-          ),
-        );
-        this.orderSaving.set(false);
-        this.closeOrderModal();
-        this.reloadAfterChange();
-      },
-      error: (err: unknown) => {
-        this.toast.error(
-          refusalReason(err) ?? this.translate.instant('ULTRASOUND.ORDER_SAVE_ERROR'),
-        );
-        this.orderSaving.set(false);
-      },
+      next: () =>
+        settle('saved', () => {
+          this.toast.success(
+            this.translate.instant(
+              editingId ? 'ULTRASOUND.ORDER_UPDATED' : 'ULTRASOUND.ORDER_CREATED',
+            ),
+          );
+          this.closeOrderModal();
+          this.reloadAfterChange();
+        }),
+      error: (err: unknown) =>
+        settle('failed', () => {
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('ULTRASOUND.ORDER_SAVE_ERROR'),
+          );
+        }),
     });
   }
 
   /* ── Detail / cancel ── */
 
   openOrder(order: UltrasoundOrderResponse): void {
+    this.late.draftChanged();
     this.viewedOrder.set(order);
   }
 
   closeOrder(): void {
+    this.late.draftChanged();
     this.viewedOrder.set(null);
     this.showCancelPrompt.set(false);
   }
 
   openCancelPrompt(): void {
+    this.late.draftChanged();
     this.cancelReason = '';
     this.showCancelPrompt.set(true);
     // QA D1144: the button that opened the prompt is gone; the keyboard goes to the reason.
@@ -739,6 +758,7 @@ export class UltrasoundTabComponent implements OnInit {
 
   /** Closes the cancel prompt and gives the keyboard back to "Cancel the order". */
   closeCancelPrompt(): void {
+    this.late.draftChanged();
     this.showCancelPrompt.set(false);
     focusWhenRendered(this.host.nativeElement, '[data-testid="us-cancel-order"]');
   }
@@ -753,28 +773,28 @@ export class UltrasoundTabComponent implements OnInit {
       refuseFields(this.host.nativeElement, ['us-cancel-reason'], ['us-cancel-reason'], message);
       return;
     }
-    this.cancelBusy.set(true);
+    const settle = this.late.beginSave(this.cancelBusy, () => this.reloadAfterChange());
     this.ultrasoundService.cancelOrder(order.id, reason).subscribe({
-      next: (updated) => {
-        this.toast.success(this.translate.instant('ULTRASOUND.ORDER_CANCELLED'));
-        this.cancelBusy.set(false);
-        this.showCancelPrompt.set(false);
-        this.viewedOrder.set(updated);
-        // QA D1144: a cancelled order offers no "Cancel" button to return to;
-        // the keyboard lands on the dialog's Close, never on the page body.
-        focusWhenRendered(this.host.nativeElement, '[data-testid="us-order-close"]');
-        // Patch in place; a cancelled order leaves the pending worklist.
-        this.orders.update((list) =>
-          this.worklist() === 'pending'
-            ? list.filter((o) => o.id !== updated.id)
-            : list.map((o) => (o.id === updated.id ? updated : o)),
-        );
-      },
-      error: (err: unknown) => {
-        // QA D930 class: the server says only the ordering clinician may cancel.
-        this.toast.error(refusalReason(err) ?? this.translate.instant('ULTRASOUND.CANCEL_ERROR'));
-        this.cancelBusy.set(false);
-      },
+      next: (updated) =>
+        settle('saved', () => {
+          this.toast.success(this.translate.instant('ULTRASOUND.ORDER_CANCELLED'));
+          this.showCancelPrompt.set(false);
+          this.viewedOrder.set(updated);
+          // QA D1144: a cancelled order offers no "Cancel" button to return to;
+          // the keyboard lands on the dialog's Close, never on the page body.
+          focusWhenRendered(this.host.nativeElement, '[data-testid="us-order-close"]');
+          // Patch in place; a cancelled order leaves the pending worklist.
+          this.orders.update((list) =>
+            this.worklist() === 'pending'
+              ? list.filter((o) => o.id !== updated.id)
+              : list.map((o) => (o.id === updated.id ? updated : o)),
+          );
+        }),
+      error: (err: unknown) =>
+        settle('failed', () => {
+          // QA D930 class: the server says only the ordering clinician may cancel.
+          this.toast.error(refusalReason(err) ?? this.translate.instant('ULTRASOUND.CANCEL_ERROR'));
+        }),
     });
   }
 
@@ -877,6 +897,7 @@ export class UltrasoundTabComponent implements OnInit {
   }
 
   openReport(order: UltrasoundOrderResponse): void {
+    this.late.draftChanged();
     this.reportTargetOrder.set(order);
     const existing = order.report;
     this.loadedFetuses = existing?.numberOfFetuses ?? undefined;
@@ -928,6 +949,7 @@ export class UltrasoundTabComponent implements OnInit {
   }
 
   closeReportModal(): void {
+    this.late.draftChanged();
     this.showReportModal.set(false);
     this.reportTargetOrder.set(null);
   }
@@ -1006,20 +1028,20 @@ export class UltrasoundTabComponent implements OnInit {
     // save that changes an observation marks a legacy report stated on the
     // server (a new report is stated already).
     const request = { ...form } as Partial<UltrasoundReportRequest>;
-    this.reportSaving.set(true);
+    const settle = this.late.beginSave(this.reportSaving, () => this.reloadAfterChange());
     this.ultrasoundService.submitReport(order.id, request as UltrasoundReportRequest).subscribe({
-      next: () => {
-        this.toast.success(this.translate.instant('ULTRASOUND.REPORT_SAVED'));
-        this.reportSaving.set(false);
-        this.closeReportModal();
-        this.reloadAfterChange();
-      },
-      error: (err: unknown) => {
-        this.toast.error(
-          refusalReason(err) ?? this.translate.instant('ULTRASOUND.REPORT_SAVE_ERROR'),
-        );
-        this.reportSaving.set(false);
-      },
+      next: () =>
+        settle('saved', () => {
+          this.toast.success(this.translate.instant('ULTRASOUND.REPORT_SAVED'));
+          this.closeReportModal();
+          this.reloadAfterChange();
+        }),
+      error: (err: unknown) =>
+        settle('failed', () => {
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('ULTRASOUND.REPORT_SAVE_ERROR'),
+          );
+        }),
     });
   }
 
@@ -1036,20 +1058,20 @@ export class UltrasoundTabComponent implements OnInit {
 
   reviewReport(report: UltrasoundReportResponse): void {
     if (this.refuseEmptyReport(report)) return;
-    this.reportActionBusy.set(true);
+    const settle = this.late.beginSave(this.reportActionBusy, () => this.reloadAfterChange());
     this.ultrasoundService.reviewReport(report.id).subscribe({
-      next: () => {
-        this.toast.success(this.translate.instant('ULTRASOUND.REPORT_REVIEWED'));
-        this.reportActionBusy.set(false);
-        this.reloadAfterChange();
-        this.closeOrder();
-      },
-      error: (err: unknown) => {
-        this.toast.error(
-          refusalReason(err) ?? this.translate.instant('ULTRASOUND.REPORT_ACTION_ERROR'),
-        );
-        this.reportActionBusy.set(false);
-      },
+      next: () =>
+        settle('saved', () => {
+          this.toast.success(this.translate.instant('ULTRASOUND.REPORT_REVIEWED'));
+          this.reloadAfterChange();
+          this.closeOrder();
+        }),
+      error: (err: unknown) =>
+        settle('failed', () => {
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('ULTRASOUND.REPORT_ACTION_ERROR'),
+          );
+        }),
     });
   }
 
@@ -1060,20 +1082,20 @@ export class UltrasoundTabComponent implements OnInit {
     const grandfathered =
       report.reportReviewedByProvider === true && report.observationsStated === false;
     if (!grandfathered && this.refuseEmptyReport(report)) return;
-    this.reportActionBusy.set(true);
+    const settle = this.late.beginSave(this.reportActionBusy, () => this.reloadAfterChange());
     this.ultrasoundService.notifyPatient(report.id).subscribe({
-      next: () => {
-        this.toast.success(this.translate.instant('ULTRASOUND.PATIENT_NOTIFIED'));
-        this.reportActionBusy.set(false);
-        this.reloadAfterChange();
-        this.closeOrder();
-      },
-      error: (err: unknown) => {
-        this.toast.error(
-          refusalReason(err) ?? this.translate.instant('ULTRASOUND.REPORT_ACTION_ERROR'),
-        );
-        this.reportActionBusy.set(false);
-      },
+      next: () =>
+        settle('saved', () => {
+          this.toast.success(this.translate.instant('ULTRASOUND.PATIENT_NOTIFIED'));
+          this.reloadAfterChange();
+          this.closeOrder();
+        }),
+      error: (err: unknown) =>
+        settle('failed', () => {
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('ULTRASOUND.REPORT_ACTION_ERROR'),
+          );
+        }),
     });
   }
 }

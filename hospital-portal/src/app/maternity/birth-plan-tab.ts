@@ -1,4 +1,4 @@
-import { map } from 'rxjs';
+import { catchError, map, of, switchMap } from 'rxjs';
 import { worklistCounts } from './worklist-counts';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { personName } from '../shared/pipes/person-name.pipe';
@@ -23,6 +23,7 @@ import { PatientResponse } from '../services/patient.service';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
+import { injectLateAnswers } from './late-answers';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 
@@ -108,6 +109,12 @@ export class BirthPlanTabComponent implements OnInit {
   showDeleteConfirm = signal(false);
   deleteTarget = signal<BirthPlanResponse | null>(null);
   deleteBusy = signal(false);
+
+  /**
+   * Review of #1802: an answer that comes after another plan was opened, after another filter or page
+   * was chosen, or after the tab was left, writes and names nothing here (see {@link LateAnswers}).
+   */
+  private readonly late = injectLateAnswers();
 
   ngOnInit(): void {
     this.hospitalId = this.roleContext.effectiveHospitalIdForRequest();
@@ -210,13 +217,17 @@ export class BirthPlanTabComponent implements OnInit {
             page: this.page(),
             size: 20,
           });
+    // The list of the filter and page chosen last: an answer for an earlier choice is dropped.
+    const current = this.late.beginSharedRead('list');
     source.subscribe({
       next: (result) => {
+        if (!current()) return;
         this.plans.set(result?.content ?? []);
         this.totalPages.set(result?.totalPages ?? 0);
         this.loading.set(false);
       },
       error: () => {
+        if (!current()) return;
         this.toast.error(this.translate.instant('BIRTH_PLAN.LOAD_ERROR'));
         this.loading.set(false);
       },
@@ -250,6 +261,7 @@ export class BirthPlanTabComponent implements OnInit {
   }
 
   openCreatePlan(): void {
+    this.late.draftChanged();
     this.planForm = this.emptyPlanForm();
     this.listInputs = this.emptyListInputs();
     this.editingPlanId.set(null);
@@ -258,6 +270,7 @@ export class BirthPlanTabComponent implements OnInit {
   }
 
   openEditPlan(plan: BirthPlanResponse): void {
+    this.late.draftChanged();
     this.planForm = {
       patientId: plan.patientId,
       hospitalId: plan.hospitalId,
@@ -291,6 +304,7 @@ export class BirthPlanTabComponent implements OnInit {
   }
 
   closePlanModal(): void {
+    this.late.draftChanged();
     this.showPlanModal.set(false);
   }
 
@@ -335,24 +349,24 @@ export class BirthPlanTabComponent implements OnInit {
     form.painManagement!.medicatedOptions = this.splitList(this.listInputs.medicated);
     form.deliveryRoomEnvironment!.supportPersons = this.splitList(this.listInputs.supportPersons);
     form.deliveryRoomEnvironment!.comfortItems = this.splitList(this.listInputs.comfortItems);
-    this.planSaving.set(true);
+    const settle = this.late.beginSave(this.planSaving, () => this.reloadAfterChange());
     const editingId = this.editingPlanId();
     const op = editingId
       ? this.birthPlanService.update(editingId, form)
       : this.birthPlanService.create(form);
     op.subscribe({
-      next: () => {
-        this.toast.success(
-          this.translate.instant(editingId ? 'BIRTH_PLAN.UPDATED' : 'BIRTH_PLAN.CREATED'),
-        );
-        this.planSaving.set(false);
-        this.closePlanModal();
-        this.reloadAfterChange();
-      },
-      error: (err: unknown) => {
-        this.toast.error(refusalReason(err) ?? this.translate.instant('BIRTH_PLAN.SAVE_ERROR'));
-        this.planSaving.set(false);
-      },
+      next: () =>
+        settle('saved', () => {
+          this.toast.success(
+            this.translate.instant(editingId ? 'BIRTH_PLAN.UPDATED' : 'BIRTH_PLAN.CREATED'),
+          );
+          this.closePlanModal();
+          this.reloadAfterChange();
+        }),
+      error: (err: unknown) =>
+        settle('failed', () => {
+          this.toast.error(refusalReason(err) ?? this.translate.instant('BIRTH_PLAN.SAVE_ERROR'));
+        }),
     });
   }
 
@@ -367,6 +381,7 @@ export class BirthPlanTabComponent implements OnInit {
   }
 
   openReview(plan: BirthPlanResponse): void {
+    this.late.draftChanged();
     this.reviewTarget.set(plan);
     this.reviewSignature = '';
     this.reviewComments = '';
@@ -374,6 +389,7 @@ export class BirthPlanTabComponent implements OnInit {
   }
 
   closeReview(): void {
+    this.late.draftChanged();
     this.showReviewModal.set(false);
     this.reviewTarget.set(null);
   }
@@ -384,29 +400,33 @@ export class BirthPlanTabComponent implements OnInit {
       this.toast.error(this.translate.instant('BIRTH_PLAN.SIGNATURE_REQUIRED'));
       return;
     }
-    this.reviewBusy.set(true);
+    const settle = this.late.beginSave(this.reviewBusy, () => this.reloadAfterChange());
     this.birthPlanService
       .review(plan.id, true, this.reviewSignature.trim(), this.reviewComments.trim() || undefined)
       .subscribe({
-        next: () => {
-          this.toast.success(this.translate.instant('BIRTH_PLAN.REVIEWED_SUCCESS'));
-          this.reviewBusy.set(false);
-          this.closeReview();
-          this.reloadAfterChange();
-        },
-        error: (err: unknown) => {
-          this.toast.error(refusalReason(err) ?? this.translate.instant('BIRTH_PLAN.REVIEW_ERROR'));
-          this.reviewBusy.set(false);
-        },
+        next: () =>
+          settle('saved', () => {
+            this.toast.success(this.translate.instant('BIRTH_PLAN.REVIEWED_SUCCESS'));
+            this.closeReview();
+            this.reloadAfterChange();
+          }),
+        error: (err: unknown) =>
+          settle('failed', () => {
+            this.toast.error(
+              refusalReason(err) ?? this.translate.instant('BIRTH_PLAN.REVIEW_ERROR'),
+            );
+          }),
       });
   }
 
   confirmDelete(plan: BirthPlanResponse): void {
+    this.late.draftChanged();
     this.deleteTarget.set(plan);
     this.showDeleteConfirm.set(true);
   }
 
   closeDelete(): void {
+    this.late.draftChanged();
     this.showDeleteConfirm.set(false);
     this.deleteTarget.set(null);
   }
@@ -425,31 +445,37 @@ export class BirthPlanTabComponent implements OnInit {
   submitDelete(reason: string): void {
     const plan = this.deleteTarget();
     if (!plan) return;
-    this.deleteBusy.set(true);
-    this.birthPlanService.delete(plan.id, reason).subscribe({
-      next: () => {
-        this.birthPlanService.getById(plan.id).subscribe({
-          next: (kept) =>
-            this.afterRemove(kept?.withdrawnAt ? 'BIRTH_PLAN.WITHDRAWN' : 'BIRTH_PLAN.REMOVED'),
-          error: (err: unknown) =>
-            this.afterRemove(
-              (err as { status?: number } | null)?.status === 404
-                ? 'BIRTH_PLAN.DELETED'
-                : 'BIRTH_PLAN.REMOVED',
+    const settle = this.late.beginSave(this.deleteBusy, () => this.reloadAfterChange());
+    this.birthPlanService
+      .delete(plan.id, reason)
+      .pipe(
+        // Removed: read back to say which way (one answer, so one place where a late one is dropped).
+        switchMap(() =>
+          this.birthPlanService.getById(plan.id).pipe(
+            map((kept) => (kept?.withdrawnAt ? 'BIRTH_PLAN.WITHDRAWN' : 'BIRTH_PLAN.REMOVED')),
+            catchError((err: unknown) =>
+              of(
+                (err as { status?: number } | null)?.status === 404
+                  ? 'BIRTH_PLAN.DELETED'
+                  : 'BIRTH_PLAN.REMOVED',
+              ),
             ),
-        });
-      },
-      error: (err: unknown) => {
-        this.toast.error(refusalReason(err) ?? this.translate.instant('BIRTH_PLAN.DELETE_ERROR'));
-        this.deleteBusy.set(false);
-      },
-    });
-  }
-
-  private afterRemove(key: string): void {
-    this.toast.success(this.translate.instant(key));
-    this.deleteBusy.set(false);
-    this.closeDelete();
-    this.reloadAfterChange();
+          ),
+        ),
+      )
+      .subscribe({
+        next: (key) =>
+          settle('saved', () => {
+            this.toast.success(this.translate.instant(key));
+            this.closeDelete();
+            this.reloadAfterChange();
+          }),
+        error: (err: unknown) =>
+          settle('failed', () => {
+            this.toast.error(
+              refusalReason(err) ?? this.translate.instant('BIRTH_PLAN.DELETE_ERROR'),
+            );
+          }),
+      });
   }
 }

@@ -2,10 +2,10 @@ import { provideRouter } from '@angular/router';
 import { expectKeyboardModal } from '../testing/modal-dialog-keyboard';
 import { ChangeDetectorRef } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { provideHttpClient, withXhr } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import {
   UltrasoundTabComponent,
@@ -80,7 +80,12 @@ describe('UltrasoundTabComponent', () => {
     ]);
     service.pendingOrders.and.returnValue(of([]));
     service.anomalies.and.returnValue(of([]));
-    toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
+    toast = jasmine.createSpyObj<ToastService>('ToastService', [
+      'success',
+      'error',
+      'info',
+      'warning',
+    ]);
     roleCtx = roleContextStub({ superAdmin: false, hospitalId: 'h-1', roles: [] });
     const auth = jasmine.createSpyObj<AuthService>('AuthService', ['getHospitalId']);
 
@@ -1192,5 +1197,118 @@ describe('UltrasoundTabComponent', () => {
     expect(host().querySelector('[data-testid="maternity-ultrasound-scope"]')).not.toBeNull();
     expect(host().querySelector('a[href="/imaging"]')).not.toBeNull();
     expect(fixture.componentInstance.orders().length).toBe(0);
+  });
+  describe('review of #1802: an answer that comes late touches nothing of what is on screen now', () => {
+    for (const ending of ['answers', 'fails'] as const) {
+      it(`the list of a worklist that ${ending} after another worklist was chosen does not replace the one chosen`, () => {
+        const slow = new Subject<UltrasoundOrderResponse[]>();
+        service.ordersByHospital.and.returnValue(slow);
+        roleCtx.set({ roles: ['ROLE_DOCTOR'] });
+        fixture = TestBed.createComponent(UltrasoundTabComponent);
+        fixture.detectChanges();
+        const cmp = fixture.componentInstance;
+        service.pendingOrders.and.returnValue(of([order({ id: 'o-pending' })]));
+        cmp.setWorklist('pending');
+        expect(cmp.orders().map((o) => o.id)).toEqual(['o-pending']);
+
+        if (ending === 'answers') slow.next([order({ id: 'o-all-1' }), order({ id: 'o-all-2' })]);
+        else slow.error(new Error('500'));
+
+        expect(cmp.orders().map((o) => o.id)).toEqual(['o-pending']);
+        expect(cmp.loading()).toBeFalse();
+        expect(toast.error).not.toHaveBeenCalled();
+      });
+    }
+
+    function sendOrder(): Subject<UltrasoundOrderResponse> {
+      const cmp = fixture.componentInstance;
+      const pending = new Subject<UltrasoundOrderResponse>();
+      service.createOrder.and.returnValue(pending);
+      cmp.openCreateOrder();
+      cmp.orderForm.patientId = 'p1';
+      cmp.submitOrder();
+      expect(service.createOrder).toHaveBeenCalledTimes(1);
+      expect(cmp.orderSaving()).toBeTrue();
+      return pending;
+    }
+
+    for (const ending of ['saved', 'failed'] as const) {
+      it(`an order that ends (${ending}) after its form was closed and another opened leaves that one as it is`, () => {
+        create(['ROLE_DOCTOR']);
+        const cmp = fixture.componentInstance;
+        const pending = sendOrder();
+
+        cmp.closeOrderModal();
+        cmp.openCreateOrder();
+        cmp.orderForm.patientId = 'p2';
+        expect(cmp.orderSaving()).toBeFalse();
+        const listReads = service.ordersByHospital.calls.count();
+
+        if (ending === 'saved') pending.next(order());
+        else
+          pending.error(
+            new HttpErrorResponse({ status: 400, error: { message: 'Refusé pour p1' } }),
+          );
+
+        expect(cmp.showOrderModal()).toBeTrue();
+        expect(cmp.orderForm.patientId).toBe('p2');
+        expect(toast.success).not.toHaveBeenCalled();
+        if (ending === 'saved') {
+          expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+          expect(toast.error).not.toHaveBeenCalled();
+        } else {
+          expect(toast.error).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_FAILED');
+        }
+        // The list is read again: the order may be in it now.
+        expect(service.ordersByHospital.calls.count()).toBeGreaterThan(listReads);
+      });
+    }
+
+    it('an order that ends in place still closes its form and reads the list again', () => {
+      create(['ROLE_DOCTOR']);
+      const cmp = fixture.componentInstance;
+      const pending = sendOrder();
+
+      pending.next(order());
+
+      expect(cmp.showOrderModal()).toBeFalse();
+      expect(cmp.orderSaving()).toBeFalse();
+      expect(toast.success).toHaveBeenCalledWith('ULTRASOUND.ORDER_CREATED');
+      expect(toast.info).not.toHaveBeenCalled();
+    });
+
+    it('an order that ends after the tab was left reads nothing and is said in one sentence', () => {
+      create(['ROLE_DOCTOR']);
+      const pending = sendOrder();
+      const listReads = service.ordersByHospital.calls.count();
+      fixture.destroy();
+
+      pending.next(order());
+
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+      expect(service.ordersByHospital.calls.count()).toBe(listReads);
+    });
+
+    it('a cancellation that ends after another order was opened does not show the cancelled one in its place', () => {
+      create(['ROLE_DOCTOR'], [order({ id: 'o-a' }), order({ id: 'o-b' })]);
+      const cmp = fixture.componentInstance;
+      const pending = new Subject<UltrasoundOrderResponse>();
+      service.cancelOrder.and.returnValue(pending);
+      cmp.openOrder(order({ id: 'o-a' }));
+      cmp.openCancelPrompt();
+      cmp.cancelReason = 'Doublon';
+      cmp.submitCancel();
+      expect(cmp.cancelBusy()).toBeTrue();
+
+      cmp.closeOrder();
+      cmp.openOrder(order({ id: 'o-b' }));
+      expect(cmp.cancelBusy()).toBeFalse();
+      pending.next(order({ id: 'o-a', status: 'CANCELLED' }));
+
+      expect(cmp.viewedOrder()?.id).toBe('o-b');
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+    });
   });
 });

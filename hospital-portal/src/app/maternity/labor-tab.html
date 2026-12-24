@@ -120,6 +120,15 @@
     [showName]="false"
     [bloodRequest]="true"
   />
+  <!-- Debt of #1802: a read of the record failed, so what is below is what an earlier read showed. -->
+  @if (recordReadFailed() && !episodesLoading()) {
+    <div class="view-section labor-stay-open" role="alert" data-testid="labor-record-read-failed">
+      <p>{{ 'LABOR.RECORD_READ_FAILED' | translate }}</p>
+      <button type="button" class="btn-secondary btn-sm" (click)="rereadRecord()">
+        {{ 'COMMON.RETRY' | translate }}
+      </button>
+    </div>
+  }
   @if (episodesLoading()) {
     <div class="loading-state">
       <div class="spinner"></div>

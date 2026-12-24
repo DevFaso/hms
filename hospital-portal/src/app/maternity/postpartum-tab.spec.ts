@@ -948,4 +948,292 @@ describe('PostpartumTabComponent — screening', () => {
     expect(nb).toContain('Fontanelle normale');
     expect(nb).toContain('Revoir à J3');
   });
+
+  describe('review of #1802: an answer that comes late touches nothing of the patient on screen', () => {
+    const urgent = [{ severity: 'URGENT', message: 'Pression artérielle très élevée' }];
+    const refused = { status: 400, error: { message: 'Refusé pour la patiente A' } };
+    interface Save {
+      name: string;
+      /** Sends the save for the patient on screen and returns the subject its answer comes on. */
+      send: (cmp: PostpartumTabComponent) => Subject<unknown>;
+      busy: (cmp: PostpartumTabComponent) => boolean;
+      open: (cmp: PostpartumTabComponent) => boolean;
+      /** Opens the same form again, as for the next patient, with something typed. */
+      reopen: (cmp: PostpartumTabComponent) => void;
+      answer: unknown;
+      actionNeeded: boolean;
+    }
+    const saves: Save[] = [
+      {
+        name: 'observation with an urgent alert',
+        send: (cmp) => {
+          const pending = new Subject<unknown>();
+          postpartumSpy.createObservation.and.returnValue(pending as never);
+          cmp.openObservation();
+          cmp.observationForm.pulseBpm = 88;
+          cmp.submitObservation();
+          return pending;
+        },
+        busy: (cmp) => cmp.observationSaving(),
+        open: (cmp) => cmp.showObservationModal(),
+        reopen: (cmp) => {
+          cmp.openObservation();
+          cmp.observationForm.pulseBpm = 70;
+        },
+        answer: { id: 'oA', alerts: urgent, schedule: schedule() },
+        actionNeeded: true,
+      },
+      {
+        name: 'newborn assessment without alert',
+        send: (cmp) => {
+          const pending = new Subject<unknown>();
+          postpartumSpy.createNewbornAssessment.and.returnValue(pending as never);
+          cmp.openAssessment();
+          cmp.assessmentForm.apgarOneMinute = 8;
+          cmp.submitAssessment();
+          return pending;
+        },
+        busy: (cmp) => cmp.assessmentSaving(),
+        open: (cmp) => cmp.showAssessmentModal(),
+        reopen: (cmp) => {
+          cmp.openAssessment();
+          cmp.assessmentForm.apgarOneMinute = 9;
+        },
+        answer: { id: 'nA', alerts: [] },
+        actionNeeded: false,
+      },
+      {
+        name: 'screening with a safety item answered yes',
+        send: (cmp) => {
+          const pending = new Subject<unknown>();
+          screeningSpy.record.and.returnValue(pending as never);
+          cmp.openScreening();
+          cmp.screeningAnswers.set({ 1: 0, 2: 3 });
+          cmp.submitScreening();
+          return pending;
+        },
+        busy: (cmp) => cmp.screeningSaving(),
+        open: (cmp) => cmp.showScreeningModal(),
+        reopen: (cmp) => {
+          cmp.openScreening();
+          cmp.screeningAnswers.set({ 1: 1 });
+        },
+        answer: response('rA', { criticalItemPositive: true }),
+        actionNeeded: true,
+      },
+      {
+        name: 'acknowledgement',
+        send: (cmp) => {
+          const pending = new Subject<unknown>();
+          screeningSpy.acknowledge.and.returnValue(pending as never);
+          cmp.openAcknowledge(response('rA', { criticalItemPositive: true }));
+          cmp.ackNote = 'Appelée';
+          cmp.submitAcknowledge();
+          return pending;
+        },
+        busy: (cmp) => cmp.ackSaving(),
+        open: (cmp) => cmp.showAckModal(),
+        reopen: (cmp) => cmp.openAcknowledge(response('rB', { criticalItemPositive: true })),
+        answer: response('rA', {
+          criticalItemPositive: true,
+          acknowledgedAt: '2026-09-01T11:00:00',
+        }),
+        actionNeeded: false,
+      },
+    ];
+
+    function resetToasts(): void {
+      toastSpy.success.calls.reset();
+      toastSpy.error.calls.reset();
+      toastSpy.info.calls.reset();
+      toastSpy.warning.calls.reset();
+    }
+    function expectOnly(level: 'info' | 'warning' | 'error', key: string): void {
+      for (const other of ['success', 'info', 'warning', 'error'] as const) {
+        if (other === level) expect(toastSpy[other]).toHaveBeenCalledOnceWith(key);
+        else expect(toastSpy[other]).not.toHaveBeenCalled();
+      }
+    }
+
+    for (const save of saves) {
+      for (const ending of ['saved', 'failed'] as const) {
+        it(`a ${save.name} for patient A that ends (${ending}) after patient B was picked closes, lists and names nothing under B`, () => {
+          const cmp = component;
+          cmp.onPatientPicked({ id: 'pA' } as PatientResponse);
+          const pending = save.send(cmp);
+          expect(save.busy(cmp)).toBeTrue();
+
+          // B is picked: A's form is not left open under B, and B's buttons are free.
+          cmp.onPatientPicked({ id: 'pB' } as PatientResponse);
+          expect(save.open(cmp)).toBeFalse();
+          expect(save.busy(cmp)).toBeFalse();
+          save.reopen(cmp);
+          const before = {
+            observations: cmp.observations(),
+            assessments: cmp.assessments(),
+            screenings: cmp.screenings(),
+            schedule: cmp.schedule(),
+          };
+          const scheduleReads = postpartumSpy.schedule.calls.count();
+          resetToasts();
+
+          if (ending === 'saved') pending.next(save.answer);
+          else pending.error(refused);
+
+          // B's form stays open, nothing of A is listed, read again or named under B.
+          expect(save.open(cmp)).toBeTrue();
+          expect(cmp.observations()).toBe(before.observations);
+          expect(cmp.assessments()).toBe(before.assessments);
+          expect(cmp.screenings()).toBe(before.screenings);
+          expect(cmp.schedule()).toBe(before.schedule);
+          expect(postpartumSpy.schedule.calls.count()).toBe(scheduleReads);
+          if (ending === 'failed') expectOnly('error', 'MATERNITY.LATE_SAVE_FAILED');
+          else if (save.actionNeeded) expectOnly('warning', 'MATERNITY.LATE_SAVE_ACTION_NEEDED');
+          else expectOnly('info', 'MATERNITY.LATE_SAVE_DONE');
+        });
+      }
+
+      it(`a ${save.name} that ends in place still closes its form and releases its button`, () => {
+        const cmp = component;
+        cmp.onPatientPicked({ id: 'pA' } as PatientResponse);
+        const pending = save.send(cmp);
+
+        pending.next(save.answer);
+
+        expect(save.open(cmp)).toBeFalse();
+        expect(save.busy(cmp)).toBeFalse();
+        expect(toastSpy.info).not.toHaveBeenCalledWith('MATERNITY.LATE_SAVE_DONE');
+        expect(toastSpy.warning).not.toHaveBeenCalledWith('MATERNITY.LATE_SAVE_ACTION_NEEDED');
+      });
+    }
+
+    it('an observation that ends after the tab was left names no alert on the next screen', () => {
+      const fixture = TestBed.createComponent(PostpartumTabComponent);
+      const cmp = fixture.componentInstance;
+      cmp.onPatientPicked({ id: 'pA' } as PatientResponse);
+      const pending = saves[0].send(cmp);
+      resetToasts();
+      fixture.destroy();
+
+      pending.next(saves[0].answer);
+
+      expect(cmp.observations()).toEqual([]);
+      expectOnly('warning', 'MATERNITY.LATE_SAVE_ACTION_NEEDED');
+    });
+
+    it('a save for A that ends after A was picked again leaves her new draft and reads her record again', () => {
+      const cmp = component;
+      cmp.onPatientPicked({ id: 'pA' } as PatientResponse);
+      const pending = saves[0].send(cmp);
+      cmp.onPatientPicked({ id: 'pB' } as PatientResponse);
+      cmp.onPatientPicked({ id: 'pA' } as PatientResponse);
+      saves[0].reopen(cmp);
+      const reads = postpartumSpy.recentObservations.calls.count();
+
+      pending.next(saves[0].answer);
+
+      expect(cmp.showObservationModal()).toBeTrue();
+      expect(cmp.observationForm.pulseBpm).toBe(70);
+      // What was read at her second opening may predate the save.
+      expect(postpartumSpy.recentObservations.calls.count()).toBe(reads + 1);
+    });
+
+    interface Read {
+      name: string;
+      spy: () => jasmine.Spy;
+      shown: (cmp: PostpartumTabComponent) => unknown;
+      old: unknown;
+      fresh: unknown;
+      failed?: (cmp: PostpartumTabComponent) => boolean;
+    }
+    const reads: Read[] = [
+      {
+        name: 'observations',
+        spy: () => postpartumSpy.recentObservations,
+        shown: (cmp) => cmp.observations(),
+        old: [{ id: 'old' }],
+        fresh: [{ id: 'fresh' }],
+        failed: (cmp) => cmp.observationsError(),
+      },
+      {
+        name: 'newborn assessments',
+        spy: () => postpartumSpy.recentNewbornAssessments,
+        shown: (cmp) => cmp.assessments(),
+        old: [{ id: 'old' }],
+        fresh: [{ id: 'fresh' }],
+        failed: (cmp) => cmp.assessmentsError(),
+      },
+      {
+        name: 'screenings',
+        spy: () => screeningSpy.history,
+        shown: (cmp) => cmp.screenings(),
+        old: [response('old')],
+        fresh: [response('fresh')],
+        failed: (cmp) => cmp.screeningsError(),
+      },
+      {
+        name: 'schedule',
+        spy: () => postpartumSpy.schedule,
+        shown: (cmp) => cmp.schedule(),
+        old: schedule({ due: true }),
+        fresh: schedule({ due: false }),
+      },
+    ];
+    for (const read of reads) {
+      for (const ending of ['answers', 'fails'] as const) {
+        it(`the ${read.name} read from the first opening of a patient that ${ending} after she was opened again is ignored (A → B → A)`, () => {
+          const cmp = component;
+          const first = new Subject<unknown>();
+          read.spy().and.returnValue(first);
+          cmp.onPatientPicked({ id: 'pA' } as PatientResponse);
+          read.spy().and.returnValue(of([]));
+          if (read.name === 'schedule') read.spy().and.returnValue(of(schedule()));
+          cmp.onPatientPicked({ id: 'pB' } as PatientResponse);
+          read.spy().and.returnValue(of(read.fresh));
+          cmp.onPatientPicked({ id: 'pA' } as PatientResponse);
+          expect(read.shown(cmp)).toEqual(read.fresh);
+
+          if (ending === 'answers') first.next(read.old);
+          else first.error({ status: 500 });
+
+          expect(read.shown(cmp)).toEqual(read.fresh);
+          if (read.failed) expect(read.failed(cmp)).toBeFalse();
+        });
+      }
+    }
+
+    it('a delivery read for the first opening of a mother is not added twice to the selector when she is opened again', () => {
+      const labor = TestBed.inject(LaborService) as jasmine.SpyObj<LaborService>;
+      const firstEpisodes = new Subject<unknown>();
+      labor.episodes.and.returnValue(firstEpisodes as never);
+      labor.delivery.and.returnValue(of({ id: 'd1' } as DeliveryRecordResponse));
+      const cmp = component;
+      cmp.onPatientPicked({ id: 'pA' } as PatientResponse);
+      labor.episodes.and.returnValue(of([]));
+      cmp.onPatientPicked({ id: 'pB' } as PatientResponse);
+      labor.episodes.and.returnValue(of([{ id: 'e1', deliveryRecorded: true }] as never[]));
+      cmp.onPatientPicked({ id: 'pA' } as PatientResponse);
+      expect(cmp.deliveries().map((d) => d.id)).toEqual(['d1']);
+
+      firstEpisodes.next([{ id: 'e1', deliveryRecorded: true }]);
+
+      expect(cmp.deliveries().map((d) => d.id)).toEqual(['d1']);
+    });
+
+    it('the instrument asked for last is the one shown, whichever answers last', () => {
+      const cmp = component;
+      const slow = new Subject<ProInstrumentView>();
+      screeningSpy.instrument.and.returnValue(slow);
+      cmp.onPatientPicked({ id: 'pA' } as PatientResponse);
+      cmp.openScreening();
+      screeningSpy.instrument.and.returnValue(of({ ...instrument, language: 'fr' }));
+      cmp.changeScreeningLanguage('fr');
+      expect(cmp.screeningInstrument()?.language).toBe('fr');
+
+      slow.next({ ...instrument, language: 'en' });
+
+      expect(cmp.screeningInstrument()?.language).toBe('fr');
+      expect(cmp.screeningLanguage).toBe('fr');
+    });
+  });
 });

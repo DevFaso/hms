@@ -70,7 +70,12 @@ describe('PrenatalTabComponent', () => {
       'reschedule',
       'sendReminder',
     ]);
-    toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
+    toast = jasmine.createSpyObj<ToastService>('ToastService', [
+      'success',
+      'error',
+      'info',
+      'warning',
+    ]);
     const auth = jasmine.createSpyObj<AuthService>('AuthService', [
       'getHospitalId',
       'getUserProfile',
@@ -582,6 +587,117 @@ describe('PrenatalTabComponent', () => {
     );
     const existing = host().querySelectorAll('table')[1];
     expect(existing.querySelectorAll('.actions-cell button').length).toBe(2);
+  });
+  describe('review of #1802: an answer that comes late touches nothing of what is on screen now', () => {
+    const visit = () => schedule().existingAppointments[0];
+    const otherVisit = () => ({ ...visit(), appointmentId: 'a-2' });
+
+    function sendReschedule(): Subject<unknown> {
+      const pending = new Subject<unknown>();
+      service.reschedule.and.returnValue(pending as never);
+      component.openReschedule(visit());
+      component.rescheduleDate = '2026-10-08';
+      component.rescheduleTime = '10:30';
+      component.submitReschedule();
+      expect(component.rescheduleBusy()).toBeTrue();
+      return pending;
+    }
+    const leavings: [string, () => void][] = [
+      [
+        'another patient was picked',
+        () => component.onPatientPicked({ id: 'p-2' } as PatientResponse),
+      ],
+      ['her dialog was closed', () => component.closeReschedule()],
+    ];
+
+    for (const [left, leave] of leavings) {
+      for (const ending of ['saved', 'failed'] as const) {
+        it(`a reschedule that ends (${ending}) after ${left} leaves the dialog opened since as it is`, () => {
+          generateFor(schedule());
+          const pending = sendReschedule();
+
+          leave();
+          expect(component.showRescheduleModal()).toBeFalse();
+          expect(component.rescheduleBusy()).toBeFalse();
+          // A dialog opened since, on another visit, with a day typed.
+          component.openReschedule(otherVisit());
+          component.rescheduleDate = '2026-11-12';
+          toast.success.calls.reset();
+          toast.error.calls.reset();
+
+          if (ending === 'saved') {
+            pending.next({});
+          } else {
+            // A refusal that would have opened the overbooking reason on the form it was sent from.
+            pending.error(
+              new HttpErrorResponse({
+                status: 409,
+                error: { message: 'Créneau déjà pris.', code: 'OVERBOOK_REASON_REQUIRED' },
+              }),
+            );
+          }
+
+          expect(component.showRescheduleModal()).toBeTrue();
+          expect(component.rescheduleTarget()?.appointmentId).toBe('a-2');
+          expect(component.rescheduleDate).toBe('2026-11-12');
+          expect(component.rescheduleOverbook()).toBeFalse();
+          expect(toast.success).not.toHaveBeenCalled();
+          if (ending === 'saved') {
+            expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+            expect(toast.error).not.toHaveBeenCalled();
+          } else {
+            // One sentence, with nothing of the visit it was for.
+            expect(toast.error).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_FAILED');
+          }
+        });
+      }
+    }
+
+    it('a reschedule that ends in place still moves the visit and closes its dialog', () => {
+      generateFor(schedule());
+      const pending = sendReschedule();
+
+      pending.next({});
+
+      expect(component.showRescheduleModal()).toBeFalse();
+      expect(component.rescheduleBusy()).toBeFalse();
+      expect(component.schedule()?.existingAppointments[0].appointmentDate).toBe('2026-10-08');
+      expect(toast.success).toHaveBeenCalledWith('Rendez-vous reprogrammé');
+      expect(toast.info).not.toHaveBeenCalled();
+    });
+
+    it('a reminder that ends after the tab was left is said in one sentence', () => {
+      generateFor(schedule());
+      const pending = new Subject<unknown>();
+      service.sendReminder.and.returnValue(pending as never);
+      component.openReminder(visit());
+      component.submitReminder();
+      fixture.destroy();
+
+      pending.next({});
+
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+    });
+
+    for (const ending of ['answers', 'fails'] as const) {
+      it(`a schedule asked for one patient that ${ending} after another was picked is not shown under her`, () => {
+        const pending = new Subject<PrenatalScheduleResponse>();
+        service.schedule.and.returnValue(pending);
+        component.onPatientPicked({ id: 'p-1' } as PatientResponse);
+        component.lmpDate = '2026-05-10';
+        component.generate();
+        expect(component.generating()).toBeTrue();
+
+        component.onPatientPicked({ id: 'p-2' } as PatientResponse);
+        expect(component.generating()).toBeFalse();
+        if (ending === 'answers') pending.next(schedule());
+        else pending.error(new HttpErrorResponse({ status: 400, error: { message: 'Refusé' } }));
+
+        expect(component.schedule()).toBeNull();
+        expect(toast.error).not.toHaveBeenCalled();
+      });
+    }
   });
 });
 

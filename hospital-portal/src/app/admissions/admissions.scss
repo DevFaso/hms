@@ -828,6 +828,12 @@ select:focus-visible {
     flex: 0 0 auto;
     font-size: 1.1rem;
   }
+  // Debt of #1802: the sentence is a flex item, whose smallest width is its longest word. A name
+  // written without a space (longer than the line) kept that width and ran out of the note; allowed
+  // to shrink, it is cut at the edge as the rule above says.
+  .stay-left-text {
+    min-inline-size: 0;
+  }
 }
 @media (max-width: 599px) {
   // Card mode (styles.scss): the note is the end of the stay's own card, not a card of its own.
