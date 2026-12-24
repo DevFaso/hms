@@ -298,7 +298,7 @@ public class PostpartumCareServiceImpl implements PostpartumCareService {
         if (hospital != null) {
             return staffRepository.findByUserIdAndHospitalId(recorderUserId, hospital.getId()).orElse(null);
         }
-        return staffRepository.findFirstByUserIdOrderByCreatedAtAsc(recorderUserId).orElse(null);
+        return com.example.hms.service.support.StaffRecords.acting(staffRepository, recorderUserId).orElse(null);
     }
 
     private User resolveRecorderUser(UUID recorderUserId) {

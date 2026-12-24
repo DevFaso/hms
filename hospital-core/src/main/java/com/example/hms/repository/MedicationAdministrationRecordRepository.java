@@ -45,7 +45,6 @@ public interface MedicationAdministrationRecordRepository extends JpaRepository<
         LEFT JOIN FETCH su.patientProfile
         LEFT JOIN FETCH m.witnessUser wu
         LEFT JOIN FETCH wu.patientProfile
-        LEFT JOIN FETCH wu.staffProfile
         WHERE m.prescription.id IN :prescriptionIds
         ORDER BY m.scheduledTime DESC, m.administeredAt DESC NULLS LAST, m.createdAt DESC, m.id DESC
     """)
@@ -67,22 +66,6 @@ public interface MedicationAdministrationRecordRepository extends JpaRepository<
         @Param("from") LocalDateTime from,
         @Param("to") LocalDateTime to);
 
-    @Query("""
-        SELECT m FROM MedicationAdministrationRecord m
-        JOIN FETCH m.prescription
-        JOIN FETCH m.patient
-        WHERE m.hospital.id = :hospitalId
-          AND m.administeredByStaff.id = :staffId
-          AND m.status = :status
-          AND m.scheduledTime BETWEEN :from AND :to
-        ORDER BY m.scheduledTime ASC
-    """)
-    List<MedicationAdministrationRecord> findDueForNurse(
-        @Param("hospitalId") UUID hospitalId,
-        @Param("staffId") UUID staffId,
-        @Param("status") MedicationAdministrationStatus status,
-        @Param("from") LocalDateTime from,
-        @Param("to") LocalDateTime to);
 
     /**
      * CR-03: every dose recorded as given to this patient at this hospital since the given moment,

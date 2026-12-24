@@ -232,6 +232,25 @@ class VisitWriteScopeIT extends BaseIT {
     }
 
     @Test
+    @DisplayName("review of #1772: a doctor with a record at each hospital opens a visit at both, each under its own record")
+    void aDoctorWithARecordAtEachHospitalWorksAtBoth() throws Exception {
+        Staff recordAtA = assign(doctorB.user(), hospitalA);
+        Actor doctorBAtA = new Actor(doctorB.user(), recordAtA, recordAtA.getAssignment(), hospitalA);
+
+        // At A, their second hospital, named by their address and not by a record: the record at A is the one written.
+        Map<String, Object> byAddress = visit(hospitalA.getId(), patientA, doctorBAtA, departmentA);
+        byAddress.remove("staffId");
+        byAddress.put("staffEmail", doctorB.user().getEmail());
+        MvcResult atA = send(doctorBAtA, hospitalA, byAddress);
+        MvcResult atB = send(doctorB, hospitalB, visit(hospitalB.getId(), patientB, doctorB, departmentB));
+
+        assertThat(atA.getResponse().getStatus()).as(atA.getResponse().getContentAsString()).isEqualTo(201);
+        assertThat(atB.getResponse().getStatus()).as(atB.getResponse().getContentAsString()).isEqualTo(201);
+        assertThat(encounterRepository.findByStaff_Id(recordAtA.getId())).hasSize(1);
+        assertThat(encounterRepository.findByStaff_Id(doctorB.staff().getId())).hasSize(1);
+    }
+
+    @Test
     @DisplayName("a doctor of B who is a patient at A cannot open a visit at A (403); at B they still can")
     void aDoctorWhoIsOnlyAPatientAtAHospitalCannotWriteThere() throws Exception {
         // r81 review: B's doctor is registered as a patient at A, which gives a PATIENT role there.

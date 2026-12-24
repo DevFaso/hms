@@ -526,6 +526,29 @@ describe('AuthService — getHospitalId follows the effective scope', () => {
     roleContext.scopeToHospital('h2');
     expect(service.getHospitalId()).toBe('h2');
   });
+
+  it("names the person's staff record at the hospital they act at, else the session's", () => {
+    roleContext.setRoles(['ROLE_DOCTOR']);
+    service.setUserProfile({
+      id: 'u1',
+      username: 'dr.demo',
+      email: '',
+      roles: ['ROLE_DOCTOR'],
+      active: true,
+      staffId: 'staff-1',
+      staffRecords: [
+        { hospitalId: 'h1', staffId: 'staff-1' },
+        { hospitalId: 'h2', staffId: 'staff-2' },
+      ],
+    });
+
+    roleContext.activeHospitalId = 'h1';
+    expect(service.getUserProfile()?.staffId).toBe('staff-1');
+    roleContext.activeHospitalId = 'h2';
+    expect(service.getUserProfile()?.staffId).toBe('staff-2');
+    roleContext.activeHospitalId = 'h3';
+    expect(service.getUserProfile()?.staffId).withContext('no record there').toBe('staff-1');
+  });
 });
 
 /**

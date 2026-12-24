@@ -682,7 +682,9 @@ public class Prescription extends BaseEntity {
         // doctor leading it. This invariant refused every one of them with a
         // 500 after the service had already allowed the order.
         if (encounter.getAdmissionId() == null
-            && !Objects.equals(encounter.getStaff().getId(), staff.getId())) {
+            && !Objects.equals(encounter.getStaff().getId(), staff.getId())
+            // Review of #1788: the prescriber's own visit, under another of their staff records.
+            && !com.example.hms.security.CallerIdentity.sameUser(encounter.getStaff(), staff)) {
             throw new IllegalStateException("Encounter.staff must match Prescription.staff");
         }
     }

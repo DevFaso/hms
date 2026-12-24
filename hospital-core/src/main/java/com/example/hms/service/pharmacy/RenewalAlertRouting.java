@@ -4,6 +4,7 @@ import com.example.hms.model.Department;
 import com.example.hms.model.Prescription;
 import com.example.hms.model.Staff;
 import com.example.hms.model.User;
+import com.example.hms.repository.StaffRepository;
 import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
 import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.utility.RoleValidator;
@@ -45,10 +46,25 @@ import java.util.UUID;
 public class RenewalAlertRouting {
 
     private final RoleValidator roleValidator;
+    private final StaffRepository staffRepository;
+
+    /**
+     * Review of #1788: the prescriber's record at the prescription's hospital. The one that signed may have moved to
+     * another hospital since; whether they still answer, and who covers them, is judged where the prescription is.
+     */
+    private Staff prescriberOf(Prescription prescription) {
+        Staff signed = prescription == null ? null : prescription.getStaff();
+        UUID hospitalId = hospitalIdOf(prescription);
+        if (signed == null || signed.getUser() == null || hospitalId == null
+                || (signed.getHospital() != null && hospitalId.equals(signed.getHospital().getId()))) {
+            return signed;
+        }
+        return staffRepository.findByUserIdAndHospitalId(signed.getUser().getId(), hospitalId).orElse(signed);
+    }
 
     /** Who is told of a renewal request of this prescription, and answers it; empty when nobody can. */
     public Optional<Staff> answererOf(Prescription prescription) {
-        Staff prescriber = prescription == null ? null : prescription.getStaff();
+        Staff prescriber = prescriberOf(prescription);
         if (answers(prescriber, hospitalIdOf(prescription))) {
             return Optional.of(prescriber);
         }
@@ -71,7 +87,7 @@ public class RenewalAlertRouting {
      * prescriber no longer answers and this is the cover {@link #answererOf} names.
      */
     public boolean isCoverOf(UUID staffId, Prescription prescription) {
-        Staff prescriber = prescription == null ? null : prescription.getStaff();
+        Staff prescriber = prescriberOf(prescription);
         if (staffId == null || answers(prescriber, hospitalIdOf(prescription))) {
             return false;
         }
@@ -102,15 +118,17 @@ public class RenewalAlertRouting {
     /** Whether the reader of a renewal announcement is the prescriber himself (the cover is not). */
     public static boolean isPrescriber(Staff reader, Prescription prescription) {
         Staff prescriber = prescription == null ? null : prescription.getStaff();
-        return reader != null && prescriber != null && Objects.equals(reader.getId(), prescriber.getId());
+        return reader != null && prescriber != null && (Objects.equals(reader.getId(), prescriber.getId())
+            || com.example.hms.security.CallerIdentity.sameUser(reader, prescriber));
     }
 
     private Optional<Staff> coverOf(Prescription prescription) {
-        Staff prescriber = prescription == null ? null : prescription.getStaff();
+        Staff prescriber = prescriberOf(prescription);
         Department department = prescriber == null ? null : prescriber.getDepartment();
         Staff head = department == null ? null : department.getHeadOfDepartment();
         UUID hospitalId = hospitalIdOf(prescription);
-        if (head == null || Objects.equals(head.getId(), prescriber.getId()) || !coversAt(head, hospitalId)) {
+        if (head == null || Objects.equals(head.getId(), prescriber.getId()) || com.example.hms.security.CallerIdentity.sameUser(head, prescriber)
+                || !coversAt(head, hospitalId)) {
             return Optional.empty();
         }
         return Optional.of(head);

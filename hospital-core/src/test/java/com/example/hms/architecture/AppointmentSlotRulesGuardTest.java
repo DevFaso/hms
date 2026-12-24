@@ -80,6 +80,8 @@ class AppointmentSlotRulesGuardTest {
                         || (rel.equals("service/scheduling/SlotInventoryServiceImpl.java")
                             && body.contains(" book("));
                     if (derived) continue;
+                    // Review of #1788: a time already taken, handed to the overlap checks and never saved.
+                    if (rel.equals("model/Appointment.java") && body.contains(" timeTaken(")) continue;
                     publicBookingPaths++;
                     assertThat(body).as(rel + " must replay before writing and stamp the persisted booking")
                         .contains("bookingIdentity.replay(appointmentRepository)", "bookingIdentity.stamp(appointment)",

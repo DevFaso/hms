@@ -141,6 +141,12 @@ public class OrdonnancePdfService {
         return pdf;
     }
 
+    /** One record, or two records of one account (review of #1788). */
+    private static boolean samePerson(Staff a, Staff b) {
+        return a != null && b != null && ((a.getId() != null && a.getId().equals(b.getId()))
+            || com.example.hms.security.CallerIdentity.sameUser(a, b));
+    }
+
     private static boolean printable(Prescription rx) {
         return rx.getStatus() != null && PRINTABLE_STATUSES.contains(rx.getStatus());
     }
@@ -148,10 +154,9 @@ public class OrdonnancePdfService {
     /** The ordonnance is the prescriber's document: the caller's staff record here wrote the order. */
     private void requireOwnPrescription(Prescription rx, UUID hospitalId) {
         UUID userId = roleValidator.getCurrentUserId();
-        UUID callerStaffId = userId == null ? null : staffRepository.findByUserIdAndHospitalId(userId, hospitalId)
-                .map(Staff::getId).orElse(null);
-        UUID prescriberStaffId = rx.getStaff() != null ? rx.getStaff().getId() : null;
-        if (callerStaffId == null || !callerStaffId.equals(prescriberStaffId)) {
+        Staff callerHere = userId == null ? null
+                : staffRepository.findByUserIdAndHospitalId(userId, hospitalId).orElse(null);
+        if (!samePerson(callerHere, rx.getStaff())) {
             throw new ClientSafeAccessDeniedException(MessageUtil.resolveOrRaw(NOT_PRESCRIBER));
         }
     }
@@ -166,13 +171,12 @@ public class OrdonnancePdfService {
         lines.add(rx);
         if (rx.getEncounter() != null && rx.getEncounter().getId() != null) {
             UUID patientId = rx.getPatient() != null ? rx.getPatient().getId() : null;
-            UUID prescriberId = rx.getStaff() != null ? rx.getStaff().getId() : null;
             prescriptionRepository.findByEncounter_IdAndHospital_IdAndStatusIn(
                             rx.getEncounter().getId(), hospitalId, PRINTABLE_STATUSES, Pageable.unpaged())
                     .stream()
                     .filter(p -> !Objects.equals(p.getId(), rx.getId()))
                     .filter(p -> p.getPatient() != null && Objects.equals(p.getPatient().getId(), patientId))
-                    .filter(p -> p.getStaff() != null && Objects.equals(p.getStaff().getId(), prescriberId))
+                    .filter(p -> samePerson(p.getStaff(), rx.getStaff()))
                     .filter(OrdonnancePdfService::printable)
                     .filter(p -> p.isInpatientOrder() == rx.isInpatientOrder())
                     .filter(p -> OrderReviewHoldGuard.reviewPendingSince(p) == null)

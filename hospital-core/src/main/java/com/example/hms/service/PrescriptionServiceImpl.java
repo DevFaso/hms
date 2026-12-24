@@ -1615,8 +1615,9 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         }
 
         Staff prescriber = prescription.getStaff();
-        if (prescriber != null && prescriber.getId() != null
-                && prescriber.getId().equals(cosigner.getId())) {
+        // The person, not the record: they may have several (V743), and a record can move to another hospital.
+        if (prescriber != null && ((prescriber.getId() != null && prescriber.getId().equals(cosigner.getId()))
+                || com.example.hms.security.CallerIdentity.sameUser(prescriber, cosigner))) {
             throw new BusinessException("prescription.cosign.ownPrescriber");
         }
 
@@ -1637,16 +1638,14 @@ public class PrescriptionServiceImpl implements PrescriptionService {
      * row somewhere was enough to put a co-signature on an order at a hospital
      * the caller has no active assignment at.
      *
-     * <p>Where the credential lives matters here. {@code staff.user_id} is
-     * UNIQUE (entity {@code uq_staff_user}, and V8 de-duplicated and indexed
-     * it), so a clinician has exactly ONE staff row no matter how many
-     * hospitals they work at; multi-hospital membership is modelled by
-     * {@link UserRoleHospitalAssignment}. Anchoring the CREDENTIAL check on a
-     * staff row at the prescription's hospital would therefore refuse the
-     * legitimate cross-hospital co-signer — one staff row filed at hospital A,
-     * an active doctor assignment at hospital B — which is exactly the person
-     * this is meant to admit. So: the assignment answers "are you a prescriber
-     * here", the staff row is only the FK {@code cosignedBy} records.
+     * <p>Where the credential lives matters here. A clinician has one staff row
+     * per hospital since V743, but someone granted a role at a second hospital
+     * before it may still have only their first; multi-hospital membership is
+     * modelled by {@link UserRoleHospitalAssignment}. Anchoring the CREDENTIAL
+     * check on a staff row at the prescription's hospital would refuse that
+     * legitimate co-signer. So: the assignment answers "are you a prescriber
+     * here", and the staff row is only the FK {@code cosignedBy} records: the
+     * one at the prescription's hospital when there is one.
      *
      * <p>The anchor is the prescription's own hospital, not the acting scope.
      * The co-signature attests to an order that belongs to that hospital and
@@ -1687,7 +1686,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             throw new com.example.hms.exception.ClientSafeAccessDeniedException(
                 com.example.hms.utility.MessageUtil.resolveOrRaw("prescription.cosign.prescriberOnly"));
         }
-        return staffRepository.findFirstByUserIdOrderByCreatedAtAsc(currentUserId)
+        return com.example.hms.service.support.StaffRecords.at(staffRepository, currentUserId, rxHospitalId)
             .orElseThrow(() -> new com.example.hms.exception.ClientSafeAccessDeniedException(
                 com.example.hms.utility.MessageUtil.resolveOrRaw("prescription.cosign.staffProfileRequired")));
     }
@@ -2996,7 +2995,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
     @Override
     @Transactional
     public java.util.List<PrescriptionResponseDTO> getPrescriptionsByStaffId(UUID staffId, Locale locale) {
-        return prescriptionRepository.findByStaff_Id(staffId, Pageable.unpaged())
+        return staffRows(staffId, roleValidator.requireActiveHospitalId(), List.of(), Pageable.unpaged())
             .getContent().stream()
             .map(prescriptionMapper::toResponseDTO)
             .toList();
@@ -3090,7 +3089,8 @@ public class PrescriptionServiceImpl implements PrescriptionService {
 
     private static boolean isPrescribersEncounter(Encounter encounter, Staff staff) {
         return encounter.getStaff() != null && staff != null
-            && encounter.getStaff().getId() != null && encounter.getStaff().getId().equals(staff.getId());
+            && encounter.getStaff().getId() != null && (encounter.getStaff().getId().equals(staff.getId())
+                || com.example.hms.security.CallerIdentity.sameUser(encounter.getStaff(), staff));
     }
 
     /**
@@ -3125,13 +3125,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         if (currentUserId == null) {
             throw new BusinessException("prescription.staff.context.missing");
         }
-        if (actingHospitalId != null) {
-            Optional<Staff> here = staffRepository.findByUserIdAndHospitalId(currentUserId, actingHospitalId);
-            if (here.isPresent()) {
-                return here.get();
-            }
-        }
-        return staffRepository.findFirstByUserIdOrderByCreatedAtAsc(currentUserId)
+        return com.example.hms.service.support.StaffRecords.at(staffRepository, currentUserId, actingHospitalId)
             .orElseThrow(() -> new BusinessException("prescription.staff.context.missing"));
     }
 

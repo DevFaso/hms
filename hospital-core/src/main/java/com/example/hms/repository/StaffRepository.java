@@ -26,6 +26,18 @@ import java.util.UUID;
 public interface StaffRepository extends JpaRepository<Staff, UUID> {
 
     /**
+     * Review of #1788: a query for one clinician's work names their staff record ({@code :staffId}) and matches the
+     * PERSON, at one hospital. A person has a record per hospital, and a record can move to another one: matched by
+     * record, their work at the former hospital shows at the new one, and stays unanswered where it was done.
+     * {@code StaffKeyedReadsGuardTest} fails on a new query that matches the record.
+     */
+    String PERSON = " = (SELECT own.user.id FROM Staff own WHERE own.id = :staffId)";
+
+    /** The hospital of the staff record {@code :staffId}, for a query that takes no hospital of its own. */
+    String ITS_HOSPITAL = " = (SELECT own.hospital.id FROM Staff own WHERE own.id = :staffId)";
+
+
+    /**
      * Where a staff record belongs and whose it is: one row of
      * {@code [hospital id, user id]}, none for an unknown id. Ids only, so a
      * caller can measure a staff id against its own hospital without loading
@@ -44,6 +56,14 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM Staff s WHERE s.id = :id")
     Optional<Staff> findLockedById(@Param("id") UUID id);
+
+    /**
+     * Review of #1788: every staff record of the person of {@code id}, locked in id order: two hospitals booking the
+     * same person at once wait for each other.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Staff s WHERE s.user.id = (SELECT own.user.id FROM Staff own WHERE own.id = :id) ORDER BY s.id")
+    List<Staff> lockAllOfSamePerson(@Param("id") UUID id);
 
     /**
      * QA r112 R112-02: staff rows no longer active for new work (the rule of {@link #isActivePractitionerNow},
@@ -102,7 +122,21 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
     List<Staff> findAllExcludingDeletedUsers();
 
     @Query("SELECT s FROM Staff s WHERE s.user.username = :identifier OR s.licenseNumber = :identifier OR s.assignment.role.code = :identifier")
-    java.util.Optional<Staff> findByUsernameOrLicenseOrRoleCode(@Param("identifier") String identifier);
+    List<Staff> findAllByUsernameOrLicenseOrRoleCode(@Param("identifier") String identifier);
+
+    /**
+     * The person this names, by their record at {@code hospitalId}, else their oldest. A role code several people
+     * hold names nobody in particular, and is refused as before.
+     */
+    default Optional<Staff> findByUsernameOrLicenseOrRoleCode(String identifier, UUID hospitalId) {
+        List<Staff> found = findAllByUsernameOrLicenseOrRoleCode(identifier);
+        long people = found.stream().map(Staff::getUser).map(User::getId).distinct().count();
+        if (people > 1) {
+            throw new org.springframework.dao.IncorrectResultSizeDataAccessException(1, found.size());
+        }
+        return com.example.hms.service.support.StaffRecords.pick(found, hospitalId);
+    }
+
     @Query("SELECT s FROM Staff s JOIN s.user u WHERE " + UserRepository.EMAIL_IS + " AND u.isDeleted = false")
     List<Staff> findByUserEmailEntry(@Param("email") String email,
                                      @Param("emailEntries") Collection<String> emailEntries,
@@ -129,9 +163,6 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
     /** Is any staff row linked to this account? Answered without loading (and decrypting) a Staff row. */
     boolean existsByUserId(UUID userId);
 
-    @Query("select s.licenseNumber from Staff s where s.user.id = :userId order by s.createdAt asc")
-    Optional<String> findAnyLicenseByUserId(@Param("userId") UUID userId);
-
     Optional<Staff> findByIdAndActiveTrue(UUID id);
     boolean existsByIdAndActiveTrue(UUID id);
 
@@ -144,7 +175,8 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
     Optional<Staff> findByIdAndHospital_IdAndActiveTrue(UUID id, UUID hospitalId);
 
     boolean existsByLicenseNumberAndUserId(String licenseNumber, UUID userId);
-    boolean existsByLicenseNumber(String licenseNumber);
+    /** Does somebody else hold this licence number? The same person's record at another hospital is no duplicate. */
+    boolean existsByLicenseNumberAndUserIdNot(String licenseNumber, UUID userId);
 
     @EntityGraph(attributePaths = {"user","department","assignment","assignment.role","hospital"})
     @Query("SELECT s FROM Staff s WHERE s.hospital.id = :hospitalId AND s.user.isDeleted = false")
@@ -165,7 +197,7 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
      * QA D3301 (r70): the staff of the departments one person heads at one hospital, with their accounts: the
      * prescribers a designated cover may answer for ({@code RenewalAlertRouting} decides which).
      */
-    @EntityGraph(attributePaths = {"user", "user.patientProfile", "user.staffProfile", "department",
+    @EntityGraph(attributePaths = {"user", "user.patientProfile", "department",
         "department.headOfDepartment"})
     @Query("""
         SELECT s FROM Staff s
@@ -180,7 +212,8 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
     /** QA D907: the staff records an assignment stands for. */
     List<Staff> findByAssignment_Id(UUID assignmentId);
 
-    @Query("select s.user.id from Staff s where lower(s.licenseNumber) = lower(CAST(:license AS string))")
+    /** The one person holding this licence: their records at several hospitals carry the same number. */
+    @Query("select distinct s.user.id from Staff s where lower(s.licenseNumber) = lower(CAST(:license AS string))")
     Optional<UUID> findUserIdByLicense(@Param("license") String license);
 
     /**

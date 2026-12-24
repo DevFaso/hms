@@ -75,7 +75,7 @@ public class ClinicalDashboardServiceImpl implements ClinicalDashboardService {
     public ClinicalDashboardResponseDTO getClinicalDashboard(UUID userId) {
         log.info("Fetching clinical dashboard for user: {}", userId);
 
-        java.util.Optional<Staff> staffOpt = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId);
+        java.util.Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.here(staffRepository, userId);
         String specialization = staffOpt.map(Staff::getSpecialization).orElse(null);
         String departmentName = staffOpt
                 .map(s -> s.getDepartment() != null ? s.getDepartment().getName() : null)
@@ -114,13 +114,13 @@ public class ClinicalDashboardServiceImpl implements ClinicalDashboardService {
         long unreadMessages = chatMessageRepository.countByRecipient_IdAndReadFalse(userId);
 
         // Pending refill requests for prescriptions belonging to this doctor's staff record
-        long pendingRefills = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)
+        long pendingRefills = com.example.hms.service.support.StaffRecords.here(staffRepository, userId)
                 .map(staff -> refillRequestRepository
                         .countByPrescription_Staff_IdAndStatus(staff.getId(), RefillStatus.REQUESTED))
                 .orElse(0L);
 
         // Lab orders placed by this doctor's staff record that are still pending / in-progress
-        long pendingResults = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)
+        long pendingResults = com.example.hms.service.support.StaffRecords.here(staffRepository, userId)
                 .map(staff -> labOrderRepository
                         .countByOrderingStaff_IdAndStatus(staff.getId(), LabOrderStatus.PENDING)
                         + labOrderRepository
@@ -128,14 +128,14 @@ public class ClinicalDashboardServiceImpl implements ClinicalDashboardService {
                 .orElse(0L);
 
         // Active in-progress encounters assigned to this doctor (open "tasks")
-        long tasksToComplete = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)
+        long tasksToComplete = com.example.hms.service.support.StaffRecords.here(staffRepository, userId)
                 .map(staff -> (long) encounterRepository
                         .findByStaff_IdAndStatus(staff.getId(), EncounterStatus.IN_PROGRESS).size())
                 .orElse(0L);
 
         // Documents awaiting signature by this doctor's staff record
         // DigitalSignature.signedBy links to Staff, so we look up the staff id first
-        long documentsToSign = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)
+        long documentsToSign = com.example.hms.service.support.StaffRecords.here(staffRepository, userId)
                 .map(staff -> digitalSignatureRepository
                         .countBySignedBy_IdAndStatus(staff.getId(),
                                 com.example.hms.enums.SignatureStatus.PENDING))
@@ -154,7 +154,7 @@ public class ClinicalDashboardServiceImpl implements ClinicalDashboardService {
     public List<RoomedPatientDTO> getRoomedPatients(UUID userId) {
         log.info("Fetching roomed patients for user: {}", userId);
 
-        return staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)
+        return com.example.hms.service.support.StaffRecords.here(staffRepository, userId)
                 .map(staff -> {
                     List<Encounter> active = encounterRepository
                             .findByStaff_IdAndStatus(staff.getId(), EncounterStatus.IN_PROGRESS);
@@ -194,15 +194,16 @@ public class ClinicalDashboardServiceImpl implements ClinicalDashboardService {
 
     @Override
     public List<PatientResponse> getRecentPatients(UUID userId) {
-        Optional<Staff> staffOpt = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId);
+        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.here(staffRepository, userId);
         if (staffOpt.isEmpty()) return Collections.emptyList();
         Staff staff = staffOpt.get();
+        if (staff.getHospital() == null) return Collections.emptyList();
 
         List<PatientResponse> result = new ArrayList<>();
         Set<UUID> seen = new LinkedHashSet<>();
         try {
             // QA D791: patients seen in a visit; a prescription's anchor is not one.
-            encounterRepository.findByStaff_Id(staff.getId()).stream()
+            encounterRepository.findByStaff_IdAndHospital_Id(staff.getId(), staff.getHospital().getId()).stream()
                     .filter(e -> e.getPatient() != null && !e.isPrescriptionAnchor())
                     .sorted(Comparator.comparing(
                             e -> e.getEncounterDate() != null ? e.getEncounterDate() : LocalDateTime.MIN,
@@ -236,11 +237,12 @@ public class ClinicalDashboardServiceImpl implements ClinicalDashboardService {
     @Override
     public OnCallStatusDTO getOnCallStatus(UUID userId) {
         log.info("Fetching on-call status for user: {}", userId);
+        // Read outside the catch below: a failed read here is not « not on call » (QA D1212).
+        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.here(staffRepository, userId);
+        if (staffOpt.isEmpty()) {
+            return OnCallStatusDTO.builder().isOnCall(false).build();
+        }
         try {
-            Optional<Staff> staffOpt = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId);
-            if (staffOpt.isEmpty()) {
-                return OnCallStatusDTO.builder().isOnCall(false).build();
-            }
             UUID staffId = staffOpt.get().getId();
             java.time.OffsetDateTime now = java.time.OffsetDateTime.now(clock);
             var schedules = onCallScheduleRepository.findActiveByStaffIdAt(staffId, now);
@@ -265,7 +267,7 @@ public class ClinicalDashboardServiceImpl implements ClinicalDashboardService {
         List<DashboardKPI> kpis = new ArrayList<>();
 
         // Resolve the primary staff record for this user
-        java.util.Optional<Staff> staffOpt = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId);
+        java.util.Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.here(staffRepository, userId);
 
         // --- Patients / Appointments today ---
         int appointmentsToday = staffOpt

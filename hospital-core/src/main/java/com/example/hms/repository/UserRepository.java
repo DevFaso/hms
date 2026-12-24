@@ -236,7 +236,6 @@ public interface UserRepository extends JpaRepository<User, UUID> {
   
     @EntityGraph(attributePaths = {
         "userRoles", "userRoles.role",
-        "staffProfile",
         "patientProfile"
     })
     @Query("select u from User u where u.id = :id and u.isDeleted = false")
@@ -246,7 +245,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByKeycloakSubject(String keycloakSubject);
 
     /* Keep this for places you already use it */
-    @EntityGraph(attributePaths = { "userRoles", "userRoles.role", "staffProfile" })
+    @EntityGraph(attributePaths = { "userRoles", "userRoles.role" })
     Optional<User> findWithRolesById(UUID id);
 
     /* ---------- Search & paging ---------- */
@@ -435,7 +434,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     /** The hospital set an unscoped directory call passes: a sentinel no hospital has. */
     java.util.Set<UUID> DIRECTORY_UNSCOPED = java.util.Set.of(new UUID(0L, 0L));
 
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patientProfile"})
     @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS,
         countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS)
     Page<User> searchUsersIndexed(@Param("terms") UserDirectoryTerms terms,
@@ -480,7 +479,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
      * {@link #DIRECTORY_VISIBLE} says; a scoped caller never sees the
      * deleted view.
      */
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patientProfile"})
     @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE,
         countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE)
     Page<User> findAllPaged(@Param("includeDeleted") boolean includeDeleted,
@@ -545,7 +544,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
         + "AND a.active = true AND a.role.code IS NOT NULL AND TRIM(a.role.code) <> ''")
     java.util.Set<UUID> findDirectoryIdsWithActiveRole(@Param("ids") Collection<UUID> ids);
 
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patientProfile"})
     @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_STAFF_ONLY
         + " AND u.isActive = true AND EXISTS (SELECT 1 FROM UserRoleHospitalAssignment live "
         + "WHERE live.user = u AND live.active = true AND UPPER(live.role.code) NOT IN ('PATIENT','ROLE_PATIENT') AND (:scoped = false OR live.hospital.id IN :hospitalIds))")
@@ -554,7 +553,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
         @Param("onlyDeleted") boolean onlyDeleted, Pageable pageable);
 
     /** {@link #findAllPaged} for a non-administrator: staff accounts only (QA D430). */
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patientProfile"})
     @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_STAFF_ONLY,
         countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_STAFF_ONLY)
     Page<User> findStaffDirectoryPaged(@Param("scoped") boolean scoped,
@@ -564,7 +563,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
                                        Pageable pageable);
 
     /** {@link #searchUsers} for a non-administrator: staff accounts only (QA D430). */
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patientProfile"})
     @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS + DIRECTORY_STAFF_ONLY,
         countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS + DIRECTORY_STAFF_ONLY)
     @SuppressWarnings("java:S107") // JPQL search: one bind parameter per filter, mirrors searchUsers
@@ -623,7 +622,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     String DIRECTORY_STATUS_INACTIVE = "INACTIVE";
 
     /** {@link #findAllPaged} narrowed to the accounts of one directory status (QA D6302). */
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patientProfile"})
     @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_STATUS,
         countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_STATUS)
     Page<User> findAllPagedByStatus(@Param("includeDeleted") boolean includeDeleted,
@@ -634,7 +633,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
                                     Pageable pageable);
 
     /** {@link #findStaffDirectoryPaged} narrowed to one directory status (QA D6302). */
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patientProfile"})
     @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_STAFF_ONLY + DIRECTORY_STATUS,
         countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_STAFF_ONLY + DIRECTORY_STATUS)
     Page<User> findStaffDirectoryPagedByStatus(@Param("scoped") boolean scoped,
@@ -645,7 +644,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
                                                Pageable pageable);
 
     /** {@link #searchUsers} narrowed to one directory status (QA D6302). */
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patientProfile"})
     @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS + DIRECTORY_STATUS,
         countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS + DIRECTORY_STATUS)
     @SuppressWarnings("java:S107") // JPQL search: one bind parameter per filter, mirrors searchUsers
@@ -675,7 +674,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     }
 
     /** {@link #searchStaffDirectory} narrowed to one directory status (QA D6302). */
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patientProfile"})
     @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS + DIRECTORY_STAFF_ONLY
         + DIRECTORY_STATUS,
         countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS + DIRECTORY_STAFF_ONLY

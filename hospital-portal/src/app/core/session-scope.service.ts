@@ -113,6 +113,7 @@ export class SessionScopeService {
       profileType: bootstrap.staffId ? 'STAFF' : bootstrap.patientId ? 'PATIENT' : undefined,
       licenseNumber: extras.licenseNumber ?? previous?.licenseNumber,
       staffId: bootstrap.staffId,
+      staffRecords: bootstrap.staffRecords ?? undefined,
       roleName: bootstrap.staffRoleCode,
       active: true,
       forcePasswordChange: extras.forcePasswordChange ?? previous?.forcePasswordChange,

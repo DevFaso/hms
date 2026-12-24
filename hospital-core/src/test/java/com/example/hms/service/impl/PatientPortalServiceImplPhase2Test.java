@@ -1282,7 +1282,8 @@ class PatientPortalServiceImplPhase2Test {
                 mock(com.example.hms.utility.RoleValidator.class);
             lenient()
                 .when(renewalRoles.canApproveRenewal(prescriberUser.getId(), atHospital, false)).thenReturn(mayRenew);
-            service.setRenewalAlertRouting(new com.example.hms.service.pharmacy.RenewalAlertRouting(renewalRoles));
+            service.setRenewalAlertRouting(new com.example.hms.service.pharmacy.RenewalAlertRouting(renewalRoles,
+                mock(com.example.hms.repository.StaffRepository.class)));
         }
 
         @Test
