@@ -51,8 +51,11 @@ The laboratory agent follows lab orders and samples, lab results and cultures, a
 quality control, the analyser link). The release of a critical result writes its alert and the stamp
 `critical_notified_at` with the result; a released result flagged critical without that stamp reached the chart and
 nobody was told. The agent reads the release time, the flag and the stamp, never the test, the value or the patient. A
-result that is critical only by its test definition's limits, with no flag, is not read. The lab settings
-(`/lab-test-definitions`, `/lab-reflex-rules`) are not watched.
+result that is critical only by its test definition's limits, with no flag, is not read. The stamp says that the alert
+step ran with the release, not who was reached: where the prescriber has no account the step tells the nurse in charge
+and the cover and stamps all the same, and whether anybody answered is the escalation sweep's matter, not the agent's.
+The lab settings (`/lab-test-definitions`, `/lab-reflex-rules`), a patient's own results
+(`/patients/{patientId}/lab-results`) and the platform's list of lab orders (`/super-admin/lab-orders`) are not watched.
 
 These are fixed rules. No AI model is called and nothing leaves the server. To find a duplicate, the payment rule compares
 who paid, who recorded it and the reference typed; a finding keeps none of them, only the ids of the two payments.

@@ -1169,7 +1169,7 @@
       "REFILLS": "Refills",
       "MEDICINE_CHECKS": "Medicine checks",
       "LAB_ORDERS": "Lab orders and samples",
-      "LAB_RESULTS": "Lab results",
+      "LAB_RESULTS": "Lab results and cultures",
       "LAB_BENCH": "Instruments and quality control"
     },
     "STATE": {
