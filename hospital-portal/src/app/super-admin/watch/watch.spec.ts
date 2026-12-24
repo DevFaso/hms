@@ -197,21 +197,29 @@ describe('WatchComponent', () => {
 
     press('.data-table button');
     const typed = el.querySelector<HTMLInputElement>('#watch-pull-request')!;
-    typed.value = 'Awa #1781';
-    typed.dispatchEvent(new Event('input'));
-    expect(typed.value).withContext('digits only').toBe('1781');
-    // The browser applies a limit on the field before the filter: a pasted « PR #1790 » would lose its last digit.
-    expect(typed.hasAttribute('maxlength'))
-      .withContext('the length is cut after the filter')
-      .toBeFalse();
-    typed.value = 'PR #123456789';
-    typed.dispatchEvent(new Event('input'));
-    expect(typed.value).withContext('too long to be one: refused, never cut').toBe('1781');
-    typed.value = 'PR #1790 (V771)';
-    typed.dispatchEvent(new Event('input'));
-    expect(typed.value).withContext('the first number only').toBe('1790');
-    typed.value = 'Awa #1781';
-    typed.dispatchEvent(new Event('input'));
+    const type = (text: string): string => {
+      typed.value = text;
+      typed.dispatchEvent(new Event('input'));
+      return typed.value;
+    };
+    // The browser applies a limit on the field before the text is read: a pasted « PR #1790 » would lose a digit.
+    expect(typed.hasAttribute('maxlength')).withContext('no limit on the field itself').toBeFalse();
+    expect(type('PR #1790')).toBe('1790');
+    expect(type(' #1781 ')).toBe('1781');
+    for (const refused of [
+      'Awa #1790',
+      '1790.9',
+      'PR #1790 (V771)',
+      'V771 fixed by PR #1790',
+      '12345678',
+      '17 81',
+    ]) {
+      expect(type(refused))
+        .withContext(`${refused} is refused, and nothing is read out of it`)
+        .toBe('1781');
+    }
+    expect(type('')).withContext('no pull request').toBe('');
+    expect(type('1781')).toBe('1781');
     press('[data-testid="confirm-dialog-confirm"]');
     expect(service.resolve).toHaveBeenCalledOnceWith('f-1', 1781);
 

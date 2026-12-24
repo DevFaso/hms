@@ -40,8 +40,8 @@ const SEVERITIES: readonly WatchSeverity[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW
 const STATES: readonly WatchState[] = ['WORKING', 'CHECKING', 'ISSUE', 'NOT_USED'];
 /** How many findings of a function its panel holds. */
 const SHOWN = 3;
-/** The longest pull request number kept. */
-const PULL_REQUEST_DIGITS = 7;
+/** Nothing, or one whole number of seven digits at most, alone or after « PR » or « # ». */
+const PULL_REQUEST = /^\s*(?:PR)?\s*#?\s*(\d{0,7})\s*$/i;
 const PLACES: Readonly<Record<WatchFindingStatus, number>> = {
   CONFIRMED: 0,
   CHECKING: 1,
@@ -357,14 +357,15 @@ export class WatchComponent {
   }
 
   /**
-   * A number only: nothing else can be typed there, so no name can. Of a pasted « PR #1790 (V771) » the first number
-   * is the pull request. A number too long to be one is refused, not cut: the field keeps what it held, so a wrong
-   * number is never saved. No limit on the field itself: it would cut the pasted text before its number was read.
+   * A number only: nothing else can be typed there, so no name can. The field takes a whole number of seven digits at
+   * most, alone or written « PR #1790 » or « #1790 »; anything else is refused and the field keeps what it held, so no
+   * number is ever read out of a longer text, cut or rounded. No limit on the field itself: it would cut a pasted text
+   * before it was read.
    */
   keepDigits(typed: string): string {
-    const first = /\d+/.exec(typed)?.[0] ?? '';
-    if (first.length <= PULL_REQUEST_DIGITS) {
-      this.pullRequest.set(first);
+    const whole = PULL_REQUEST.exec(typed);
+    if (whole) {
+      this.pullRequest.set(whole[1]);
     }
     return this.pullRequest();
   }
