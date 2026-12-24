@@ -28,6 +28,7 @@ public enum WatchFunction {
     SECOND_STEP(WatchAgentName.SIGN_IN),
     ACCOUNT_ACCESS(WatchAgentName.SIGN_IN);
 
+    private static final String TRANSFUSION_ROOT = "/transfusions";
     private static final Map<String, WatchFunction> ROOTS = Map.ofEntries(
         Map.entry("/pharmacy/dispense", DISPENSING),
         Map.entry("/pharmacy/routing", DISPENSING),
@@ -96,7 +97,7 @@ public enum WatchFunction {
         if (under(route, "/billing-invoices")) {
             return Optional.of(ofInvoiceRoute(route));
         }
-        if (under(route, "/transfusions")) {
+        if (under(route, TRANSFUSION_ROOT)) {
             return Optional.of(ofTransfusionRoute(route));
         }
         return ROOTS.entrySet().stream().filter(root -> under(route, root.getKey())).map(Map.Entry::getValue).findFirst();
@@ -114,11 +115,11 @@ public enum WatchFunction {
     /** The bags and the blood groups are the stock's, what is given at the bedside is a transfusion, the rest a request. */
     private static WatchFunction ofTransfusionRoute(String route) {
         if (Stream.of("/units", "/stock-levels", "/blood-groups", "/antibody-workups", "/antibody-status")
-            .anyMatch(part -> under(route, "/transfusions" + part))) {
+            .anyMatch(part -> under(route, TRANSFUSION_ROOT + part))) {
             return BLOOD_STOCK;
         }
         return Stream.of("/administrations", "/reactions", "/verifier-candidates")
-            .anyMatch(part -> under(route, "/transfusions" + part)) ? TRANSFUSIONS : BLOOD_REQUESTS;
+            .anyMatch(part -> under(route, TRANSFUSION_ROOT + part)) ? TRANSFUSIONS : BLOOD_REQUESTS;
     }
 
     private static boolean under(String route, String root) {

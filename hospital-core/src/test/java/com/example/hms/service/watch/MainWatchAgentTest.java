@@ -43,6 +43,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -302,7 +303,7 @@ class MainWatchAgentTest {
         saver.join(300);
 
         assertThat(saver.isAlive()).as("the save waits for the read to end").isTrue();
-        verify(repository, org.mockito.Mockito.never()).addUses(any(), any(), anyInt());
+        verify(repository, never()).addUses(any(), any(), anyInt());
         release.countDown();
         saver.join(5000);
         verify(repository).addUses(any(), eq("INVOICES"), eq(1));
