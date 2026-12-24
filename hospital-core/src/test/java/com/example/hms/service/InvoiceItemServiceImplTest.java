@@ -72,6 +72,12 @@ class InvoiceItemServiceImplTest {
         callerAssignment.setId(UUID.randomUUID());
         callerAssignment.setHospital(hospital);
         when(invoiceRepository.findById(invoice.getId())).thenReturn(Optional.of(invoice));
+        // As the queries do: at the invoice's own hospital, and the line's invoice by its id.
+        org.mockito.Mockito.lenient().when(invoiceRepository.findLockedAtHospital(any(), any())).thenAnswer(call ->
+            invoiceRepository.findById(call.getArgument(0)).filter(found -> found.getHospital().getId()
+                .equals(call.getArgument(1))));
+        org.mockito.Mockito.lenient().when(itemRepository.findInvoiceIdOf(any())).thenAnswer(call ->
+            itemRepository.findById(call.getArgument(0)).map(line -> line.getBillingInvoice().getId()));
         when(actingScopeResolver.requirePinned()).thenReturn(HOSPITAL_ID);
         when(roleValidator.getCurrentUserId()).thenReturn(callerId);
         when(assignmentRepository.findAllByUser_IdAndHospital_IdAndActiveTrue(callerId, HOSPITAL_ID))
@@ -297,7 +303,8 @@ class InvoiceItemServiceImplTest {
     void rewritingTheEpisodesConsultationIsRefusedAsAConsultation() {
         com.example.hms.repository.EncounterRepository encounters =
             mock(com.example.hms.repository.EncounterRepository.class);
-        service.setEpisodeFee(new com.example.hms.service.billing.EpisodeFeeGuard(encounters, invoiceRepository,
+        service.setEpisodeFee(new com.example.hms.service.billing.EpisodeFeeGuard(
+            mock(com.example.hms.repository.AdmissionRepository.class), encounters, invoiceRepository,
             new com.example.hms.service.billing.ConsultationFeeDecision(null, encounters, invoiceRepository, null, null,
                 null)));
         com.example.hms.model.Encounter desk = new com.example.hms.model.Encounter();
@@ -306,6 +313,7 @@ class InvoiceItemServiceImplTest {
         stay.setId(UUID.randomUUID());
         stay.setCode("ENC-2");
         invoice.setEncounter(desk);
+        when(invoiceRepository.findEncounterIdOf(invoice.getId(), HOSPITAL_ID)).thenReturn(Optional.of(desk.getId()));
         InvoiceItem item = InvoiceItem.builder().billingInvoice(invoice).itemDescription("Consultation").quantity(1)
             .unitPrice(new BigDecimal("2500")).totalPrice(new BigDecimal("2500")).itemCategory(ItemCategory.SERVICE)
             .coverageCategory(com.example.hms.enums.PriceListCategory.CONSULTATION).build();

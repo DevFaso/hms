@@ -9,6 +9,8 @@ import com.example.hms.model.BillingInvoice;
 import com.example.hms.model.Encounter;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.InvoiceItem;
+import com.example.hms.repository.AdmissionEpisodeRow;
+import com.example.hms.repository.AdmissionRepository;
 import com.example.hms.repository.BillingInvoiceRepository;
 import com.example.hms.repository.EncounterRepository;
 import com.example.hms.utility.MessageUtil;
@@ -30,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -44,8 +47,9 @@ class EpisodeFeeGuardTest {
 
     private final EncounterRepository encounters = mock(EncounterRepository.class);
     private final BillingInvoiceRepository invoices = mock(BillingInvoiceRepository.class);
-    private final EpisodeFeeGuard guard = new EpisodeFeeGuard(encounters, invoices,
-        new ConsultationFeeDecision(null, encounters, invoices, null, null, null));
+    private final AdmissionRepository admissions = mock(AdmissionRepository.class);
+    private final EpisodeFeeGuard guard = new EpisodeFeeGuard(admissions, encounters, invoices,
+        new ConsultationFeeDecision(admissions, encounters, invoices, null, null, null));
     private final Hospital hospital = new Hospital();
     private final Encounter visit = visit("ENC-1");
     private final Encounter relying = visit("ENC-2");
@@ -307,9 +311,72 @@ class EpisodeFeeGuardTest {
     }
 
     @Test
-    @DisplayName("the visit the invoice is on when it is judged is locked too: it may have been moved meanwhile")
-    void theVisitJudgedIsLocked() {
-        refused(EpisodeFeeGuard.RELIED_ON_NO_INVOICE_KEY);
-        verify(encounters).lockById(visit.getId());
+    @DisplayName("the visit judged is locked before its invoices are read, also when another invoice of it stands")
+    void theVisitJudgedIsLockedFirst() {
+        invoice.getInvoiceItems().iterator().next().setCoverageCategory(PriceListCategory.PROCEDURE);
+        bill(visit, line(PriceListCategory.PROCEDURE, null));
+        org.mockito.Mockito.clearInvocations(encounters, invoices);
+
+        allowed();
+
+        var order = inOrder(encounters, invoices);
+        order.verify(encounters).lockById(visit.getId());
+        order.verify(invoices, org.mockito.Mockito.atLeastOnce())
+            .findByEncounter_IdAndStatusNot(visit.getId(), InvoiceStatus.CANCELLED);
+    }
+
+    @Test
+    @DisplayName("the locks are a checkout's, in its order: the admission, the visit, the visit whose fee it relied on")
+    void theLocksAreTakenInTheCheckoutsOrder() {
+        UUID admission = UUID.randomUUID();
+        BillingInvoice stay = bill(relying);
+        when(invoices.findEncounterIdOf(stay.getId(), hospital.getId())).thenReturn(Optional.of(relying.getId()));
+        when(encounters.findEpisodeAdmissionIdOf(relying.getId())).thenReturn(Optional.of(admission));
+        when(encounters.findConsultationFeeVisitIdOf(relying.getId())).thenReturn(Optional.of(visit.getId()));
+
+        guard.lockVisitOf(stay.getId(), hospital.getId());
+
+        var order = inOrder(admissions, encounters);
+        order.verify(admissions).lockById(admission);
+        order.verify(encounters).lockById(relying.getId());
+        order.verify(encounters).lockById(visit.getId());
+    }
+
+    @Test
+    @DisplayName("an invoice moved to another visit while the lock was awaited is a conflict")
+    void anInvoiceMovedMeanwhileIsAConflict() {
+        when(invoices.findEncounterIdOf(invoice.getId(), hospital.getId()))
+            .thenReturn(Optional.of(visit.getId()), Optional.of(relying.getId()));
+        UUID id = invoice.getId();
+        UUID here = hospital.getId();
+
+        assertThatThrownBy(() -> guard.lockVisitOf(id, here))
+            .isInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class);
+    }
+
+    @Test
+    @DisplayName("not the last consultation while another visit of the stay bills one")
+    void anotherVisitOfTheStayBillsOne() {
+        InvoiceItem replacement = line(PriceListCategory.CONSULTATION, null);
+        BillingInvoice stay = bill(relying, replacement);
+        com.example.hms.model.Patient patient = new com.example.hms.model.Patient();
+        patient.setId(UUID.randomUUID());
+        UUID admission = UUID.randomUUID();
+        Encounter third = visit("ENC-3");
+        for (Encounter ofTheStay : List.of(relying, third)) {
+            ofTheStay.setAdmissionId(admission);
+            ofTheStay.setPatient(patient);
+            ofTheStay.setHospital(hospital);
+        }
+        relying.setConsultationFeeVisitId(visit.getId());
+        invoice.setInvoiceItems(new LinkedHashSet<>());
+        when(admissions.findEpisodeRow(admission)).thenReturn(Optional.of(new AdmissionEpisodeRow(admission,
+            hospital.getId(), patient.getId(), null, null, null, null)));
+        when(encounters.findByAdmissionIdAndHospital_Id(admission, hospital.getId()))
+            .thenReturn(List.of(relying, third));
+        assertThat(guard.isLastOfTheEpisode(replacement, stay)).as("the third visit bills nothing").isTrue();
+
+        bill(third, line(PriceListCategory.CONSULTATION, null));
+        assertThat(guard.isLastOfTheEpisode(replacement, stay)).isFalse();
     }
 }
