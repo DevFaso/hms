@@ -41,7 +41,7 @@ import { PatientService, PatientResponse } from '../services/patient.service';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
-import { injectLateAnswers } from './late-answers';
+import { NEW_TARGET, injectLateAnswers } from './late-answers';
 import { labelledRefusalReason, refusalReason } from '../shared/refusal-reason';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import {
@@ -428,12 +428,29 @@ export class MaternityComponent implements OnInit {
       if (this.referralsInitialized) this.rereadReferrals();
     },
   });
-  /** One draft per form: opening one never detaches the save of another (review of #1809). */
-  private readonly historyDetailScope = this.late.draft();
-  private readonly historyScope = this.late.draft();
-  private readonly referralScope = this.late.draft();
-  private readonly messageScope = this.late.draft();
-  private readonly actionScope = this.late.draft();
+  /** One per form: what it is open on, and what its fields hold (fourth review of #1809). */
+  readonly historyScope = this.late.form(
+    () =>
+      this.showHistoryModal()
+        ? (this.editingHistoryId() ?? `${NEW_TARGET}:${this.historyForm.patientId ?? ''}`)
+        : null,
+    () => this.historyForm,
+  );
+  private readonly referralScope = this.late.form(
+    () => (this.showReferralModal() ? `${NEW_TARGET}:${this.referralForm.patientId ?? ''}` : null),
+    () => this.referralForm,
+  );
+  /** The message box of the referral detail: each message is a new one of that thread. */
+  private readonly messageScope = this.late.form(
+    () => (this.viewedReferral() ? `${NEW_TARGET}:message:${this.viewedReferral()!.id}` : null),
+    () => this.messageDraft,
+  );
+  /** The referral detail and the action form opened in it (none: the detail's own buttons). */
+  readonly actionScope = this.late.form(
+    () =>
+      this.viewedReferral() ? `${this.viewedReferral()!.id}:${this.referralAction() ?? ''}` : null,
+    () => [this.referralActionText, this.referralActionUpdateCareTeam],
+  );
 
   ngOnInit(): void {
     this.hospitalId = this.roleContext.effectiveHospitalIdForRequest();
@@ -656,7 +673,6 @@ export class MaternityComponent implements OnInit {
   }
 
   openHistoryDetail(history: MaternalHistoryResponse): void {
-    this.historyDetailScope.changed();
     this.viewedHistory.set(history);
     this.historyVersions.set([]);
     this.historyVersionsLoading.set(true);
@@ -679,7 +695,6 @@ export class MaternityComponent implements OnInit {
   }
 
   closeHistoryDetail(): void {
-    this.historyDetailScope.changed();
     this.viewedHistory.set(null);
   }
 
@@ -752,7 +767,6 @@ export class MaternityComponent implements OnInit {
   }
 
   openCreateHistory(): void {
-    this.historyScope.changed();
     this.historyForm = this.emptyHistoryForm();
     this.editingHistoryId.set(null);
     this.selectedPatient.set(null);
@@ -761,10 +775,10 @@ export class MaternityComponent implements OnInit {
     this.existingHistory.set(null);
     this.historyHeldElsewhere.set(false);
     this.showHistoryModal.set(true);
+    this.historyScope.opened();
   }
 
   openEditHistory(history: MaternalHistoryResponse): void {
-    this.historyScope.changed();
     this.historyForm = {
       patientId: history.patientId,
       hospitalId: history.hospitalId,
@@ -797,10 +811,10 @@ export class MaternityComponent implements OnInit {
       email: '',
     } as PatientResponse);
     this.showHistoryModal.set(true);
+    this.historyScope.opened();
   }
 
   closeHistoryModal(): void {
-    this.historyScope.changed();
     this.showHistoryModal.set(false);
   }
 
@@ -818,9 +832,8 @@ export class MaternityComponent implements OnInit {
   }
 
   onHistoryPatientPicked(p: PatientResponse | null): void {
-    // Review of #1809: another patient in the dialog is another draft. A save sent for the first
-    // one closes, empties and marks nothing of it; it is said in one sentence.
-    this.historyScope.changed();
+    // Review of #1809: another patient in the dialog is another history being written (the patient
+    // is part of what the form is open on): a save sent for the first one leaves this dialog alone.
     this.selectedPatient.set(p);
     this.historyForm.patientId = p?.id ?? '';
     // No history is looked up for what is in the dialog now: a look-up still on its way is dropped.
@@ -886,6 +899,7 @@ export class MaternityComponent implements OnInit {
 
   submitHistory(): void {
     if (!this.hospitalId) return;
+    if (this.late.refuses(this.historyScope)) return;
     // QA D826: a history held by another facility cannot be written here.
     if (!this.editingHistoryId() && this.historyHeldElsewhere()) return;
     const form = this.historyForm;
@@ -1119,21 +1133,19 @@ export class MaternityComponent implements OnInit {
   }
 
   openCreateReferral(): void {
-    this.referralScope.changed();
     this.referralForm = this.emptyReferralForm();
     this.referralFormPatient.set(null);
     this.showReferralModal.set(true);
+    this.referralScope.opened();
   }
 
   closeReferralModal(): void {
-    this.referralScope.changed();
     this.showReferralModal.set(false);
   }
 
   onReferralFormPatientPicked(p: PatientResponse | null): void {
-    // Review of #1809: another patient in the dialog is another draft. A save sent for the first
-    // one closes, empties and marks nothing of it; it is said in one sentence.
-    this.referralScope.changed();
+    // Review of #1809: another patient in the dialog is another referral being written: a save sent
+    // for the first one leaves this dialog alone.
     this.referralFormPatient.set(p);
     this.referralForm.patientId = p?.id ?? '';
   }
@@ -1189,16 +1201,14 @@ export class MaternityComponent implements OnInit {
   /* ── Referral detail + lifecycle ── */
 
   openReferral(referral: ObgynReferralResponse): void {
-    this.messageScope.changed();
-    this.actionScope.changed();
     this.viewedReferral.set(referral);
     this.messageDraft = '';
     this.loadMessages(referral.id);
+    this.messageScope.opened();
+    this.actionScope.opened();
   }
 
   closeReferral(): void {
-    this.messageScope.changed();
-    this.actionScope.changed();
     this.viewedReferral.set(null);
     // No thread is shown: the one still being read is dropped.
     this.late.dropRead('messages');
@@ -1231,7 +1241,8 @@ export class MaternityComponent implements OnInit {
     if (!referral || !body) return;
     // A message sent on one referral is never added to the thread, nor empties the draft, of the
     // referral opened since.
-    // Its form dismissed and the same referral opened again: the thread is read again.
+    // Another referral opened since: nothing of it is touched; this one opened again later reads
+    // its thread.
     const settle = this.late.beginSave(this.messageSending, this.messageScope, () => {
       if (this.viewedReferral()?.id === referral.id) this.loadMessages(referral.id);
     });
@@ -1242,7 +1253,11 @@ export class MaternityComponent implements OnInit {
           // sent: its answer replaced the thread and the message was gone, as if never sent. The
           // thread is then read again; otherwise the message joins what is shown.
           if (this.messagesLoading()) this.loadMessages(referral.id);
-          else this.messages.update((list) => [...list, message]);
+          else
+            this.messages.update((list) =>
+              // The thread read again since (the detail closed and opened) may hold it already.
+              list.some((m) => m.id === message.id) ? list : [...list, message],
+            );
           // Second review of #1809: the box stays open to the keyboard while its message is sent.
           // It is emptied only of the text that was sent, never of what was typed since.
           if (this.messageDraft.trim() === body) this.messageDraft = '';
@@ -1257,10 +1272,10 @@ export class MaternityComponent implements OnInit {
   }
 
   openReferralAction(action: 'acknowledge' | 'complete' | 'cancel'): void {
-    this.actionScope.changed();
     this.referralAction.set(action);
     this.referralActionText = '';
     this.referralActionUpdateCareTeam = false;
+    this.actionScope.opened();
     // QA D1144 sibling: the keyboard goes to the reason the action asks for.
     focusWhenRendered(this.hostEl.nativeElement, '#referral-action-text');
   }
@@ -1271,13 +1286,13 @@ export class MaternityComponent implements OnInit {
   }
 
   cancelReferralAction(): void {
-    this.actionScope.changed();
     this.referralAction.set(null);
   }
 
   startReferral(): void {
     const referral = this.viewedReferral();
     if (!referral) return;
+    if (this.late.refuses(this.actionScope)) return;
     const settle = this.late.beginSave(this.referralActionBusy, this.actionScope, () =>
       this.rereadReferrals(),
     );
@@ -1297,6 +1312,7 @@ export class MaternityComponent implements OnInit {
     const action = this.referralAction();
     const text = this.referralActionText.trim();
     if (!referral || !action || !text) return;
+    if (this.late.refuses(this.actionScope)) return;
     const settle = this.late.beginSave(this.referralActionBusy, this.actionScope, () =>
       this.rereadReferrals(),
     );

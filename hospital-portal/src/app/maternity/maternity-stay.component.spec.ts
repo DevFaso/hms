@@ -603,4 +603,29 @@ describe('MaternityStayComponent (QA D2594)', () => {
       (fixture.nativeElement as HTMLElement).querySelector('[data-testid="maternity-stay-admit"]'),
     ).toBeNull();
   });
+
+  it('fourth review of #1809: the stays read for a past delivery, answered after the stay was read again, do not hide the card of the patient just admitted', () => {
+    roles = ['ROLE_MIDWIFE', 'ROLE_NURSE'];
+    const fixture = render();
+    const cmp = fixture.componentInstance;
+    fixture.componentRef.setInput('onlyIfNoStaySince', '2026-11-20T00:22:00');
+    // Not admitted: the stays since the birth are asked for, and are slow to come.
+    admissions.getCurrentByPatient.and.returnValue(of(null) as never);
+    const staysSince = new Subject<AdmissionResponse[]>();
+    admissions.getByPatient.and.returnValue(staysSince);
+    cmp.ngOnChanges();
+    // She is admitted meanwhile (said by another view): the stay is read again.
+    admissions.getCurrentByPatient.and.returnValue(of(stay('MAT65A/M-01')));
+    cmp.ngOnChanges();
+    expect(cmp.stay()?.roomBed).toBe('MAT65A/M-01');
+
+    // The earlier answer: it lists the stay just begun, which is after the birth.
+    staysSince.next([
+      { id: 'new', admissionDateTime: '2026-11-21T08:00:00' } as unknown as AdmissionResponse,
+    ]);
+    fixture.detectChanges();
+
+    expect(cmp.hidden()).toBeFalse();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.maternity-stay')).not.toBeNull();
+  });
 });

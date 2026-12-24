@@ -13962,6 +13962,7 @@
     "LATE_SAVE_DONE": "Un enregistrement lancé depuis le dossier ou le formulaire que vous avez quitté est terminé.",
     "LATE_SAVE_ACTION_NEEDED": "Un enregistrement lancé depuis le dossier ou le formulaire que vous avez quitté est terminé et son résultat demande une action immédiate. Rouvrez-le.",
     "LATE_SAVE_FAILED": "Un enregistrement lancé depuis le dossier ou le formulaire que vous avez quitté a échoué. Rouvrez-le pour vérifier et recommencer.",
+    "LATE_SAVE_FORM_STALE": "Ce dossier vient d’être enregistré, et ce formulaire a été ouvert sur ses anciennes valeurs. Fermez le formulaire et rouvrez-le avant d’enregistrer.",
     "MARKED_REVIEWED": "Historique marqué comme revu",
     "REVIEW_ERROR": "Échec du marquage comme revu",
     "RISK_CALCULATED": "Score de risque recalculé",

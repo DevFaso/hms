@@ -528,6 +528,103 @@ describe('MaternityComponent — new history for a patient who already has one (
     expect(isSubmitBlocked(saveButton())).toBeTrue();
   });
 
+  // Fourth review of #1809: « Modifier », Save, Escape while it is on its way, « Modifier » again on
+  // the same row before the answer. The dialog kept the values from before the save with Save
+  // enabled: a second Save wrote them back.
+  describe('fourth review of #1809: the history form opened again while its save is on its way', () => {
+    const row = (id = 'h-a') =>
+      ({ id, patientId: `p-${id}`, hospitalId: 'h-1', clinicalNotes: 'before' }) as never;
+    let update: jasmine.Spy;
+    let pending: Subject<never>;
+    let late: { info: jasmine.Spy; warning: jasmine.Spy };
+
+    function sendEdit(): MaternityComponent {
+      late = toast as unknown as { info: jasmine.Spy; warning: jasmine.Spy };
+      late.info = jasmine.createSpy('info');
+      late.warning = jasmine.createSpy('warning');
+      pending = new Subject<never>();
+      update = (maternity as unknown as { update: jasmine.Spy }).update = jasmine
+        .createSpy('update')
+        .and.returnValue(pending);
+      const cmp = fixture.componentInstance;
+      cmp.openEditHistory(row());
+      cmp.historyForm.clinicalNotes = 'after';
+      cmp.submitHistory();
+      expect(update).toHaveBeenCalledTimes(1);
+      cmp.closeHistoryModal();
+      toast.success.calls.reset();
+      return cmp;
+    }
+
+    it('left as it was, it is closed by the answer: the values from before the save cannot be sent', () => {
+      const cmp = sendEdit();
+      cmp.openEditHistory(row());
+      fixture.detectChanges();
+
+      pending.next({} as never);
+      fixture.detectChanges();
+
+      expect(cmp.showHistoryModal()).toBeFalse();
+      expect(toast.success).toHaveBeenCalledOnceWith(
+        jasmine.stringContaining('Antécédents mis à jour'),
+      );
+      expect(late.info).not.toHaveBeenCalled();
+      expect(update).toHaveBeenCalledTimes(1);
+    });
+
+    it('typed in, it keeps what was typed and refuses to be sent until it is opened again', () => {
+      const cmp = sendEdit();
+      cmp.openEditHistory(row());
+      cmp.historyForm.clinicalNotes = 'typed since';
+      const boardReads = maternity.search.calls.count();
+
+      pending.next({} as never);
+      fixture.detectChanges();
+
+      expect(cmp.showHistoryModal()).toBeTrue();
+      expect(cmp.historyForm.clinicalNotes).toBe('typed since');
+      expect(cmp.historyScope.stale()).toBeTrue();
+      expect(late.warning).toHaveBeenCalledOnceWith(
+        jasmine.stringContaining('ouvert sur ses anciennes valeurs'),
+      );
+      expect(toast.success).not.toHaveBeenCalled();
+      // The board shows what was saved.
+      expect(maternity.search.calls.count()).toBeGreaterThan(boardReads);
+      cmp.submitHistory();
+      expect(update).toHaveBeenCalledTimes(1);
+
+      cmp.openEditHistory(row());
+      expect(cmp.historyScope.stale()).toBeFalse();
+    });
+
+    it('opened on ANOTHER row meanwhile, that dialog is left as it is', () => {
+      const cmp = sendEdit();
+      cmp.openEditHistory(row('h-b'));
+      cmp.historyForm.clinicalNotes = 'typed since';
+
+      pending.next({} as never);
+      fixture.detectChanges();
+
+      expect(cmp.showHistoryModal()).toBeTrue();
+      expect(cmp.editingHistoryId()).toBe('h-b');
+      expect(cmp.historyForm.clinicalNotes).toBe('typed since');
+      expect(cmp.historyScope.stale()).toBeFalse();
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(late.info).toHaveBeenCalledOnceWith(jasmine.stringContaining('est terminé'));
+    });
+
+    it('a refusal that comes after the form was dismissed is shown, and opens nothing', () => {
+      const cmp = sendEdit();
+      toast.error.calls.reset();
+
+      pending.error(new HttpErrorResponse({ status: 400, error: { message: 'Refusé' } }));
+      fixture.detectChanges();
+
+      expect(cmp.showHistoryModal()).toBeFalse();
+      expect(toast.error).toHaveBeenCalledOnceWith('Refusé');
+    });
+  });
+
   // Review of #1809: the patient picked INSIDE the create dialog is the dialog's record. A save sent
   // for the first one closes nothing of the dialog now turned to the second, and looks nothing up for her.
   for (const ending of ['saved', 'conflict'] as const) {
@@ -964,8 +1061,9 @@ describe('MaternityComponent: an answer that comes late touches nothing of what 
 
     expect(cmp.viewedReferral()?.status).toBe('IN_PROGRESS');
     expect(cmp.referrals().map((r) => r.status)).toEqual(['IN_PROGRESS', 'SUBMITTED']);
-    expect(toast.success).not.toHaveBeenCalled();
-    expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+    // Fourth review of #1809: the same referral, so the save ends as it always did.
+    expect(toast.success).toHaveBeenCalledOnceWith('MATERNITY.REFERRAL_STARTED');
+    expect(toast.info).not.toHaveBeenCalled();
   });
 
   it('a referral action that ends after its form was dismissed and another opened leaves the reason typed since', () => {

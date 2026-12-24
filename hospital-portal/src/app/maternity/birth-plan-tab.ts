@@ -23,7 +23,7 @@ import { PatientResponse } from '../services/patient.service';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
-import { injectLateAnswers } from './late-answers';
+import { NEW_TARGET, injectLateAnswers } from './late-answers';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 
@@ -119,11 +119,21 @@ export class BirthPlanTabComponent implements OnInit {
     key: () => (this.hospitalId ? `birth-plans:${this.hospitalId}` : null),
     reread: () => this.reloadAfterChange(),
   });
-  /** One draft per form: opening one never detaches the save of another (review of #1809). */
-  private readonly planScope = this.late.draft();
-  private readonly detailScope = this.late.draft();
-  private readonly reviewScope = this.late.draft();
-  private readonly deleteScope = this.late.draft();
+  /** One per form: what it is open on, and what its fields hold (fourth review of #1809). */
+  readonly planScope = this.late.form(
+    () =>
+      this.showPlanModal()
+        ? (this.editingPlanId() ?? `${NEW_TARGET}:${this.planForm.patientId ?? ''}`)
+        : null,
+    () => [this.planForm, this.listInputs],
+  );
+  readonly reviewScope = this.late.form(
+    () => (this.showReviewModal() ? (this.reviewTarget()?.id ?? null) : null),
+    () => [this.reviewSignature, this.reviewComments],
+  );
+  private readonly deleteScope = this.late.form(() =>
+    this.showDeleteConfirm() ? (this.deleteTarget()?.id ?? null) : null,
+  );
 
   ngOnInit(): void {
     this.hospitalId = this.roleContext.effectiveHospitalIdForRequest();
@@ -289,16 +299,15 @@ export class BirthPlanTabComponent implements OnInit {
   }
 
   openCreatePlan(): void {
-    this.planScope.changed();
     this.planForm = this.emptyPlanForm();
     this.listInputs = this.emptyListInputs();
     this.editingPlanId.set(null);
     this.planPatient.set(null);
     this.showPlanModal.set(true);
+    this.planScope.opened();
   }
 
   openEditPlan(plan: BirthPlanResponse): void {
-    this.planScope.changed();
     this.planForm = {
       patientId: plan.patientId,
       hospitalId: plan.hospitalId,
@@ -329,17 +338,16 @@ export class BirthPlanTabComponent implements OnInit {
         : null,
     );
     this.showPlanModal.set(true);
+    this.planScope.opened();
   }
 
   closePlanModal(): void {
-    this.planScope.changed();
     this.showPlanModal.set(false);
   }
 
   onPlanPatientPicked(p: PatientResponse | null): void {
-    // Review of #1809: another patient in the dialog is another draft. A save sent for the first
-    // one closes, empties and marks nothing of it; it is said in one sentence.
-    this.planScope.changed();
+    // Review of #1809: another patient in the dialog is another plan being written (the patient is
+    // part of what the form is open on): a save sent for the first one leaves this dialog alone.
     this.planPatient.set(p);
     this.planForm.patientId = p?.id ?? '';
     if (p && !this.planForm.introduction.patientName) {
@@ -356,6 +364,7 @@ export class BirthPlanTabComponent implements OnInit {
   }
 
   submitPlan(): void {
+    if (this.late.refuses(this.planScope)) return;
     const form = this.planForm;
     if (
       !form.patientId ||
@@ -406,31 +415,29 @@ export class BirthPlanTabComponent implements OnInit {
   /* ── Detail / review / delete ── */
 
   openPlan(plan: BirthPlanResponse): void {
-    this.detailScope.changed();
     this.viewedPlan.set(plan);
   }
 
   closePlan(): void {
-    this.detailScope.changed();
     this.viewedPlan.set(null);
   }
 
   openReview(plan: BirthPlanResponse): void {
-    this.reviewScope.changed();
     this.reviewTarget.set(plan);
     this.reviewSignature = '';
     this.reviewComments = '';
     this.showReviewModal.set(true);
+    this.reviewScope.opened();
   }
 
   closeReview(): void {
-    this.reviewScope.changed();
     this.showReviewModal.set(false);
     this.reviewTarget.set(null);
   }
 
   submitReview(): void {
     const plan = this.reviewTarget();
+    if (this.late.refuses(this.reviewScope)) return;
     if (!plan || !this.reviewSignature.trim()) {
       this.toast.error(this.translate.instant('BIRTH_PLAN.SIGNATURE_REQUIRED'));
       return;
@@ -457,13 +464,11 @@ export class BirthPlanTabComponent implements OnInit {
   }
 
   confirmDelete(plan: BirthPlanResponse): void {
-    this.deleteScope.changed();
     this.deleteTarget.set(plan);
     this.showDeleteConfirm.set(true);
   }
 
   closeDelete(): void {
-    this.deleteScope.changed();
     this.showDeleteConfirm.set(false);
     this.deleteTarget.set(null);
   }

@@ -8,8 +8,9 @@ import { TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
 import {
-  DraftScope,
+  FormScope,
   LateAnswers,
+  NEW_TARGET,
   SaveOutcome,
   WatchedRecord,
   hasUrgentAlert,
@@ -18,14 +19,23 @@ import {
 
 /**
  * Review of #1802: the one rule every maternity tab takes its late answers from. A save or a read
- * answered after the record, the form or the tab it was sent from is gone touches nothing.
+ * answered after the record or the tab it was sent from is gone touches nothing; for the same record
+ * a save ends as it always did, whatever was done with its dialog (fourth review of #1809).
  */
 describe('LateAnswers', () => {
   let toast: jasmine.SpyObj<ToastService>;
   let owner: EnvironmentInjector;
   let late: LateAnswers;
-  /** The form the saves below are sent from. */
-  let form: DraftScope;
+  /** The form the saves below are sent from: what it is open on, and what its fields hold. */
+  let form: FormScope;
+  let openOn: string | null;
+  let fields: { note: string };
+  /** Opens the form on `target`, filled with `note`. */
+  const open = (target: string, note = '') => {
+    openOn = target;
+    fields = { note };
+    form.opened();
+  };
 
   beforeEach(() => {
     toast = jasmine.createSpyObj('ToastService', ['success', 'error', 'info', 'warning']);
@@ -36,7 +46,11 @@ describe('LateAnswers', () => {
     // Stands for the component: destroying it is leaving the tab.
     owner = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
     late = runInInjectionContext(owner, () => injectLateAnswers());
-    form = late.draft();
+    form = late.form(
+      () => openOn,
+      () => fields,
+    );
+    open('row-1', 'as stored');
   });
 
   const said = () => ({
@@ -61,36 +75,30 @@ describe('LateAnswers', () => {
     expect(said()).toEqual(nothingSaid);
   });
 
-  const leavings: [string, (l: LateAnswers) => void][] = [
-    ['another record was opened', (l) => l.recordChanged()],
-    ['its form was dismissed', () => form.changed()],
-  ];
   const sentences: [SaveOutcome, 'info' | 'warning' | 'error', string][] = [
     ['saved', 'info', 'MATERNITY.LATE_SAVE_DONE'],
     ['action-needed', 'warning', 'MATERNITY.LATE_SAVE_ACTION_NEEDED'],
     ['failed', 'error', 'MATERNITY.LATE_SAVE_FAILED'],
   ];
-  for (const [left, leave] of leavings) {
-    for (const [outcome, level, key] of sentences) {
-      it(`a save that ends (${outcome}) after ${left} runs nothing and says one sentence`, () => {
-        const busy = signal(false);
-        const body = jasmine.createSpy('body');
-        const afterLate = jasmine.createSpy('afterLate');
-        const settle = late.beginSave(busy, form, afterLate);
+  for (const [outcome, level, key] of sentences) {
+    it(`a save that ends (${outcome}) after another record was opened runs nothing and says one sentence`, () => {
+      const busy = signal(false);
+      const body = jasmine.createSpy('body');
+      const onRecord = jasmine.createSpy('onRecord');
+      const afterLate = jasmine.createSpy('afterLate');
+      const settle = late.beginSave(busy, form, afterLate);
 
-        leave(late);
-        // Another record: its forms are not held by the first one's request. The same record, its
-        // form dismissed: the request is still on its way, and still holds the buttons.
-        expect(busy()).toBe(left === 'its form was dismissed');
-        settle(outcome, body);
-        expect(busy()).toBeFalse();
+      late.recordChanged();
+      // Another record: its forms are not held by the first one's request.
+      expect(busy()).toBeFalse();
+      settle(outcome, body, onRecord);
 
-        expect(body).not.toHaveBeenCalled();
-        expect(said()).toEqual({ ...nothingSaid, [level]: [key] });
-        // The tab is still there: what the save may have changed is read again.
-        expect(afterLate).toHaveBeenCalledTimes(1);
-      });
-    }
+      expect(body).not.toHaveBeenCalled();
+      expect(onRecord).not.toHaveBeenCalled();
+      expect(said()).toEqual({ ...nothingSaid, [level]: [key] });
+      // The tab is still there: what the save may have changed is read again.
+      expect(afterLate).toHaveBeenCalledOnceWith(outcome);
+    });
   }
 
   for (const [outcome, level, key] of sentences) {
@@ -145,7 +153,7 @@ describe('LateAnswers', () => {
     expect(other()).toBeTrue();
 
     // A form opened on the same record changes nothing for its reads.
-    form.changed();
+    open('row-2');
     expect(second()).toBeTrue();
 
     late.recordChanged();
@@ -167,7 +175,7 @@ describe('LateAnswers', () => {
   it('a shared read (a list, a count) outlives a change of record, not a later read of the same list nor the tab', () => {
     const list = late.beginSharedRead('list');
     late.recordChanged();
-    form.changed();
+    open('row-2');
     expect(list()).toBeTrue();
 
     const again = late.beginSharedRead('list');
@@ -185,8 +193,8 @@ describe('LateAnswers', () => {
     expect(hasUrgentAlert(undefined)).toBeFalse();
   });
 
-  describe('review of #1809: what a save changed is one thing, the form it was sent from another', () => {
-    it('in place, the record callback runs, then the body', () => {
+  describe('fourth review of #1809: for the same record a save ends as it always did', () => {
+    it('the record callback runs, then the body', () => {
       const order: string[] = [];
       const reread = jasmine.createSpy('reread');
       const settle = late.beginSave(signal(false), form, reread);
@@ -201,45 +209,141 @@ describe('LateAnswers', () => {
       expect(reread).not.toHaveBeenCalled();
     });
 
-    it('the form dismissed, the record still on screen: the record callback runs, the body does not', () => {
+    for (const outcome of ['saved', 'action-needed', 'failed'] as const) {
+      it(`its dialog dismissed: the body runs all the same (${outcome}), and nothing else is said`, () => {
+        const body = jasmine.createSpy('body');
+        const onRecord = jasmine.createSpy('onRecord');
+        const reread = jasmine.createSpy('reread');
+        const settle = late.beginSave(signal(false), form, reread);
+        openOn = null;
+
+        settle(outcome, body, onRecord);
+
+        expect(body).toHaveBeenCalledTimes(1);
+        expect(onRecord).toHaveBeenCalledTimes(1);
+        expect(reread).not.toHaveBeenCalled();
+        expect(said()).toEqual(nothingSaid);
+      });
+    }
+
+    it('its dialog dismissed and opened again on the same row, untouched: the body runs (it closes the dialog, as it always did)', () => {
+      const body = jasmine.createSpy('body');
+      const settle = late.beginSave(signal(false), form, null);
+      openOn = null;
+      // Opened again before the answer: filled with the row as it still was.
+      open('row-1', 'as stored');
+
+      settle('saved', body);
+
+      expect(body).toHaveBeenCalledTimes(1);
+      expect(form.stale()).toBeFalse();
+      expect(said()).toEqual(nothingSaid);
+    });
+
+    it('typed in while its save is on its way, never dismissed: the body runs', () => {
+      const body = jasmine.createSpy('body');
+      const settle = late.beginSave(signal(false), form, null);
+      fields.note = 'typed while it was being saved';
+
+      settle('saved', body);
+
+      expect(body).toHaveBeenCalledTimes(1);
+    });
+
+    it('opened again on the same row and typed in before the answer: nothing is closed or discarded, the form is stale and said so', () => {
       const body = jasmine.createSpy('body');
       const onRecord = jasmine.createSpy('onRecord');
       const reread = jasmine.createSpy('reread');
       const settle = late.beginSave(signal(false), form, reread);
-      form.changed();
+      openOn = null;
+      open('row-1', 'as stored');
+      fields.note = 'typed on the values from before the save';
 
       settle('saved', body, onRecord);
 
-      expect(onRecord).toHaveBeenCalledTimes(1);
       expect(body).not.toHaveBeenCalled();
+      // The row shows what was saved.
+      expect(onRecord).toHaveBeenCalledTimes(1);
       expect(reread).not.toHaveBeenCalled();
-      expect(said().info).toEqual(['MATERNITY.LATE_SAVE_DONE']);
+      expect(form.stale()).toBeTrue();
+      expect(said()).toEqual({ ...nothingSaid, warning: ['MATERNITY.LATE_SAVE_FORM_STALE'] });
+
+      // Opened again, it is filled with what was saved: no longer stale.
+      open('row-1', 'as saved');
+      expect(form.stale()).toBeFalse();
     });
 
-    it('the form dismissed and no record callback given: the record is read again', () => {
+    it('the same, with no record callback: the record is read again', () => {
+      const reread = jasmine.createSpy('reread');
+      const settle = late.beginSave(signal(false), form, reread);
+      open('row-1', 'as stored');
+      fields.note = 'typed since';
+
+      settle('saved', () => fail('the typing would be discarded'));
+
+      expect(reread).toHaveBeenCalledOnceWith('saved');
+      expect(form.stale()).toBeTrue();
+    });
+
+    it('opened again and typed in, and the save FAILED: its error is shown (the body), nothing is stale', () => {
+      const body = jasmine.createSpy('body');
+      const settle = late.beginSave(signal(false), form, null);
+      open('row-1', 'as stored');
+      fields.note = 'typed since';
+
+      settle('failed', body);
+
+      expect(body).toHaveBeenCalledTimes(1);
+      expect(form.stale()).toBeFalse();
+      expect(said()).toEqual(nothingSaid);
+    });
+
+    it('a creation opened again and typed in is another entry being written: it is left, not stale, and said in one sentence', () => {
+      open(`${NEW_TARGET}:p1`);
       const body = jasmine.createSpy('body');
       const reread = jasmine.createSpy('reread');
       const settle = late.beginSave(signal(false), form, reread);
-      form.changed();
+      open(`${NEW_TARGET}:p1`);
+      fields.note = 'another one';
 
       settle('saved', body);
 
       expect(body).not.toHaveBeenCalled();
       expect(reread).toHaveBeenCalledTimes(1);
+      expect(form.stale()).toBeFalse();
+      expect(said()).toEqual({ ...nothingSaid, info: ['MATERNITY.LATE_SAVE_DONE'] });
     });
 
-    it('another record opened, or the tab left: the record callback does not run', () => {
+    for (const [outcome, level, key] of sentences) {
+      it(`the form now open on ANOTHER row is not this save's: it is left alone (${outcome}), the record sees the answer, one sentence`, () => {
+        const body = jasmine.createSpy('body');
+        const onRecord = jasmine.createSpy('onRecord');
+        const reread = jasmine.createSpy('reread');
+        const settle = late.beginSave(signal(false), form, reread);
+        open('row-2', 'another row');
+
+        settle(outcome, body, onRecord);
+
+        expect(body).not.toHaveBeenCalled();
+        expect(onRecord).toHaveBeenCalledTimes(1);
+        expect(reread).not.toHaveBeenCalled();
+        expect(form.stale()).toBeFalse();
+        expect(said()).toEqual({ ...nothingSaid, [level]: [key] });
+      });
+    }
+
+    it('another record opened, or the tab left: neither the body nor the record callback runs', () => {
       const onRecord = jasmine.createSpy('onRecord');
       const reread = jasmine.createSpy('reread');
       const moved = late.beginSave(signal(false), form, reread);
       late.recordChanged();
-      moved('saved', () => undefined, onRecord);
+      moved('saved', () => fail('another record'), onRecord);
       expect(onRecord).not.toHaveBeenCalled();
       expect(reread).toHaveBeenCalledTimes(1);
 
       const left = late.beginSave(signal(false), form, reread);
       owner.destroy();
-      left('saved', () => undefined, onRecord);
+      left('saved', () => fail('the tab is gone'), onRecord);
       expect(onRecord).not.toHaveBeenCalled();
       expect(reread).toHaveBeenCalledTimes(1);
     });
@@ -307,17 +411,17 @@ describe('LateAnswers', () => {
     });
   });
 
-  describe('review of #1809: the request, the record and the draft of each form have their own lifetime', () => {
+  describe('review of #1809: the request and the record have their own lifetime', () => {
     for (const outcome of ['saved', 'failed'] as const) {
       it(`a form dismissed and opened again does not free its buttons: only the answer (${outcome}) of the request does`, () => {
         const busy = signal(false);
         const settle = late.beginSave(busy, form, null);
 
-        form.changed();
-        form.changed();
+        openOn = null;
+        open('row-1', 'as stored');
         expect(busy()).toBeTrue();
 
-        settle(outcome, () => fail('the form is no longer the one the save was sent from'));
+        settle(outcome, () => undefined);
         expect(busy()).toBeFalse();
       });
     }
@@ -330,13 +434,15 @@ describe('LateAnswers', () => {
       expect(busy()).toBeFalse();
     });
 
-    it('each form has its own draft: opening or closing one neither detaches the save of another nor frees its buttons', () => {
-      const other = late.draft();
+    it('each form is its own: opening another neither detaches the save of the first nor frees its buttons', () => {
+      let otherOpenOn: string | null = null;
+      const other = late.form(() => otherOpenOn);
       const busy = signal(false);
       const body = jasmine.createSpy('body');
       const settle = late.beginSave(busy, form, null);
 
-      other.changed();
+      otherOpenOn = 'row-9';
+      other.opened();
       expect(busy()).toBeTrue();
       settle('saved', body);
 
@@ -346,7 +452,7 @@ describe('LateAnswers', () => {
 
     it('a save sent from no form (a button of a row, of a card) runs its body while the record is the same', () => {
       const body = jasmine.createSpy('body');
-      form.changed();
+      open('row-2');
       late.beginSave(signal(false), null, null)('saved', body);
       expect(body).toHaveBeenCalledTimes(1);
 
@@ -357,7 +463,7 @@ describe('LateAnswers', () => {
     });
 
     it('another record frees the buttons and detaches the saves of every form', () => {
-      const other = late.draft();
+      const other = late.form(() => 'row-9');
       const busyA = signal(false);
       const busyB = signal(false);
       const a = late.beginSave(busyA, form, null);

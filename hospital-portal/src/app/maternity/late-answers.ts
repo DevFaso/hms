@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, inject } from '@angular/core';
+import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
 
@@ -16,13 +16,18 @@ export interface BusyFlag {
 }
 
 /**
- * Ends a save. Two things follow a save, and they do not depend on the same thing:
- *  - `body` is for the FORM the save was sent from (close it, empty it, mark its fields, say its
- *    result): it runs only while that form is still the one open;
- *  - `onRecord` is for the RECORD the save changed (put the answer in the row it concerns): it runs
- *    whenever that record is still the one on screen, the form dismissed or not. A save that gives
- *    none has the record read again instead (the `reread` of {@link LateAnswers.beginSave}).
- *    An `onRecord` therefore does ALL the record needs, a read of it included: the body may not run.
+ * What is said of a save answered when its own handling could not run: how it ended, or `stale` when
+ * the form it was sent from was opened again on the same record and typed in before the answer.
+ */
+export type LateNotice = SaveOutcome | 'stale';
+
+/**
+ * Ends a save, for the record still on screen (for another record nothing of it runs):
+ *  - `body` is what the save always did: close its dialog, empty its form, say its result, mark the
+ *    fields a refusal names. It runs whatever was done with the dialog meanwhile (dismissed, opened
+ *    again on the same target), except in the two cases {@link LateAnswers.beginSave} names;
+ *  - `onRecord` puts the answer in the row it concerns. It runs first, and also in those two cases,
+ *    where the body does not; a save that gives none has the record read again there instead.
  */
 export type Settle = (outcome: SaveOutcome, body: () => void, onRecord?: () => void) => void;
 
@@ -73,46 +78,68 @@ export interface WatchedRecord {
   readonly reread: () => void;
 }
 
-/**
- * The draft of ONE form (a dialog, an inline form, the message box of a detail). It changes each time
- * the form is opened, closed, or turned to another patient or record: a save sent from the form as it
- * was before is then no longer this form's, and its `body` does not run. Each form of a component has
- * its own, so that opening one form never detaches the save of another.
- */
-export class DraftScope {
-  private generation = 0;
+/** The target of a form that creates: `NEW_TARGET`, or a longer name that starts with it. */
+export const NEW_TARGET = 'new';
 
-  /** The form was opened, closed, or turned to another patient or record. */
-  changed(): void {
-    this.generation++;
+/**
+ * ONE form of a component (a dialog, an inline form, the message box of a detail), for the saves
+ * sent from it. It answers two questions when a save ends:
+ *  - what the form is open on NOW ({@link target}: the id of the row it edits, {@link NEW_TARGET}
+ *    for a creation, `null` when it is closed), read from the component's own state;
+ *  - whether it was opened again and typed in since ({@link opened}, called by whatever opens the
+ *    form once its fields are filled).
+ */
+export class FormScope {
+  private filled = '';
+  private opens = 0;
+  /**
+   * True once a save of the record this form is open on succeeded while the form, opened again on
+   * the values from before that save, had been typed in. Saving it would write those older values
+   * back: its submit is refused, with the reason, until it is opened again ({@link LateAnswers.refuses}).
+   */
+  readonly stale = signal(false);
+
+  constructor(
+    readonly target: () => string | null,
+    private readonly fields: () => unknown,
+  ) {}
+
+  /** The form was opened and its fields are filled: what is typed from here on is the user's. */
+  opened(): void {
+    this.opens++;
+    this.stale.set(false);
+    this.filled = JSON.stringify(this.fields() ?? null);
   }
 
-  /** True while the form is still the draft it was when this was asked for. */
-  still(): StillCurrent {
-    const generation = this.generation;
-    return () => generation === this.generation;
+  /** How many times the form was opened. */
+  openings(): number {
+    return this.opens;
+  }
+
+  /** True when the fields are no longer what the form was filled with when it opened. */
+  typedIn(): boolean {
+    return JSON.stringify(this.fields() ?? null) !== this.filled;
   }
 }
 
 /**
- * Review of #1802, for every maternity tab: an answer that comes late never touches what the clinician
- * sees or types now. Three things are kept apart (review of #1809), each with its own lifetime:
+ * Review of #1802, for every maternity tab. What a late answer must never do is act on ANOTHER
+ * RECORD: another patient, another row. That is the only thing suppressed here (fourth review of
+ * #1809: suppressing more, once a dialog had been dismissed, left a form opened again on the same
+ * row with its values from before the save and its Save enabled).
  *
  *  1. the REQUEST. A save holds its busy flag from the moment it is sent until ITS answer comes,
  *     success or failure, and nothing else releases it: not a form dismissed, not a form opened
- *     again. One save in flight per form: its submit stays disabled across a close and a reopen, so
- *     Escape, reopen, Save never posts the same thing twice. The one exception is {@link recordChanged}:
- *     the forms are then rebuilt for another patient, whose buttons are not held by the first one's
- *     request;
- *  2. the RECORD on screen (a patient, the stay of a card). It decides whether what a save changed is
- *     put on screen (`onRecord`, or the record read again) or only said in one sentence, and it is what
- *     a READ belongs to: a read sent for one record writes nothing once another is opened, in success
- *     as in failure. A list whose selection was emptied drops its outstanding read ({@link dropRead});
- *  3. the DRAFT of each form ({@link DraftScope}). It decides whether the form's own handling runs
- *     (`body`: close it, empty it, mark its fields, say its result).
- *
- * A save answered when its form is no longer the one it was sent from is said in one sentence with
- * nothing of the record in it, as a warning when its answer asks for something now.
+ *     again. One save in flight per form: Escape, reopen, Save never posts the same thing twice. The
+ *     one exception is {@link recordChanged}: the forms are then rebuilt for another patient, whose
+ *     buttons are not held by the first one's request;
+ *  2. the RECORD on screen (a patient, the stay of a card). A save answered once another record is
+ *     on screen runs nothing of its own: what it may have changed is read again and it is said in
+ *     one sentence with nothing of the record in it. A READ belongs to the record too: it writes
+ *     nothing once another is opened, in success as in failure. A list whose selection was emptied
+ *     drops its outstanding read ({@link dropRead});
+ *  3. for the SAME record a save ends as it always did, whatever was done with its dialog meanwhile:
+ *     see {@link beginSave} for the two cases where the dialog now open is not the save's to close.
  *
  * Every `.subscribe(` of the maternity folder goes through {@link beginSave}, {@link beginRead} or
  * {@link beginSharedRead}; scripts/maternity-late-answers.test.mjs holds the source to it.
@@ -129,7 +156,7 @@ export class LateAnswers {
 
   constructor(
     destroyRef: DestroyRef,
-    private readonly say: (outcome: SaveOutcome) => void,
+    private readonly say: (notice: LateNotice) => void,
     private readonly changes?: MaternityChanges,
     private readonly watched?: WatchedRecord,
   ) {
@@ -145,15 +172,29 @@ export class LateAnswers {
     });
   }
 
-  /** The draft of one form of the component (a field of it, one per form). */
-  draft(): DraftScope {
-    return new DraftScope();
+  /**
+   * One form of the component (a field of it, one per form). `target` says what the form is open on
+   * now, `fields` what its fields hold (nothing for a detail or a prompt with no field).
+   */
+  form(target: () => string | null, fields: () => unknown = () => null): FormScope {
+    return new FormScope(target, fields);
+  }
+
+  /**
+   * True, and says why, when `form` may not be sent: it is stale (see {@link FormScope.stale}). Asked
+   * by the submit of every form that edits a row. The button is not disabled for it: a disabled
+   * button would not say why.
+   */
+  refuses(form: FormScope): boolean {
+    if (!form.stale()) return false;
+    this.say('stale');
+    return true;
   }
 
   /**
    * Another record is opened, or this one closed or opened again. Saves and record reads still on their
-   * way are no longer for the screen: no form handling of theirs runs, whatever the form, and since the
-   * forms are now another patient's, their requests no longer hold the buttons.
+   * way are no longer for the screen: nothing of theirs runs on it, and since the forms are now another
+   * patient's, their requests no longer hold the buttons.
    */
   recordChanged(): void {
     this.opening++;
@@ -165,43 +206,69 @@ export class LateAnswers {
    * Starts a save and holds `busy` for it until its answer comes. Both callbacks of the save go through
    * the function returned.
    *
-   * `draft` is the form the save is sent from (`null` for a save sent from no form: a button of a row
+   * `form` is the form the save is sent from (`null` for a save sent from no form: a button of a row
    * or of a card). `reread` reads again what the save may have changed, and is asked of every save
-   * (`null` only when the save changes nothing a view shows). It runs when the save's own callbacks did
-   * not see to the screen: the form is no longer the one it was sent from (its `body` does not run)
-   * and the save gave no `onRecord`, or another record was opened in the same view. It checks for
-   * itself what is on screen by then.
+   * (`null` only when the save changes nothing a view shows); it checks for itself what is on screen.
+   *
+   * When the answer comes:
+   *  - another record is on screen (or the view is gone): `reread`, and one sentence;
+   *  - the same record: the save's `body` runs, as if the dialog had never been touched. A dialog
+   *    dismissed stays dismissed; one opened again on the same target is closed with it. Except:
+   *    a. the form is now open on ANOTHER target (another row, a creation for another patient): that
+   *       dialog is not this save's. It is left alone; `onRecord` or `reread`, and one sentence;
+   *    b. the save succeeded and the form, opened again on the same target, was typed in since.
+   *       Closing it would discard that typing, so it stays; `onRecord` or `reread`. For a creation
+   *       that is another entry being written: one sentence. For a row, the form holds the values
+   *       from before the save: it is marked {@link FormScope.stale} and said so.
    *
    * A save that succeeds is also said to the other views of the record it was sent for.
    */
   beginSave(
     busy: BusyFlag,
-    draft: DraftScope | null,
+    form: FormScope | null,
     reread: ((outcome: SaveOutcome) => void) | null,
   ): Settle {
     const opening = this.opening;
-    const sameDraft = draft?.still() ?? (() => true);
+    const sentFrom = form?.target() ?? null;
+    const sentAt = form?.openings();
     const key = this.watched?.key();
     const request = ++this.requests;
     busy.set(true);
     this.held.set(busy, request);
     return (outcome, body, onRecord) => {
-      // 1. The request has its answer: its flag is released, unless a later request holds it now, or
+      // The request has its answer: its flag is released, unless a later request holds it now, or
       // the record changed and released it already.
       if (this.held.get(busy) === request) {
         busy.set(false);
         this.held.delete(busy);
       }
-      // 2. The record: what the save changed is shown while that record is still on screen.
-      const sameRecord = !this.destroyed && opening === this.opening;
-      // 3. The draft: the form's own handling, only for the form as it was sent.
-      if (sameRecord && sameDraft()) {
-        onRecord?.();
-        body();
-      } else {
-        if (sameRecord && onRecord) onRecord();
-        else if (!this.destroyed) reread?.(outcome);
+      if (this.destroyed || opening !== this.opening) {
+        // Another record: nothing of this save's runs on it.
+        if (!this.destroyed) reread?.(outcome);
         this.say(outcome);
+      } else {
+        const openOn = form?.target() ?? null;
+        const elsewhere = openOn !== null && openOn !== sentFrom;
+        const retyped =
+          !!form &&
+          outcome !== 'failed' &&
+          openOn !== null &&
+          openOn === sentFrom &&
+          form.openings() !== sentAt &&
+          form.typedIn();
+        if (!elsewhere && !retyped) {
+          onRecord?.();
+          body();
+        } else {
+          if (onRecord) onRecord();
+          else reread?.(outcome);
+          if (retyped && !openOn.startsWith(NEW_TARGET)) {
+            form.stale.set(true);
+            this.say('stale');
+          } else {
+            this.say(outcome);
+          }
+        }
       }
       if (outcome !== 'failed' && key) {
         this.changes?.publish({ key, source: this, seenBySource: !this.destroyed });
@@ -262,10 +329,12 @@ export function injectLateAnswers(watched?: WatchedRecord): LateAnswers {
   const translate = inject(TranslateService);
   return new LateAnswers(
     inject(DestroyRef),
-    (outcome) => {
-      if (outcome === 'failed') {
+    (notice) => {
+      if (notice === 'stale') {
+        toast.warning(translate.instant('MATERNITY.LATE_SAVE_FORM_STALE'));
+      } else if (notice === 'failed') {
         toast.error(translate.instant('MATERNITY.LATE_SAVE_FAILED'));
-      } else if (outcome === 'action-needed') {
+      } else if (notice === 'action-needed') {
         toast.warning(translate.instant('MATERNITY.LATE_SAVE_ACTION_NEEDED'));
       } else {
         toast.info(translate.instant('MATERNITY.LATE_SAVE_DONE'));

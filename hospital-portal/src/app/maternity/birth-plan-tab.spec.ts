@@ -351,6 +351,89 @@ describe('BirthPlanTabComponent', () => {
       expect(service.search.calls.count()).toBe(listReads);
     });
 
+    // Fourth review of #1809: « Modifier », Save, Escape while it is on its way, « Modifier » again
+    // on the same row before the answer: the dialog kept the values from before the save.
+    describe('fourth review of #1809: the plan form opened again while its save is on its way', () => {
+      const stored = (id = 'bp-a') =>
+        plan({
+          id,
+          introduction: { patientName: 'Patiente Test 01', expectedDueDate: '2027-03-01' },
+          flexibilityAcknowledgment: true,
+          additionalWishes: 'before',
+        } as never);
+      let update: jasmine.Spy;
+      let pending: Subject<BirthPlanResponse>;
+
+      function sendEdit(): BirthPlanTabComponent {
+        create(['ROLE_MIDWIFE'], [stored(), stored('bp-b')]);
+        const cmp = fixture.componentInstance;
+        pending = new Subject<BirthPlanResponse>();
+        update = (service as unknown as { update: jasmine.Spy }).update = jasmine
+          .createSpy('update')
+          .and.returnValue(pending);
+        cmp.openEditPlan(stored());
+        cmp.planForm.additionalWishes = 'after';
+        cmp.submitPlan();
+        expect(update).toHaveBeenCalledTimes(1);
+        cmp.closePlanModal();
+        toast.success.calls.reset();
+        return cmp;
+      }
+
+      it('left as it was, it is closed by the answer: the values from before the save cannot be sent', () => {
+        const cmp = sendEdit();
+        cmp.openEditPlan(stored());
+        fixture.detectChanges();
+
+        pending.next(stored());
+        fixture.detectChanges();
+
+        expect(cmp.showPlanModal()).toBeFalse();
+        expect(toast.success).toHaveBeenCalledOnceWith('BIRTH_PLAN.UPDATED');
+        expect(toast.info).not.toHaveBeenCalled();
+        expect(update).toHaveBeenCalledTimes(1);
+      });
+
+      it('typed in, it keeps what was typed and refuses to be sent until it is opened again', () => {
+        const cmp = sendEdit();
+        cmp.openEditPlan(stored());
+        cmp.planForm.additionalWishes = 'typed since';
+        const listReads = service.search.calls.count();
+
+        pending.next(stored());
+        fixture.detectChanges();
+
+        expect(cmp.showPlanModal()).toBeTrue();
+        expect(cmp.planForm.additionalWishes).toBe('typed since');
+        expect(cmp.planScope.stale()).toBeTrue();
+        expect(toast.warning).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_FORM_STALE');
+        expect(toast.success).not.toHaveBeenCalled();
+        // The list shows what was saved.
+        expect(service.search.calls.count()).toBeGreaterThan(listReads);
+        cmp.submitPlan();
+        expect(update).toHaveBeenCalledTimes(1);
+
+        cmp.openEditPlan(stored());
+        expect(cmp.planScope.stale()).toBeFalse();
+      });
+
+      it('opened on ANOTHER row meanwhile, that dialog is left as it is', () => {
+        const cmp = sendEdit();
+        cmp.openEditPlan(stored('bp-b'));
+        cmp.planForm.additionalWishes = 'typed since';
+
+        pending.next(stored());
+        fixture.detectChanges();
+
+        expect(cmp.showPlanModal()).toBeTrue();
+        expect(cmp.editingPlanId()).toBe('bp-b');
+        expect(cmp.planForm.additionalWishes).toBe('typed since');
+        expect(cmp.planScope.stale()).toBeFalse();
+        expect(toast.success).not.toHaveBeenCalled();
+        expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+      });
+    });
+
     it('review of #1809: a plan sent for one patient that ends after another was picked in the dialog leaves her dialog as it is', () => {
       create(['ROLE_MIDWIFE']);
       const cmp = fixture.componentInstance;

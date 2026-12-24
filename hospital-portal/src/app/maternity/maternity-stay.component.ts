@@ -361,7 +361,10 @@ export class MaternityStayComponent implements OnChanges {
 
   /** A stay admitted at or after `since` (the birth) hides the card of a past delivery. */
   private checkStaySince(patientId: string, since: string): void {
-    const current = this.late.beginRead('staysSince');
+    // Fourth review of #1809: the second half of the SAME read as load(). Under a kind of its own
+    // it stayed wanted when load() started again (an admission said by another view), and its late
+    // answer hid the card of the patient just admitted. Whatever load() starts next drops it.
+    const current = this.late.beginRead('stay');
     this.admissions.getByPatient(patientId).subscribe({
       next: (stays) => {
         if (!current()) return;

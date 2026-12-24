@@ -37,7 +37,7 @@ import { PatientResponse } from '../services/patient.service';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
-import { injectLateAnswers } from './late-answers';
+import { NEW_TARGET, injectLateAnswers } from './late-answers';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import { localDateString } from '../shared/date-utils';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
@@ -474,11 +474,24 @@ export class UltrasoundTabComponent implements OnInit {
     key: () => (this.hospitalId ? `ultrasound:${this.hospitalId}` : null),
     reread: () => this.reloadAfterChange(),
   });
-  /** One draft per form: opening one never detaches the save of another (review of #1809). */
-  private readonly orderScope = this.late.draft();
-  private readonly detailScope = this.late.draft();
-  private readonly cancelScope = this.late.draft();
-  private readonly reportScope = this.late.draft();
+  /** One per form: what it is open on, and what its fields hold (fourth review of #1809). */
+  readonly orderScope = this.late.form(
+    () =>
+      this.showOrderModal()
+        ? (this.editingOrderId() ?? `${NEW_TARGET}:${this.orderForm.patientId ?? ''}`)
+        : null,
+    () => this.orderForm,
+  );
+  /** The detail of an order: the actions on its report are sent from it, or from a row (none open). */
+  private readonly detailScope = this.late.form(() => this.viewedOrder()?.id ?? null);
+  readonly cancelScope = this.late.form(
+    () => (this.showCancelPrompt() ? (this.viewedOrder()?.id ?? null) : null),
+    () => this.cancelReason,
+  );
+  readonly reportScope = this.late.form(
+    () => (this.showReportModal() ? (this.reportTargetOrder()?.id ?? null) : null),
+    () => this.reportForm,
+  );
 
   ngOnInit(): void {
     this.hospitalId = this.roleContext.effectiveHospitalIdForRequest();
@@ -627,12 +640,12 @@ export class UltrasoundTabComponent implements OnInit {
   }
 
   openCreateOrder(): void {
-    this.orderScope.changed();
     this.editedOrder = null;
     this.orderForm = this.emptyOrderForm();
     this.editingOrderId.set(null);
     this.orderPatient.set(null);
     this.showOrderModal.set(true);
+    this.orderScope.opened();
   }
 
   /** QA D1447: the stored order an edit echoes; a value it does not change is not judged. */
@@ -673,7 +686,6 @@ export class UltrasoundTabComponent implements OnInit {
   }
 
   openEditOrder(order: UltrasoundOrderResponse): void {
-    this.orderScope.changed();
     this.editedOrder = order;
     this.orderForm = {
       patientId: order.patientId,
@@ -699,22 +711,22 @@ export class UltrasoundTabComponent implements OnInit {
       mrn: order.patientMrn,
     } as PatientResponse);
     this.showOrderModal.set(true);
+    this.orderScope.opened();
   }
 
   closeOrderModal(): void {
-    this.orderScope.changed();
     this.showOrderModal.set(false);
   }
 
   onOrderPatientPicked(p: PatientResponse | null): void {
-    // Review of #1809: another patient in the dialog is another draft. A save sent for the first
-    // one closes, empties and marks nothing of it; it is said in one sentence.
-    this.orderScope.changed();
+    // Review of #1809: another patient in the dialog is another order being written (the patient is
+    // part of what the form is open on): a save sent for the first one leaves this dialog alone.
     this.orderPatient.set(p);
     this.orderForm.patientId = p?.id ?? '';
   }
 
   submitOrder(): void {
+    if (this.late.refuses(this.orderScope)) return;
     if (!this.hospitalId || !this.orderForm.patientId) {
       // QA D1156 class: the missing patient is marked where it is asked for.
       // QA D1358: name the blank fields, not a fixed list — the field itself says
@@ -770,29 +782,25 @@ export class UltrasoundTabComponent implements OnInit {
   /* ── Detail / cancel ── */
 
   openOrder(order: UltrasoundOrderResponse): void {
-    this.detailScope.changed();
-    this.cancelScope.changed();
     this.viewedOrder.set(order);
+    this.cancelScope.opened();
   }
 
   closeOrder(): void {
-    this.detailScope.changed();
-    this.cancelScope.changed();
     this.viewedOrder.set(null);
     this.showCancelPrompt.set(false);
   }
 
   openCancelPrompt(): void {
-    this.cancelScope.changed();
     this.cancelReason = '';
     this.showCancelPrompt.set(true);
+    this.cancelScope.opened();
     // QA D1144: the button that opened the prompt is gone; the keyboard goes to the reason.
     focusWhenRendered(this.host.nativeElement, '#us-cancel-reason');
   }
 
   /** Closes the cancel prompt and gives the keyboard back to "Cancel the order". */
   closeCancelPrompt(): void {
-    this.cancelScope.changed();
     this.showCancelPrompt.set(false);
     focusWhenRendered(this.host.nativeElement, '[data-testid="us-cancel-order"]');
   }
@@ -800,6 +808,7 @@ export class UltrasoundTabComponent implements OnInit {
   submitCancel(): void {
     const order = this.viewedOrder();
     if (!order) return;
+    if (this.late.refuses(this.cancelScope)) return;
     const reason = this.cancelReason.trim();
     if (!reason) {
       // QA D1098: every cancel states why (the server refuses a blank reason too).
@@ -816,7 +825,6 @@ export class UltrasoundTabComponent implements OnInit {
           'saved',
           () => {
             this.toast.success(this.translate.instant('ULTRASOUND.ORDER_CANCELLED'));
-            this.cancelScope.changed();
             this.showCancelPrompt.set(false);
             // QA D1144: a cancelled order offers no "Cancel" button to return to;
             // the keyboard lands on the dialog's Close, never on the page body.
@@ -943,7 +951,6 @@ export class UltrasoundTabComponent implements OnInit {
   }
 
   openReport(order: UltrasoundOrderResponse): void {
-    this.reportScope.changed();
     this.reportTargetOrder.set(order);
     const existing = order.report;
     this.loadedFetuses = existing?.numberOfFetuses ?? undefined;
@@ -992,10 +999,10 @@ export class UltrasoundTabComponent implements OnInit {
       this.reportForm = this.emptyReportForm();
     }
     this.showReportModal.set(true);
+    this.reportScope.opened();
   }
 
   closeReportModal(): void {
-    this.reportScope.changed();
     this.showReportModal.set(false);
     this.reportTargetOrder.set(null);
   }
@@ -1012,6 +1019,7 @@ export class UltrasoundTabComponent implements OnInit {
   }
 
   submitReport(): void {
+    if (this.late.refuses(this.reportScope)) return;
     const order = this.reportTargetOrder();
     if (!order) return;
     const form = this.reportForm;

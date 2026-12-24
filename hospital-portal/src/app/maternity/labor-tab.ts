@@ -69,7 +69,7 @@ import { RuleStatusComponent } from '../shared/rule-status/rule-status.component
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { alertChips, alertSeverityClass, alertsToRead } from './alert-display';
-import { StillCurrent, hasUrgentAlert, injectLateAnswers } from './late-answers';
+import { NEW_TARGET, StillCurrent, hasUrgentAlert, injectLateAnswers } from './late-answers';
 import { injectUnreadableNumberCheck } from '../shared/forms/number-entry';
 import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 /**
@@ -313,12 +313,35 @@ export class LaborTabComponent {
       else this.loadWard();
     },
   });
-  /** One draft per form: opening one never detaches the save of another (review of #1809). */
-  private readonly startScope = this.late.draft();
-  private readonly entryScope = this.late.draft();
-  private readonly deliveryScope = this.late.draft();
-  private readonly transferScope = this.late.draft();
-  private readonly arrivalScope = this.late.draft();
+  /**
+   * One per form: what it is open on, and what its fields hold (fourth review of #1809). All are of
+   * the patient on screen, and all but one create something and are emptied when they open.
+   */
+  private readonly startScope = this.late.form(
+    () => (this.startFormOpen() ? NEW_TARGET : null),
+    () => this.startForm,
+  );
+  /**
+   * The entry form keeps what was typed when it closes: opened again while its save is on its way it
+   * holds the entry being saved. It is therefore open on the labour, not on « a new entry »: typed in
+   * again before the answer, it is marked stale rather than left to save the same entry twice.
+   */
+  readonly entryScope = this.late.form(
+    () => (this.entryFormOpen() ? `entry:${this.activeEpisode()?.id ?? ''}` : null),
+    () => this.entryForm,
+  );
+  private readonly deliveryScope = this.late.form(
+    () => (this.deliveryFormOpen() ? NEW_TARGET : null),
+    () => [this.deliveryForm, this.babyOutcomes],
+  );
+  private readonly transferScope = this.late.form(
+    () => (this.transferOpen() ? NEW_TARGET : null),
+    () => this.transferForm,
+  );
+  private readonly arrivalScope = this.late.form(
+    () => (this.arrivalOpen() ? NEW_TARGET : null),
+    () => this.arrivalReason,
+  );
 
   constructor() {
     // Opening the tab also re-asks for the write capabilities after a failed load.
@@ -688,20 +711,12 @@ export class LaborTabComponent {
 
   openStartForm(): void {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
-    this.startScope.changed();
     this.startForm = {};
     this.startFormOpen.set(true);
+    this.startScope.opened();
   }
 
-  /**
-   * Review of #1809: every way a form of this tab opens or closes (its button, Escape, the backdrop,
-   * a save that ended in it) goes through its open and close function, and each says so to the late
-   * answers: a save sent from the form as it was before is no longer this form's. The partograph
-   * entry form was closed from the template and opened without a word, so an entry saved after
-   * Escape closed and emptied the entry typed since.
-   */
   cancelStart(): void {
-    this.startScope.changed();
     this.startFormOpen.set(false);
   }
 
@@ -775,13 +790,12 @@ export class LaborTabComponent {
   /** "Nouvelle entrée": the partograph entry form. */
   openEntryForm(): void {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
-    this.entryScope.changed();
     this.entryFormOpen.set(true);
+    this.entryScope.opened();
   }
 
   /** Closes the entry form and keeps what was typed, as Escape always did. */
   closeEntryForm(): void {
-    this.entryScope.changed();
     this.entryFormOpen.set(false);
   }
 
@@ -790,6 +804,7 @@ export class LaborTabComponent {
     const patient = this.patient();
     const episode = this.activeEpisode();
     if (!patient || !episode) return;
+    if (this.late.refuses(this.entryScope)) return;
     // An unreadable number (« 1e », « 140 bpm ») reads as missing: refused here, never
     // sent as an entry without that observation (number-entry.ts).
     const entryNumbers = Array.from(
@@ -849,10 +864,6 @@ export class LaborTabComponent {
       return;
     }
     refuseFields(this.host.nativeElement, [], PARTOGRAPH_IDS, '');
-    // Third review of #1809: Escape keeps what was typed, and this form is not emptied when it opens.
-    // What was sent is emptied when it is saved, the form dismissed meanwhile or not: left in the form,
-    // « Nouvelle entrée » offered the saved values again, to be saved a second time.
-    const sentEntry = JSON.stringify(this.entryForm);
     const settle = this.late.beginSave(this.saving, this.entryScope, () =>
       this.rereadIfShown(patient.id),
     );
@@ -860,26 +871,21 @@ export class LaborTabComponent {
       .addEntry(patient.id, episode.id, withServerDateTimes(form, ['observationTime']))
       .subscribe({
         next: (entry) =>
-          settle(
-            hasUrgentAlert(entry.alerts) ? 'action-needed' : 'saved',
-            () => {
-              this.toast.success(this.translate.instant('LABOR.ENTRY_SAVED'));
-              for (const alert of entry.alerts ?? []) {
-                if (alert.severity === 'URGENT') {
-                  this.toast.error(alert.message);
-                } else if (alert.severity === 'CAUTION') {
-                  this.toast.info(alert.message);
-                }
+          settle(hasUrgentAlert(entry.alerts) ? 'action-needed' : 'saved', () => {
+            this.toast.success(this.translate.instant('LABOR.ENTRY_SAVED'));
+            for (const alert of entry.alerts ?? []) {
+              if (alert.severity === 'URGENT') {
+                this.toast.error(alert.message);
+              } else if (alert.severity === 'CAUTION') {
+                this.toast.info(alert.message);
               }
-              this.closeEntryForm();
-            },
-            // Only what was sent: an entry typed since (the form dismissed and opened again) stays.
-            // The partograph is read here and not in the body: it is the record's, form open or not.
-            () => {
-              if (JSON.stringify(this.entryForm) === sentEntry) this.entryForm = {};
-              this.loadEpisodes(patient.id);
-            },
-          ),
+            }
+            // Fourth review of #1809: as it always was, the form dismissed meanwhile or not: left in
+            // the form, « Nouvelle entrée » offered the saved values again, to be saved a second time.
+            this.entryForm = {};
+            this.closeEntryForm();
+            this.loadEpisodes(patient.id);
+          }),
         error: (err: unknown) =>
           settle('failed', () => {
             // QA D1446: the fields the refusal names are marked, as on the delivery form.
@@ -949,10 +955,10 @@ export class LaborTabComponent {
 
   openDeliveryForm(): void {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
-    this.deliveryScope.changed();
     this.deliveryForm = { numberOfInfants: 1 };
     this.babyOutcomes = ['LIVE'];
     this.deliveryFormOpen.set(true);
+    this.deliveryScope.opened();
   }
 
   /** QA D1714: the birth orders the form asks an outcome for (1 to the number of infants, at most 5). */
@@ -985,7 +991,6 @@ export class LaborTabComponent {
   }
 
   cancelDelivery(): void {
-    this.deliveryScope.changed();
     this.deliveryFormOpen.set(false);
   }
 
@@ -1142,9 +1147,9 @@ export class LaborTabComponent {
 
   openTransfer(): void {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
-    this.transferScope.changed();
     this.transferForm = {};
     this.transferOpen.set(true);
+    this.transferScope.opened();
     if (this.destinations().length === 0) {
       const current = this.late.beginSharedRead('destinations');
       this.hospitalService.directory().subscribe({
@@ -1161,7 +1166,6 @@ export class LaborTabComponent {
   }
 
   cancelTransfer(): void {
-    this.transferScope.changed();
     this.transferOpen.set(false);
   }
 
@@ -1211,13 +1215,12 @@ export class LaborTabComponent {
 
   openArrival(): void {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
-    this.arrivalScope.changed();
     this.arrivalReason = '';
     this.arrivalOpen.set(true);
+    this.arrivalScope.opened();
   }
 
   cancelArrival(): void {
-    this.arrivalScope.changed();
     this.arrivalOpen.set(false);
   }
 

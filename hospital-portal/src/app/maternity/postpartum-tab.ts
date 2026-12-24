@@ -42,7 +42,7 @@ import {
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
-import { hasUrgentAlert, injectLateAnswers } from './late-answers';
+import { NEW_TARGET, hasUrgentAlert, injectLateAnswers } from './late-answers';
 import { labelledRefusalReason, refusedFieldReasons } from '../shared/refusal-reason';
 import { VITAL_SIGN_LIMITS, bloodPressureReversed } from '../shared/vital-sign-limits';
 import { glucoseMmolToMgDl } from '../shared/glucose-units';
@@ -417,11 +417,23 @@ export class PostpartumTabComponent {
     key: () => (this.patient() ? `postpartum:${this.patient()!.id}` : null),
     reread: () => this.load(),
   });
-  /** One draft per form: opening one never detaches the save of another (review of #1809). */
-  private readonly observationScope = this.late.draft();
-  private readonly assessmentScope = this.late.draft();
-  private readonly screeningScope = this.late.draft();
-  private readonly ackScope = this.late.draft();
+  /** One per form: what it is open on, and what its fields hold (fourth review of #1809). */
+  private readonly observationScope = this.late.form(
+    () => (this.showObservationModal() ? NEW_TARGET : null),
+    () => this.observationForm,
+  );
+  private readonly assessmentScope = this.late.form(
+    () => (this.showAssessmentModal() ? NEW_TARGET : null),
+    () => [this.assessmentForm, [...this.selectedFollowUps]],
+  );
+  private readonly screeningScope = this.late.form(
+    () => (this.showScreeningModal() ? NEW_TARGET : null),
+    () => [this.screeningAnswers(), this.screeningNotes, this.screeningAdministeredAt],
+  );
+  readonly ackScope = this.late.form(
+    () => (this.showAckModal() ? (this.ackTarget()?.id ?? null) : null),
+    () => this.ackNote,
+  );
 
   constructor() {
     const current = this.late.beginSharedRead('instruments');
@@ -657,13 +669,12 @@ export class PostpartumTabComponent {
   /* ── Observation ── */
 
   openObservation(): void {
-    this.observationScope.changed();
     this.observationForm = { observationTime: nowLocalDatetime() };
     this.showObservationModal.set(true);
+    this.observationScope.opened();
   }
 
   closeObservation(): void {
-    this.observationScope.changed();
     this.showObservationModal.set(false);
   }
 
@@ -752,7 +763,6 @@ export class PostpartumTabComponent {
   /* ── Newborn assessment ── */
 
   openAssessment(): void {
-    this.assessmentScope.changed();
     this.assessmentForm = { assessmentTime: nowLocalDatetime() };
     // One recorded delivery is the overwhelmingly common case; preselect it so
     // the linkage happens by default and a clinician only touches the selector
@@ -763,6 +773,7 @@ export class PostpartumTabComponent {
     }
     this.selectedFollowUps = new Set();
     this.showAssessmentModal.set(true);
+    this.assessmentScope.opened();
   }
 
   /**
@@ -781,7 +792,6 @@ export class PostpartumTabComponent {
   }
 
   closeAssessment(): void {
-    this.assessmentScope.changed();
     this.showAssessmentModal.set(false);
   }
 
@@ -1014,19 +1024,18 @@ export class PostpartumTabComponent {
   }
 
   openScreening(event?: Event): void {
-    this.screeningScope.changed();
     this.dialogOpener = (event?.currentTarget as HTMLElement) ?? null;
     this.screeningAnswers.set({});
     this.screeningNotes = '';
     this.screeningAdministeredAt = nowLocalDatetime();
     this.screeningLanguage = this.translate.currentLang || '';
     this.showScreeningModal.set(true);
+    this.screeningScope.opened();
     this.loadInstrument(this.screeningLanguage);
     this.focusDialogSoon(() => this.screeningDialog()?.nativeElement);
   }
 
   closeScreening(): void {
-    this.screeningScope.changed();
     this.showScreeningModal.set(false);
     this.restoreOpenerFocus();
   }
@@ -1120,16 +1129,15 @@ export class PostpartumTabComponent {
   }
 
   openAcknowledge(r: ProResponse, event?: Event): void {
-    this.ackScope.changed();
     this.dialogOpener = (event?.currentTarget as HTMLElement) ?? null;
     this.ackTarget.set(r);
     this.ackNote = '';
     this.showAckModal.set(true);
+    this.ackScope.opened();
     this.focusDialogSoon(() => this.ackDialog()?.nativeElement);
   }
 
   closeAcknowledge(): void {
-    this.ackScope.changed();
     this.showAckModal.set(false);
     this.ackTarget.set(null);
     this.restoreOpenerFocus();
@@ -1169,6 +1177,7 @@ export class PostpartumTabComponent {
     const patient = this.patient();
     const target = this.ackTarget();
     if (!patient || !target) return;
+    if (this.late.refuses(this.ackScope)) return;
     const settle = this.late.beginSave(this.ackSaving, this.ackScope, () =>
       this.reloadIfShown(patient.id),
     );

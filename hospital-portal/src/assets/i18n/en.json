@@ -13962,6 +13962,7 @@
     "LATE_SAVE_DONE": "A save started from the record or form you left is complete.",
     "LATE_SAVE_ACTION_NEEDED": "A save started from the record or form you left is complete, and its result needs attention now. Open it again.",
     "LATE_SAVE_FAILED": "A save started from the record or form you left failed. Open it again to check and retry.",
+    "LATE_SAVE_FORM_STALE": "This record has just been saved, and this form was opened on its earlier values. Close the form and open it again before saving.",
     "MARKED_REVIEWED": "History marked as reviewed",
     "REVIEW_ERROR": "Failed to mark as reviewed",
     "RISK_CALCULATED": "Risk score recalculated",

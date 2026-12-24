@@ -1306,12 +1306,39 @@ describe('UltrasoundTabComponent', () => {
       expect(cmp.cancelBusy()).toBeTrue(); // held until the answer of its request (review of #1809)
       pending.next(order({ id: 'o-a', status: 'CANCELLED' }));
 
+      // The detail of the other order is not replaced. The prompt the cancellation was sent from is
+      // closed, so the save ends as it always did (fourth review of #1809).
       expect(cmp.viewedOrder()?.id).toBe('o-b');
+      expect(toast.success).toHaveBeenCalledOnceWith('ULTRASOUND.ORDER_CANCELLED');
+      expect(toast.info).not.toHaveBeenCalled();
+    });
+
+    it('fourth review of #1809: a cancellation that ends while the prompt is open on ANOTHER order leaves that prompt and its reason alone', () => {
+      create(['ROLE_DOCTOR'], [order({ id: 'o-a' }), order({ id: 'o-b' })]);
+      const cmp = fixture.componentInstance;
+      const pending = new Subject<UltrasoundOrderResponse>();
+      service.cancelOrder.and.returnValue(pending);
+      cmp.openOrder(order({ id: 'o-a' }));
+      cmp.openCancelPrompt();
+      cmp.cancelReason = 'Doublon';
+      cmp.submitCancel();
+
+      cmp.closeOrder();
+      cmp.openOrder(order({ id: 'o-b' }));
+      cmp.openCancelPrompt();
+      cmp.cancelReason = 'Motif pour une autre';
+      pending.next(order({ id: 'o-a', status: 'CANCELLED' }));
+
+      expect(cmp.viewedOrder()?.id).toBe('o-b');
+      expect(cmp.showCancelPrompt()).toBeTrue();
+      expect(cmp.cancelReason).toBe('Motif pour une autre');
+      expect(cmp.cancelScope.stale()).toBeFalse();
+      expect(cmp.orders().find((o) => o.id === 'o-a')?.status).toBe('CANCELLED');
       expect(toast.success).not.toHaveBeenCalled();
       expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
     });
 
-    it('review of #1809: a cancellation that ends after its prompt was dismissed and opened again shows the order cancelled and leaves the reason typed since', () => {
+    it('review of #1809: a cancellation that ends after its prompt was dismissed, opened again and typed in shows the order cancelled, keeps the reason typed since and refuses to send it', () => {
       create(['ROLE_DOCTOR'], [order({ id: 'o-a' }), order({ id: 'o-b' })]);
       const cmp = fixture.componentInstance;
       const pending = new Subject<UltrasoundOrderResponse>();
@@ -1334,7 +1361,125 @@ describe('UltrasoundTabComponent', () => {
       expect(cmp.showCancelPrompt()).toBeTrue();
       expect(cmp.cancelReason).toBe('Autre motif en cours');
       expect(toast.success).not.toHaveBeenCalled();
-      expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+      // Fourth review of #1809: opened on the order as it was before the save, it is not sent.
+      expect(toast.warning).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_FORM_STALE');
+      expect(cmp.cancelScope.stale()).toBeTrue();
+      cmp.submitCancel();
+      expect(service.cancelOrder).toHaveBeenCalledTimes(1);
+    });
+
+    // Fourth review of #1809: Save, Escape while it is on its way, « Modifier » again on the same
+    // row before the answer. The dialog kept the values from before the save with Save enabled: a
+    // second Save wrote them back.
+    describe('fourth review of #1809: an edit form opened again while its save is on its way', () => {
+      const stored = () => order({ id: 'o-a', clinicalIndication: 'before' });
+      const forms = {
+        order: {
+          send: (cmp: UltrasoundTabComponent) => {
+            const pending = new Subject<UltrasoundOrderResponse>();
+            service.updateOrder.and.returnValue(pending);
+            cmp.openEditOrder(stored());
+            cmp.orderForm.clinicalIndication = 'after';
+            cmp.submitOrder();
+            cmp.closeOrderModal();
+            return pending as Subject<unknown>;
+          },
+          sent: () => service.updateOrder,
+          reopen: (cmp: UltrasoundTabComponent, id = 'o-a') =>
+            cmp.openEditOrder({ ...stored(), id }),
+          type: (cmp: UltrasoundTabComponent) =>
+            (cmp.orderForm.specialInstructions = 'typed since'),
+          typed: (cmp: UltrasoundTabComponent) => cmp.orderForm.specialInstructions,
+          isOpen: (cmp: UltrasoundTabComponent) => cmp.showOrderModal(),
+          openOn: (cmp: UltrasoundTabComponent) => cmp.editingOrderId(),
+          scope: (cmp: UltrasoundTabComponent) => cmp.orderScope,
+          submit: (cmp: UltrasoundTabComponent) => cmp.submitOrder(),
+          success: 'ULTRASOUND.ORDER_UPDATED',
+        },
+        report: {
+          send: (cmp: UltrasoundTabComponent) => {
+            const pending = new Subject<unknown>();
+            service.submitReport.and.returnValue(pending as never);
+            cmp.openReport(stored());
+            cmp.reportForm.fetalHeartRate = 142;
+            cmp.reportForm.findingCategory = 'NORMAL';
+            cmp.submitReport();
+            cmp.closeReportModal();
+            return pending;
+          },
+          sent: () => service.submitReport,
+          reopen: (cmp: UltrasoundTabComponent, id = 'o-a') => cmp.openReport({ ...stored(), id }),
+          type: (cmp: UltrasoundTabComponent) => (cmp.reportForm.findingsSummary = 'typed since'),
+          typed: (cmp: UltrasoundTabComponent) => cmp.reportForm.findingsSummary,
+          isOpen: (cmp: UltrasoundTabComponent) => cmp.showReportModal(),
+          openOn: (cmp: UltrasoundTabComponent) => cmp.reportTargetOrder()?.id,
+          scope: (cmp: UltrasoundTabComponent) => cmp.reportScope,
+          submit: (cmp: UltrasoundTabComponent) => cmp.submitReport(),
+          success: 'ULTRASOUND.REPORT_SAVED',
+        },
+      } as const;
+
+      for (const [name, form] of Object.entries(forms)) {
+        it(`${name}: opened again on the same row and left as it was, it is closed by the answer: the values from before the save cannot be sent`, () => {
+          create(['ROLE_DOCTOR'], [stored(), order({ id: 'o-b' })]);
+          const cmp = fixture.componentInstance;
+          const pending = form.send(cmp);
+          expect(form.sent()).toHaveBeenCalledTimes(1);
+          form.reopen(cmp);
+          fixture.detectChanges();
+
+          pending.next(order({ id: 'o-a', clinicalIndication: 'after' }));
+          fixture.detectChanges();
+
+          expect(form.isOpen(cmp)).toBeFalse();
+          expect(toast.success).toHaveBeenCalledWith(form.success);
+          expect(toast.info).not.toHaveBeenCalled();
+          expect(form.sent()).toHaveBeenCalledTimes(1);
+        });
+
+        it(`${name}: opened again on the same row and typed in, it keeps what was typed and refuses to be sent until it is opened again`, () => {
+          create(['ROLE_DOCTOR'], [stored(), order({ id: 'o-b' })]);
+          const cmp = fixture.componentInstance;
+          const pending = form.send(cmp);
+          form.reopen(cmp);
+          form.type(cmp);
+          const listReads = service.ordersByHospital.calls.count();
+
+          pending.next(order({ id: 'o-a', clinicalIndication: 'after' }));
+          fixture.detectChanges();
+
+          expect(form.isOpen(cmp)).toBeTrue();
+          expect(form.typed(cmp)).toBe('typed since');
+          expect(form.scope(cmp).stale()).toBeTrue();
+          expect(toast.warning).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_FORM_STALE');
+          expect(toast.success).not.toHaveBeenCalled();
+          // The row shows what was saved.
+          expect(service.ordersByHospital.calls.count()).toBeGreaterThan(listReads);
+          form.submit(cmp);
+          expect(form.sent()).toHaveBeenCalledTimes(1);
+
+          form.reopen(cmp);
+          expect(form.scope(cmp).stale()).toBeFalse();
+        });
+
+        it(`${name}: opened on ANOTHER row meanwhile, that dialog is left as it is`, () => {
+          create(['ROLE_DOCTOR'], [stored(), order({ id: 'o-b' })]);
+          const cmp = fixture.componentInstance;
+          const pending = form.send(cmp);
+          form.reopen(cmp, 'o-b');
+          form.type(cmp);
+
+          pending.next(order({ id: 'o-a', clinicalIndication: 'after' }));
+          fixture.detectChanges();
+
+          expect(form.isOpen(cmp)).toBeTrue();
+          expect(form.openOn(cmp)).toBe('o-b');
+          expect(form.typed(cmp)).toBe('typed since');
+          expect(form.scope(cmp).stale()).toBeFalse();
+          expect(toast.success).not.toHaveBeenCalled();
+          expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+        });
+      }
     });
 
     it('review of #1809: an order saved after the tab was left and opened again is read by the tab now open', () => {

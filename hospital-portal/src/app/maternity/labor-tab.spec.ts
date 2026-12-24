@@ -2410,7 +2410,7 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
     toastSpy.warning.calls.reset();
   };
 
-  it('review of #1809: an entry saved after its form was dismissed with Escape and opened again leaves the entry typed since, and the partograph is read again', () => {
+  it('fourth review of #1809: an entry saved after its form was dismissed with Escape, opened again and typed in keeps what was typed, is marked stale, and cannot be saved until opened again', () => {
     const pending = new Subject<never>();
     laborSpy.addEntry.and.returnValue(pending as never);
     admissionSpy.leftInLabour.and.returnValue(of([]));
@@ -2442,12 +2442,34 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
     pending.complete();
     fixture.detectChanges();
 
+    // Nothing typed is discarded, and the form opened on the entry just saved is not sent again.
     expect(cmp.entryFormOpen()).toBeTrue();
     expect(cmp.entryForm).toEqual({ fetalHeartRateBpm: 120, notes: 'second entry, being typed' });
-    expect(toastSpy.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+    expect(toastSpy.warning).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_FORM_STALE');
     expect(toastSpy.success).not.toHaveBeenCalled();
     // What the save changed is hers and still on screen: it is read again.
     expect(laborSpy.episodes.calls.count()).toBe(readsBefore + 1);
+    expect(cmp.saving()).toBeFalse();
+    const save = () =>
+      [...attached!.querySelectorAll<HTMLButtonElement>('.modal-actions .btn-primary')].find(
+        (button) => button.textContent?.includes('LABOR.SAVE_ENTRY'),
+      )!;
+    // Not silently disabled: the click is refused, and says why.
+    expect(save().disabled).toBeFalse();
+    save().click();
+    expect(laborSpy.addEntry).toHaveBeenCalledTimes(1);
+    expect(toastSpy.warning.calls.allArgs().flat()).toEqual([
+      'MATERNITY.LATE_SAVE_FORM_STALE',
+      'MATERNITY.LATE_SAVE_FORM_STALE',
+    ]);
+
+    // Closed and opened again, knowingly: it may be sent.
+    cmp.closeEntryForm();
+    cmp.openEntryForm();
+    fixture.detectChanges();
+    expect(cmp.entryScope.stale()).toBeFalse();
+    save().click();
+    expect(laborSpy.addEntry).toHaveBeenCalledTimes(2);
   });
 
   it('review of #1809: Save, Escape, reopen, Save again posts the partograph entry once: the form dismissed does not free its Save button', () => {
@@ -2482,14 +2504,19 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
     fixture.detectChanges();
     expect(laborSpy.addEntry).toHaveBeenCalledTimes(1);
 
-    // The first answer frees it.
+    // The first answer frees it, and ends as it always did: the form, opened again on the entry
+    // being saved and left as it was, is emptied and closed (fourth review of #1809).
     pending.next({ id: 'pe1', alerts: [] } as never);
     pending.complete();
     fixture.detectChanges();
     expect(cmp.saving()).toBeFalse();
-    expect(save().disabled).toBeFalse();
-    // Third review of #1809: what was saved is no longer in the form: Save again sends nothing.
+    expect(cmp.entryFormOpen()).toBeFalse();
     expect(cmp.entryForm).toEqual({});
+    expect(toastSpy.success).toHaveBeenCalledWith('LABOR.ENTRY_SAVED');
+    // Opened once more it is empty: Save sends nothing.
+    cmp.openEntryForm();
+    fixture.detectChanges();
+    expect(save().disabled).toBeFalse();
     save().click();
     fixture.detectChanges();
     expect(laborSpy.addEntry).toHaveBeenCalledTimes(1);
@@ -2564,7 +2591,7 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
 
   for (const path of savePaths) {
     for (const outcome of ['saved', 'failed'] as const) {
-      it(`review of #1809: a ${path.name} that ends (${outcome}) after its form was dismissed and opened again for the same patient leaves the form open, and is said in one sentence`, () => {
+      it(`fourth review of #1809: a ${path.name} that ends (${outcome}) after its form was dismissed and opened again for the same patient, untouched, ends as it always did`, () => {
         const pending = new Subject<never>();
         laborSpy[path.spy].and.returnValue(pending as never);
         admissionSpy.leftInLabour.and.returnValue(of([]));
@@ -2590,24 +2617,24 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
         }
         fixture.detectChanges();
 
-        expect(form.isOpen(cmp)).toBeTrue();
+        // Saved: the dialog of that same form closes, with its own words. Failed: its error is shown,
+        // and the form opened again stays open.
+        expect(form.isOpen(cmp)).toBe(outcome === 'failed');
         const said = [
           ...toastSpy.success.calls.allArgs(),
           ...toastSpy.error.calls.allArgs(),
           ...toastSpy.info.calls.allArgs(),
           ...toastSpy.warning.calls.allArgs(),
         ].flat();
-        expect(said).toEqual([
-          outcome === 'failed'
-            ? 'MATERNITY.LATE_SAVE_FAILED'
-            : path.actionNeeded
-              ? 'MATERNITY.LATE_SAVE_ACTION_NEEDED'
-              : 'MATERNITY.LATE_SAVE_DONE',
-        ]);
-        // No field of the form opened since carries the refusal of the one dismissed.
-        expect(attached!.querySelector('.field-error, [aria-invalid="true"]')).toBeNull();
-        // The record is the same patient's: it is read again.
-        expect(laborSpy.episodes.calls.count()).toBe(readsBefore + 1);
+        expect(said.filter((text) => String(text).startsWith('MATERNITY.LATE_SAVE'))).toEqual([]);
+        if (outcome === 'failed') {
+          expect(toastSpy.error).toHaveBeenCalledTimes(1);
+          expect(toastSpy.success).not.toHaveBeenCalled();
+        } else {
+          expect(toastSpy.success).toHaveBeenCalled();
+          // The record is the same patient's: it is read again, as the save always did.
+          expect(laborSpy.episodes.calls.count()).toBeGreaterThan(readsBefore);
+        }
         // The answer of the request, and nothing before it, freed the buttons.
         expect(cmp.saving()).toBeFalse();
       });

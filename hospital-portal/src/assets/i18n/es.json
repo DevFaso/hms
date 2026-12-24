@@ -13962,6 +13962,7 @@
     "LATE_SAVE_DONE": "Un guardado iniciado desde el expediente o el formulario que ha dejado ha terminado.",
     "LATE_SAVE_ACTION_NEEDED": "Un guardado iniciado desde el expediente o el formulario que ha dejado ha terminado y su resultado requiere una acción inmediata. Vuelva a abrirlo.",
     "LATE_SAVE_FAILED": "Un guardado iniciado desde el expediente o el formulario que ha dejado ha fallado. Vuelva a abrirlo para comprobarlo y repetirlo.",
+    "LATE_SAVE_FORM_STALE": "Este expediente acaba de guardarse, y este formulario se abrió con sus valores anteriores. Cierre el formulario y vuelva a abrirlo antes de guardar.",
     "MARKED_REVIEWED": "Historial marcado como revisado",
     "REVIEW_ERROR": "Error al marcar como revisado",
     "RISK_CALCULATED": "Puntaje de riesgo recalculado",
