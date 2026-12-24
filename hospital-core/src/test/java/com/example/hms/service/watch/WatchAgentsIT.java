@@ -91,6 +91,9 @@ class WatchAgentsIT {
         registry.add("app.watch.round", () -> "PT1H");
     }
 
+    private static final UUID HOSPITAL = UUID.randomUUID();
+    private static final UUID PATIENT = UUID.randomUUID();
+
     /** The roots listed under Limits in docs/watch-agents.md. */
     private static final List<String> NOT_WATCHED = List.of("/billing", "/patient-insurances", "/me/patient", "/reception",
         "/prescriptions", "/refills", "/medication-history", "/pharmacies", "/pharmacy-registry");
@@ -248,7 +251,8 @@ class WatchAgentsIT {
         withoutParents(jdbc -> {
             UUID pharmacy = UUID.randomUUID();
             UUID seller = UUID.randomUUID();
-            counterSale(jdbc, UUID.randomUUID(), pharmacy, seller, now.minusMinutes(5));
+            UUID first = UUID.randomUUID();
+            counterSale(jdbc, first, pharmacy, seller, now.minusMinutes(5));
             counterSale(jdbc, repeated, pharmacy, seller, now.minusMinutes(5).plusSeconds(1));
             assertThat(pharmacyAgent.readRecords(now.minusMinutes(30), now)).singleElement()
                 .satisfies(signal -> assertThat(signal.referenceId()).isEqualTo(repeated));
@@ -258,7 +262,8 @@ class WatchAgentsIT {
             jdbc.update("UPDATE clinical.pharmacy_sales SET currency = 'EUR' WHERE id = ?", repeated);
             assertThat(pharmacyAgent.readRecords(now.minusMinutes(30), now)).as("another currency").isEmpty();
 
-            jdbc.update("UPDATE clinical.pharmacy_sales SET currency = 'XOF', patient_id = ?", UUID.randomUUID());
+            jdbc.update("UPDATE clinical.pharmacy_sales SET currency = 'XOF', patient_id = ? WHERE id IN (?, ?)", PATIENT,
+                first, repeated);
             assertThat(pharmacyAgent.readRecords(now.minusMinutes(30), now)).as("one buyer, one pharmacy").hasSize(1);
             jdbc.update("UPDATE clinical.pharmacy_sales SET pharmacy_id = ? WHERE id = ?", UUID.randomUUID(), repeated);
             assertThat(pharmacyAgent.readRecords(now.minusMinutes(30), now)).as("two pharmacies").isEmpty();
@@ -303,14 +308,14 @@ class WatchAgentsIT {
                                         LocalDateTime at) {
         jdbc.update("INSERT INTO billing.pharmacy_payments (id, dispense_id, patient_id, hospital_id, payment_method, "
             + "amount, currency, received_by, status, created_at, updated_at) "
-            + "VALUES (?, ?, ?, ?, 'CASH', 500, ?, ?, 'POSTED', ?, ?)", id, dispense, UUID.randomUUID(), UUID.randomUUID(),
+            + "VALUES (?, ?, ?, ?, 'CASH', 500, ?, ?, 'POSTED', ?, ?)", id, dispense, PATIENT, HOSPITAL,
             currency, by, stored(at), stored(at));
     }
 
     private static void counterSale(JdbcTemplate jdbc, UUID id, UUID pharmacy, UUID seller, LocalDateTime at) {
         jdbc.update("INSERT INTO clinical.pharmacy_sales (id, pharmacy_id, hospital_id, sold_by, sale_date, payment_method, "
             + "total_amount, currency, status, created_at, updated_at) "
-            + "VALUES (?, ?, ?, ?, ?, 'CASH', 500, 'XOF', 'COMPLETED', ?, ?)", id, pharmacy, UUID.randomUUID(), seller,
+            + "VALUES (?, ?, ?, ?, ?, 'CASH', 500, 'XOF', 'COMPLETED', ?, ?)", id, pharmacy, HOSPITAL, seller,
             stored(at), stored(at), stored(at));
     }
 
