@@ -601,6 +601,8 @@ public class DispenseServiceImpl implements DispenseService {
 
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(prescription.getPatient());
         com.example.hms.service.support.OrderReviewHoldGuard.refusePrescriptionIfHeld(prescription.getId(), "prescriptionId");
+        // A fill prepared before the rule, or before the order was edited, does not leave the counter either.
+        dispenseVerificationService.refuseStrengthConflict(prescription);
         // AC-6: the order, re-read under the lock, must still be dispensable.
         if (!DISPENSABLE_STATUSES.contains(prescription.getStatus())) {
             throw new ConflictException(MessageUtil.resolve("dispense.ready.prescriptionNotDispensable"));
@@ -1279,6 +1281,8 @@ public class DispenseServiceImpl implements DispenseService {
         // Checked under the prescription lock taken just above.
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(prescription.getPatient());
         com.example.hms.service.support.OrderReviewHoldGuard.refusePrescriptionIfHeld(prescription.getId(), "prescriptionId");
+        // Every fill, one-step or prepared, with a lot or none, whoever verified the order before.
+        dispenseVerificationService.refuseStrengthConflict(prescription);
         requireNoOpenPreparation(prescription, openPreparationKey);
         requireWithinPrescribedQuantity(prescription, dto);
 

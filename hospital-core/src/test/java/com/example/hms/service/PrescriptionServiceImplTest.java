@@ -8909,6 +8909,72 @@ class PrescriptionServiceImplTest {
                 && String.valueOf(e.getDetails()).contains("\"strengthOfCatalogItem\":\"500 mg\"")));
     }
 
+    /** Review: "another item was chosen" is recorded when one was: linked, of this hospital, not the one shown. */
+    @Test
+    void strengthConflict_choosingAnotherItemIsAuditedWithTheItemChosen() {
+        PrescriptionRequestDTO request = buildRequest();
+        com.example.hms.model.medication.MedicationCatalogItem shown = paracetamol500(false);
+        com.example.hms.model.medication.MedicationCatalogItem chosen = catalogItem("Paracétamol", false);
+        chosen.setStrength("1");
+        chosen.setStrengthUnit("g");
+        request.setMedicationName("Paracétamol 1 g");
+        request.setMedicationCatalogItemId(chosen.getId());
+        request.setStrengthConflictResolution("CHOOSE_OTHER_ITEM");
+        request.setStrengthConflictName("Paracétamol 1 g");
+        request.setStrengthConflictItemId(shown.getId());
+        when(catalogRepo.findByIdAndHospital_Id(shown.getId(), hospitalId)).thenReturn(Optional.of(shown));
+        when(catalogRepo.findByIdAndHospital_Id(chosen.getId(), hospitalId)).thenReturn(Optional.of(chosen));
+        stubCreateContext(request, mappedOrder());
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        verify(auditEventLogService).logEvent(org.mockito.ArgumentMatchers.argThat(e ->
+            e.getEventType() == com.example.hms.enums.AuditEventType.PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED
+                && String.valueOf(e.getDetails()).contains("\"action\":\"CHOOSE_OTHER_ITEM\"")
+                && String.valueOf(e.getDetails()).contains("\"catalogItemId\":\"" + shown.getId() + "\"")
+                && String.valueOf(e.getDetails()).contains("\"replacementItemId\":\"" + chosen.getId() + "\"")));
+    }
+
+    /** Review: a free-text name that matches nothing, saved after "choose another item", chose no item. */
+    @Test
+    void strengthConflict_choosingAnotherItemThenSavingNoItemRecordsNothing() {
+        PrescriptionRequestDTO request = buildRequest();
+        com.example.hms.model.medication.MedicationCatalogItem shown = paracetamol500(false);
+        request.setMedicationName("Préparation magistrale 1 g");
+        request.setMedicationCatalogItemId(null);
+        request.setStrengthConflictResolution("CHOOSE_OTHER_ITEM");
+        request.setStrengthConflictName("Paracétamol 1 g");
+        request.setStrengthConflictItemId(shown.getId());
+        when(catalogRepo.findByIdAndHospital_Id(shown.getId(), hospitalId)).thenReturn(Optional.of(shown));
+        stubCreateContext(request, mappedOrder());
+        catalogueHolds(shown);
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isNull();
+        verify(auditEventLogService, never()).logEvent(org.mockito.ArgumentMatchers.argThat(e ->
+            e.getEventType() == com.example.hms.enums.AuditEventType.PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED));
+    }
+
+    /** Review: the same item kept under a corrected name is no other item either. */
+    @Test
+    void strengthConflict_choosingAnotherItemThenKeepingTheSameOneRecordsNothing() {
+        PrescriptionRequestDTO request = buildRequest();
+        com.example.hms.model.medication.MedicationCatalogItem shown = paracetamol500(false);
+        request.setMedicationName("Paracétamol 500 mg");
+        request.setMedicationCatalogItemId(shown.getId());
+        request.setStrengthConflictResolution("CHOOSE_OTHER_ITEM");
+        request.setStrengthConflictName("Paracétamol 1 g");
+        request.setStrengthConflictItemId(shown.getId());
+        when(catalogRepo.findByIdAndHospital_Id(shown.getId(), hospitalId)).thenReturn(Optional.of(shown));
+        stubCreateContext(request, mappedOrder());
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        verify(auditEventLogService, never()).logEvent(org.mockito.ArgumentMatchers.argThat(e ->
+            e.getEventType() == com.example.hms.enums.AuditEventType.PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED));
+    }
+
     @Test
     void strengthConflict_anAnswerToAnAlertThatNeverWasIsNotAudited() {
         PrescriptionRequestDTO request = buildRequest();

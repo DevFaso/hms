@@ -198,7 +198,7 @@ public final class ProductStrength {
      * was written for another product, and nothing says which. The size of the pack (« (100 mL) ») is no strength.
      */
     public static Optional<BigDecimal> milligramsPerMillilitre(MedicationCatalogItem item, String orderName) {
-        Reading named = read(withoutPackVolume(orderName));
+        Reading named = read(withoutItsPack(orderName));
         // Review of R117-D-16: a name that states a strength is read, or nothing is. It never falls back to the
         // item: « 250 mg/5 mL » not understood and counted as the item's 120 mg/5 mL halves the dose.
         if (named.kind() == Kind.UNREADABLE) {
@@ -235,7 +235,7 @@ public final class ProductStrength {
      * ingredient, a concentration, or a unit that is not a mass.
      */
     public static Optional<BigDecimal> milligramsInName(String orderName) {
-        Reading named = read(withoutPackVolume(orderName));
+        Reading named = read(withoutItsPack(orderName));
         Value value = named.value();
         if (named.kind() != Kind.READ || value == null || value.amounts().size() != 1 || !"mg".equals(value.unit())
                 || value.perUnit() != null || value.amounts().get(0).signum() <= 0) {
@@ -264,7 +264,7 @@ public final class ProductStrength {
      * total (« 480 mg » and « 400/80 mg »). The size of the pack (« (100 mL) ») is no strength.
      */
     public static Optional<Disagreement> disagreement(String orderName, MedicationCatalogItem item, Locale locale) {
-        Value named = read(withoutPackVolume(orderName)).value();
+        Value named = read(withoutItsPack(orderName)).value();
         Value ofItem = readItem(item).value();
         if (named == null || ofItem == null || !contradict(named, ofItem)) {
             return Optional.empty();
@@ -362,6 +362,54 @@ public final class ProductStrength {
         }
         String withoutBrackets = PACK_IN_BRACKETS.matcher(normalize(text)).replaceAll(" ");
         return PACK_AFTER_ITS_CONTAINER.matcher(withoutBrackets).replaceAll(" ");
+    }
+
+    /** What a pack of tablets is called, and the tablets it counts. */
+    private static final String COUNTED = "(?:cp|cps|cpr|comprim\\p{L}{1,2}|tabs?|tablets?|g\\p{L}lules?|capsules?|caps|sachets?)";
+    /**
+     * The count of a pack after the word for the pack: « boîte de 16 », « boîte de 16 cp », « B/16 », « box of
+     * 20 ». Never a number with a unit after it, which is an amount.
+     */
+    private static final Pattern PACK_COUNT_AFTER_ITS_BOX = Pattern.compile(
+        "(?<![\\p{L}\\d])(?:(?:bo\\p{L}tes?|btes?|box|caja|pack)\\s{0,3}+(?:(?:de|of)\\s{1,3}+)?+|b\\s{0,3}+/\\s{0,3}+)"
+            + "\\d{1,4}+(?:\\s{0,3}+" + COUNTED + ")?+(?![\\p{L}\\d.,/%])(?!\\s{0,3}+(?:" + UNIT + "|ml|l(?!\\p{L})))",
+        FLAGS);
+    /** A count of tablets on its own: « 8 cp », « 16 comprimés », « 20 tablets ». */
+    private static final Pattern PACK_COUNT_OF_TABLETS = Pattern.compile(
+        "(?<![\\p{L}\\d.,/])\\d{1,4}+\\s{0,3}+" + COUNTED + "(?!\\p{L})", FLAGS);
+    /** A thousand written with a space before its unit: « 1 000 mg », « 100 000 UI ». Only whole thousands. */
+    private static final Pattern SPACED_THOUSANDS = Pattern.compile(
+        "(?<![\\d.,])([1-9]\\d{0,2}+) (000)(?: (000))?+(?=\\s{0,3}+" + UNIT + ")", FLAGS);
+
+    /**
+     * An order's name less what says nothing of its strength, so the strength beside it is read: the size of the
+     * pack (« (100 mL) », « boîte de 16 », « B/16 », « 8 cp »), and the space in a whole thousand (« 1 000 mg »).
+     * A number that is none of these stays, and the strength is then not understood.
+     */
+    static String withoutItsPack(String orderName) {
+        if (orderName == null) {
+            return null;
+        }
+        String text = PACK_COUNT_AFTER_ITS_BOX.matcher(withoutPackVolume(orderName)).replaceAll(" ");
+        text = PACK_COUNT_OF_TABLETS.matcher(text).replaceAll(" ");
+        Matcher thousands = SPACED_THOUSANDS.matcher(text);
+        StringBuilder joined = new StringBuilder();
+        while (thousands.find()) {
+            thousands.appendReplacement(joined,
+                thousands.group(1) + thousands.group(2) + (thousands.group(3) == null ? "" : thousands.group(3)));
+        }
+        thousands.appendTail(joined);
+        return joined.toString();
+    }
+
+    /**
+     * Whether an order's name states a strength, a number with its unit, that is not read in full even without
+     * its pack: nothing then says what one unit of the product holds, whatever its catalogue item states. A bare
+     * number (« Doliprane 1000 », « Vitamine B12 ») is no stated strength.
+     */
+    public static boolean statesAStrengthNotRead(String orderName) {
+        String text = withoutItsPack(orderName);
+        return text != null && AMOUNT.matcher(normalize(text)).find() && read(text).kind() == Kind.UNREADABLE;
     }
 
     private static Optional<BigDecimal> perMillilitre(Reading reading) {

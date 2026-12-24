@@ -201,4 +201,26 @@ class OrderStrengthConflictAtThePharmacyTest {
 
         assertThat(verified.getPharmacistVerifiedAt()).isNotNull();
     }
+
+    /** Review: the attestation at the counter is a verification, and the hand-over asks the same question. */
+    @Test
+    void theAttestationAtTheCounterIsRefusedAndNothingIsStamped() {
+        Prescription rx = linked("Paracétamol 1 g", tablet500);
+        PharmacistVerificationService service = verification(mock(PrescriptionRepository.class), rx);
+        User pharmacist = new User();
+        pharmacist.setId(UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.verifyAtCounter(rx, pharmacist))
+            .isInstanceOf(BusinessException.class)
+            .extracting("messageKey").isEqualTo("pharmacy.r7.nameStrengthConflict");
+        assertThat(rx.getPharmacistVerifiedAt()).isNull();
+        assertThatThrownBy(() -> check.refuseStrengthConflict(rx)).isInstanceOf(BusinessException.class)
+            .hasMessageContaining("1000 mg").hasMessageContaining("500 mg").hasMessageContaining("délivrer");
+
+        Prescription agreeing = linked("Paracétamol 500 mg", tablet500);
+        verification(mock(PrescriptionRepository.class), agreeing).verifyAtCounter(agreeing, pharmacist);
+        assertThat(agreeing.getPharmacistVerifiedAt()).isNotNull();
+        check.refuseStrengthConflict(agreeing);
+        check.refuseStrengthConflict(linked("Paracétamol 1 g", null));
+    }
 }

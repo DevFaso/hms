@@ -666,7 +666,10 @@ public class CdsRuleEngine {
                 strengthMg = com.example.hms.service.pharmacy.ProductStrength.milligramsInName(medicationName)
                     .map(java.math.BigDecimal::doubleValue).orElse(null);
             } else {
+                // A name that states another strength than the item, or one that is not read ("1 g" beside a
+                // number nothing explains), says nothing of the tablet meant: the item's strength is not used.
                 strengthMg = com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(medicationName, item)
+                    || com.example.hms.service.pharmacy.ProductStrength.statesAStrengthNotRead(medicationName)
                     ? null : strengthMgOf(item);
             }
             return count == null || strengthMg == null ? null : count * strengthMg;

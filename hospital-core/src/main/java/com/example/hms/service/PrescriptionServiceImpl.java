@@ -3911,8 +3911,9 @@ public class PrescriptionServiceImpl implements PrescriptionService {
 
     /** The answer to the strength alert that writes the order without a catalogue item. */
     static final String WITHOUT_CATALOGUE_ITEM = "WITHOUT_CATALOGUE_ITEM";
+    private static final String CHOOSE_OTHER_ITEM = "CHOOSE_OTHER_ITEM";
     private static final java.util.Set<String> STRENGTH_RESOLUTIONS =
-        java.util.Set.of("USE_ITEM_STRENGTH", "CHOOSE_OTHER_ITEM", WITHOUT_CATALOGUE_ITEM);
+        java.util.Set.of("USE_ITEM_STRENGTH", CHOOSE_OTHER_ITEM, WITHOUT_CATALOGUE_ITEM);
 
     private static boolean asksNoCatalogItem(PrescriptionRequestDTO request) {
         return WITHOUT_CATALOGUE_ITEM.equals(request.getStrengthConflictResolution());
@@ -3946,7 +3947,8 @@ public class PrescriptionServiceImpl implements PrescriptionService {
     }
 
     /** How a strength contradiction was answered, with both strengths as written for no particular reader. */
-    private record StrengthReconciliation(String action, String named, String ofItem, UUID itemId) {
+    private record StrengthReconciliation(String action, String named, String ofItem, UUID itemId,
+                                          UUID replacementItemId) {
     }
 
     /**
@@ -3989,8 +3991,20 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         if (item == null) {
             return null;
         }
+        // "Another item was chosen" is recorded only when one was: the order is linked to an item of this
+        // hospital (applyCatalogPick read it there) that is not the one the alert was raised on. An order saved
+        // with no item, or with the same one under a corrected name, chose no other item: nothing is recorded.
+        UUID replacement = null;
+        if (CHOOSE_OTHER_ITEM.equals(action)) {
+            replacement = request.getMedicationCatalogItemId();
+            if (replacement == null || replacement.equals(item.getId())) {
+                return null;
+            }
+        }
+        UUID chosen = replacement;
         return com.example.hms.service.pharmacy.ProductStrength.disagreement(name, item, Locale.ROOT)
-            .map(conflict -> new StrengthReconciliation(action, conflict.named(), conflict.ofItem(), item.getId()))
+            .map(conflict -> new StrengthReconciliation(action, conflict.named(), conflict.ofItem(), item.getId(),
+                chosen))
             .orElse(null);
     }
 
@@ -4008,7 +4022,9 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         UUID assignmentId = prescription.getAssignment() != null ? prescription.getAssignment().getId() : null;
         String details = "{\"action\":\"" + reconciliation.action() + "\",\"strengthInName\":\""
             + reconciliation.named() + "\",\"strengthOfCatalogItem\":\"" + reconciliation.ofItem()
-            + "\",\"catalogItemId\":\"" + reconciliation.itemId() + "\"}";
+            + "\",\"catalogItemId\":\"" + reconciliation.itemId() + "\""
+            + (reconciliation.replacementItemId() == null ? ""
+                : ",\"replacementItemId\":\"" + reconciliation.replacementItemId() + "\"") + "}";
         com.example.hms.utility.TransactionCallbacks.afterCommit(() -> {
             try {
                 auditEventLogService.logEvent(com.example.hms.payload.dto.AuditEventRequestDTO.builder()
