@@ -73,6 +73,16 @@ public class PrescriptionRequestDTO {
     /** With {@link #strengthConflictResolution}: the catalogue item the alert was raised on, for the audit. */
     private UUID strengthConflictItemId;
 
+    /**
+     * QA R117-RT-G-4: the catalogue item the prescriber had picked before editing the name, sent when the order no
+     * longer states one ({@link #medicationCatalogItemId} is null). The pick is not dropped by the edit: while the
+     * edited name still names that item the server keeps the order on it, or on the one item of this hospital
+     * whose strength the edited name states, so a name that now contradicts the pick raises the strength alert
+     * instead of being saved without an item. Ignored when the name no longer names the item (another medicine
+     * was typed) and when the item is not an active one of the order's hospital.
+     */
+    private UUID pickedCatalogItemId;
+
     @Size(max = 100)
     private String dosage;
 

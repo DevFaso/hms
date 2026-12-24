@@ -714,6 +714,88 @@ describe('PrescriptionsComponent — signing', () => {
     expect(component.form.medicationCatalogItemId).toBeNull();
   });
 
+  describe('QA R117-RT-G-4: a pick the name is edited after', () => {
+    const tablet = {
+      id: 'cat-500',
+      nameFr: 'Paracétamol',
+      genericName: 'paracétamol',
+      strength: '500',
+      strengthUnit: 'mg',
+      form: 'Comprimé',
+    } as never;
+    const other = {
+      id: 'cat-syrup',
+      nameFr: 'Paracétamol sirop',
+      genericName: 'paracétamol',
+    } as never;
+
+    function pickThenRename(name: string): void {
+      component.openCreate();
+      component.catalogOptions.set([tablet]);
+      component.selectCatalogItem('cat-500');
+      component.onMedicationNameChange(name);
+    }
+
+    function sentOnSave(): unknown {
+      prescriptionService.create.and.returnValue(of({ id: 'rx-new' } as PrescriptionResponse));
+      component.form.frequency = 'q8h';
+      component.form.quantity = 3;
+      component.submitForm();
+      return prescriptionService.create.calls.mostRecent().args[0];
+    }
+
+    it('sends the picked item with the edited name, and no item of its own', () => {
+      pickThenRename('Paracétamol 1 g comprimé');
+      // Every further keystroke keeps the same pick.
+      component.onMedicationNameChange('Paracétamol 1 g comprimé pelliculé');
+      expect(component.form.medicationCatalogItemId).toBeNull();
+      expect(sentOnSave()).toEqual(
+        jasmine.objectContaining({
+          medicationName: 'Paracétamol 1 g comprimé pelliculé',
+          medicationCatalogItemId: null,
+          pickedCatalogItemId: 'cat-500',
+        }),
+      );
+    });
+
+    it('a name typed with no pick sends none', () => {
+      component.openCreate();
+      component.onMedicationNameChange('Paracétamol 1 g comprimé');
+      expect(sentOnSave()).not.toEqual(
+        jasmine.objectContaining({ pickedCatalogItemId: 'cat-500' }),
+      );
+      expect(component.form.pickedCatalogItemId ?? null).toBeNull();
+    });
+
+    it('another pick replaces it', () => {
+      pickThenRename('Paracétamol 1 g');
+      component.catalogOptions.set([other]);
+      component.selectCatalogItem('cat-syrup');
+      expect(component.form.medicationCatalogItemId).toBe('cat-syrup');
+      expect(component.form.pickedCatalogItemId).toBeNull();
+    });
+
+    it('a new form starts with no pick', () => {
+      pickThenRename('Paracétamol 1 g');
+      component.openCreate();
+      expect(component.form.pickedCatalogItemId ?? null).toBeNull();
+    });
+
+    it('the item of a reopened order is the pick once its name is edited', () => {
+      component.openEdit({
+        id: 'rx-1',
+        patientId: 'p-1',
+        medicationName: 'Paracétamol 500 mg',
+        medicationCatalogItemId: 'cat-500',
+        status: 'DRAFT',
+      } as never);
+      expect(component.form.pickedCatalogItemId ?? null).toBeNull();
+      component.onMedicationNameChange('Paracétamol 1 g');
+      expect(component.form.medicationCatalogItemId).toBeNull();
+      expect(component.form.pickedCatalogItemId).toBe('cat-500');
+    });
+  });
+
   it('QA R101-02: an injectable never starts on PO; the prescriber chooses IV, IM or SC', () => {
     component.openCreate();
     expect(component.form.route).toBe('PO');
@@ -2738,12 +2820,16 @@ describe('PrescriptionsComponent — signing', () => {
     it('« prescribe without a catalogue item » keeps the typed name; the save says so', () => {
       const host = blockedOnce();
       component.form.medicationCatalogItemId = 'cat-500';
+      // QA R117-RT-G-4: the alert was raised on an item picked before the name was edited.
+      component.form.pickedCatalogItemId = 'cat-500';
 
       host
         .querySelector<HTMLButtonElement>('[data-testid="cds-strength-without-catalogue-item"]')
         ?.click();
       fixture.detectChanges();
 
+      // The explicit way to leave the item ends the pick too.
+      expect(component.form.pickedCatalogItemId).toBeNull();
       expect(component.cdsCriticalBlocked()).toBeFalse();
       expect(host.querySelector('[data-testid="cds-strength-conflict"]')).toBeNull();
       expect(toast.info).toHaveBeenCalled();
