@@ -70,12 +70,14 @@
 .graph-box {
   position: sticky;
   top: 16px;
-  container-type: inline-size;
+  overflow-x: auto;
 }
 
+/* As tall as its fullest side needs, and never so narrow that two names meet: a small screen scrolls it sideways. */
 .graph {
   position: relative;
-  height: 440px;
+  min-width: 600px;
+  height: max(440px, calc(var(--rows, 3) * 76px));
 
   svg {
     position: absolute;
@@ -137,13 +139,13 @@ path {
   }
 }
 
-/* A place on the graph: along the line of agents, and across it. */
+/* A place on the graph; the main agent stands in the middle. */
 .knot,
 .agent,
 .main-agent {
   position: absolute;
-  top: var(--across, 50%);
-  left: var(--along, 50%);
+  top: var(--y, 50%);
+  left: var(--x, 50%);
   transform: translate(-50%, -50%);
 }
 
@@ -172,12 +174,6 @@ path {
     text-align: center;
     background: var(--surface);
     transform: translateX(-50%);
-  }
-
-  /* Above the knot, clear of its line. */
-  &.first .name {
-    top: auto;
-    bottom: 100%;
   }
 
   &.on {
@@ -231,38 +227,125 @@ path {
   color: #fff;
 }
 
-/* Too narrow for a line of agents: the same graph, top to bottom. */
-@container (width < 620px) {
-  .graph {
-    height: 600px;
+/* What moves: an agent reading its functions, and a sentence going from one agent to the other. */
+.reading,
+.packet {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--state-ok);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+
+  &[data-state='CHECKING'] {
+    background: var(--state-check);
   }
 
-  path {
-    transform: matrix(0, 1, 1, 0, 0, 0);
+  &[data-state='ISSUE'] {
+    background: var(--state-issue);
   }
 
-  .knot,
-  .agent,
-  .main-agent {
-    top: var(--along, 50%);
-    left: var(--across, 50%);
+  &[data-state='NOT_USED'] {
+    background: var(--state-idle);
+  }
+}
+
+.reading {
+  top: var(--y);
+  left: var(--x);
+  width: 10px;
+  height: 10px;
+  opacity: 0;
+  animation: read 3.2s linear infinite;
+}
+
+.packet {
+  top: var(--y);
+  left: var(--x);
+  width: 16px;
+  height: 16px;
+  animation: say 1.4s ease-in-out forwards;
+}
+
+.bubble {
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  z-index: 1;
+  width: max-content;
+  max-width: 210px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 12%);
+  font-size: 14px;
+  line-height: 1.3;
+  transform: translate(-50%, calc(-100% - 40px));
+  animation: speak 0.25s ease-out;
+
+  b {
+    display: block;
   }
 
-  .knot .name {
-    max-width: 88px;
-    padding: 0 2px;
-    font-size: 14px;
+  &.main {
+    border-color: var(--primary-dark);
+    background: var(--primary-dark);
+    color: #fff;
+    transform: translate(-50%, calc(-100% - 64px));
   }
 
-  .knot .name,
-  .knot.first .name {
-    top: 100%;
-    bottom: auto;
+  /* Under a speaker too near the top to have it above. */
+  &.below {
+    transform: translate(-50%, 40px);
+  }
+}
+
+@keyframes read {
+  0% {
+    top: var(--y);
+    left: var(--x);
+    opacity: 0;
   }
 
-  .knot.left .name {
-    top: auto;
-    bottom: 100%;
+  15%,
+  85% {
+    opacity: 1;
+  }
+
+  100% {
+    top: var(--to-y);
+    left: var(--to-x);
+    opacity: 0;
+  }
+}
+
+@keyframes say {
+  from {
+    top: var(--y);
+    left: var(--x);
+  }
+
+  85% {
+    opacity: 1;
+  }
+
+  to {
+    top: var(--to-y);
+    left: var(--to-x);
+    opacity: 0;
+  }
+}
+
+@keyframes speak {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble {
+    animation: none;
   }
 }
 

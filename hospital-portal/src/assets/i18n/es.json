@@ -1155,10 +1155,18 @@
     "RESOLVE_TITLE": "¿Marcar {{ number }} como corregido?",
     "RESOLVE_MESSAGE": "Si el problema vuelve, los agentes abrirán uno nuevo.",
     "RESOLVE_RECORD_MESSAGE": "Corrija primero el registro: los agentes no volverán a notificarlo.",
+    "PULL_REQUEST": "Número de la pull request que lo corrigió (opcional)",
+    "PAUSE": "Pausar el movimiento",
+    "PLAY": "Reanudar el movimiento",
     "AGENT": {
       "MAIN": "Agente principal",
       "PHARMACY": "Farmacia",
-      "BILLING": "Facturación"
+      "BILLING": "Facturación",
+      "PRESCRIBING": "Prescripción",
+      "LAB": "Laboratorio",
+      "STAYS": "Hospitalizaciones",
+      "BLOOD_BANK": "Banco de sangre",
+      "SIGN_IN": "Inicio de sesión"
     },
     "FUNCTION": {
       "DISPENSING": "Dispensación",
@@ -1166,7 +1174,22 @@
       "PHARMACY_SALES": "Ventas de farmacia",
       "INVOICES": "Facturas",
       "CASH_DESK": "Caja",
-      "INSURER_CLAIMS": "Reclamaciones a aseguradoras"
+      "INSURER_CLAIMS": "Reclamaciones a aseguradoras",
+      "PRESCRIPTIONS": "Recetas",
+      "REFILLS": "Renovaciones",
+      "MEDICINE_CHECKS": "Controles de medicamentos",
+      "LAB_ORDERS": "Solicitudes y muestras",
+      "LAB_RESULTS": "Resultados de laboratorio y cultivos",
+      "LAB_BENCH": "Equipos y control de calidad",
+      "ADMISSIONS": "Ingresos y protocolos",
+      "DISCHARGES": "Altas",
+      "TRANSFERS": "Traslados",
+      "BLOOD_STOCK": "Existencias y grupos sanguíneos",
+      "BLOOD_REQUESTS": "Solicitudes de sangre",
+      "TRANSFUSIONS": "Transfusiones a pie de cama",
+      "SIGNING_IN": "Inicio y cierre de sesión",
+      "SECOND_STEP": "Segundo paso de inicio de sesión",
+      "ACCOUNT_ACCESS": "Contraseñas y acceso a la cuenta"
     },
     "STATE": {
       "WORKING": "Funciona",
@@ -1183,9 +1206,16 @@
     },
     "RULE": {
       "SERVER_ERROR": "Una acción falló por un error del servidor.",
+      "DATABASE_REFUSAL": "La base de datos rechazó lo que el servidor intentaba guardar.",
       "SLOW_RESPONSE": "Una acción se completó, pero con demasiada lentitud.",
       "DISPENSE_WITHOUT_STOCK_MOVEMENT": "Se guardó una dispensación, pero no se registró ninguna salida de existencias.",
-      "DUPLICATE_PAYMENT": "El mismo pago se registró dos veces en pocos segundos."
+      "DUPLICATE_PAYMENT": "El mismo pago se registró dos veces en pocos segundos.",
+      "CHECK_FAILED": "Un control de medicamento falló mientras se comprobaba una receta.",
+      "SIGNED_WITHOUT_SIGNATURE": "Una receta tiene hora de firma, pero falta el firmante o la prueba de firma.",
+      "CRITICAL_RESULT_WITHOUT_ALERT": "Se validó un resultado crítico, pero su alerta nunca se registró.",
+      "CLOSED_STAY_HOLDS_BED": "Una estancia se cerró, pero sigue ocupando su cama.",
+      "TRANSFUSION_WITHOUT_SAFEGUARD": "Se registró una transfusión sin una salvaguarda: una sola persona verificó, o la bolsa o el paciente no es el de la solicitud.",
+      "LOCKOUT_BURST": "Varias cuentas se bloquearon tras contraseñas incorrectas en diez minutos."
     },
     "SPEAKER": {
       "WATCH": "Agente de vigilancia",
@@ -1199,7 +1229,14 @@
       "GONE": "Comprobado: el problema no se repitió.",
       "CONFIRMED": "Confirmado y guardado.",
       "DISMISSED": "Cerrado. No se guarda nada en el archivo Excel.",
-      "RESOLVED": "Marcado como corregido."
+      "RESOLVED": "Marcado como corregido.",
+      "RESOLVED_IN": "Marcado como corregido en la PR {{ number }}.",
+      "ALL_GOOD": "Todo lo que sigo funciona.",
+      "NOTHING_SEEN": "Nadie ha usado mis funciones hoy.",
+      "PART_USED": "Lo que se usó hoy funciona; nadie ha usado lo demás.",
+      "NOTED": "Anotado.",
+      "BROKE_ONCE": "Comprobado: falló una vez, y una vez basta para registrarlo.",
+      "BURST_SEEN": "Comprobado: ocurrió, se repita o no."
     },
     "COLUMN": {
       "NUMBER": "N.º",

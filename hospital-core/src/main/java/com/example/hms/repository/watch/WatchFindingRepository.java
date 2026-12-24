@@ -4,10 +4,12 @@ import com.example.hms.enums.WatchFindingStatus;
 import com.example.hms.enums.WatchRule;
 import com.example.hms.model.platform.WatchFinding;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -33,6 +35,10 @@ public interface WatchFindingRepository extends JpaRepository<WatchFinding, UUID
                       LocalDateTime createdAt) {
     }
 
+    /** A record and when it was written: all a rule about one record needs. */
+    record RecordRow(UUID id, LocalDateTime at) {
+    }
+
     List<WatchFinding> findByStatusInOrderByFirstSeenAtAsc(Collection<WatchFindingStatus> statuses);
 
     List<WatchFinding> findByLastSeenAtAfterOrderByLastSeenAtDescIdAsc(LocalDateTime after);
@@ -53,8 +59,25 @@ public interface WatchFindingRepository extends JpaRepository<WatchFinding, UUID
 
     List<WatchFinding> findByRuleAndReferenceId(WatchRule rule, UUID referenceId);
 
+    /** How many requests of a function succeeded on a day. */
+    interface UseRow {
+        String getFunctionCode();
+
+        long getUses();
+    }
+
     @Query("SELECT COALESCE(MAX(f.findingNumber), 0) FROM WatchFinding f")
     int highestNumber();
+
+    /** Added to the day's count, whichever instance wrote it first. */
+    @Modifying
+    @Query(value = "INSERT INTO platform.watch_uses (use_day, function_code, uses) VALUES (:day, :function, :uses) "
+        + "ON CONFLICT (use_day, function_code) DO UPDATE SET uses = watch_uses.uses + excluded.uses", nativeQuery = true)
+    int addUses(@Param("day") LocalDate day, @Param("function") String function, @Param("uses") int uses);
+
+    @Query(value = "SELECT function_code AS \"functionCode\", uses AS \"uses\" FROM platform.watch_uses "
+        + "WHERE use_day = :day", nativeQuery = true)
+    List<UseRow> usesOn(@Param("day") LocalDate day);
 
     @Query("SELECT new com.example.hms.repository.watch.WatchFindingRepository$FillRow(d.id, l.id, d.createdAt) "
         + "FROM Dispense d JOIN d.stockLot l WHERE d.createdAt >= :from AND d.createdAt < :to "
@@ -95,4 +118,40 @@ public interface WatchFindingRepository extends JpaRepository<WatchFinding, UUID
         + "FROM PharmacySale s WHERE s.createdAt >= :from AND s.createdAt < :to "
         + "AND s.status = com.example.hms.enums.PharmacySaleStatus.COMPLETED")
     List<PaymentRow> counterSales(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    /** Prescriptions signed in the period that lack the signer or the digest the signature writes with its time. */
+    @Query("SELECT new com.example.hms.repository.watch.WatchFindingRepository$RecordRow(p.id, p.signedAt) "
+        + "FROM Prescription p WHERE p.signedAt >= :from AND p.signedAt < :to "
+        + "AND (p.signedBy IS NULL OR p.signatureValue IS NULL)")
+    List<RecordRow> signedWithoutSignature(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    /**
+     * Results released in the period and flagged critical that carry no alert stamp: the release writes the alert and its
+     * stamp with the result, so one without it reached the chart and nobody was told.
+     */
+    @Query("SELECT new com.example.hms.repository.watch.WatchFindingRepository$RecordRow(r.id, r.releasedAt) "
+        + "FROM LabResult r WHERE r.released = true AND r.releasedAt >= :from AND r.releasedAt < :to "
+        + "AND r.abnormalFlag = com.example.hms.enums.AbnormalFlag.CRITICAL AND r.criticalNotifiedAt IS NULL")
+    List<RecordRow> criticalResultsWithoutAlert(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    /**
+     * Closed stays that still hold a bed, with when the stay was last written. Closing a stay ends its bed stay in the same
+     * transaction; one left open keeps the bed from the next patient. A transferred stay is not read.
+     */
+    @Query("SELECT new com.example.hms.repository.watch.WatchFindingRepository$RecordRow(a.id, a.updatedAt) "
+        + "FROM AdmissionBedStay s, Admission a WHERE a.id = s.admissionId AND s.endedAt IS NULL "
+        + "AND a.status IN (com.example.hms.enums.AdmissionStatus.DISCHARGED, com.example.hms.enums.AdmissionStatus.CANCELLED, "
+        + "com.example.hms.enums.AdmissionStatus.DECEASED, com.example.hms.enums.AdmissionStatus.CLOSED_IN_ERROR)")
+    List<RecordRow> closedStaysHoldingABed();
+
+    /**
+     * Transfusions started in the period that the bedside checks refuse: hung and checked by the same staff member, or
+     * with no name for either, a bag issued for another request, or a patient who is not the request's. Compared by id.
+     */
+    @Query("SELECT new com.example.hms.repository.watch.WatchFindingRepository$RecordRow(a.id, a.startedAt) "
+        + "FROM TransfusionAdministration a WHERE a.startedAt >= :from AND a.startedAt < :to "
+        + "AND (a.administeredBy IS NULL OR a.verifiedBy IS NULL OR a.administeredBy.id = a.verifiedBy.id "
+        + "OR a.bloodUnit.request.id <> a.request.id "
+        + "OR a.patient.id <> a.request.patient.id)")
+    List<RecordRow> transfusionsWithoutTheirSafeguards(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 }

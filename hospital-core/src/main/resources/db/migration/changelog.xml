@@ -4761,6 +4761,26 @@
         <sqlFile path="V771__one_open_admission_per_patient_per_hospital.sql" relativeToChangelogFile="true"
                  splitStatements="false" stripComments="false"/>
     </changeSet>
+    <!-- V772: the watch agents' daily counts and the pull request that fixed an issue. Additive. -->
+    <changeSet id="V772-watch-uses-and-fix-number" author="hms-team" runOnChange="false">
+        <sqlFile path="V772__watch_uses_and_fix_number.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V773: the prescribing watch agent reads the prescriptions signed in the last minutes every 15 seconds. Additive. -->
+    <changeSet id="V773-prescription-signed-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V773__prescription_signed_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V774: the lab watch agent reads, every 15 seconds, the released critical results that carry no alert stamp. Additive. -->
+    <changeSet id="V774-lab-result-critical-unalerted-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V774__lab_result_critical_unalerted_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <!-- V775: the blood bank watch agent reads the transfusions started in the last minutes every 15 seconds. Additive. -->
+    <changeSet id="V775-transfusion-started-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V775__transfusion_started_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
     <!-- V744 (review of #1801): a line typed at the till says so, whatever its reason or price become. Additive. -->
     <changeSet id="V744-invoice-line-added-by-hand" author="hms-team" runOnChange="false">
         <sqlFile path="V744__invoice_line_added_by_hand.sql" relativeToChangelogFile="true"

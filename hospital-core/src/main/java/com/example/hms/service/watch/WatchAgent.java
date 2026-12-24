@@ -61,7 +61,7 @@ public abstract class WatchAgent {
                 continue;
             }
             if (activity.failed()) {
-                signals.add(ofRequest(WatchRule.SERVER_ERROR, activity));
+                signals.add(ofRequest(activity.fault(), activity));
             } else if (activity.succeeded() && slow(activity)) {
                 signals.add(ofRequest(WatchRule.SLOW_RESPONSE, activity));
             }
@@ -73,10 +73,10 @@ public abstract class WatchAgent {
     /** {@code recordNow}: what {@link #readAgain} found for this finding, null when nothing. */
     WatchVerdict checkAgain(WatchFinding finding, WatchSignal recordNow, LocalDateTime now) {
         return switch (finding.getRule()) {
-            case SERVER_ERROR -> checkErrorAgain(finding, now);
+            case SERVER_ERROR, DATABASE_REFUSAL, CHECK_FAILED, LOCKOUT_BURST -> checkErrorAgain(finding, now);
             case SLOW_RESPONSE -> checkSlowAgain(finding, now);
-            case DISPENSE_WITHOUT_STOCK_MOVEMENT, DUPLICATE_PAYMENT -> recordNow != null && repeatsTheSame(finding, recordNow)
-                ? WatchVerdict.REPEATED : WatchVerdict.GONE;
+            // Every other rule is about one record: read again, it is still so or it is not.
+            default -> recordNow != null && repeatsTheSame(finding, recordNow) ? WatchVerdict.REPEATED : WatchVerdict.GONE;
         };
     }
 
@@ -133,7 +133,7 @@ public abstract class WatchAgent {
 
     private static WatchSignal ofRequest(WatchRule rule, WatchActivity activity) {
         return new WatchSignal(rule, activity.function(), activity.method(), activity.readsOnly(), activity.route(),
-            activity.status(), null, null, activity.at());
+            activity.status() == WatchActivity.NO_ANSWER ? null : activity.status(), null, null, activity.at());
     }
 
     /**

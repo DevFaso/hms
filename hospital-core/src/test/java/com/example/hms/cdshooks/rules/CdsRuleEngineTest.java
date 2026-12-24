@@ -198,6 +198,28 @@ class CdsRuleEngineTest {
         assertThat(result).extracting(CdsCard::summary).containsExactly("ok");
     }
 
+    /** The watch agents hear of a rule that broke by its code, and a listener that breaks costs no card. */
+    @Test
+    void aRuleThatBreaksIsToldByItsCodeAndTellingNeverCostsTheOtherRules() {
+        CdsRule explosive = new CdsRule() {
+            @Override public String id() { return "explosive"; }
+            @Override public List<CdsCard> evaluate(CdsRuleContext c) {
+                throw new IllegalStateException("boom");
+            }
+        };
+        List<String> told = new java.util.ArrayList<>();
+        CdsRuleEngine engine = engineWith(List.of(explosive, stubRule("healthy", List.of(card("ok")))));
+        engine.setFailureListener(told::add);
+
+        assertThat(engine.evaluate(emptyContext())).extracting(CdsCard::summary).containsExactly("ok");
+        assertThat(told).containsExactly("explosive");
+
+        engine.setFailureListener(check -> {
+            throw new IllegalStateException("the listener broke");
+        });
+        assertThat(engine.evaluate(emptyContext())).extracting(CdsCard::summary).containsExactly("ok");
+    }
+
     @Test
     void unpagedFallbackWhenHospitalIdMissing() {
         UUID patientId = UUID.randomUUID();

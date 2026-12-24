@@ -1155,10 +1155,18 @@
     "RESOLVE_TITLE": "Marquer {{ number }} comme corrigé ?",
     "RESOLVE_MESSAGE": "Si le problème revient, les agents en ouvriront un nouveau.",
     "RESOLVE_RECORD_MESSAGE": "Corrigez d’abord l’enregistrement : les agents ne le signaleront plus.",
+    "PULL_REQUEST": "Numéro de la pull request qui l’a corrigé (facultatif)",
+    "PAUSE": "Mettre le mouvement en pause",
+    "PLAY": "Reprendre le mouvement",
     "AGENT": {
       "MAIN": "Agent principal",
       "PHARMACY": "Pharmacie",
-      "BILLING": "Facturation"
+      "BILLING": "Facturation",
+      "PRESCRIBING": "Prescription",
+      "LAB": "Laboratoire",
+      "STAYS": "Hospitalisations",
+      "BLOOD_BANK": "Banque de sang",
+      "SIGN_IN": "Connexion"
     },
     "FUNCTION": {
       "DISPENSING": "Dispensation",
@@ -1166,7 +1174,22 @@
       "PHARMACY_SALES": "Ventes de pharmacie",
       "INVOICES": "Factures",
       "CASH_DESK": "Caisse",
-      "INSURER_CLAIMS": "Bordereaux assureurs"
+      "INSURER_CLAIMS": "Bordereaux assureurs",
+      "PRESCRIPTIONS": "Ordonnances",
+      "REFILLS": "Renouvellements",
+      "MEDICINE_CHECKS": "Contrôles des médicaments",
+      "LAB_ORDERS": "Demandes et prélèvements",
+      "LAB_RESULTS": "Résultats d’analyses et cultures",
+      "LAB_BENCH": "Automates et contrôle qualité",
+      "ADMISSIONS": "Admissions et protocoles de soins",
+      "DISCHARGES": "Sorties",
+      "TRANSFERS": "Transferts",
+      "BLOOD_STOCK": "Stock et groupes sanguins",
+      "BLOOD_REQUESTS": "Demandes de sang",
+      "TRANSFUSIONS": "Transfusions au lit du patient",
+      "SIGNING_IN": "Connexion et déconnexion",
+      "SECOND_STEP": "Deuxième étape de connexion",
+      "ACCOUNT_ACCESS": "Mots de passe et accès au compte"
     },
     "STATE": {
       "WORKING": "Fonctionne",
@@ -1183,9 +1206,16 @@
     },
     "RULE": {
       "SERVER_ERROR": "Une action a échoué à cause d’une erreur du serveur.",
+      "DATABASE_REFUSAL": "La base de données a refusé ce que le serveur voulait enregistrer.",
       "SLOW_RESPONSE": "Une action a réussi, mais trop lentement.",
       "DISPENSE_WITHOUT_STOCK_MOVEMENT": "Une dispensation a été enregistrée, mais aucune sortie de stock ne l’accompagne.",
-      "DUPLICATE_PAYMENT": "Le même paiement a été enregistré deux fois en quelques secondes."
+      "DUPLICATE_PAYMENT": "Le même paiement a été enregistré deux fois en quelques secondes.",
+      "CHECK_FAILED": "Un contrôle de médicament est tombé en panne pendant la vérification d’une ordonnance.",
+      "SIGNED_WITHOUT_SIGNATURE": "Une ordonnance porte une heure de signature, mais le signataire ou la preuve de signature manque.",
+      "CRITICAL_RESULT_WITHOUT_ALERT": "Un résultat critique a été validé, mais son alerte n’a jamais été enregistrée.",
+      "CLOSED_STAY_HOLDS_BED": "Un séjour a été clôturé, mais il occupe toujours son lit.",
+      "TRANSFUSION_WITHOUT_SAFEGUARD": "Une transfusion a été enregistrée sans un garde-fou : une seule personne a vérifié, ou la poche ou le patient n’est pas celui de la demande.",
+      "LOCKOUT_BURST": "Plusieurs comptes ont été verrouillés après des mots de passe erronés en dix minutes."
     },
     "SPEAKER": {
       "WATCH": "Agent de surveillance",
@@ -1199,7 +1229,14 @@
       "GONE": "Vérifié : le problème ne s’est pas reproduit.",
       "CONFIRMED": "Confirmé et enregistré.",
       "DISMISSED": "Classé sans suite. Rien n’est enregistré dans le fichier Excel.",
-      "RESOLVED": "Marqué comme corrigé."
+      "RESOLVED": "Marqué comme corrigé.",
+      "RESOLVED_IN": "Marqué comme corrigé dans la PR {{ number }}.",
+      "ALL_GOOD": "Tout ce que je suis fonctionne.",
+      "NOTHING_SEEN": "Personne n’a utilisé mes fonctions aujourd’hui.",
+      "PART_USED": "Ce qui a été utilisé aujourd’hui fonctionne ; personne n’a utilisé le reste.",
+      "NOTED": "Bien noté.",
+      "BROKE_ONCE": "Vérifié : la panne a eu lieu une fois, et une fois suffit pour l’enregistrer.",
+      "BURST_SEEN": "Vérifié : cela s’est produit, que cela se reproduise ou non."
     },
     "COLUMN": {
       "NUMBER": "N°",
