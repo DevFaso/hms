@@ -345,6 +345,16 @@ class StrengthConflictAtBedsideTest {
         verify(notices, times(1)).createItemInNewTransaction(notice.capture());
         assertThat(notice.getValue().getRecipientUserId()).isEqualTo(prescriber);
         assertThat(notice.getValue().getReferenceId()).as("the dose, not the order").isEqualTo(doseId);
+        // The notice states both strengths and the one given; the nurse's free text stays on the dose's line.
+        assertThat(notice.getValue().getBodyArgs()).contains("1000 mg", "500 mg")
+            .noneMatch(arg -> String.valueOf(arg).contains("en stock") || String.valueOf(arg).contains("deux donnés"));
+        for (java.util.Locale language : java.util.List.of(java.util.Locale.ENGLISH, java.util.Locale.FRENCH,
+                java.util.Locale.forLanguageTag("es"))) {
+            String body = com.example.hms.utility.MessageUtil.resolveOrNull(language, StrengthConflictAtBedside.NOTICE_BODY_KEY,
+                notice.getValue().getBodyArgs());
+            assertThat(body).as(language.toString()).contains("1000 mg").contains("500 mg")
+                .doesNotContain("{").doesNotContain("en stock").doesNotContain("deux donnés");
+        }
         assertThat(notice.getValue().getReferenceType()).isEqualTo(StrengthConflictAtBedside.NOTICE_REFERENCE_TYPE);
         assertThat(notice.getValue().getHospitalId()).isEqualTo(hospital.getId());
     }

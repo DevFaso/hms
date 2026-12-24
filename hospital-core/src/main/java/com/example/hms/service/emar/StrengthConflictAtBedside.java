@@ -275,8 +275,9 @@ public class StrengthConflictAtBedside {
         item.setTitleKey(NOTICE_TITLE_KEY);
         item.setBodyKey(NOTICE_BODY_KEY);
         item.setTitleArgs(new Object[] {rx.getMedicationName()});
+        // Both strengths and the one given, never the nurse's free text: the reason is read on the dose's line.
         item.setBodyArgs(new Object[] {rx.getMedicationName(), patientName, plain.named(), plain.ofItem(),
-            ack.strengthGiven(), ack.reason()});
+            ack.strengthGiven()});
         return item;
     }
 
