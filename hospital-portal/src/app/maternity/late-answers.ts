@@ -1,4 +1,4 @@
-import { DestroyRef, WritableSignal, inject } from '@angular/core';
+import { DestroyRef, inject } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
 
@@ -9,6 +9,11 @@ import { ToastService } from '../core/toast.service';
  *  - `failed`: it was not saved.
  */
 export type SaveOutcome = 'saved' | 'action-needed' | 'failed';
+
+/** What a save holds while it is on its way: a busy signal, or anything set the same way. */
+export interface BusyFlag {
+  set(busy: boolean): void;
+}
 
 /** Ends a save: runs `body` only while what the save was sent from is still open. */
 export type Settle = (outcome: SaveOutcome, body: () => void) => void;
@@ -37,7 +42,7 @@ export class LateAnswers {
   /** The latest read asked for, by kind. */
   private readonly asked = new Map<string, number>();
   /** The busy flags held by saves of the record now open. */
-  private readonly held = new Set<WritableSignal<boolean>>();
+  private readonly held = new Set<BusyFlag>();
 
   constructor(
     destroyRef: DestroyRef,
@@ -73,7 +78,7 @@ export class LateAnswers {
    * `afterLate` runs after the sentence of a save answered late, while the tab is still there: the place
    * to read again what the save may have changed.
    */
-  beginSave(busy: WritableSignal<boolean>, afterLate?: () => void): Settle {
+  beginSave(busy: BusyFlag, afterLate?: () => void): Settle {
     const opening = this.opening;
     const draft = this.draft;
     busy.set(true);

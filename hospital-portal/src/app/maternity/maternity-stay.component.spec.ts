@@ -1,12 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { MaternityStayComponent, MaternityStayKind } from './maternity-stay.component';
 import { AdmissionResponse, AdmissionService } from '../services/admission.service';
 import { BedService } from '../services/bed.service';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ToastService } from '../core/toast.service';
 import en from '../../assets/i18n/en.json';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
@@ -322,5 +323,136 @@ describe('MaternityStayComponent (QA D2594)', () => {
         .withContext(`stay card at ${width}px`)
         .toBeLessThanOrEqual(card.clientWidth + 1);
     }
+  });
+  describe('QA R117 RT-G: an admission or a bed asked for one patient survives the switch to another, and is said', () => {
+    interface Write {
+      name: string;
+      /** Sends the write and returns the subject its answer comes on. */
+      send: (fixture: ReturnType<typeof render>) => Subject<AdmissionResponse>;
+      sent: () => jasmine.Spy;
+    }
+    const writes: Write[] = [
+      {
+        name: 'admission',
+        send: (fixture) => {
+          const pending = new Subject<AdmissionResponse>();
+          admissions.create.and.returnValue(pending);
+          fixture.componentInstance.acuity = 'LEVEL_3_MAJOR';
+          fixture.componentInstance.admit();
+          return pending;
+        },
+        sent: () => admissions.create,
+      },
+      {
+        name: 'bed assignment',
+        send: (fixture) => {
+          const pending = new Subject<AdmissionResponse>();
+          admissions.assignBed.and.returnValue(pending);
+          fixture.componentInstance.bedId = 'b1';
+          fixture.componentInstance.assignBed(stay(null));
+          return pending;
+        },
+        sent: () => admissions.assignBed,
+      },
+    ];
+    const leavings: [string, (fixture: ReturnType<typeof render>) => void][] = [
+      [
+        'another patient was opened in the card',
+        (fixture) => {
+          fixture.componentRef.setInput('patientId', 'p2');
+          fixture.componentRef.setInput('patientName', 'Patient Test 05');
+          fixture.detectChanges();
+        },
+      ],
+      ['the card left the screen', (fixture) => fixture.destroy()],
+    ];
+
+    function toasts() {
+      const toast = TestBed.inject(ToastService);
+      return {
+        success: spyOn(toast, 'success'),
+        info: spyOn(toast, 'info'),
+        warning: spyOn(toast, 'warning'),
+        error: spyOn(toast, 'error'),
+      };
+    }
+
+    for (const write of writes) {
+      for (const [left, leave] of leavings) {
+        for (const ending of ['saved', 'failed'] as const) {
+          it(`the ${write.name} that ends (${ending}) after ${left} was not cancelled, changes nothing there and is said without a name`, () => {
+            roles = ['ROLE_MIDWIFE', 'ROLE_NURSE'];
+            if (write.name === 'bed assignment') {
+              admissions.getCurrentByPatient.and.returnValue(of(stay(null)));
+            }
+            const fixture = render();
+            const cmp = fixture.componentInstance;
+            const toast = toasts();
+            const pending = write.send(fixture);
+            expect(write.sent()).toHaveBeenCalledTimes(1);
+            expect(cmp.saving()).toBeTrue();
+
+            // The other patient has no stay.
+            admissions.getCurrentByPatient.and.returnValue(of(null));
+            leave(fixture);
+
+            // The request is still listened to: nothing aborted it.
+            expect(pending.observed).toBeTrue();
+            // The buttons of the patient now in the card are free.
+            if (left.startsWith('another')) expect(cmp.saving()).toBeFalse();
+            const shown = cmp.stay();
+            if (ending === 'saved') pending.next(stay('MAT65A/M-01'));
+            else
+              pending.error(fieldErrorsResponse({ acuityLevel: 'Refusé', bedId: 'Lit occupé.' }));
+            if (left.startsWith('another')) fixture.detectChanges();
+
+            // Nothing of the first patient is shown under the second, and no field of hers is marked.
+            expect(cmp.stay()).toBe(shown);
+            expect(cmp.stay()?.roomBed ?? null).toBeNull();
+            expect(
+              (fixture.nativeElement as HTMLElement).querySelector('[aria-invalid="true"]'),
+            ).toBeNull();
+            expect(toast.success).not.toHaveBeenCalled();
+            expect(toast.warning).not.toHaveBeenCalled();
+            if (ending === 'saved') {
+              expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+              expect(toast.error).not.toHaveBeenCalled();
+            } else {
+              expect(toast.error).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_FAILED');
+              expect(toast.info).not.toHaveBeenCalled();
+            }
+          });
+        }
+      }
+    }
+
+    it('what was chosen for one patient is not left chosen for the next', () => {
+      roles = ['ROLE_MIDWIFE', 'ROLE_NURSE'];
+      const fixture = render();
+      const cmp = fixture.componentInstance;
+      cmp.acuity = 'LEVEL_5_CRITICAL';
+      cmp.bedId = 'b1';
+
+      fixture.componentRef.setInput('patientId', 'p2');
+      fixture.detectChanges();
+
+      expect(cmp.acuity).toBe('');
+      expect(cmp.bedId).toBe('');
+    });
+
+    it('a stay read for the first patient that answers after the second was opened is not shown under her', () => {
+      const slow = new Subject<AdmissionResponse | null>();
+      admissions.getCurrentByPatient.and.returnValue(slow as never);
+      const fixture = render();
+      const cmp = fixture.componentInstance;
+      admissions.getCurrentByPatient.and.returnValue(of(null));
+      fixture.componentRef.setInput('patientId', 'p2');
+      fixture.detectChanges();
+
+      slow.next(stay('MAT65A/M-01'));
+
+      expect(cmp.stay()).toBeNull();
+      expect(cmp.loading()).toBeFalse();
+    });
   });
 });

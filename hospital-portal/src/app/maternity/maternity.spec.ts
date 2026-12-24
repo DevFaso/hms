@@ -5,7 +5,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import fr from '../../assets/i18n/fr.json';
 import en from '../../assets/i18n/en.json';
@@ -716,4 +716,183 @@ describe('MaternityComponent — referral action forms keep Escape (QA D1155)', 
     expect(cmp.viewedReferral()).not.toBeNull();
     expect(document.activeElement).toBe(opener);
   }));
+});
+
+describe('MaternityComponent: an answer that comes late touches nothing of what is on screen now (review of #1802)', () => {
+  let fixture: ComponentFixture<MaternityComponent>;
+  let maternity: jasmine.SpyObj<MaternityService>;
+  let referrals: jasmine.SpyObj<ObgynReferralService>;
+  let toast: jasmine.SpyObj<ToastService>;
+  const emptyPage = { content: [], totalElements: 0, totalPages: 0, number: 0, size: 20 };
+  const pageOf = (ids: string[]) =>
+    ({ ...emptyPage, content: ids.map((id) => ({ id, patientId: 'p-' + id })) }) as unknown;
+  const referral = (id: string) => ({ id, status: 'SUBMITTED', patientId: 'p-' + id }) as never;
+
+  beforeEach(() => {
+    maternity = jasmine.createSpyObj<MaternityService>('MaternityService', [
+      'highRisk',
+      'pendingReview',
+      'search',
+      'markReviewed',
+    ]);
+    maternity.highRisk.and.returnValue(of(emptyPage) as never);
+    maternity.pendingReview.and.returnValue(of(emptyPage) as never);
+    maternity.search.and.returnValue(of(emptyPage) as never);
+    referrals = jasmine.createSpyObj<ObgynReferralService>('ObgynReferralService', [
+      'summary',
+      'byHospital',
+      'assignedTo',
+      'messages',
+      'postMessage',
+      'start',
+    ]);
+    referrals.messages.and.returnValue(of([]));
+    referrals.summary.and.returnValue(of(null) as never);
+    referrals.assignedTo.and.returnValue(of(emptyPage) as never);
+    referrals.byHospital.and.returnValue(of(emptyPage) as never);
+    const patients = jasmine.createSpyObj<PatientService>('PatientService', ['list']);
+    patients.list.and.returnValue(of([]));
+    const auth = jasmine.createSpyObj<AuthService>('AuthService', [
+      'getHospitalId',
+      'getUserProfile',
+    ]);
+    toast = jasmine.createSpyObj<ToastService>('ToastService', [
+      'success',
+      'error',
+      'info',
+      'warning',
+    ]);
+    TestBed.configureTestingModule({
+      imports: [MaternityComponent, TranslateModule.forRoot()],
+      providers: [
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
+        { provide: MaternityService, useValue: maternity },
+        { provide: ObgynReferralService, useValue: referrals },
+        { provide: PatientService, useValue: patients },
+        { provide: AuthService, useValue: auth },
+        { provide: ToastService, useValue: toast },
+        {
+          provide: RoleContextService,
+          useValue: roleContextStub({
+            superAdmin: false,
+            hospitalId: 'h-1',
+            roles: ['ROLE_DOCTOR'],
+          }),
+        },
+      ],
+    });
+    fixture = TestBed.createComponent(MaternityComponent);
+    fixture.detectChanges();
+  });
+
+  for (const ending of ['saved', 'failed'] as const) {
+    it(`a message sent on one referral that ends (${ending}) after another was opened is not added to that one's thread, nor empties its draft`, () => {
+      const cmp = fixture.componentInstance;
+      const pending = new Subject<never>();
+      referrals.postMessage.and.returnValue(pending);
+      cmp.openReferral(referral('r-a'));
+      cmp.messageDraft = 'Pour la première';
+      cmp.sendMessage();
+      expect(cmp.messageSending()).toBeTrue();
+
+      // Straight from one referral to the next, the detail never closed in between.
+      cmp.openReferral(referral('r-b'));
+      cmp.messageDraft = 'Pour la seconde';
+      expect(cmp.messageSending()).toBeFalse();
+      if (ending === 'saved') pending.next({ id: 'm-a', body: 'Pour la première' } as never);
+      else pending.error(new HttpErrorResponse({ status: 400, error: { message: 'Refusé' } }));
+
+      expect(cmp.messages()).toEqual([]);
+      expect(cmp.messageDraft).toBe('Pour la seconde');
+      if (ending === 'saved') {
+        expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+        expect(toast.error).not.toHaveBeenCalled();
+      } else {
+        expect(toast.error).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_FAILED');
+      }
+    });
+  }
+
+  it('a message that ends in place is added to the thread and empties the draft', () => {
+    const cmp = fixture.componentInstance;
+    referrals.postMessage.and.returnValue(of({ id: 'm-a', body: 'Vu' }) as never);
+    cmp.openReferral(referral('r-a'));
+    cmp.messageDraft = 'Vu';
+
+    cmp.sendMessage();
+
+    expect(cmp.messages().map((m) => m.id)).toEqual(['m-a']);
+    expect(cmp.messageDraft).toBe('');
+    expect(cmp.messageSending()).toBeFalse();
+    expect(toast.info).not.toHaveBeenCalled();
+  });
+
+  it('a referral started that ends after another was opened does not replace the one on screen', () => {
+    const cmp = fixture.componentInstance;
+    const pending = new Subject<never>();
+    referrals.start.and.returnValue(pending);
+    cmp.openReferral(referral('r-a'));
+    cmp.startReferral();
+    expect(cmp.referralActionBusy()).toBeTrue();
+
+    cmp.closeReferral();
+    cmp.openReferral(referral('r-b'));
+    expect(cmp.referralActionBusy()).toBeFalse();
+    pending.next({ id: 'r-a', status: 'IN_PROGRESS' } as never);
+
+    expect(cmp.viewedReferral()?.id).toBe('r-b');
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+  });
+
+  it('the thread of the referral opened first that answers after a second was opened is not shown in it', () => {
+    const cmp = fixture.componentInstance;
+    const slow = new Subject<never[]>();
+    referrals.messages.and.returnValue(slow);
+    cmp.openReferral(referral('r-a'));
+    referrals.messages.and.returnValue(of([{ id: 'm-b' }] as never[]));
+    cmp.openReferral(referral('r-b'));
+    expect(cmp.messages().map((m) => m.id)).toEqual(['m-b']);
+
+    slow.next([{ id: 'm-a' }] as never[]);
+
+    expect(cmp.messages().map((m) => m.id)).toEqual(['m-b']);
+  });
+
+  for (const ending of ['answers', 'fails'] as const) {
+    it(`the board of a worklist that ${ending} after another worklist was chosen does not replace the one chosen`, () => {
+      const cmp = fixture.componentInstance;
+      const slow = new Subject<never>();
+      maternity.search.and.returnValue(slow);
+      cmp.loadBoard(false);
+      maternity.search.and.returnValue(of(pageOf(['h-new'])) as never);
+      cmp.loadBoard(false);
+      expect(cmp.histories().map((h) => h.id)).toEqual(['h-new']);
+      toast.error.calls.reset();
+
+      if (ending === 'answers') slow.next(pageOf(['h-old-1', 'h-old-2']) as never);
+      else slow.error(new Error('500'));
+
+      expect(cmp.histories().map((h) => h.id)).toEqual(['h-new']);
+      expect(cmp.historiesLoading()).toBeFalse();
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+  }
+
+  it('a review that ends after the page was left is said in one sentence and reads nothing', () => {
+    const cmp = fixture.componentInstance;
+    const pending = new Subject<never>();
+    maternity.markReviewed.and.returnValue(pending);
+    cmp.markReviewed({ id: 'h-1', patientId: 'p-1' } as never);
+    expect(cmp.reviewBusyId()).toBe('h-1');
+    const reads = maternity.search.calls.count() + maternity.highRisk.calls.count();
+    fixture.destroy();
+
+    pending.next({ id: 'h-1', patientId: 'p-1' } as never);
+
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+    expect(maternity.search.calls.count() + maternity.highRisk.calls.count()).toBe(reads);
+  });
 });

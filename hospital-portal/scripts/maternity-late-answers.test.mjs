@@ -12,7 +12,11 @@ import { test } from 'node:test';
  * alerts and newborns under the next, and painted her refusal on the next one's form; a late lookup from
  * the ward list switched the screen back and emptied what had been typed since.
  *
- * The rule is held by the source of every `*-tab.ts` of the maternity folder, with no call set aside:
+ * QA R117 RT-G: « Admettre en maternité », then another patient within a few tens of milliseconds, and
+ * the admission was not saved: the request ended with the card (`takeUntilDestroyed`). A write is never
+ * cut short by what the user opens next: it completes, and its late answer is said.
+ *
+ * The rule is held by the source of every file of the maternity folder, with no call set aside:
  * every `.subscribe(` is one of
  *  - a SAVE: `const settle = this.late.beginSave(this.<busy flag>, …)` in the same method, and BOTH of
  *    its callbacks are `settle(outcome, () => …)` (`'saved'`, or a choice with `'action-needed'`, on
@@ -22,11 +26,15 @@ import { test } from 'node:test';
  *    `<name>: StillCurrent` handed to the method by the read it follows from, and BOTH callbacks ask
  *    `<name>()` before they touch anything of the component. Asking « is this patient on screen? » is
  *    not enough: it let through a read from the first opening of a patient opened again (A → B → A).
- * And a busy flag handed to `beginSave` is set nowhere else: the helper holds and releases it.
+ * And a busy flag handed to `beginSave` is set nowhere else: the helper holds and releases it. No request
+ * is ended with the component (`takeUntil…`), and a file that saves unsubscribes from nothing.
  */
 const folder = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'src', 'app', 'maternity');
 const tabs = readdirSync(folder)
-  .filter((name) => name.endsWith('-tab.ts'))
+  // Every source file but the helper itself (it subscribes to nothing; its comments name the call).
+  .filter(
+    (name) => name.endsWith('.ts') && !name.endsWith('.spec.ts') && name !== 'late-answers.ts',
+  )
   .sort();
 const sources = new Map(
   tabs.map((name) => [name, readFileSync(join(folder, name), 'utf8').replace(/\r\n/g, '\n')]),
@@ -113,7 +121,7 @@ function subscriptions(text) {
     const member = enclosingMember(text, m.index);
     const before = text.slice(member.start, m.index);
     const begun = [
-      ...before.matchAll(/const (\w+) = this\.late\.begin(Save|Read|SharedRead)\(/g),
+      ...before.matchAll(/const (\w+) = (?:this\.)?late\.begin(Save|Read|SharedRead)\(/g),
     ].pop();
     const handed = /\(\s*(\w+): StillCurrent\b/.exec(before);
     found.push({
@@ -165,7 +173,7 @@ function problems(name, text) {
     }
   }
   const flags = new Set(
-    [...text.matchAll(/this\.late\.beginSave\(\s*this\.(\w+)/g)].map((match) => match[1]),
+    [...text.matchAll(/this\.late\.beginSave\(\s*this\.(\w+)[,)]/g)].map((match) => match[1]),
   );
   for (const flag of flags) {
     const set = new RegExp(String.raw`this\.${flag}\.(?:set|update)\(`, 'g');
@@ -175,8 +183,26 @@ function problems(name, text) {
       out.push(`${name}:${line}: the busy flag ${flag} is set outside the helper that holds it`);
     }
   }
-  if (subscriptions(text).length > 0 && !/readonly late = injectLateAnswers\(\);/.test(text)) {
-    out.push(`${name}: the tab does not take its late answers from injectLateAnswers()`);
+  if (
+    subscriptions(text).length > 0 &&
+    !/\blate = (?:injectLateAnswers\(\)|new LateAnswers\()/.test(text)
+  ) {
+    out.push(`${name}: the file does not take its late answers from the shared helper`);
+  }
+  // A request is never ended with the component: its late answer is dropped by the helper, and a write
+  // completes whatever is opened next.
+  let cut;
+  const cuts = /\btakeUntil\w*\(/g;
+  while ((cut = cuts.exec(text))) {
+    const line = text.slice(0, cut.index).split('\n').length;
+    out.push(`${name}:${line}: a request is ended with the component (${cut[0]}…)`);
+  }
+  if (flags.size > 0 || /late\.beginSave\(/.test(text)) {
+    const dropped = /\.unsubscribe\(/g;
+    while ((cut = dropped.exec(text))) {
+      const line = text.slice(0, cut.index).split('\n').length;
+      out.push(`${name}:${line}: a file that saves unsubscribes from a request`);
+    }
   }
   return out;
 }
@@ -196,27 +222,32 @@ test('maternity tabs: every save settles through the helper, every read asks whe
   assert.deepEqual(allProblems(), []);
 });
 
-test('maternity tabs: the scan sees every save and read of the five tabs', () => {
+test('maternity tabs: the scan sees every save and read of the maternity folder', () => {
   const seen = Object.fromEntries(
-    [...sources].map(([name, text]) => {
-      const subs = subscriptions(text);
-      return [
-        name,
-        {
-          saves: subs.filter((s) => s.kind === 'save').length,
-          reads: subs.filter((s) => s.kind === 'read').length,
-          all: (text.match(/\bsubscribe\(/g) ?? []).length,
-        },
-      ];
-    }),
+    [...sources]
+      .filter(([, text]) => /\bsubscribe\(/.test(text))
+      .map(([name, text]) => {
+        const subs = subscriptions(text);
+        return [
+          name,
+          {
+            saves: subs.filter((s) => s.kind === 'save').length,
+            reads: subs.filter((s) => s.kind === 'read').length,
+            all: (text.match(/\bsubscribe\(/g) ?? []).length,
+          },
+        ];
+      }),
   );
   // Pinned: a call the scan stopped seeing, or a new one, changes these numbers.
   assert.deepEqual(seen, {
     'birth-plan-tab.ts': { saves: 3, reads: 1, all: 4 },
     'labor-tab.ts': { saves: 5, reads: 8, all: 13 },
+    'maternity-stay.component.ts': { saves: 2, reads: 3, all: 5 },
+    'maternity.ts': { saves: 7, reads: 7, all: 14 },
     'postpartum-tab.ts': { saves: 4, reads: 8, all: 12 },
     'prenatal-tab.ts': { saves: 2, reads: 2, all: 4 },
     'ultrasound-tab.ts': { saves: 5, reads: 2, all: 7 },
+    'worklist-counts.ts': { saves: 0, reads: 1, all: 1 },
   });
 });
 
@@ -293,4 +324,41 @@ test('maternity tabs: the scan refuses a read that does not ask whether it is st
     ),
   );
   assert.match(allProblems(bare).join('\n'), /does not give both a next and an error callback/);
+});
+
+test('maternity tabs: the scan refuses a write that ends with the component', () => {
+  // QA R117 RT-G: the admission cancelled by a change of patient.
+  const cancelled = mutated('maternity-stay.component.ts', (text) =>
+    text.replace(
+      /(admissionType: this\.kind\(\),[\s\S]*?\}\)\n)(\s*)\.subscribe\(/,
+      '$1$2.pipe(takeUntilDestroyed(this.destroyRef))\n$2.subscribe(',
+    ),
+  );
+  assert.match(
+    allProblems(cancelled).join('\n'),
+    /maternity-stay\.component\.ts:\d+: a request is ended with the component \(takeUntilDestroyed\(/,
+  );
+
+  const unsubscribed = mutated('maternity.ts', (text) =>
+    text.replace(
+      'this.referralService.create(form).subscribe({',
+      'this.pending?.unsubscribe();\n    this.pending = this.referralService.create(form).subscribe({',
+    ),
+  );
+  assert.match(
+    allProblems(unsubscribed).join('\n'),
+    /maternity\.ts:\d+: a file that saves unsubscribes from a request/,
+  );
+
+  // The page and the stay card had been left out of the scan: a callback of theirs is held too.
+  const unchecked = mutated('maternity.ts', (text) =>
+    text.replace(
+      /(messages\(referralId\)\.subscribe\(\{\n\s*next: \(messages\) => \{\n)\s*if \(!current\(\)\) return;\n/,
+      '$1',
+    ),
+  );
+  assert.match(
+    allProblems(unchecked).join('\n'),
+    /maternity\.ts:\d+ \(loadMessages\): the success callback of a read does not ask current\(\) first/,
+  );
 });
