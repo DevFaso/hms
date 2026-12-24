@@ -77,6 +77,12 @@ export function listLayoutProblems(scroller: HTMLElement): string[] {
         );
       }
     }
+    // What a cell holds stays inside it (a word that cannot break would run under the next cell).
+    for (const cell of cells) {
+      if (cell.scrollWidth > cell.clientWidth + 1) {
+        problems.push(`« ${(cell.textContent ?? '').trim().slice(0, 30)} » runs out of its cell`);
+      }
+    }
     // Review of #1808: a button that runs out of its own cell covers the cell beside it, although
     // the two cells do not overlap.
     for (const button of Array.from(cells.at(-1)!.querySelectorAll<HTMLElement>('button, a'))) {
@@ -91,17 +97,22 @@ export function listLayoutProblems(scroller: HTMLElement): string[] {
   return problems;
 }
 
-/** On how many lines the text of `el` is laid out (its text nodes only: a box inside it is not a line). */
-export function textLines(el: Element): number {
-  const doc = el.ownerDocument;
-  const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-  const tops = new Set<number>();
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const range = doc.createRange();
-    range.selectNodeContents(node);
-    for (const rect of Array.from(range.getClientRects())) {
-      if (rect.width > 0) tops.add(Math.round(rect.top));
-    }
-  }
-  return tops.size;
+/**
+ * The pieces of text directly in `cell` that are broken over more than one line (an amount's
+ * figure cut inside the number). A layout spec asks this, never « how many lines »: a count of
+ * lines holds for one font only (CI of #1808: Linux fonts are wider than Windows').
+ */
+export function brokenPieces(cell: Element): string[] {
+  const doc = cell.ownerDocument;
+  return Array.from(cell.childNodes)
+    .filter((node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() !== '')
+    .filter((node) => {
+      const range = doc.createRange();
+      range.selectNodeContents(node);
+      const tops = Array.from(range.getClientRects())
+        .filter((rect) => rect.width > 0)
+        .map((rect) => Math.round(rect.top));
+      return new Set(tops).size > 1;
+    })
+    .map((node) => (node.textContent ?? '').trim());
 }

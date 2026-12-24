@@ -980,7 +980,7 @@ td:has(> .action-group) {
    fits its box (styles.scss, r64): this one could not, held open by a 980 px floor, 16 px of
    padding on each side of every cell, a reason kept on one line and five buttons in a row.
    From 1024 px the floor goes, the reason takes the room that is left on two lines at most (the
-   whole of it stays in the cell's title), and the buttons wrap three to a line. Below 1024 px
+   whole of it stays in the cell's title), and on a laptop the buttons wrap three to a line. Below 1024 px
    the list scrolls under its pinned column as before, and is cards on a phone.
    Guarded by admissions-list-layout.spec.ts. */
 @media (min-width: 1024px) {
@@ -1010,7 +1010,12 @@ td:has(> .action-group) {
     .admitted-cell {
       white-space: nowrap;
     }
-    .action-group {
+  }
+  // r94 (e2e/layout-overflow.spec.ts): where the list has the room, at 1440 px and wider, a row's
+  // actions stay one line of icons (up to six). On a laptop they wrap three to a line, inside
+  // their own cell: the cap comes with the wrap (review of #1808).
+  @include desktop-fit.compact {
+    .list-panel .data-table .action-group {
       @include desktop-fit.action-rows(3);
       margin-left: auto;
     }

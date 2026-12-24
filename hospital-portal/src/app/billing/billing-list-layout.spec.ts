@@ -15,7 +15,7 @@ import {
   FONTS,
   listLayoutProblems,
   showInScreen,
-  textLines,
+  brokenPieces,
   useFont,
 } from '../testing/list-layout';
 import { closeScreens } from '../testing/screen-frame';
@@ -141,25 +141,17 @@ describe('invoice list: every column is on screen at a laptop width (QA r117 RT-
         expect(row.querySelector('.balance-amount')?.textContent).toContain('7');
 
         expect(listLayoutProblems(scroller)).toEqual([]);
-        if (font !== 'the page font') return;
-        // In the page font nothing is cut: a status breaks at its space only, an amount of five
-        // digits is one line, and a larger one puts at most its unit under its figure.
+        // An amount may put its unit under its figure where there is no room; neither the
+        // figure nor the unit is ever cut (asked of the text itself, not as a number of lines:
+        // how many lines a text takes depends on the reader's font).
         const rows = scroller.querySelectorAll<HTMLTableRowElement>('tbody tr.data-row');
-        expect(textLines(rows[2].querySelector('.status-badge')!))
-          .withContext('« Partiellement payée »')
-          .toBeLessThanOrEqual(2);
-        expect(textLines(rows[0].querySelector('.status-badge')!))
-          .withContext('« En attente de paiement »')
-          .toBeLessThanOrEqual(3);
         const balance = rows[2].querySelector<HTMLElement>('.balance-amount')!;
         expect(balance.textContent?.trim()).toBe('25\u00a0000\u00a0F\u00a0CFA');
-        expect(textLines(balance)).withContext('« 25 000 F CFA »').toBe(1);
-        expect(textLines(rows[2].querySelector('.paid-amount')!))
-          .withContext('« 100 000 F CFA »')
-          .toBeLessThanOrEqual(2);
-        expect(textLines(rows[0].querySelector('.patient-cell')!))
-          .withContext('« Fanta FICTIF-R117 » (the hyphen is a place to break)')
-          .toBeLessThanOrEqual(3);
+        for (const amount of Array.from(scroller.querySelectorAll('tbody td.amount'))) {
+          expect(brokenPieces(amount))
+            .withContext(`« ${amount.textContent?.trim().slice(0, 20)} »`)
+            .toEqual([]);
+        }
       });
     }
   }

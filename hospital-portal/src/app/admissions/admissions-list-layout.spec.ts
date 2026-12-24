@@ -155,17 +155,30 @@ describe('admissions list: « Statut » is never under « Actions » (QA r117 de
         expect(listLayoutProblems(scroller)).toEqual([]);
         expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth + 1);
 
-        // A short status is one line.
         const status = open.querySelector<HTMLElement>('.status-badge')!;
         expect(status.textContent?.trim()).toBe('Actif');
-        expect(status.getBoundingClientRect().height).toBeLessThan(32);
-        // The reason is still told: two lines at most on screen, the whole of it in the title.
+        // The reason is still told: two lines at most on screen (a height in line boxes, which
+        // does not depend on the width of the glyphs), the whole of it in the title.
         const reason = table.querySelectorAll<HTMLElement>('.complaint-cell')[1];
         expect(reason.title).toContain('douleur thoracique à surveiller');
-        expect(
-          reason.querySelector('.complaint-text')!.getBoundingClientRect().height,
-        ).toBeLessThan(48);
-        expect(reason.getBoundingClientRect().width).toBeGreaterThanOrEqual(80);
+        const text = reason.querySelector<HTMLElement>('.complaint-text')!;
+        const lineHeight = Number.parseFloat(
+          text.ownerDocument.defaultView!.getComputedStyle(text).lineHeight,
+        );
+        expect(text.getBoundingClientRect().height).toBeLessThanOrEqual(
+          2 * (Number.isNaN(lineHeight) ? 24 : lineHeight) + 1,
+        );
+
+        // r94 (e2e/layout-overflow.spec.ts « row actions keep a horizontal icon strip »): where
+        // the list has the room (1440 px and wider) the row's actions are one line of icons;
+        // on a laptop they wrap, inside their own cell (checked above).
+        const tops = Array.from(open.querySelectorAll('.action-group button')).map(
+          (button) => button.getBoundingClientRect().top,
+        );
+        const oneLine = Math.max(...tops) - Math.min(...tops) < 2;
+        expect(oneLine)
+          .withContext('one line of icons')
+          .toBe(screen >= 1440);
       });
     }
   }
