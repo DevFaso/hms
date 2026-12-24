@@ -62,7 +62,8 @@ public interface BillingInvoiceService {
     Page<BillingInvoiceResponseDTO> getInvoicesByHospitalId(UUID hospitalId, Pageable pageable, Locale locale);
     List<BillingInvoiceResponseDTO> getOverdueInvoices(LocalDate referenceDate, Locale locale);
     BillingInvoiceResponseDTO updateInvoice(UUID id, BillingInvoiceRequestDTO dto, Locale locale);
-    void deleteInvoice(UUID id, Locale locale);
+    /** {@code seenState}: the state the draft was shown with ({@code InvoiceState}). */
+    void deleteInvoice(UUID id, String seenState, Locale locale);
 
     // helper used by InvoiceItemService to keep totals in sync
     void recomputeAndPersistTotals(UUID invoiceId);

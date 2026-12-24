@@ -163,9 +163,9 @@
             }}
           </p>
         }
-        @if (b.warningCount) {
+        @if (warningPoints().length) {
           <p class="claims-warning" data-testid="claim-batch-warnings">
-            {{ 'INSURER_CLAIMS.BATCH.WARNINGS' | translate: { count: b.warningCount } }}
+            {{ 'INSURER_CLAIMS.BATCH.WARNINGS' | translate: { count: warningPoints().length } }}
           </p>
           <!-- QA r117 M-07: which points, and on which invoices. -->
           <ul class="claims-warning-list" data-testid="claim-batch-warning-list">

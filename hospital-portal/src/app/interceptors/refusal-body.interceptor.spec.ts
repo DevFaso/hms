@@ -55,7 +55,7 @@ describe('refusalBodyInterceptor', () => {
   });
 
   it('an invoice that cannot be deleted says why, with the reason on its field', async () => {
-    const err = await refused(billing.deleteInvoice('inv-1'), (request) =>
+    const err = await refused(billing.deleteInvoice('inv-1', 'state-1'), (request) =>
       request.flush(
         JSON.stringify({ message: 'Demande refusée', fieldErrors: { reason: REASON } }),
         conflict,
@@ -73,7 +73,7 @@ describe('refusalBodyInterceptor', () => {
 
   it('leaves a body that is not a JSON object as it came, and a JSON request alone', async () => {
     for (const body of ['Bad gateway', '"text"']) {
-      const err = await refused(billing.deleteInvoice('inv-1'), (request) =>
+      const err = await refused(billing.deleteInvoice('inv-1', 'state-1'), (request) =>
         request.flush(body, conflict),
       );
       expect(err.error).toBe(body);

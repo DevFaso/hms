@@ -106,7 +106,7 @@ class BillingInvoiceControllerPdfTest {
             .thenReturn("Facture <b>X</b> supprimée avec succès");
 
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                .delete("/billing-invoices/{id}", invoiceId).header(HttpHeaders.ACCEPT_LANGUAGE, "fr"))
+                .delete("/billing-invoices/{id}", invoiceId).param("seenState", "shown").header(HttpHeaders.ACCEPT_LANGUAGE, "fr"))
             .andExpect(status().isOk())
             .andExpect(content().string(containsString("supprimée avec succès")))
             .andExpect(content().string(containsString("&lt;b&gt;")))

@@ -137,6 +137,27 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
 /** QA R116-P2-01: the kinds of order whose cancellation can take a line off or flag it. */
 const CANCELLED_ORDER_TYPES = ['LAB_ORDER', 'IMAGING_ORDER', 'PROCEDURE_ORDER', 'TRANSFUSION'];
 
+/** A write refused because what it was made from is no longer there: changed (409) or gone (404). */
+function isStale(err: unknown): boolean {
+  return err instanceof HttpErrorResponse && (err.status === 409 || err.status === 404);
+}
+
+/**
+ * RT-H: whether the invoice read now is the one that was on screen. A row of the list has no state: what it shows is
+ * compared instead.
+ */
+function sameAsShown(shown: BillingInvoiceResponse, now: BillingInvoiceResponse): boolean {
+  if (shown.state && now.state) return shown.state === now.state;
+  return (
+    shown.status === now.status &&
+    Number(shown.totalAmount ?? 0) === Number(now.totalAmount ?? 0) &&
+    Number(shown.amountPaid ?? 0) === Number(now.amountPaid ?? 0) &&
+    (shown.patientId ?? null) === (now.patientId ?? null) &&
+    shown.invoiceDate === now.invoiceDate &&
+    shown.dueDate === now.dueDate
+  );
+}
+
 @Component({
   selector: 'app-billing',
   standalone: true,
@@ -691,6 +712,7 @@ export class BillingComponent implements OnInit {
         amount: amount || null,
         reason,
         invoiceItemId: type === 'CREDIT_NOTE' ? line : null,
+        seenState: inv.state ?? undefined,
       })
       .subscribe({
         next: (updated) => {
@@ -707,6 +729,12 @@ export class BillingComponent implements OnInit {
           this.toast.error(
             refusalReason(err) ?? this.translate.instant('BILLING.ADJUSTMENT_FAILED'),
           );
+          // The other tab's discount is shown before another can be given.
+          if (isStale(err)) {
+            this.resetAdjustment();
+            this.readDetail(inv.id);
+            this.loadAdjustments(inv.id);
+          }
         },
       });
   }
@@ -799,6 +827,7 @@ export class BillingComponent implements OnInit {
   unpricedLines = signal<string | null>(null);
 
   openCreate(): void {
+    this.formRead?.unsubscribe();
     this.unpricedLines.set(null);
     this.form = this.emptyForm();
     // One key per form: a double click or a retry creates one invoice (QA D94).
@@ -811,7 +840,44 @@ export class BillingComponent implements OnInit {
     this.showModal.set(true);
   }
 
+  /** The read a form or a deletion is opened on; a later one replaces it. */
+  private formRead?: Subscription;
+
+  /**
+   * RT-H: an edit, an issue or a deletion is of the invoice the cashier was looking at. It is read again, and when it
+   * is no longer that one nothing opens: it is shown as it is now, with a message. The form then carries its state, so
+   * the server refuses it (409) if anything changes before it is confirmed.
+   */
+  private withCurrent(
+    inv: BillingInvoiceResponse,
+    then: (current: BillingInvoiceResponse) => void,
+  ): void {
+    this.formRead?.unsubscribe();
+    this.formRead = this.billingService.getInvoice(inv.id).subscribe({
+      next: (current) => {
+        if (sameAsShown(inv, current)) {
+          then(current);
+          return;
+        }
+        this.toast.error(this.translate.instant('BILLING.CHANGED_MEANWHILE'));
+        if (this.selectedInvoice()?.id === current.id) {
+          this.selectedInvoice.set(current);
+          this.loadItems(current.id);
+        }
+        this.invoices.update((list) => list.map((i) => (i.id === current.id ? current : i)));
+        this.refreshStats();
+        this.applyFilter();
+      },
+      error: (err: unknown) =>
+        this.toast.error(refusalReason(err) ?? this.translate.instant('BILLING.LOAD_FAILED')),
+    });
+  }
+
   openEdit(inv: BillingInvoiceResponse): void {
+    this.withCurrent(inv, (current) => this.showEditForm(current));
+  }
+
+  private showEditForm(inv: BillingInvoiceResponse): void {
     this.unpricedLines.set(null);
     this.form = {
       patientId: inv.patientId ?? '',
@@ -822,6 +888,7 @@ export class BillingComponent implements OnInit {
       notes: inv.notes,
       // QA D148: the visit link survives an edit.
       encounterReference: inv.encounterCode ?? undefined,
+      seenState: inv.state ?? undefined,
     };
     this.formPatient.set(
       inv.patientId
@@ -851,9 +918,11 @@ export class BillingComponent implements OnInit {
   /** Prepare the existing edit flow for issue; the user still confirms the save. */
   openIssue(inv: BillingInvoiceResponse): void {
     if (!this.canEdit || inv.status !== 'DRAFT') return;
-    this.closeDetail();
-    this.openEdit(inv);
-    this.form.status = 'SENT';
+    this.withCurrent(inv, (current) => {
+      this.closeDetail();
+      this.showEditForm(current);
+      this.form.status = 'SENT';
+    });
   }
 
   onPatientPicked(p: PatientResponse | null): void {
@@ -966,6 +1035,14 @@ export class BillingComponent implements OnInit {
           focusWhenRendered(this.host.nativeElement, `#${UNPRICED_REASON_ID}`);
           return;
         }
+        // RT-H: the invoice changed since this form was opened: nothing was written. The form closes on it and the
+        // list is read again, so the next one starts from the lines and the total there are now.
+        if (this.editing() && err.status === 409) {
+          this.toast.error(refusalReason(err) ?? this.translate.instant('BILLING.SAVE_FAILED'));
+          this.closeModal();
+          this.reloadInvoicesAfterChange(this.page());
+          return;
+        }
         // QA D529: the stay already has an invoice. Billed twice only on purpose.
         if (!this.editing() && err.status === 409 && !this.form.supplementary) {
           const why = refusalReason(err) ?? '';
@@ -985,8 +1062,10 @@ export class BillingComponent implements OnInit {
   }
 
   confirmDelete(inv: BillingInvoiceResponse): void {
-    this.deletingInv.set(inv);
-    this.showDeleteConfirm.set(true);
+    this.withCurrent(inv, (current) => {
+      this.deletingInv.set(current);
+      this.showDeleteConfirm.set(true);
+    });
   }
   cancelDelete(): void {
     this.showDeleteConfirm.set(false);
@@ -994,7 +1073,8 @@ export class BillingComponent implements OnInit {
   }
   executeDelete(): void {
     this.deleting.set(true);
-    this.billingService.deleteInvoice(this.deletingInv()!.id).subscribe({
+    const draft = this.deletingInv()!;
+    this.billingService.deleteInvoice(draft.id, draft.state ?? '').subscribe({
       next: () => {
         this.toast.success(this.translate.instant('BILLING.DELETED'));
         this.cancelDelete();
@@ -1004,6 +1084,10 @@ export class BillingComponent implements OnInit {
       error: (err: unknown) => {
         this.toast.error(refusalReason(err) ?? this.translate.instant('BILLING.DELETE_FAILED'));
         this.deleting.set(false);
+        if (isStale(err)) {
+          this.cancelDelete();
+          this.reloadInvoicesAfterChange(this.page());
+        }
       },
     });
   }
@@ -1279,6 +1363,7 @@ export class BillingComponent implements OnInit {
   }
 
   closeDetail(): void {
+    this.formRead?.unsubscribe();
     this.selectedInvoice.set(null);
     this.items.set([]);
     this.payments.set([]);
@@ -1325,9 +1410,12 @@ export class BillingComponent implements OnInit {
    */
   lineReasonKey(item: InvoiceItemResponse): string {
     if (!this.isTariffLine(item)) return 'BILLING.HAND_PRICE_REASON_VALUE';
-    return Number(item.tariffUnitPrice) === Number(item.unitPrice)
-      ? 'BILLING.ADDED_LINE_REASON_VALUE'
-      : 'BILLING.OVERRIDE_REASON_VALUE';
+    if (Number(item.tariffUnitPrice) !== Number(item.unitPrice))
+      return 'BILLING.OVERRIDE_REASON_VALUE';
+    // Not marked: the quantity's reason, or a line typed before the mark existed (V744). Only its words are known.
+    return item.addedByHand === false
+      ? 'BILLING.LINE_REASON_VALUE'
+      : 'BILLING.ADDED_LINE_REASON_VALUE';
   }
 
   /**
@@ -1431,6 +1519,15 @@ export class BillingComponent implements OnInit {
     return this.canEdit && inv.status === 'DRAFT';
   }
 
+  /** RT-H: why the lines of an invoice no longer change, for someone who could change a draft's. */
+  linesLockedKey(inv: BillingInvoiceResponse): string | null {
+    if (!this.canEdit || inv.status === 'DRAFT') return null;
+    if (inv.status === 'CANCELLED') return 'BILLING.LINES_LOCKED_CANCELLED';
+    return Number(inv.amountPaid ?? 0) > 0
+      ? 'BILLING.LINES_LOCKED_PAID'
+      : 'BILLING.LINES_LOCKED_ISSUED';
+  }
+
   addItem(): void {
     const inv = this.selectedInvoice();
     if (!inv || this.itemSaving()) return;
@@ -1483,20 +1580,15 @@ export class BillingComponent implements OnInit {
         ...(this.newItemPriceListItemId()
           ? { priceListItemId: this.newItemPriceListItemId() }
           : {}),
+        seenState: inv.state ?? undefined,
       })
       .subscribe({
         next: () => {
-          this.itemSaving.set(false);
           this.resetNewItem();
           this.toast.success(this.translate.instant('BILLING.ITEM_ADDED'));
           this.refreshSelected(inv.id);
         },
-        error: (err: HttpErrorResponse) => {
-          this.itemSaving.set(false);
-          this.toast.error(
-            refusalReason(err) ?? this.translate.instant('BILLING.ITEM_SAVE_FAILED'),
-          );
-        },
+        error: (err: HttpErrorResponse) => this.lineRefused(err, inv.id),
       });
   }
 
@@ -1519,11 +1611,31 @@ export class BillingComponent implements OnInit {
 
   /** The line's price changes only with a reason: a price-list line, or (QA D2703) an unpriced one. */
   lineNeedsReason(item: InvoiceItemResponse): boolean {
-    return this.isTariffLine(item) || this.isUnpricedLine(item);
+    return (
+      this.isTariffLine(item) || this.isUnpricedLine(item) || this.quantityReasonRequired(item)
+    );
+  }
+
+  /** RT-H: a line the system posted says what was done: its quantity changes only with a reason, like its price. */
+  quantityReasonRequired(item: InvoiceItemResponse): boolean {
+    const quantity = this.editLineQuantity();
+    return (
+      item.addedByHand === false &&
+      quantity !== null &&
+      Number(quantity) !== Number(item.quantity ?? 1)
+    );
+  }
+
+  /** One field, the reason: what its absence says depends on what changed. */
+  private missingReasonKey(item: InvoiceItemResponse): string {
+    return this.quantityReasonRequired(item)
+      ? 'BILLING.QUANTITY_REASON_REQUIRED'
+      : 'BILLING.OVERRIDE_REASON_REQUIRED';
   }
 
   /** Whether the price now typed overrides the price list, or prices an unpriced line, so a reason is required. */
   overrideReasonRequired(item: InvoiceItemResponse): boolean {
+    if (this.quantityReasonRequired(item)) return true;
     const price = this.editLineUnitPrice();
     if (price === null) return false;
     if (this.isUnpricedLine(item)) return Number(price) > 0;
@@ -1589,7 +1701,7 @@ export class BillingComponent implements OnInit {
       if (reasonMissing) {
         refusals.push({
           id: 'line-edit-override-reason',
-          message: this.translate.instant('BILLING.OVERRIDE_REASON_REQUIRED'),
+          message: this.translate.instant(this.missingReasonKey(item)),
         });
       }
       refuseFields(
@@ -1615,10 +1727,10 @@ export class BillingComponent implements OnInit {
         ...(this.lineNeedsReason(item)
           ? { overrideReason: this.editLineOverrideReason().trim() || undefined }
           : {}),
+        seenState: item.state ?? undefined,
       })
       .subscribe({
         next: () => {
-          this.itemSaving.set(false);
           this.editingLineId.set(null);
           this.toast.success(this.translate.instant('BILLING.ITEM_UPDATED'));
           // QA D1343 (round 29): the lines reload (the table leaves under its
@@ -1626,12 +1738,7 @@ export class BillingComponent implements OnInit {
           // once it is rendered again, not to the dialog box.
           this.refreshSelected(inv.id, item.id);
         },
-        error: (err: HttpErrorResponse) => {
-          this.itemSaving.set(false);
-          this.toast.error(
-            refusalReason(err) ?? this.translate.instant('BILLING.ITEM_SAVE_FAILED'),
-          );
-        },
+        error: (err: HttpErrorResponse) => this.lineRefused(err, inv.id),
       });
   }
 
@@ -1679,21 +1786,35 @@ export class BillingComponent implements OnInit {
     const inv = this.selectedInvoice();
     if (!inv || this.itemSaving()) return;
     this.itemSaving.set(true);
-    this.billingService.deleteInvoiceItem(item.id, reason).subscribe({
+    this.billingService.deleteInvoiceItem(item.id, item.state ?? '', reason).subscribe({
       next: () => {
-        this.itemSaving.set(false);
         this.cancelRemoveLine();
         this.toast.success(this.translate.instant('BILLING.ITEM_REMOVED'));
         this.refreshSelected(inv.id);
       },
-      error: (err: HttpErrorResponse) => {
-        this.itemSaving.set(false);
-        this.toast.error(refusalReason(err) ?? this.translate.instant('BILLING.ITEM_SAVE_FAILED'));
-      },
+      error: (err: HttpErrorResponse) => this.lineRefused(err, inv.id),
     });
   }
 
-  /** Re-read the invoice after a line change: the server recomputed its total. */
+  /**
+   * RT-H: a line write refused because the line or the invoice changed meanwhile (409), or the line is gone (404):
+   * the open row closes and the invoice is shown as it is now. Any other refusal leaves what was typed.
+   */
+  private lineRefused(err: HttpErrorResponse, invoiceId: string): void {
+    this.toast.error(refusalReason(err) ?? this.translate.instant('BILLING.ITEM_SAVE_FAILED'));
+    if (!isStale(err)) {
+      this.itemSaving.set(false);
+      return;
+    }
+    this.cancelEditLine();
+    this.cancelRemoveLine();
+    this.refreshSelected(invoiceId);
+  }
+
+  /**
+   * Re-read the invoice after a line change: the server recomputed its total. The next line write waits for it: made
+   * from the state before, it would be refused.
+   */
   private refreshSelected(invoiceId: string, focusLineId?: string): void {
     this.loadItems(invoiceId, focusLineId);
     this.detailRead?.unsubscribe();
@@ -1703,8 +1824,12 @@ export class BillingComponent implements OnInit {
         this.invoices.update((list) => list.map((i) => (i.id === updated.id ? updated : i)));
         this.refreshStats();
         this.applyFilter();
+        this.itemSaving.set(false);
       },
-      error: () => this.toast.error(this.translate.instant('BILLING.LOAD_FAILED')),
+      error: () => {
+        this.itemSaving.set(false);
+        this.toast.error(this.translate.instant('BILLING.LOAD_FAILED'));
+      },
     });
   }
 
@@ -1726,6 +1851,8 @@ export class BillingComponent implements OnInit {
     this.refreshStats();
     this.applyFilter();
     this.loadPayments(updated.id);
+    // The answer of a payment or a discount has no state: the detail is read again for it.
+    this.readDetail(updated.id);
   }
 
   confirmPendingPayment(p: PaymentRow): void {

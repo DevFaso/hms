@@ -115,6 +115,32 @@ class InvoiceLoadScopeGuardTest {
             .isEqualTo(new TreeSet<>(LOCKED_BY_ID.keySet()));
     }
 
+    /** A lock at « any hospital »: only the super-admin's null, which {@code requireActiveHospitalId} answers. */
+    static final Pattern AT_NO_HOSPITAL = Pattern.compile(
+        "\\b(?:findLockedForStaff|findLockedAtHospital|findEncounterIdOf|lockVisitOf|lockedAfterItsVisit)"
+            + "\\(\\s*+[\\w.()]++\\s*+,\\s*+(?:\\(\\s*+(?:java\\.util\\.)?+UUID\\s*+\\)\\s*+)?+null\\b");
+
+    @Test
+    @DisplayName("review of #1801: no lock on an invoice is asked for at no hospital: null reads every hospital's")
+    void noLockIsAskedForAtNoHospital() throws IOException {
+        for (String written : List.of("findLockedForStaff(id, null)", "findLockedForStaff(invoice.getId(),\n  null)",
+                "lockVisitOf(id, (UUID) null)", "findLockedAtHospital(id, null)")) {
+            assertThat(AT_NO_HOSPITAL.matcher(written).find()).as(written).isTrue();
+        }
+        assertThat(AT_NO_HOSPITAL.matcher("lockedAfterItsVisit(id, activeHospitalId, null)").find()).isFalse();
+        List<String> offenders = new ArrayList<>();
+        try (java.util.stream.Stream<Path> files = Files.walk(Path.of("src/main/java/com/example/hms"))) {
+            for (Path file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
+                Matcher found = AT_NO_HOSPITAL.matcher(com.example.hms.testsupport.SourceScan.stripComments(
+                    Files.readString(file, StandardCharsets.UTF_8)));
+                while (found.find()) {
+                    offenders.add(file.getFileName() + ": " + found.group());
+                }
+            }
+        }
+        assertThat(offenders).as("name the acting hospital (requireActiveHospitalId)").isEmpty();
+    }
+
     private static String enclosingMethod(List<String> lines, int from) {
         for (int i = from; i >= 0; i--) {
             Matcher m = METHOD.matcher(lines.get(i));
