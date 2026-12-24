@@ -391,7 +391,19 @@ public class BpaRuleEngine {
         if (waiting.isEmpty()) {
             return java.util.Map.of();
         }
-        List<Object[]> rows = prescriptionRepository.findSupplyHistory(waiting, HANDED_OVER, RELEASED);
+        List<Object[]> rows;
+        try {
+            rows = prescriptionRepository.findSupplyHistory(waiting, HANDED_OVER, RELEASED);
+        } catch (RuntimeException ex) {
+            if (failFast) {
+                throw ex;
+            }
+            // Review: one failed read must not silence every other advisory of the chart. With no supply history
+            // an order still waiting reads as not supplied, so the malaria advisory leans to firing. Nothing of
+            // the patient or of the orders is logged: the exception's type only.
+            logger.error("BPA read of the supply history threw {}", ex.getClass().getSimpleName());
+            return java.util.Map.of();
+        }
         java.util.Map<UUID, BpaRuleContext.OrderSupply> supply = new java.util.HashMap<>();
         if (rows != null) {
             for (Object[] row : rows) {

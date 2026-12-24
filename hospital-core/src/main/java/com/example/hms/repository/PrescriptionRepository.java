@@ -676,6 +676,13 @@ public interface PrescriptionRepository extends JpaRepository<Prescription, UUID
      * in one query: the newest {@code dispensedAt} among its fills in {@code handedOver}, and the newest decision
      * time among its refill requests in {@code released}. Either is null when there is none. The ids are orders the
      * caller already read; nothing of the fill or the request but its time is returned.
+     *
+     * <p>Deliberately not narrowed to the fills of one hospital's pharmacies. The question is whether the patient
+     * holds medicine for the order, and a fill belongs to its order wherever it was handed over: the order of
+     * another hospital the caller reads under the record-sharing rules is supplied by that hospital's pharmacy,
+     * and an order of this hospital filled elsewhere was filled all the same. A hospital predicate would make
+     * the malaria advisory call such a patient untreated. Access is decided where the ids are read (the caller
+     * passes only orders it may see); this query adds a time to them and nothing else.
      */
     @Query("SELECT p.id, "
         + "(SELECT MAX(d.dispensedAt) FROM Dispense d WHERE d.prescription.id = p.id AND d.status IN :handedOver), "
