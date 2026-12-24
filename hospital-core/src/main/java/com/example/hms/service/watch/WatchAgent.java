@@ -91,7 +91,7 @@ public abstract class WatchAgent {
     }
 
     private static WatchVerdict notUsedEnough(WatchFinding finding, LocalDateTime now) {
-        return finding.getFirstSeenAt().isBefore(now.minus(GIVE_UP)) ? WatchVerdict.GONE : WatchVerdict.UNDECIDED;
+        return finding.getLastSeenAt().isBefore(now.minus(GIVE_UP)) ? WatchVerdict.GONE : WatchVerdict.UNDECIDED;
     }
 
     private WatchVerdict checkSlowAgain(WatchFinding finding, LocalDateTime now) {

@@ -252,6 +252,14 @@ class WatchAgentsIT {
             counterSale(jdbc, repeated, pharmacy, seller, now.minusMinutes(5).plusSeconds(1));
             assertThat(pharmacyAgent.readRecords(now.minusMinutes(30), now)).singleElement()
                 .satisfies(signal -> assertThat(signal.referenceId()).isEqualTo(repeated));
+
+            jdbc.update("UPDATE clinical.pharmacy_sales SET currency = 'EUR' WHERE id = ?", repeated);
+            assertThat(pharmacyAgent.readRecords(now.minusMinutes(30), now)).as("another currency").isEmpty();
+
+            jdbc.update("UPDATE clinical.pharmacy_sales SET currency = 'XOF', patient_id = ?", UUID.randomUUID());
+            assertThat(pharmacyAgent.readRecords(now.minusMinutes(30), now)).as("one buyer, one pharmacy").hasSize(1);
+            jdbc.update("UPDATE clinical.pharmacy_sales SET pharmacy_id = ? WHERE id = ?", UUID.randomUUID(), repeated);
+            assertThat(pharmacyAgent.readRecords(now.minusMinutes(30), now)).as("two pharmacies").isEmpty();
         });
     }
 

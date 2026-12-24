@@ -24,7 +24,10 @@ public interface WatchFindingRepository extends JpaRepository<WatchFinding, UUID
     record MovementRow(UUID lotId, LocalDateTime createdAt) {
     }
 
-    /** A payment, with what it settles: an invoice, a fill, or for a counter sale its patient, else its pharmacy. */
+    /**
+     * A payment, with what it settles: an invoice, a fill, or for a counter sale its patient, else its pharmacy.
+     * {@code method} is only ever compared: it carries the currency, and for a counter sale the pharmacy.
+     */
     record PaymentRow(UUID id, UUID ownerId, BigDecimal amount, String method, String reference, UUID recordedBy,
                       LocalDateTime createdAt) {
     }
@@ -78,14 +81,16 @@ public interface WatchFindingRepository extends JpaRepository<WatchFinding, UUID
     List<PaymentRow> paymentsOfInvoices(@Param("invoiceIds") Collection<UUID> invoiceIds);
 
     @Query("SELECT new com.example.hms.repository.watch.WatchFindingRepository$PaymentRow("
-        + "p.id, p.dispense.id, p.amount, CAST(p.paymentMethod AS string), p.referenceNumber, p.receivedByUser.id, "
+        + "p.id, p.dispense.id, p.amount, CONCAT(CAST(p.paymentMethod AS string), ' ', p.currency), p.referenceNumber, "
+        + "p.receivedByUser.id, "
         + "p.createdAt) "
         + "FROM PharmacyPayment p WHERE p.createdAt >= :from AND p.createdAt < :to "
         + "AND p.status = com.example.hms.enums.PharmacyPaymentStatus.POSTED")
     List<PaymentRow> pharmacyPayments(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
     @Query("SELECT new com.example.hms.repository.watch.WatchFindingRepository$PaymentRow("
-        + "s.id, COALESCE(s.patient.id, s.pharmacy.id), s.totalAmount, CAST(s.paymentMethod AS string), "
+        + "s.id, COALESCE(s.patient.id, s.pharmacy.id), s.totalAmount, "
+        + "CONCAT(CAST(s.paymentMethod AS string), ' ', s.currency, ' ', CAST(s.pharmacy.id AS string)), "
         + "s.referenceNumber, s.soldByUser.id, s.createdAt) "
         + "FROM PharmacySale s WHERE s.createdAt >= :from AND s.createdAt < :to "
         + "AND s.status = com.example.hms.enums.PharmacySaleStatus.COMPLETED")

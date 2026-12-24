@@ -44,11 +44,15 @@ public class WatchActivityLog {
         this.day = startedAt.toLocalDate();
     }
 
-    public synchronized void note(WatchFunction function, String method, boolean readsOnly, String route, int status,
-                                  long durationMs) {
+    public void note(WatchFunction function, String method, boolean readsOnly, String route, int status, long durationMs) {
+        note(function, method, readsOnly, route, status, status >= 500, durationMs);
+    }
+
+    synchronized void note(WatchFunction function, String method, boolean readsOnly, String route, int status,
+                           boolean failed, long durationMs) {
         LocalDateTime now = now(clock);
         rollDay(now.toLocalDate());
-        WatchActivity activity = new WatchActivity(function, method, readsOnly, route, status, durationMs, now);
+        WatchActivity activity = new WatchActivity(function, method, readsOnly, route, status, failed, durationMs, now);
         if (activity.failed()) {
             keepFailure(unreadFailures.computeIfAbsent(method + " " + route, key -> new ArrayDeque<>()), activity);
         } else {

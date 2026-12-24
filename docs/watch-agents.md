@@ -24,11 +24,13 @@ A second check only reads. It never repeats a person's action, so it cannot crea
 | Duplicate payment | same invoice or fill, amount, method, reference and person within 15 seconds; for a counter sale, same buyer or pharmacy within 5 seconds | still so when read again | Critical |
 
 A payment a patient declared is compared with the ones declared beside it when it is confirmed, however late.
-A record the database refuses is answered 400 but counted as a server error (500), except a duplicate. "Mark as fixed"
-closes an issue; what failed before it opens no new one. A payment or a dispense is reported once only, so correct the
-record first; a dismissed payment is reported again only if it then repeats another one.
+A record the database refuses counts as a server error although it is answered 400, except a duplicate; the finding
+keeps the 400 people got. "Mark as fixed" closes an issue; what failed before it opens no new one. A payment or a dispense
+is reported once only, so correct the record first; a dismissed payment is reported again only if it then repeats another
+one.
 
-These are fixed rules. No AI model is called and nothing leaves the server.
+These are fixed rules. No AI model is called and nothing leaves the server. To find a duplicate, the payment rule compares
+who paid, who recorded it and the reference typed; a finding keeps none of them, only the ids of the two payments.
 
 ## Limits
 
@@ -46,5 +48,8 @@ These are fixed rules. No AI model is called and nothing leaves the server.
 
 ## Turning it on in production
 
-Set `WATCH_AGENTS_ENABLED=true` on the backend service. The table (V745) is already there; the page shows that the agents
+Install the version that brings V750 to V753 while the cash desk and the pharmacy are quiet: each builds an index, and
+waits for the payments or dispenses being saved while new ones wait behind it.
+
+Then set `WATCH_AGENTS_ENABLED=true` on the backend service. The table (V745) is already there; the page shows that the agents
 are off until then.

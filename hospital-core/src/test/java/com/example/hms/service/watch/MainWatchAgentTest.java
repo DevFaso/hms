@@ -361,6 +361,11 @@ class MainWatchAgentTest {
 
         request(200, 14_000);
         roundAfter(1);
+        clock.move(Duration.ofHours(23));
+        request(200, 14_000);
+        roundAfter(3600);
+        assertThat(saved).hasSize(2);
+        assertThat(saved.get(1).getStatus()).as("slow again an hour ago").isEqualTo(WatchFindingStatus.CHECKING);
         roundAfter(24 * 3600);
         assertThat(saved).hasSize(2);
         assertThat(saved.get(1).getStatus()).isEqualTo(WatchFindingStatus.DISMISSED);
@@ -441,9 +446,12 @@ class MainWatchAgentTest {
 
         payments.remove(second); // reversed
         roundAfter(31);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.DISMISSED);
+        payments.add(second);
         roundAfter(15);
         assertThat(only().getStatus()).as("the same pair is not reported twice").isEqualTo(WatchFindingStatus.DISMISSED);
 
+        payments.remove(second);
         payments.add(first); // confirmed now
         roundAfter(15);
         roundAfter(31);

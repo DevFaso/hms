@@ -49,12 +49,14 @@ public class WatchActivityInterceptor implements HandlerInterceptor {
         if (activityLog == null || pattern == null || !(request.getAttribute(STARTED) instanceof Long started)) {
             return;
         }
-        int status = ex != null || rejectedByTheDatabase(request.getAttribute(DispatcherServlet.EXCEPTION_ATTRIBUTE))
-            ? HttpServletResponse.SC_INTERNAL_SERVER_ERROR : response.getStatus();
+        // An exception nobody handled is answered 500 by the container, after this.
+        int status = ex != null ? HttpServletResponse.SC_INTERNAL_SERVER_ERROR : response.getStatus();
+        boolean failed = status >= HttpServletResponse.SC_INTERNAL_SERVER_ERROR
+            || rejectedByTheDatabase(request.getAttribute(DispatcherServlet.EXCEPTION_ATTRIBUTE));
         long durationMs = (System.nanoTime() - started) / 1_000_000;
         WatchFunction.ofRoute(pattern.toString()).ifPresent(function ->
             activityLog.note(function, request.getMethod(), readsOnly(request, handler), pattern.toString(), status,
-                durationMs));
+                failed, durationMs));
     }
 
     /**
