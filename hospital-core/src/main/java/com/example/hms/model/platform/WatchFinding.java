@@ -23,8 +23,8 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * One issue a watch agent reported (V745). It names the route pattern, the response code and at most the id of a
- * record: never a patient, a user, a request body or a query string.
+ * One issue a watch agent reported (V745). It names the route pattern, the response code and at most the ids of
+ * the records concerned: never a patient, a user, a request body or a query string.
  */
 @Entity
 @Table(
@@ -82,6 +82,10 @@ public class WatchFinding extends BaseEntity {
     /** The dispense, payment or counter sale concerned, for the data rules. */
     @Column(name = "reference_id")
     private UUID referenceId;
+
+    /** The payment or counter sale that {@link #referenceId} repeats, for the duplicate rule (V754). */
+    @Column(name = "paired_with_id")
+    private UUID pairedWithId;
 
     @Column(name = "occurrences", nullable = false)
     private int occurrences;
