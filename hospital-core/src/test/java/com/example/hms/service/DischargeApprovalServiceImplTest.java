@@ -671,6 +671,19 @@ class DischargeApprovalServiceImplTest {
         assertThat(approval.getStatus()).isEqualTo(DischargeStatus.CANCELLED);
     }
 
+    /** Review of #1807: any staff record of the requester names the requester (a colleague's: the test below). */
+    @Test
+    void cancel_namingAnotherRecordOfTheRequester() {
+        DischargeApproval approval = buildApproval(DischargeStatus.PENDING);
+        UUID moved = UUID.randomUUID();
+        when(staffRepository.existsByIdAndUser_Id(moved, nurse.getUser().getId())).thenReturn(true);
+        when(dischargeApprovalRepository.findById(approvalId)).thenReturn(Optional.of(approval));
+
+        service.cancel(approvalId, moved, "Patient refused");
+
+        assertThat(approval.getStatus()).isEqualTo(DischargeStatus.CANCELLED);
+    }
+
     @Test
     void cancel_notRequestingNurse_throwsBusiness() {
         DischargeApproval approval = buildApproval(DischargeStatus.PENDING);

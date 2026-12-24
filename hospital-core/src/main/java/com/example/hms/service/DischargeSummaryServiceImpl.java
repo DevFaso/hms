@@ -302,7 +302,8 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
         com.example.hms.security.CallerIdentity.requireAuthor(dischargeSummary.getDischargingProvider(),
             "dischargeSummary.finalize.authorOnly");
         if (providerId != null && !dischargeSummary.getDischargingProvider().getId().equals(providerId)
-                && !ownRecord(dischargeSummary.getDischargingProvider(), providerId)) {
+                && !com.example.hms.service.support.StaffRecords.isTheirs(staffRepository,
+                    dischargeSummary.getDischargingProvider(), providerId)) {
             throw new com.example.hms.exception.ClientSafeAccessDeniedException(
                 com.example.hms.utility.MessageUtil.resolveOrRaw("identity.notCaller"));
         }
@@ -959,11 +960,5 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
             return Boolean.TRUE.equals(summary.getIsFinalized());
         }
         return visit.getStatus() == com.example.hms.enums.EncounterStatus.COMPLETED;
-    }
-
-    /** Whether {@code staffId} is one of the author's own records: theirs may have moved to another hospital (V743). */
-    private boolean ownRecord(Staff author, UUID staffId) {
-        return staffRepository.findById(staffId)
-            .filter(record -> com.example.hms.security.CallerIdentity.sameUser(author, record)).isPresent();
     }
 }

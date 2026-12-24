@@ -319,23 +319,16 @@ class DischargeSummaryServiceImplTest {
 
     /** Review of #1807: any staff record of the author names the author; a colleague's does not. */
     @Test void theAuthorFinalizesNamingAnotherOfTheirRecords() {
-        com.example.hms.model.Staff moved = new com.example.hms.model.Staff();
-        moved.setId(UUID.randomUUID());
-        moved.setUser(staff.getUser());
-        com.example.hms.model.Staff colleague = new com.example.hms.model.Staff();
-        colleague.setId(UUID.randomUUID());
-        colleague.setUser(new com.example.hms.model.User());
-        colleague.getUser().setId(UUID.randomUUID());
-        when(staffRepository.findById(moved.getId())).thenReturn(Optional.of(moved));
-        when(staffRepository.findById(colleague.getId())).thenReturn(Optional.of(colleague));
+        UUID moved = UUID.randomUUID();
+        UUID colleague = UUID.randomUUID();
+        when(staffRepository.existsByIdAndUser_Id(moved, staff.getUser().getId())).thenReturn(true);
         when(dischargeSummaryRepository.findById(summaryId)).thenReturn(Optional.of(summary));
         when(dischargeSummaryRepository.save(any())).thenReturn(summary);
         when(dischargeSummaryMapper.toResponseDTO(any())).thenReturn(responseDTO);
-        UUID theirs = colleague.getId();
-        assertThatThrownBy(() -> service.finalizeDischargeSummary(summaryId, "Dr. Sig", theirs, Locale.ENGLISH))
+        assertThatThrownBy(() -> service.finalizeDischargeSummary(summaryId, "Dr. Sig", colleague, Locale.ENGLISH))
             .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
 
-        service.finalizeDischargeSummary(summaryId, "Dr. Sig", moved.getId(), Locale.ENGLISH);
+        service.finalizeDischargeSummary(summaryId, "Dr. Sig", moved, Locale.ENGLISH);
         assertThat(summary.getIsFinalized()).isTrue();
     }
 

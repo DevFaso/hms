@@ -178,6 +178,9 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
     /** Review of #1732, round 12: is this staff member of this hospital (active or not)? Asked before locking them. */
     boolean existsByIdAndHospital_Id(UUID id, UUID hospitalId);
 
+    /** Whether the record is this account's own, at whatever hospital it is now; ask {@code StaffRecords.isTheirs}. */
+    boolean existsByIdAndUser_Id(UUID id, UUID userId);
+
     /** QA D4282: an active staff row, only when it belongs to {@code hospitalId}. */
     Optional<Staff> findByIdAndHospital_IdAndActiveTrue(UUID id, UUID hospitalId);
 

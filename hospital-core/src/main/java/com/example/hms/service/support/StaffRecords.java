@@ -73,6 +73,15 @@ public final class StaffRecords {
             ? pinned : staff.getHospital().getId()));
     }
 
+    /**
+     * Whether {@code staffId}, an id a request names, is a record of the same account as {@code author}: theirs may be
+     * of another hospital now. Anybody else's, like an unknown one, is not; the record itself is not read.
+     */
+    public static boolean isTheirs(StaffRepository records, Staff author, UUID staffId) {
+        return staffId != null && author != null && author.getUser() != null && author.getUser().getId() != null
+            && records.existsByIdAndUser_Id(staffId, author.getUser().getId());
+    }
+
     /** {@code hospitalId}, or for a super-admin reading every hospital ({@code null}) the record's own. */
     public static UUID hospitalOr(StaffRepository records, UUID hospitalId, UUID staffId) {
         return hospitalId != null || staffId == null ? hospitalId : records.findHospitalIdNow(staffId).orElse(null);

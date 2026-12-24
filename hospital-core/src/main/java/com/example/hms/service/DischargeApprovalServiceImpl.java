@@ -276,7 +276,8 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
         // QA D1112: the refusal names the rule (the requesting nurse withdraws
         // her own request), in the reader's language.
         if (cancelledByStaffId != null && !Objects.equals(approval.getNurse().getId(), cancelledByStaffId)
-                && !ownRecord(approval.getNurse(), cancelledByStaffId)) {
+                && !com.example.hms.service.support.StaffRecords.isTheirs(staffRepository,
+                    approval.getNurse(), cancelledByStaffId)) {
             throw new com.example.hms.exception.ClientSafeAccessDeniedException(
                 com.example.hms.utility.MessageUtil.resolveOrRaw(CANCEL_REQUESTER_ONLY));
         }
@@ -391,11 +392,5 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
      */
     private void requireCallerUnlessSuperAdmin(Staff staff) {
         com.example.hms.security.CallerIdentity.requireCallerUnlessSuperAdmin(staff);
-    }
-
-    /** Whether {@code staffId} is one of the author's own records: theirs may have moved to another hospital (V743). */
-    private boolean ownRecord(Staff author, UUID staffId) {
-        return staffRepository.findById(staffId)
-            .filter(record -> com.example.hms.security.CallerIdentity.sameUser(author, record)).isPresent();
     }
 }

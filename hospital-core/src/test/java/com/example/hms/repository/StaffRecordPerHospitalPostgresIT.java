@@ -483,4 +483,18 @@ class StaffRecordPerHospitalPostgresIT {
             entities.flush();
         })).hasStackTraceContaining("Staff.hospital must match Prescription.hospital");
     }
+
+    @Test
+    @DisplayName("review of #1807: a record of theirs at another hospital is theirs; another person's, or an unknown one, is not")
+    void aRecordIsTheirsByItsAccount() {
+        UUID stranger = record(account(), hospitalA, "LIC-Y" + tag(UUID.randomUUID()), 1);
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            var author = staff.findById(atA).orElseThrow();
+            assertThat(com.example.hms.service.support.StaffRecords.isTheirs(staff, author, atB)).isTrue();
+            for (UUID other : new UUID[] {stranger, UUID.randomUUID(), null}) {
+                assertThat(com.example.hms.service.support.StaffRecords.isTheirs(staff, author, other)).isFalse();
+            }
+            assertThat(com.example.hms.service.support.StaffRecords.isTheirs(staff, null, atB)).isFalse();
+        });
+    }
 }
