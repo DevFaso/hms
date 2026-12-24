@@ -288,6 +288,15 @@ describe('WatchComponent', () => {
     typed.value = 'Awa #1781';
     typed.dispatchEvent(new Event('input'));
     expect(typed.value).withContext('digits only').toBe('1781');
+    // The browser applies a limit on the field before the filter: a pasted « PR #1790 » would lose its last digit.
+    expect(typed.hasAttribute('maxlength'))
+      .withContext('the length is cut after the filter')
+      .toBeFalse();
+    typed.value = 'PR #123456789';
+    typed.dispatchEvent(new Event('input'));
+    expect(typed.value).withContext('seven digits at most').toBe('1234567');
+    typed.value = 'Awa #1781';
+    typed.dispatchEvent(new Event('input'));
     press('[data-testid="confirm-dialog-confirm"]');
     expect(service.resolve).toHaveBeenCalledOnceWith('f-1', 1781);
 
