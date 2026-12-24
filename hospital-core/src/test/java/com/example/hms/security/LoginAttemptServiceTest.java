@@ -269,14 +269,15 @@ class LoginAttemptServiceTest {
     void aLockIsToldOnceAndAListenerThatBreaksChangesNothing() {
         java.util.concurrent.atomic.AtomicInteger told = new java.util.concurrent.atomic.AtomicInteger();
         service.setLockListener(told::incrementAndGet);
+        // An e-mail counts in two buckets, its address and its account: both lock on the same wrong password.
         UUID id = UUID.randomUUID();
-        account("nurse1", id);
+        account("nurse1@example.org", id);
 
-        fail("nurse1", LoginAttemptService.MAX_ATTEMPTS - 1);
+        fail("nurse1@example.org", LoginAttemptService.MAX_ATTEMPTS - 1);
         assertThat(told).hasValue(0);
-        fail("nurse1", 1);
+        fail("nurse1@example.org", 1);
         assertThat(told).as("the name and the account lock together: one lock").hasValue(1);
-        fail("nurse1", 3);
+        fail("nurse1@example.org", 3);
         assertThat(told).as("wrong passwords on a locked account lock nothing new").hasValue(1);
 
         service.setLockListener(() -> {
