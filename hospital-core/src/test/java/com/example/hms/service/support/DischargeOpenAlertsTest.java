@@ -133,6 +133,39 @@ class DischargeOpenAlertsTest {
     }
 
     @Test
+    void rtF03_anAlertTypeStandingAloneStartsWithACapital() {
+        ObstetricAlertEscalation labour = ObstetricAlertEscalation.builder().hospitalId(HOSPITAL).patientId(PATIENT)
+            .sourceType(ObstetricAlertEscalationService.SOURCE_PARTOGRAPH).alertType("FETAL_HEART_RATE")
+            .alertMessage("FHR 90").build();
+        ObstetricAlertEscalation stored = ObstetricAlertEscalation.builder().hospitalId(HOSPITAL).patientId(PATIENT)
+            .typeLabel("départ sans transmission").alertMessage("…").build();
+        when(rows.findOpenOfPatient(HOSPITAL, PATIENT)).thenReturn(List.of(labour, stored));
+
+        LocaleContextHolder.setLocale(Locale.FRENCH);
+        assertThat(alerts.openAt(PATIENT, HOSPITAL)).extracting(DischargeOpenAlertDTO::label)
+            .containsExactlyInAnyOrder("Rythme cardiaque fœtal", "Départ sans transmission");
+    }
+
+    @Test
+    void rtF03_oneUnreadAlertIsSaidInTheSingular() {
+        when(rows.findOpenOfPatient(HOSPITAL, PATIENT)).thenReturn(List.of(row()));
+        org.springframework.context.MessageSource messages = TestMessageSources.bundles();
+        for (String key : List.of(DischargeOpenAlerts.CONFIRM_KEY, DischargeOpenAlerts.CHANGED_KEY)) {
+            for (Locale locale : List.of(Locale.FRENCH, Locale.ENGLISH, Locale.of("es"))) {
+                String one = messages.getMessage(key, new Object[] {1L}, locale);
+                String three = messages.getMessage(key, new Object[] {3L}, locale);
+                // One alert is not counted (« : 1 ») under a plural; several keep their count.
+                assertThat(one).as(key + " " + locale).doesNotContain(": ").doesNotContain("{").isNotEqualTo(three);
+                assertThat(three).as(key + " " + locale).contains(": 3").doesNotContain("{");
+            }
+        }
+        assertThat(messages.getMessage(DischargeOpenAlerts.CONFIRM_KEY, new Object[] {1L}, Locale.FRENCH))
+            .startsWith("Une alerte urgente").contains("Lisez-la,");
+        assertThat(messages.getMessage(DischargeOpenAlerts.CHANGED_KEY, new Object[] {2L}, Locale.FRENCH))
+            .startsWith("Alertes urgentes ajoutées").contains(": 2.");
+    }
+
+    @Test
     void eachAlertIsNamedInTheReadersLanguage() {
         LocalDateTime raised = LocalDateTime.of(2026, 12, 1, 8, 0);
         ObstetricAlertEscalation row = ObstetricAlertEscalation.builder().hospitalId(HOSPITAL).patientId(PATIENT)

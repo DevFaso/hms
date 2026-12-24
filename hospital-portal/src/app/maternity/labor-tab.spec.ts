@@ -1724,6 +1724,8 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
       'transfer',
       'arrivalWithoutHandover',
       'startEpisode',
+      'addEntry',
+      'recordDelivery',
       'activeEpisodes',
     ]);
     laborSpy.activeEpisodes.and.returnValue(of([]));
@@ -1734,7 +1736,7 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
       'getCurrentByPatient',
     ]);
     admissionSpy.getCurrentByPatient.and.returnValue(of(null));
-    toastSpy = jasmine.createSpyObj('ToastService', ['success', 'error', 'info']);
+    toastSpy = jasmine.createSpyObj('ToastService', ['success', 'error', 'info', 'warning']);
     const hospitalSpy = jasmine.createSpyObj('HospitalService', ['directory']);
     hospitalSpy.directory.and.returnValue(of([{ id: 'hB', name: 'Hôpital B', city: null }]));
     const patientSpy = jasmine.createSpyObj('PatientService', ['search', 'lookup']);
@@ -1878,6 +1880,426 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
 
     expect(cmp.stayLeftOpen()).toBeNull();
     expect(shown('labor-stay-still-open')).toBeNull();
+  });
+
+  // Review of #1800 (Medium): the save's callback asked again for the patient it was for, which took the
+  // request counter from the read made for the patient now on screen; that read's answer was then dropped.
+  for (const save of ['transfer', 'arrival', 'labour start'] as const) {
+    it(`a ${save} saved for patient A that ends after the clinician opened patient B leaves B's notice, and B's record, alone`, () => {
+      const saved = new Subject<LaborEpisodeResponse>();
+      laborSpy.transfer.and.returnValue(saved);
+      laborSpy.arrivalWithoutHandover.and.returnValue(saved);
+      laborSpy.startEpisode.and.returnValue(saved);
+      const forA = new Subject<StayLeftInLabour[]>();
+      const forB = new Subject<StayLeftInLabour[]>();
+      admissionSpy.leftInLabour.and.callFake((patientId?: string) =>
+        patientId === 'p2' ? forB : forA,
+      );
+      const fixture = render(
+        save === 'labour start'
+          ? []
+          : save === 'arrival'
+            ? [activeAtB()]
+            : [episode('e1', 'ACTIVE')],
+      );
+      const cmp = fixture.componentInstance;
+      forA.next([]);
+      if (save === 'transfer') {
+        cmp.transferForm = { destinationHospitalId: 'hB', reason: 'Bloc opératoire' };
+        cmp.submitTransfer();
+      } else if (save === 'arrival') {
+        cmp.arrivalReason = 'Venue par ses propres moyens';
+        cmp.submitArrival();
+      } else {
+        cmp.startForm = { laborOnsetAt: '2026-08-20T06:00' };
+        cmp.submitStart();
+      }
+      const sent = {
+        transfer: laborSpy.transfer,
+        arrival: laborSpy.arrivalWithoutHandover,
+        'labour start': laborSpy.startEpisode,
+      }[save];
+      expect(sent).toHaveBeenCalledTimes(1);
+
+      // The clinician opens patient B while A's save is still on its way: B's own record and read.
+      const episodesOfB = [
+        { ...activeAtB(), id: 'eB2', patientId: 'p2' },
+        { ...transferredOut(), id: 'e2', patientId: 'p2' },
+      ];
+      laborSpy.episodes.and.returnValue(of(episodesOfB));
+      cmp.onPatientChange({ id: 'p2' } as PatientResponse);
+      const readsBefore = admissionSpy.leftInLabour.calls.count();
+      const episodeReadsBefore = laborSpy.episodes.calls.count();
+
+      // A's save ends now. A's episodes, were they read again, would be these.
+      laborSpy.episodes.and.returnValue(of([episode('eA-after', 'ACTIVE')]));
+      saved.next(episode('eA-after', 'ACTIVE'));
+      saved.complete();
+      // B's read, asked for when B opened, answers: her stay here is still open.
+      forB.next([{ ...left, admissionId: 'a2', patientId: 'p2' }]);
+      fixture.detectChanges();
+
+      expect(cmp.stayLeftOpen()?.admissionId).toBe('a2');
+      expect(shown('labor-stay-still-open')).not.toBeNull();
+      // Nothing was asked for A once B was on screen, and A's episodes are not shown under B.
+      expect(admissionSpy.leftInLabour.calls.count()).toBe(readsBefore);
+      expect(laborSpy.episodes.calls.count()).toBe(episodeReadsBefore);
+      expect(cmp.episodes().map((e) => e.id)).toEqual(['eB2', 'e2']);
+      expect(cmp.saving()).toBeFalse();
+    });
+  }
+
+  it('a record read for patient A that answers after the clinician opened patient B is not shown under B', () => {
+    const episodesOfA = new Subject<LaborEpisodeResponse[]>();
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    const fixture = render([]);
+    const cmp = fixture.componentInstance;
+    laborSpy.episodes.and.returnValue(episodesOfA);
+    cmp.onPatientChange({ id: 'pA' } as PatientResponse);
+    laborSpy.episodes.and.returnValue(of([{ ...episode('eB2', 'ACTIVE'), patientId: 'p2' }]));
+    cmp.onPatientChange({ id: 'p2' } as PatientResponse);
+
+    episodesOfA.next([episode('eA', 'ACTIVE')]);
+    fixture.detectChanges();
+
+    expect(cmp.episodes().map((e) => e.id)).toEqual(['eB2']);
+  });
+
+  // Review of #1802: a save or a read for patient A never touches what the clinician sees or types for B.
+  const urgent = {
+    type: 'FETAL_HEART_RATE',
+    severity: 'URGENT',
+    code: 'labor-fetal-bradycardia',
+    message: 'ALERT OF PATIENT A',
+    triggeredBy: 'fetalHeartRateBpm',
+    createdAt: '2026-08-20T08:00:00',
+  };
+  const savePaths: {
+    name: string;
+    spy: 'startEpisode' | 'addEntry' | 'recordDelivery' | 'transfer' | 'arrivalWithoutHandover';
+    episodes: () => LaborEpisodeResponse[];
+    send: (cmp: LaborTabComponent) => void;
+    answer: () => unknown;
+    /** True when the answer asks something of the clinician now (an urgent alert, a pending newborn). */
+    actionNeeded?: boolean;
+  }[] = [
+    {
+      name: 'labour start',
+      spy: 'startEpisode',
+      episodes: () => [],
+      send: (cmp) => {
+        cmp.openStartForm();
+        cmp.startForm = { laborOnsetAt: '2026-08-20T06:00' };
+        cmp.submitStart();
+      },
+      answer: () => episode('eA-after', 'ACTIVE'),
+    },
+    {
+      name: 'partograph entry',
+      spy: 'addEntry',
+      episodes: () => [episode('e1', 'ACTIVE')],
+      send: (cmp) => {
+        cmp.openEntryForm();
+        cmp.entryForm = { fetalHeartRateBpm: 90, notes: 'OBSERVATION OF PATIENT A' };
+        cmp.submitEntry();
+      },
+      answer: () => ({ id: 'peA', alerts: [urgent] }),
+      actionNeeded: true,
+    },
+    {
+      name: 'partograph entry with a caution only',
+      spy: 'addEntry',
+      episodes: () => [episode('e1', 'ACTIVE')],
+      send: (cmp) => {
+        cmp.openEntryForm();
+        cmp.entryForm = { fetalHeartRateBpm: 150, notes: 'OBSERVATION OF PATIENT A' };
+        cmp.submitEntry();
+      },
+      answer: () => ({ id: 'peA', alerts: [{ ...urgent, severity: 'CAUTION' }] }),
+    },
+    {
+      name: 'delivery',
+      spy: 'recordDelivery',
+      episodes: () => [episode('e1', 'ACTIVE')],
+      send: (cmp) => {
+        cmp.openDeliveryForm();
+        cmp.deliveryForm.deliveryMode = 'SPONTANEOUS_VAGINAL';
+        cmp.submitDelivery();
+      },
+      answer: () => ({
+        id: 'dA',
+        newbornRegistrationPending: true,
+        newborns: [{ patientId: 'n1', displayName: 'NEWBORN OF PATIENT A', mrn: 'MRN-A' }],
+        alerts: [],
+      }),
+      actionNeeded: true,
+    },
+    {
+      name: 'delivery with an urgent alert',
+      spy: 'recordDelivery',
+      episodes: () => [episode('e1', 'ACTIVE')],
+      send: (cmp) => {
+        cmp.openDeliveryForm();
+        cmp.deliveryForm.deliveryMode = 'SPONTANEOUS_VAGINAL';
+        cmp.submitDelivery();
+      },
+      answer: () => ({
+        id: 'dA',
+        newborns: [{ patientId: 'n1', displayName: 'NEWBORN OF PATIENT A', mrn: 'MRN-A' }],
+        alerts: [urgent],
+      }),
+      actionNeeded: true,
+    },
+    {
+      name: 'transfer',
+      spy: 'transfer',
+      episodes: () => [episode('e1', 'ACTIVE')],
+      send: (cmp) => {
+        cmp.openTransfer();
+        cmp.transferForm = { destinationHospitalId: 'hB', reason: 'REASON OF PATIENT A' };
+        cmp.submitTransfer();
+      },
+      answer: () => episode('eA-after', 'ACTIVE'),
+    },
+    {
+      name: 'arrival without handover',
+      spy: 'arrivalWithoutHandover',
+      episodes: () => [activeAtB()],
+      send: (cmp) => {
+        cmp.openArrival();
+        cmp.arrivalReason = 'REASON OF PATIENT A';
+        cmp.submitArrival();
+      },
+      answer: () => episode('eA-after', 'ACTIVE'),
+    },
+  ];
+  const refusalOfA = {
+    status: 400,
+    error: {
+      error: 'Validation Failed',
+      message: 'REFUSAL OF PATIENT A',
+      fieldErrors: {
+        notes: 'REFUSAL OF PATIENT A',
+        reason: 'REFUSAL OF PATIENT A',
+        laborOnsetAt: 'REFUSAL OF PATIENT A',
+        birthDateTime: 'REFUSAL OF PATIENT A',
+        fetalHeartRateBpm: 'REFUSAL OF PATIENT A',
+      },
+    },
+  };
+
+  for (const path of savePaths) {
+    for (const outcome of ['saved', 'failed'] as const) {
+      it(`review of #1802: a ${path.name} for patient A that ends (${outcome}) after patient B was opened touches nothing of B and names nothing of A`, () => {
+        const pending = new Subject<never>();
+        laborSpy[path.spy].and.returnValue(pending as never);
+        admissionSpy.leftInLabour.and.returnValue(of([]));
+        const fixture = render(path.episodes());
+        const cmp = fixture.componentInstance;
+        path.send(cmp);
+        expect(laborSpy[path.spy]).toHaveBeenCalledTimes(1);
+        expect(cmp.saving()).toBeTrue();
+
+        // Patient B is opened while A's save is on its way: nothing of A's forms is left for her.
+        const episodesOfB = [{ ...episode('eB1', 'ACTIVE'), patientId: 'p2' }];
+        laborSpy.episodes.and.returnValue(of(episodesOfB));
+        cmp.onPatientChange({ id: 'p2' } as PatientResponse);
+        expect(cmp.saving()).toBeFalse();
+        expect(cmp.entryForm).toEqual({});
+        expect(cmp.startForm).toEqual({});
+        expect(cmp.transferForm).toEqual({});
+        expect(cmp.arrivalReason).toBe('');
+        expect(cmp.deliveryForm).toEqual({ numberOfInfants: 1 });
+        expect([
+          cmp.entryFormOpen(),
+          cmp.startFormOpen(),
+          cmp.deliveryFormOpen(),
+          cmp.transferOpen(),
+          cmp.arrivalOpen(),
+        ]).toEqual([false, false, false, false, false]);
+
+        // The clinician types for B, and sends B's own entry, still on its way when A's save ends.
+        cmp.openEntryForm();
+        cmp.entryForm = { fetalHeartRateBpm: 140, notes: 'draft of B' };
+        cmp.openTransfer();
+        cmp.transferForm = { destinationHospitalId: 'hB', reason: 'draft of B' };
+        cmp.openDeliveryForm();
+        cmp.deliveryForm = { numberOfInfants: 2 };
+        fixture.detectChanges();
+        laborSpy.addEntry.and.returnValue(new Subject<never>() as never);
+        cmp.submitEntry();
+        expect(cmp.saving()).toBeTrue();
+        const readsBefore = laborSpy.episodes.calls.count();
+        toastSpy.success.calls.reset();
+        toastSpy.error.calls.reset();
+        toastSpy.info.calls.reset();
+        toastSpy.warning.calls.reset();
+
+        if (outcome === 'saved') {
+          pending.next(path.answer() as never);
+          pending.complete();
+        } else {
+          pending.error(refusalOfA);
+        }
+        fixture.detectChanges();
+
+        // One sentence, with nothing of A in it: no alert, no newborn, no refusal text.
+        const said = [
+          ...toastSpy.success.calls.allArgs(),
+          ...toastSpy.error.calls.allArgs(),
+          ...toastSpy.info.calls.allArgs(),
+          ...toastSpy.warning.calls.allArgs(),
+        ].flat();
+        // An answer that asks for something now (an urgent alert, a newborn whose registration is pending)
+        // is a warning to open that record again, never the same notice as an uneventful save.
+        const level =
+          outcome === 'failed'
+            ? toastSpy.error
+            : path.actionNeeded
+              ? toastSpy.warning
+              : toastSpy.info;
+        const sentence =
+          outcome === 'failed'
+            ? 'LABOR.OTHER_PATIENT_SAVE_FAILED'
+            : path.actionNeeded
+              ? 'LABOR.OTHER_PATIENT_SAVED_ACTION_NEEDED'
+              : 'LABOR.OTHER_PATIENT_SAVED';
+        expect(said).toEqual([sentence]);
+        expect(level).toHaveBeenCalledOnceWith(sentence);
+        // B's drafts, forms, record and her own save in flight are as they were.
+        expect(cmp.entryForm).toEqual({ fetalHeartRateBpm: 140, notes: 'draft of B' });
+        expect(cmp.transferForm).toEqual({ destinationHospitalId: 'hB', reason: 'draft of B' });
+        expect(cmp.deliveryForm).toEqual({ numberOfInfants: 2 });
+        expect([cmp.entryFormOpen(), cmp.transferOpen(), cmp.deliveryFormOpen()]).toEqual([
+          true,
+          true,
+          true,
+        ]);
+        expect(cmp.saving()).toBeTrue();
+        expect(cmp.episodes().map((e) => e.id)).toEqual(['eB1']);
+        expect(laborSpy.episodes.calls.count()).toBe(readsBefore);
+        // No field of B's forms carries A's refusal.
+        expect(attached!.querySelectorAll('[aria-invalid="true"]').length).toBe(0);
+        expect(attached!.textContent).not.toContain('OF PATIENT A');
+      });
+    }
+  }
+
+  it('review of #1802: the same patient opened again while her save was on its way keeps her new draft, and her record is read again', () => {
+    const pending = new Subject<never>();
+    laborSpy.addEntry.and.returnValue(pending as never);
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    const fixture = render([episode('e1', 'ACTIVE')]);
+    const cmp = fixture.componentInstance;
+    cmp.entryForm = { fetalHeartRateBpm: 90 };
+    cmp.submitEntry();
+    cmp.onPatientChange({ id: 'p2' } as PatientResponse);
+    cmp.onPatientChange({ id: 'p1' } as PatientResponse);
+    cmp.openEntryForm();
+    cmp.entryForm = { notes: 'typed after coming back' };
+    const readsBefore = laborSpy.episodes.calls.count();
+
+    pending.next({ id: 'peA', alerts: [urgent] } as never);
+
+    expect(cmp.entryForm).toEqual({ notes: 'typed after coming back' });
+    expect(cmp.entryFormOpen()).toBeTrue();
+    expect(toastSpy.error).not.toHaveBeenCalled();
+    expect(toastSpy.info).not.toHaveBeenCalled();
+    expect(toastSpy.warning).toHaveBeenCalledOnceWith('LABOR.OTHER_PATIENT_SAVED_ACTION_NEEDED');
+    expect(laborSpy.episodes.calls.count()).toBe(readsBefore + 1);
+  });
+
+  for (const outcome of ['saved', 'failed'] as const) {
+    it(`review of #1802: a delivery that ends (${outcome}) after the tab was left names no newborn, alert or refusal on the next screen`, () => {
+      const pending = new Subject<never>();
+      laborSpy.recordDelivery.and.returnValue(pending as never);
+      admissionSpy.leftInLabour.and.returnValue(of([]));
+      const fixture = render([episode('e1', 'ACTIVE')]);
+      const cmp = fixture.componentInstance;
+      cmp.openDeliveryForm();
+      cmp.deliveryForm.deliveryMode = 'SPONTANEOUS_VAGINAL';
+      cmp.submitDelivery();
+      expect(laborSpy.recordDelivery).toHaveBeenCalledTimes(1);
+      const readsBefore = laborSpy.episodes.calls.count();
+      toastSpy.success.calls.reset();
+      toastSpy.error.calls.reset();
+
+      fixture.destroy();
+      if (outcome === 'saved') {
+        pending.next({
+          id: 'dA',
+          newbornRegistrationPending: true,
+          newborns: [{ patientId: 'n1', displayName: 'NEWBORN OF PATIENT A', mrn: 'MRN-A' }],
+          alerts: [urgent],
+        } as never);
+      } else {
+        pending.error(refusalOfA);
+      }
+
+      const said = [
+        ...toastSpy.success.calls.allArgs(),
+        ...toastSpy.error.calls.allArgs(),
+        ...toastSpy.info.calls.allArgs(),
+        ...toastSpy.warning.calls.allArgs(),
+      ].flat();
+      expect(said).toEqual([
+        outcome === 'saved'
+          ? 'LABOR.OTHER_PATIENT_SAVED_ACTION_NEEDED'
+          : 'LABOR.OTHER_PATIENT_SAVE_FAILED',
+      ]);
+      // Nothing is read again for a screen that is gone.
+      expect(laborSpy.episodes.calls.count()).toBe(readsBefore);
+    });
+  }
+
+  it('review of #1802: a read from the first opening of a patient that answers after she was opened again is ignored (A → B → A)', () => {
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    const fixture = render([]);
+    const cmp = fixture.componentInstance;
+    const firstEpisodes = new Subject<LaborEpisodeResponse[]>();
+    const firstEntries = new Subject<never>();
+    // First opening of A: its episodes read stays on its way.
+    laborSpy.episodes.and.returnValue(firstEpisodes);
+    cmp.onPatientChange({ id: 'pA' } as PatientResponse);
+    laborSpy.episodes.and.returnValue(of([]));
+    cmp.onPatientChange({ id: 'p2' } as PatientResponse);
+    // A opened again: her record as it is now, read and shown.
+    laborSpy.episodes.and.returnValue(of([{ ...episode('eA-new', 'ACTIVE'), patientId: 'pA' }]));
+    laborSpy.entries.and.returnValue(of([{ id: 'entry-new' }] as never[]));
+    cmp.onPatientChange({ id: 'pA' } as PatientResponse);
+    expect(cmp.episodes().map((e) => e.id)).toEqual(['eA-new']);
+    const entryReads = laborSpy.entries.calls.count();
+
+    // The first opening's read answers now, with what stood then.
+    laborSpy.entries.and.returnValue(firstEntries as never);
+    firstEpisodes.next([{ ...episode('eA-old', 'ACTIVE'), patientId: 'pA' }]);
+    firstEpisodes.complete();
+    fixture.detectChanges();
+
+    expect(cmp.episodes().map((e) => e.id)).toEqual(['eA-new']);
+    expect(cmp.entries().map((e) => e.id)).toEqual(['entry-new']);
+    // And it starts no read of its own (the old episode's partograph).
+    expect(laborSpy.entries.calls.count()).toBe(entryReads);
+    expect(toastSpy.error).not.toHaveBeenCalled();
+  });
+
+  it('review of #1802: a partograph read that follows from an earlier read of the record never replaces what a later read showed', () => {
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    const oldEntries = new Subject<never>();
+    laborSpy.entries.and.returnValue(oldEntries as never);
+    const fixture = render([episode('e1', 'ACTIVE')]);
+    const cmp = fixture.componentInstance;
+    // The record is read again (as after a save): the later read answers first.
+    laborSpy.entries.and.returnValue(of([{ id: 'entry-new' }] as never[]));
+    cmp.onPatientChange({ id: 'p2' } as PatientResponse);
+    cmp.onPatientChange({ id: 'p1' } as PatientResponse);
+    expect(cmp.entries().map((e) => e.id)).toEqual(['entry-new']);
+
+    oldEntries.next([{ id: 'entry-old' }] as never);
+    oldEntries.error({ status: 500 });
+
+    expect(cmp.entries().map((e) => e.id)).toEqual(['entry-new']);
+    expect(toastSpy.error).not.toHaveBeenCalled();
   });
 
   it('the transfer itself answers that the stay she leaves stays open', () => {
