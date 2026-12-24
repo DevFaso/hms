@@ -1,13 +1,14 @@
 # Watch agents
 
-Agents that follow what people do in pharmacy, billing and prescribing, and list the problems they confirm. On for the dev
+Agents that follow what people do in pharmacy, billing, prescribing and the laboratory, and list the problems they confirm. On for the dev
 environment only (`app.watch.enabled`, variable `WATCH_AGENTS_ENABLED`). Page: `/super-admin/watch`, super admin only.
 
 ## How it works
 
 1. `WatchActivityInterceptor` notes each finished request on a watched route: method, route pattern, response code, time
    taken. No patient, user, body or query string.
-2. Every 15 seconds the watch agents (`PharmacyWatchAgent`, `BillingWatchAgent`, `PrescribingWatchAgent`) report what looks wrong.
+2. Every 15 seconds the watch agents (`PharmacyWatchAgent`, `BillingWatchAgent`, `PrescribingWatchAgent`,
+   `LabWatchAgent`) report what looks wrong.
 3. The main agent (`MainWatchAgent`) asks the agent that reported it to check again after 30 seconds.
 4. Found again: confirmed, numbered, in the Excel file under its severity. Not found again: dismissed. Not used enough
    since: asked again later, and the function stays orange; after 24 hours it is dismissed. A refused request (4xx)
@@ -29,6 +30,7 @@ A second check only reads. It never repeats a person's action, so it cannot crea
 | Duplicate payment | same invoice or fill, amount, method, reference and person within 15 seconds; for a counter sale, same pharmacy and buyer (or no buyer on either) within 5 seconds; a pharmacy payment or sale also has the same currency, whatever its case and spaces | still so when read again | Critical |
 | Medicine check broke | a check of the order being written throws: the order goes on without it (`CdsRuleEngine`) | at the second check, whether or not it breaks again | High |
 | Signed without signature | a prescription has a signing time but no signer or no digest | still so when read again | High |
+| Critical result without alert | a released lab result is flagged critical and has no alert stamp | still so when read again | Critical |
 
 A payment a patient declared is compared with the ones declared beside it when it is confirmed, however late.
 A database refusal is an issue of its own, apart from a server error on the same route, and keeps the 400 people
@@ -44,6 +46,13 @@ code (for instance `adult-paracetamol`), shown where a request has its route; it
 was answered wrongly. Of a prescription the agent reads the signing time and whether the signer and the digest are
 there, never the medicine, the dose or the patient. Whether the prescriber reviewed the warnings is not recorded on the
 order, so no rule can read it.
+
+The laboratory agent follows lab orders and samples, lab results and cultures, and the bench (instruments, inventory,
+quality control, the analyser link). The release of a critical result writes its alert and the stamp
+`critical_notified_at` with the result; a released result flagged critical without that stamp reached the chart and
+nobody was told. The agent reads the release time, the flag and the stamp, never the test, the value or the patient. A
+result that is critical only by its test definition's limits, with no flag, is not read. The lab settings
+(`/lab-test-definitions`, `/lab-reflex-rules`) are not watched.
 
 These are fixed rules. No AI model is called and nothing leaves the server. To find a duplicate, the payment rule compares
 who paid, who recorded it and the reference typed; a finding keeps none of them, only the ids of the two payments.
@@ -64,8 +73,8 @@ who paid, who recorded it and the reference typed; a finding keeps none of them,
 
 ## Turning it on in production
 
-Install the version that brings V750 to V753 and V772 while the cash desk, the pharmacy and prescribing are quiet: each
-builds an index, and waits for the payments, dispenses or prescriptions being saved while new ones wait behind it.
+Install the version that brings V750 to V753, V772 and V773 while the cash desk, the pharmacy, prescribing and the
+laboratory are quiet: each builds an index, and waits for the rows being saved in its table while new ones wait behind it.
 
 Then set `WATCH_AGENTS_ENABLED=true` on the backend service. The tables (V745, V771) are already there; the page shows
 that the agents are off until then.

@@ -15,7 +15,9 @@ public enum WatchRule {
     /** A medicine check that broke while an order was written: the order went on without it. */
     CHECK_FAILED,
     /** A prescription with a signing time but no signer or no digest of what was signed. */
-    SIGNED_WITHOUT_SIGNATURE;
+    SIGNED_WITHOUT_SIGNATURE,
+    /** A released lab result flagged critical whose alert was never written. */
+    CRITICAL_RESULT_WITHOUT_ALERT;
 
     /** What a failure of an action gets, and so how one is told from a failed read afterwards. */
     public static final WatchSeverity FAILED_ACTION = WatchSeverity.HIGH;
@@ -28,6 +30,7 @@ public enum WatchRule {
             // Nobody has to meet it twice: one order written without its check is enough.
             case CHECK_FAILED -> FAILED_ACTION;
             case SERVER_ERROR, DATABASE_REFUSAL -> readsOnly ? WatchSeverity.MEDIUM : FAILED_ACTION;
+            case CRITICAL_RESULT_WITHOUT_ALERT -> WatchSeverity.CRITICAL;
             case SLOW_RESPONSE -> WatchSeverity.LOW;
         };
     }

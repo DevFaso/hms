@@ -4,5 +4,6 @@ package com.example.hms.enums;
 public enum WatchAgentName {
     PHARMACY,
     BILLING,
-    PRESCRIBING
+    PRESCRIBING,
+    LAB
 }

@@ -66,6 +66,7 @@ class MainWatchAgentTest {
     private final List<PaymentRow> payments = new ArrayList<>();
     private final List<PaymentRow> sales = new ArrayList<>();
     private final List<RecordRow> signedWithoutProof = new ArrayList<>();
+    private final List<RecordRow> unalerted = new ArrayList<>();
     private final MovingClock clock = new MovingClock();
     private WatchActivityLog activityLog;
     private MainWatchAgent mainAgent;
@@ -110,9 +111,12 @@ class MainWatchAgentTest {
             .filter(sale -> within(sale.createdAt(), call.getArgument(0), call.getArgument(1))).toList());
         when(repository.signedWithoutSignature(any(), any())).thenAnswer(call -> signedWithoutProof.stream()
             .filter(order -> within(order.at(), call.getArgument(0), call.getArgument(1))).toList());
+        when(repository.criticalResultsWithoutAlert(any(), any())).thenAnswer(call -> unalerted.stream()
+            .filter(result -> within(result.at(), call.getArgument(0), call.getArgument(1))).toList());
         mainAgent = new MainWatchAgent(List.of(new PharmacyWatchAgent(repository, activityLog, properties),
             new BillingWatchAgent(repository, activityLog, properties),
-            new PrescribingWatchAgent(repository, activityLog, properties)), repository, activityLog, properties, clock, transactions);
+            new PrescribingWatchAgent(repository, activityLog, properties),
+            new LabWatchAgent(repository, activityLog, properties)), repository, activityLog, properties, clock, transactions);
     }
 
     private WatchFinding keep(WatchFinding finding) {
@@ -655,6 +659,26 @@ class MainWatchAgentTest {
         activityLog.noteCheckFailed("adult-paracetamol");
         roundAfter(5);
         assertThat(only().getOccurrences()).as("the same check again is the same issue").isEqualTo(2);
+    }
+
+    @Test
+    void aCriticalResultReleasedWithoutItsAlertIsCriticalAndOneAlertedMeanwhileIsDismissed() {
+        UUID result = UUID.randomUUID();
+        unalerted.add(new RecordRow(result, LocalDateTime.now(clock)));
+        roundAfter(20);
+        assertThat(only().getRule()).isEqualTo(WatchRule.CRITICAL_RESULT_WITHOUT_ALERT);
+        assertThat(only().getFunction()).isEqualTo(WatchFunction.LAB_RESULTS);
+        roundAfter(31);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
+        assertThat(only().getSeverity()).isEqualTo(WatchSeverity.CRITICAL);
+        assertThat(only().getReferenceId()).isEqualTo(result);
+
+        UUID late = UUID.randomUUID();
+        unalerted.add(new RecordRow(late, LocalDateTime.now(clock)));
+        roundAfter(20);
+        unalerted.removeIf(row -> row.id().equals(late));
+        roundAfter(31);
+        assertThat(saved.get(1).getStatus()).as("its alert was written meanwhile").isEqualTo(WatchFindingStatus.DISMISSED);
     }
 
     private static final class MovingClock extends Clock {

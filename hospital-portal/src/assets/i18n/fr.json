@@ -1155,7 +1155,8 @@
       "MAIN": "Agent principal",
       "PHARMACY": "Pharmacie",
       "BILLING": "Facturation",
-      "PRESCRIBING": "Prescription"
+      "PRESCRIBING": "Prescription",
+      "LAB": "Laboratoire"
     },
     "FUNCTION": {
       "DISPENSING": "Dispensation",
@@ -1166,7 +1167,10 @@
       "INSURER_CLAIMS": "Bordereaux assureurs",
       "PRESCRIPTIONS": "Ordonnances",
       "REFILLS": "Renouvellements",
-      "MEDICINE_CHECKS": "Contrôles des médicaments"
+      "MEDICINE_CHECKS": "Contrôles des médicaments",
+      "LAB_ORDERS": "Demandes et prélèvements",
+      "LAB_RESULTS": "Résultats de laboratoire",
+      "LAB_BENCH": "Automates et contrôle qualité"
     },
     "STATE": {
       "WORKING": "Fonctionne",
@@ -1188,7 +1192,8 @@
       "DISPENSE_WITHOUT_STOCK_MOVEMENT": "Une dispensation a été enregistrée, mais aucune sortie de stock ne l’accompagne.",
       "DUPLICATE_PAYMENT": "Le même paiement a été enregistré deux fois en quelques secondes.",
       "CHECK_FAILED": "Un contrôle de médicament est tombé en panne, et l’ordonnance a continué sans lui.",
-      "SIGNED_WITHOUT_SIGNATURE": "Une ordonnance porte une heure de signature, mais le signataire ou la preuve de signature manque."
+      "SIGNED_WITHOUT_SIGNATURE": "Une ordonnance porte une heure de signature, mais le signataire ou la preuve de signature manque.",
+      "CRITICAL_RESULT_WITHOUT_ALERT": "Un résultat critique a été validé, mais son alerte n’a jamais été enregistrée."
     },
     "SPEAKER": {
       "WATCH": "Agent de surveillance",

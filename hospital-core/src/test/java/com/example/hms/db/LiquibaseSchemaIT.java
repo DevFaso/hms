@@ -643,6 +643,19 @@ class LiquibaseSchemaIT {
         }
     }
 
+    /** V773: the lab watch agent reads the released critical results without an alert stamp every 15 seconds. */
+    @Test
+    void v773UnalertedCriticalResultsAreReadThroughAnIndex() throws Exception {
+        runLiquibaseUpdate();
+
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute("SET enable_seqscan = off");
+            assertThat(plan(stmt, "lab.lab_results WHERE released AND abnormal_flag = 'CRITICAL' "
+                + "AND critical_notified_at IS NULL AND released_at >= now() - interval '30 minutes' AND released_at < now()"))
+                .contains("idx_lab_results_critical_unalerted");
+        }
+    }
+
     private static String plan(Statement stmt, String fromAndWhere) throws Exception {
         StringBuilder plan = new StringBuilder();
         try (ResultSet rs = stmt.executeQuery("EXPLAIN SELECT * FROM " + fromAndWhere)) {
