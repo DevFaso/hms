@@ -646,4 +646,134 @@ class ImagingCriticalNotificationServiceTest {
 
         verify(delivery).withdraw(first.getId(), "IMAGING_CRITICAL_RESULT");
     }
+
+    // ── QA R117-D-14: a signed report with no critical finding reaches the clinician who ordered it ──
+
+    private ImagingReport signed(com.example.hms.enums.ImagingReportStatus status) {
+        ImagingReport report = report();
+        report.setReportStatus(status);
+        report.setSignedAt(LocalDateTime.now());
+        return report;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static com.example.hms.service.support.StaffNoticeDelivery.Notice signedNotice(
+            com.example.hms.service.support.StaffNoticeDelivery delivery, String... readers) {
+        ArgumentCaptor<com.example.hms.service.support.StaffNoticeDelivery.Notice> notice =
+            ArgumentCaptor.forClass(com.example.hms.service.support.StaffNoticeDelivery.Notice.class);
+        ArgumentCaptor<java.util.Collection<com.example.hms.service.support.StaffNoticeDelivery.Reader>> told =
+            ArgumentCaptor.forClass(java.util.Collection.class);
+        // One list: the In-Basket and the bell tell the same person.
+        verify(delivery).afterCommit(notice.capture(), told.capture());
+        assertThat(told.getValue().stream()
+            .map(com.example.hms.service.support.StaffNoticeDelivery.Reader::username).toList())
+            .containsExactly(readers);
+        return notice.getValue();
+    }
+
+    @Test
+    void r117d14_aSignedReportIsFiledAndRungForTheOrderingClinicianAtNormalPriority() {
+        com.example.hms.service.support.StaffNoticeDelivery delivery = inBasketWired(true);
+        ImagingReport report = signed(com.example.hms.enums.ImagingReportStatus.FINAL);
+        order.setEncounterId(UUID.randomUUID());
+
+        service.tellOrdererOfSignedReport(report, UUID.randomUUID());
+
+        com.example.hms.service.support.StaffNoticeDelivery.Notice notice = signedNotice(delivery, "dr.ordering");
+        assertThat(notice.hospitalId()).isEqualTo(hospitalId);
+        assertThat(notice.referenceType()).isEqualTo("IMAGING_REPORT_SIGNED");
+        assertThat(notice.referenceId()).isEqualTo(report.getId());
+        assertThat(notice.itemType()).isEqualTo(com.example.hms.enums.InBasketItemType.RESULT);
+        assertThat(notice.priority()).isEqualTo(com.example.hms.enums.InBasketPriority.NORMAL);
+        assertThat(notice.titleKey()).isEqualTo("imaging.signed.inBasketTitle");
+        assertThat(notice.bodyKey()).isEqualTo("imaging.signed.inBasketBody");
+        // The study and the patient, as the other notices; never the report's text.
+        assertThat(notice.args()).containsExactly("CT Head", "Aminata Diallo");
+        assertThat(notice.args().toString()).doesNotContain("haemorrhage");
+        assertThat(notice.about().patientId()).isEqualTo(order.getPatient().getId());
+        assertThat(notice.about().encounterId()).isEqualTo(order.getEncounterId());
+        // In the application only: nothing is texted, and no bell row is written outside the delivery.
+        verify(smsService, never()).send(anyString(), anyString());
+        verify(notificationService, never()).created(anyString(), anyString(), anyString());
+        // The text exists in every language the staff read.
+        for (java.util.Locale locale : List.of(java.util.Locale.ENGLISH, java.util.Locale.FRENCH,
+                java.util.Locale.forLanguageTag("es"))) {
+            for (String key : List.of(notice.titleKey(), notice.bodyKey(),
+                    "imaging.signed.addendum.inBasketTitle", "imaging.signed.addendum.inBasketBody")) {
+                assertThat(messageSource.getMessage(key, notice.args().toArray(), locale))
+                    .contains("CT Head").doesNotContain("{").isNotEqualTo(key);
+            }
+        }
+    }
+
+    @Test
+    void r117d14_anAddendumSignedLaterIsToldAgainUnderItsOwnReference() {
+        com.example.hms.service.support.StaffNoticeDelivery delivery = inBasketWired(true);
+        ImagingReport original = signed(com.example.hms.enums.ImagingReportStatus.FINAL);
+        ImagingReport addendum = signed(com.example.hms.enums.ImagingReportStatus.ADDENDUM);
+        UUID radiologist = UUID.randomUUID();
+
+        service.tellOrdererOfSignedReport(original, radiologist);
+        service.tellOrdererOfSignedReport(addendum, radiologist);
+
+        ArgumentCaptor<com.example.hms.service.support.StaffNoticeDelivery.Notice> notices =
+            ArgumentCaptor.forClass(com.example.hms.service.support.StaffNoticeDelivery.Notice.class);
+        verify(delivery, org.mockito.Mockito.times(2)).afterCommit(notices.capture(), any());
+        assertThat(notices.getAllValues()).extracting(com.example.hms.service.support.StaffNoticeDelivery.Notice::referenceId)
+            .containsExactly(original.getId(), addendum.getId());
+        assertThat(notices.getAllValues().get(1).titleKey()).isEqualTo("imaging.signed.addendum.inBasketTitle");
+        assertThat(notices.getAllValues().get(1).bodyKey()).isEqualTo("imaging.signed.addendum.inBasketBody");
+    }
+
+    @Test
+    void r117d14_theAuthorWhoOrderedTheStudyThemselvesIsNotTold() {
+        com.example.hms.service.support.StaffNoticeDelivery delivery = inBasketWired(true);
+
+        service.tellOrdererOfSignedReport(signed(com.example.hms.enums.ImagingReportStatus.FINAL), orderingUserId);
+
+        verify(delivery, never()).afterCommit(any(), any());
+        verify(delivery, never()).afterCommit(any(), any(), any());
+    }
+
+    @Test
+    void r117d14_nobodyIsToldAtAHospitalTheOrdererNoLongerWorksAt() {
+        com.example.hms.service.support.StaffNoticeDelivery delivery = inBasketWired(false);
+
+        service.tellOrdererOfSignedReport(signed(com.example.hms.enums.ImagingReportStatus.FINAL), UUID.randomUUID());
+
+        verify(delivery, never()).afterCommit(any(), any());
+    }
+
+    @Test
+    void r117d14_theOrdererIsCheckedAtTheHospitalOfTheOrder() {
+        com.example.hms.service.support.StaffNoticeDelivery delivery = inBasketWired(true);
+        ImagingReport report = signed(com.example.hms.enums.ImagingReportStatus.FINAL);
+        // A report filed under another hospital than its order: the order's hospital is the scope.
+        Hospital other = new Hospital();
+        other.setId(UUID.randomUUID());
+        report.setHospital(other);
+
+        service.tellOrdererOfSignedReport(report, UUID.randomUUID());
+
+        assertThat(signedNotice(delivery, "dr.ordering").hospitalId()).isEqualTo(hospitalId);
+    }
+
+    @Test
+    void r117d14_aCriticalFindingKeepsItsOwnNoticeAndADraftTellsNobody() {
+        com.example.hms.service.support.StaffNoticeDelivery delivery = inBasketWired(true);
+        ImagingReport critical = flagged();
+        critical.setReportStatus(com.example.hms.enums.ImagingReportStatus.FINAL);
+        critical.setSignedAt(LocalDateTime.now());
+        ImagingReport draft = report();
+        ImagingReport noOrderer = signed(com.example.hms.enums.ImagingReportStatus.FINAL);
+
+        service.tellOrdererOfSignedReport(critical, UUID.randomUUID());
+        service.tellOrdererOfSignedReport(draft, UUID.randomUUID());
+        order.setOrderingProviderUserId(null);
+        service.tellOrdererOfSignedReport(noOrderer, UUID.randomUUID());
+        service.tellOrdererOfSignedReport(null, UUID.randomUUID());
+
+        verify(delivery, never()).afterCommit(any(), any());
+        verify(delivery, never()).afterCommit(any(), any(), any());
+    }
 }

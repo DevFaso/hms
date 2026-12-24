@@ -192,6 +192,11 @@ public class DispenseVerificationService {
     public String refusalOf(DispensedProductMatch match, Prescription rx, MedicationCatalogItem item) {
         String product = describeProduct(item);
         String prescribed = describePrescribed(rx);
+        java.util.Optional<ProductStrength.Disagreement> conflict = strengthConflictOf(rx);
+        if (conflict.isPresent() && match == DispensedProductMatch.OTHER_STRENGTH) {
+            return com.example.hms.utility.MessageUtil.resolve("pharmacy.check.nameStrengthConflict", prescribed,
+                conflict.get().named(), conflict.get().ofItem());
+        }
         if (match == DispensedProductMatch.SUBSTITUTE) {
             return com.example.hms.utility.MessageUtil.resolve("pharmacy.check.substituteNeedsRecord", product,
                 prescribed);
@@ -257,6 +262,32 @@ public class DispenseVerificationService {
     }
 
     /**
+     * Owner decision 2026-12-24: the two strengths of an order whose name states another one than the catalogue
+     * item it is linked to (or its formulary code names). Such an order is no longer signed; one signed before
+     * the rule is not dispensed or verified in silence: nothing here is the prescribed product ({@link #classify}),
+     * and the pharmacist asks the prescriber through the clarification request. Empty for every other order,
+     * and for one written without a catalogue item, whose name alone says the strength.
+     */
+    public java.util.Optional<ProductStrength.Disagreement> strengthConflictOf(Prescription rx) {
+        MedicationCatalogItem own = ownItemOf(rx);
+        if (own == null || OrderedDrugIdentity.contradicts(rx.getMedicationName(), own)) {
+            return java.util.Optional.empty();
+        }
+        return ProductStrength.disagreement(rx.getMedicationName(), own);
+    }
+
+    /** The order's own item: linked, else the one its formulary code names at its hospital. */
+    private MedicationCatalogItem ownItemOf(Prescription rx) {
+        MedicationCatalogItem linked = prescribedItemOf(rx);
+        if (linked != null || rx == null || catalogue == null || rx.getMedicationCatalogItemId() != null
+                || rx.getHospital() == null || rx.getHospital().getId() == null
+                || rx.getMedicationCode() == null || rx.getMedicationCode().isBlank()) {
+            return linked;
+        }
+        return catalogue.findByHospitalIdAndCode(rx.getHospital().getId(), rx.getMedicationCode().trim()).orElse(null);
+    }
+
+    /**
      * QA D3940 (r77): how a catalogue item relates to the product the order
      * prescribes ({@link DispensedProductMatch} states the rule). A 250 mg
      * amoxicillin lot was dispensed for a 500 mg order: the check compared the
@@ -297,6 +328,15 @@ public class DispenseVerificationService {
         // edit and signature since round 24; this closes an older row.
         if ((linked || codeNamesItem) && OrderedDrugIdentity.contradicts(rx.getMedicationName(), item)) {
             return DispensedProductMatch.OTHER_DRUG;
+        }
+        // Owner decision 2026-12-24: the name states another strength than the order's own item. Neither
+        // wins, so no product is the prescribed one, the item itself included: the same medicine is another
+        // strength (never a substitute), and the pharmacist asks the prescriber (strengthConflictOf).
+        MedicationCatalogItem own = linked || codeNamesItem ? item : prescribed;
+        if (own != null && !OrderedDrugIdentity.contradicts(rx.getMedicationName(), own)
+                && ProductStrength.nameContradictsItem(rx.getMedicationName(), own)) {
+            return own == item || sameActiveIngredient(own, item)
+                ? DispensedProductMatch.OTHER_STRENGTH : DispensedProductMatch.OTHER_DRUG;
         }
         if (linked) {
             return DispensedProductMatch.PRESCRIBED;

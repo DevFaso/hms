@@ -127,6 +127,15 @@ public record CdsRuleContext(
         return hospitalId == null || wroteIt == null || wroteIt.equals(hospitalId) ? null : order.getHospital().getName();
     }
 
+    /**
+     * Whether {@link #proposedCatalogItem} is the ordered product: linked, coded, or the one item the typed name
+     * names. False when it stands for products the order is not linked to (QA R101-02), kept for the strictest
+     * dose limit only: it says nothing about the strength or the form that will be given.
+     */
+    public boolean productIdentified() {
+        return proposedRoute == null || proposedRoute.formIdentified();
+    }
+
     boolean holdsAnotherHospitalsOrder() {
         return activePrescriptions.stream().anyMatch(order -> otherHospitalOf(order) != null);
     }

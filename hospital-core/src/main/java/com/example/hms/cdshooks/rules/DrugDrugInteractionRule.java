@@ -155,9 +155,16 @@ public class DrugDrugInteractionRule implements CdsRule {
 
     /** The stated end of the course counted from {@link #lastStarted}; {@code null} when it states none. */
     public static LocalDate courseEnd(Prescription order) {
+        return courseEndFrom(order, lastStarted(order));
+    }
+
+    /**
+     * The stated end of the course when it began at {@code started}: the same duration, counted from there. For a
+     * reader that knows a better start than the row's dates, such as the last time the pharmacy handed medicine over.
+     */
+    public static LocalDate courseEndFrom(Prescription order, LocalDateTime started) {
         LocalDateTime written = order == null ? null : order.getCreatedAt();
-        LocalDateTime started = lastStarted(order);
-        if (started == null) {
+        if (order == null || started == null) {
             return null;
         }
         LocalDate from = written == null ? started.toLocalDate() : written.toLocalDate();

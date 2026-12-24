@@ -724,6 +724,17 @@ td:has(> .action-group) {
 }
 
 // QA R101-02: the route does not fit the product's form (an injectable ordered by mouth).
+.cds-ways-out {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.strength-warning {
+  color: var(--color-danger, #b3261e);
+}
+
 .route-form-warning {
   margin: 0.5rem 0;
   padding: 0.5rem 0.75rem;

@@ -53,7 +53,7 @@ import { expandRoleEquivalents, roleSatisfies } from '../core/role-equivalence';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { CdsCardListComponent } from '../shared/cds-card/cds-card.component';
-import { CdsCard } from '../shared/cds-card/cds-card.model';
+import { CdsCard, CdsSuggestion } from '../shared/cds-card/cds-card.model';
 import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospital-scope-chip.component';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { PrescriptionClarificationComponent } from '../shared/prescription-clarification/prescription-clarification.component';
@@ -510,6 +510,60 @@ export class PrescriptionsComponent implements OnInit {
   cdsCriticalBlocked = signal(false);
   /** Round 18 (QA D935): a hard stop among the cards: no override is offered, the dose must change. */
   readonly cdsHardStop = computed(() => this.cdsAdvisories().some((c) => !!c.hardStop));
+  /**
+   * The strength alert among the cards: the name states one strength, the catalogue item another.
+   * A hard stop too, but its fix is in the card: the ways out it carries, one step each.
+   */
+  readonly strengthConflictCard = computed(
+    () =>
+      this.cdsAdvisories().find(
+        (c) => !!c.hardStop && (c.uuid ?? '').startsWith('ordered-strength-agreement:'),
+      ) ?? null,
+  );
+  readonly strengthWaysOut = computed(() => this.strengthConflictCard()?.suggestions ?? []);
+
+  /**
+   * One of the three answers to the strength alert, one press each. The alert is gone at once;
+   * the save that follows runs the dose checks again and tells the server which answer it was,
+   * for the audit.
+   */
+  resolveStrengthConflict(way: CdsSuggestion): void {
+    const card = this.strengthConflictCard();
+    if (!card || this.saving()) return;
+    const item = (card.suggestions ?? []).find((s) => s.uuid === 'use-item-strength')?.actions?.[0]
+      ?.resource;
+    const resource = way.actions?.[0]?.resource ?? {};
+    this.form.strengthConflictName = this.form.medicationName;
+    this.form.strengthConflictItemId = item?.['medicationCatalogItemId'] ?? null;
+    this.cdsAdvisories.set([]);
+    this.cdsCriticalBlocked.set(false);
+    if (way.uuid === 'use-item-strength' && resource['medicationName']) {
+      // The name becomes the item's: a dose written as a count now means the item's strength, so
+      // the prescriber reads the dose again before saving.
+      this.form.medicationName = resource['medicationName'];
+      this.form.medicationCatalogItemId = resource['medicationCatalogItemId'] ?? null;
+      this.form.strengthConflictResolution = 'USE_ITEM_STRENGTH';
+      this.toast.info(this.translate.instant('PRESCRIPTIONS.STRENGTH_CONFLICT_USED_ITEM'));
+    } else if (way.uuid === 'choose-other-item') {
+      // The catalogue list opens on the same medicine; picking one links it.
+      this.onMedicationNameChange(resource['search'] ?? this.form.medicationName ?? '');
+      this.form.strengthConflictResolution = 'CHOOSE_OTHER_ITEM';
+      this.host.nativeElement.querySelector<HTMLElement>('#rx-medName')?.focus();
+    } else if (way.uuid === 'without-catalogue-item') {
+      // The typed name is kept and the order is written with no catalogue item. Saved by the
+      // form's own button, which refuses what any save refuses.
+      this.form.medicationCatalogItemId = null;
+      this.form.strengthConflictResolution = 'WITHOUT_CATALOGUE_ITEM';
+      this.toast.info(this.translate.instant('PRESCRIPTIONS.STRENGTH_CONFLICT_NO_ITEM'));
+    }
+  }
+
+  /** The answer to the strength alert is said once, on the save that follows it. */
+  private clearStrengthConflictAnswer(): void {
+    this.form.strengthConflictResolution = undefined;
+    this.form.strengthConflictName = undefined;
+    this.form.strengthConflictItemId = undefined;
+  }
 
   ngOnInit(): void {
     this.destroyRef.onDestroy(() => clearTimeout(this.searchDelay));
@@ -1037,6 +1091,10 @@ export class PrescriptionsComponent implements OnInit {
     this.productForm.set(null);
     this.productRoute.set(null);
     this.form.medicationCatalogItemId = null;
+    // A name typed again is a new order: only « choose another item » survives its own typing.
+    if (this.form.strengthConflictResolution !== 'CHOOSE_OTHER_ITEM') {
+      this.form.strengthConflictResolution = undefined;
+    }
     this.catalogActiveIndex.set(-1);
     this.catalogDismissed.set(false);
     this.catalogOptions.set([]);
@@ -1552,6 +1610,7 @@ export class PrescriptionsComponent implements OnInit {
         const advisories = saved?.cdsAdvisories ?? [];
         this.cdsAdvisories.set(advisories);
         this.cdsCriticalBlocked.set(false);
+        this.clearStrengthConflictAnswer();
         this.toast.success(
           this.translate.instant(
             this.editing() ? 'PRESCRIPTIONS.TOAST.UPDATED' : 'PRESCRIPTIONS.TOAST.CREATED',
@@ -1609,6 +1668,7 @@ export class PrescriptionsComponent implements OnInit {
     this.cdsCriticalBlocked.set(false);
     this.form.forceOverride = undefined;
     this.form.overrideReason = undefined;
+    this.clearStrengthConflictAnswer();
   }
 
   /** Allow the clinician to dismiss non-blocking advisories without re-submitting. */

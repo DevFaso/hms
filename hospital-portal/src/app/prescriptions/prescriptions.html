@@ -217,6 +217,24 @@
               </td>
               <td>
                 <strong>{{ p.medicationDisplayName || p.medicationName }}</strong>
+                @if (p.strengthInName) {
+                  <!-- A name and a catalogue item that state two strengths: not confirmed. -->
+                  {{ ' '
+                  }}<span
+                    class="cell-sub strength-warning"
+                    data-testid="rx-row-strength-conflict"
+                    >{{
+                      'PRESCRIPTIONS.STRENGTH_NOT_CONFIRMED_SHORT'
+                        | translate: { named: p.strengthInName, item: p.strengthOfCatalogItem }
+                    }}</span
+                  >
+                } @else if (!p.medicationCatalogItemId) {
+                  <!-- Written without a catalogue item: no product's limits check the dose. -->
+                  {{ ' '
+                  }}<span class="cell-sub" data-testid="rx-row-no-catalogue-item">{{
+                    'PRESCRIPTIONS.NO_CATALOGUE_ITEM_SHORT' | translate
+                  }}</span>
+                }
               </td>
               <td>{{ p.dosage || '—' }}</td>
               <td data-testid="rx-created-date">{{ p.createdAt | serverTime | dateTime }}</td>
@@ -1689,7 +1707,26 @@
               {{ 'CDS.SECTION_LABEL' | translate }}
             </h4>
             <app-cds-card-list [cards]="cdsAdvisories()" />
-            @if (cdsCriticalBlocked() && cdsHardStop()) {
+            @if (cdsCriticalBlocked() && strengthConflictCard()) {
+              <!-- The name states one strength, the catalogue item another: the fix is here, one
+                   step each, and no reason passes it. -->
+              <p class="form-error" role="alert" data-testid="cds-strength-conflict">
+                {{ 'CDS.STRENGTH_CONFLICT' | translate }}
+              </p>
+              <div class="cds-ways-out" data-testid="cds-strength-ways-out">
+                @for (way of strengthWaysOut(); track way.uuid) {
+                  <button
+                    type="button"
+                    class="btn-secondary"
+                    [disabled]="saving()"
+                    [attr.data-testid]="'cds-strength-' + way.uuid"
+                    (click)="resolveStrengthConflict(way)"
+                  >
+                    {{ way.label }}
+                  </button>
+                }
+              </div>
+            } @else if (cdsCriticalBlocked() && cdsHardStop()) {
               <!-- Round 18 (QA D935): an absolute maximum is never overridden. -->
               <p class="form-error" role="alert" data-testid="cds-hard-stop">
                 {{ 'CDS.HARD_STOP' | translate }}
@@ -1990,6 +2027,24 @@
         @if (verifyTarget()?.routeFormMismatch) {
           <p class="route-form-warning" role="alert" data-testid="rx-verify-route-mismatch">
             {{ 'PRESCRIPTIONS.ROUTE_FORM_MISMATCH_RECORDED' | translate }}
+          </p>
+        }
+        <!-- The strength was not confirmed: the name contradicts the catalogue item, or the order
+             names no catalogue item. The pharmacist reads it before validating. -->
+        @if (verifyTarget()?.strengthInName) {
+          <p class="route-form-warning" role="alert" data-testid="rx-verify-strength-conflict">
+            {{
+              'PRESCRIPTIONS.STRENGTH_NOT_CONFIRMED'
+                | translate
+                  : {
+                      named: verifyTarget()?.strengthInName,
+                      item: verifyTarget()?.strengthOfCatalogItem,
+                    }
+            }}
+          </p>
+        } @else if (verifyTarget() && !verifyTarget()?.medicationCatalogItemId) {
+          <p class="route-form-warning" data-testid="rx-verify-no-catalogue-item">
+            {{ 'PRESCRIPTIONS.NO_CATALOGUE_ITEM' | translate }}
           </p>
         }
         <!-- QA D1101: the verifying pharmacist sees why an alert was passed. -->
