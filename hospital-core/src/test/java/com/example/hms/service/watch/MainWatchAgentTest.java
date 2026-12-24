@@ -40,6 +40,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** The whole exchange, on a clock the test moves: report, second check, decision. */
@@ -361,6 +363,11 @@ class MainWatchAgentTest {
 
         request(200, 14_000);
         roundAfter(1);
+        clock.move(Duration.ofHours(23));
+        request(200, 14_000);
+        roundAfter(3600);
+        assertThat(saved).hasSize(2);
+        assertThat(saved.get(1).getStatus()).as("slow again an hour ago").isEqualTo(WatchFindingStatus.CHECKING);
         roundAfter(24 * 3600);
         assertThat(saved).hasSize(2);
         assertThat(saved.get(1).getStatus()).isEqualTo(WatchFindingStatus.DISMISSED);
@@ -441,9 +448,12 @@ class MainWatchAgentTest {
 
         payments.remove(second); // reversed
         roundAfter(31);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.DISMISSED);
+        payments.add(second);
         roundAfter(15);
         assertThat(only().getStatus()).as("the same pair is not reported twice").isEqualTo(WatchFindingStatus.DISMISSED);
 
+        payments.remove(second);
         payments.add(first); // confirmed now
         roundAfter(15);
         roundAfter(31);
@@ -468,9 +478,11 @@ class MainWatchAgentTest {
 
         payments.remove(reversed);
         payments.add(confirmedLate);
-        roundAfter(31);
-        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.DISMISSED);
-        roundAfter(15);
+        roundAfter(40 * 60); // the rounds stopped for longer than they look back
+        assertThat(saved).extracting(WatchFinding::getStatus)
+            .containsExactly(WatchFindingStatus.DISMISSED, WatchFindingStatus.REPORTED);
+        // Two rounds and one second check: a dismissal reads nothing more.
+        verify(repository, times(3)).invoicePayments(any(), any());
         roundAfter(31);
         assertThat(saved).hasSize(2);
         assertThat(saved.get(1).getPairedWithId()).isEqualTo(confirmedLate.id());

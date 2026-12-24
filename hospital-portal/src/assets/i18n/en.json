@@ -1140,7 +1140,7 @@
     "USES": "Successful requests today: {{ count }}",
     "NO_REPORT": "No issue reported.",
     "NOT_SHOWN": "Reports not shown here: {{ count }}",
-    "PRIVACY": "The agents never read the patient’s name, the user’s name or what was typed.",
+    "PRIVACY": "The reports never contain the patient’s name, the user’s name or what was typed.",
     "FINDINGS": "Confirmed issues",
     "NO_FINDING": "No confirmed issue.",
     "RESOLVE": "Mark as fixed",

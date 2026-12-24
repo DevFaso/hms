@@ -120,7 +120,11 @@ class WatchActivityInterceptorTest {
         mvc.perform(post("/pharmacy-sales").param("state", sqlState)).andExpect(status().isBadRequest());
 
         assertThat(activityLog.between(LocalDateTime.MIN, LocalDateTime.MAX)).singleElement()
-            .satisfies(activity -> assertThat(activity.failed()).isEqualTo(fault));
+            .satisfies(activity -> {
+                assertThat(activity.failed()).isEqualTo(fault);
+                assertThat(activity.succeeded()).isFalse();
+                assertThat(activity.status()).as("what the caller was answered").isEqualTo(400);
+            });
     }
 
     @RestController
