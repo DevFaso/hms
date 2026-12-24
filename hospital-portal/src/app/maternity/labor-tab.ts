@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   ElementRef,
   inject,
   signal,
@@ -296,7 +297,16 @@ export class LaborTabComponent {
   /** The woman whose record is being opened from the list. */
   readonly openingWardPatientId = signal<string | null>(null);
 
+  /** Review of #1802: set when the tab is left; an answer that comes after writes and names nothing. */
+  private destroyed = false;
+
   constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      // A read still on its way is for nobody.
+      this.recordRead++;
+      this.stayLeftRequest++;
+    });
     // Opening the tab also re-asks for the write capabilities after a failed load.
     this.capabilities.refresh();
     this.loadWard();
@@ -433,21 +443,50 @@ export class LaborTabComponent {
   private patientSession = 0;
 
   /**
+   * Review of #1802: the latest read of the record asked for. Each read of the episodes takes a number, and
+   * the reads that follow from it (the partograph, the earlier partograph, the delivery) carry the same one.
+   * An answer is used only while its number is still the latest: opening a record, opening the same one
+   * again, or reading it again after a save each take a new number, so an answer to an earlier read never
+   * replaces what a later one showed. `isShown` alone let through a read from the FIRST opening of a patient
+   * who was opened again (A → B → A).
+   */
+  private recordRead = 0;
+
+  private isCurrentRead(read: number): boolean {
+    return read === this.recordRead;
+  }
+
+  /** True when what a save answered asks something of the clinician now: an urgent alert. */
+  private hasUrgentAlert(
+    alerts: readonly { severity?: string | null }[] | null | undefined,
+  ): boolean {
+    return (alerts ?? []).some((alert) => alert.severity === 'URGENT');
+  }
+
+  /**
    * Review of #1802: a save for patient A never touches what the clinician sees or types for patient B.
    * Every save of this tab starts here and both of its callbacks go through the function returned
    * (scripts/labor-tab-save-callbacks.test.mjs holds them to it).
    *
    * While the record the save was sent from is still the one open, the callback releases the saving flag and
-   * runs `body`. Once another record was opened (or this one closed, or opened again), `body` does not run:
-   * no draft is emptied, no form closed, no field marked with A's refusal, no alert or newborn of A named.
-   * One sentence says how A's save ended, with nothing of A in it. The saving flag is not touched either:
-   * opening a record released it, and by now it may be held by a save of the record on screen.
+   * runs `body`. Once another record was opened (or this one closed, or opened again), or the tab itself was
+   * left, `body` does not run: no draft is emptied, no form closed, no field marked with A's refusal, no
+   * alert or newborn of A named. One sentence says how A's save ended, with nothing of A in it:
+   *  - `saved`: it is done;
+   *  - `action-needed`: it is done and its answer asks for something now (an urgent alert, a newborn whose
+   *    registration is pending). Said as a warning that sends the clinician back to that record, where the
+   *    alert and the delivery are shown: on develop the alert itself was shown, under the wrong patient;
+   *  - `failed`: it was not saved.
+   * The saving flag is not touched either: opening a record released it, and by now it may be held by a save
+   * of the record on screen.
    */
-  private beginSave(patientId: string): (outcome: 'saved' | 'failed', body: () => void) => void {
+  private beginSave(
+    patientId: string,
+  ): (outcome: 'saved' | 'action-needed' | 'failed', body: () => void) => void {
     const session = this.patientSession;
     this.saving.set(true);
     return (outcome, body) => {
-      if (session === this.patientSession) {
+      if (!this.destroyed && session === this.patientSession) {
         this.saving.set(false);
         body();
         return;
@@ -456,9 +495,13 @@ export class LaborTabComponent {
         this.toast.error(this.translate.instant('LABOR.OTHER_PATIENT_SAVE_FAILED'));
         return;
       }
-      this.toast.info(this.translate.instant('LABOR.OTHER_PATIENT_SAVED'));
+      if (outcome === 'action-needed') {
+        this.toast.warning(this.translate.instant('LABOR.OTHER_PATIENT_SAVED_ACTION_NEEDED'));
+      } else {
+        this.toast.info(this.translate.instant('LABOR.OTHER_PATIENT_SAVED'));
+      }
       // The same patient opened again while her save was on its way: what was read then may predate it.
-      if (this.isShown(patientId)) {
+      if (!this.destroyed && this.isShown(patientId)) {
         this.loadEpisodes(patientId);
         this.loadStayLeftOpen(patientId);
       }
@@ -572,6 +615,7 @@ export class LaborTabComponent {
     this.stayLeftOpen.set(undefined);
     // Another patient, or none: an answer still on its way is for nobody.
     this.stayLeftRequest++;
+    this.recordRead++;
     this.episodesLoading.set(false);
     if (patient) {
       this.loadEpisodes(patient.id);
@@ -583,36 +627,37 @@ export class LaborTabComponent {
   }
 
   private loadEpisodes(patientId: string): void {
+    const read = ++this.recordRead;
     this.episodesLoading.set(true);
     this.laborService.episodes(patientId).subscribe({
       next: (episodes) => {
-        if (!this.isShown(patientId)) return;
+        if (!this.isCurrentRead(read)) return;
         this.episodes.set(episodes);
         this.episodesLoading.set(false);
         const current = episodes.find((episode) => episode.status === 'ACTIVE') ?? episodes[0];
         if (current) {
-          this.loadEntries(patientId, current.id);
+          this.loadEntries(read, patientId, current.id);
           if (current.deliveryRecorded) {
-            this.loadDelivery(patientId, current.id);
+            this.loadDelivery(read, patientId, current.id);
           }
         }
-        this.loadPreviousEntries(patientId, current?.transferredFromEpisodeId ?? null);
+        this.loadPreviousEntries(read, patientId, current?.transferredFromEpisodeId ?? null);
       },
       error: () => {
-        if (!this.isShown(patientId)) return;
+        if (!this.isCurrentRead(read)) return;
         this.toast.error(this.translate.instant('LABOR.LOAD_ERROR'));
         this.episodesLoading.set(false);
       },
     });
   }
 
-  private loadEntries(patientId: string, episodeId: string): void {
+  private loadEntries(read: number, patientId: string, episodeId: string): void {
     this.laborService.entries(patientId, episodeId).subscribe({
       next: (entries) => {
-        if (this.isShown(patientId)) this.entries.set(entries);
+        if (this.isCurrentRead(read)) this.entries.set(entries);
       },
       error: () => {
-        if (this.isShown(patientId)) this.toast.error(this.translate.instant('LABOR.LOAD_ERROR'));
+        if (this.isCurrentRead(read)) this.toast.error(this.translate.instant('LABOR.LOAD_ERROR'));
       },
     });
   }
@@ -621,26 +666,26 @@ export class LaborTabComponent {
    * Labour transfer: the partograph charted before the transfer, at the other
    * hospital, read only. Not readable here (the sharing rule) leaves it empty.
    */
-  private loadPreviousEntries(patientId: string, episodeId: string | null): void {
+  private loadPreviousEntries(read: number, patientId: string, episodeId: string | null): void {
     this.previousEntries.set([]);
     if (!episodeId) return;
     this.laborService.entries(patientId, episodeId).subscribe({
       next: (entries) => {
-        if (this.isShown(patientId)) this.previousEntries.set(entries);
+        if (this.isCurrentRead(read)) this.previousEntries.set(entries);
       },
       error: () => {
-        if (this.isShown(patientId)) this.previousEntries.set([]);
+        if (this.isCurrentRead(read)) this.previousEntries.set([]);
       },
     });
   }
 
-  private loadDelivery(patientId: string, episodeId: string): void {
+  private loadDelivery(read: number, patientId: string, episodeId: string): void {
     this.laborService.delivery(patientId, episodeId).subscribe({
       next: (delivery) => {
-        if (this.isShown(patientId)) this.delivery.set(delivery);
+        if (this.isCurrentRead(read)) this.delivery.set(delivery);
       },
       error: () => {
-        if (this.isShown(patientId)) this.delivery.set(null);
+        if (this.isCurrentRead(read)) this.delivery.set(null);
       },
     });
   }
@@ -797,7 +842,7 @@ export class LaborTabComponent {
       .addEntry(patient.id, episode.id, withServerDateTimes(form, ['observationTime']))
       .subscribe({
         next: (entry) =>
-          settle('saved', () => {
+          settle(this.hasUrgentAlert(entry.alerts) ? 'action-needed' : 'saved', () => {
             this.toast.success(this.translate.instant('LABOR.ENTRY_SAVED'));
             for (const alert of entry.alerts ?? []) {
               if (alert.severity === 'URGENT') {
@@ -958,29 +1003,36 @@ export class LaborTabComponent {
       )
       .subscribe({
         next: (delivery) =>
-          settle('saved', () => {
-            this.toast.success(this.translate.instant('LABOR.DELIVERY_SAVED'));
-            // QA D1592: the babies the birth registered are named with their MRN.
-            if (delivery.newbornRegistrationPending) {
-              this.toast.error(this.translate.instant('LABOR.NEWBORN_REGISTRATION_PENDING'));
-            }
-            const babies = delivery.newborns ?? [];
-            if (babies.length > 0) {
-              this.toast.success(
-                this.translate.instant('LABOR.NEWBORNS_REGISTERED', {
-                  count: babies.length,
-                  names: babies.map((b) => `${b.displayName ?? '—'} (${b.mrn ?? '—'})`).join(', '),
-                }),
-              );
-            }
-            for (const alert of delivery.alerts ?? []) {
-              if (alert.severity === 'URGENT') {
-                this.toast.error(alert.message);
+          settle(
+            delivery.newbornRegistrationPending || this.hasUrgentAlert(delivery.alerts)
+              ? 'action-needed'
+              : 'saved',
+            () => {
+              this.toast.success(this.translate.instant('LABOR.DELIVERY_SAVED'));
+              // QA D1592: the babies the birth registered are named with their MRN.
+              if (delivery.newbornRegistrationPending) {
+                this.toast.error(this.translate.instant('LABOR.NEWBORN_REGISTRATION_PENDING'));
               }
-            }
-            this.deliveryFormOpen.set(false);
-            this.loadEpisodes(patient.id);
-          }),
+              const babies = delivery.newborns ?? [];
+              if (babies.length > 0) {
+                this.toast.success(
+                  this.translate.instant('LABOR.NEWBORNS_REGISTERED', {
+                    count: babies.length,
+                    names: babies
+                      .map((b) => `${b.displayName ?? '—'} (${b.mrn ?? '—'})`)
+                      .join(', '),
+                  }),
+                );
+              }
+              for (const alert of delivery.alerts ?? []) {
+                if (alert.severity === 'URGENT') {
+                  this.toast.error(alert.message);
+                }
+              }
+              this.deliveryFormOpen.set(false);
+              this.loadEpisodes(patient.id);
+            },
+          ),
         error: (err: unknown) =>
           settle('failed', () => {
             // QA D1339: the fields the refusal names are marked, each with its reason.

@@ -365,6 +365,15 @@ public class Admission {
     }
 
     /**
+     * Review of #1802: true when {@code at} is earlier than this stay's admission, by any margin. A time a
+     * sender states (an HL7 discharge time) is taken as stated or refused: it is never moved to the admission
+     * time, which {@link #endNotBeforeAdmission} does only for a time this server read from its own clock.
+     */
+    public boolean beganAfter(LocalDateTime at) {
+        return at != null && admissionDateTime != null && at.isBefore(admissionDateTime);
+    }
+
+    /**
      * Discharge the patient
      */
     public void discharge(DischargeDisposition disposition, String summary, String instructions, Staff provider) {

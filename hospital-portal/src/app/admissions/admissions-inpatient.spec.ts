@@ -246,6 +246,9 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
 
   it('QA R117 RT-F-02: the admission time takes no later than now at the hospital, and the server refusal of a future time is said with the field name', () => {
     setup();
+    // Two minutes before midnight at the hospital (UTC here): the bound is ten minutes on, the next day.
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date('2026-12-24T23:58:00Z'));
     const fixture = TestBed.createComponent(AdmissionsComponent);
     fixture.detectChanges();
     const component = fixture.componentInstance;
@@ -255,9 +258,18 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
     const dayInput = host.querySelector<HTMLInputElement>(
       'input.date-time-field__date#adm-dateTime',
     )!;
-    // The field is bounded at today (the default it shows is now, at the hospital).
-    expect(component.form.admissionDateTime).toBeTruthy();
-    expect(dayInput.getAttribute('max')).toBe(component.form.admissionDateTime.slice(0, 10));
+    const bound = (): string | null =>
+      (component as unknown as { admissionTimeMax(): string | null }).admissionTimeMax();
+    // The default is now at the hospital; the field takes what the server takes: now plus its clock
+    // tolerance, so 23:58 (and a ward clock a few minutes ahead) is not refused by a PC at 00:02.
+    expect(component.form.admissionDateTime).toBe('2026-12-24T23:58');
+    expect(bound()).toBe('2026-12-25T00:08');
+    expect(dayInput.getAttribute('max')).toBe('2026-12-25');
+    // Entered again later, the bound follows the clock.
+    jasmine.clock().mockDate(new Date('2026-12-25T00:02:00Z'));
+    dayInput.dispatchEvent(new Event('focusin', { bubbles: true }));
+    expect(bound()).toBe('2026-12-25T00:12');
+    jasmine.clock().uninstall();
 
     // A time the server finds in the future (a PC clock far ahead): its words, after the field's label.
     admissions.create.and.returnValue(

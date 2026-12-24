@@ -94,6 +94,12 @@ const ADMISSION_FIELD_LABELS: Readonly<Record<string, string>> = {
   roomBed: 'ADMISSIONS.ROOM_BED',
 };
 
+/**
+ * QA R117 RT-F-02: how far ahead of the server's clock an admission time may be, as the server allows
+ * (NotInClinicalFutureValidator.CLOCK_SKEW, 10 minutes).
+ */
+const ADMISSION_CLOCK_TOLERANCE_MS = 10 * 60_000;
+
 /** QA D1428: a stay still open (AdmissionStatus.OPEN on the server). */
 const OPEN_STATUSES: ReadonlySet<string> = new Set([
   'PENDING',
@@ -687,15 +693,21 @@ export class AdmissionsComponent implements OnInit {
 
   /**
    * QA R117 RT-F-02: a stay opens when the patient is admitted, never ahead of time (the server refuses
-   * a future admission time). The latest time the field takes is now, at the hospital; read again each
-   * time the field is entered, so a dialog left open does not refuse the present.
+   * a future admission time). The latest time the field takes is the latest the server takes: now plus
+   * its clock tolerance ({@link ADMISSION_CLOCK_TOLERANCE_MS}), at the hospital. A bound of « now » on
+   * this device refused times the server accepts (a ward clock a few minutes ahead of this device's).
+   * Read again each time the field is entered, so a dialog left
+   * open does not refuse the present.
    */
   protected readonly admissionTimeMax = signal<string | null>(null);
 
   protected refreshAdmissionTimeMax(): void {
     this.admissionTimeMax.set(
       this.form.hospitalId
-        ? hospitalDateTimeInput(new Date(), this.selectedHospitalTimeZone())
+        ? hospitalDateTimeInput(
+            new Date(Date.now() + ADMISSION_CLOCK_TOLERANCE_MS),
+            this.selectedHospitalTimeZone(),
+          )
         : null,
     );
   }

@@ -171,6 +171,18 @@ public class MllpInboundAdtVisitProjectionServiceImpl
             MllpRecordingContext.messageControlIdKey(messageControlId)
         );
 
+        // QA R117 RT-F-02: an A01 says she is admitted, so its admit time is not in the future. One that is
+        // opens no stay (the screen refuses the same), and the caller leaves a dead letter.
+        // Review of #1802: checked before anything is matched. Checked only where a stay is created, a
+        // future-dated A01 whose visit was already known was reconciled: its control id replaced the stay's
+        // and nothing said the message had been wrong.
+        if (TRIGGER_A01.equalsIgnoreCase(parsed.triggerEvent())
+                && com.example.hms.service.support.StayTimeRule.opensInFuture(parsed.admitDateTime())) {
+            log.warn("ADT visit-sync skipped — A01 admit time is in the future (patient={} hospital={} msgCtrlId={})",
+                patient.getId(), ctx.hospitalId, ctx.loggedControlId);
+            return VisitProjectionResult.SKIPPED_INVALID_TIME;
+        }
+
         Optional<VisitProjectionResult> reconciled = tryReconcileAdmission(ctx);
         if (reconciled.isPresent()) return reconciled.get();
 
@@ -213,10 +225,18 @@ public class MllpInboundAdtVisitProjectionServiceImpl
         if (TRIGGER_A03.equalsIgnoreCase(trigger)) {
             // QA R117 RT-F-02: a stay never ends before it began, on this path as on screen. The discharge
             // is refused whole (the stay stays as it is, for a person to close) and the caller leaves a
-            // dead letter; the time is never replaced by one the sender did not send.
-            LocalDateTime proposed = ctx.parsed.dischargeDateTime() != null
-                ? ctx.parsed.dischargeDateTime() : LocalDateTime.now();
-            Optional<LocalDateTime> dischargeAt = row.endNotBeforeAdmission(proposed);
+            // dead letter.
+            // Review of #1802: a discharge time the sender states is never replaced by one it did not send,
+            // so one earlier than the admission is refused whatever the gap, a few minutes included. Only
+            // the time this server reads from its own clock, when the sender gave none, is allowed the
+            // clock tolerance an admission time has.
+            LocalDateTime sent = ctx.parsed.dischargeDateTime();
+            Optional<LocalDateTime> dischargeAt;
+            if (sent == null) {
+                dischargeAt = row.endNotBeforeAdmission(LocalDateTime.now());
+            } else {
+                dischargeAt = row.beganAfter(sent) ? Optional.empty() : Optional.of(sent);
+            }
             if (dischargeAt.isEmpty()) {
                 log.warn("ADT visit-sync skipped — A03 discharge time is earlier than the stay's admission "
                         + "(admission={} hospital={} msgCtrlId={})", row.getId(), ctx.hospitalId, ctx.loggedControlId);
@@ -481,13 +501,8 @@ public class MllpInboundAdtVisitProjectionServiceImpl
                 ctx.patient.getId(), ctx.hospitalId);
             return Optional.empty();
         }
-        // QA R117 RT-F-02: an A01 says she is admitted, so its admit time is not in the future. One that is
-        // opens no stay (the screen refuses the same), and the caller leaves a dead letter.
-        if (com.example.hms.service.support.StayTimeRule.opensInFuture(ctx.parsed.admitDateTime())) {
-            log.warn("ADT auto-create skipped — A01 admit time is in the future (patient={} hospital={} msgCtrlId={})",
-                ctx.patient.getId(), ctx.hospitalId, ctx.loggedControlId);
-            return Optional.of(VisitProjectionResult.SKIPPED_INVALID_TIME);
-        }
+        // QA R117 RT-F-02: an A01 dated in the future never reaches this point (projectVisit refuses it
+        // before any stay is matched or built).
 
         Admission admission = buildAdmission(ctx, ac.config(), ac.provider(), ac.department());
         admission = admissionRepository.save(admission);
