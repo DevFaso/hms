@@ -69,6 +69,7 @@ class PriceListAccessTest {
     @Autowired private MockMvc mockMvc;
     @MockitoBean private PriceListService service;
     @MockitoBean private PriceListImportService importService;
+    @MockitoBean private com.example.hms.service.billing.PriceLinkGapsService gaps;
 
     private static final UUID ITEM = UUID.randomUUID();
     private static final UUID VERSION = UUID.randomUUID();
@@ -124,6 +125,14 @@ class PriceListAccessTest {
             mockMvc.perform(request).andExpect(status().isForbidden());
         }
         verifyNoInteractions(service, importService);
+    }
+
+    @ParameterizedTest(name = "{0} reads what is not linked: {1}")
+    @org.junit.jupiter.params.provider.CsvSource({"ROLE_HOSPITAL_ADMIN, 200", "ROLE_ACCOUNTANT, 200",
+        "ROLE_BILLING_SPECIALIST, 403", "ROLE_RECEPTIONIST, 403", "ROLE_CLAIMS_REVIEWER, 403", "ROLE_SUPER_ADMIN, 403"})
+    void theUnlinkedPricesAreForThoseWhoCanLinkThem(String role, int answer) throws Exception {
+        actAs(role);
+        mockMvc.perform(get("/billing/price-list/link-gaps")).andExpect(status().is(answer));
     }
 
     @ParameterizedTest(name = "{0} reaches every write")

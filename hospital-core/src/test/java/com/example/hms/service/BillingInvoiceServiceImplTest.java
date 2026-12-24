@@ -452,6 +452,22 @@ class BillingInvoiceServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("QA r117 M-04: the invoice list carries the insurer's estimate of a draft")
+    void searchInvoices_carriesTheEstimateOfADraft() {
+        BillingInvoice draft = new BillingInvoice();
+        draft.setId(UUID.randomUUID());
+        draft.setStatus(InvoiceStatus.DRAFT);
+        when(invoiceRepository.findAllWithFilters(any(), any(), any(), any(), any(), any(), any(), any(), any(),
+            any(Pageable.class))).thenReturn(new PageImpl<>(List.of(draft)));
+        var estimates = org.mockito.Mockito.mock(com.example.hms.service.billing.DraftInsurerEstimates.class);
+        when(estimates.of(List.of(draft))).thenReturn(java.util.Map.of(draft.getId(), new BigDecimal("8000")));
+        billingInvoiceService.setDraftEstimates(estimates);
+
+        assertEquals(new BigDecimal("8000"), billingInvoiceService.searchInvoices(null, PageRequest.of(0, 10),
+            Locale.FRENCH).getContent().get(0).getEstimatedInsuranceCoverageAmount());
+    }
+
+    @Test
     void searchInvoices_translatesStatusesToEnum() {
         UUID patientId = UUID.randomUUID();
         UUID hospitalId = UUID.randomUUID();
@@ -3435,6 +3451,51 @@ class BillingInvoiceServiceImplTest {
         invoice.setInvoiceNumber("GH-2026-000012");
         when(invoiceRepository.findByIdWithRefs(invoice.getId())).thenReturn(Optional.of(invoice));
         return invoice;
+    }
+
+    /** QA R117-R-02: the patient's own view of an invoice carries only what the patient screens show. */
+    @Test
+    void portalInvoices_carryNoDeskNotesContactDetailsOrWhoRaisedThem_R117() {
+        UUID patientId = UUID.randomUUID();
+        BillingInvoice invoice = portalInvoice(patientId, InvoiceStatus.SENT);
+        invoice.setNotes("Note interne de la caisse");
+        invoice.setCancelReason("Motif interne");
+        invoice.getPatient().setEmail("patient@example.org");
+        invoice.getPatient().setPhoneNumberPrimary("+10000000000");
+        when(invoiceRepository.findByPatient_IdAndStatusNot(eq(patientId), eq(InvoiceStatus.DRAFT), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(invoice)));
+        when(invoiceRepository.findLockedById(invoice.getId())).thenReturn(Optional.of(invoice));
+        com.example.hms.service.recordaccess.ProxyRecordFilter proxyFilter =
+            mock(com.example.hms.service.recordaccess.ProxyRecordFilter.class);
+        when(proxyFilter.admits(invoice)).thenReturn(true);
+        billingInvoiceService.setProxyRecordFilter(proxyFilter);
+        // What the staff read of the same invoice sends: the fields under test are really there to withhold.
+        BillingInvoiceResponseDTO staff = invoiceMapper.toBillingInvoiceResponseDTO(invoice);
+        assertEquals("Note interne de la caisse", staff.getNotes());
+        assertEquals("Motif interne", staff.getCancelReason());
+
+        BillingInvoiceResponseDTO listed = billingInvoiceService
+            .getInvoicesForPortalPatient(patientId, PageRequest.of(0, 20), Locale.FRENCH).getContent().get(0);
+        BillingInvoiceResponseDTO proxied = billingInvoiceService
+            .getInvoicesForProxy(patientId, PageRequest.of(0, 20), Locale.FRENCH).getContent().get(0);
+        BillingInvoiceResponseDTO header = billingInvoiceService.getPortalInvoiceDetail(invoice.getId(), patientId).invoice();
+        BillingInvoiceResponseDTO paid = billingInvoiceService.recordPatientPayment(invoice.getId(), patientId,
+            UUID.randomUUID(), payment("mobile_money"), Locale.FRENCH);
+
+        for (BillingInvoiceResponseDTO shown : List.of(listed, proxied, header, paid)) {
+            assertNull(shown.getNotes());
+            assertNull(shown.getCancelReason());
+            assertNull(shown.getCreatedByName());
+            assertNull(shown.getPatientEmail());
+            assertNull(shown.getPatientPhone());
+            assertNull(shown.getEncounterCode());
+            assertNull(shown.getEncounterStatus());
+            // What the patient screens read stays.
+            assertEquals("GH-2026-000012", shown.getInvoiceNumber());
+            assertEquals(0, new BigDecimal("100.00").compareTo(shown.getTotalAmount()));
+            assertEquals("SENT", shown.getStatus());
+            assertNotNull(shown.getPendingDeclaredAmount());
+        }
     }
 
     /** Review #1197 M1: the patient sees the price charged, never the cashier's override reason or the grid price. */

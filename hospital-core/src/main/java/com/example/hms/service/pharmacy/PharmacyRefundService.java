@@ -121,6 +121,38 @@ public class PharmacyRefundService {
                           PharmacyPaymentMethod paidBy) {
     }
 
+    /**
+     * QA r117: what the refund of this return would be asked for, so the desk reads the amount before it asks:
+     * the figure {@link #request} would store, by the same reads; zero when nothing paid is left to give back.
+     * The sale or the fill is locked as {@link #request} locks it, for the time of the read.
+     */
+    @Transactional
+    public BigDecimal proposedFor(UUID returnTransactionId) {
+        // A read: no money moves, so a support session reading as the user is not refused as a money write.
+        Actor actor = actorHolding(roleValidator::canRequestPharmacyRefund, REQUESTERS_ONLY);
+        StockTransaction ret = returnTransactionId == null ? null
+                : stockTransactionRepository.findById(returnTransactionId)
+                        .filter(t -> t.getTransactionType() == StockTransactionType.RETURN)
+                        .filter(t -> inHospital(t.getInventoryItem(), actor.hospitalId()))
+                        .orElse(null);
+        if (ret == null) {
+            throw new ResourceNotFoundException("pharmacy.refund.returnNotFound");
+        }
+        if (ret.getReferenceId() == null || refundRepository.existsByReturnTransactionIdAndStatusIn(ret.getId(), LIVE)) {
+            return BigDecimal.ZERO;
+        }
+        return dueFrom(sourceOf(ret, actor.hospitalId()));
+    }
+
+    /** What the return gives back, within what was paid on its sale or fill and is not refunded yet; never negative. */
+    private BigDecimal dueFrom(Source source) {
+        BigDecimal already = source.saleId() != null
+                ? refundRepository.sumForSale(source.saleId(), LIVE)
+                : refundRepository.sumForDispense(source.dispenseId(), LIVE);
+        BigDecimal refundable = source.paid().subtract(nz(already)).max(BigDecimal.ZERO);
+        return source.amount().min(refundable).max(BigDecimal.ZERO);
+    }
+
     // ───────────────────────────── writes ─────────────────────────────
 
     /** Asks for the money of a patient return to be given back (REQUESTED). */
@@ -152,14 +184,7 @@ public class PharmacyRefundService {
         if (refundRepository.existsByReturnTransactionIdAndStatusIn(ret.getId(), LIVE)) {
             throw new ConflictException(MessageUtil.resolve("pharmacy.refund.alreadyRequested"));
         }
-        BigDecimal already = source.saleId() != null
-                ? refundRepository.sumForSale(source.saleId(), LIVE)
-                : refundRepository.sumForDispense(source.dispenseId(), LIVE);
-        BigDecimal refundable = source.paid().subtract(nz(already)).max(BigDecimal.ZERO);
-        if (refundable.signum() <= 0) {
-            throw new FieldBusinessException(FIELD_RETURN, "pharmacy.refund.nothingPaid");
-        }
-        BigDecimal amount = source.amount().min(refundable);
+        BigDecimal amount = dueFrom(source);
         if (amount.signum() <= 0) {
             throw new FieldBusinessException(FIELD_RETURN, "pharmacy.refund.nothingPaid");
         }
@@ -432,6 +457,11 @@ public class PharmacyRefundService {
     private Actor requireActor(BiPredicate<UUID, UUID> holdsRole, String refusalKey) {
         com.example.hms.security.context.ImpersonationLimits.refuseMoneyWrite(() -> auditEventLogService,
                 "pharmacy refund");
+        return actorHolding(holdsRole, refusalKey);
+    }
+
+    /** The caller, in their active hospital, holding the role asked; refused otherwise. */
+    private Actor actorHolding(BiPredicate<UUID, UUID> holdsRole, String refusalKey) {
         UUID hospitalId = roleValidator.requireActiveHospitalId();
         UUID userId = roleValidator.getCurrentUserId();
         if (hospitalId == null || userId == null || !holdsRole.test(userId, hospitalId)) {

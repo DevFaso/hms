@@ -263,4 +263,44 @@ class LoginAttemptServiceTest {
             .isEqualTo(LoginAttemptService.PasswordCheck.LOCKED);
         assertThat(compared[0]).isFalse();
     }
+
+    /** The watch agents count locks: one per lock, told nothing about whose, and never at the cost of the answer. */
+    @Test
+    void aLockIsToldOnceAndAListenerThatBreaksChangesNothing() {
+        java.util.concurrent.atomic.AtomicInteger told = new java.util.concurrent.atomic.AtomicInteger();
+        service.setLockListener(told::incrementAndGet);
+        // An e-mail counts in two buckets, its address and its account: both lock on the same wrong password.
+        UUID id = UUID.randomUUID();
+        account("nurse1@example.org", id);
+
+        fail("nurse1@example.org", LoginAttemptService.MAX_ATTEMPTS - 1);
+        assertThat(told).hasValue(0);
+        fail("nurse1@example.org", 1);
+        assertThat(told).as("the name and the account lock together: one lock").hasValue(1);
+        fail("nurse1@example.org", 3);
+        assertThat(told).as("wrong passwords on a locked account lock nothing new").hasValue(1);
+
+        service.setLockListener(() -> {
+            throw new IllegalStateException("the listener broke");
+        });
+        account("nurse2", UUID.randomUUID());
+        fail("nurse2", LoginAttemptService.MAX_ATTEMPTS);
+        assertThat(service.isLocked("nurse2")).isTrue();
+    }
+
+    /** A colleague's confirmation that locks leaves their sign-in open: it is no account lock, and is not told as one. */
+    @Test
+    void aColleagueConfirmationThatLocksIsNotToldAsAnAccountLock() {
+        java.util.concurrent.atomic.AtomicInteger told = new java.util.concurrent.atomic.AtomicInteger();
+        service.setLockListener(told::incrementAndGet);
+        UUID colleague = UUID.randomUUID();
+
+        for (int guess = 0; guess < LoginAttemptService.MAX_ATTEMPTS; guess++) {
+            service.checkColleaguePassword(colleague, () -> false);
+        }
+
+        assertThat(service.checkColleaguePassword(colleague, () -> true))
+            .as("the confirmation is locked").isEqualTo(LoginAttemptService.PasswordCheck.LOCKED);
+        assertThat(told).hasValue(0);
+    }
 }

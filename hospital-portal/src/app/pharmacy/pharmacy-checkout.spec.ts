@@ -322,6 +322,14 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
       '';
 
     expect(text('receipt-quantity')).toContain('15');
+    // R117-D-12: not a substitution: no « given in place of » line; a substituted fill names the product replaced.
+    expect(host.querySelector('[data-testid="receipt-substituted-for"]')).toBeNull();
+    view.receipt.update((r) => ({
+      ...r!,
+      receipt: { ...r!.receipt, substitutedFor: 'Paracétamol 500 mg gélule' },
+    }));
+    fixture.detectChanges();
+    expect(text('receipt-substituted-for')).toContain('Paracétamol 500 mg gélule');
     expect(text('receipt-unit-price')).toContain('25');
     expect(text('receipt-line-total')).toContain('375');
     expect(text('receipt-insurer-share')).toContain('300');

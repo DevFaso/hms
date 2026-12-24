@@ -448,6 +448,19 @@ export class ClaimBatchDetailComponent {
     );
   }
 
+  /** QA r117 M-07: the points to check, each with the invoices it is on, in the order of the lines. */
+  readonly warningPoints = computed(() => {
+    const byCode = new Map<string, Set<string>>();
+    for (const line of this.batch()?.lines ?? []) {
+      for (const code of line.warnings ?? []) {
+        const invoices = byCode.get(code) ?? new Set<string>();
+        invoices.add(line.invoiceNumber || '—');
+        byCode.set(code, invoices);
+      }
+    }
+    return [...byCode].map(([code, invoices]) => ({ code, invoices: [...invoices] }));
+  });
+
   async deleteDraft(): Promise<void> {
     const sure = await this.confirm.ask({
       titleKey: 'INSURER_CLAIMS.BATCH.DELETE_CONFIRM',

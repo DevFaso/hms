@@ -631,6 +631,48 @@ class LiquibaseSchemaIT {
         }
     }
 
+    /** V773: the prescribing watch agent reads the prescriptions signed in the last minutes every 15 seconds. */
+    @Test
+    void v773RecentSignaturesAreReadThroughAnIndex() throws Exception {
+        runLiquibaseUpdate();
+
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute("SET enable_seqscan = off");
+            assertThat(plan(stmt, "clinical.prescriptions WHERE signed_at >= now() - interval '30 minutes' "
+                + "AND signed_at < now()")).contains("idx_rx_signed_at");
+        }
+    }
+
+    /** V774: the lab watch agent reads the released critical results without an alert stamp every 15 seconds. */
+    @Test
+    void v774UnalertedCriticalResultsAreReadThroughAnIndex() throws Exception {
+        runLiquibaseUpdate();
+
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            // The escalation sweep's indexes (V109, V116) also start with the alert stamp, and on an empty table the planner
+            // takes either. They hold every result that is not critical, though; this read is given its own. Rolled back.
+            conn.setAutoCommit(false);
+            stmt.execute("DROP INDEX lab.idx_lab_results_critical_sweep, lab.idx_lab_results_critical_pending");
+            stmt.execute("SET LOCAL enable_seqscan = off");
+            assertThat(plan(stmt, "lab.lab_results WHERE released AND abnormal_flag = 'CRITICAL' "
+                + "AND critical_notified_at IS NULL AND released_at >= now() - interval '30 minutes' AND released_at < now()"))
+                .contains("idx_lab_results_critical_unalerted");
+            conn.rollback();
+        }
+    }
+
+    /** V775: the blood bank watch agent reads the transfusions started in the last minutes every 15 seconds. */
+    @Test
+    void v775RecentTransfusionsAreReadThroughAnIndex() throws Exception {
+        runLiquibaseUpdate();
+
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute("SET enable_seqscan = off");
+            assertThat(plan(stmt, "clinical.transfusion_administrations WHERE started_at >= now() - interval '30 minutes' "
+                + "AND started_at < now()")).contains("idx_admin_started_at");
+        }
+    }
+
     private static String plan(Statement stmt, String fromAndWhere) throws Exception {
         StringBuilder plan = new StringBuilder();
         try (ResultSet rs = stmt.executeQuery("EXPLAIN SELECT * FROM " + fromAndWhere)) {

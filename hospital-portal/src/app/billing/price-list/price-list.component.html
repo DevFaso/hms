@@ -57,6 +57,47 @@
     </div>
   </div>
 
+  <!-- QA r117 M-02: what is billed at another price, or at zero, because no price is linked to it. -->
+  @if (linkGaps().length > 0) {
+    <section class="link-gaps" role="status" data-testid="price-link-gaps">
+      <h2>
+        <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+        {{ 'BILLING.PRICE_LIST.GAPS.TITLE' | translate }}
+      </h2>
+      <p>{{ 'BILLING.PRICE_LIST.GAPS.HELP' | translate }}</p>
+      <ul>
+        @for (gap of shownGaps(); track $index) {
+          <li data-testid="price-link-gap">
+            <strong>{{
+              gap.linkKey ? (gap.linkKey | enumLabel: 'priceListSystemKey') : gap.name
+            }}</strong>{{ ' '
+            }}<span class="muted"
+              >({{ 'BILLING.PRICE_LIST.GAPS.USES' | translate: { count: gap.uses } }})</span
+            >{{ 'COMMON.COLON' | translate }}
+            @if (gap.billedAs) {
+              {{
+                'BILLING.PRICE_LIST.GAPS.BILLED_AS'
+                  | translate: { price: (gap.billedAs | enumLabel: 'priceListSystemKey') }
+              }}
+            } @else {
+              {{ 'BILLING.PRICE_LIST.GAPS.AT_ZERO' | translate }}
+            }
+          </li>
+        }
+      </ul>
+      @if (linkGaps().length > shownGaps().length) {
+        <button
+          type="button"
+          class="link-button"
+          data-testid="price-link-gaps-all"
+          (click)="allGaps.set(true)"
+        >
+          {{ 'BILLING.PRICE_LIST.GAPS.SHOW_ALL' | translate: { count: linkGaps().length } }}
+        </button>
+      }
+    </section>
+  }
+
   <div class="price-list-filters">
     <div class="field">
       <label for="pl-filter-category">{{ 'BILLING.PRICE_LIST.CATEGORY' | translate }}</label>
@@ -191,20 +232,33 @@
               }
             </td>
           </tr>
+          @if (selected()?.id === item.id) {
+            <tr class="detail-row">
+              <td [attr.colspan]="showHospital() ? 7 : 6">
+                <ng-container *ngTemplateOutlet="itemDetail; context: { $implicit: selected() }" />
+              </td>
+            </tr>
+          }
         }
       </tbody>
     </table>
   }
 
   <!-- ═══ ITEM DETAIL AND PRICE HISTORY ═══ -->
+  <!-- QA r117 M-10: under the clicked line; here only when the filters hide that line. -->
   @if (selected(); as item) {
+    @if (!selectedIsListed()) {
+      <ng-container *ngTemplateOutlet="itemDetail; context: { $implicit: item }" />
+    }
+  }
+  <ng-template #itemDetail let-item>
     <section
       class="price-list-detail card"
       data-testid="price-list-detail"
       aria-labelledby="pl-detail-title"
     >
       <div class="detail-head">
-        <h2 id="pl-detail-title">{{ item.code }} — {{ item.label }}</h2>
+        <h2 id="pl-detail-title" tabindex="-1">{{ item.code }} — {{ item.label }}</h2>
         <button
           type="button"
           class="modal-close"
@@ -312,7 +366,7 @@
         </table>
       }
     </section>
-  }
+  </ng-template>
 </div>
 
 <!-- ═══ DEACTIVATE (asks why first) ═══ -->
