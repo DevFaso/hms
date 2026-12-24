@@ -6,6 +6,7 @@ import com.example.hms.cdshooks.CdsCardText;
 import com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard;
 import com.example.hms.cdshooks.dto.CdsHookDtos.CdsLink;
 import com.example.hms.cdshooks.dto.CdsHookDtos.Source;
+import com.example.hms.cdshooks.rules.DrugDrugInteractionRule;
 import com.example.hms.model.BpaProtocol;
 import com.example.hms.model.PatientProblem;
 import com.example.hms.model.PatientVitalSign;
@@ -14,7 +15,9 @@ import com.example.hms.repository.BpaProtocolRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -40,6 +43,10 @@ public class MalariaFeverProtocolRule implements BpaRule {
 
     public static final String PROTOCOL_CODE = "MALARIA_FEVER";
     private static final Duration LOOKBACK = Duration.ofHours(24);
+    /** An antimalarial ordered and not yet handed over counts as treatment for this long: the day it was written. */
+    static final Duration AWAITING_SUPPLY_COUNTS_FOR = Duration.ofHours(24);
+    /** An antimalarial course that states no duration counts as running for this long. */
+    static final Duration UNSTATED_COURSE = Duration.ofDays(7);
     private static final double FEVER_THRESHOLD_C = 37.5d;
 
     /**
@@ -123,7 +130,26 @@ public class MalariaFeverProtocolRule implements BpaRule {
 
     boolean hasActiveAntimalarial(List<Prescription> prescriptions) {
         return prescriptions.stream().anyMatch(p ->
-            ChartWords.anyIn(p.getMedicationName(), ANTIMALARIAL_HINTS));
+            ChartWords.anyIn(p.getMedicationName(), ANTIMALARIAL_HINTS) && isTreatmentNow(p));
+    }
+
+    /**
+     * QA R117-J-10 (review): an antimalarial order is treatment while its course runs. Its status says "dispensed"
+     * for ever, so a course finished last month hid the advisory for a new fever; and an order still waiting for
+     * its medicine (out of stock, at a partner) treats nobody, so it counts only while it is fresh: the doctor who
+     * has just prescribed is not asked again. An order with no date on record counts, as before.
+     */
+    static boolean isTreatmentNow(Prescription order) {
+        LocalDateTime started = DrugDrugInteractionRule.lastStarted(order);
+        if (started == null) {
+            return true;
+        }
+        LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+        if (order.getStatus() != null && order.getStatus().isAwaitingSupply()) {
+            return !started.isBefore(now.minus(AWAITING_SUPPLY_COUNTS_FOR));
+        }
+        LocalDate end = DrugDrugInteractionRule.courseEnd(order);
+        return end != null ? !end.isBefore(now.toLocalDate()) : !started.isBefore(now.minus(UNSTATED_COURSE));
     }
 
     private CdsCard buildCard(BpaProtocol protocol, PatientVitalSign feverEvent,
