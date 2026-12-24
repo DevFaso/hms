@@ -110,6 +110,38 @@ class DispensedProductRuleTest {
         }
 
         @Test
+        @DisplayName("review of #1777: a strength nobody stated is not shown, though the molecule alone is dispensable")
+        void aStrengthIsShownOnlyWhenTheOrderStatesIt() {
+            Prescription text = new Prescription();
+            text.setMedicationName("Amoxicilline");
+            assertThat(DispenseVerificationService.classify(text, null, AMOX_500)).isEqualTo(DispensedProductMatch.PRESCRIBED);
+            assertThat(DispenseVerificationService.strengthIsShown(text, null, AMOX_500)).isFalse();
+            text.setMedicationName("Amoxicilline 500 mg");
+            assertThat(DispenseVerificationService.strengthIsShown(text, null, AMOX_500)).isTrue();
+            assertThat(DispenseVerificationService.strengthIsShown(text, null, AMOX_250)).isFalse();
+            assertThat(DispenseVerificationService.strengthIsShown(linkedTo(AMOX_500), AMOX_500, AMOX_500)).isTrue();
+            assertThat(DispenseVerificationService.strengthIsShown(linkedTo(AMOX_500), AMOX_500, AMOX_500_TABLET)).isTrue();
+            assertThat(DispenseVerificationService.strengthIsShown(linkedTo(AMOX_500), AMOX_500, AMOX_250)).isFalse();
+            assertThat(DispenseVerificationService.strengthIsShown(null, null, AMOX_500)).as("no order").isFalse();
+        }
+
+        @Test
+        @DisplayName("R116-P5-03: a form named in another language is the same form; one made another way is not")
+        void aFormInAnotherLanguageIsTheSameForm() {
+            MedicationCatalogItem tablet = item("Paracétamol 500 mg", "Paracétamol", "N02BE01", "TABLET", "500", "mg");
+            for (String form : new String[] {"comprimé", "Comprimés", "tablet", "comprimido"}) {
+                MedicationCatalogItem same = item("Doliprane 500 mg", "Paracétamol", "N02BE01", form, "500", "mg");
+                assertThat(DispenseVerificationService.classify(linkedTo(tablet), tablet, same)).as(form)
+                    .isEqualTo(DispensedProductMatch.EQUIVALENT);
+            }
+            for (String form : new String[] {"comprimé effervescent", "gélule", "suppositoire", "", null}) {
+                MedicationCatalogItem other = item("Doliprane 500 mg", "Paracétamol", "N02BE01", form, "500", "mg");
+                assertThat(DispenseVerificationService.classify(linkedTo(tablet), tablet, other)).as("form %s", form)
+                    .isEqualTo(DispensedProductMatch.SUBSTITUTE);
+            }
+        }
+
+        @Test
         @DisplayName("a strength nobody recorded cannot be shown to be the same dose")
         void anUnrecordedStrengthIsNotASubstitute() {
             MedicationCatalogItem noStrength = item("Amoxicilline", "Amoxicilline", "J01CA04", "CAPSULE", null, null);

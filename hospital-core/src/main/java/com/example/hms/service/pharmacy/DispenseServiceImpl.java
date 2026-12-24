@@ -442,6 +442,7 @@ public class DispenseServiceImpl implements DispenseService {
 
         // Build and save the dispense record
         Dispense dispense = dispenseMapper.toEntity(dto, fill.mapperContext());
+        fill.stampOrderedPacks(dispense);
         dispense.setDispensedAt(LocalDateTime.now(clock));
         // Review of #1239 (QA D2675): this fill leaves the counter now, and nothing can have been paid or claimed
         // on a row that does not exist yet. With a charge it passes the gate of a hand-over (policy rule 6): the
@@ -533,6 +534,7 @@ public class DispenseServiceImpl implements DispenseService {
         consumeStockLot(dto, fill.stockLot(), fill.prescription(), preparer);
 
         Dispense dispense = dispenseMapper.toEntity(dto, fill.mapperContext());
+        fill.stampOrderedPacks(dispense);
         dispense.setStatus(DispenseStatus.PENDING);
         dispense.setDispensedAt(null);
         // dispensed_by is NOT NULL: the preparer, until hand-over overwrites it.
@@ -1336,9 +1338,18 @@ public class DispenseServiceImpl implements DispenseService {
         // QA D3940 (r77): the product that leaves is the lot's, compared with the order's whatever the client sent.
         MedicationCatalogItem catalogItem = requireDispensedProduct(dto, prescription, stockLot, verification,
                 allergyAck);
+        OrderedPacks orderedPacks = null;
         // QA D1163 (round 21): a "flacon" order is not filled from a tablet lot.
         if (stockLot != null && stockLot.getInventoryItem() != null) {
-            DispenseUnitForms.requireCompatible(dto.getUnit(), stockLot.getInventoryItem().getUnit());
+            // R116-P5-03: the order's own unit too, as the lot picker reads it.
+            Integer perPack = DispenseUnitForms.unitsPerOrderedPack(prescription, stockLot.getInventoryItem());
+            if (perPack != null) {
+                orderedPacks = countInUnits(dto, prescription, stockLot.getInventoryItem(), perPack);
+            } else {
+                requireSubstituteStrength(dto, prescription, stockLot.getInventoryItem());
+                DispenseUnitForms.requireLotFor(prescription.getQuantityUnit(), dto.getUnit(),
+                        stockLot.getInventoryItem(), isRecordedSubstitution(dto));
+            }
         }
         requireWholeUnitsOfFill(dto, stockLot, prescription);
         // QA D4181 (r81): a fill that names no product is the order's own item (a dispensary that keeps no lots).
@@ -1372,7 +1383,42 @@ public class DispenseServiceImpl implements DispenseService {
         }
 
         return new FillContext(prescription, patient, pharmacy, actors, catalogItem, stockLot, verification, allergyAck,
-                unpricedRelease);
+                unpricedRelease, orderedPacks);
+    }
+
+    /** R116-P5-03: a sachet replaces a tablet only at a strength the order is shown to prescribe. */
+    private void requireSubstituteStrength(DispenseRequestDTO dto, Prescription prescription, InventoryItem item) {
+        boolean substitute = DispenseUnitForms.substitutes(prescription.getQuantityUnit(), item)
+                || DispenseUnitForms.substitutes(dto.getUnit(), item);
+        if (substitute && !DispenseVerificationService.strengthIsShown(prescription,
+                dispenseVerificationService.prescribedItemOf(prescription), item.getMedicationCatalogItem())) {
+            throw new com.example.hms.exception.FieldBusinessException("stockLotId",
+                    "pharmacy.dispense.substituteStrength", item.getUnit().trim());
+        }
+    }
+
+    /** What a fill counted in units gives of an order written in packs: « 3 » « plaquette ». */
+    private record OrderedPacks(BigDecimal quantity, String unit) {
+    }
+
+    /**
+     * R116-P5-03: an order written in packs of an item whose stock counts units since its conversion. The fill is
+     * given in the order's pack (checked against the order above) and leaves the shelf, and is priced and returned,
+     * in units; the packs are kept beside it, for the order's own count.
+     */
+    private static OrderedPacks countInUnits(DispenseRequestDTO dto, Prescription prescription, InventoryItem item,
+                                             int perPack) {
+        Integer typed = DispenseUnitForms.unitsPerPackNamed(dto.getUnit(), item);
+        if (typed == null || typed != perPack) {
+            // « 10 comprimés » would count as 10 of the order's packs.
+            throw new com.example.hms.exception.FieldBusinessException("unit", "pharmacy.dispense.unitAsOrdered",
+                    prescription.getQuantityUnit().trim());
+        }
+        OrderedPacks packs = new OrderedPacks(dto.getQuantityDispensed(), prescription.getQuantityUnit().trim());
+        dto.setQuantityDispensed(PackQuantity.toUnits(dto.getQuantityDispensed(), perPack, FIELD_QUANTITY_DISPENSED));
+        dto.setQuantityRequested(PackQuantity.toUnits(dto.getQuantityRequested(), perPack, "quantityRequested"));
+        dto.setUnit(item.getUnit());
+        return packs;
     }
 
     /** Review of #1380 (F2): whether this pharmacy keeps {@code medication} in lots (any lot of its item). */
@@ -1491,7 +1537,15 @@ public class DispenseServiceImpl implements DispenseService {
                                ActorPair actors, MedicationCatalogItem catalogItem, StockLot stockLot,
                                DispenseVerificationResult verification,
                                com.example.hms.service.allergy.CurrentAllergyRecheck.Acknowledgement allergyAck,
-                               boolean unpricedRelease) {
+                               boolean unpricedRelease, OrderedPacks orderedPacks) {
+        /** The packs of the order a fill counted in units gives, kept on its row. */
+        void stampOrderedPacks(Dispense dispense) {
+            if (orderedPacks != null) {
+                dispense.setOrderQuantity(orderedPacks.quantity());
+                dispense.setOrderUnit(orderedPacks.unit());
+            }
+        }
+
         DispenseMapper.DispenseContext mapperContext() {
             return new DispenseMapper.DispenseContext(prescription, patient, pharmacy, stockLot,
                     actors.dispensedBy(), actors.verifiedBy(), catalogItem);
@@ -1805,6 +1859,8 @@ public class DispenseServiceImpl implements DispenseService {
         // witness, whatever the prescription's own flag says.
         User witness = ControlledStockWitness.isControlled(inventoryItem)
                 ? controlledStockWitness.resolve(dto.getWitnessedBy(), inventoryItem, performer) : null;
+        String checkedUnit = inventoryItem.getUnit();
+        Integer checkedPack = inventoryItem.getUnitsPerPack();
         LocalDateTime now = LocalDateTime.now(clock);
         if (stockLotRepository.decrementRemaining(stockLot.getId(), requested, now) == 0) {
             // No figure for what remains: the managed copy was read before the
@@ -1816,6 +1872,11 @@ public class DispenseServiceImpl implements DispenseService {
         }
         refreshIfManaged(stockLot);
         refreshIfManaged(inventoryItem);
+        // The rows are ours now. A pack size set since the unit was checked would take « 3 » tablets for 3 blisters.
+        if (!java.util.Objects.equals(checkedUnit, inventoryItem.getUnit())
+                || !java.util.Objects.equals(checkedPack, inventoryItem.getUnitsPerPack())) {
+            throw new com.example.hms.exception.FieldBusinessException("stockLotId", "pharmacy.dispense.stockRecounted");
+        }
 
         StockTransaction tx = StockTransaction.builder()
                 .inventoryItem(inventoryItem)
@@ -2097,26 +2158,48 @@ public class DispenseServiceImpl implements DispenseService {
                         && lot.getExpiryDate().isAfter(java.time.LocalDate.now(java.time.ZoneId.systemDefault())))
                 .filter(lot -> lot.getInventoryItem() != null && lot.getInventoryItem().isActive()
                         && lot.getInventoryItem().getMedicationCatalogItem() != null)
-                .map(lot -> java.util.Map.entry(lot, DispenseVerificationService.classify(prescription, prescribed,
-                        lot.getInventoryItem().getMedicationCatalogItem())))
+                .map(lot -> java.util.Map.entry(lot, asOffered(prescription, lot.getInventoryItem(),
+                        DispenseVerificationService.classify(prescription, prescribed,
+                                lot.getInventoryItem().getMedicationCatalogItem()))))
                 .filter(e -> e.getValue().mayBeDispensed(true))
                 .sorted(java.util.Comparator.<Map.Entry<StockLot, DispensedProductMatch>, Boolean>comparing(
                                 e -> !e.getValue().isPrescribedProduct())
                         .thenComparing(e -> e.getKey().getExpiryDate())
                         .thenComparing(e -> e.getKey().getLotNumber(), java.util.Comparator.nullsLast(String::compareTo)))
                 .map(e -> withProduct(stockLotMapper.toResponseDTO(e.getKey()),
-                        e.getKey().getInventoryItem().getMedicationCatalogItem(), e.getValue(),
-                        // QA D3949: the fill's unit rule, decided here for the order's unit (the panel's default).
-                        DispenseUnitForms.fits(prescription.getQuantityUnit(), e.getKey().getInventoryItem().getUnit())))
+                        e.getKey().getInventoryItem(), e.getValue(), prescription,
+                        DispenseVerificationService.strengthIsShown(prescription, prescribed,
+                                e.getKey().getInventoryItem().getMedicationCatalogItem())))
                 .toList();
+    }
+
+    /** R116-P5-03: a single dose of another kind (a sachet for a tablet) is offered as a substitute, never first. */
+    private static DispensedProductMatch asOffered(Prescription order, InventoryItem item, DispensedProductMatch match) {
+        return match.isPrescribedProduct() && DispenseUnitForms.substitutes(order.getQuantityUnit(), item)
+                ? DispensedProductMatch.SUBSTITUTE : match;
     }
 
     /** QA D3940: the lot's product, strength, form and match, so the picker shows what it offers. */
     private static com.example.hms.payload.dto.pharmacy.StockLotResponseDTO withProduct(
-            com.example.hms.payload.dto.pharmacy.StockLotResponseDTO dto, MedicationCatalogItem item,
-            DispensedProductMatch match, boolean unitFits) {
+            com.example.hms.payload.dto.pharmacy.StockLotResponseDTO dto, InventoryItem stock,
+            DispensedProductMatch match, Prescription order, boolean strengthShown) {
+        String orderUnit = order.getQuantityUnit();
+        MedicationCatalogItem item = stock.getMedicationCatalogItem();
+        // QA D3949: the fill's unit rule, decided here for the order's unit (the panel's default).
+        dto.setUnitFits(DispenseUnitForms.fits(orderUnit, stock.getUnit())
+                || (strengthShown && DispenseUnitForms.substitutes(orderUnit, stock)));
+        Integer perPack = DispenseUnitForms.unitsPerOrderedPack(order, stock);
+        if (perPack != null) {
+            dto.setUnitFits(true);
+            dto.setUnitsPerOrderedPack(perPack);
+        }
+        DispenseUnitForms.PackStanding pack = DispenseUnitForms.packStanding(orderUnit, stock);
+        if (pack != null) {
+            dto.setPackStanding(pack.name());
+            dto.setUnitsInPack(DispenseUnitForms.unitsInPack(stock.getUnit()).orElse(null));
+            dto.setSmallestPack(DispenseUnitForms.isPackOfOne(stock.getUnit(), orderUnit, item) ? 1 : 2);
+        }
         dto.setProductName(DispenseVerificationService.describeProduct(item));
-        dto.setUnitFits(unitFits);
         dto.setStrength(ProductStrength.labelOf(item).orElse(null));
         dto.setForm(item.getForm());
         dto.setProductMatch(match.name());

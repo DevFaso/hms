@@ -99,6 +99,11 @@ public class PatientAccessDedupe {
         return record[0];
     }
 
+    /** Forgets {@code key}: the row it stood for was not written, so the next access is recorded. */
+    public void release(String key) {
+        lastRecorded.remove(key);
+    }
+
     private void evict(long cutoff) {
         Iterator<Map.Entry<String, Long>> it = lastRecorded.entrySet().iterator();
         while (it.hasNext()) {

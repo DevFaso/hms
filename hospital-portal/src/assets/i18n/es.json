@@ -1129,6 +1129,79 @@
       "GDPR_PORTABILITY": "Portabilidad RGPD"
     }
   },
+  "WATCH": {
+    "TITLE": "Vigilancia en directo",
+    "SUBTITLE": "Los agentes siguen la farmacia y la facturación, y comprueban cada problema antes de guardarlo.",
+    "DOWNLOAD": "Descargar el archivo Excel",
+    "LOAD_ERROR": "No se pudo actualizar la vigilancia. Se está reintentando.",
+    "ACTION_ERROR": "La acción no se completó. Inténtelo de nuevo.",
+    "OFF": "Los agentes de vigilancia no están activados en este entorno.",
+    "GRAPH": "Agentes y funciones que siguen",
+    "USES": "Solicitudes correctas hoy: {{ count }}",
+    "NO_REPORT": "Ningún problema notificado.",
+    "NOT_SHOWN": "Avisos que no se muestran aquí: {{ count }}",
+    "PRIVACY": "Los agentes no leen el nombre del paciente, ni el del usuario, ni lo que se escribe.",
+    "FINDINGS": "Problemas confirmados",
+    "NO_FINDING": "Ningún problema confirmado.",
+    "RESOLVE": "Marcar como corregido",
+    "RESOLVE_TITLE": "¿Marcar {{ number }} como corregido?",
+    "RESOLVE_MESSAGE": "Si el problema vuelve, los agentes abrirán uno nuevo.",
+    "RESOLVE_RECORD_MESSAGE": "Corrija primero el registro: los agentes no volverán a notificarlo.",
+    "AGENT": {
+      "MAIN": "Agente principal",
+      "PHARMACY": "Farmacia",
+      "BILLING": "Facturación"
+    },
+    "FUNCTION": {
+      "DISPENSING": "Dispensación",
+      "STOCK": "Existencias de farmacia",
+      "PHARMACY_SALES": "Ventas de farmacia",
+      "INVOICES": "Facturas",
+      "CASH_DESK": "Caja",
+      "INSURER_CLAIMS": "Reclamaciones a aseguradoras"
+    },
+    "STATE": {
+      "WORKING": "Funciona",
+      "CHECKING": "En comprobación",
+      "ISSUE": "Problema confirmado",
+      "NOT_USED": "Sin uso correcto hoy"
+    },
+    "SEVERITY": {
+      "ALL": "Todas",
+      "CRITICAL": "Crítica",
+      "HIGH": "Alta",
+      "MEDIUM": "Media",
+      "LOW": "Baja"
+    },
+    "RULE": {
+      "SERVER_ERROR": "Una acción falló por un error del servidor.",
+      "SLOW_RESPONSE": "Una acción se completó, pero con demasiada lentitud.",
+      "DISPENSE_WITHOUT_STOCK_MOVEMENT": "Se guardó una dispensación, pero no se registró ninguna salida de existencias.",
+      "DUPLICATE_PAYMENT": "El mismo pago se registró dos veces en pocos segundos."
+    },
+    "SPEAKER": {
+      "WATCH": "Agente de vigilancia",
+      "MAIN": "Agente principal"
+    },
+    "STEP": {
+      "ASK": "Compruébelo de nuevo antes de que lo guarde.",
+      "UNDECIDED": "Aún sin respuesta: la función no se ha usado lo suficiente desde entonces.",
+      "REPEATED": "Comprobado: el problema sigue ahí.",
+      "FAILED_ACTION": "Comprobado: la acción falló, aunque nadie la haya repetido.",
+      "GONE": "Comprobado: el problema no se repitió.",
+      "CONFIRMED": "Confirmado y guardado.",
+      "DISMISSED": "Cerrado. No se guarda nada en el archivo Excel.",
+      "RESOLVED": "Marcado como corregido."
+    },
+    "COLUMN": {
+      "NUMBER": "N.º",
+      "SEVERITY": "Gravedad",
+      "FUNCTION": "Función",
+      "ISSUE": "Problema",
+      "OCCURRENCES": "Veces",
+      "LAST_SEEN": "Visto por última vez"
+    }
+  },
   "INTEGRATION_MESSAGES": {
     "TITLE": "Registro de mensajes de integración",
     "SUBTITLE": "Consulte los mensajes de los socios y los errores. Esta página registra un evento; no reenvía el mensaje al socio.",
@@ -2624,6 +2697,7 @@
       "PHARMACY_REFUND_REJECTED": "Pharmacy refund rejected",
       "PHARMACY_REFUND_PAID": "Pharmacy refund paid out",
       "PHARMACY_REFUND_CANCELLED": "Pharmacy refund cancelled",
+      "PHARMACY_PACK_SIZE_TERMS": "Envase definido para un artículo de stock: 1 «{{packUnit}}» = {{count}} «{{unit}}». Motivo: {{reason}}",
       "PHARMACY_PACK_SIZE_SET": "Pack size set on an inventory item",
       "PHARMACY_PRICE_CHANGED": "Pharmacy selling price changed",
       "REVERSAL_EVENT": "{{what}}: reversal {{refund}} on invoice {{invoice}}",
@@ -6153,6 +6227,7 @@
     "PHARMACY_CLAIMS": "Reclamaciones de farmacia",
     "PHARMACY_CHECKOUT": "Caja de farmacia",
     "MTM_REVIEW": "Revisión MTM",
+    "LIVE_WATCH": "Vigilancia en directo",
     "INTEGRATION_MESSAGES": "Mensajes de integración",
     "COST_CHARGEBACK": "Costos / Refacturación",
     "DRUG_INTERACTIONS": "Interacciones medicamentosas",
@@ -9492,7 +9567,8 @@
         "IMAGING_CATALOGUE_EXAM": "Examen del catálogo de imagen",
         "DISPENSE_BILLING_DEFERRAL": "Deferred pharmacy billing",
         "HOSPITAL_RULE_SIGNOFF": "Validación de regla clínica",
-        "PLATFORM_REQUEST": "Solicitud a la plataforma"
+        "PLATFORM_REQUEST": "Solicitud a la plataforma",
+        "WATCH": "Problema de la vigilancia en directo"
       },
       "TIMELINE_CATEGORY": {
         "ALLERGY": "Alergia",
@@ -12902,7 +12978,18 @@
       "HINT": "Una interacción grave detiene esta dispensación: indique el motivo para dispensar de todos modos. Se registra con la dispensación."
     },
     "ALERT_OVERRIDDEN": "Alerta anulada por el prescriptor: vea el motivo en la receta",
-    "LOTS_OTHER_FORM": "{{count}} lots of this drug in another form are not offered: the order is written in \"{{unit}}\".",
+    "LOTS_OTHER_FORM": "{{count}} lotes de este medicamento no se ofrecen: se cuentan en otra unidad que la receta («{{unit}}»). Compruebe la unidad del artículo en el inventario o pida al prescriptor que modifique la receta.",
+    "PACK_ORDER_UNITS": "{{packs}} en la receta: salen del stock {{units}}.",
+    "PACK_STEP": {
+      "EXPLAIN": "El lote {{lot}} se cuenta en «{{packUnit}}», la receta en «{{unit}}». Indique cuántas unidades contiene un envase: todas las existencias de este artículo se contarán en «{{unit}}», y también su precio. Se hace una sola vez.",
+      "ASK_PHARMACIST": "El lote {{lot}} se cuenta en «{{packUnit}}», la receta en «{{unit}}». Pida a un farmacéutico que indique cuántas unidades contiene un envase para poder dispensarlo.",
+      "CONTROLLED": "El lote {{lot}} de esta sustancia controlada se lleva en «{{packUnit}}», tal como se recibió, y la receta está en «{{unit}}». Pida al prescriptor que la escriba en «{{packUnit}}».",
+      "UNITS": "Número de «{{unit}}» en 1 «{{packUnit}}»",
+      "REASON_DEFAULT": "Existencias contadas en «{{unit}}» para la dispensación",
+      "PREVIEW": "Lote {{lot}}: {{packs}} → {{units}}. Compruebe el envase antes de confirmar.",
+      "INVALID": "Indique un número entero de unidades por envase, de {{min}} a 10 000.",
+      "SAVE": "Contar las existencias en «{{unit}}»"
+    },
     "SAVE_PRICE": "Guardar el precio",
     "WRITE_OFF_REMOVES_ONLY": "El deterioro y la caducidad solo retiran existencias: introduzca una cantidad negativa.",
     "WRITE_OFF_SIGN_HINT": "Este motivo retira existencias: introduzca una cantidad negativa (por ejemplo −2).",
@@ -12973,7 +13060,7 @@
     },
     "TRIGGER_ALERTS_HINT": "Sends an alert now to the pharmacists and the store manager for each item under its threshold that was not reported yet.",
     "STOCK_PER_STORE_HINT": "The total adds up the hospital’s stores; a fill is taken from one store.",
-    "LOTS_OTHER_FORM_ONE": "{{count}} lot of this drug in another form is not offered: the order is written in \"{{unit}}\".",
+    "LOTS_OTHER_FORM_ONE": "{{count}} lote de este medicamento no se ofrece: se cuenta en otra unidad que la receta («{{unit}}»). Compruebe la unidad del artículo en el inventario o pida al prescriptor que modifique la receta.",
     "OFFLINE_SYNCED_ONE": "{{count}} dispense synced",
     "OFFLINE_SYNCED_WITH_PENDING_ONE": "{{count}} dispense synced — still queued: {{failed}}",
     "OFFLINE_SYNC_FAILED_ONE": "Sync failed — {{count}} dispense still queued",
