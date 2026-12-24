@@ -9499,6 +9499,74 @@ class PrescriptionServiceImplTest {
         r117Link_engineSaw(tablet, true);
     }
 
+    /** Review of #1805: a legacy order identified by its code alone is not an order written without an item. */
+    @Test
+    void r117Link_aSameNameEditOfACodeOnlyOrderResolvesItsStoredCodeSoTheAlertIsRaised() {
+        UUID prescriptionId = UUID.randomUUID();
+        com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
+        tablet.setCode("PARA500");
+        PrescriptionRequestDTO request = buildRequest();
+        request.setMedicationName("Paracétamol 1 g");
+        request.setMedicationCode(null);
+        request.setFrequency("q8h");
+        Prescription existing = strengthConflict_unlinkedOrderBeingEdited(prescriptionId, "Paracétamol 1 g");
+        existing.setMedicationCode("PARA500");
+        when(catalogRepo.findByHospitalIdAndCode(hospitalId, "PARA500")).thenReturn(Optional.of(tablet));
+        lenient().when(catalogRepo.findByHospital_IdAndActiveTrue(eq(hospitalId), any()))
+            .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(tablet)));
+
+        prescriptionService.updatePrescription(prescriptionId, request, Locale.ENGLISH);
+
+        // Linked to the item its code names, and judged against it as the ordered product.
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(tablet.getId());
+        assertThat(request.getMedicationCode()).isEqualTo("PARA500");
+        r117Link_engineSaw(tablet, true);
+    }
+
+    /** A stored code that names no item of this hospital says nothing: the order stays as it was written. */
+    @Test
+    void r117Link_anOrderWrittenWithoutAnItemUnderAnOutsideCodeStaysWithoutOne() {
+        UUID prescriptionId = UUID.randomUUID();
+        com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
+        PrescriptionRequestDTO request = buildRequest();
+        request.setMedicationName("Paracétamol 1 g");
+        request.setMedicationCode(null);
+        request.setFrequency("q8h");
+        Prescription existing = strengthConflict_unlinkedOrderBeingEdited(prescriptionId, "Paracétamol 1 g");
+        existing.setMedicationCode("RX-161");
+        when(catalogRepo.findByHospitalIdAndCode(hospitalId, "RX-161")).thenReturn(Optional.empty());
+        catalogueHolds(tablet);
+
+        prescriptionService.updatePrescription(prescriptionId, request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isNull();
+        assertThat(request.getMedicationCode()).isNull();
+        r117Link_engineSaw(tablet, false);
+    }
+
+    /** The way out still works on such an order: the answer leaves the item, and the stored code goes with it. */
+    @Test
+    void r117Link_theWayOutOnACodeOnlyOrderDropsItsStoredCode() {
+        UUID prescriptionId = UUID.randomUUID();
+        com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
+        tablet.setCode("PARA500");
+        PrescriptionRequestDTO request = buildRequest();
+        request.setMedicationName("Paracétamol 1 g");
+        request.setMedicationCode(null);
+        request.setStrengthConflictResolution("WITHOUT_CATALOGUE_ITEM");
+        Prescription existing = strengthConflict_unlinkedOrderBeingEdited(prescriptionId, "Paracétamol 1 g");
+        existing.setMedicationCode("PARA500");
+        when(catalogRepo.findByHospitalIdAndCode(hospitalId, "PARA500")).thenReturn(Optional.of(tablet));
+        catalogueHolds(tablet);
+
+        prescriptionService.updatePrescription(prescriptionId, request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isNull();
+        assertThat(request.getMedicationCode()).isNull();
+        assertThat(existing.getMedicationCode()).isNull();
+        r117Link_engineSaw(tablet, false);
+    }
+
     /** The rule kept: an order written without an item, its name unchanged, stays without one at two items too. */
     @Test
     void r117Link_anOrderWrittenWithoutAnItemStaysWithoutOneAtAHospitalWithTwoItems() {

@@ -194,9 +194,12 @@ public final class ProductStrength {
                 return new ItemReading(stated, null);
             }
         }
-        Reading named = read(item.getNameFr());
+        // Review of #1805: a name of the item is read as an order's name is, less its named pack and with a whole
+        // thousand joined. « Paracétamol 1 g B/16 » read as it stands was not understood, so a linked order for
+        // « Paracétamol 500 mg » contradicted nothing and passed the check before the hand-over.
+        Reading named = read(withoutItsPack(item.getNameFr()));
         return named.kind() != Kind.NONE ? new ItemReading(named, item.getNameFr())
-            : new ItemReading(read(item.getBrandName()), item.getBrandName());
+            : new ItemReading(read(withoutItsPack(item.getBrandName())), item.getBrandName());
     }
 
     /**

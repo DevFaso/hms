@@ -270,6 +270,35 @@ class OrderedStrengthAgreementRuleTest {
         assertThat(cards(name, item, OrderedRoute.NOT_STATED)).as(why).isEmpty();
     }
 
+    /** Review of #1805: an item with no strength fields states its strength in a name, pack and all. */
+    @ParameterizedTest(name = "item \"{0}\" / brand \"{1}\" reads {2}; \"{3}\" on it: {4}")
+    @CsvSource(nullValues = "-", delimiter = '|', value = {
+        "Paracétamol 1 g B/16              | -                         | 1000 mg | Paracétamol 500 mg | 500 mg against 1000 mg",
+        "Paracétamol 1 g B/16              | -                         | 1000 mg | Paracétamol 1 g    | -",
+        "Paracétamol 500 mg boîte de 16    | -                         | 500 mg  | Paracétamol 1 g    | 1000 mg against 500 mg",
+        "Paracétamol 500 mg boîte de 16    | -                         | 500 mg  | Paracétamol 500 mg | -",
+        "Paracétamol 1 000 mg              | -                         | 1000 mg | Paracétamol 500 mg | 500 mg against 1000 mg",
+        "Paracétamol sirop 120 mg/5 mL (100 mL) | -                    | 120 mg/5 ml | Paracétamol 250 mg/5 mL | 250 mg/5 ml against 120 mg/5 ml",
+        "Paracétamol                       | Doliprane 1 g B/8         | 1000 mg | Paracétamol 500 mg | 500 mg against 1000 mg",
+        "Paracétamol                       | Doliprane 1 000 mg        | 1000 mg | Paracétamol 1 g    | -",
+        // Still not understood, so still nothing concluded: a bare count, a number read two ways.
+        "Paracétamol 1 g 8 cp              | -                         | -       | Paracétamol 500 mg | -",
+        "Paracétamol 1.000 mg              | -                         | -       | Paracétamol 500 mg | -",
+    })
+    void anItemsNameIsReadLessItsPackAsAnOrdersNameIs(String nameFr, String brand, String reads, String order,
+                                                     String conflict) {
+        MedicationCatalogItem item = MedicationCatalogItem.builder().nameFr(nameFr).genericName("Paracétamol")
+            .brandName(brand).build();
+        item.setId(UUID.randomUUID());
+
+        assertThat(ProductStrength.labelOf(item, Locale.ROOT).orElse(null)).isEqualTo(reads);
+        assertThat(ProductStrength.disagreement(order, item, Locale.ROOT)
+            .map(found -> found.named() + " against " + found.ofItem()).orElse(null)).isEqualTo(conflict);
+        // The check before the hand-over reads the same item.
+        assertThat(ProductStrength.compare(order, item) == ProductStrength.Relation.SAME)
+            .isEqualTo(reads != null && conflict == null);
+    }
+
     @Test
     void theRelationOfANameAndAnItemIsTheOneTheAlertReads() {
         MedicationCatalogItem tablet = itemOfForm("Paracétamol", "Comprimé", "500", "mg");

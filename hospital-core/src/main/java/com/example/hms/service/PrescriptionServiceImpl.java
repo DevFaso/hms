@@ -2212,8 +2212,32 @@ public class PrescriptionServiceImpl implements PrescriptionService {
     }
 
     /**
+     * Review of #1805: an order stored with a formulary code and no link (written before the link existed) is not
+     * an order written without a catalogue item: its code names its item at this hospital as surely as a link.
+     * A same-name edit that sends neither an item nor a code read it as deliberately unlinked: with a name that
+     * contradicts that item the save raised no strength alert, the mapper kept the stored code, and the pharmacy
+     * refused the order at the hand-over. The stored code is resolved as if the edit had sent it, so the order
+     * is linked to its item and judged against it. A code that names no item here (an outside code) says
+     * nothing of an item and is left alone: such an order stays as it was written.
+     */
+    private void resolveStoredCodeOfACodeOnlyOrder(Prescription existing, PrescriptionRequestDTO request,
+                                                   UUID hospitalId, boolean sameDrugEdit) {
+        String stored = existing.getMedicationCode();
+        if (!sameDrugEdit || existing.getMedicationCatalogItemId() != null || isBlank(stored)
+                || request.getMedicationCatalogItemId() != null || !isBlank(request.getMedicationCode())
+                || medicationCatalogItemRepository == null) {
+            return;
+        }
+        if (medicationCatalogItemRepository.findByHospitalIdAndCode(hospitalId, stored.trim()).isPresent()) {
+            request.setMedicationCode(stored.trim());
+        }
+    }
+
+    /**
      * Whether the edit leaves alone an order stored with no catalogue item: the same name, and neither an item
-     * nor a code sent. Selecting an item, or typing another name, is a new choice and is resolved as one.
+     * nor a code sent. Selecting an item, or typing another name, is a new choice and is resolved as one. An
+     * order whose stored code names an item here is not one: {@link #resolveStoredCodeOfACodeOnlyOrder} has put
+     * that code on the request before this is asked.
      */
     private static boolean writtenWithoutItem(Prescription existing, PrescriptionRequestDTO request,
                                               boolean sameDrugEdit) {
@@ -2391,6 +2415,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             resolvePrescriberAssignmentOrThrow(staff, encounter, hospitalId);
 
         boolean sameDrugEdit = keepCatalogLinkBeforeResolution(existing, request);
+        resolveStoredCodeOfACodeOnlyOrder(existing, request, hospitalId, sameDrugEdit);
         com.example.hms.model.medication.MedicationCatalogItem catalogItem = keepCatalogLinkAfterResolution(
             existing, request, hospitalId, sameDrugEdit,
             applyCatalogPick(request, hospitalId, sameDrugEdit, writtenWithoutItem(existing, request, sameDrugEdit)));

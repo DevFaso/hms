@@ -91,7 +91,9 @@ class StrengthReadingGoldenTest {
             + "; conflict no item=" + conflict(name, null)
             + "; mg per mL on syrup=" + written(ProductStrength.milligramsPerMillilitre(syrup, name))
             + "; 5 ml on syrup=" + written(CdsRuleEngine.parseDoseMg("5 ml", 20d, syrup, name))
-            + "; 5 ml on no item=" + written(CdsRuleEngine.parseDoseMg("5 ml", 20d, null, name));
+            + "; 5 ml on no item=" + written(CdsRuleEngine.parseDoseMg("5 ml", 20d, null, name))
+            + "; mg per mL on 500 mg=" + written(ProductStrength.milligramsPerMillilitre(tablet500, name))
+            + "; 5 ml on 500 mg=" + written(CdsRuleEngine.parseDoseMg("5 ml", 20d, tablet500, name));
     }
 
     /** All that is read from one dose: on a tablet, on a syrup, on no item, for a child and for an adult. */
