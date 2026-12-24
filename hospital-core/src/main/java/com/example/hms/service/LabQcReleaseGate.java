@@ -18,7 +18,11 @@ import java.util.UUID;
  * <p>For each control level, the latest run of the test at the running
  * hospital is read; if any level's latest run was rejected, results for that
  * test are not released until a passing run is recorded for that level or a
- * person releases one with a documented override reason. A test with no QC
+ * person releases one with a documented override reason. A run that could not
+ * be judged (QA r117: recorded with no target) is not read at all: it is not a
+ * passing run, so it does not lift the hold of a rejected one, and it is not a
+ * rejected one, so a laboratory that never set targets is not suddenly stopped.
+ * A test with no QC
  * run at all is not blocked: a laboratory that runs no QC for a test (or has
  * not started recording it in e-Keneya) is not stopped from working.
  *
@@ -50,7 +54,7 @@ public class LabQcReleaseGate {
         }
         for (LabQcEventLevel level : LabQcEventLevel.values()) {
             Optional<LabQcEvent> latest = qcEventRepository
-                .findFirstByHospitalIdAndTestDefinition_IdAndQcLevelOrderByRecordedAtDescCreatedAtDesc(
+                .findFirstByHospitalIdAndTestDefinition_IdAndQcLevelAndEvaluableTrueOrderByRecordedAtDescCreatedAtDesc(
                     hospitalId, testDefinitionId, level);
             if (latest.isPresent() && !latest.get().isPassed()) {
                 return latest;

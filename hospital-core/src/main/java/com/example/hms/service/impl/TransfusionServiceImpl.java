@@ -127,6 +127,7 @@ public class TransfusionServiceImpl implements TransfusionService {
 
     /** QA D883: the most a single blood bag holds (an apheresis plasma bag is about 800 mL). */
     public static final int MAX_UNIT_VOLUME_ML = 1000;
+    private static final String FIELD_VOLUME_ML = "volumeMl";
 
     /** QA D858: tolerated difference between the ward PC's clock and the server's. */
     private static final java.time.Duration CLOCK_SKEW = java.time.Duration.ofMinutes(5);
@@ -186,6 +187,14 @@ public class TransfusionServiceImpl implements TransfusionService {
      * without it.
      */
     private com.example.hms.service.transfusion.BedsideVerifierConfirmation bedsideVerifier;
+
+    /** QA r117: the baseline vital signs of a bedside start go on the patient's chart, judged and escalated. */
+    private com.example.hms.service.vitals.MaternityVitalCharting maternityVitalCharting;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setMaternityVitalCharting(com.example.hms.service.vitals.MaternityVitalCharting charting) {
+        this.maternityVitalCharting = charting;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public void setBedsideVerifier(com.example.hms.service.transfusion.BedsideVerifierConfirmation bedsideVerifier) {
@@ -304,8 +313,9 @@ public class TransfusionServiceImpl implements TransfusionService {
         // and insert beside the new one, and a first screen has no row at all.
         patientRepository.lockByIdUnscoped(patient.getId());
 
-        bloodGroupRepository
-            .findByPatient_IdAndHospital_IdAndSupersededFalse(patient.getId(), hospitalId)
+        PatientBloodGroup replaced = bloodGroupRepository
+            .findByPatient_IdAndHospital_IdAndSupersededFalse(patient.getId(), hospitalId).orElse(null);
+        java.util.Optional.ofNullable(replaced)
             .ifPresent(current -> {
                 // A blood group does not change. A disagreement means one of the
                 // two results is wrong, and quietly letting the newer one win is
@@ -346,6 +356,7 @@ public class TransfusionServiceImpl implements TransfusionService {
 
         PatientBloodGroup saved = bloodGroupRepository.save(group);
         moveOpenRequestsOnto(saved);
+        invalidateStandingCrossmatches(replaced, saved, now);
         if (groupingOrders != null) {
             // QA D3905: the blood-group order this grouping answers leaves « En analyse »; one entry, one truth.
             groupingOrders.closeAnsweredOrders(patient.getId(), hospitalId);
@@ -360,6 +371,38 @@ public class TransfusionServiceImpl implements TransfusionService {
             notifySafely(() -> antibodyScreen.askBiologistToIdentify(saved), saved.getId());
         }
         return withAntibodyFlag(mapper.toDto(saved), patient.getId(), hospitalId);
+    }
+
+    /**
+     * QA r117: a compatible crossmatch is valid only for the group and screen it was read against. When the
+     * group on record is corrected (whatever the new group, even one the unit would still suit: a corrected
+     * group means one of the two determinations was wrong), or a new screen finds antibodies, every compatible
+     * result still being acted on for this patient (open request, bag reserved or out, running included) is
+     * marked invalid with its reason. The bag keeps its reservation so nobody else takes it: the laboratory
+     * repeats the crossmatch on it, which clears the mark, or takes the bag back. Issue and hang refuse a
+     * marked result, and every screen reads the mark instead of recomputing the verdict. Incompatible results
+     * and closed requests are left as they are: they are history, or already stop the bag.
+     */
+    private void invalidateStandingCrossmatches(PatientBloodGroup replaced, PatientBloodGroup saved, LocalDateTime now) {
+        boolean groupChanged = replaced != null
+            && (replaced.getAboGroup() != saved.getAboGroup() || replaced.getRhFactor() != saved.getRhFactor());
+        boolean antibodiesFound = saved.getAntibodyScreen() == AntibodyScreenResult.POSITIVE;
+        if (!groupChanged && !antibodiesFound) {
+            return;
+        }
+        String reason = groupChanged
+            ? TransfusionCrossmatch.INVALIDATED_GROUP_CHANGED : TransfusionCrossmatch.INVALIDATED_ANTIBODY_FOUND;
+        List<TransfusionCrossmatch> standing = crossmatchRepository
+            .findStandingForPatient(saved.getPatient().getId(), saved.getHospital().getId());
+        for (TransfusionCrossmatch crossmatch : standing) {
+            crossmatch.setInvalidatedAt(now);
+            crossmatch.setInvalidationReason(reason);
+        }
+        if (!standing.isEmpty()) {
+            crossmatchRepository.saveAll(standing);
+            log.info("{} crossmatch result(s) invalidated for a patient whose type and screen changed ({})",
+                standing.size(), reason);
+        }
     }
 
     /**
@@ -1010,6 +1053,9 @@ public class TransfusionServiceImpl implements TransfusionService {
             crossmatch.setUnitIssued(true);
         }
         crossmatch.setCompatible(request.getCompatible());
+        // QA r117: a new result on the pair is read against the current group; the old mark goes with the old result.
+        crossmatch.setInvalidatedAt(null);
+        crossmatch.setInvalidationReason(null);
         crossmatch.setSampleCollectedAt(request.getSampleCollectedAt());
         crossmatch.setAntiglobulinMethod(request.getAntiglobulinMethod());
         crossmatch.setAntigenNegative(request.getAntigenNegative());
@@ -1860,6 +1906,15 @@ public class TransfusionServiceImpl implements TransfusionService {
         if (request.getVerifiedByStaffId() == null && request.getVerifiedByUserId() == null) {
             throw new FieldBusinessException("verifiedByStaffId", "transfusion.administration.verifierRequired");
         }
+        // QA r117: the bedside identity check is chosen and stated by the person hanging the unit; nothing is
+        // assumed for them. Refused before anything else, so the second checker's code is not spent on it.
+        if (request.getVerificationMethod() == null
+                || !TransfusionAdministrationRequestDTO.IDENTITY_METHODS.contains(request.getVerificationMethod())) {
+            throw new FieldBusinessException("verificationMethod", "transfusion.administration.identityMethodRequired");
+        }
+        if (!Boolean.TRUE.equals(request.getIdentityConfirmed())) {
+            throw new FieldBusinessException("identityConfirmed", "transfusion.administration.identityNotConfirmed");
+        }
         requestRepository.lockById(request.getRequestId());
         unitRepository.lockById(request.getBloodUnitId());
         TransfusionRequest transfusionRequest = loadRequestScoped(request.getRequestId());
@@ -1936,10 +1991,18 @@ public class TransfusionServiceImpl implements TransfusionService {
             .verifierConfirmedAt(LocalDateTime.now(clock))
             .verifierConfirmationMethod(confirmedBy)
             .verificationMethod(request.getVerificationMethod())
+            // QA r117: the vital signs before the start, when taken. None is allowed: the transfusion shows it.
+            .baselineTemperatureCelsius(request.getBaselineTemperatureCelsius())
+            .baselineHeartRateBpm(request.getBaselineHeartRateBpm())
+            .baselineSystolicBpMmHg(request.getBaselineSystolicBpMmHg())
+            .baselineDiastolicBpMmHg(request.getBaselineDiastolicBpMmHg())
+            .baselineRespiratoryRateBpm(request.getBaselineRespiratoryRateBpm())
+            .baselineSpo2Percent(request.getBaselineSpo2Percent())
             .notes(request.getNotes())
             .build();
 
         TransfusionAdministration saved = administrationRepository.save(administration);
+        maternityVitalCharting.chartTransfusionBaseline(saved);
         // V380: the O positive release this bag went out on is the one that was given.
         positiveAuthority.noteAdministered(unit.getId(), transfusionRequest.getId(), saved.getStartedAt());
         return toDetail(saved, List.of());
@@ -1987,13 +2050,20 @@ public class TransfusionServiceImpl implements TransfusionService {
     @Override
     public TransfusionAdministrationResponseDTO completeAdministration(UUID administrationId, Integer volumeMl) {
         // Sibling of QA D883: the volume given cannot exceed what a bag holds.
-        if (volumeMl != null && (volumeMl < 0 || volumeMl > MAX_UNIT_VOLUME_ML)) {
-            throw new BusinessException("transfusion.administration.volumeOutOfRange");
+        if (volumeMl != null && (volumeMl <= 0 || volumeMl > MAX_UNIT_VOLUME_ML)) {
+            throw new FieldBusinessException(FIELD_VOLUME_ML, "transfusion.administration.volumeOutOfRange");
         }
         lockAdministrationTargets(administrationId);
         TransfusionAdministration administration = loadAdministrationScoped(administrationId);
         if (!administration.isInProgress()) {
             throw new BusinessException("transfusion.administration.closed");
+        }
+        // QA r117: ending is final, so the volume is held to THIS bag: 999 mL was accepted for a 280 mL unit.
+        // A bag received with no volume on record keeps the general ceiling above.
+        Integer unitVolumeMl = administration.getBloodUnit().getVolumeMl();
+        if (volumeMl != null && unitVolumeMl != null && volumeMl > unitVolumeMl) {
+            throw new FieldBusinessException(FIELD_VOLUME_ML, "transfusion.administration.volumeAboveUnit",
+                String.valueOf(volumeMl), String.valueOf(unitVolumeMl), administration.getBloodUnit().getUnitNumber());
         }
         administration.setStatus(TransfusionAdministrationStatus.COMPLETED);
         administration.setCompletedAt(LocalDateTime.now(clock));
@@ -2194,6 +2264,10 @@ public class TransfusionServiceImpl implements TransfusionService {
         if (crossmatch == null) {
             return new BusinessException("transfusion.issue.notCrossmatched", unit.getUnitNumber());
         }
+        if (Boolean.TRUE.equals(crossmatch.getCompatible()) && crossmatch.isInvalidated()) {
+            // QA r117: the group it was read against was corrected, or antibodies were found since.
+            return new BusinessException("transfusion.issue.crossmatchInvalidated", unit.getUnitNumber());
+        }
         if (Boolean.TRUE.equals(crossmatch.getCompatible())) {
             return new BusinessException("transfusion.issue.crossmatchExpired", unit.getUnitNumber());
         }
@@ -2281,6 +2355,11 @@ public class TransfusionServiceImpl implements TransfusionService {
         }
         if (!Boolean.TRUE.equals(crossmatch.getCompatible())) {
             throw new FieldBusinessException(FIELD_BLOOD_UNIT_ID, "transfusion.issue.crossmatchIncompatible",
+                unit.getUnitNumber());
+        }
+        if (crossmatch.isInvalidated()) {
+            // QA r117: marked when the group was corrected, even if the pairing would pass the rules again.
+            throw new FieldBusinessException(FIELD_BLOOD_UNIT_ID, "transfusion.administration.crossmatchInvalidated",
                 unit.getUnitNumber());
         }
         PatientBloodGroup screen = currentScreen(request);

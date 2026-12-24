@@ -65,6 +65,7 @@ describe('LabQcDashboardComponent', () => {
   const mockToastService = {
     success: jasmine.createSpy('success'),
     error: jasmine.createSpy('error'),
+    warning: jasmine.createSpy('warning'),
   };
 
   /** r63 D2304: the reader's active roles, changed per test. */
@@ -265,6 +266,35 @@ describe('LabQcDashboardComponent', () => {
     ).not.toBeNull();
   });
 
+  it('QA r117: a run that could not be judged reads « non évaluable », and a lot other than the target’s is flagged', () => {
+    const run = (id: string, extra: Partial<LabQcEvent>) =>
+      ({
+        id,
+        qcLevel: 'LOW_CONTROL',
+        measuredValue: 90,
+        recordedAt: `2026-04-0${id}T10:00:00`,
+        passed: false,
+        ...extra,
+      }) as LabQcEvent;
+    mockLabService.getQcEventsByDefinition.and.returnValue(
+      of([
+        run('1', { evaluable: false }),
+        run('2', { evaluable: true, passed: true, lotMismatch: true, targetLotNumber: 'L-1' }),
+      ]),
+    );
+    component.toggleChart('def-1');
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const notEvaluable = host.querySelectorAll('[data-testid="qc-run-not-evaluable"]');
+    expect(notEvaluable.length).toBe(1);
+    expect(notEvaluable[0].textContent).toContain('LAB_QC.RUNS.NOT_EVALUABLE');
+    // Neither accepted nor rejected: the badge carries neither colour.
+    expect(notEvaluable[0].classList.contains('pass')).toBeFalse();
+    expect(notEvaluable[0].classList.contains('fail')).toBeFalse();
+    expect(host.querySelectorAll('[data-testid="qc-run-lot-differs"]').length).toBe(1);
+  });
+
   // ── r63 D2304: recording QC runs and the director's targets ──
 
   describe('QC entry (r63 D2304)', () => {
@@ -375,6 +405,71 @@ describe('LabQcDashboardComponent', () => {
       component.qcAccepted.set(true);
       expect(component.recordIncomplete()).toBeFalse();
       expect(component.liveFlag()).toBeNull();
+    });
+
+    it('QA r117: with no target the form warns that the control cannot be judged, and says so once saved', () => {
+      lab.getQcTargets.and.returnValue(of([]));
+      lab.recordQcEvent.and.returnValue(of({ evaluable: false, passed: false }));
+      mockToastService.success.calls.reset();
+      mockToastService.warning.calls.reset();
+      component.openRecordForm('def-1');
+      fixture.detectChanges();
+
+      const warning = (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="qc-not-evaluable-warning"]',
+      );
+      expect(warning?.getAttribute('role')).toBe('alert');
+      expect(component.notEvaluable()).toBeTrue();
+
+      component.qcMeasured.set('90');
+      component.qcExpected.set('40');
+      component.qcAccepted.set(true);
+      component.recordRun();
+
+      expect(mockToastService.warning).toHaveBeenCalledWith('LAB_QC.RECORD.SAVED_NOT_EVALUABLE');
+      expect(mockToastService.success).not.toHaveBeenCalled();
+    });
+
+    it('QA r117: with a target the form does not warn, and an accepted run is said accepted', () => {
+      lab.recordQcEvent.and.returnValue(of({ evaluable: true, passed: true }));
+      mockToastService.success.calls.reset();
+      mockToastService.warning.calls.reset();
+      component.openRecordForm('def-1');
+      fixture.detectChanges();
+
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector(
+          '[data-testid="qc-not-evaluable-warning"]',
+        ),
+      ).toBeNull();
+      component.qcMeasured.set('5.1');
+      component.qcAccepted.set(true);
+      component.recordRun();
+
+      expect(mockToastService.success).toHaveBeenCalledWith('LAB_QC.RECORD.SAVED_ACCEPTED');
+      expect(mockToastService.warning).not.toHaveBeenCalled();
+    });
+
+    it('QA r117: a lot other than the target’s is warned about, never blocked', () => {
+      component.openRecordForm('def-1');
+      component.qcMeasured.set('5.1');
+      component.qcAccepted.set(true);
+      component.qcLot.set(' l-1 ');
+      fixture.detectChanges();
+      const mismatch = () =>
+        (fixture.nativeElement as HTMLElement).querySelector('[data-testid="qc-lot-mismatch"]');
+      expect(component.lotMismatch()).toBeNull();
+      expect(mismatch()).toBeNull();
+
+      component.qcLot.set('LOT-OTHER');
+      fixture.detectChanges();
+      expect(component.lotMismatch()).toEqual({ lot: 'LOT-OTHER', target: 'L-1' });
+      expect(mismatch()).not.toBeNull();
+      expect(component.recordIncomplete()).toBeFalse();
+      component.recordRun();
+      expect(lab.recordQcEvent).toHaveBeenCalledWith(
+        jasmine.objectContaining({ lotNumber: 'LOT-OTHER' }),
+      );
     });
 
     it('shows the value against the target in SDs, only when a target is set', () => {

@@ -1,3 +1,21 @@
+<!-- QA r117: what the server refused stays here until dismissed or the action succeeds; a toast alone was gone
+     in six seconds. Shown on the page, in the request panel and in the bedside dialog. -->
+<ng-template #refusalBox>
+  @if (refusal(); as message) {
+    <div class="refusal-banner" role="alert" data-testid="blood-bank-refusal">
+      <span class="material-symbols-outlined" aria-hidden="true">block</span>
+      <span class="refusal-text">{{ message }}</span>
+      <button
+        type="button"
+        class="action-link"
+        data-testid="blood-bank-refusal-dismiss"
+        (click)="dismissRefusal()"
+      >
+        {{ 'COMMON.CLOSE' | translate }}
+      </button>
+    </div>
+  }
+</ng-template>
 <div class="page-container">
   <div class="page-header">
     <div>
@@ -32,6 +50,10 @@
       }
     </div>
   </div>
+
+  @if (!selectedRequest()) {
+    <ng-container [ngTemplateOutlet]="refusalBox" />
+  }
 
   <div class="filter-bar">
     <div class="tabs">
@@ -393,6 +415,7 @@
           </button>
         </div>
         <div class="detail-body">
+          <ng-container [ngTemplateOutlet]="refusalBox" />
           <!-- QA R117: read before a unit is issued on this request. -->
           <app-previous-reactions [reactions]="req.previousReactions" />
           <!-- V380: the permanent flag of an emergency RhD positive exposure; it follows the patient. -->
@@ -675,6 +698,12 @@
                       {{ a.verifiedByName }}</span
                     >
                   }
+                  @if (a.verificationMethod; as method) {
+                    <span
+                      >{{ 'TRANSFUSION.VERIFICATION_METHOD' | translate
+                      }}{{ 'COMMON.COLON' | translate }} {{ identityMethodLabel(method) }}</span
+                    >
+                  }
                   @if (a.completedAt) {
                     <span
                       >{{ 'TRANSFUSION.ADMIN_ENDED' | translate }}{{ 'COMMON.COLON' | translate }}
@@ -694,7 +723,56 @@
                     <span>{{ 'COMMON.REASON_VALUE' | translate: { reason: a.stopReason } }}</span>
                   }
                 </div>
+                <!-- QA r117: the vital signs before the start, or that none was taken. -->
+                @if (a.baselineVitalsMissing) {
+                  <div class="warn-inline" [attr.data-testid]="'baseline-missing-' + a.id">
+                    {{ 'TRANSFUSION.BASELINE_VITALS.MISSING_FLAG' | translate }}
+                  </div>
+                } @else if (a.baselineVitalsMissing === false) {
+                  <div class="administration-facts" [attr.data-testid]="'baseline-' + a.id">
+                    <span
+                      >{{ 'TRANSFUSION.BASELINE_VITALS.TITLE' | translate
+                      }}{{ 'COMMON.COLON' | translate }}</span
+                    >
+                    @if (given(a.baselineTemperatureCelsius)) {
+                      <span>{{ a.baselineTemperatureCelsius | number: '1.1-1' }} °C</span>
+                    }
+                    @if (given(a.baselineHeartRateBpm)) {
+                      <span>{{ a.baselineHeartRateBpm }} bpm</span>
+                    }
+                    @if (given(a.baselineSystolicBpMmHg) || given(a.baselineDiastolicBpMmHg)) {
+                      <span
+                        >{{ a.baselineSystolicBpMmHg ?? '—' }}/{{
+                          a.baselineDiastolicBpMmHg ?? '—'
+                        }}
+                        mmHg</span
+                      >
+                    }
+                    @if (given(a.baselineRespiratoryRateBpm)) {
+                      <span>{{ a.baselineRespiratoryRateBpm }} /min</span>
+                    }
+                    @if (given(a.baselineSpo2Percent)) {
+                      <span>SpO₂ {{ a.baselineSpo2Percent | measure: '%' }}</span>
+                    }
+                  </div>
+                }
                 @if (a.crossmatch; as xm) {
+                  @if (xm.invalidatedAt && isInProgress(a)) {
+                    <div
+                      class="administration-reaction"
+                      [attr.data-testid]="'xm-invalidated-running-' + a.id"
+                    >
+                      <span class="material-symbols-outlined">warning</span>
+                      {{ ' '
+                      }}<span
+                        >{{ 'TRANSFUSION.CROSSMATCH_REDO' | translate }} —
+                        {{
+                          'TRANSFUSION.CROSSMATCH_REDO_REASON.' +
+                            (xm.invalidationReason || 'PATIENT_GROUP_CHANGED') | translate
+                        }}</span
+                      >
+                    </div>
+                  }
                   @if (!xm.compatible) {
                     <div
                       class="administration-reaction"
@@ -838,7 +916,17 @@
                       <td>{{ u.aboGroup }}{{ u.rhFactor === 'POSITIVE' ? '+' : '−' }}</td>
                       <td>
                         @if (crossmatchFor(u.id); as xm) {
-                          @if (xm.compatible) {
+                          @if (xm.invalidatedAt) {
+                            <!-- QA r117: never « Compatible » once the group it was read against changed. -->
+                            <span class="xm-bad" [attr.data-testid]="'xm-invalidated-' + u.id">{{
+                              'TRANSFUSION.CROSSMATCH_REDO' | translate
+                            }}</span>
+                            {{ ' '
+                            }}<span class="xm-lapsed">{{
+                              'TRANSFUSION.CROSSMATCH_REDO_REASON.' +
+                                (xm.invalidationReason || 'PATIENT_GROUP_CHANGED') | translate
+                            }}</span>
+                          } @else if (xm.compatible) {
                             <span class="xm-ok">{{ 'TRANSFUSION.COMPATIBLE' | translate }}</span>
                             @if (!xm.usable) {
                               <span class="xm-lapsed">{{
@@ -871,19 +959,40 @@
                       </td>
                       <td>
                         <div class="action-group">
-                          @if (canLab && u.status === 'CROSSMATCHED') {
-                            <button class="action-link" (click)="issueUnit(u)">
-                              {{ 'TRANSFUSION.ISSUE' | translate }}
-                            </button>
-                          }
-                          @if (canHang(u)) {
-                            <button
-                              class="action-link"
-                              data-testid="hang-unit"
-                              (click)="openHang(u)"
-                            >
-                              {{ 'TRANSFUSION.HANG' | translate }}
-                            </button>
+                          <!-- QA r117: nothing is offered on a bag whose crossmatch was invalidated; the
+                               laboratory is offered the one thing to do: the crossmatch again. -->
+                          @if (crossmatchInvalidated(u.id)) {
+                            <span class="xm-lapsed" [attr.data-testid]="'xm-blocks-' + u.id">{{
+                              'TRANSFUSION.CROSSMATCH_REDO_BLOCKS' | translate
+                            }}</span>
+                            @if (canLab && !administrationOf(u.id)) {
+                              <button
+                                class="action-link"
+                                data-testid="redo-crossmatch"
+                                (click)="openCrossmatch(u.id)"
+                              >
+                                {{ 'TRANSFUSION.CROSSMATCH_REDO_ACTION' | translate }}
+                              </button>
+                            }
+                          } @else {
+                            @if (canLab && u.status === 'CROSSMATCHED') {
+                              <button
+                                class="action-link"
+                                data-testid="issue-unit"
+                                (click)="issueUnit(u)"
+                              >
+                                {{ 'TRANSFUSION.ISSUE' | translate }}
+                              </button>
+                            }
+                            @if (canHang(u)) {
+                              <button
+                                class="action-link"
+                                data-testid="hang-unit"
+                                (click)="openHang(u)"
+                              >
+                                {{ 'TRANSFUSION.HANG' | translate }}
+                              </button>
+                            }
                           }
                         </div>
                       </td>
@@ -2169,8 +2278,174 @@
           </button>
         </div>
         <div class="modal-body">
+          <ng-container [ngTemplateOutlet]="refusalBox" />
           <app-previous-reactions [reactions]="selectedRequest()?.previousReactions" />
           <p class="modal-hint">{{ 'TRANSFUSION.HANG_HINT' | translate }}</p>
+          <!-- QA r117: what is being compared, side by side: the patient on the left, the unit on the right. -->
+          <div class="bedside-identity" data-testid="hang-identity">
+            @if (selectedRequest(); as req) {
+              <dl class="bedside-card" data-testid="hang-patient">
+                <dt class="bedside-card-title">{{ 'TRANSFUSION.BEDSIDE.PATIENT' | translate }}</dt>
+                <dd class="bedside-name">{{ req.patientName }}</dd>
+                <dt>{{ 'TRANSFUSION.BEDSIDE.DATE_OF_BIRTH' | translate }}</dt>
+                <dd>
+                  {{
+                    req.patientDateOfBirth
+                      ? (req.patientDateOfBirth | serverTime | dateTime: 'date')
+                      : '—'
+                  }}
+                </dd>
+                <dt>{{ 'TRANSFUSION.BEDSIDE.RECORD_NUMBER' | translate }}</dt>
+                <dd class="mono">{{ req.patientMrn || '—' }}</dd>
+                <dt>{{ 'TRANSFUSION.GROUP' | translate }}</dt>
+                <dd class="bedside-group">
+                  @if (req.patientAboGroup) {
+                    {{ req.patientAboGroup }}{{ req.patientRhFactor === 'POSITIVE' ? '+' : '−' }}
+                  } @else {
+                    {{ 'TRANSFUSION.BEDSIDE.GROUP_UNKNOWN' | translate }}
+                  }
+                </dd>
+              </dl>
+            }
+            @if (hangUnit(); as unit) {
+              <dl class="bedside-card" data-testid="hang-unit-identity">
+                <dt class="bedside-card-title">{{ 'TRANSFUSION.BEDSIDE.UNIT' | translate }}</dt>
+                <dd class="bedside-name mono">{{ unit.unitNumber }}</dd>
+                <dt>{{ 'TRANSFUSION.BEDSIDE.PRODUCT' | translate }}</dt>
+                <dd>{{ unit.productType | enumLabel: 'bloodProductType' }}</dd>
+                <dt>{{ 'TRANSFUSION.BEDSIDE.EXPIRY' | translate }}</dt>
+                <dd>{{ unit.expiresOn | serverTime | dateTime: 'date' }}</dd>
+                <dt>{{ 'TRANSFUSION.GROUP' | translate }}</dt>
+                <dd class="bedside-group">
+                  {{ unit.aboGroup }}{{ unit.rhFactor === 'POSITIVE' ? '+' : '−' }}
+                </dd>
+              </dl>
+            }
+          </div>
+          <!-- QA r117: the nurse chooses how the identity was checked, and states it; nothing is prefilled. -->
+          <div class="field">
+            <label for="hang-method">{{ 'TRANSFUSION.VERIFICATION_METHOD' | translate }} *</label>
+            <select
+              required
+              id="hang-method"
+              data-testid="hang-method"
+              data-server-field="verificationMethod"
+              [(ngModel)]="hangForm.verificationMethod"
+            >
+              <option value="">{{ 'COMMON.SELECT' | translate }}</option>
+              @for (method of identityMethods; track method) {
+                <option [value]="method">
+                  {{ 'TRANSFUSION.IDENTITY_METHOD.' + method | translate }}
+                </option>
+              }
+            </select>
+          </div>
+          <div class="field">
+            <label class="checkbox-field">
+              <input
+                required
+                id="hang-identity-confirmed"
+                data-testid="hang-identity-confirmed"
+                type="checkbox"
+                data-server-field="identityConfirmed"
+                [(ngModel)]="hangForm.identityConfirmed"
+              />
+              {{ 'TRANSFUSION.BEDSIDE.CONFIRM' | translate }} *
+            </label>
+          </div>
+          <!-- QA r117: the vital signs before the start. Asked, never required: a start with none is flagged. -->
+          <fieldset class="bedside-vitals" data-testid="hang-vitals">
+            <legend>{{ 'TRANSFUSION.BASELINE_VITALS.TITLE' | translate }}</legend>
+            <div class="bedside-vitals-grid">
+              <div class="field">
+                <label for="hang-temp">{{ 'NURSE.TEMPERATURE' | translate }} (°C)</label>
+                <input
+                  id="hang-temp"
+                  data-testid="hang-temp"
+                  data-server-field="baselineTemperatureCelsius"
+                  type="number"
+                  step="0.1"
+                  [min]="vitalLimits.temperature.min"
+                  [max]="vitalLimits.temperature.max"
+                  [(ngModel)]="hangForm.temperature"
+                />
+              </div>
+              <div class="field">
+                <label for="hang-hr">{{ 'NURSE.HEART_RATE' | translate }} (bpm)</label>
+                <input
+                  id="hang-hr"
+                  data-testid="hang-hr"
+                  data-server-field="baselineHeartRateBpm"
+                  type="number"
+                  [min]="vitalLimits.heartRate.min"
+                  [max]="vitalLimits.heartRate.max"
+                  [(ngModel)]="hangForm.heartRate"
+                />
+              </div>
+              <div class="field">
+                <label for="hang-sbp">{{ 'NURSE.SYSTOLIC_BP' | translate }} (mmHg)</label>
+                <input
+                  id="hang-sbp"
+                  data-testid="hang-sbp"
+                  data-server-field="baselineSystolicBpMmHg"
+                  type="number"
+                  [min]="vitalLimits.systolic.min"
+                  [max]="vitalLimits.systolic.max"
+                  [(ngModel)]="hangForm.systolic"
+                />
+              </div>
+              <div class="field">
+                <label for="hang-dbp">{{ 'NURSE.DIASTOLIC_BP' | translate }} (mmHg)</label>
+                <input
+                  id="hang-dbp"
+                  data-testid="hang-dbp"
+                  data-server-field="baselineDiastolicBpMmHg"
+                  type="number"
+                  [min]="vitalLimits.diastolic.min"
+                  [max]="vitalLimits.diastolic.max"
+                  [(ngModel)]="hangForm.diastolic"
+                />
+              </div>
+              <div class="field">
+                <label for="hang-rr">{{ 'NURSE.RESP_RATE' | translate }} (/min)</label>
+                <input
+                  id="hang-rr"
+                  data-testid="hang-rr"
+                  data-server-field="baselineRespiratoryRateBpm"
+                  type="number"
+                  [min]="vitalLimits.respiratoryRate.min"
+                  [max]="vitalLimits.respiratoryRate.max"
+                  [(ngModel)]="hangForm.respiratoryRate"
+                />
+              </div>
+              <div class="field">
+                <label for="hang-spo2">{{ 'NURSE.SPO2' | translate }} (%)</label>
+                <input
+                  id="hang-spo2"
+                  data-testid="hang-spo2"
+                  data-server-field="baselineSpo2Percent"
+                  type="number"
+                  [min]="vitalLimits.spo2.min"
+                  [max]="vitalLimits.spo2.max"
+                  [(ngModel)]="hangForm.spo2"
+                />
+              </div>
+            </div>
+            @if (hangVitalsInvalid()) {
+              <p class="field-error" role="alert" data-testid="hang-vitals-invalid">
+                {{
+                  (hangPressureSwapped() && hangVitalsOutOfBounds().length === 0
+                    ? 'TRANSFUSION.BASELINE_VITALS.PRESSURE_SWAPPED'
+                    : 'TRANSFUSION.BASELINE_VITALS.OUT_OF_BOUNDS'
+                  ) | translate
+                }}
+              </p>
+            } @else if (hangVitalsMissing()) {
+              <p class="warn-inline" role="status" data-testid="hang-vitals-missing">
+                {{ 'TRANSFUSION.BASELINE_VITALS.MISSING_WARNING' | translate }}
+              </p>
+            }
+          </fieldset>
           <div class="field">
             <label for="hang-verifier">{{ 'TRANSFUSION.VERIFIER' | translate }} *</label>
             <select
@@ -2227,10 +2502,6 @@
               </div>
             }
           }
-          <div class="field">
-            <label for="hang-method">{{ 'TRANSFUSION.VERIFICATION_METHOD' | translate }}</label>
-            <input id="hang-method" type="text" [(ngModel)]="hangForm.verificationMethod" />
-          </div>
         </div>
         <div class="modal-actions">
           <button class="btn-secondary" (click)="closeHang()" data-date-guard="allow">
@@ -2241,11 +2512,12 @@
             (click)="submitHang()"
             [disabled]="hangSubmitting()"
             [appSubmitGuard]="hangIncomplete()"
-            [submitGuardFields]="
-              hangForm.verifiedByUserId && hangVerifierMethod() !== 'UNAVAILABLE'
-                ? ['hang-verifier-secret']
-                : ['hang-verifier']
-            "
+            [submitGuardFields]="[
+              'hang-method',
+              'hang-identity-confirmed',
+              'hang-verifier',
+              'hang-verifier-secret',
+            ]"
           >
             {{ 'COMMON.SAVE' | translate }}
           </button>
@@ -2516,10 +2788,19 @@
         id="tx-complete-volume"
         data-testid="complete-volume"
         type="number"
-        min="0"
-        [max]="maxUnitVolumeMl"
+        min="1"
+        [max]="completeMaxMl(a)"
         [(ngModel)]="completeVolumeMl"
       />
+      <!-- QA r117: ending is final; the volume is held to this bag (999 mL was taken for a 280 mL unit). -->
+      <small class="field-hint" data-testid="complete-volume-max">{{
+        'TRANSFUSION.ADMIN_VOLUME_MAX' | translate: { max: completeMaxMl(a) }
+      }}</small>
+      @if (completeVolumeInvalid(a)) {
+        <p class="field-error" role="alert" data-testid="complete-volume-invalid">
+          {{ 'TRANSFUSION.ADMIN_VOLUME_INVALID' | translate: { max: completeMaxMl(a) } }}
+        </p>
+      }
     </div>
   </app-confirm-dialog>
 }

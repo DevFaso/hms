@@ -40,7 +40,7 @@ class LabQcReleaseGateTest {
         order = new LabOrder();
         order.setHospital(hospital);
         order.setLabTestDefinition(test);
-        when(repository.findFirstByHospitalIdAndTestDefinition_IdAndQcLevelOrderByRecordedAtDescCreatedAtDesc(
+        when(repository.findFirstByHospitalIdAndTestDefinition_IdAndQcLevelAndEvaluableTrueOrderByRecordedAtDescCreatedAtDesc(
             any(), any(), any())).thenReturn(Optional.empty());
     }
 
@@ -49,7 +49,7 @@ class LabQcReleaseGateTest {
     }
 
     private void latest(LabQcEventLevel level, LabQcEvent event) {
-        when(repository.findFirstByHospitalIdAndTestDefinition_IdAndQcLevelOrderByRecordedAtDescCreatedAtDesc(
+        when(repository.findFirstByHospitalIdAndTestDefinition_IdAndQcLevelAndEvaluableTrueOrderByRecordedAtDescCreatedAtDesc(
             hospitalId, testId, level)).thenReturn(Optional.of(event));
     }
 
@@ -109,5 +109,22 @@ class LabQcReleaseGateTest {
         assertThat(gate.isBlocked(null)).isFalse();
         order.setLabTestDefinition(null);
         assertThat(gate.isBlocked(order)).isFalse();
+    }
+
+    /**
+     * QA r117: the gate reads the latest run that could be JUDGED. A control recorded with no target is not one:
+     * the query leaves it out (EvaluableTrue), so it neither lifts the hold of the rejected run before it nor
+     * holds the results of a laboratory that never set targets.
+     */
+    @Test
+    void r117_theGateReadsOnlyTheRunsThatCouldBeJudged() {
+        LabQcEvent rejected = run(false);
+        latest(LabQcEventLevel.LOW_CONTROL, rejected);
+
+        assertThat(gate.blockingRun(order)).containsSame(rejected);
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.atLeastOnce())
+            .findFirstByHospitalIdAndTestDefinition_IdAndQcLevelAndEvaluableTrueOrderByRecordedAtDescCreatedAtDesc(
+                hospitalId, testId, LabQcEventLevel.LOW_CONTROL);
+        org.mockito.Mockito.verifyNoMoreInteractions(repository);
     }
 }

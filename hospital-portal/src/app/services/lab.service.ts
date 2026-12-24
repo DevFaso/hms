@@ -413,6 +413,14 @@ export interface LabQcEvent {
    */
   westgardRule?: '1_3S' | '2_2S' | 'R_4S' | '4_1S' | '1_2S' | null;
   rejectedByRule?: boolean;
+  /**
+   * QA r117: false when no target was set for the test and level: the run could not be judged. It is neither
+   * accepted nor rejected, and it is not a conforming control for result release.
+   */
+  evaluable?: boolean;
+  /** QA r117: the lot the target was set for, and whether the control's lot differs from it (a warning). */
+  targetLotNumber?: string | null;
+  lotMismatch?: boolean;
 }
 
 /** r63 D2304: a QC run as the technician records it (POST /lab-qc-events). */
@@ -457,6 +465,8 @@ export interface LabQcSummary {
   totalEvents: number;
   passedEvents: number;
   failedEvents: number;
+  /** QA r117: controls recorded with no target: neither passed nor failed. */
+  notEvaluableEvents?: number;
   passRate: number;
   lastEventDate: string | null;
 }

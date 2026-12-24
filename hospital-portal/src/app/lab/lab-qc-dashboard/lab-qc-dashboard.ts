@@ -119,6 +119,19 @@ export class LabQcDashboardComponent implements OnInit {
     () => this.targets().find((t) => t.qcLevel === this.qcLevel()) ?? null,
   );
 
+  /**
+   * QA r117: the lot typed is not the lot the target was set for. A warning only: the run is still recorded,
+   * and the server keeps the same flag on it.
+   */
+  lotMismatch = computed<{ lot: string; target: string } | null>(() => {
+    const lot = this.qcLot().trim();
+    const target = this.currentTarget()?.lotNumber?.trim() ?? '';
+    return lot && target && lot.toLowerCase() !== target.toLowerCase() ? { lot, target } : null;
+  });
+
+  /** QA r117: no target for the chosen test and level: whatever is typed cannot be judged. */
+  notEvaluable = computed(() => !!this.qcTestId() && !this.currentTarget());
+
   /** Where the value being typed sits against the target, in SDs; null without a target. */
   readonly liveZ = computed(() => {
     const target = this.currentTarget();
@@ -328,13 +341,18 @@ export class LabQcDashboardComponent implements OnInit {
         accepted: this.qcAccepted() === true,
       })
       .subscribe({
-        next: () => {
+        next: (saved) => {
           this.savingRun.set(false);
-          this.toast.success(
-            this.translate.instant(
-              this.qcAccepted() ? 'LAB_QC.RECORD.SAVED_ACCEPTED' : 'LAB_QC.RECORD.SAVED_REJECTED',
-            ),
-          );
+          if (saved?.evaluable === false) {
+            // QA r117: said as what it is: not an accepted control.
+            this.toast.warning(this.translate.instant('LAB_QC.RECORD.SAVED_NOT_EVALUABLE'));
+          } else {
+            this.toast.success(
+              this.translate.instant(
+                this.qcAccepted() ? 'LAB_QC.RECORD.SAVED_ACCEPTED' : 'LAB_QC.RECORD.SAVED_REJECTED',
+              ),
+            );
+          }
           // The next control is usually the other level of the same test.
           this.qcMeasured.set('');
           this.qcExpected.set('');

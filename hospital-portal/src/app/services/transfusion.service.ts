@@ -216,6 +216,12 @@ export interface CrossmatchResponse {
   /** Compatible AND unexpired — what the issue path actually requires. */
   usable: boolean;
   /**
+   * QA r117: set when the patient's group was corrected or antibodies were found after this result. It is to
+   * be done again: no bag is issued or hung on it, whatever `compatible` says.
+   */
+  invalidatedAt?: string | null;
+  invalidationReason?: 'PATIENT_GROUP_CHANGED' | 'ANTIBODY_FOUND' | null;
+  /**
    * The one pairing this facility's platelet protocol permits and nobody has
    * confirmed was meant: group O platelets to a group B recipient.
    *
@@ -282,6 +288,16 @@ export interface TransfusionAdministrationResponse {
   administeredByName: string | null;
   verifiedByName: string | null;
   verificationMethod: string | null;
+  /** QA r117: the unit's recorded volume, the most the volume given can be. */
+  unitVolumeMl?: number | null;
+  /** QA r117: the vital signs taken before the start; `baselineVitalsMissing` when there is none. */
+  baselineTemperatureCelsius?: number | null;
+  baselineHeartRateBpm?: number | null;
+  baselineSystolicBpMmHg?: number | null;
+  baselineDiastolicBpMmHg?: number | null;
+  baselineRespiratoryRateBpm?: number | null;
+  baselineSpo2Percent?: number | null;
+  baselineVitalsMissing?: boolean;
   stopReason: string | null;
   notes: string | null;
   reactions: TransfusionReactionResponse[];
@@ -602,6 +618,14 @@ export interface EmergencyReleaseRequest {
   additionalUnit?: boolean;
 }
 
+/** QA r117: how the patient's identity was checked at the bedside (the server accepts these three). */
+export type BedsideIdentityMethod = 'WRISTBAND_SCAN' | 'WRISTBAND_READ' | 'STATED_IDENTITY';
+export const BEDSIDE_IDENTITY_METHODS: readonly BedsideIdentityMethod[] = [
+  'WRISTBAND_SCAN',
+  'WRISTBAND_READ',
+  'STATED_IDENTITY',
+];
+
 export interface TransfusionAdministrationRequest {
   requestId: string;
   bloodUnitId: string;
@@ -612,7 +636,17 @@ export interface TransfusionAdministrationRequest {
    * Sent once, never kept by the page after the call.
    */
   verifierSecret: string;
-  verificationMethod?: string;
+  /** QA r117: the bedside identity check, chosen by the person hanging the unit; never prefilled. */
+  verificationMethod?: BedsideIdentityMethod;
+  /** QA r117: they state that patient and unit were compared at the bedside. */
+  identityConfirmed?: boolean;
+  /** QA r117: the vital signs before the start; each optional. */
+  baselineTemperatureCelsius?: number;
+  baselineHeartRateBpm?: number;
+  baselineSystolicBpMmHg?: number;
+  baselineDiastolicBpMmHg?: number;
+  baselineRespiratoryRateBpm?: number;
+  baselineSpo2Percent?: number;
   notes?: string;
 }
 
@@ -633,6 +667,8 @@ export interface TransfusionRequestResponse {
   patientId: string;
   patientName: string;
   patientMrn: string | null;
+  /** QA r117: shown beside the unit at the bedside check. */
+  patientDateOfBirth?: string | null;
   encounterId: string | null;
   productType: BloodProductType;
   unitsRequested: number;

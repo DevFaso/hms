@@ -149,6 +149,7 @@ class TransfusionServiceImplTest {
         // ...and confirms the check themselves; the confirmation itself is BedsideVerifierConfirmationTest's.
         when(bedsideVerifier.confirm(any(), any(), any(), any())).thenReturn("PASSWORD");
         service.setBedsideVerifier(bedsideVerifier);
+        service.setMaternityVitalCharting(maternityVitalCharting);
 
         // V380: the O positive decision service, real, with the hospital protocol active (the defaults).
         service.setPositiveAuthority(new com.example.hms.service.transfusion.OPositiveAuthorityFixture(
@@ -170,6 +171,8 @@ class TransfusionServiceImplTest {
         when(reactionRepository.findByAdministration_IdOrderByOnsetAtDesc(any())).thenReturn(List.of());
     }
 
+    private final com.example.hms.service.vitals.MaternityVitalCharting maternityVitalCharting =
+        org.mockito.Mockito.mock(com.example.hms.service.vitals.MaternityVitalCharting.class);
     private final com.example.hms.service.transfusion.BedsideVerifierConfirmation bedsideVerifier =
         mock(com.example.hms.service.transfusion.BedsideVerifierConfirmation.class);
 
@@ -233,7 +236,7 @@ class TransfusionServiceImplTest {
     private TransfusionAdministrationRequestDTO hangRequest(TransfusionRequest req,
                                                             BloodUnit unit,
                                                             Staff verifier) {
-        return TransfusionAdministrationRequestDTO.builder()
+        return TransfusionAdministrationRequestDTO.builder().verificationMethod("WRISTBAND_SCAN").identityConfirmed(true)
             .requestId(req.getId())
             .bloodUnitId(unit.getId())
             .verifiedByStaffId(verifier.getId())
@@ -614,11 +617,10 @@ class TransfusionServiceImplTest {
             TransfusionUrgency.ROUTINE);
         BloodUnit donor = unit(AboGroup.O, RhFactor.NEGATIVE, BloodProductType.PACKED_RED_CELLS, unitStatus);
         when(administrationRepository.findByBloodUnit_Id(donor.getId())).thenReturn(Optional.empty());
-        service.startAdministration(TransfusionAdministrationRequestDTO.builder()
+        service.startAdministration(TransfusionAdministrationRequestDTO.builder().verificationMethod("WRISTBAND_SCAN").identityConfirmed(true)
             .requestId(req.getId())
             .bloodUnitId(donor.getId())
             .verifiedByStaffId(verifierId)
-            .verificationMethod("Wristband scan")
             .build());
         return null;
     }
@@ -1049,7 +1051,7 @@ class TransfusionServiceImplTest {
 
         assertThatThrownBy(() -> service.completeAdministration(administrationId, 999_999))
             .isInstanceOf(BusinessException.class)
-            .hasMessageContaining("between 0 and 1000 mL");
+            .hasMessageContaining("more than 0 and at most 1000 mL");
         assertThat(admin.getStatus()).isEqualTo(TransfusionAdministrationStatus.IN_PROGRESS);
     }
 
@@ -2049,7 +2051,7 @@ class TransfusionServiceImplTest {
         TransfusionRequest elsewhere = request(group(AboGroup.O, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE), TransfusionUrgency.ROUTINE);
         BloodUnit bag = unit(AboGroup.O, RhFactor.POSITIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.ISSUED);
         bag.setRequest(elsewhere);
-        TransfusionAdministrationRequestDTO hang = TransfusionAdministrationRequestDTO.builder()
+        TransfusionAdministrationRequestDTO hang = TransfusionAdministrationRequestDTO.builder().verificationMethod("WRISTBAND_SCAN").identityConfirmed(true)
             .requestId(here.getId()).bloodUnitId(bag.getId()).verifiedByStaffId(second.getId()).build();
 
         assertThatThrownBy(() -> service.startAdministration(hang))
@@ -2066,7 +2068,7 @@ class TransfusionServiceImplTest {
         usableCrossmatch(request, bag);
         when(bloodGroupRepository.findByPatient_IdAndHospital_IdAndSupersededFalse(patientId, hospitalId))
             .thenReturn(Optional.of(group(AboGroup.O, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE)));
-        TransfusionAdministrationRequestDTO hang = TransfusionAdministrationRequestDTO.builder()
+        TransfusionAdministrationRequestDTO hang = TransfusionAdministrationRequestDTO.builder().verificationMethod("WRISTBAND_SCAN").identityConfirmed(true)
             .requestId(request.getId()).bloodUnitId(bag.getId()).verifiedByStaffId(second.getId()).build();
 
         assertThatThrownBy(() -> service.startAdministration(hang))
@@ -2084,7 +2086,7 @@ class TransfusionServiceImplTest {
         when(staffRepository.findByUserIdAndHospitalId(secondUserId, hospitalId)).thenReturn(Optional.of(second));
         when(administrationRepository.save(any(TransfusionAdministration.class))).thenAnswer(call -> call.getArgument(0));
 
-        service.startAdministration(TransfusionAdministrationRequestDTO.builder()
+        service.startAdministration(TransfusionAdministrationRequestDTO.builder().verificationMethod("WRISTBAND_SCAN").identityConfirmed(true)
             .requestId(request.getId()).bloodUnitId(bag.getId()).verifiedByUserId(secondUserId).build());
 
         org.mockito.ArgumentCaptor<TransfusionAdministration> saved =
@@ -2098,7 +2100,7 @@ class TransfusionServiceImplTest {
         TransfusionRequest request = request(group(AboGroup.O, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE), TransfusionUrgency.ROUTINE);
         BloodUnit bag = unit(AboGroup.O, RhFactor.POSITIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.ISSUED);
         bag.setRequest(request);
-        TransfusionAdministrationRequestDTO self = TransfusionAdministrationRequestDTO.builder()
+        TransfusionAdministrationRequestDTO self = TransfusionAdministrationRequestDTO.builder().verificationMethod("WRISTBAND_SCAN").identityConfirmed(true)
             .requestId(request.getId()).bloodUnitId(bag.getId()).verifiedByUserId(callerUserId).build();
         caller.setActive(true);
 
@@ -2108,7 +2110,7 @@ class TransfusionServiceImplTest {
 
     @Test
     void noSecondCheckerAtAllIsRefusedOnItsField_CX008() {
-        TransfusionAdministrationRequestDTO none = TransfusionAdministrationRequestDTO.builder()
+        TransfusionAdministrationRequestDTO none = TransfusionAdministrationRequestDTO.builder().verificationMethod("WRISTBAND_SCAN").identityConfirmed(true)
             .requestId(UUID.randomUUID()).bloodUnitId(UUID.randomUUID()).build();
 
         assertThatThrownBy(() -> service.startAdministration(none))
@@ -2228,7 +2230,7 @@ class TransfusionServiceImplTest {
             .bloodUnitId(bag.getId()).compatible(Boolean.FALSE).incompatibilityReason("Anti-K").build());
 
         assertThat(bag.getStatus()).as("out until the laboratory records its return (QA D4178)").isEqualTo(BloodUnitStatus.ISSUED);
-        TransfusionAdministrationRequestDTO hang = TransfusionAdministrationRequestDTO.builder()
+        TransfusionAdministrationRequestDTO hang = TransfusionAdministrationRequestDTO.builder().verificationMethod("WRISTBAND_SCAN").identityConfirmed(true)
             .requestId(request.getId()).bloodUnitId(bag.getId()).verifiedByStaffId(second.getId()).build();
         assertThatThrownBy(() -> service.startAdministration(hang)).isInstanceOf(FieldBusinessException.class);
         verify(administrationRepository, never()).save(any());
@@ -2553,7 +2555,7 @@ class TransfusionServiceImplTest {
         BloodUnit bag = unit(AboGroup.O, RhFactor.POSITIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.ISSUED);
         bag.setRequest(request);
         usableCrossmatch(request, bag);
-        TransfusionAdministrationRequestDTO hang = TransfusionAdministrationRequestDTO.builder()
+        TransfusionAdministrationRequestDTO hang = TransfusionAdministrationRequestDTO.builder().verificationMethod("WRISTBAND_SCAN").identityConfirmed(true)
             .requestId(request.getId()).bloodUnitId(bag.getId()).verifiedByStaffId(second.getId()).build();
 
         assertThatThrownBy(() -> service.startAdministration(hang)).isInstanceOf(FieldBusinessException.class);
@@ -2622,7 +2624,7 @@ class TransfusionServiceImplTest {
         bag.setRequest(request);
         when(administrationRepository.save(any(TransfusionAdministration.class))).thenAnswer(call -> call.getArgument(0));
 
-        service.startAdministration(TransfusionAdministrationRequestDTO.builder()
+        service.startAdministration(TransfusionAdministrationRequestDTO.builder().verificationMethod("WRISTBAND_SCAN").identityConfirmed(true)
             .requestId(request.getId()).bloodUnitId(bag.getId()).verifiedByStaffId(second.getId()).build());
 
         verify(administrationRepository).save(any(TransfusionAdministration.class));
@@ -2634,7 +2636,7 @@ class TransfusionServiceImplTest {
         request.setUrgency(TransfusionUrgency.EMERGENCY);
         BloodUnit bag = unit(AboGroup.O, RhFactor.NEGATIVE, BloodProductType.PLATELETS, BloodUnitStatus.ISSUED);
         bag.setRequest(request);
-        TransfusionAdministrationRequestDTO hang = TransfusionAdministrationRequestDTO.builder()
+        TransfusionAdministrationRequestDTO hang = TransfusionAdministrationRequestDTO.builder().verificationMethod("WRISTBAND_SCAN").identityConfirmed(true)
             .requestId(request.getId()).bloodUnitId(bag.getId()).verifiedByStaffId(second.getId()).build();
 
         assertThatThrownBy(() -> service.startAdministration(hang))
@@ -2944,7 +2946,7 @@ class TransfusionServiceImplTest {
         BloodUnit bag = unit(AboGroup.O, RhFactor.NEGATIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.ISSUED);
         bag.setRequest(request);
         when(staffRepository.findById(verifier.getId())).thenReturn(Optional.of(verifier));
-        return TransfusionAdministrationRequestDTO.builder().requestId(request.getId()).bloodUnitId(bag.getId())
+        return TransfusionAdministrationRequestDTO.builder().verificationMethod("WRISTBAND_SCAN").identityConfirmed(true).requestId(request.getId()).bloodUnitId(bag.getId())
             .verifiedByStaffId(verifier.getId()).verifierSecret(secret).build();
     }
 
@@ -3025,7 +3027,7 @@ class TransfusionServiceImplTest {
 
     @Test
     void d4141_theRequestNeverPrintsTheCheckersFactor() {
-        assertThat(TransfusionAdministrationRequestDTO.builder().verifierSecret("s3cret-factor").build().toString())
+        assertThat(TransfusionAdministrationRequestDTO.builder().verificationMethod("WRISTBAND_SCAN").identityConfirmed(true).verifierSecret("s3cret-factor").build().toString())
             .doesNotContain("s3cret-factor");
     }
 
@@ -3311,5 +3313,214 @@ class TransfusionServiceImplTest {
         when(requestRepository.findById(req.getId())).thenReturn(Optional.of(req));
 
         assertThat(service.getRequest(req.getId()).getPreviousReactions()).isEqualTo(earlier);
+    }
+
+    // ── QA r117: a crossmatch stands only on the group it was read against ──
+
+    private TransfusionCrossmatch standingCrossmatchOfThePatient(BloodUnitStatus bagStatus) {
+        TransfusionRequest request = request(group(AboGroup.A, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE), TransfusionUrgency.ROUTINE);
+        BloodUnit bag = unit(AboGroup.A, RhFactor.POSITIVE, BloodProductType.PACKED_RED_CELLS, bagStatus);
+        bag.setRequest(request);
+        TransfusionCrossmatch crossmatch = usableCrossmatch(request, bag);
+        when(crossmatchRepository.findStandingForPatient(patientId, hospitalId)).thenReturn(List.of(crossmatch));
+        return crossmatch;
+    }
+
+    private PatientBloodGroupRequestDTO screenOf(AboGroup abo, AntibodyScreenResult screen, String correctionReason) {
+        return PatientBloodGroupRequestDTO.builder().patientId(patientId).aboGroup(abo).rhFactor(RhFactor.POSITIVE)
+            .antibodyScreen(screen).correctionReason(correctionReason).build();
+    }
+
+    @Test
+    void r117_aCorrectedGroupInvalidatesEveryStandingCrossmatchOfThePatient() {
+        TransfusionCrossmatch crossmatch = standingCrossmatchOfThePatient(BloodUnitStatus.CROSSMATCHED);
+        when(bloodGroupRepository.findByPatient_IdAndHospital_IdAndSupersededFalse(patientId, hospitalId))
+            .thenReturn(Optional.of(group(AboGroup.A, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE)));
+
+        service.recordBloodGroup(screenOf(AboGroup.O, AntibodyScreenResult.NEGATIVE, "Wrong sample grouped the first time"));
+
+        assertThat(crossmatch.isInvalidated()).isTrue();
+        assertThat(crossmatch.getInvalidationReason()).isEqualTo(TransfusionCrossmatch.INVALIDATED_GROUP_CHANGED);
+        assertThat(crossmatch.isUsableAt(LocalDateTime.now())).isFalse();
+        // The verdict itself is history and the bag keeps its reservation: the laboratory repeats the test on it.
+        assertThat(crossmatch.getCompatible()).isTrue();
+        assertThat(crossmatch.getBloodUnit().getStatus()).isEqualTo(BloodUnitStatus.CROSSMATCHED);
+        verify(crossmatchRepository).saveAll(List.of(crossmatch));
+    }
+
+    @Test
+    void r117_antibodiesFoundOnARepeatScreenInvalidateThemToo_andASameGroupRepeatDoesNot() {
+        TransfusionCrossmatch crossmatch = standingCrossmatchOfThePatient(BloodUnitStatus.ISSUED);
+        when(bloodGroupRepository.findByPatient_IdAndHospital_IdAndSupersededFalse(patientId, hospitalId))
+            .thenReturn(Optional.of(group(AboGroup.A, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE)));
+
+        service.recordBloodGroup(screenOf(AboGroup.A, AntibodyScreenResult.NEGATIVE, null));
+        assertThat(crossmatch.isInvalidated()).isFalse();
+
+        when(bloodGroupRepository.findByPatient_IdAndHospital_IdAndSupersededFalse(patientId, hospitalId))
+            .thenReturn(Optional.of(group(AboGroup.A, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE)));
+        service.recordBloodGroup(screenOf(AboGroup.A, AntibodyScreenResult.POSITIVE, null));
+        assertThat(crossmatch.getInvalidationReason()).isEqualTo(TransfusionCrossmatch.INVALIDATED_ANTIBODY_FOUND);
+    }
+
+    /** The mark is the decision: a group corrected back to one the bag suits does not bring the old result back. */
+    @Test
+    void r117_anInvalidatedCrossmatchIsRefusedAtIssueAndAtTheBedside_evenWhenTheGroupSuitsTheBagAgain() {
+        TransfusionRequest request = request(group(AboGroup.A, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE), TransfusionUrgency.ROUTINE);
+        BloodUnit bag = unit(AboGroup.A, RhFactor.POSITIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.CROSSMATCHED);
+        bag.setRequest(request);
+        TransfusionCrossmatch crossmatch = usableCrossmatch(request, bag);
+        crossmatch.setInvalidatedAt(LocalDateTime.now().minusMinutes(5));
+        crossmatch.setInvalidationReason(TransfusionCrossmatch.INVALIDATED_GROUP_CHANGED);
+        UUID requestId = request.getId();
+        UUID bagId = bag.getId();
+
+        assertThatThrownBy(() -> service.issueUnit(requestId, bagId))
+            .isInstanceOf(BusinessException.class)
+            .hasMessageContaining("its crossmatch is no longer valid");
+        assertThat(bag.getStatus()).isEqualTo(BloodUnitStatus.CROSSMATCHED);
+
+        bag.setStatus(BloodUnitStatus.ISSUED);
+        TransfusionAdministrationRequestDTO hang = hangRequest(request, bag, second);
+        assertThatThrownBy(() -> service.startAdministration(hang))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                refused -> assertThat(refused.getMessageKey()).isEqualTo("transfusion.administration.crossmatchInvalidated"));
+        verify(administrationRepository, never()).save(any());
+    }
+
+    @Test
+    void r117_repeatingTheCrossmatchClearsTheMark() {
+        TransfusionRequest request = request(group(AboGroup.A, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE), TransfusionUrgency.ROUTINE);
+        BloodUnit bag = unit(AboGroup.A, RhFactor.POSITIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.CROSSMATCHED);
+        bag.setRequest(request);
+        TransfusionCrossmatch crossmatch = usableCrossmatch(request, bag);
+        crossmatch.setId(UUID.randomUUID());
+        crossmatch.setInvalidatedAt(LocalDateTime.now().minusMinutes(5));
+        crossmatch.setInvalidationReason(TransfusionCrossmatch.INVALIDATED_GROUP_CHANGED);
+
+        service.recordCrossmatch(request.getId(), compatibleCrossmatch(bag));
+
+        assertThat(crossmatch.isInvalidated()).isFalse();
+        assertThat(crossmatch.getInvalidationReason()).isNull();
+        assertThat(crossmatch.isUsableAt(LocalDateTime.now())).isTrue();
+    }
+
+    // ── QA r117: the volume given is held to the bag ──
+
+    @Test
+    void r117_aVolumeAboveTheUnitsOwnVolumeIsRefusedOnItsField_andNothingIsEnded() {
+        TransfusionAdministration admin = inProgress();
+        admin.getBloodUnit().setVolumeMl(280);
+        UUID administrationId = admin.getId();
+
+        assertThatThrownBy(() -> service.completeAdministration(administrationId, 999))
+            .isInstanceOfSatisfying(FieldBusinessException.class, refused -> {
+                assertThat(refused.getField()).isEqualTo("volumeMl");
+                assertThat(refused.getMessageKey()).isEqualTo("transfusion.administration.volumeAboveUnit");
+            });
+        assertThat(admin.getStatus()).isEqualTo(TransfusionAdministrationStatus.IN_PROGRESS);
+        assertThat(admin.getBloodUnit().getStatus()).isEqualTo(BloodUnitStatus.ISSUED);
+
+        service.completeAdministration(administrationId, 280);
+        assertThat(admin.getVolumeTransfusedMl()).isEqualTo(280);
+        assertThat(admin.getStatus()).isEqualTo(TransfusionAdministrationStatus.COMPLETED);
+    }
+
+    @Test
+    void r117_aVolumeOfZeroIsRefused() {
+        TransfusionAdministration admin = inProgress();
+        UUID administrationId = admin.getId();
+
+        assertThatThrownBy(() -> service.completeAdministration(administrationId, 0))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                refused -> assertThat(refused.getField()).isEqualTo("volumeMl"));
+        assertThat(admin.getStatus()).isEqualTo(TransfusionAdministrationStatus.IN_PROGRESS);
+    }
+
+    // ── QA r117: the bedside identity check is chosen and stated, and the vital signs before the start ──
+
+    private TransfusionAdministrationRequestDTO.TransfusionAdministrationRequestDTOBuilder hangOfAnIssuedBagBy(UUID secondUserId) {
+        TransfusionRequest request = request(group(AboGroup.O, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE), TransfusionUrgency.ROUTINE);
+        BloodUnit bag = unit(AboGroup.O, RhFactor.POSITIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.ISSUED);
+        bag.setRequest(request);
+        when(staffRepository.findByUserIdAndHospitalId(secondUserId, hospitalId)).thenReturn(Optional.of(second));
+        when(administrationRepository.save(any(TransfusionAdministration.class))).thenAnswer(call -> call.getArgument(0));
+        return TransfusionAdministrationRequestDTO.builder()
+            .requestId(request.getId()).bloodUnitId(bag.getId()).verifiedByUserId(secondUserId);
+    }
+
+    @Test
+    void r117_aHangWithNoIdentityCheckChosenOrStatedIsRefused_beforeTheSecondCheckersFactorIsUsed() {
+        UUID secondUserId = UUID.randomUUID();
+        TransfusionAdministrationRequestDTO noMethod = hangOfAnIssuedBagBy(secondUserId).identityConfirmed(true).build();
+        TransfusionAdministrationRequestDTO freeText = hangOfAnIssuedBagBy(secondUserId)
+            .verificationMethod("Scan du bracelet").identityConfirmed(true).build();
+        TransfusionAdministrationRequestDTO notStated = hangOfAnIssuedBagBy(secondUserId)
+            .verificationMethod("WRISTBAND_READ").build();
+
+        assertThatThrownBy(() -> service.startAdministration(noMethod))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                refused -> assertThat(refused.getField()).isEqualTo("verificationMethod"));
+        assertThatThrownBy(() -> service.startAdministration(freeText))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                refused -> assertThat(refused.getField()).isEqualTo("verificationMethod"));
+        assertThatThrownBy(() -> service.startAdministration(notStated))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                refused -> assertThat(refused.getField()).isEqualTo("identityConfirmed"));
+        verify(bedsideVerifier, never()).confirm(any(), any(), any(), any());
+        verify(administrationRepository, never()).save(any());
+    }
+
+    @Test
+    void r117_theVitalSignsBeforeTheStartAreKept_andAStartWithNoneIsAllowedAndSaysSo() {
+        UUID secondUserId = UUID.randomUUID();
+        service.startAdministration(hangOfAnIssuedBagBy(secondUserId)
+            .verificationMethod("STATED_IDENTITY").identityConfirmed(true)
+            .baselineTemperatureCelsius(new java.math.BigDecimal("37.2")).baselineHeartRateBpm(88)
+            .baselineSystolicBpMmHg(118).baselineDiastolicBpMmHg(74).build());
+        com.example.hms.payload.dto.transfusion.TransfusionAdministrationResponseDTO none = service.startAdministration(hangOfAnIssuedBagBy(secondUserId)
+            .verificationMethod("WRISTBAND_READ").identityConfirmed(true).build());
+
+        org.mockito.ArgumentCaptor<TransfusionAdministration> saved =
+            org.mockito.ArgumentCaptor.forClass(TransfusionAdministration.class);
+        verify(administrationRepository, org.mockito.Mockito.times(2)).save(saved.capture());
+        TransfusionAdministration withVitals = saved.getAllValues().get(0);
+        assertThat(withVitals.getBaselineTemperatureCelsius()).isEqualByComparingTo("37.2");
+        assertThat(withVitals.getBaselineHeartRateBpm()).isEqualTo(88);
+        assertThat(withVitals.getVerificationMethod()).isEqualTo("STATED_IDENTITY");
+        assertThat(withVitals.hasNoBaselineVitals()).isFalse();
+        assertThat(saved.getAllValues().get(1).hasNoBaselineVitals()).isTrue();
+        assertThat(none).isNotNull();
+        // the reading goes to the patient's chart, where it is judged and escalated like any other set
+        org.mockito.ArgumentCaptor<TransfusionAdministration> charted =
+            org.mockito.ArgumentCaptor.forClass(TransfusionAdministration.class);
+        verify(maternityVitalCharting, org.mockito.Mockito.times(2)).chartTransfusionBaseline(charted.capture());
+        assertThat(charted.getAllValues().get(0)).isSameAs(withVitals);
+    }
+
+    /** The bounds every vitals form uses: a typing slip is refused by name, an absent value is not. */
+    @Test
+    void r117_aVitalSignTypedBeforeTheStartIsHeldToThePlausibilityBounds() {
+        try (jakarta.validation.ValidatorFactory factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            jakarta.validation.Validator validator = factory.getValidator();
+            TransfusionAdministrationRequestDTO slips = TransfusionAdministrationRequestDTO.builder()
+                .requestId(UUID.randomUUID()).bloodUnitId(UUID.randomUUID()).verifiedByUserId(UUID.randomUUID())
+                .verificationMethod("WRISTBAND_READ").identityConfirmed(true)
+                .baselineTemperatureCelsius(new java.math.BigDecimal("45.0")).baselineHeartRateBpm(400)
+                .baselineSystolicBpMmHg(60).baselineDiastolicBpMmHg(150).baselineSpo2Percent(150).build();
+            TransfusionAdministrationRequestDTO none = TransfusionAdministrationRequestDTO.builder()
+                .requestId(UUID.randomUUID()).bloodUnitId(UUID.randomUUID()).verifiedByUserId(UUID.randomUUID())
+                .verificationMethod("WRISTBAND_READ").identityConfirmed(true).build();
+            TransfusionAdministrationRequestDTO unchosen = TransfusionAdministrationRequestDTO.builder()
+                .requestId(UUID.randomUUID()).bloodUnitId(UUID.randomUUID()).verifiedByUserId(UUID.randomUUID()).build();
+
+            // an identity check left unchosen is named with the form's other refusals, in one press
+            assertThat(validator.validate(unchosen)).extracting(violation -> violation.getPropertyPath().toString())
+                .containsExactly("verificationMethod");
+            assertThat(validator.validate(slips)).extracting(violation -> violation.getPropertyPath().toString())
+                .containsExactlyInAnyOrder("baselineTemperatureCelsius", "baselineHeartRateBpm", "baselineSpo2Percent",
+                    "bloodPressureOrdered");
+            assertThat(validator.validate(none)).isEmpty();
+        }
     }
 }

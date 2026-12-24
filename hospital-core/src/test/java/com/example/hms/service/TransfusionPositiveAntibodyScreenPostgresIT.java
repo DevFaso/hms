@@ -121,6 +121,8 @@ class TransfusionPositiveAntibodyScreenPostgresIT {
     @MockitoBean private AuditEventLogService auditEventLogService;
     /** QA D4141: the second checker's own confirmation; its rules are BedsideVerifierConfirmationTest's. */
     @MockitoBean private com.example.hms.service.transfusion.BedsideVerifierConfirmation bedsideVerifier;
+    /** QA r117: the baseline vital signs of a bedside start are charted; its rules are MaternityVitalChartingTest's. */
+    @MockitoBean private com.example.hms.service.vitals.MaternityVitalCharting maternityVitalCharting;
     /** The account of cross-hospital reads: in the slice as a double, so the reads it is handed can be checked. */
     @MockitoBean private com.example.hms.service.recordaccess.CrossHospitalReachRecorder reachRecorder;
 

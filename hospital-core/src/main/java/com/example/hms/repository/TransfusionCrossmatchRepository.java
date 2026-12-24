@@ -29,6 +29,19 @@ public interface TransfusionCrossmatchRepository extends JpaRepository<Transfusi
                                                  @Param("patientId") UUID patientId,
                                                  @Param("requestId") UUID requestId);
 
+    /**
+     * QA r117: the compatible results of a patient that are still being acted on: their request is open and the
+     * bag is reserved or out (a running bag is still ISSUED). These are what a corrected group invalidates.
+     */
+    @Query("SELECT c FROM TransfusionCrossmatch c WHERE c.request.patient.id = :patientId "
+        + "AND c.hospital.id = :hospitalId AND c.compatible = TRUE AND c.invalidatedAt IS NULL "
+        + "AND c.request.status NOT IN (com.example.hms.enums.TransfusionRequestStatus.COMPLETED, "
+        + "com.example.hms.enums.TransfusionRequestStatus.CANCELLED) "
+        + "AND c.bloodUnit.status IN (com.example.hms.enums.BloodUnitStatus.CROSSMATCHED, "
+        + "com.example.hms.enums.BloodUnitStatus.ISSUED)")
+    List<TransfusionCrossmatch> findStandingForPatient(@Param("patientId") UUID patientId,
+                                                       @Param("hospitalId") UUID hospitalId);
+
     /** The bags found incompatible for this patient, on any of their requests. */
     @Query("SELECT c.bloodUnit.id FROM TransfusionCrossmatch c WHERE c.request.patient.id = :patientId AND c.compatible = FALSE")
     List<UUID> findIncompatibleUnitIdsForPatient(@Param("patientId") UUID patientId);

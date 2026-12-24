@@ -104,8 +104,15 @@ public class LabQcEventServiceImpl implements LabQcEventService {
         String westgardRule = westgardRule(request.getHospitalId(), testDef, level, analyzerId, recordedAt,
             LabQcStatistics.zScore(request.getMeasuredValue(), targetMean, targetSd));
         com.example.hms.service.lab.LabQcAcceptanceRule.requireAcceptableByMultirule(request.getAccepted(), westgardRule);
+        // QA r117: with no target for the test and level there is nothing to judge the control against: 90 was
+        // accepted against an expected 40 with no warning. An acceptance (or the legacy computation) is then
+        // recorded as NOT EVALUABLE: neither passed nor failed, and not a conforming control for the release
+        // gate. The operator's own rejection needs no target: it is cautious, it stands and holds as before.
+        boolean evaluable = target != null || Boolean.FALSE.equals(request.getAccepted());
         boolean passed;
-        if (request.getAccepted() != null) {
+        if (!evaluable) {
+            passed = false;
+        } else if (request.getAccepted() != null) {
             passed = request.getAccepted();
         } else {
             double measured = request.getMeasuredValue().doubleValue();
@@ -132,6 +139,8 @@ public class LabQcEventServiceImpl implements LabQcEventService {
             .targetSd(targetSd)
             .sdFlag(sdFlag)
             .westgardRule(westgardRule)
+            .evaluable(evaluable)
+            .targetLotNumber(target != null ? trimToNull(target.getLotNumber()) : null)
             .build();
 
         return qcEventMapper.toResponseDTO(qcEventRepository.save(event));
@@ -267,7 +276,10 @@ public class LabQcEventServiceImpl implements LabQcEventService {
             long passed      = ((Number) row[3]).longValue();
             long failed      = ((Number) row[4]).longValue();
             LocalDateTime lastDate = (LocalDateTime) row[5];
-            double passRate  = total > 0 ? (double) passed / total * 100.0 : 0.0;
+            long notEvaluable = row.length > 6 && row[6] != null ? ((Number) row[6]).longValue() : 0L;
+            // The rate is over the controls that could be judged.
+            long judged = total - notEvaluable;
+            double passRate  = judged > 0 ? (double) passed / judged * 100.0 : 0.0;
 
             return LabQcSummaryDTO.builder()
                 .testDefinitionId(testDefId)
@@ -275,6 +287,7 @@ public class LabQcEventServiceImpl implements LabQcEventService {
                 .totalEvents(total)
                 .passedEvents(passed)
                 .failedEvents(failed)
+                .notEvaluableEvents(notEvaluable)
                 .passRate(Math.round(passRate * 100.0) / 100.0)
                 .lastEventDate(lastDate)
                 .build();

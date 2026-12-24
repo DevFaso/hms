@@ -118,6 +118,8 @@ public class TransfusionMapper {
             .performedAt(crossmatch.getPerformedAt())
             .expiresAt(crossmatch.getExpiresAt())
             .usable(crossmatch.isUsableAt(LocalDateTime.now(clock)))
+            .invalidatedAt(crossmatch.getInvalidatedAt())
+            .invalidationReason(crossmatch.getInvalidationReason())
             .sampleCollectedAt(crossmatch.getSampleCollectedAt())
             .antiglobulinMethod(crossmatch.getAntiglobulinMethod())
             .antigenNegative(crossmatch.getAntigenNegative())
@@ -234,6 +236,7 @@ public class TransfusionMapper {
         builder.patientId(patient.getId())
             .patientName(patientName(patient))
             .patientMrn(hospitalId != null ? patient.getMrnForHospital(hospitalId) : null)
+            .patientDateOfBirth(patient.getDateOfBirth())
             // QA r70 D3221: the chart's group, shown beside the lab-typed one, never in its place.
             .patientDeclaredBloodType(patient.getBloodType());
     }
@@ -274,6 +277,14 @@ public class TransfusionMapper {
             .verificationMethod(administration.getVerificationMethod())
             .verifierConfirmedAt(administration.getVerifierConfirmedAt())
             .verifierConfirmationMethod(administration.getVerifierConfirmationMethod())
+            .unitVolumeMl(unit != null ? unit.getVolumeMl() : null)
+            .baselineTemperatureCelsius(administration.getBaselineTemperatureCelsius())
+            .baselineHeartRateBpm(administration.getBaselineHeartRateBpm())
+            .baselineSystolicBpMmHg(administration.getBaselineSystolicBpMmHg())
+            .baselineDiastolicBpMmHg(administration.getBaselineDiastolicBpMmHg())
+            .baselineRespiratoryRateBpm(administration.getBaselineRespiratoryRateBpm())
+            .baselineSpo2Percent(administration.getBaselineSpo2Percent())
+            .baselineVitalsMissing(administration.hasNoBaselineVitals())
             .stopReason(administration.getStopReason())
             .notes(administration.getNotes())
             .reactions(reactions == null ? List.of() : reactions.stream().map(this::toDto).toList())

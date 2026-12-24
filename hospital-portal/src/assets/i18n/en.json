@@ -8263,7 +8263,8 @@
         "MANUAL": "Manual entry",
         "LABOR_PARTOGRAPH": "Labour (partograph)",
         "POSTPARTUM": "Postpartum check",
-        "NEWBORN_ASSESSMENT": "Newborn assessment"
+        "NEWBORN_ASSESSMENT": "Newborn assessment",
+        "TRANSFUSION_BASELINE": "Before a transfusion"
       },
       "ENCOUNTER_TYPE": {
         "CONSULTATION": "Consultation",
@@ -13283,13 +13284,15 @@
       "SUBMIT": "Record the run",
       "SAVED_ACCEPTED": "QC run recorded and accepted.",
       "SAVED_REJECTED": "QC run recorded as rejected. Results for this test are held.",
+      "SAVED_NOT_EVALUABLE": "Control recorded as not evaluable: no target is set for this level.",
+      "LOT_MISMATCH": "This lot ({{lot}}) is not the lot of the target ({{target}}). Check the lot entered; a target holds for the lot it was set for.",
       "SAVE_FAILED": "Could not record the QC run.",
       "TESTS_LOAD_FAILED": "Could not load the list of tests.",
       "DECISION_REQUIRED": "Choose whether to accept or reject the run."
     },
     "TARGET": {
       "CURRENT": "Target: mean {{mean}}, SD {{sd}} (lot {{lot}})",
-      "NONE": "No target set for this level: the run is recorded without an SD flag.",
+      "NONE": "No target for this level: the control cannot be judged. It will be recorded as not evaluable and will not count as a conforming control. Ask the laboratory director to set the target.",
       "EDIT_TITLE": "Target for this level (lab director)",
       "MEAN": "Target mean",
       "SD": "Target SD",
@@ -13317,6 +13320,8 @@
       "DECISION": "Decision",
       "ACCEPTED": "Accepted",
       "REJECTED": "Rejected",
+      "NOT_EVALUABLE": "Not evaluable",
+      "LOT_DIFFERS": "lot differs from the target’s ({{target}})",
       "RULE": "Westgard rule",
       "RULE_REJECTS": "{{rule}} (run rejected)",
       "RULE_WARNING": "{{rule}} (warning)",
@@ -15809,6 +15814,37 @@
     "RUNNING_INCOMPATIBLE": "A crossmatch result came back incompatible for unit {{unit}}, which is running. The bag has not been stopped: the clinician decides.",
     "RUNNING_INCOMPATIBLE_SHORT": "Crossmatch incompatible while running: the clinician decides",
     "CROSSMATCH_LAPSED": "reservation lapsed",
+    "CROSSMATCH_REDO": "To be redone",
+    "CROSSMATCH_REDO_ACTION": "Repeat the crossmatch",
+    "CROSSMATCH_REDO_BLOCKS": "The crossmatch must be repeated before the unit is issued or hung.",
+    "CROSSMATCH_REDO_REASON": {
+      "PATIENT_GROUP_CHANGED": "patient group corrected since",
+      "ANTIBODY_FOUND": "antibodies found since"
+    },
+    "ADMIN_VOLUME_MAX": "More than 0 and at most {{max}} mL.",
+    "ADMIN_VOLUME_INVALID": "The volume given must be more than 0 and at most {{max}} mL.",
+    "IDENTITY_METHOD": {
+      "WRISTBAND_SCAN": "Wristband scanned",
+      "WRISTBAND_READ": "Wristband read and compared",
+      "STATED_IDENTITY": "Identity stated by the patient and compared with the record"
+    },
+    "BEDSIDE": {
+      "PATIENT": "Patient to transfuse",
+      "UNIT": "Unit to hang",
+      "DATE_OF_BIRTH": "Date of birth",
+      "RECORD_NUMBER": "Record number",
+      "GROUP_UNKNOWN": "Not determined",
+      "PRODUCT": "Product",
+      "EXPIRY": "Expiry",
+      "CONFIRM": "At the bedside, I compared the patient’s identity and group with those of the unit"
+    },
+    "BASELINE_VITALS": {
+      "TITLE": "Vital signs before the start",
+      "MISSING_WARNING": "No vital sign entered. The unit can still be started, but the transfusion will read “vital signs before the start not entered”.",
+      "MISSING_FLAG": "Vital signs before the start not entered",
+      "OUT_OF_BOUNDS": "A value entered is outside the possible limits. Correct it or empty the field.",
+      "PRESSURE_SWAPPED": "The diastolic pressure must be lower than the systolic pressure."
+    },
     "METHOD": "Method",
     "INCOMPAT_REASON": "Reason",
     "ISSUE": "Issue",
@@ -15854,7 +15890,6 @@
     "VERIFIER": "Second checker",
     "VERIFIER_HINT": "A nurse, a midwife or a doctor of the hospital, at the bedside with you. Cannot be you.",
     "VERIFICATION_METHOD": "Verification method",
-    "VERIFICATION_METHOD_DEFAULT": "Wristband scan",
     "REPORT_REACTION": "Report reaction",
     "REACTION_HINT": "Reporting a reaction stops the transfusion and quarantines the unit.",
     "REACTION_TYPE": "Reaction",
