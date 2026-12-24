@@ -222,7 +222,7 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
             if (paper == null) {
                 throw new com.example.hms.exception.FieldBusinessException(
                         CounterSalePaperPrescription.FIELD_NAME, "pharmacy.sale.prescriptionOnlyNeedsPaper",
-                        line.item().getNameFr());
+                        com.example.hms.utility.DrugDisplayNames.forReader(line.item()));
             }
             prescriptionOnly++;
         }
