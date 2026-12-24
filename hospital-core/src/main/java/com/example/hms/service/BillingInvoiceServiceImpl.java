@@ -146,6 +146,22 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         this.coverageService = coverageService;
     }
 
+    /** QA r117 M-04: the insurer's part of each draft of the list; null in a hand-built unit test. */
+    private com.example.hms.service.billing.DraftInsurerEstimates draftEstimates;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setDraftEstimates(com.example.hms.service.billing.DraftInsurerEstimates draftEstimates) {
+        this.draftEstimates = draftEstimates;
+    }
+
+    /** QA r117 M-09: says why an insured patient pays everything; null in a hand-built unit test. */
+    private com.example.hms.service.billing.CoverageWithoutPlan coverageWithoutPlan;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCoverageWithoutPlan(com.example.hms.service.billing.CoverageWithoutPlan coverageWithoutPlan) {
+        this.coverageWithoutPlan = coverageWithoutPlan;
+    }
+
     /** QA R116-P2-01: refuses issuing a draft that still bills a withdrawn order; null in a hand-built unit test. */
     private com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling;
 
@@ -648,6 +664,9 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             coverageService.previewForDraft(invoice)
                 .ifPresent(preview -> dto.setEstimatedInsuranceCoverageAmount(preview.total()));
         }
+        if (coverageWithoutPlan != null && (dto.getPayerShares() == null || dto.getPayerShares().isEmpty())) {
+            coverageWithoutPlan.insurerOf(invoice).ifPresent(dto::setInsurerWithoutPlan);
+        }
         return dto;
     }
 
@@ -676,7 +695,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
     public Page<BillingInvoiceResponseDTO> getInvoicesForPortalPatient(UUID patientId, Pageable pageable, Locale locale) {
         // QA D101: a DRAFT invoice is not yet issued to the patient.
         return invoiceRepository.findByPatient_IdAndStatusNot(patientId, InvoiceStatus.DRAFT, pageable)
-            .map(this::toPortalResponse);
+            .map(this::toPatientResponse);
     }
 
     /**
@@ -696,12 +715,12 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             .toList();
         if (pageable.isUnpaged()) {
             return new org.springframework.data.domain.PageImpl<>(
-                shown.stream().map(this::toPortalResponse).toList(), pageable, shown.size());
+                shown.stream().map(this::toPatientResponse).toList(), pageable, shown.size());
         }
         int from = (int) Math.min(pageable.getOffset(), shown.size());
         int to = Math.min(from + pageable.getPageSize(), shown.size());
         return new org.springframework.data.domain.PageImpl<>(
-            shown.subList(from, to).stream().map(this::toPortalResponse).toList(), pageable, shown.size());
+            shown.subList(from, to).stream().map(this::toPatientResponse).toList(), pageable, shown.size());
     }
 
     /** QA D2730: what a proxy may read of the grantor's invoices. */
@@ -1092,7 +1111,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
                     List.of(com.example.hms.enums.InvoiceRefundStatus.PAID)).stream()
                 .map(BillingInvoiceServiceImpl::portalRefund)
                 .toList();
-        BillingInvoiceResponseDTO header = toPortalResponse(invoice);
+        BillingInvoiceResponseDTO header = toPatientResponse(invoice);
         // Billing-money plan PR 7: what the payer covers, and a share it rejected with its reason (the patient owes it).
         if (header != null) {
             header.setPayerShares(payerSharesOf(invoice));
@@ -1136,6 +1155,11 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             PaymentStatus.PENDING);
         dto.setPendingDeclaredAmount(pending != null ? pending : BigDecimal.ZERO);
         return dto;
+    }
+
+    /** The invoice as its patient, or a proxy reading for them, receives it: only what the patient screens show. */
+    private BillingInvoiceResponseDTO toPatientResponse(BillingInvoice invoice) {
+        return com.example.hms.service.support.PatientSafeView.invoice(toPortalResponse(invoice));
     }
 
     @Override
@@ -1747,7 +1771,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
                 .toList();
         }
         String typed = searchRequest != null ? searchRequest.getQuery() : null;
-        return invoiceRepository.findAllWithFilters(
+        Page<BillingInvoice> page = invoiceRepository.findAllWithFilters(
             searchRequest != null ? searchRequest.getPatientId() : null,
             effectiveHospitalId,
             statuses,
@@ -1758,7 +1782,17 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             typedBirthDate(typed),
             typedPhonePattern(typed),
             stableOrder(pageable)
-        ).map(invoiceMapper.listMapping());
+        );
+        java.util.Map<UUID, BigDecimal> estimates = draftEstimates == null ? java.util.Map.of()
+            : draftEstimates.of(page.getContent());
+        java.util.function.Function<BillingInvoice, BillingInvoiceResponseDTO> toRow = invoiceMapper.listMapping();
+        return page.map(invoice -> {
+            BillingInvoiceResponseDTO row = toRow.apply(invoice);
+            if (row != null) {
+                row.setEstimatedInsuranceCoverageAmount(estimates.get(invoice.getId()));
+            }
+            return row;
+        });
     }
 
     /**
@@ -2149,7 +2183,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             payment.getNotes(), recordedBy, PaymentStatus.PENDING, null, null);
         BillingInvoiceResponseDTO response = invoiceMapper.toBillingInvoiceResponseDTO(invoice);
         response.setPendingDeclaredAmount(open.add(payment.getAmount()));
-        return response;
+        return com.example.hms.service.support.PatientSafeView.invoice(response);
     }
 
     /**

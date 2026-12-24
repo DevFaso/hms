@@ -884,6 +884,7 @@ export class StockAdjustmentComponent implements OnInit {
         this.refundReason = '';
         this.refundReasonCode = '';
         if (this.refundPrompt()) this.loadRefundReasons();
+        this.loadRefundProposed();
         this.closeForm();
         this.saving.set(false);
         this.loadTransactions();
@@ -906,6 +907,23 @@ export class StockAdjustmentComponent implements OnInit {
   readonly refundReasons = signal<MedicineRefundReason[]>(DEFAULT_MEDICINE_REFUND_REASONS);
   private readonly money = inject(PharmacyMoneyService);
   private readonly billingPolicy = inject(BillingDeferralService);
+
+  /** QA r117: the amount the request will be made for, read from the server; null while unknown. */
+  readonly refundProposed = signal<number | null>(null);
+
+  /** Reads what the refund of the return just recorded would be; the panel says nothing when it cannot be read. */
+  private loadRefundProposed(): void {
+    this.refundProposed.set(null);
+    const prompt = this.refundPrompt();
+    if (!prompt || !this.capabilities.canWrite('moneyWrite')) return;
+    this.money.proposedRefund(prompt.returnTransactionId).subscribe({
+      next: (res) => {
+        if (this.refundPrompt()?.returnTransactionId !== prompt.returnTransactionId) return;
+        this.refundProposed.set(typeof res?.data === 'number' ? res.data : null);
+      },
+      error: () => this.refundProposed.set(null),
+    });
+  }
 
   /** The hospital's own list; the defaults when it cannot be read (the server still decides). */
   private loadRefundReasons(): void {

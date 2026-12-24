@@ -1,5 +1,5 @@
 -- =====================================================================
--- V773: the lab watch agent reads, every 15 s, the lab results released
+-- V774: the lab watch agent reads, every 15 s, the lab results released
 -- in the last minutes that are flagged critical and carry no alert stamp.
 -- The index holds only those rows: none when the alerts work, so it costs
 -- a write nothing in the normal case.

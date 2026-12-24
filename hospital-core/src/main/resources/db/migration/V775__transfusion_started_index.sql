@@ -1,5 +1,5 @@
 -- =====================================================================
--- V774: the blood bank watch agent reads, every 15 s, the transfusions
+-- V775: the blood bank watch agent reads, every 15 s, the transfusions
 -- started in the last minutes (started_at). The column was not indexed.
 --
 -- CREATE INDEX holds back the writes to clinical.transfusion_administrations

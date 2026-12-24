@@ -1867,6 +1867,88 @@ class InventoryServiceImplTest {
         verify(stockLotRepository, never()).scaleQuantitiesOfItem(any(), any(), any());
     }
 
+    @org.junit.jupiter.params.ParameterizedTest(name = "stock in « {0} », pack typed « {1} »")
+    @org.junit.jupiter.params.provider.CsvSource({"plaquette de 10, boîte", "plaquette, boîte", "boîte, plaquette",
+        "plaquette de 10 comprimés, plaquette de 14 comprimés", "flacon, boîte", "Plaquettes de 10, Boîtes de 10",
+        "boîte de 10 comprimés, box of 10 vaginal tablets", "boîte de 10 comprimés pelliculés, blister of 10 film-coated tablets",
+        "boîte de 10 comprimés pelliculés, box of 14 film-coated tablets"})
+    @org.junit.jupiter.api.DisplayName("S1777-4: stock counted in one pack is never converted under the name of another")
+    void s1777_anotherPackNameIsRefused(String countedIn, String typed) {
+        inventoryItem.setUnit(countedIn);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(inventoryItemRepository.findById(inventoryItemId)).thenReturn(Optional.of(inventoryItem));
+        when(inventoryItemRepository.lockById(inventoryItemId)).thenReturn(Optional.of(inventoryItem));
+
+        assertThatThrownBy(() -> service.setPackSize(inventoryItemId, com.example.hms.payload.dto.pharmacy.PackSizeRequestDTO
+                .builder().unitsPerPack(10).unit("comprimé").packUnit(typed).reason("Stock reçu en plaquettes").build()))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .satisfies(e -> {
+                    com.example.hms.exception.FieldBusinessException refusal =
+                            (com.example.hms.exception.FieldBusinessException) e;
+                    assertThat(refusal.getMessageKey()).isEqualTo("pharmacy.pack.nameNotTheStocks");
+                    assertThat(refusal.getFieldErrors()).containsKey("packUnit");
+                });
+        verify(stockLotRepository, never()).scaleQuantitiesOfItem(any(), any(), any());
+        assertThat(inventoryItem.getPackUnit()).isNull();
+        assertThat(inventoryItem.getUnitsPerPack()).isNull();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "stock in « {0} », pack typed « {1} »: {2}")
+    @org.junit.jupiter.params.provider.CsvSource({
+        // Review of #1786: the stock's name states no size, so the typed label is the only one that does.
+        "plaquette, plaquette de 14 comprimés, pharmacy.pack.sizeNotAsLabelled",
+        "plaquette, Blister (14 cp), pharmacy.pack.sizeNotAsLabelled",
+        "plaquette, plaquette de 10 gélules, pharmacy.pack.unitNotAsLabelled",
+        // The reverse: the stock's name states the size, whatever the request types or leaves out.
+        "plaquette de 14 comprimés, plaquette, pharmacy.pack.sizeNotAsLabelled",
+        "plaquette de 14 comprimés, '', pharmacy.pack.sizeNotAsLabelled",
+        "plaquette de 14 comprimés, plaquette de 10 comprimés, pharmacy.pack.nameNotTheStocks"})
+    @org.junit.jupiter.api.DisplayName("review of #1786: a label that states another size than the one given is "
+            + "refused, typed or the item's own, before anything is multiplied")
+    void s1777_aLabelOfAnotherSizeIsRefused(String countedIn, String typed, String key) {
+        inventoryItem.setUnit(countedIn);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(inventoryItemRepository.findById(inventoryItemId)).thenReturn(Optional.of(inventoryItem));
+        when(inventoryItemRepository.lockById(inventoryItemId)).thenReturn(Optional.of(inventoryItem));
+
+        assertThatThrownBy(() -> service.setPackSize(inventoryItemId, com.example.hms.payload.dto.pharmacy.PackSizeRequestDTO
+                .builder().unitsPerPack(10).unit("comprimé").packUnit(typed).reason("Stock reçu en plaquettes").build()))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .extracting("messageKey").isEqualTo(key);
+        verify(stockLotRepository, never()).scaleQuantitiesOfItem(any(), any(), any());
+        verify(inventoryItemRepository, never()).scaleOnHand(any(), any(), any());
+        assertThat(inventoryItem.getUnitsPerPack()).isNull();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "stock in « {0} », pack typed « {1} », kept as « {2} »")
+    @org.junit.jupiter.params.provider.CsvSource({"plaquette de 10, plaquette, plaquette de 10",
+        "plaquette de 10, Blisters, plaquette de 10", "plaquette de 10, '', plaquette de 10",
+        "plaquette de 10, plaquette de 10 comprimés, plaquette de 10", "UNIT, boîte, boîte", "unité, plaquette, plaquette",
+        // Review of #1786: the same pack said in another language, or with how the tablet is made.
+        "boîte de 10 comprimés pelliculés, box of 10 film-coated tablets, boîte de 10 comprimés pelliculés",
+        "boîte de 10 comprimés pelliculés, caja de 10 comprimidos recubiertos, boîte de 10 comprimés pelliculés",
+        "box of 10 tablets, boîte de 10 comprimés sécables, box of 10 tablets",
+        "plaquette de 10 comprimés, blíster de 10 comprimidos, plaquette de 10 comprimés"})
+    @org.junit.jupiter.api.DisplayName("S1777-4: the item's own pack name is kept when the typed one names the same "
+            + "pack; a unit that names no pack leaves the typed name")
+    void s1777_theItemsOwnPackNameIsKept(String countedIn, String typed, String kept) {
+        inventoryItem.setUnit(countedIn);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(roleValidator.getCurrentUserId()).thenReturn(userId);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(inventoryItemRepository.findById(inventoryItemId)).thenReturn(Optional.of(inventoryItem));
+        when(inventoryItemRepository.lockById(inventoryItemId)).thenReturn(Optional.of(inventoryItem));
+        when(inventoryItemRepository.save(any(InventoryItem.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.setPackSize(inventoryItemId, com.example.hms.payload.dto.pharmacy.PackSizeRequestDTO.builder()
+                .unitsPerPack(10).unit("comprimé").packUnit(typed).reason("Stock reçu en plaquettes").build());
+
+        assertThat(inventoryItem.getPackUnit()).isEqualTo(kept);
+        assertThat(inventoryItem.getUnitsPerPack()).isEqualTo(10);
+        // An order written in the item's own pack is counted with it; one written in another pack is not.
+        assertThat(DispenseUnitForms.unitsPerPackNamed(kept, inventoryItem)).isEqualTo(10);
+    }
+
     /* r65-D2674-receipt-in-packs */
     private StockLotRequestDTO packsReceipt(String packs, String costPerPack, LocalDate expiry) {
         return StockLotRequestDTO.builder()

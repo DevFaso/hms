@@ -177,6 +177,8 @@ public class ImmunizationServiceImpl implements ImmunizationService {
                 .filter(ImmunizationServiceImpl::isLiveRecord)
                 .filter(shown)
                 .map(immunizationMapper::toResponseDTO)
+                // The patient's own view names who gave the dose; it carries no staff record id.
+                .map(com.example.hms.service.support.PatientSafeView::immunization)
                 .toList();
     }
 

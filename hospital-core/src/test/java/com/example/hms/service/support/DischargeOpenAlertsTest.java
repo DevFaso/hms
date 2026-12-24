@@ -64,6 +64,30 @@ class DischargeOpenAlertsTest {
         assertThat(alerts.requireConfirmed(PATIENT, HOSPITAL, shown())).hasSize(2).isEqualTo(shown());
     }
 
+    /** Re-test of R117 (F4): the newest alert is the first one read; at the same time, the furthest up the ladder. */
+    @Test
+    void theNewestAlertComesFirst() {
+        LocalDateTime now = LocalDateTime.now();
+        ObstetricAlertEscalation oldest = row();
+        oldest.setFirstNoticeFiledAt(now.minusHours(5));
+        ObstetricAlertEscalation newest = row();
+        newest.setFirstNoticeFiledAt(now.minusMinutes(2));
+        ObstetricAlertEscalation middle = row();
+        middle.setFirstNoticeFiledAt(now.minusHours(1));
+        ObstetricAlertEscalation middleEscalated = row();
+        middleEscalated.setFirstNoticeFiledAt(middle.getFirstNoticeFiledAt());
+        middleEscalated.setEscalationLevel((short) 2);
+        when(rows.findOpenOfPatient(HOSPITAL, PATIENT)).thenReturn(List.of(oldest, middle, middleEscalated, newest));
+
+        assertThat(alerts.openAt(PATIENT, HOSPITAL)).extracting(DischargeOpenAlertDTO::raisedAt)
+            .containsExactly(now.minusMinutes(2), now.minusHours(1), now.minusHours(1), now.minusHours(5));
+        assertThat(shown()).containsExactly(key(newest), key(middleEscalated), key(middle), key(oldest));
+    }
+
+    private static String key(ObstetricAlertEscalation row) {
+        return row.getId() + ":" + row.getSourceId();
+    }
+
     /** Alert A is read and confirmed; B arrives before the discharge is sent: B is asked for, never taken as read. */
     @Test
     void anAlertRaisedAfterTheListWasReadIsAskedAgain() {

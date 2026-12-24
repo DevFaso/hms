@@ -35,12 +35,26 @@ public class DischargeOpenAlerts {
     private final ObstetricAlertEscalationRepository escalations;
     private final NotificationLocalizer localizer;
 
-    /** The urgent alerts of the patient at the hospital that wait for an acknowledgement, the oldest first. */
+    /**
+     * The urgent alerts of the patient at the hospital that wait for an acknowledgement, the newest first.
+     *
+     * <p>Re-test of R117 (F4): the oldest came first, so the alert raised since the reader last looked, the one a
+     * refused discharge is about, was the last of the list. Every alert here is of the one urgent class (the
+     * escalation ladder holds no other), so there is no grade to order by: among alerts raised at the same time,
+     * the one that has climbed the ladder furthest comes first.
+     */
     public List<DischargeOpenAlertDTO> openAt(UUID patientId, UUID hospitalId) {
         Locale locale = LocaleContextHolder.getLocale();
-        return rows(patientId, hospitalId).stream().map(row -> new DischargeOpenAlertDTO(keyOf(row),
-            typeOf(row, locale), messageOf(row, locale),
-            row.getFirstNoticeFiledAt() != null ? row.getFirstNoticeFiledAt() : row.getCreatedAt())).toList();
+        return rows(patientId, hospitalId).stream()
+            .sorted(java.util.Comparator.comparing(DischargeOpenAlerts::raisedAt,
+                    java.util.Comparator.nullsLast(java.util.Comparator.<java.time.LocalDateTime>reverseOrder()))
+                .thenComparing(java.util.Comparator.comparing(ObstetricAlertEscalation::getEscalationLevel).reversed()))
+            .map(row -> new DischargeOpenAlertDTO(keyOf(row), typeOf(row, locale), messageOf(row, locale), raisedAt(row)))
+            .toList();
+    }
+
+    private static java.time.LocalDateTime raisedAt(ObstetricAlertEscalation row) {
+        return row.getFirstNoticeFiledAt() != null ? row.getFirstNoticeFiledAt() : row.getCreatedAt();
     }
 
     /**

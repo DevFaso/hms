@@ -1332,12 +1332,13 @@ describe('PatientDetailComponent', () => {
       expect(toastSpy.error).toHaveBeenCalledWith('PATIENTS.DOWNLOAD_RECORD_FAILED');
     });
 
-    it('handles an error with no Blob body at all (network failure)', () => {
+    it('handles an error with no Blob body at all (network failure)', async () => {
       patientServiceSpy.downloadRecordPdf.and.returnValue(
         throwError(() => new HttpErrorResponse({ status: 0, error: new ProgressEvent('error') })),
       );
 
       component.downloadRecord();
+      await settle();
 
       expect(toastSpy.error).toHaveBeenCalledWith('PATIENTS.DOWNLOAD_RECORD_FAILED');
       expect(component.recordDownloadLoading()).toBeFalse();
