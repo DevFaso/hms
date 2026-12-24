@@ -33,7 +33,7 @@ A second check only reads. It never repeats a person's action, so it cannot crea
 | Signed without signature | a prescription has a signing time but no signer or no digest | still so when read again | High |
 | Critical result without alert | a released lab result is flagged critical and has no alert stamp | still so when read again | Critical |
 | Closed stay holds a bed | a stay that was discharged, cancelled, or closed by a death or in error still has an open bed stay | still so when read again | High |
-| Transfusion without a safeguard | a transfusion was hung and checked by the same staff member, or its bag was issued for another request, or its patient is not that of the request | still so when read again | Critical |
+| Transfusion without a safeguard | a transfusion was hung and checked by the same staff member, or names nobody for one of the two, or its bag was issued for another request, or its patient is not that of the request | still so when read again | Critical |
 
 A payment a patient declared is compared with the ones declared beside it when it is confirmed, however late.
 A database refusal is an issue of its own, apart from a server error on the same route, and keeps the 400 people

@@ -145,12 +145,13 @@ public interface WatchFindingRepository extends JpaRepository<WatchFinding, UUID
     List<RecordRow> closedStaysHoldingABed();
 
     /**
-     * Transfusions started in the period that the bedside checks refuse: hung and checked by the same staff member, a bag
-     * issued for another request, or a patient who is not the request's. Compared by id.
+     * Transfusions started in the period that the bedside checks refuse: hung and checked by the same staff member, or
+     * with no name for either, a bag issued for another request, or a patient who is not the request's. Compared by id.
      */
     @Query("SELECT new com.example.hms.repository.watch.WatchFindingRepository$RecordRow(a.id, a.startedAt) "
         + "FROM TransfusionAdministration a WHERE a.startedAt >= :from AND a.startedAt < :to "
-        + "AND (a.administeredBy.id = a.verifiedBy.id OR a.bloodUnit.request.id <> a.request.id "
+        + "AND (a.administeredBy IS NULL OR a.verifiedBy IS NULL OR a.administeredBy.id = a.verifiedBy.id "
+        + "OR a.bloodUnit.request.id <> a.request.id "
         + "OR a.patient.id <> a.request.patient.id)")
     List<RecordRow> transfusionsWithoutTheirSafeguards(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 }
