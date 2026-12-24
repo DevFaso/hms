@@ -1589,6 +1589,13 @@ export class BillingComponent implements OnInit {
     );
   }
 
+  /** One field, the reason: what its absence says depends on what changed. */
+  private missingReasonKey(item: InvoiceItemResponse): string {
+    return this.quantityReasonRequired(item)
+      ? 'BILLING.QUANTITY_REASON_REQUIRED'
+      : 'BILLING.OVERRIDE_REASON_REQUIRED';
+  }
+
   /** Whether the price now typed overrides the price list, or prices an unpriced line, so a reason is required. */
   overrideReasonRequired(item: InvoiceItemResponse): boolean {
     if (this.quantityReasonRequired(item)) return true;
@@ -1657,11 +1664,7 @@ export class BillingComponent implements OnInit {
       if (reasonMissing) {
         refusals.push({
           id: 'line-edit-override-reason',
-          message: this.translate.instant(
-            this.quantityReasonRequired(item)
-              ? 'BILLING.QUANTITY_REASON_REQUIRED'
-              : 'BILLING.OVERRIDE_REASON_REQUIRED',
-          ),
+          message: this.translate.instant(this.missingReasonKey(item)),
         });
       }
       refuseFields(
