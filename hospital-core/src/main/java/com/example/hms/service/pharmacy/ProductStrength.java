@@ -529,7 +529,12 @@ public final class ProductStrength {
         if (orderName == null) {
             return null;
         }
-        String text = PACK_COUNT_AFTER_ITS_BOX.matcher(withoutPackVolume(orderName)).replaceAll(" ");
+        return withSpacedThousandsJoined(
+            PACK_COUNT_AFTER_ITS_BOX.matcher(withoutPackVolume(orderName)).replaceAll(" "));
+    }
+
+    /** The text with each whole thousand written with a space joined (« 1 000 mg » is « 1000 mg »). */
+    private static String withSpacedThousandsJoined(String text) {
         Matcher thousands = SPACED_THOUSANDS.matcher(text);
         StringBuilder joined = new StringBuilder();
         while (thousands.find()) {
@@ -562,6 +567,35 @@ public final class ProductStrength {
     /** {@link #readItem}, the strength read in full or empty. */
     static Optional<Value> of(MedicationCatalogItem item) {
         return Optional.ofNullable(readItem(item).value());
+    }
+
+    /**
+     * A text that is one strength from its first character to its last: its amounts and their unit, then at most
+     * what a concentration is per. Anything else, a word, a second strength, a measure the reader does not know
+     * (« /drop »), is not part of a strength.
+     */
+    private static final Pattern ALONE = Pattern.compile(
+        "^" + NUMBER + "(?:\\s{0,3}+/\\s{0,3}+" + NUMBER + "){0,4}+\\s{0,3}+" + UNIT
+            + "(?:\\s{0,3}+[/+]\\s{0,3}+" + NUMBER + "\\s{0,3}+" + UNIT + "){0,4}+"
+            + "(?:\\s{0,3}+/\\s{0,3}+(?:" + NUMBER + ")?+\\s{0,3}+(?:ml|l|g|dose|h)(?!\\p{L}))?+$",
+        FLAGS);
+
+    /**
+     * The strength a person states on its own: the whole text is one strength, read in full, and no amount of
+     * it is zero. A thousand written with a space is read as in an order's name (« 1 000 mg », « 100 000 UI »).
+     * Empty for anything else: a name read here would drop what the reader does not know and keep the rest
+     * (« 5 mg/drop » kept as 5 mg).
+     */
+    static Optional<Value> aloneInText(String text) {
+        String plain = withSpacedThousandsJoined(normalize(text));
+        if (!ALONE.matcher(plain).matches()) {
+            return Optional.empty();
+        }
+        Value value = read(plain).value();
+        if (value == null || value.amounts().stream().anyMatch(amount -> amount.signum() <= 0)) {
+            return Optional.empty();
+        }
+        return Optional.of(value);
     }
 
     /** {@link #read}, the strength read in full or empty (none stated, or not understood). */

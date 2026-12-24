@@ -6317,6 +6317,8 @@ class NurseTaskServiceImplTest {
 
     private com.example.hms.repository.MedicationCatalogItemRepository strengthCatalogue;
     private com.example.hms.service.AuditEventLogService strengthAudit;
+    private com.example.hms.service.emar.StrengthConflictAtBedside strengthBedside;
+    private com.example.hms.repository.AuditEventLogRepository strengthAuditRows;
 
     /** Wires the bedside strength rule on a catalogue holding one 500 mg tablet, and returns that tablet. */
     private com.example.hms.model.medication.MedicationCatalogItem strengthRuleWithA500MgTablet(UUID hospitalId) {
@@ -6328,9 +6330,12 @@ class NurseTaskServiceImplTest {
         tablet.setId(UUID.randomUUID());
         lenient().when(strengthCatalogue.findByIdAndHospital_Id(tablet.getId(), hospitalId)).thenReturn(Optional.of(tablet));
         lenient().when(strengthCatalogue.findByHospital_IdAndIdIn(eq(hospitalId), any())).thenReturn(List.of(tablet));
-        service.setStrengthConflict(new com.example.hms.service.emar.StrengthConflictAtBedside(
+        strengthBedside = new com.example.hms.service.emar.StrengthConflictAtBedside(
             new com.example.hms.service.pharmacy.DispenseVerificationService(java.time.Clock.systemUTC(), strengthCatalogue),
-            strengthAudit));
+            strengthAudit);
+        strengthAuditRows = mock(com.example.hms.repository.AuditEventLogRepository.class);
+        strengthBedside.setAuditRows(strengthAuditRows);
+        service.setStrengthConflict(strengthBedside);
         return tablet;
     }
 
@@ -6531,26 +6536,95 @@ class NurseTaskServiceImplTest {
         Prescription rx = scheduledRx(hospitalId, "q4h");
         rx.setStatus(PrescriptionStatus.SIGNED);
         rx.setCreatedAt(LocalDateTime.now().minusHours(9));
-        MedicationAdministrationRecord plain = givenAt(rx, rx.getCreatedAt(), LocalDateTime.now().minusHours(5));
-        plain.setNotes("Donné avec de l'eau");
-        MedicationAdministrationRecord onAReason =
-            givenAt(rx, rx.getCreatedAt().plusHours(4), LocalDateTime.now().minusMinutes(1));
+        strengthRuleWithA500MgTablet(hospitalId);
         com.example.hms.utility.MessageUtil.setMessageSource(com.example.hms.i18n.TestMessageSources.bundles());
         List<NurseMedicationTaskResponseDTO> tasks;
         try {
-            onAReason.setNotes(com.example.hms.utility.MessageUtil.resolve(java.util.Locale.FRENCH,
-                "nurse.mar.strengthConflict.recordLine", "1000 mg", "500 mg", "500 mg", STRENGTH_REASON)
-                + "\nDonné avec de l'eau");
-            tasks = marFor(UUID.randomUUID(), hospitalId, rx, null, onAReason, plain);
+            String line = com.example.hms.utility.MessageUtil.resolve(java.util.Locale.FRENCH,
+                "nurse.mar.strengthConflict.recordLine", "1000 mg", "500 mg", "500 mg", STRENGTH_REASON);
+            // Review: an ordinary dose whose note a nurse began with the very words of the line. Nothing was
+            // acknowledged, audited or notified for it: it is not shown as if it had been.
+            MedicationAdministrationRecord ordinary = givenAt(rx, rx.getCreatedAt(), LocalDateTime.now().minusHours(5));
+            ordinary.setNotes(line + "\nDonné avec de l'eau");
+            // The acknowledged dose, its line written in French and read by an English reader.
+            MedicationAdministrationRecord onAReason =
+                givenAt(rx, rx.getCreatedAt().plusHours(4), LocalDateTime.now().minusMinutes(1));
+            onAReason.setNotes(line + "\nDonné avec de l'eau");
+            when(strengthAuditRows.findResourceIdsOfEventAtHospital(
+                eq(com.example.hms.enums.AuditEventType.MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT),
+                eq("MEDICATION_ADMINISTRATION"), any(), eq(hospitalId)))
+                .thenReturn(List.of(onAReason.getId().toString()));
+            org.springframework.context.i18n.LocaleContextHolder.setLocale(java.util.Locale.ENGLISH);
+            tasks = marFor(UUID.randomUUID(), hospitalId, rx, null, onAReason, ordinary);
         } finally {
+            org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
             com.example.hms.utility.MessageUtil.setMessageSource(null);
         }
 
         List<com.example.hms.payload.dto.nurse.MarDoseHistoryDTO> history = tasks.get(0).getDoseHistory();
         assertThat(history).hasSize(2);
-        assertThat(history.get(0).getStrengthConflictNote()).contains("1000 mg").contains("500 mg")
-            .contains(STRENGTH_REASON).doesNotContain("Donné avec de l'eau");
+        assertThat(history.get(0).getStrengthConflictNote()).startsWith("Écart de dosage").contains("1000 mg")
+            .contains("500 mg").contains(STRENGTH_REASON).doesNotContain("Donné avec de l'eau");
         assertThat(history.get(1).getStrengthConflictNote()).isNull();
+        // One statement for the whole list, never one per dose.
+        verify(strengthAuditRows, times(1)).findResourceIdsOfEventAtHospital(any(), any(), any(), any());
+    }
+
+    /** Review: the rule wired and an order with no conflict. A GIVEN dose is recorded with no new field. */
+    @Test
+    void strengthConflict_anOrderWhoseStrengthsAgreeIsGivenWithNothingMoreAsked() {
+        UUID marId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        com.example.hms.model.medication.MedicationCatalogItem tablet = strengthRuleWithA500MgTablet(hospitalId);
+        MedicationAdministrationRecord mar = conflictingMar(UUID.randomUUID(), hospitalId, tablet.getId());
+        mar.getPrescription().setMedicationName("Paracétamol 500 mg");
+        mar.setMedicationName("Paracétamol 500 mg");
+        when(marRepository.findById(marId)).thenReturn(Optional.of(mar));
+        when(marRepository.save(any(MedicationAdministrationRecord.class))).thenAnswer(inv -> inv.getArgument(0));
+        NurseMedicationAdministrationRequestDTO request = strengthRequest("GIVEN");
+        request.setNote("Avec de l'eau");
+
+        NurseMedicationTaskResponseDTO answer =
+            service.recordMedicationAdministration(marId, UUID.randomUUID(), hospitalId, request);
+
+        assertThat(mar.getStatus()).isEqualTo(MedicationAdministrationStatus.GIVEN);
+        assertThat(mar.getNotes()).isEqualTo("Avec de l'eau");
+        assertThat(answer.isStrengthConflict()).isFalse();
+        verify(strengthAudit, never()).logEvent(any());
+    }
+
+    /**
+     * Review: the answer to a dose given on the acknowledgement says what the next GET says: the order still
+     * states two strengths, and the dose just recorded shows its line (its audit row is written after commit).
+     */
+    @Test
+    void strengthConflict_theAnswerToTheDoseSaysWhatTheNextListSays() {
+        UUID marId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        com.example.hms.model.medication.MedicationCatalogItem tablet = strengthRuleWithA500MgTablet(hospitalId);
+        MedicationAdministrationRecord mar = conflictingMar(UUID.randomUUID(), hospitalId, tablet.getId());
+        mar.setId(marId);
+        when(marRepository.findById(marId)).thenReturn(Optional.of(mar));
+        when(marRepository.save(any(MedicationAdministrationRecord.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(marRepository.findByPrescription_IdOrderByScheduledTimeDesc(mar.getPrescription().getId()))
+            .thenReturn(List.of(mar));
+        NurseMedicationAdministrationRequestDTO request = strengthRequest("GIVEN");
+        request.setStrengthConflictReason(STRENGTH_REASON);
+        request.setStrengthGiven("500 mg");
+
+        NurseMedicationTaskResponseDTO answer;
+        com.example.hms.utility.MessageUtil.setMessageSource(com.example.hms.i18n.TestMessageSources.bundles());
+        try {
+            answer = service.recordMedicationAdministration(marId, UUID.randomUUID(), hospitalId, request);
+        } finally {
+            com.example.hms.utility.MessageUtil.setMessageSource(null);
+        }
+
+        assertThat(answer.isStrengthConflict()).isTrue();
+        assertThat(answer.getStrengthInName()).isEqualTo("1000 mg");
+        assertThat(answer.getStrengthOfCatalogItem()).isEqualTo("500 mg");
+        assertThat(answer.getDoseHistory()).hasSize(1);
+        assertThat(answer.getDoseHistory().get(0).getStrengthConflictNote()).contains("500 mg").contains(STRENGTH_REASON);
     }
 
     @Test

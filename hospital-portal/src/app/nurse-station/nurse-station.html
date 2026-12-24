@@ -1573,7 +1573,7 @@
     role="button"
     tabindex="0"
     (click)="cancelHoldRefuse()"
-    (keydown.enter)="cancelHoldRefuse()"
+    (keydown.enter)="cancelHoldRefuseFromBackdrop($event)"
     (keydown.escape)="cancelHoldRefuse()"
   >
     <div
@@ -1600,6 +1600,14 @@
         }
         <!-- The order's name and its catalogue item state two strengths: the warning, and what
              the nurse states to give the dose all the same. -->
+        <!-- A controlled or co-signed order no pharmacist has verified: the server refuses the dose
+             whatever is typed here, so the prompt says it first and asks nothing. -->
+        @if (promptAwaitsPharmacist()) {
+          <div role="alert" data-testid="give-prompt-pharmacist">
+            <strong>{{ 'EMAR.PHARMACIST_BLOCKED_TITLE' | translate }}</strong>
+            <p>{{ 'EMAR.PHARMACIST_BLOCKED_BODY' | translate }}</p>
+          </div>
+        }
         @if (promptStrengthConflict(); as conflict) {
           <app-strength-conflict-ack
             inputId="mar-strength"
@@ -1729,7 +1737,7 @@
     role="button"
     tabindex="0"
     (click)="closeVitalsDialog()"
-    (keydown.enter)="closeVitalsDialog()"
+    (keydown.enter)="closeVitalsDialogFromBackdrop($event)"
     (keydown.escape)="closeVitalsDialog()"
   >
     <div

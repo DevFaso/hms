@@ -380,7 +380,8 @@ class OrderedStrengthAgreementGuardTest {
         List<String> keys = List.of("nurse.mar.strengthConflict.reasonRequired", "nurse.mar.strengthConflict.controlled",
             "nurse.mar.strengthConflict.givenRequired", "nurse.mar.strengthConflict.givenTooLong",
             "nurse.mar.strengthConflict.recordLine", "nurse.mar.strengthConflict.noteTooLong",
-            "nurse.mar.strengthConflict.notice.title", "nurse.mar.strengthConflict.notice.body");
+            "nurse.mar.strengthConflict.notice.title", "nurse.mar.strengthConflict.notice.body",
+            "nurse.mar.strengthConflict.pharmacistVerification", "nurse.mar.strengthConflict.givenUnreadable");
         for (String language : List.of("", "_en", "_fr", "_es")) {
             Properties texts = bundle("messages-clinical" + language);
             for (String key : keys) {

@@ -4,12 +4,55 @@ import { TranslateModule } from '@ngx-translate/core';
 import {
   StrengthConflictAckComponent,
   StrengthConflictAnswer,
+  isOneStrength,
   strengthConflictFields,
   strengthConflictGap,
   strengthConflictRefusal,
 } from './strength-conflict-ack.component';
 
 describe('strength conflict at the bedside', () => {
+  it('takes the strength given only when the whole text is one strength', () => {
+    for (const one of [
+      '500 mg',
+      ' 500 mg ',
+      '0,5 g',
+      '500/125 mg',
+      '500 mg + 125 mg',
+      '500 mg/125 mg',
+      '120 mg/5 mL',
+      '10 mg/ml',
+      '100 µg',
+      '2 %',
+      '1 000 mg',
+      '1\u00a0000 mg',
+      '100 000 UI',
+    ]) {
+      expect(isOneStrength(one)).withContext(one).toBeTrue();
+    }
+    // A measure the server does not know, a word before or after, two strengths, a zero, nothing.
+    for (const not of [
+      '5 mg/drop',
+      '5 mg/goutte',
+      '5 mg/kg',
+      'pas 500 mg',
+      'Awa 500 mg',
+      '500 mg Doliprane',
+      '500 mg environ',
+      '500 mg 250 mg',
+      '500 mg ou 1 g',
+      '500 mg x 2',
+      '500 mg/5 ml/h',
+      '0 mg',
+      '0/125 mg',
+      '500',
+      'mg',
+      '',
+      null,
+    ]) {
+      expect(isOneStrength(not)).withContext(String(not)).toBeFalse();
+    }
+  });
+
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [StrengthConflictAckComponent, TranslateModule.forRoot()],

@@ -283,11 +283,11 @@ public class DispenseVerificationService {
 
     /**
      * A strength someone states on its own ("500 mg", "120 mg/5 ml"), as it is written for no particular reader;
-     * empty when the text is not read in full as one strength. What is kept is this reading, never the text
-     * typed: nothing else a person wrote beside the strength goes with it.
+     * empty unless the whole text is one strength read in full: a word beside it, a second strength or a measure
+     * that is not understood ("5 mg/drop") is refused, never dropped. What is kept is this reading.
      */
     public static java.util.Optional<String> strengthStated(String text) {
-        return ProductStrength.inText(text).map(value -> value.label(java.util.Locale.ROOT));
+        return ProductStrength.aloneInText(text).map(value -> value.label(java.util.Locale.ROOT));
     }
 
     /** {@link #strengthConflictOf} with its item: for a gate that records what it let through (the eMAR). */

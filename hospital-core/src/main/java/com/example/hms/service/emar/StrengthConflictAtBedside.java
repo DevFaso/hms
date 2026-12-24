@@ -48,9 +48,10 @@ import java.util.UUID;
  *       ({@link AuditEventType#MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT}) and the order's prescriber,
  *       signer and encounter clinician are told by an urgent in-basket notice;</li>
  *   <li>this rule asks a controlled medicine the same, in stronger words. It replaces nothing: a controlled or
- *       co-signed order is still given only once a pharmacist has verified it, and a pharmacist cannot verify an
- *       order whose strengths conflict, so in practice such a dose waits for the prescriber to correct the order
- *       (the eMAR's refusal says so);</li>
+ *       co-signed order is still given only once a pharmacist has verified it. An order not yet verified when
+ *       its strengths conflict cannot be verified, and its dose waits for the prescriber to correct the order
+ *       (the eMAR's refusal says so); an order verified before the conflict existed is given on the nurse's
+ *       acknowledgement, as any other;</li>
  *   <li>HELD and REFUSED are never asked anything.</li>
  * </ul>
  */
@@ -80,6 +81,13 @@ public class StrengthConflictAtBedside {
 
     /** The prescriber's notice; absent in a pure-unit test. */
     private InBasketService notices;
+    /** The audit rows, read for the dose history; absent in a pure-unit test. */
+    private com.example.hms.repository.AuditEventLogRepository auditRows;
+
+    @Autowired(required = false)
+    public void setAuditRows(com.example.hms.repository.AuditEventLogRepository auditRows) {
+        this.auditRows = auditRows;
+    }
 
     @Autowired
     public StrengthConflictAtBedside(DispenseVerificationService productCheck, AuditEventLogService audit) {
@@ -121,6 +129,9 @@ public class StrengthConflictAtBedside {
         }
         String named = conflict.strengths().named();
         String ofItem = conflict.strengths().ofItem();
+        // One line: the dose keeps the acknowledgement on one line of its notes, and a reason typed on several
+        // lines is all of it.
+        reason = onOneLine(reason);
         if (reason == null || reason.isBlank()) {
             // A controlled medicine is asked the same, in stronger words.
             throw new FieldBusinessException(REASON_FIELD, conflict.controlled()
@@ -158,28 +169,45 @@ public class StrengthConflictAtBedside {
         return joined;
     }
 
-    private static final List<Locale> RECORD_LANGUAGES = List.of(Locale.ENGLISH, Locale.FRENCH, Locale.forLanguageTag("es"));
-    private static final String PLACEHOLDER = "\u0001";
+    private static final java.util.regex.Pattern LINE_BREAKS = java.util.regex.Pattern.compile("[ \\t]*[\\r\\n\\u0085\\u2028\\u2029]+[ \\t]*");
+    /** The entity type the audit row of a dose is written with, and read back with. */
+    static final String AUDITED_ENTITY = "MEDICATION_ADMINISTRATION";
+
+    private static String onOneLine(String text) {
+        return text == null ? null : LINE_BREAKS.matcher(text.strip()).replaceAll(" ");
+    }
 
     /**
-     * The acknowledgement's line of a dose's notes ({@link #withRecordLine} writes it first), for the dose
-     * history: the next nurse reads that another strength was given, and why. Null when the notes hold none.
-     * The line is found by how it starts in each language it may have been written in.
+     * Among these doses, those given on an acknowledgement at the hospital: the ones the audit recorded
+     * ({@link AuditEventType#MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT}), in one statement for the whole
+     * list. Never read from the text of a note: a nurse may write anything there, in any language.
+     */
+    public Set<UUID> acknowledgedAmong(Collection<UUID> administrationIds, UUID hospitalId) {
+        if (auditRows == null || hospitalId == null || administrationIds == null || administrationIds.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> asked = new LinkedHashSet<>();
+        administrationIds.forEach(id -> asked.add(id.toString()));
+        Set<UUID> found = new LinkedHashSet<>();
+        for (String id : auditRows.findResourceIdsOfEventAtHospital(
+                AuditEventType.MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT, AUDITED_ENTITY, asked, hospitalId)) {
+            if (asked.contains(id)) {
+                found.add(UUID.fromString(id));
+            }
+        }
+        return found;
+    }
+
+    /**
+     * The acknowledgement's line of an acknowledged dose's notes ({@link #withRecordLine} writes it first, on
+     * one line), for the dose history: the next nurse reads that another strength was given, and why. Only for
+     * a dose {@link #acknowledgedAmong} names; the line is shown as it was written.
      */
     public static String recordLineOf(String notes) {
         if (notes == null || notes.isBlank()) {
             return null;
         }
-        String first = notes.strip().lines().findFirst().orElse("");
-        for (Locale language : RECORD_LANGUAGES) {
-            String line = MessageUtil.resolveOrNull(language, "nurse.mar.strengthConflict.recordLine",
-                new Object[] {PLACEHOLDER, PLACEHOLDER, PLACEHOLDER, PLACEHOLDER});
-            int at = line == null ? -1 : line.indexOf(PLACEHOLDER);
-            if (at > 0 && first.startsWith(line.substring(0, at))) {
-                return first;
-            }
-        }
-        return null;
+        return notes.strip().lines().findFirst().orElse(null);
     }
 
     /**
@@ -213,7 +241,7 @@ public class StrengthConflictAtBedside {
                         .patientId(patientId)
                         .eventDescription("Dose given despite a strength conflict between the name and the catalogue item")
                         .details(details)
-                        .entityType("MEDICATION_ADMINISTRATION")
+                        .entityType(AUDITED_ENTITY)
                         .resourceId(administrationId != null ? administrationId.toString() : null)
                         .build());
                 }

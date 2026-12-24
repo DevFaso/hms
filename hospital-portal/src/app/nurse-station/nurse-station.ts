@@ -769,6 +769,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   promptStrengthConflict(): NurseMedicationTask | null {
     const prompt = this.reasonPrompt();
     if (prompt?.action !== 'GIVEN') return null;
+    // Not asked of a dose the pharmacist's verification still holds: the server refuses that dose.
+    if (this.promptAwaitsPharmacist()) return null;
     const task = this.medications().find((m) => m.id === prompt.taskId);
     if (task?.strengthConflict) return task;
     // Refused by the server for a conflict that appeared after the list was read: asked all the same.
@@ -780,6 +782,30 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
       strengthInName: null,
       strengthOfCatalogItem: null,
     };
+  }
+
+  /**
+   * The Give prompt is for a controlled or co-signed order no pharmacist has verified yet, read as the
+   * eMAR reads it. The server refuses that dose as given; the prompt says so before anything is typed.
+   */
+  promptAwaitsPharmacist(): boolean {
+    const prompt = this.reasonPrompt();
+    if (prompt?.action !== 'GIVEN') return false;
+    const task = this.medications().find((m) => m.id === prompt.taskId);
+    return !!task?.requiresPharmacistVerification && !task.pharmacistVerified;
+  }
+
+  /**
+   * Enter on a dialog's backdrop closes it. Enter typed in a field inside the dialog reaches the
+   * backdrop too, and is not that: the dialog stays open and what was typed is kept.
+   */
+  cancelHoldRefuseFromBackdrop(event: Event): void {
+    if (event.target === event.currentTarget) this.cancelHoldRefuse();
+  }
+
+  /** As {@link cancelHoldRefuseFromBackdrop}, for the vitals dialog. */
+  closeVitalsDialogFromBackdrop(event: Event): void {
+    if (event.target === event.currentTarget) this.closeVitalsDialog();
   }
 
   /** The server's words for the strength block of the Give prompt, when it refused the dose for it. */
@@ -870,6 +896,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     const waste = this.doseWaste();
     const strength = strengthConflictGap(this.promptStrengthConflict(), this.strengthAnswer());
     return joinReasons([
+      this.promptAwaitsPharmacist() && this.translate.instant('EMAR.PHARMACIST_BLOCKED_BODY'),
       !!strength && this.translate.instant('SUBMIT_GUARD.' + strength),
       !this.reasonText().trim() && this.translate.instant('SUBMIT_GUARD.REASON'),
       needsWitness && !this.witnessUserId() && this.translate.instant('SUBMIT_GUARD.WITNESS'),
@@ -893,6 +920,10 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
 
   confirmHoldRefuse(): void {
     if (!this.canDocumentCare()) return;
+    if (this.promptAwaitsPharmacist()) {
+      this.toast.error(this.translate.instant('EMAR.PHARMACIST_BLOCKED_BODY'));
+      return;
+    }
     refuseFields(
       this.host.nativeElement,
       [],

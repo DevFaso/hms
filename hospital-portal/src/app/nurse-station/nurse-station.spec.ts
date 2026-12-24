@@ -1900,6 +1900,70 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(component.promptStrengthConflict()).toBeNull();
     });
 
+    it('Enter typed in a field of the Give dialog does not close it; Enter on the backdrop does', () => {
+      fixture.detectChanges();
+      component.medications.set([
+        { id: 'rx-para', medication: 'Paracétamol 1 g', strengthConflict: true } as any,
+      ]);
+      component.administerMedication('rx-para');
+      fixture.detectChanges();
+      const given: HTMLInputElement = fixture.nativeElement.querySelector('#mar-strength-given');
+      expect(given).withContext('the strength given field').toBeTruthy();
+      given.value = '500 mg';
+      given.dispatchEvent(new Event('input', { bubbles: true }));
+
+      given.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      fixture.detectChanges();
+
+      expect(component.reasonPrompt()).withContext('the dialog is still open').not.toBeNull();
+      expect(component.strengthAnswer()?.strengthGiven).toBe('500 mg');
+
+      const backdrop: HTMLElement = given.closest('.modal-backdrop')!;
+      backdrop.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      expect(component.reasonPrompt()).toBeNull();
+    });
+
+    it('a controlled order no pharmacist has verified: the Give prompt says so and sends nothing', () => {
+      nurseServiceSpy.administerMedication.and.returnValue(of({} as any));
+      fixture.detectChanges();
+      component.medications.set([
+        {
+          id: 'rx-mor',
+          medication: 'Morphine 30 mg',
+          strengthConflict: true,
+          controlledSubstance: true,
+          requiresPharmacistVerification: true,
+          pharmacistVerified: false,
+        } as any,
+      ]);
+      component.administerMedication('rx-mor');
+      component.reasonText.set('Pas de scanner au chevet');
+      component.strengthAnswer.set({ strengthGiven: '10 mg', reason: 'Une raison assez longue' });
+      fixture.detectChanges();
+
+      expect(component.promptAwaitsPharmacist()).toBeTrue();
+      // The strength and the reason are not asked of a dose the server refuses whatever they say.
+      expect(component.promptStrengthConflict()).toBeNull();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="give-prompt-pharmacist"]'),
+      ).toBeTruthy();
+      expect(fixture.nativeElement.querySelector('#mar-strength-given')).toBeNull();
+      expect(component.confirmBlockReason()).toContain('EMAR.PHARMACIST_BLOCKED_BODY');
+      component.confirmHoldRefuse();
+      expect(nurseServiceSpy.administerMedication).not.toHaveBeenCalled();
+      expect(toastSpy.error).toHaveBeenCalledWith('EMAR.PHARMACIST_BLOCKED_BODY');
+
+      // Holding the same dose is asked nothing of the kind; once verified, the dose is asked as any other.
+      component.promptHoldRefuse('rx-mor', 'HELD');
+      expect(component.promptAwaitsPharmacist()).toBeFalse();
+      component.medications.update((rows) =>
+        rows.map((row) => ({ ...row, pharmacistVerified: true })),
+      );
+      component.administerMedication('rx-mor');
+      expect(component.promptAwaitsPharmacist()).toBeFalse();
+      expect(component.promptStrengthConflict()?.strengthConflict).toBeTrue();
+    });
+
     it('a strength conflict: a controlled dose is given on the same statement, and holding asks nothing', () => {
       nurseServiceSpy.administerMedication.and.returnValue(of({} as any));
       component.medications.set([

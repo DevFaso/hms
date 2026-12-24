@@ -12,8 +12,40 @@ export interface StrengthConflictAnswer {
 /** The server's minimum for a clinical reason (ClinicalOverrideReason): ten characters that are not spaces. */
 const REASON_MINIMUM = 10;
 
-/** A strength as the server reads one: an amount and its unit ("500 mg", "120 mg/5 ml"). */
-const A_STRENGTH = /\d\s*(?:mg|g|mcg|µg|μg|ug|ui|iu|meq|mmol|%)(?![a-z])/iu;
+const NUMBER = String.raw`\d{1,7}(?:[.,]\d{1,6})?`;
+const UNIT = String.raw`(?:mg|g|mcg|µg|μg|ug|ui|iu|meq|mmol|%)(?!\p{L})`;
+/**
+ * One strength from the first character to the last, as the server reads one: its amounts and their
+ * unit ("500 mg", "500/125 mg", "500 mg + 125 mg"), then at most what a concentration is per
+ * ("120 mg/5 ml"). A word beside it, a second strength or a measure that is not one of these
+ * ("5 mg/drop") is refused, as the server refuses it: nothing is dropped and the rest kept.
+ */
+const ONE_STRENGTH = new RegExp(
+  String.raw`^${NUMBER}(?:\s{0,3}/\s{0,3}${NUMBER}){0,4}\s{0,3}${UNIT}` +
+    String.raw`(?:\s{0,3}[/+]\s{0,3}${NUMBER}\s{0,3}${UNIT}){0,4}` +
+    String.raw`(?:\s{0,3}/\s{0,3}(?:${NUMBER})?\s{0,3}(?:ml|l|g|dose|h)(?!\p{L}))?$`,
+  'iu',
+);
+/** A whole thousand written with a space before its unit: "1 000 mg", "100 000 UI". */
+const SPACED_THOUSANDS = new RegExp(
+  String.raw`(?<![\d.,])([1-9]\d{0,2}) (000)(?: (000))?(?=\s{0,3}${UNIT})`,
+  'giu',
+);
+
+/** Whether the text is one strength and nothing else, with no amount of zero. */
+export function isOneStrength(text: string | null | undefined): boolean {
+  const plain = (text ?? '')
+    .normalize('NFKC')
+    .replace(/[\u200B-\u200D\u2060\uFEFF]/gu, '')
+    .replace(/[\s\p{Z}]+/gu, ' ')
+    .trim()
+    .replace(SPACED_THOUSANDS, (_all, first: string, second: string, third?: string) => {
+      return first + second + (third ?? '');
+    });
+  if (!ONE_STRENGTH.test(plain)) return false;
+  const numbers = plain.match(/\d+(?:[.,]\d+)?/gu) ?? [];
+  return !numbers.some((written) => Number(written.replace(',', '.')) === 0);
+}
 
 /** The request fields the server names when it refuses a GIVEN dose for the strength conflict. */
 const REFUSED_FIELDS = ['strengthConflictReason', 'strengthGiven'];
@@ -55,7 +87,7 @@ export function strengthConflictGap(
   answer: StrengthConflictAnswer | null,
 ): 'STRENGTH_GIVEN' | 'STRENGTH_REASON' | null {
   if (!subject?.strengthConflict) return null;
-  if (!answer || !A_STRENGTH.test(answer.strengthGiven)) return 'STRENGTH_GIVEN';
+  if (!answer || !isOneStrength(answer.strengthGiven)) return 'STRENGTH_GIVEN';
   if ((answer.reason.match(/\S/gu) ?? []).length < REASON_MINIMUM) return 'STRENGTH_REASON';
   return null;
 }

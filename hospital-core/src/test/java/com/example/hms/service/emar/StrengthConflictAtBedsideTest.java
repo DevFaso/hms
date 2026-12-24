@@ -207,7 +207,12 @@ class StrengthConflictAtBedsideTest {
     void theStrengthGivenIsReadAsAStrengthAndOnlyThatReadingIsKept() {
         Prescription rx = order("Paracétamol 1 g", tablet.getId());
 
-        for (String notAStrength : List.of("deux comprimés", "500", "Awa Fictive", "2 comprimés de 500 mg", "mg")) {
+        for (String notAStrength : List.of("deux comprimés", "500", "Awa Fictive", "2 comprimés de 500 mg", "mg",
+                // Review: the whole text is one strength, or it is refused. Nothing is dropped and the rest kept:
+                // a measure that is not understood, a word before or after, a second strength, a zero.
+                "5 mg/drop", "5 mg/goutte", "5 mg/kg", "5 mg par ml", "Awa 500 mg", "pas 500 mg", "500 mg Doliprane",
+                "500 mg environ", "500 mg 250 mg", "500 mg ou 1 g", "500 mg, 1 g", "0 mg", "0/125 mg", "1.000 mg",
+                "500 mg/5 ml/h", "500 mg x 2")) {
             assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
                 notAStrength)).as(notAStrength)
                 .isInstanceOfSatisfying(FieldBusinessException.class, refusal -> {
@@ -215,9 +220,18 @@ class StrengthConflictAtBedsideTest {
                     assertThat(refusal.getMessage()).contains("500 mg");
                 });
         }
-        // A name typed beside the strength is not kept: the reading is.
+        // What is kept is the reading, as it is written for no particular reader.
         assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
-            "Awa 500 mg").strengthGiven()).isEqualTo("500 mg");
+            "  500 mg ").strengthGiven()).isEqualTo("500 mg");
+        // A thousand written with a space, as an order's own name writes it.
+        assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+            "1 000 mg").strengthGiven()).isEqualTo("1000 mg");
+        assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+            "100\u00a0000 UI").strengthGiven()).isEqualTo("100000 ui");
+        assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+            "500/125 mg").strengthGiven()).isEqualTo("500/125 mg");
+        assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+            "500 mg + 125 mg").strengthGiven()).isEqualTo("500/125 mg");
         assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
             "0,5 g").strengthGiven()).isEqualTo("500 mg");
         assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
@@ -235,11 +249,54 @@ class StrengthConflictAtBedsideTest {
 
         String line = StrengthConflictAtBedside.recordLineOf(written);
 
+        // The line is the first of the notes, shown as it was written, whatever the reader's language.
         assertThat(line).startsWith("Écart de dosage").contains("500 mg").contains(REASON)
             .doesNotContain("Donné avec de l'eau");
-        assertThat(StrengthConflictAtBedside.recordLineOf("Donné avec de l'eau")).isNull();
         assertThat(StrengthConflictAtBedside.recordLineOf(null)).isNull();
         assertThat(StrengthConflictAtBedside.recordLineOf("  ")).isNull();
+    }
+
+    /** Review: a reason typed on several lines is all kept, on the one line of the dose. */
+    @Test
+    void aReasonTypedOnSeveralLinesIsKeptWholeOnTheLineOfTheDose() {
+        Prescription rx = order("Paracétamol 1 g", tablet.getId());
+
+        StrengthConflictAtBedside.Acknowledgement ack = bedside.requireAcknowledged(rx,
+            MedicationAdministrationStatus.GIVEN, "Seuls des 500 mg en stock\r\n  deux donnés \n\nprescripteur appelé", "500 mg");
+
+        assertThat(ack.reason()).isEqualTo("Seuls des 500 mg en stock deux donnés prescripteur appelé");
+        String written = StrengthConflictAtBedside.withRecordLine("Donné avec de l'eau", ack, 2000, "note");
+        assertThat(StrengthConflictAtBedside.recordLineOf(written)).contains("Seuls des 500 mg en stock")
+            .contains("deux donnés").contains("prescripteur appelé").doesNotContain("Donné avec de l'eau");
+        assertThat(written.lines().count()).isEqualTo(2);
+        // Line breaks are no reason: ten characters are still asked.
+        assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN,
+            "stock\n\n\n\n\n\nbas", "500 mg"))
+            .isInstanceOfSatisfying(FieldBusinessException.class, refusal ->
+                assertThat(refusal.getField()).isEqualTo(StrengthConflictAtBedside.REASON_FIELD));
+    }
+
+    /** Review: which doses were acknowledged is asked of the audit, for the whole list at once, at the hospital. */
+    @Test
+    void theAcknowledgedDosesAreThoseTheAuditRecordedAtTheHospital() {
+        com.example.hms.repository.AuditEventLogRepository rows = mock(com.example.hms.repository.AuditEventLogRepository.class);
+        UUID acknowledged = UUID.randomUUID();
+        UUID ordinary = UUID.randomUUID();
+        when(rows.findResourceIdsOfEventAtHospital(AuditEventType.MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT,
+            "MEDICATION_ADMINISTRATION", java.util.Set.of(acknowledged.toString(), ordinary.toString()), hospital.getId()))
+            .thenReturn(List.of(acknowledged.toString(), UUID.randomUUID().toString()));
+
+        // No audit rows to read, no hospital, no dose: nothing is said to be acknowledged, and nothing is asked.
+        assertThat(bedside.acknowledgedAmong(List.of(acknowledged), hospital.getId())).isEmpty();
+        bedside.setAuditRows(rows);
+        assertThat(bedside.acknowledgedAmong(List.of(acknowledged, ordinary), null)).isEmpty();
+        assertThat(bedside.acknowledgedAmong(List.of(), hospital.getId())).isEmpty();
+        verify(rows, never()).findResourceIdsOfEventAtHospital(any(), any(), any(), any());
+
+        // One statement for the list; an id that was not asked is not answered.
+        assertThat(bedside.acknowledgedAmong(List.of(acknowledged, ordinary), hospital.getId()))
+            .containsExactly(acknowledged);
+        verify(rows, times(1)).findResourceIdsOfEventAtHospital(any(), any(), any(), any());
     }
 
     /** The in-basket's own rule: one item per reference, type and recipient, whatever its status. */
