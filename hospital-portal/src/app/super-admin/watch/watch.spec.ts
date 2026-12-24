@@ -377,6 +377,9 @@ describe('WatchComponent', () => {
       'V771 fixed by PR #1790',
       '12345678',
       '17 81',
+      'PR #',
+      '#',
+      'pr',
     ]) {
       expect(type(refused))
         .withContext(`${refused} is refused, and nothing is read out of it`)
