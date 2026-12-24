@@ -1021,7 +1021,7 @@ td:has(> .action-group) {
     td.hospital-cell {
       @include desktop-fit.absorb(80px);
     }
-    td.name-cell {
+    td.patient-cell {
       @include desktop-fit.absorb(150px);
       .id-nowrap {
         white-space: normal;
@@ -1056,7 +1056,7 @@ td:has(> .action-group) {
       margin-left: auto;
     }
     .list-panel .data-table {
-      td.name-cell {
+      td.patient-cell {
         min-width: 144px;
       }
       td.hospital-cell,
@@ -1084,7 +1084,7 @@ td:has(> .action-group) {
 @media (min-width: 1024px) {
   @include desktop-fit.tight {
     .list-panel .data-table {
-      td.name-cell {
+      td.patient-cell {
         min-width: 100px;
       }
       td.hospital-cell,

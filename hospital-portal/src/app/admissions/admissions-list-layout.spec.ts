@@ -195,6 +195,37 @@ describe('admissions list: « Statut » is never under « Actions » (QA r117 de
     }
   }
 
+  // Review of #1808: the patient cell once carried the class `name-cell`, which the shared page
+  // sheet lays out as a flex row; the `<td>` stopped being a table cell and the stay's reference
+  // sat beside the name (D4304). Every cell of the list is a table cell, and the name is still
+  // stacked over the reference, as before this list was given column floors.
+  for (const screen of [1024, 1280, 1440]) {
+    it(`${screen} px: every cell is a table cell; the name stays stacked over the stay's reference`, async () => {
+      const doc = await showInScreen(host, screen);
+      const view = doc.defaultView!;
+      const table = host.querySelector<HTMLTableElement>('.data-table table')!;
+      const boxes = Array.from(table.querySelectorAll<HTMLElement>('th, td'))
+        .filter((cell) => view.getComputedStyle(cell).display !== 'table-cell')
+        .map((cell) => `${cell.tagName} « ${cell.className} »`);
+      expect(boxes).toEqual([]);
+
+      const open = table.querySelector<HTMLTableRowElement>('tbody tr.data-row')!;
+      const patient = open.querySelector<HTMLElement>('td.patient-cell')!;
+      expect(view.getComputedStyle(patient).display).toBe('table-cell');
+      const name = patient.querySelector<HTMLElement>('.cell-primary')!.getBoundingClientRect();
+      const reference = patient
+        .querySelector<HTMLElement>('.cell-secondary')!
+        .getBoundingClientRect();
+      expect(patient.textContent).toContain('ENC-20261224-736FF0');
+      expect(reference.top)
+        .withContext('reference under the name')
+        .toBeGreaterThanOrEqual(name.bottom - 1);
+      expect(Math.abs(reference.left - name.left))
+        .withContext('same left edge')
+        .toBeLessThan(2);
+    });
+  }
+
   it('below the desktop width the list still scrolls under its pinned column (unchanged)', async () => {
     const doc = await openScreen(800);
     host.style.width = '560px';
