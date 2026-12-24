@@ -146,7 +146,11 @@ public class MalariaFeverProtocolRule implements BpaRule {
         }
         LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
         if (order.getStatus() != null && order.getStatus().isAwaitingSupply()) {
-            return !started.isBefore(now.minus(AWAITING_SUPPLY_COUNTS_FOR));
+            // From when it was ordered: a pharmacist marking it out of stock later changes the row, not the patient.
+            // An order partly supplied and then set to wait for stock reads as waiting too; the advisory then shows
+            // once more than needed, which is the safe side.
+            LocalDateTime ordered = order.getSignedAt() != null ? order.getSignedAt() : order.getCreatedAt();
+            return !(ordered != null ? ordered : started).isBefore(now.minus(AWAITING_SUPPLY_COUNTS_FOR));
         }
         LocalDate end = DrugDrugInteractionRule.courseEnd(order);
         return end != null ? !end.isBefore(now.toLocalDate()) : !started.isBefore(now.minus(UNSTATED_COURSE));

@@ -169,6 +169,10 @@ class MalariaFeverProtocolRuleTest {
             .isTrue();
         assertThat(rule.hasActiveAntimalarial(List.of(antimalarial(PrescriptionStatus.PENDING_STOCK, 2, "3 jours"))))
             .isFalse();
+        // Marked out of stock an hour ago: the row changed, the order is still two days old.
+        Prescription backordered = antimalarial(PrescriptionStatus.PENDING_STOCK, 2, "3 jours");
+        backordered.setUpdatedAt(LocalDateTime.now().minusHours(1));
+        assertThat(rule.hasActiveAntimalarial(List.of(backordered))).isFalse();
     }
 
     @Test
