@@ -3453,6 +3453,51 @@ class BillingInvoiceServiceImplTest {
         return invoice;
     }
 
+    /** QA R117-R-02: the patient's own view of an invoice carries only what the patient screens show. */
+    @Test
+    void portalInvoices_carryNoDeskNotesContactDetailsOrWhoRaisedThem_R117() {
+        UUID patientId = UUID.randomUUID();
+        BillingInvoice invoice = portalInvoice(patientId, InvoiceStatus.SENT);
+        invoice.setNotes("Note interne de la caisse");
+        invoice.setCancelReason("Motif interne");
+        invoice.getPatient().setEmail("patient@example.org");
+        invoice.getPatient().setPhoneNumberPrimary("+10000000000");
+        when(invoiceRepository.findByPatient_IdAndStatusNot(eq(patientId), eq(InvoiceStatus.DRAFT), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(invoice)));
+        when(invoiceRepository.findLockedById(invoice.getId())).thenReturn(Optional.of(invoice));
+        com.example.hms.service.recordaccess.ProxyRecordFilter proxyFilter =
+            mock(com.example.hms.service.recordaccess.ProxyRecordFilter.class);
+        when(proxyFilter.admits(invoice)).thenReturn(true);
+        billingInvoiceService.setProxyRecordFilter(proxyFilter);
+        // What the staff read of the same invoice sends: the fields under test are really there to withhold.
+        BillingInvoiceResponseDTO staff = invoiceMapper.toBillingInvoiceResponseDTO(invoice);
+        assertEquals("Note interne de la caisse", staff.getNotes());
+        assertEquals("Motif interne", staff.getCancelReason());
+
+        BillingInvoiceResponseDTO listed = billingInvoiceService
+            .getInvoicesForPortalPatient(patientId, PageRequest.of(0, 20), Locale.FRENCH).getContent().get(0);
+        BillingInvoiceResponseDTO proxied = billingInvoiceService
+            .getInvoicesForProxy(patientId, PageRequest.of(0, 20), Locale.FRENCH).getContent().get(0);
+        BillingInvoiceResponseDTO header = billingInvoiceService.getPortalInvoiceDetail(invoice.getId(), patientId).invoice();
+        BillingInvoiceResponseDTO paid = billingInvoiceService.recordPatientPayment(invoice.getId(), patientId,
+            UUID.randomUUID(), payment("mobile_money"), Locale.FRENCH);
+
+        for (BillingInvoiceResponseDTO shown : List.of(listed, proxied, header, paid)) {
+            assertNull(shown.getNotes());
+            assertNull(shown.getCancelReason());
+            assertNull(shown.getCreatedByName());
+            assertNull(shown.getPatientEmail());
+            assertNull(shown.getPatientPhone());
+            assertNull(shown.getEncounterCode());
+            assertNull(shown.getEncounterStatus());
+            // What the patient screens read stays.
+            assertEquals("GH-2026-000012", shown.getInvoiceNumber());
+            assertEquals(0, new BigDecimal("100.00").compareTo(shown.getTotalAmount()));
+            assertEquals("SENT", shown.getStatus());
+            assertNotNull(shown.getPendingDeclaredAmount());
+        }
+    }
+
     /** Review #1197 M1: the patient sees the price charged, never the cashier's override reason or the grid price. */
     @Test
     void portalDetail_neverShowsTheCashiersTariffOverride_1197() {
