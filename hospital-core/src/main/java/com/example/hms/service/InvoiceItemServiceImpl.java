@@ -244,13 +244,13 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
     @Transactional(readOnly = true)
     public InvoiceItemResponseDTO getInvoiceItemById(UUID id, Locale locale) {
         InvoiceItem item = invoiceItemRepository.findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY, id));
+            .orElseThrow(() -> new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY));
         // ── Tenant isolation ──
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         if (activeHospitalId != null && item.getBillingInvoice() != null
                 && item.getBillingInvoice().getHospital() != null
                 && !activeHospitalId.equals(item.getBillingInvoice().getHospital().getId())) {
-            throw new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY, id);
+            throw new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY);
         }
         return invoiceItemMapper.toInvoiceItemResponseDTO(item);
     }
@@ -293,9 +293,9 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         // A line stays on its invoice: moving it would leave the old total stale.
         UUID invoiceId = invoiceOf(id);
         if (dto.getBillingInvoiceId() != null && !dto.getBillingInvoiceId().equals(invoiceId)) {
-            throw new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY, id);
+            throw new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY);
         }
-        BillingInvoice invoice = invoiceToWrite(invoiceId, INVOICE_ITEM_NOT_FOUND_KEY, id);
+        BillingInvoice invoice = invoiceToWrite(invoiceId, INVOICE_ITEM_NOT_FOUND_KEY);
         InvoiceItem item = lineOnceLocked(id);
         com.example.hms.service.billing.InvoiceState.requireSeen(dto.getSeenState(), item);
         UserRoleHospitalAssignment assignment = dto.getAssignmentId() == null && item.getAssignment() != null
@@ -554,7 +554,7 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
     @Transactional
     public void deleteInvoiceItem(UUID id, String rawReason, String seenState, Locale locale) {
         UUID invoiceId = invoiceOf(id);
-        BillingInvoice invoice = invoiceToWrite(invoiceId, INVOICE_ITEM_NOT_FOUND_KEY, id);
+        BillingInvoice invoice = invoiceToWrite(invoiceId, INVOICE_ITEM_NOT_FOUND_KEY);
         InvoiceItem item = lineOnceLocked(id);
         com.example.hms.service.billing.InvoiceState.requireSeen(seenState, item);
         boolean tariffLine = com.example.hms.mapper.InvoiceItemMapper.tariffUnitPriceOf(item) != null;
@@ -627,12 +627,12 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
      * here, and saving the totals never writes back what the invoice was before it. An invoice of another hospital is
      * answered as not found (no probe), and is not locked.
      */
-    private BillingInvoice invoiceToWrite(UUID invoiceId, String missKey, Object missArg) {
+    private BillingInvoice invoiceToWrite(UUID invoiceId, String missKey, Object... missArgs) {
         UUID hospitalId = actingScopeResolver.requirePinned();
         java.util.Optional<UUID> visit = episodeFee == null ? java.util.Optional.empty()
             : episodeFee.lockVisitOf(invoiceId, hospitalId);
         BillingInvoice invoice = billingInvoiceRepository.findLockedAtHospital(invoiceId, hospitalId)
-            .orElseThrow(() -> new ResourceNotFoundException(missKey, missArg));
+            .orElseThrow(() -> new ResourceNotFoundException(missKey, missArgs));
         if (episodeFee != null) {
             episodeFee.requireSameVisit(visit, invoice);
         }
@@ -641,7 +641,7 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
 
     private UUID invoiceOf(UUID lineId) {
         return invoiceItemRepository.findInvoiceIdOf(lineId)
-            .orElseThrow(() -> new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY, lineId));
+            .orElseThrow(() -> new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY));
     }
 
     /**
@@ -650,7 +650,7 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
      */
     private InvoiceItem lineOnceLocked(UUID lineId) {
         return invoiceItemRepository.findById(lineId)
-            .orElseThrow(() -> new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY, lineId));
+            .orElseThrow(() -> new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY));
     }
 
     /** A cancelled, issued or fully paid invoice takes no line changes. */

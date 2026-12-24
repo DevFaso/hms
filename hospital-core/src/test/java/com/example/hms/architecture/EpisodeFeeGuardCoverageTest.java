@@ -91,7 +91,7 @@ class EpisodeFeeGuardCoverageTest {
             .hasSize(3);
         assertThat(lines.split("billingInvoiceRepository[.]findById\\(", -1)).as("every line write goes through it: only "
             + "the reads (the lines, the grid price) load an invoice without its lock").hasSize(3);
-        assertThat(lines).containsSubsequence("invoiceToWrite(invoiceId, INVOICE_ITEM_NOT_FOUND_KEY, id)", "episodeFee.requireLineNotReliedOn(", "recordRemoval(item, invoice, reason)",
+        assertThat(lines).containsSubsequence("invoiceToWrite(invoiceId, INVOICE_ITEM_NOT_FOUND_KEY)", "episodeFee.requireLineNotReliedOn(", "recordRemoval(item, invoice, reason)",
             "invoiceItemRepository.delete(item)");
     }
 

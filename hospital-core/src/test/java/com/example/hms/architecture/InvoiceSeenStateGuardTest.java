@@ -82,7 +82,7 @@ class InvoiceSeenStateGuardTest {
     void comparedUnderTheLock() throws IOException {
         String invoices = service("BillingInvoiceServiceImpl");
         assertThat(SourceScan.methodBody(invoices, "updateInvoice"))
-            .containsSubsequence("findLockedForStaff(", "InvoiceState.requireSeen(", "invoice.set");
+            .containsSubsequence("lockedAfterItsVisit(", "InvoiceState.requireSeen(", "invoice.set");
         assertThat(SourceScan.methodBody(invoices, "deleteInvoice"))
             .containsSubsequence("lockedAfterItsVisit(", "InvoiceState.requireSeen(", "invoiceRepository.deleteById(");
         assertThat(SourceScan.methodBody(invoices, "addAdjustment"))

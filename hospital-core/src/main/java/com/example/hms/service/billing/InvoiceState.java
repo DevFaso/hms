@@ -36,8 +36,8 @@ public final class InvoiceState {
     /** One line, as the cashier edits or removes it. */
     public static String of(InvoiceItem line) {
         return digest(line.getId(), line.getItemDescription(), line.getTextCode(), line.getTextArgs(), line.getQuantity(),
-            plain(line.getUnitPrice()), line.getItemCategory(), line.getCoverageCategory(), line.getPriceListItemId(),
-            plain(line.getTariffUnitPrice()), line.getOverrideReason());
+            unscaled(line.getUnitPrice()), line.getItemCategory(), line.getCoverageCategory(), line.getPriceListItemId(),
+            unscaled(line.getTariffUnitPrice()), line.getOverrideReason());
     }
 
     /**
@@ -50,8 +50,9 @@ public final class InvoiceState {
         BigDecimal insurerPart = coverage == null ? null
             : coverage.previewForDraft(invoice).map(CoverageCalculator.Result::total).orElse(null);
         return digest(invoice.getId(), invoice.getStatus(), idOf(invoice.getPatient()), idOf(invoice.getEncounter()),
-            invoice.getInvoiceDate(), invoice.getDueDate(), plain(invoice.getTotalAmount()), plain(invoice.getAmountPaid()),
-            invoice.getNotes(), plain(insurerPart), lines.stream().map(InvoiceState::of).sorted().toList());
+            invoice.getInvoiceDate(), invoice.getDueDate(), unscaled(invoice.getTotalAmount()),
+            unscaled(invoice.getAmountPaid()), invoice.getNotes(), unscaled(insurerPart),
+            lines.stream().map(InvoiceState::of).sorted().toList());
     }
 
     /** At the endpoint: a write that does not say what it was made from is refused like a stale one. */
@@ -83,8 +84,9 @@ public final class InvoiceState {
         return entity == null ? null : entity.getId();
     }
 
-    private static String plain(BigDecimal amount) {
-        return amount == null ? null : amount.stripTrailingZeros().toPlainString();
+    /** 5000 and 5000.00 are the same amount. */
+    private static BigDecimal unscaled(BigDecimal amount) {
+        return amount == null ? null : amount.stripTrailingZeros();
     }
 
     private static String digest(Object... values) {
