@@ -143,6 +143,20 @@ class OrderStrengthConflictAtThePharmacyTest {
         assertThat(check.strengthConflictOf(linked("Paracétamol 500 mg", tablet500))).isEmpty();
     }
 
+    /** Review: one gram beside two tablets may be one gram as two tablets; the 500 mg item is then not refused. */
+    @Test
+    void anAmountBesideACountThatMayBeTheTakeRefusesNoItem() {
+        for (String name : java.util.List.of("Paracétamol 1 g (2 cp)", "Paracétamol 1 g pour 2 cp",
+                "Paracétamol 1000 mg pour 2 comprimés", "Paracétamol 1 g soit 2 cp", "Paracétamol 1 g = 2 cp",
+                "Paracétamol 1 g - 2 cp", "Paracétamol 1 g 2 cp", "Paracétamol 1 g, 2 cp", "Paracétamol 1 g 4 cp",
+                "Paracétamol 1 g (8 cp)")) {
+            assertThat(check.strengthConflictOf(linked(name, tablet500))).as(name).isEmpty();
+        }
+        // A pack said to be one is still read through: the item is another strength.
+        assertThat(check.strengthConflictOf(linked("Paracétamol 1 g 8 cp", tablet500))).isPresent();
+        assertThat(check.strengthConflictOf(linked("Paracétamol 1 g (boîte de 16)", tablet500))).isPresent();
+    }
+
     @Test
     void anOrderWrittenWithoutACatalogueItemIsFilledAtTheStrengthItsNameStates() {
         Prescription rx = linked("Paracétamol 1 g", null);

@@ -473,7 +473,7 @@ public final class ProductStrength {
         FLAGS);
     /** A count of tablets: « 8 cp », « 16 comprimés », « 20 tablets ». A pack only where {@link #introducesAPack} says so. */
     private static final Pattern PACK_COUNT_OF_TABLETS = Pattern.compile(
-        "(?<![\\p{L}\\d.,/])\\d{1,4}+\\s{0,3}+" + COUNTED + "(?!\\p{L})", FLAGS);
+        "(?<![\\p{L}\\d.,/])(\\d{1,4}+)\\s{0,3}+" + COUNTED + "(?!\\p{L})", FLAGS);
     /** The end of a strength: a unit right after its number, or after the slash of a concentration (« /ml »). */
     private static final Pattern ENDS_WITH_A_STRENGTH = Pattern.compile(
         "(?:\\d ?|/ ?)(?:mg|g|mcg|" + MICRO + "|ug|ui|iu|meq|mmol|%|ml|l)$", FLAGS);
@@ -481,15 +481,23 @@ public final class ProductStrength {
     private static final Pattern ENDS_WITH_A_FORM = Pattern.compile("(?<![\\p{L}\\d])" + COUNTED + "$", FLAGS);
     /** How much of the text before a count is looked at: a strength or a form word ends well within it. */
     private static final int BEFORE_A_COUNT = 24;
-    private static final String PUNCTUATION_BEFORE_A_COUNT = " ,;(";
+    private static final String PUNCTUATION_BEFORE_A_COUNT = " ,";
+    /**
+     * The most tablets one take is commonly written as. A count up to it beside a strength may be the take the
+     * amount is the total of (« 1 g 2 cp », one gram as two tablets) as well as a small pack: it is not guessed.
+     * Four: the largest usual single take of a solid form, and the packs sold are larger; a smaller pack is
+     * read when its word says it (« boîte de 3 », « B/4 »).
+     */
+    private static final int MOST_TABLETS_OF_ONE_TAKE = 4;
 
     /**
      * Review: whether what stands before a count of tablets makes it the size of the pack. A closed list: the
-     * strength itself (« 1 g 8 cp ») or the word for the form (« 1 g comprimé, 16 comprimés »), with at most a
-     * comma, a semicolon or an opening bracket between. Anything else between the amount and the count, a slash,
-     * « per », « par », « por », « pour », « each », « chaque », « in », any other word, the name of the drug,
-     * leaves the count in the text: it may be what the amount is per (« 1000 mg per 2 tablets »), and the strength
-     * is then not understood rather than read as one tablet's.
+     * strength itself (« 1 g 8 cp ») or the word for the form (« 1 g comprimé, 16 comprimés »), with at most
+     * spaces or a comma between. Anything else between the amount and the count, a bracket (« 1 g (2 cp) »), a
+     * semicolon, a dash, « = », a slash, « per », « par », « por », « pour », « soit », « each », « chaque »,
+     * « in », any other word, the name of the drug, leaves the count in the text: it may be what the amount is
+     * per (« 1000 mg per 2 tablets »), and the strength is then not understood rather than read as one tablet's.
+     * A count between brackets is a pack only with the word for the pack inside (« (boîte de 16) », « (B/16) »).
      */
     private static boolean introducesAPack(String text, int countStart) {
         int end = countStart;
@@ -506,7 +514,8 @@ public final class ProductStrength {
         StringBuilder kept = new StringBuilder();
         int from = 0;
         while (count.find()) {
-            if (introducesAPack(text, count.start())) {
+            if (Integer.parseInt(count.group(1)) > MOST_TABLETS_OF_ONE_TAKE
+                    && introducesAPack(text, count.start())) {
                 kept.append(text, from, count.start()).append(' ');
                 from = count.end();
             }
