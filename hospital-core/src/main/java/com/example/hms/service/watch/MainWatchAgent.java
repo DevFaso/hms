@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -45,8 +44,8 @@ public class MainWatchAgent {
     static final int FAILURES_PER_ROUND = 1000;
     /** Above this many rows, a server keeps what it noted in its bounded memory: a round that cannot run fills no table. */
     static final long MOST_WAITING = 20_000;
-    /** How long past the lookback a lock's time is kept. */
-    static final Duration LOCKS_KEPT_PAST_LOOKBACK = Duration.ofDays(1);
+    /** How long past the lookback a lock's time is kept: as far back as the burst rule reads, and no further. */
+    static final Duration LOCKS_KEPT_PAST_LOOKBACK = SignInWatchAgent.BURST_WINDOW;
 
     private final Map<WatchAgentName, WatchAgent> agents;
     private final WatchFindingRepository findings;
@@ -90,14 +89,18 @@ public class MainWatchAgent {
         boolean[] saved = new boolean[2];
         transaction.executeWithoutResult(status -> {
             if (!failures.isEmpty() && findings.countFailuresWaiting() < MOST_WAITING) {
-                failures.forEach(failure -> findings.keepFailure(UUID.randomUUID(), failure.fault().name(),
+                failures.forEach(failure -> findings.keepFailure(failure.fault().name(),
                     failure.function().name(), failure.method(), failure.route(), failure.status(), failure.readsOnly(),
                     failure.at()));
                 saved[0] = true;
             }
-            if (!locks.isEmpty() && findings.countLocks() < MOST_WAITING) {
-                locks.forEach(lock -> findings.keepLock(UUID.randomUUID(), lock));
-                saved[1] = true;
+            if (!locks.isEmpty()) {
+                // The old ones first, whether or not a round runs: only the locks a rule can still read count to the limit.
+                findings.forgetLocksBefore(oldestLockRead(WatchActivityLog.now(clock)));
+                if (findings.countLocks() < MOST_WAITING) {
+                    locks.forEach(findings::keepLock);
+                    saved[1] = true;
+                }
             }
         });
         if (saved[0]) {
@@ -128,10 +131,13 @@ public class MainWatchAgent {
         // Deleted with the findings they made, in one transaction: read once, whichever server reads them.
         List<WatchFailureWaiting> waiting = findings.failuresWaiting(Limit.of(FAILURES_PER_ROUND));
         waiting.forEach(failure -> signalOf(failure).ifPresent(signal -> take(signal, now)));
-        if (!waiting.isEmpty()) {
-            findings.forgetFailures(waiting.stream().map(WatchFailureWaiting::getId).toList());
+        if (!waiting.isEmpty()
+            && findings.forgetFailures(waiting.stream().map(WatchFailureWaiting::getId).toList()) != waiting.size()) {
+            // Another round, on a server whose turn outlasted its lock, read them too and committed first: this one is
+            // undone whole, and the next reads what is left.
+            throw new IllegalStateException("The waiting failures were read by another round");
         }
-        findings.forgetLocksBefore(now.minus(properties.lookback()).minus(LOCKS_KEPT_PAST_LOOKBACK));
+        findings.forgetLocksBefore(oldestLockRead(now));
         for (WatchAgent agent : agents.values()) {
             agent.observe(requestsReadUntil, now).forEach(signal -> take(signal, now));
         }
@@ -140,6 +146,10 @@ public class MainWatchAgent {
                 decide(finding, now);
             }
         }
+    }
+
+    private LocalDateTime oldestLockRead(LocalDateTime now) {
+        return now.minus(properties.lookback()).minus(LOCKS_KEPT_PAST_LOOKBACK);
     }
 
     /** Nothing, for a code this version does not know: a row another version wrote is dropped, not a round stopped. */
@@ -170,9 +180,12 @@ public class MainWatchAgent {
         if (standing.isPresent()) {
             WatchFinding finding = standing.get();
             finding.setOccurrences(finding.getOccurrences() + 1);
-            // Another server may save an earlier failure later: the latest stays the latest.
+            // Another server may save an earlier failure later: the first stays the first and the latest the latest,
+            // so how long the problem lasted does not depend on the order the servers saved in.
             if (signal.at().isAfter(finding.getLastSeenAt())) {
                 finding.setLastSeenAt(signal.at());
+            } else if (signal.at().isBefore(finding.getFirstSeenAt())) {
+                finding.setFirstSeenAt(signal.at());
             }
             findings.save(finding);
         } else if (!findings.existsByRuleAndHttpMethodAndRouteAndResolvedAtGreaterThanEqual(signal.rule(),

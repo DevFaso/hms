@@ -50,7 +50,7 @@ A failure waits in the database too (V776). The server that met it saves it to `
 15 seconds and when it stops; the round reads the table, whichever server runs it, and deletes each row with the finding
 it made, in one transaction, so a failure is read once. A row carries what a finding names and no more: the rule, the
 function, the method, the route pattern, the response code and the time. When account locks happened is kept the same
-way in `platform.watch_account_locks`: the time only, deleted a day after no rule can read it.
+way in `platform.watch_account_locks`: the time only, deleted once no rule can read it any more (40 minutes).
 
 The prescribing agent follows prescriptions, refills and the medicine checks. A check that broke is named by its fixed
 code (for instance `adult-paracetamol`), shown where a request has its route; it has no response code, because no request

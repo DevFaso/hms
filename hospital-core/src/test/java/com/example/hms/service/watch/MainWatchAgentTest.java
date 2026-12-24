@@ -127,9 +127,9 @@ class MainWatchAgentTest {
         when(repository.closedStaysHoldingABed()).thenAnswer(call -> List.copyOf(holdingABed));
         when(repository.transfusionsWithoutTheirSafeguards(any(), any())).thenAnswer(call -> unsafeTransfusions.stream()
             .filter(given -> within(given.at(), call.getArgument(0), call.getArgument(1))).toList());
-        when(repository.keepFailure(any(), any(), any(), any(), any(), anyInt(), anyBoolean(), any())).thenAnswer(call -> {
-            waiting.add(new WatchFailureWaiting(call.getArgument(0), call.getArgument(1), call.getArgument(2),
-                call.getArgument(3), call.getArgument(4), call.getArgument(5), call.getArgument(6), call.getArgument(7)));
+        when(repository.keepFailure(any(), any(), any(), any(), anyInt(), anyBoolean(), any())).thenAnswer(call -> {
+            waiting.add(new WatchFailureWaiting(UUID.randomUUID(), call.getArgument(0), call.getArgument(1),
+                call.getArgument(2), call.getArgument(3), call.getArgument(4), call.getArgument(5), call.getArgument(6)));
             return 1;
         });
         when(repository.failuresWaiting(any())).thenAnswer(call -> waiting.stream()
@@ -137,10 +137,11 @@ class MainWatchAgentTest {
         when(repository.countFailuresWaiting()).thenAnswer(call -> (long) waiting.size());
         when(repository.forgetFailures(any())).thenAnswer(call -> {
             Collection<UUID> ids = call.getArgument(0);
+            int before = waiting.size();
             waiting.removeIf(failure -> ids.contains(failure.getId()));
-            return ids.size();
+            return before - waiting.size();
         });
-        when(repository.keepLock(any(), any())).thenAnswer(call -> lockTimes.add(call.getArgument(1)) ? 1 : 0);
+        when(repository.keepLock(any())).thenAnswer(call -> lockTimes.add(call.getArgument(0)) ? 1 : 0);
         when(repository.locksBetween(any(), any())).thenAnswer(call -> lockTimes.stream().sorted()
             .filter(at -> at.isAfter(call.getArgument(0)) && !at.isAfter(call.getArgument(1))).toList());
         when(repository.countLocks()).thenAnswer(call -> (long) lockTimes.size());
@@ -905,8 +906,8 @@ class MainWatchAgentTest {
 
         mainAgent.saveFailures();
 
-        verify(repository, never()).keepFailure(any(), any(), any(), any(), any(), anyInt(), anyBoolean(), any());
-        verify(repository, never()).keepLock(any(), any());
+        verify(repository, never()).keepFailure(any(), any(), any(), any(), anyInt(), anyBoolean(), any());
+        verify(repository, never()).keepLock(any());
         assertThat(activityLog.unsavedFailures()).hasSize(1);
         assertThat(activityLog.unsavedLocks()).hasSize(1);
     }
@@ -956,6 +957,51 @@ class MainWatchAgentTest {
 
         assertThat(only().getRule()).isEqualTo(WatchRule.LOCKOUT_BURST);
         assertThat(only().getOccurrences()).isEqualTo(1);
+    }
+
+    /** The later failure was read first. Fifteen seconds apart is a problem that lasted, whichever was saved first. */
+    @Test
+    void aRepeatSavedNewestFirstIsStillARepeat() {
+        WatchActivityLog other = new WatchActivityLog(clock);
+        clock.move(Duration.ofSeconds(1));
+        other.note(WatchFunction.INVOICES, "GET", true, ROUTE, 500, 40);
+        LocalDateTime first = WatchActivityLog.now(clock);
+        clock.move(Duration.ofSeconds(14));
+        request(500, 50);
+        roundAfter(1);
+        serverWith(other).saveFailures();
+        for (int worked = 0; worked < WatchAgent.CLEAN_REQUESTS; worked++) {
+            request(200, 50);
+        }
+
+        roundAfter(31);
+
+        assertThat(only().getFirstSeenAt()).isEqualTo(first);
+        assertThat(only().getStatus()).as("it came back: not dismissed by what worked since").isEqualTo(
+            WatchFindingStatus.CONFIRMED);
+    }
+
+    /** A round that outlasted its lock: another one read the same rows and committed. This one must be undone whole. */
+    @Test
+    void aRoundWhoseWaitingFailuresAnotherRoundReadIsUndone() {
+        request(500, 50);
+        when(repository.forgetFailures(any())).thenReturn(0);
+
+        assertThatThrownBy(() -> roundAfter(1)).isInstanceOf(IllegalStateException.class);
+    }
+
+    /** Old lock times must not keep new ones out: they are deleted before the limit is counted, round or no round. */
+    @Test
+    void lockTimesTooOldToReadAreDeletedBeforeTheLimitIsCounted() {
+        lockTimes.add(WatchActivityLog.now(clock));
+        clock.move(properties.lookback().plus(MainWatchAgent.LOCKS_KEPT_PAST_LOOKBACK).plusSeconds(1));
+        when(repository.countLocks()).thenAnswer(call -> lockTimes.isEmpty() ? 0L : MainWatchAgent.MOST_WAITING);
+        activityLog.noteLock();
+
+        mainAgent.saveFailures();
+
+        assertThat(lockTimes).containsExactly(WatchActivityLog.now(clock));
+        assertThat(activityLog.unsavedLocks()).isEmpty();
     }
 
     @Test

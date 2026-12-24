@@ -429,8 +429,8 @@ class WatchAgentsIT {
         // Another server's, and one written by a version whose rule this one does not know.
         LocalDateTime at = stored(LocalDateTime.now());
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            findings.keepFailure(UUID.randomUUID(), "SERVER_ERROR", "INSURER_CLAIMS", "PUT", route, 500, false, at);
-            findings.keepLock(UUID.randomUUID(), at.minusDays(3));
+            findings.keepFailure("SERVER_ERROR", "INSURER_CLAIMS", "PUT", route, 500, false, at);
+            findings.keepLock(at.minusDays(3));
         });
         jdbcTemplate.update("INSERT INTO platform.watch_failures_waiting (id, rule_code, function_code, http_method, route, "
             + "response_code, reads_only, seen_at) VALUES (?, 'A_RULE_OF_TOMORROW', 'INSURER_CLAIMS', 'PUT', ?, 500, false, ?)",
