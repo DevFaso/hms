@@ -36,7 +36,7 @@ got. "Mark as fixed" closes an issue and can name the pull request that fixed it
 there; it is in the Excel file. What failed before it opens no new one. A payment or a dispense is reported once only,
 so correct the record first; a dismissed payment is reported again only if it then repeats another one.
 
-How often each function worked today is kept in `platform.watch_uses` (V771): each server adds its own count every
+How often each function worked today is kept in `platform.watch_uses` (V772): each server adds its own count every
 15 seconds and when it stops, so a deployment no longer shows every function as unused.
 
 The prescribing agent follows prescriptions, refills and the medicine checks. A check that broke is named by its fixed
@@ -68,8 +68,8 @@ who paid, who recorded it and the reference typed; a finding keeps none of them,
 
 ## Turning it on in production
 
-Install the version that brings V750 to V753 and V772 while the cash desk, the pharmacy and prescribing are quiet: each
+Install the version that brings V750 to V753 and V773 while the cash desk, the pharmacy and prescribing are quiet: each
 builds an index, and waits for the payments, dispenses or prescriptions being saved while new ones wait behind it.
 
-Then set `WATCH_AGENTS_ENABLED=true` on the backend service. The tables (V745, V771) are already there; the page shows
+Then set `WATCH_AGENTS_ENABLED=true` on the backend service. The tables (V745, V772) are already there; the page shows
 that the agents are off until then.

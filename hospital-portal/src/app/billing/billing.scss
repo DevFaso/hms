@@ -769,6 +769,18 @@
   color: var(--text-muted);
   margin-bottom: 0.15rem;
 }
+.coverage-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--warning-text);
+}
+/* QA r117 M-08: a sentence is typed here, not a price. */
+.line-remove-input {
+  display: block;
+  width: 100%;
+  max-width: 40rem;
+  margin-bottom: 0.4rem;
+}
 .line-remove-warning {
   margin: 0 0 0.35rem;
   color: var(--warning-text);

@@ -45,6 +45,17 @@
     >
       <h3>{{ 'PHARMACY_MONEY.REFUND.PROMPT_TITLE' | translate }}</h3>
       <p class="workspace-note">{{ 'PHARMACY_MONEY.REFUND.PROMPT_TEXT' | translate }}</p>
+      @if (refundProposed(); as proposed) {
+        <p class="workspace-note" data-testid="refund-proposed">
+          <strong>{{
+            'PHARMACY_MONEY.REFUND.PROPOSED' | translate: { amount: (proposed | number: '1.0-0') }
+          }}</strong>
+        </p>
+      } @else if (refundProposed() === 0) {
+        <p class="workspace-note" data-testid="refund-nothing-due">
+          {{ 'PHARMACY_MONEY.REFUND.NOTHING_DUE' | translate }}
+        </p>
+      }
       <div class="form-row">
         <div class="field full-width">
           <label for="refundReasonCode"
@@ -376,12 +387,17 @@
                 >
                   <option value="">{{ 'PHARMACY.RETURN_NO_DISPENSE_OPTION' | translate }}</option>
                   @for (d of returnableDispenses(); track d.dispenseId) {
+                    <!-- QA r117: the quantity and its unit come first, so the closed list still shows them. -->
                     <option [value]="d.dispenseId">
-                      {{ d.dispensedAt | serverTime | dateTime }} · {{ d.patientName || '—' }} ·
                       {{
                         'PHARMACY.RETURNABLE_OF'
-                          | translate: { left: d.returnableQuantity, given: d.quantityDispensed }
+                          | translate
+                            : {
+                                left: (d.returnableQuantity | countUnit: d.unit),
+                                given: (d.quantityDispensed | number: '1.0-4'),
+                              }
                       }}
+                      · {{ d.dispensedAt | serverTime | dateTime }} · {{ d.patientName || '—' }}
                     </option>
                   }
                 </select>
@@ -395,6 +411,21 @@
                   <small class="field-hint" data-testid="return-no-dispense">{{
                     'PHARMACY.RETURN_NO_DISPENSE_HINT' | translate
                   }}</small>
+                }
+                @if (selectedReturnDispense(); as chosen) {
+                  {{ ' ' }}
+                  <small class="field-hint" data-testid="return-dispense-chosen">
+                    {{
+                      'PHARMACY.RETURNABLE_OF'
+                        | translate
+                          : {
+                              left: (chosen.returnableQuantity | countUnit: chosen.unit),
+                              given: (chosen.quantityDispensed | number: '1.0-4'),
+                            }
+                    }}
+                    · {{ chosen.dispensedAt | serverTime | dateTime }} ·
+                    {{ chosen.patientName || '—' }}
+                  </small>
                 }
               </div>
             }

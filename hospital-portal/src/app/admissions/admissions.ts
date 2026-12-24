@@ -28,6 +28,7 @@ import {
   AdmissionType,
   AdmissionStatus,
   AcuityLevel,
+  StayLeftInLabour,
 } from '../services/admission.service';
 import { HospitalService, HospitalResponse } from '../services/hospital.service';
 import { StaffService, StaffResponse, isPhysician } from '../services/staff.service';
@@ -1301,6 +1302,7 @@ export class AdmissionsComponent implements OnInit {
         this.admissions.set(list ?? []);
         this.applyFilter();
         this.loading.set(false);
+        this.loadLeftInLabour(request);
       },
       error: () => {
         if (request !== this.listRequest) return;
@@ -1311,6 +1313,30 @@ export class AdmissionsComponent implements OnInit {
         this.loading.set(false);
       },
     });
+  }
+
+  /**
+   * Re-test of QA R117-I-01: the open stays whose patient has left in labour for another hospital. Nothing told
+   * the ward that such a stay, and its bed, stay open until a physician here discharges her. Read after the list;
+   * a failure leaves the list as it is, without the flag.
+   */
+  readonly leftInLabour = signal<ReadonlyMap<string, StayLeftInLabour>>(new Map());
+
+  private loadLeftInLabour(request: number): void {
+    this.admissionService.leftInLabour().subscribe({
+      next: (rows) => {
+        if (request !== this.listRequest) return;
+        this.leftInLabour.set(new Map((rows ?? []).map((row) => [row.admissionId, row])));
+      },
+      error: () => {
+        if (request === this.listRequest) this.leftInLabour.set(new Map());
+      },
+    });
+  }
+
+  /** The departure of an OPEN stay's patient in labour, if any (a closed stay has nothing left to close). */
+  leftInLabourOf(a: AdmissionResponse): StayLeftInLabour | null {
+    return OPEN_STATUSES.has(a.status) ? (this.leftInLabour().get(a.id) ?? null) : null;
   }
 
   setTab(tab: 'all' | 'admitted' | 'discharged'): void {

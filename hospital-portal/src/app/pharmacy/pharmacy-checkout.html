@@ -298,6 +298,11 @@
         <dl>
           <dt>{{ 'PHARMACY_CHECKOUT.MEDICATION' | translate }}</dt>
           <dd>{{ r.receipt?.medicationName || dispense()?.medicationName | medicationLabel }}</dd>
+          @if (r.receipt?.substitutedFor; as prescribed) {
+            <!-- R117-D-12: a substituted fill names the prescribed product it was given in place of. -->
+            <dt>{{ 'PHARMACY_CHECKOUT.RECEIPT.SUBSTITUTED_FOR' | translate }}</dt>
+            <dd data-testid="receipt-substituted-for">{{ prescribed | medicationLabel }}</dd>
+          }
           <!-- QA D2310: how many, at what price each, and what the line comes to. -->
           @if (receiptQuantity(r); as qty) {
             <dt>{{ 'PHARMACY_CHECKOUT.RECEIPT.QUANTITY' | translate }}</dt>

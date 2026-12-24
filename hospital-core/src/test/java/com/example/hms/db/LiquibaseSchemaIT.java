@@ -631,9 +631,9 @@ class LiquibaseSchemaIT {
         }
     }
 
-    /** V772: the prescribing watch agent reads the prescriptions signed in the last minutes every 15 seconds. */
+    /** V773: the prescribing watch agent reads the prescriptions signed in the last minutes every 15 seconds. */
     @Test
-    void v772RecentSignaturesAreReadThroughAnIndex() throws Exception {
+    void v773RecentSignaturesAreReadThroughAnIndex() throws Exception {
         runLiquibaseUpdate();
 
         try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {

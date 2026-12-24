@@ -1,5 +1,5 @@
 -- =====================================================================
--- V772: the prescribing watch agent reads, every 15 s, the prescriptions
+-- V773: the prescribing watch agent reads, every 15 s, the prescriptions
 -- signed in the last minutes (signed_at). The column was not indexed, so
 -- each read went through the whole table.
 --

@@ -74,6 +74,12 @@ public class StockLotResponseDTO {
      * each pack ordered. Null for any other order; the same read only.
      */
     private Integer unitsPerOrderedPack;
+    /**
+     * R117-D-11: the order is written in a measured amount (« mL ») and this stock is counted in containers that
+     * state it (« flacon de 100 mL »): how much of the order's measure one container holds. The fill is typed in the
+     * order's measure and leaves in whole containers. Null for any other order; the same read only.
+     */
+    private java.math.BigDecimal orderMeasurePerContainer;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }
