@@ -1179,14 +1179,10 @@
       "TRANSFERS": "Traslados",
       "BLOOD_STOCK": "Existencias y grupos sanguíneos",
       "BLOOD_REQUESTS": "Solicitudes de sangre",
-<<<<<<< HEAD
-      "TRANSFUSIONS": "Transfusiones",
+      "TRANSFUSIONS": "Transfusiones a pie de cama",
       "SIGNING_IN": "Inicio y cierre de sesión",
       "SECOND_STEP": "Segundo paso de inicio de sesión",
       "ACCOUNT_ACCESS": "Contraseñas y acceso a la cuenta"
-=======
-      "TRANSFUSIONS": "Transfusiones a pie de cama"
->>>>>>> feat/watch-agent-blood-bank
     },
     "STATE": {
       "WORKING": "Funciona",

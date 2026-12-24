@@ -1179,14 +1179,10 @@
       "TRANSFERS": "Transfers",
       "BLOOD_STOCK": "Blood stock and groups",
       "BLOOD_REQUESTS": "Blood requests",
-<<<<<<< HEAD
-      "TRANSFUSIONS": "Transfusions",
+      "TRANSFUSIONS": "Bedside transfusions",
       "SIGNING_IN": "Signing in and out",
       "SECOND_STEP": "Second step of sign-in",
       "ACCOUNT_ACCESS": "Passwords and account access"
-=======
-      "TRANSFUSIONS": "Bedside transfusions"
->>>>>>> feat/watch-agent-blood-bank
     },
     "STATE": {
       "WORKING": "Working",

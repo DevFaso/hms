@@ -1179,14 +1179,10 @@
       "TRANSFERS": "Transferts",
       "BLOOD_STOCK": "Stock et groupes sanguins",
       "BLOOD_REQUESTS": "Demandes de sang",
-<<<<<<< HEAD
-      "TRANSFUSIONS": "Transfusions",
+      "TRANSFUSIONS": "Transfusions au lit du patient",
       "SIGNING_IN": "Connexion et déconnexion",
       "SECOND_STEP": "Deuxième étape de connexion",
       "ACCOUNT_ACCESS": "Mots de passe et accès au compte"
-=======
-      "TRANSFUSIONS": "Transfusions au lit du patient"
->>>>>>> feat/watch-agent-blood-bank
     },
     "STATE": {
       "WORKING": "Fonctionne",
