@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /**
  * Review of #1775: one consultation fee per episode, and never none. A stay (or a later visit) billed without its
@@ -63,17 +64,28 @@ public class EpisodeFeeGuard {
      *         once the invoice is locked
      */
     public Optional<UUID> lockVisitOf(UUID invoiceId, UUID actingHospitalId) {
+        return lockVisitOf(invoiceId, actingHospitalId, null);
+    }
+
+    /**
+     * The same when an edit moves the invoice: {@code movedTo} is locked with the visit it leaves. Every admission
+     * first, then every visit, then the visits whose fee they relied on, each in id order: two edits that swap the
+     * visits of two invoices, or one that meets a checkout, never hold what the other waits for.
+     */
+    public Optional<UUID> lockVisitOf(UUID invoiceId, UUID actingHospitalId, UUID movedTo) {
         Optional<UUID> visit = visitOf(invoiceId, actingHospitalId);
-        if (visit.isEmpty()) {
+        List<UUID> visits = Stream.concat(visit.stream(), Stream.ofNullable(movedTo)).distinct().sorted().toList();
+        if (visits.isEmpty()) {
             return visit;
         }
-        Optional<UUID> admission = encounterRepository.findEpisodeAdmissionIdOf(visit.get());
-        admission.ifPresent(admissionRepository::lockById);
-        encounterRepository.lockById(visit.get());
-        if (!admission.equals(encounterRepository.findEpisodeAdmissionIdOf(visit.get()))) {
+        List<Optional<UUID>> admissions = visits.stream().map(encounterRepository::findEpisodeAdmissionIdOf).toList();
+        admissions.stream().flatMap(Optional::stream).distinct().sorted().forEach(admissionRepository::lockById);
+        visits.forEach(encounterRepository::lockById);
+        if (!admissions.equals(visits.stream().map(encounterRepository::findEpisodeAdmissionIdOf).toList())) {
             throw new OptimisticLockingFailureException("The visit joined another stay meanwhile");
         }
-        encounterRepository.findConsultationFeeVisitIdOf(visit.get()).ifPresent(encounterRepository::lockById);
+        visits.stream().map(encounterRepository::findConsultationFeeVisitIdOf).flatMap(Optional::stream).distinct()
+            .sorted().forEach(encounterRepository::lockById);
         if (!visit.equals(visitOf(invoiceId, actingHospitalId))) {
             throw new OptimisticLockingFailureException(MOVED);
         }

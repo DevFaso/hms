@@ -108,6 +108,114 @@ class OrderedStrengthAgreementGuardTest {
         assertThat(stamped).isGreaterThan(refused);
     }
 
+    // ── Review: one question, asked before every path that hands a product over, verifies or routes an order ──
+
+    private static final Path DISPENSE = MAIN.resolve("service/pharmacy/DispenseServiceImpl.java");
+    private static final Path ROUTING = MAIN.resolve("service/pharmacy/StockOutRoutingServiceImpl.java");
+    private static final String GATE = "refuseStrengthConflict(prescription);";
+
+    /** What marks a file as writing a fill, completing a hand-over, stamping a verification or routing an order. */
+    private static final java.util.regex.Pattern HAND_OVER_WRITE = java.util.regex.Pattern.compile(
+        "dispenseMapper\\.toEntity\\(|\\.completePreparedFill\\(|setPharmacistVerifiedAt\\(LocalDateTime|routingMapper\\.toEntity\\(");
+
+    /** The files that do, each asking the one question. */
+    private static final java.util.Set<String> ASKS_THE_QUESTION = java.util.Set.of(
+        "service/pharmacy/DispenseServiceImpl.java",
+        "service/pharmacy/PharmacistVerificationService.java",
+        "service/pharmacy/StockOutRoutingServiceImpl.java");
+
+    /** The public writes of the dispensing service and of the routing service, and why each is or is not gated. */
+    private static final java.util.Map<String, String> DISPENSE_WRITES = java.util.Map.of(
+        "createDispense", "delegates to createDispenseTransactionally",
+        "markReadyForCollection", "delegates to markReadyForCollectionTransactionally",
+        "createDispenseTransactionally", "GATED through validateFill",
+        "markReadyForCollectionTransactionally", "GATED through validateFill",
+        "handOver", "GATED",
+        "cancelReady", "takes a prepared fill back: nothing leaves",
+        "cancelDispense", "reverses a fill: nothing leaves",
+        "getDispense", "a read");
+    private static final java.util.Map<String, String> ROUTING_WRITES = java.util.Map.of(
+        "routeToPartner", "GATED",
+        "printForPatient", "the paper carries the prescriber's own words, the name; no catalogue item is read",
+        "backOrder", "the order waits for stock; the fill that follows is gated",
+        "partnerRespond", "the partner's answer to an offer that was gated when it was sent",
+        "confirmPartnerDispense", "records what a partner already handed over; refusing would lose the record",
+        "partnerNoShow", "closes an offer; nothing leaves");
+
+    private static java.util.Set<String> publicMethodsReturning(String code, String type) {
+        java.util.Set<String> names = new java.util.TreeSet<>();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\n    public " + type + " (\\w+)\\(").matcher(code);
+        while (m.find()) {
+            names.add(m.group(1));
+        }
+        return names;
+    }
+
+    @Test
+    void everyFileThatHandsOverVerifiesOrRoutesAsksTheOneQuestion() throws IOException {
+        java.util.Set<String> writers = new java.util.TreeSet<>();
+        try (java.util.stream.Stream<Path> files = Files.walk(MAIN)) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                String rel = MAIN.relativize(file).toString().replace('\\', '/');
+                if (!rel.startsWith("repository/") && !rel.startsWith("mapper/")
+                        && HAND_OVER_WRITE.matcher(code(file)).find()) {
+                    writers.add(rel);
+                }
+            }
+        }
+        assertThat(writers)
+            .as("a file writes a fill, completes a hand-over, stamps a verification or routes an order: it asks"
+                + " DispenseVerificationService.refuseStrengthConflict before, and is listed here%s", SourceScan.MANDATE)
+            .isEqualTo(new java.util.TreeSet<>(ASKS_THE_QUESTION));
+        for (String file : ASKS_THE_QUESTION) {
+            assertThat(code(MAIN.resolve(file))).as(file).contains(GATE);
+        }
+        // One function decides: the refusal is thrown in one place.
+        assertThat(code(DISPENSE_CHECK)).containsOnlyOnce("\"pharmacy.r7.nameStrengthConflict\"");
+        assertThat(code(VERIFICATION)).doesNotContain("\"pharmacy.r7.nameStrengthConflict\"")
+            .contains("productCheck.refuseStrengthConflict(prescription);");
+    }
+
+    @Test
+    void everyFillOneStepOrPreparedWithALotOrNonePassesTheQuestionFirst() throws IOException {
+        String dispense = code(DISPENSE);
+        assertThat(publicMethodsReturning(dispense, "DispenseResponseDTO"))
+            .as("a new public write of the dispensing service is classified here: gated, or why not")
+            .isEqualTo(new java.util.TreeSet<>(DISPENSE_WRITES.keySet()));
+        // Every fill is built from validateFill, which asks before the verification at the counter and the stock.
+        String validate = body(dispense, "private FillContext validateFill(DispenseRequestDTO dto, String openPreparationKey)");
+        int asked = validate.indexOf("dispenseVerificationService." + GATE);
+        assertThat(asked).isPositive();
+        assertThat(validate.indexOf("requirePharmacistVerification(")).isGreaterThan(asked);
+        assertThat(validate.indexOf("loadStockLotIfPresent(")).isGreaterThan(asked);
+        assertThat(dispense.split("dispenseMapper\\.toEntity\\(", -1).length - 1)
+            .as("every fill written comes from validateFill")
+            .isEqualTo(dispense.split("= validateFill\\(dto", -1).length - 1);
+        String handOver = body(dispense, "public DispenseResponseDTO handOver(UUID dispenseId, HandOverRequestDTO request)");
+        int askedAtHandOver = handOver.indexOf("dispenseVerificationService." + GATE);
+        assertThat(askedAtHandOver).isPositive();
+        assertThat(handOver.indexOf("dispenseVerificationService.verify(")).isGreaterThan(askedAtHandOver);
+    }
+
+    @Test
+    void everyVerificationStampAndThePartnerRouteAskFirst() throws IOException {
+        String verification = code(VERIFICATION);
+        String[] beforeEachStamp = verification.split("setPharmacistVerifiedAt\\(LocalDateTime", -1);
+        assertThat(beforeEachStamp.length).as("the separate step and the attestation at the counter").isEqualTo(3);
+        for (int i = 0; i < beforeEachStamp.length - 1; i++) {
+            String method = beforeEachStamp[i].substring(beforeEachStamp[i].lastIndexOf("\n    p"));
+            assertThat(method).as("a verification stamp asks first").contains(GATE);
+        }
+        String routing = code(ROUTING);
+        assertThat(publicMethodsReturning(routing, "RoutingDecisionResponseDTO"))
+            .as("a new public write of the routing service is classified here: gated, or why not")
+            .isEqualTo(new java.util.TreeSet<>(ROUTING_WRITES.keySet()));
+        String partner = body(routing, "public RoutingDecisionResponseDTO routeToPartner(UUID prescriptionId, RoutingDecisionRequestDTO dto)");
+        int asked = partner.indexOf("dispenseVerificationService." + GATE);
+        assertThat(asked).isPositive();
+        assertThat(partner.indexOf("pharmacyRepository.findById(")).isGreaterThan(asked);
+    }
+
     private static Properties bundle(String name) throws IOException {
         Properties properties = new Properties();
         try (InputStream in = OrderedStrengthAgreementGuardTest.class.getResourceAsStream("/i18n/" + name + ".properties")) {

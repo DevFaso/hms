@@ -493,4 +493,61 @@ class EpisodeFeePostgresIT {
             throw new IllegalStateException(interrupted);
         }
     }
+
+    /**
+     * Both visits are held until both moves wait on one of them, then let go: had each move taken its own visit first,
+     * each would now hold what the other needs.
+     */
+    @Test
+    @DisplayName("race: two invoices swap their visits at the same moment: neither waits on the other for ever")
+    void swappedMovesDoNotDeadlock() throws Exception {
+        UUID a = visit(null, today.plusHours(8), today.plusHours(9));
+        UUID b = visit(null, today.plusHours(10), today.plusHours(11));
+        UUID ofA = bill(a);
+        UUID ofB = bill(b);
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CompletableFuture<Void> holder = CompletableFuture.runAsync(() ->
+            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                jdbc.queryForList("SELECT id FROM clinical.encounters WHERE id IN (?, ?) FOR UPDATE", a, b);
+                held.countDown();
+                await(release);
+            }));
+        java.util.concurrent.ExecutorService movers = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            assertThat(held.await(30, TimeUnit.SECONDS)).isTrue();
+            CompletableFuture<Void> one = CompletableFuture.runAsync(() -> move(ofA, b), movers);
+            CompletableFuture<Void> two = CompletableFuture.runAsync(() -> move(ofB, a), movers);
+            long limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+            while (waitingOnALock() < 2) {
+                assertThat(System.nanoTime()).as("both moves wait").isLessThan(limit);
+                Thread.sleep(50);
+            }
+            release.countDown();
+            one.get(30, TimeUnit.SECONDS);
+            two.get(30, TimeUnit.SECONDS);
+        } finally {
+            release.countDown();
+            movers.shutdown();
+        }
+        holder.get(30, TimeUnit.SECONDS);
+        assertThat(jdbc.queryForObject("SELECT encounter_id FROM billing.billing_invoices WHERE id = ?", UUID.class, ofA))
+            .isEqualTo(b);
+        assertThat(jdbc.queryForObject("SELECT encounter_id FROM billing.billing_invoices WHERE id = ?", UUID.class, ofB))
+            .isEqualTo(a);
+    }
+
+    private int waitingOnALock() {
+        return jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+            + "AND wait_event_type = 'Lock'", Integer.class);
+    }
+
+    /** What the invoice service does on a move: both visits, the invoice, the visit it bills now. */
+    private void move(UUID invoice, UUID to) {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            Optional<UUID> from = guard.lockVisitOf(invoice, hospital, to);
+            guard.requireSameVisit(from, invoices.findLockedForStaff(invoice, hospital).orElseThrow());
+            jdbc.update("UPDATE billing.billing_invoices SET encounter_id = ? WHERE id = ?", to, invoice);
+        });
+    }
 }
