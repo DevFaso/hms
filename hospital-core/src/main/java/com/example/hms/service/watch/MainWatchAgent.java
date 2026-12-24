@@ -68,13 +68,15 @@ public class MainWatchAgent {
      * time, as the last call comes while the server stops.
      */
     public synchronized void saveUses() {
-        Map<WatchActivityLog.Use, Integer> unsaved = activityLog.unsavedUses();
-        if (unsaved.isEmpty()) {
-            return;
-        }
-        transaction.executeWithoutResult(status ->
-            unsaved.forEach((use, count) -> findings.addUses(use.day(), use.function().name(), count)));
-        activityLog.usesSaved(unsaved);
+        activityLog.whileUsesStand(() -> {
+            Map<WatchActivityLog.Use, Integer> unsaved = activityLog.unsavedUses();
+            if (!unsaved.isEmpty()) {
+                transaction.executeWithoutResult(status ->
+                    unsaved.forEach((use, count) -> findings.addUses(use.day(), use.function().name(), count)));
+                activityLog.usesSaved(unsaved);
+            }
+            return null;
+        });
     }
 
     private void readAndDecide(LocalDateTime now) {
