@@ -58,7 +58,7 @@ import { PatientSublinePipe } from '../shared/patient-picker/patient-subline';
 import { BackdropCloseDirective } from '../shared/a11y/backdrop-close.directive';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
-import { refusalReason } from '../shared/refusal-reason';
+import { labelledRefusalReason, refusalReason } from '../shared/refusal-reason';
 import { refuseFields } from '../shared/forms/invalid-fields';
 import { ListEscapeDirective } from '../shared/a11y/list-escape.directive';
 import {
@@ -86,6 +86,19 @@ interface OrderSetPickerCtx {
 
 /** QA D603: the stay statuses that may still be cancelled (mirrors AdmissionServiceImpl). */
 const CANCELLABLE_STATUSES = new Set<string>(['PENDING', 'ACTIVE', 'ON_LEAVE']);
+
+/** QA R117 RT-F-02: the admission form's fields a validation refusal names, each with its label. */
+const ADMISSION_FIELD_LABELS: Readonly<Record<string, string>> = {
+  admissionDateTime: 'ADMISSIONS.ADMIT_DATE',
+  chiefComplaint: 'ADMISSIONS.CHIEF_COMPLAINT',
+  roomBed: 'ADMISSIONS.ROOM_BED',
+};
+
+/**
+ * QA R117 RT-F-02: how far ahead of the server's clock an admission time may be, as the server allows
+ * (NotInClinicalFutureValidator.CLOCK_SKEW, 10 minutes).
+ */
+const ADMISSION_CLOCK_TOLERANCE_MS = 10 * 60_000;
 
 /** QA D1428: a stay still open (AdmissionStatus.OPEN on the server). */
 const OPEN_STATUSES: ReadonlySet<string> = new Set([
@@ -216,6 +229,21 @@ export class AdmissionsComponent implements OnInit {
   protected readonly showActionsColumn = computed(() =>
     this.pagedAdmissions().some((a) => this.hasRowActions(a)),
   );
+
+  /** The seven columns every list has, the hospital column of the global view and the actions column. */
+  private static readonly FIXED_LIST_COLUMNS = 7;
+
+  /**
+   * QA R117 RT-F-01: how many columns the list shows, so a note about a stay spans all of them
+   * (admissions-inpatient.spec.ts holds it equal to the header's cells).
+   */
+  protected listColumnCount(): number {
+    return (
+      AdmissionsComponent.FIXED_LIST_COLUMNS +
+      (this.isSuperAdmin() && this.globalView() ? 1 : 0) +
+      (this.showActionsColumn() ? 1 : 0)
+    );
+  }
 
   private bedIsHersToFree(a: AdmissionResponse): boolean {
     if (!this.midwifeBedsOnly() || !a.bedId) return true;
@@ -663,7 +691,29 @@ export class AdmissionsComponent implements OnInit {
     );
   }
 
+  /**
+   * QA R117 RT-F-02: a stay opens when the patient is admitted, never ahead of time (the server refuses
+   * a future admission time). The latest time the field takes is the latest the server takes: now plus
+   * its clock tolerance ({@link ADMISSION_CLOCK_TOLERANCE_MS}), at the hospital. A bound of « now » on
+   * this device refused times the server accepts (a ward clock a few minutes ahead of this device's).
+   * Read again each time the field is entered, so a dialog left
+   * open does not refuse the present.
+   */
+  protected readonly admissionTimeMax = signal<string | null>(null);
+
+  protected refreshAdmissionTimeMax(): void {
+    this.admissionTimeMax.set(
+      this.form.hospitalId
+        ? hospitalDateTimeInput(
+            new Date(Date.now() + ADMISSION_CLOCK_TOLERANCE_MS),
+            this.selectedHospitalTimeZone(),
+          )
+        : null,
+    );
+  }
+
   private defaultAdmissionTime(): void {
+    this.refreshAdmissionTimeMax();
     if (this.form.hospitalId && !this.admissionTimeEdited) {
       this.form.admissionDateTime = hospitalDateTimeInput(
         new Date(),
@@ -981,8 +1031,13 @@ export class AdmissionsComponent implements OnInit {
       },
       // The server says why (a nurse as admitting provider, QA D176) in the
       // caller's language; the generic text is the fallback only.
+      // QA R117 RT-F-02: a field refusal (an admission time in the future) is said with the field's name.
       error: (err: HttpErrorResponse) => {
-        this.toast.error(err?.error?.message ?? this.translate.instant('ADMISSIONS.SAVE_FAILED'));
+        this.toast.error(
+          labelledRefusalReason(err, this.translate, ADMISSION_FIELD_LABELS) ??
+            err?.error?.message ??
+            this.translate.instant('ADMISSIONS.SAVE_FAILED'),
+        );
         this.saving.set(false);
       },
     });

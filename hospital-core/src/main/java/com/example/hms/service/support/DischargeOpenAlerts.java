@@ -89,7 +89,20 @@ public class DischargeOpenAlerts {
 
     private String typeOf(ObstetricAlertEscalation row, Locale locale) {
         String key = ObstetricAlertEscalationWorker.typeLabelKey(row.getSourceType(), row.getAlertType());
-        return key == null ? row.getTypeLabel() : localizer.render(key, List.of(), locale);
+        return asHeading(key == null ? row.getTypeLabel() : localizer.render(key, List.of(), locale), locale);
+    }
+
+    /**
+     * QA R117 RT-F-03: an alert's type is worded to follow « Alerte : » inside a sentence, so it starts in
+     * lower case (« rythme cardiaque fœtal »). Here it stands alone as the heading of a list entry, so its
+     * first letter is a capital; the rest is left as written (« NEWS2 »).
+     */
+    private static String asHeading(String label, Locale locale) {
+        if (label == null || label.isEmpty()) {
+            return label;
+        }
+        int end = label.offsetByCodePoints(0, 1);
+        return label.substring(0, end).toUpperCase(locale) + label.substring(end);
     }
 
     private String messageOf(ObstetricAlertEscalation row, Locale locale) {

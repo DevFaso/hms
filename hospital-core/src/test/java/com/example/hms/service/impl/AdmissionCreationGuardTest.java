@@ -52,6 +52,7 @@ class AdmissionCreationGuardTest {
     private static final String PATIENT_REPOSITORY = "com/example/hms/repository/PatientRepository";
     private static final String OPEN_STAY_RULE = "com/example/hms/service/support/OpenStayRule";
     private static final String OPEN_STAYS_READ = "#findOpenStayRowsOfPatient";
+    private static final String STAY_TIME_RULE = "com/example/hms/service/support/StayTimeRule";
     private static final Set<String> OPEN_STATUSES = Set.of("PENDING", "ACTIVE", "ON_LEAVE", "AWAITING_DISCHARGE");
 
     /** The classes that open a stay, each with the one-open-stay check. */
@@ -121,6 +122,42 @@ class AdmissionCreationGuardTest {
                 .as(creator + " goes through OpenStayRule, which takes the lock first")
                 .doesNotContain(ADMISSION_REPOSITORY + OPEN_STAYS_READ, OPEN_STAY_RULE + "#refusal");
         }
+    }
+
+    @Test
+    @DisplayName("QA R117 RT-F-02: every creator refuses a stay that would open in the future")
+    void everyCreatorRefusesAStayOpenedInTheFuture() throws IOException {
+        Map<String, Usage> usage = scan();
+        for (String creator : CREATORS) {
+            assertThat(usage.get(creator).calls())
+                .as(creator + " opens a stay, so it checks the admission time is not in the future")
+                .containsAnyOf(STAY_TIME_RULE + "#requireNotOpenedInFuture", STAY_TIME_RULE + "#opensInFuture");
+        }
+        // The screen is told on the field, in the wording every clinical time uses.
+        assertThat(java.util.Arrays.stream(com.example.hms.payload.dto.AdmissionRequestDTO.class
+                .getDeclaredFields()).filter(f -> f.getName().equals("admissionDateTime")).findFirst().orElseThrow()
+            .isAnnotationPresent(com.example.hms.validation.NotInClinicalFuture.class)).isTrue();
+    }
+
+    @Test
+    @DisplayName("QA R117 RT-F-02: no main code ends a stay before it began")
+    void everyPathThatEndsAStayChecksItsAdmissionTime() throws IOException {
+        Map<String, Usage> usage = scan();
+        Set<String> stampers = new TreeSet<>();
+        usage.forEach((owner, u) -> {
+            if (u.calls().contains(ADMISSION + "#setActualDischargeDateTime")) {
+                stampers.add(owner);
+            }
+        });
+        // The on-screen discharges (direct and by approval) end a stay through Admission.discharge, which
+        // holds the rule itself. Only these write the end time directly:
+        //  - the HL7 A03 discharge, which must ask the entity first;
+        //  - the voided death (QA D1516), which closes nothing new: it dates a stay the death had already
+        //    closed, and recording or voiding a death is never refused over a date.
+        assertThat(stampers).as("the main classes that write a stay's end time themselves")
+            .isEqualTo(new TreeSet<>(Set.of("MllpInboundAdtVisitProjectionServiceImpl", "MortalityServiceImpl")));
+        assertThat(usage.get("MllpInboundAdtVisitProjectionServiceImpl").calls())
+            .contains(ADMISSION + "#endNotBeforeAdmission");
     }
 
     @Test

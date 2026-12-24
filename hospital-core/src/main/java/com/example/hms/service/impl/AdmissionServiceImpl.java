@@ -207,6 +207,9 @@ public class AdmissionServiceImpl implements AdmissionService {
         }
         
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(patient);
+        // QA R117 RT-F-02: a stay opens when she is admitted, never ahead of time (there is no planned stay).
+        // The request DTO says so to the screen; this holds for a caller that does not come through it.
+        com.example.hms.service.support.StayTimeRule.requireNotOpenedInFuture(request.getAdmissionDateTime());
         Staff admittingProvider = staffRepository.findById(request.getAdmittingProviderId())
             .orElseThrow(() -> new ResourceNotFoundException("admission.admittingProvider.notFound", request.getAdmittingProviderId()));
 
