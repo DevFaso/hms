@@ -1165,7 +1165,8 @@
       "PRESCRIBING": "Prescripción",
       "LAB": "Laboratorio",
       "STAYS": "Hospitalizaciones",
-      "BLOOD_BANK": "Banco de sangre"
+      "BLOOD_BANK": "Banco de sangre",
+      "SIGN_IN": "Inicio de sesión"
     },
     "FUNCTION": {
       "DISPENSING": "Dispensación",
@@ -1185,7 +1186,10 @@
       "TRANSFERS": "Traslados",
       "BLOOD_STOCK": "Existencias y grupos sanguíneos",
       "BLOOD_REQUESTS": "Solicitudes de sangre",
-      "TRANSFUSIONS": "Transfusiones a pie de cama"
+      "TRANSFUSIONS": "Transfusiones a pie de cama",
+      "SIGNING_IN": "Inicio y cierre de sesión",
+      "SECOND_STEP": "Segundo paso de inicio de sesión",
+      "ACCOUNT_ACCESS": "Contraseñas y acceso a la cuenta"
     },
     "STATE": {
       "WORKING": "Funciona",
@@ -1210,7 +1214,8 @@
       "SIGNED_WITHOUT_SIGNATURE": "Una receta tiene hora de firma, pero falta el firmante o la prueba de firma.",
       "CRITICAL_RESULT_WITHOUT_ALERT": "Se validó un resultado crítico, pero su alerta nunca se registró.",
       "CLOSED_STAY_HOLDS_BED": "Una estancia se cerró, pero sigue ocupando su cama.",
-      "TRANSFUSION_WITHOUT_SAFEGUARD": "Se registró una transfusión sin una salvaguarda: una sola persona verificó, o la bolsa o el paciente no es el de la solicitud."
+      "TRANSFUSION_WITHOUT_SAFEGUARD": "Se registró una transfusión sin una salvaguarda: una sola persona verificó, o la bolsa o el paciente no es el de la solicitud.",
+      "LOCKOUT_BURST": "Varias cuentas se bloquearon tras contraseñas incorrectas en diez minutos."
     },
     "SPEAKER": {
       "WATCH": "Agente de vigilancia",
@@ -1230,7 +1235,8 @@
       "NOTHING_SEEN": "Nadie ha usado mis funciones hoy.",
       "PART_USED": "Lo que se usó hoy funciona; nadie ha usado lo demás.",
       "NOTED": "Anotado.",
-      "BROKE_ONCE": "Comprobado: falló una vez, y una vez basta para registrarlo."
+      "BROKE_ONCE": "Comprobado: falló una vez, y una vez basta para registrarlo.",
+      "BURST_SEEN": "Comprobado: ocurrió, se repita o no."
     },
     "COLUMN": {
       "NUMBER": "N.º",

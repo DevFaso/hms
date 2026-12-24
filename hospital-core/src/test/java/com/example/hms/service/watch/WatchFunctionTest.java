@@ -57,7 +57,13 @@ class WatchFunctionTest {
         "/transfusions/requests/{requestId}/crossmatch, BLOOD_REQUESTS",
         "/transfusions/o-positive-releases/{decisionId}/countersign, BLOOD_REQUESTS",
         "/transfusions/administrations/{administrationId}/complete, TRANSFUSIONS",
-        "/transfusions/reactions/patient/{patientId}, TRANSFUSIONS"
+        "/transfusions/reactions/patient/{patientId}, TRANSFUSIONS",
+        "/auth/login, SIGNING_IN",
+        "/auth/session/unlock, SIGNING_IN",
+        "/auth/mfa/verify, SECOND_STEP",
+        "/auth/password/reset, ACCOUNT_ACCESS",
+        "/auth/me/change-password, ACCOUNT_ACCESS",
+        "/auth/credentials/recovery, ACCOUNT_ACCESS"
     })
     void aWatchedRouteHasItsFunction(String route, WatchFunction function) {
         assertThat(WatchFunction.ofRoute(route)).contains(function);
@@ -67,6 +73,8 @@ class WatchFunctionTest {
     void otherRoutesAreNotWatched() {
         assertThat(WatchFunction.ofRoute("/patients/{id}")).isEmpty();
         assertThat(WatchFunction.ofRoute("/pharmacy/dispensers")).isEmpty();
+        assertThat(WatchFunction.ofRoute("/auth/ping")).as("asked all the time: it would push the others out").isEmpty();
+        assertThat(WatchFunction.ofRoute("/auth/token/refresh")).isEmpty();
         assertThat(WatchFunction.ofRoute(null)).isEmpty();
     }
 }

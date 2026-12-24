@@ -7,5 +7,6 @@ public enum WatchAgentName {
     PRESCRIBING,
     LAB,
     STAYS,
-    BLOOD_BANK
+    BLOOD_BANK,
+    SIGN_IN
 }

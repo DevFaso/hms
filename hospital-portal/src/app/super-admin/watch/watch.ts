@@ -376,15 +376,12 @@ export class WatchComponent {
     const failedOnce =
       once && (finding.rule === 'SERVER_ERROR' || finding.rule === 'DATABASE_REFUSAL');
     const brokeOnce = once && finding.rule === 'CHECK_FAILED';
+    const burst = finding.rule === 'LOCKOUT_BURST';
     return [
       ...steps,
       {
         speaker: 'WATCH',
-        textKey: failedOnce
-          ? 'WATCH.STEP.FAILED_ACTION'
-          : brokeOnce
-            ? 'WATCH.STEP.BROKE_ONCE'
-            : 'WATCH.STEP.REPEATED',
+        textKey: this.checkedKey(failedOnce, brokeOnce, burst),
       },
       finding.fixedInPullRequest
         ? {
@@ -394,6 +391,13 @@ export class WatchComponent {
           }
         : { speaker: 'MAIN', textKey: `WATCH.STEP.${finding.status}` },
     ];
+  }
+
+  /** What the watch agent answers when a finding is confirmed. */
+  private checkedKey(failedOnce: boolean, brokeOnce: boolean, burst: boolean): string {
+    if (burst) return 'WATCH.STEP.BURST_SEEN';
+    if (failedOnce) return 'WATCH.STEP.FAILED_ACTION';
+    return brokeOnce ? 'WATCH.STEP.BROKE_ONCE' : 'WATCH.STEP.REPEATED';
   }
 
   download(): void {

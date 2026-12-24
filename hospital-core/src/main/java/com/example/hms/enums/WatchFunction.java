@@ -23,7 +23,10 @@ public enum WatchFunction {
     TRANSFERS(WatchAgentName.STAYS),
     BLOOD_STOCK(WatchAgentName.BLOOD_BANK),
     BLOOD_REQUESTS(WatchAgentName.BLOOD_BANK),
-    TRANSFUSIONS(WatchAgentName.BLOOD_BANK);
+    TRANSFUSIONS(WatchAgentName.BLOOD_BANK),
+    SIGNING_IN(WatchAgentName.SIGN_IN),
+    SECOND_STEP(WatchAgentName.SIGN_IN),
+    ACCOUNT_ACCESS(WatchAgentName.SIGN_IN);
 
     private static final String TRANSFUSION_ROOT = "/transfusions";
     private static final Map<String, WatchFunction> ROOTS = Map.ofEntries(
@@ -62,7 +65,18 @@ public enum WatchFunction {
         Map.entry("/order-sets", ADMISSIONS),
         Map.entry("/discharge-approvals", DISCHARGES),
         Map.entry("/discharge-summaries", DISCHARGES),
-        Map.entry("/transfers", TRANSFERS));
+        Map.entry("/transfers", TRANSFERS),
+        Map.entry("/auth/login", SIGNING_IN),
+        Map.entry("/auth/logout", SIGNING_IN),
+        Map.entry("/auth/session", SIGNING_IN),
+        Map.entry("/auth/verify-password", SIGNING_IN),
+        Map.entry("/auth/mfa", SECOND_STEP),
+        Map.entry("/auth/password", ACCOUNT_ACCESS),
+        Map.entry("/auth/username", ACCOUNT_ACCESS),
+        Map.entry("/auth/request-reset", ACCOUNT_ACCESS),
+        Map.entry("/auth/reset-password", ACCOUNT_ACCESS),
+        Map.entry("/auth/me", ACCOUNT_ACCESS),
+        Map.entry("/auth/credentials", ACCOUNT_ACCESS));
 
     private final WatchAgentName agent;
 

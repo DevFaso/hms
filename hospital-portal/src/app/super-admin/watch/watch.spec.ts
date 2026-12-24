@@ -152,6 +152,82 @@ describe('WatchComponent', () => {
     fixture.destroy();
   }));
 
+  it('holds seven agents, each beside its own functions, and grows with its fuller side', fakeAsync(() => {
+    const names = [
+      'PHARMACY',
+      'BILLING',
+      'PRESCRIBING',
+      'LAB',
+      'STAYS',
+      'BLOOD_BANK',
+      'SIGN_IN',
+    ] as const;
+    const functions = [
+      'DISPENSING',
+      'STOCK',
+      'PHARMACY_SALES',
+      'INVOICES',
+      'CASH_DESK',
+      'INSURER_CLAIMS',
+      'PRESCRIPTIONS',
+      'REFILLS',
+      'MEDICINE_CHECKS',
+      'LAB_ORDERS',
+      'LAB_RESULTS',
+      'LAB_BENCH',
+      'ADMISSIONS',
+      'DISCHARGES',
+      'TRANSFERS',
+      'BLOOD_STOCK',
+      'BLOOD_REQUESTS',
+      'TRANSFUSIONS',
+      'SIGNING_IN',
+      'SECOND_STEP',
+      'ACCOUNT_ACCESS',
+    ] as const;
+    service.overview.and.returnValue(
+      of(
+        overview({
+          functions: functions.map((name, index) => ({
+            agent: names[Math.floor(index / 3)],
+            function: name,
+            state: 'WORKING',
+            usesToday: 1,
+          })),
+          findings: [
+            finding({
+              agent: 'SIGN_IN',
+              function: 'SIGNING_IN',
+              rule: 'LOCKOUT_BURST',
+              severity: 'HIGH',
+              httpMethod: 'LOCK',
+              route: 'account-locks',
+            }),
+          ],
+        }),
+      ),
+    );
+    const el = open();
+    const page = fixture.componentInstance;
+
+    expect(el.querySelectorAll('.knot').length).toBe(21);
+    expect(page.agents().map((agent) => agent.x)).toEqual([31, 69, 31, 69, 31, 69, 31]);
+    const places = [...page.knots(), ...page.agents()].map((place) => `${place.x}:${place.y}`);
+    expect(new Set(places).size).withContext('no two share a place').toBe(places.length);
+    for (const place of [...page.knots(), ...page.agents()]) {
+      expect(place.y).toBeGreaterThan(0);
+      expect(place.y).toBeLessThan(100);
+    }
+    expect(page.graphRows()).withContext('four agents on the fuller side').toBe(12);
+    expect(page.steps(page.overview()!.findings[0]).map((step) => step.textKey)).toEqual([
+      'WATCH.RULE.LOCKOUT_BURST',
+      'WATCH.STEP.ASK',
+      'WATCH.STEP.BURST_SEEN',
+      'WATCH.STEP.CONFIRMED',
+    ]);
+    fixture.destroy();
+  }));
+
   it('says that everything works only of an agent whose every function was used', fakeAsync(() => {
     service.overview.and.returnValue(
       of(
