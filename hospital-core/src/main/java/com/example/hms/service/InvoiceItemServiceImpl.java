@@ -288,14 +288,13 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
     public InvoiceItemResponseDTO updateInvoiceItem(UUID id, InvoiceItemRequestDTO dto, Locale locale) {
         requireWholePrice(dto.getUnitPrice());
         requireLineTotalInRange(dto.getUnitPrice(), dto.getQuantity());
-        InvoiceItem item = invoiceItemRepository.findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY, id));
         // A line stays on its invoice: moving it would leave the old total stale.
-        UUID invoiceId = item.getBillingInvoice().getId();
+        UUID invoiceId = invoiceOf(id);
         if (dto.getBillingInvoiceId() != null && !dto.getBillingInvoiceId().equals(invoiceId)) {
             throw new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY, id);
         }
         BillingInvoice invoice = invoiceToWrite(invoiceId, INVOICE_ITEM_NOT_FOUND_KEY, id);
+        InvoiceItem item = lineOnceLocked(id);
         UserRoleHospitalAssignment assignment = dto.getAssignmentId() == null && item.getAssignment() != null
             ? item.getAssignment()
             : resolveAssignment(dto.getAssignmentId(), invoice);
@@ -531,10 +530,9 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
     @Override
     @Transactional
     public void deleteInvoiceItem(UUID id, String rawReason, Locale locale) {
-        InvoiceItem item = invoiceItemRepository.findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY, id));
-        UUID invoiceId = item.getBillingInvoice().getId();
+        UUID invoiceId = invoiceOf(id);
         BillingInvoice invoice = invoiceToWrite(invoiceId, INVOICE_ITEM_NOT_FOUND_KEY, id);
+        InvoiceItem item = lineOnceLocked(id);
         boolean tariffLine = com.example.hms.mapper.InvoiceItemMapper.tariffUnitPriceOf(item) != null;
         String reason = rawReason == null ? "" : rawReason.trim();
         if (reason.isEmpty()) {
@@ -603,16 +601,29 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
      * The draft whose lines are about to change. Review of #1783: locked before it is read (its visit first, the
      * order a checkout uses), so a cancellation, an issue, a payment or a move made at the same moment is seen
      * here, and saving the totals never writes back what the invoice was before it. An invoice of another hospital is
-     * answered as not found (no probe).
+     * answered as not found (no probe), and is not locked.
      */
     private BillingInvoice invoiceToWrite(UUID invoiceId, String missKey, Object missArg) {
         if (episodeFee != null) {
             episodeFee.lockVisitOf(invoiceId, actingScopeResolver.requirePinned());
         }
-        UUID hospitalId = actingScopeResolver.requirePinned();
-        return requireTakesLines(billingInvoiceRepository.findLockedById(invoiceId)
-            .filter(found -> found.getHospital() != null && hospitalId.equals(found.getHospital().getId()))
+        return requireTakesLines(billingInvoiceRepository
+            .findLockedAtHospital(invoiceId, actingScopeResolver.requirePinned())
             .orElseThrow(() -> new ResourceNotFoundException(missKey, missArg)));
+    }
+
+    private UUID invoiceOf(UUID lineId) {
+        return invoiceItemRepository.findInvoiceIdOf(lineId)
+            .orElseThrow(() -> new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY, lineId));
+    }
+
+    /**
+     * The line, read after its invoice is locked: a price-list link or a price another cashier just gave it decides
+     * who may remove it and what the removal records. One removed meanwhile is not found.
+     */
+    private InvoiceItem lineOnceLocked(UUID lineId) {
+        return invoiceItemRepository.findById(lineId)
+            .orElseThrow(() -> new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY, lineId));
     }
 
     /** A cancelled, issued or fully paid invoice takes no line changes. */

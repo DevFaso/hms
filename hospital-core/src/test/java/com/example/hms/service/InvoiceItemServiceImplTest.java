@@ -72,7 +72,12 @@ class InvoiceItemServiceImplTest {
         callerAssignment.setId(UUID.randomUUID());
         callerAssignment.setHospital(hospital);
         when(invoiceRepository.findById(invoice.getId())).thenReturn(Optional.of(invoice));
-        when(invoiceRepository.findLockedById(invoice.getId())).thenReturn(Optional.of(invoice));
+        // As the queries do: at the invoice's own hospital, and the line's invoice by its id.
+        org.mockito.Mockito.lenient().when(invoiceRepository.findLockedAtHospital(any(), any())).thenAnswer(call ->
+            invoiceRepository.findById(call.getArgument(0)).filter(found -> found.getHospital().getId()
+                .equals(call.getArgument(1))));
+        org.mockito.Mockito.lenient().when(itemRepository.findInvoiceIdOf(any())).thenAnswer(call ->
+            itemRepository.findById(call.getArgument(0)).map(line -> line.getBillingInvoice().getId()));
         when(actingScopeResolver.requirePinned()).thenReturn(HOSPITAL_ID);
         when(roleValidator.getCurrentUserId()).thenReturn(callerId);
         when(assignmentRepository.findAllByUser_IdAndHospital_IdAndActiveTrue(callerId, HOSPITAL_ID))

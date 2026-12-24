@@ -33,6 +33,11 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
     @Query("SELECT bi FROM BillingInvoice bi WHERE bi.id = :id")
     Optional<BillingInvoice> findLockedById(@Param("id") UUID id);
 
+    /** The same at one hospital: another hospital's invoice answers like an unknown one, and is not locked. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT bi FROM BillingInvoice bi WHERE bi.id = :id AND bi.hospital.id = :hospitalId")
+    Optional<BillingInvoice> findLockedAtHospital(@Param("id") UUID id, @Param("hospitalId") UUID hospitalId);
+
     /** The visit an invoice bills, without loading the invoice: the visit is locked before it. */
     @Query("SELECT bi.encounter.id FROM BillingInvoice bi WHERE bi.id = :id")
     Optional<UUID> findEncounterIdOf(@Param("id") UUID id);

@@ -330,7 +330,7 @@ class EpisodeFeePostgresIT {
     /** What the line service does on a removal: the locks, the question, the line; answers whether it was the last. */
     private boolean removeConsultation(UUID invoiceId) {
         guard.lockVisitOf(invoiceId, hospital);
-        BillingInvoice invoice = invoices.findLockedById(invoiceId).orElseThrow();
+        BillingInvoice invoice = invoices.findLockedAtHospital(invoiceId, hospital).orElseThrow();
         var line = invoice.getInvoiceItems().iterator().next();
         guard.requireLineNotReliedOn(line, invoice);
         boolean last = guard.isLastOfTheEpisode(line, invoice);
@@ -404,12 +404,16 @@ class EpisodeFeePostgresIT {
             UUID.class, id);
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            UUID invoiceId = items.findById(lineId).orElseThrow().getBillingInvoice().getId();
-            CompletableFuture.runAsync(() -> jdbc.update(
-                "UPDATE billing.billing_invoices SET encounter_id = ?, status = 'CANCELLED' WHERE id = ?", other, id))
-                .join();
+            UUID invoiceId = items.findInvoiceIdOf(lineId).orElseThrow();
+            CompletableFuture.runAsync(() -> {
+                jdbc.update("UPDATE billing.billing_invoices SET encounter_id = ?, status = 'CANCELLED' WHERE id = ?",
+                    other, id);
+                jdbc.update("UPDATE billing.invoice_items SET quantity = 2, total_price = 10000 WHERE id = ?", lineId);
+            }).join();
+            assertThat(invoices.findLockedAtHospital(invoiceId, UUID.randomUUID())).as("another hospital").isEmpty();
             guard.lockVisitOf(invoiceId, hospital);
-            BillingInvoice invoice = invoices.findLockedById(invoiceId).orElseThrow();
+            BillingInvoice invoice = invoices.findLockedAtHospital(invoiceId, hospital).orElseThrow();
+            assertThat(items.findById(lineId).orElseThrow().getQuantity()).isEqualTo(2);
             assertThat(invoice.getStatus()).isEqualTo(com.example.hms.enums.InvoiceStatus.CANCELLED);
             assertThat(invoice.getEncounter().getId()).isEqualTo(other);
         });
