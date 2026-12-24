@@ -2655,11 +2655,23 @@ describe('BillingComponent', () => {
       expect(toastSpy.success).toHaveBeenCalled();
     });
 
+    it('QA r117 M-03: a refused line removal says why', () => {
+      const why = 'Ajoutez d’abord la consultation sur la facture d’ENC-2.';
+      const refused = () => throwError(() => ({ status: 400, error: { message: why } }));
+      fixture.detectChanges();
+      component.viewInvoice(component.invoices()[0]);
+      billingSpy.deleteInvoiceItem.and.callFake(refused);
+      component.removeLineReason.set('Erreur');
+      component.confirmRemoveTariffLine({ id: 'line-1' } as never);
+      expect(toastSpy.error).toHaveBeenCalledOnceWith(why);
+      expect(component.itemSaving()).toBeFalse();
+    });
+
     it('reports a refused confirmation', () => {
       fixture.detectChanges();
       component.viewInvoice(component.invoices()[0]);
       billingSpy.confirmPayment.and.returnValue(
-        throwError(() => ({ error: { message: 'already confirmed' } })),
+        throwError(() => ({ status: 409, error: { message: 'already confirmed' } })),
       );
       component.confirmPendingPayment(pending);
       expect(toastSpy.error).toHaveBeenCalledWith('already confirmed');

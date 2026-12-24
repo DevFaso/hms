@@ -636,7 +636,7 @@ export class BillingComponent implements OnInit {
       error: (err: HttpErrorResponse) => {
         this.adjustmentReversalSaving.set(false);
         this.toast.error(
-          err.error?.message ?? this.translate.instant('BILLING.ADJUSTMENT_REVERSAL_FAILED'),
+          refusalReason(err) ?? this.translate.instant('BILLING.ADJUSTMENT_REVERSAL_FAILED'),
         );
       },
     });
@@ -702,7 +702,7 @@ export class BillingComponent implements OnInit {
         error: (err: HttpErrorResponse) => {
           this.adjustmentSaving.set(false);
           this.toast.error(
-            err.error?.message ?? this.translate.instant('BILLING.ADJUSTMENT_FAILED'),
+            refusalReason(err) ?? this.translate.instant('BILLING.ADJUSTMENT_FAILED'),
           );
         },
       });
@@ -965,7 +965,7 @@ export class BillingComponent implements OnInit {
         }
         // QA D529: the stay already has an invoice. Billed twice only on purpose.
         if (!this.editing() && err.status === 409 && !this.form.supplementary) {
-          const why = err.error?.message ?? '';
+          const why = refusalReason(err) ?? '';
           // QA D1229: the in-app confirmation, never the browser's.
           void this.confirmService
             .ask({ titleKey: 'BILLING.SUPPLEMENTARY_CONFIRM', message: why })
@@ -1440,7 +1440,7 @@ export class BillingComponent implements OnInit {
         error: (err: HttpErrorResponse) => {
           this.itemSaving.set(false);
           this.toast.error(
-            err.error?.message ?? this.translate.instant('BILLING.ITEM_SAVE_FAILED'),
+            refusalReason(err) ?? this.translate.instant('BILLING.ITEM_SAVE_FAILED'),
           );
         },
       });
@@ -1575,7 +1575,7 @@ export class BillingComponent implements OnInit {
         error: (err: HttpErrorResponse) => {
           this.itemSaving.set(false);
           this.toast.error(
-            err.error?.message ?? this.translate.instant('BILLING.ITEM_SAVE_FAILED'),
+            refusalReason(err) ?? this.translate.instant('BILLING.ITEM_SAVE_FAILED'),
           );
         },
       });
@@ -1634,7 +1634,7 @@ export class BillingComponent implements OnInit {
       },
       error: (err: HttpErrorResponse) => {
         this.itemSaving.set(false);
-        this.toast.error(err.error?.message ?? this.translate.instant('BILLING.ITEM_SAVE_FAILED'));
+        this.toast.error(refusalReason(err) ?? this.translate.instant('BILLING.ITEM_SAVE_FAILED'));
       },
     });
   }
@@ -1684,7 +1684,7 @@ export class BillingComponent implements OnInit {
       },
       error: (err: HttpErrorResponse) => {
         this.paymentActionBusy.set(false);
-        this.toast.error(err.error?.message ?? this.translate.instant('BILLING.PAYMENT_FAILED'));
+        this.toast.error(refusalReason(err) ?? this.translate.instant('BILLING.PAYMENT_FAILED'));
       },
     });
   }
@@ -1755,7 +1755,7 @@ export class BillingComponent implements OnInit {
       },
       error: (err: HttpErrorResponse) => {
         this.paymentActionBusy.set(false);
-        this.toast.error(err.error?.message ?? this.translate.instant('BILLING.PAYMENT_FAILED'));
+        this.toast.error(refusalReason(err) ?? this.translate.instant('BILLING.PAYMENT_FAILED'));
       },
     });
   }
@@ -1930,7 +1930,7 @@ export class BillingComponent implements OnInit {
           this.toast.error(
             err.status === 503
               ? this.translate.instant('BILLING.EMAIL_UNAVAILABLE')
-              : (err.error?.message ?? this.translate.instant('BILLING.EMAIL_FAILED')),
+              : (refusalReason(err) ?? this.translate.instant('BILLING.EMAIL_FAILED')),
           );
         },
       });
@@ -2074,7 +2074,7 @@ export class BillingComponent implements OnInit {
             this.toast.warning(this.translate.instant(PAYMENT_OUTCOME_UNKNOWN_KEY));
           } else {
             this.toast.error(
-              err.error?.message ?? this.translate.instant('BILLING.PAYMENT_FAILED'),
+              refusalReason(err) ?? this.translate.instant('BILLING.PAYMENT_FAILED'),
             );
           }
           // QA D1466: a refusal may have credited the copay: the row must say what stands now.
