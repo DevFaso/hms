@@ -179,6 +179,64 @@ class DispenseUnitFormsTest {
         assertThat(DispenseUnitForms.isSingleDoseSubstitute(order, lot)).isEqualTo(expected);
     }
 
+    /**
+     * S1777-3: a dose that is not swallowed fits only the same dose. An order in « comprimé » was accepted against
+     * stock counted in « suppositoire » or « ovule » because all three are solid doses.
+     */
+    @ParameterizedTest(name = "{0} from a {1} lot is refused")
+    @CsvSource({"comprimé, suppositoire", "comprimé, ovule", "suppositoire, comprimé", "ovule, gélule",
+        "gélules, Suppositoires", "tablet, suppository", "tablets, suppositories", "capsule, pessary",
+        "tablet, pessaries", "comprimido, supositorio", "cápsula, óvulo", "comprimidos, óvulos", "cp, pessaire",
+        "suppositoire, ovule", "ovule, suppositoire", "suppository, pessary", "supositorio, óvulo",
+        "comprimé, comprimé vaginal", "comprimé vaginal, comprimé", "comprimés, comprimés vaginaux",
+        "gélule, capsule vaginale", "tablet, vaginal tablet", "comprimido, comprimido vaginal",
+        "gélule, gélule rectale", "capsule, rectal capsule", "comprimé vaginal, gélule rectale",
+        "ovule, comprimé vaginal", "comprimé pelliculé, suppositoire", "comprimé gynécologique, comprimé"})
+    void aDoseThatIsNotSwallowedFitsOnlyTheSameDose(String fill, String lot) {
+        assertThat(DispenseUnitForms.fits(fill, lot)).isFalse();
+        assertThatThrownBy(() -> DispenseUnitForms.requireCompatible(fill, lot))
+            .isInstanceOf(BusinessException.class)
+            .extracting("messageKey").isEqualTo("pharmacy.dispense.unitMismatch");
+        // Nor is one a substitute for the other, with or without a reason.
+        assertThat(DispenseUnitForms.isSingleDoseSubstitute(fill, lot)).isFalse();
+    }
+
+    /** S1777-3: the same dose in another language, plural or wording still fits; a tablet still fits a capsule. */
+    @ParameterizedTest(name = "{0} from a {1} lot is accepted")
+    @CsvSource({"suppositoire, Suppositoires", "suppository, suppositoire", "suppositories, supositorio",
+        "ovule, Ovules", "óvulo, ovule", "pessary, ovule", "pessaries, pessaire", "pesario, óvulos",
+        "comprimé vaginal, comprimés vaginaux", "vaginal tablet, comprimé vaginal", "comprimido vaginal, vaginal tablets",
+        "gélule rectale, rectal capsule", "comprimé, gélule", "comprimé pelliculé, cp", "tablet, cápsula"})
+    void theSameDoseStillFits(String fill, String lot) {
+        assertThat(DispenseUnitForms.fits(fill, lot)).isTrue();
+    }
+
+    /** S1777-3: a box of suppositories is no pack of tablets, nor a box of ovules one of suppositories. */
+    @ParameterizedTest(name = "a {1} lot is no pack of {0} (product form {2})")
+    @CsvSource({"comprimé, boîte de 10 suppositoires, ", "comprimé, boîte de 6 ovules, ", "ovule, boîte, SUPPOSITORY",
+        "ovule, boîte de 10 suppositoires, ", "comprimé, boîte de 6 comprimés vaginaux, ", "pessary, box, TABLET"})
+    void aPackOfAnotherDoseIsNoPackOfIt(String order, String lot, String form) {
+        assertThat(DispenseUnitForms.isPackOfOrderUnit(order, lot, form)).isFalse();
+    }
+
+    /** S1777-3: a box of the same dose still is its pack. */
+    @ParameterizedTest(name = "a {1} lot is a pack of {0} (product form {2})")
+    @CsvSource({"suppositoire, boîte de 10 suppositoires, SUPPOSITORY", "suppositoire, boîte, SUPPOSITORY",
+        "ovule, boîte de 6 ovules, ", "comprimé vaginal, boîte de 6 comprimés vaginaux, "})
+    void aPackOfTheSameDoseStillIsItsPack(String order, String lot, String form) {
+        assertThat(DispenseUnitForms.isPackOfOrderUnit(order, lot, form)).isTrue();
+    }
+
+    /** S1777-4: whether two units name the same pack. */
+    @ParameterizedTest(name = "« {0} » names the same pack as « {1} »: {2}")
+    @CsvSource({"plaquette, plaquette de 10 comprimés, true", "Blisters, plaquette de 10, true",
+        "plaquette de 10 cp, plaquette de 10 comprimés, true", "boîte, plaquette de 10, false",
+        "plaquette de 14 comprimés, plaquette de 10 comprimés, false", "box, boîte, true", "boîte, flacon, false",
+        "plaquette, comprimé, false"})
+    void whetherTwoUnitsNameTheSamePack(String a, String b, boolean same) {
+        assertThat(DispenseUnitForms.namesSamePack(a, b)).isEqualTo(same);
+    }
+
     private static InventoryItem stock(String unit, boolean controlled) {
         MedicationCatalogItem drug = new MedicationCatalogItem();
         drug.setForm("TABLET");

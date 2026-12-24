@@ -507,13 +507,24 @@ public class InventoryServiceImpl implements InventoryService {
         }
         // A pack of one is the stock's own unit, which the check above read.
         String packUnit = perPack == 1 ? "" : trimmedOrEmpty(dto.getPackUnit());
+        boolean alreadyInUnits = alreadyInUnits(item, unit, dto.getAlreadyInUnits());
+        String countedIn = trimmedOrEmpty(item.getUnit());
+        if (!alreadyInUnits && !packUnit.isEmpty() && DispenseUnitForms.namesAPack(countedIn)) {
+            // S1777-4: stock counted in packs is counted in ITS pack. « boîte » typed for blisters of 10 renamed
+            // the pack, and an order written in boxes then left at the blister's size. Another pack is refused;
+            // the same pack keeps the item's own name for it. A unit that names no pack (« UNIT ») decides nothing.
+            if (!DispenseUnitForms.namesSamePack(packUnit, countedIn)) {
+                throw new com.example.hms.exception.FieldBusinessException("packUnit", "pharmacy.pack.nameNotTheStocks",
+                        packUnit, countedIn);
+            }
+            packUnit = countedIn;
+        }
         if (packUnit.isEmpty()) {
-            packUnit = trimmedOrEmpty(item.getUnit());
+            packUnit = countedIn;
         }
         if (packUnit.isEmpty()) {
             packUnit = "pack";
         }
-        boolean alreadyInUnits = alreadyInUnits(item, unit, dto.getAlreadyInUnits());
         requireAsLabelled(packUnit, unit, perPack);
         if (!alreadyInUnits) {
             // Stock counted in packs: its own label decides, not only the name the request gives the pack.
