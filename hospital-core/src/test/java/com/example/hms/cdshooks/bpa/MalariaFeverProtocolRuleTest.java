@@ -208,6 +208,23 @@ class MalariaFeverProtocolRuleTest {
     }
 
     @Test
+    void aSupplyHistoryThatWasNotReadIsOneWithNoHandOver() {
+        // Waiting for its medicine, written three days ago, nothing handed over: no treatment, and no failure.
+        Prescription old = waiting(PrescriptionStatus.PENDING_STOCK, 3, "3 jours");
+        assertThat(MalariaFeverProtocolRule.isTreatmentNow(old, null)).isFalse();
+        assertThat(MalariaFeverProtocolRule.isTreatmentNow(old, BpaRuleContext.OrderSupply.NONE)).isFalse();
+        assertThat(rule.hasActiveAntimalarial(List.of(old), null)).isFalse();
+        // Written today, it is fresh whatever was read.
+        Prescription fresh = waiting(PrescriptionStatus.PENDING_STOCK, 0, "3 jours");
+        assertThat(MalariaFeverProtocolRule.isTreatmentNow(fresh, null)).isTrue();
+        // An order with no date on record counts as treatment, as before.
+        Prescription undated = prescription("Coartem");
+        undated.setStatus(PrescriptionStatus.PENDING_STOCK);
+        assertThat(MalariaFeverProtocolRule.isTreatmentNow(undated, null)).isTrue();
+        assertThat(rule.hasActiveAntimalarial(List.of(undated), null)).isTrue();
+    }
+
+    @Test
     void anOrderPartlySuppliedThenWaitingForStockFollowsItsCourseFromTheLastHandOver() {
         // Signed two days ago, part handed over yesterday, the rest out of stock: the patient is taking it.
         Prescription partly = waiting(PrescriptionStatus.PENDING_STOCK, 2, "3 jours");

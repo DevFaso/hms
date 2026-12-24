@@ -137,10 +137,11 @@ public class MalariaFeverProtocolRule implements BpaRule {
     }
 
     boolean hasActiveAntimalarial(List<Prescription> prescriptions, Map<UUID, OrderSupply> supply) {
+        Map<UUID, OrderSupply> read = supply == null ? Map.of() : supply;
         return prescriptions.stream().anyMatch(p ->
             ChartWords.anyIn(p.getMedicationName(), ANTIMALARIAL_HINTS)
                 && isTreatmentNow(p, p.getId() == null ? OrderSupply.NONE
-                    : supply.getOrDefault(p.getId(), OrderSupply.NONE)));
+                    : read.getOrDefault(p.getId(), OrderSupply.NONE)));
     }
 
     /**
@@ -154,7 +155,9 @@ public class MalariaFeverProtocolRule implements BpaRule {
      * time medicine was handed over. The second was released now, whatever its signing date says: it is fresh from
      * the release.
      */
-    static boolean isTreatmentNow(Prescription order, OrderSupply supply) {
+    static boolean isTreatmentNow(Prescription order, OrderSupply supplyRead) {
+        // No supply history read is the history of an order nothing was handed over for.
+        OrderSupply supply = supplyRead == null ? OrderSupply.NONE : supplyRead;
         LocalDateTime started = DrugDrugInteractionRule.lastStarted(order);
         if (started == null) {
             return true;
@@ -167,15 +170,20 @@ public class MalariaFeverProtocolRule implements BpaRule {
             if (!released.isBefore(now.minus(AWAITING_SUPPLY_COUNTS_FOR))) {
                 return true;
             }
-            LocalDateTime dispensed = supply.lastDispensedAt();
-            return dispensed != null && courseRuns(order, dispensed, now);
+            return courseRuns(order, supply.lastDispensedAt(), now);
         }
         LocalDate end = DrugDrugInteractionRule.courseEnd(order);
         return end != null ? !end.isBefore(now.toLocalDate()) : !started.isBefore(now.minus(UNSTATED_COURSE));
     }
 
-    /** The course counted from {@code from}: to its stated end, or for {@link #UNSTATED_COURSE} when it states none. */
+    /**
+     * The course counted from {@code from}: to its stated end, or for {@link #UNSTATED_COURSE} when it states none.
+     * No hand-over on record ({@code from} is null) is no course running.
+     */
     private static boolean courseRuns(Prescription order, LocalDateTime from, LocalDateTime now) {
+        if (from == null) {
+            return false;
+        }
         LocalDate end = DrugDrugInteractionRule.courseEndFrom(order, from);
         return end != null ? !end.isBefore(now.toLocalDate()) : !from.isBefore(now.minus(UNSTATED_COURSE));
     }
