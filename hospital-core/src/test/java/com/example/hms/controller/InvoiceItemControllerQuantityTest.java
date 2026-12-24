@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class InvoiceItemControllerQuantityTest {
 
     private static final String LINE = "{\"billingInvoiceId\":\"%s\",\"itemDescription\":\"QA\","
-        + "\"quantity\":%s,\"unitPrice\":1000,\"itemCategory\":\"SERVICE\"}";
+        + "\"quantity\":%s,\"unitPrice\":1000,\"itemCategory\":\"SERVICE\",\"seenState\":\"shown\"}";
 
     private final InvoiceItemService service = mock(InvoiceItemService.class);
     private final MockMvc mvc = MockMvcBuilders

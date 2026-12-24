@@ -2558,19 +2558,181 @@ describe('PrescriptionsComponent — signing', () => {
       );
     });
 
-    it('« choose another item » opens the catalogue on the same medicine', () => {
-      const host = blockedOnce();
+    /** Every save of « Paracétamol 1 g » on the 500 mg item is refused, as the server refuses it. */
+    function blockedWhileTheNameContradicts(extraCards: unknown[] = []): HTMLElement {
+      sent = [];
+      prescriptionService.create.and.callFake((req) => {
+        sent.push({ ...req });
+        const linksTheSameItem =
+          req.medicationName === 'Paracétamol 1 g' &&
+          req.strengthConflictResolution !== 'WITHOUT_CATALOGUE_ITEM';
+        return linksTheSameItem
+          ? throwError(
+              () =>
+                new HttpErrorResponse({
+                  status: 400,
+                  error: {
+                    message: strengthCard.summary,
+                    cdsAdvisories: [strengthCard, ...extraCards],
+                  },
+                }),
+            )
+          : of(rx('rx-9', 'DRAFT'));
+      });
+      component.openCreate();
+      component.form = {
+        ...component.form,
+        medicationName: 'Paracétamol 1 g',
+        frequency: 'q6h',
+        quantity: 10,
+      } as never;
+      component.submitForm();
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    const tablet500 = { id: 'cat-500', nameFr: 'Paracétamol', strength: '500', strengthUnit: 'mg' };
+    const tablet1000 = { id: 'cat-1000', nameFr: 'Paracétamol', strength: '1', strengthUnit: 'g' };
+
+    it('« choose another item » opens the catalogue and leaves the name, the item and the alert as they are', () => {
+      const host = blockedWhileTheNameContradicts();
 
       host
         .querySelector<HTMLButtonElement>('[data-testid="cds-strength-choose-other-item"]')
         ?.click();
+      fixture.detectChanges();
 
-      expect(component.form.medicationName).toBe('Paracétamol');
-      expect(component.form.medicationCatalogItemId).toBeNull();
-      expect(component.form.strengthConflictResolution).toBe('CHOOSE_OTHER_ITEM');
-      expect(component.form.strengthConflictName).toBe('Paracétamol 1 g');
-      expect(component.cdsCriticalBlocked()).toBeFalse();
+      // The search text is the medicine; the prescribed name still states its strength.
+      expect(component.form.medicationName).toBe('Paracétamol 1 g');
+      expect(component.catalogSearchState()).toBe('loading');
+      expect(component.form.strengthConflictResolution).toBeUndefined();
+      expect(component.cdsCriticalBlocked()).toBeTrue();
+      expect(host.querySelector('[data-testid="cds-strength-conflict"]')).not.toBeNull();
+      expect(host.querySelector('[data-testid="cds-strength-choosing"]')).not.toBeNull();
       expect(sent.length).toBe(1);
+    });
+
+    it('« choose another item » then Save without selecting stays blocked, the stated strength kept', () => {
+      const host = blockedWhileTheNameContradicts();
+      host
+        .querySelector<HTMLButtonElement>('[data-testid="cds-strength-choose-other-item"]')
+        ?.click();
+      // The only match is the item of the alert, and nothing is picked.
+      component.catalogOptions.set([tablet500 as never]);
+
+      component.submitForm();
+      fixture.detectChanges();
+
+      // The order went as it was written, with no answer, and was refused again.
+      expect(sent.length).toBe(2);
+      expect(sent[1]['medicationName']).toBe('Paracétamol 1 g');
+      expect(sent[1]['strengthConflictResolution']).toBeUndefined();
+      expect(component.cdsCriticalBlocked()).toBeTrue();
+      expect(host.querySelector('[data-testid="cds-strength-conflict"]')).not.toBeNull();
+      expect(prescriptionService.create.calls.count()).toBe(2);
+    });
+
+    it('picking a different item answers the alert; the save says which item it was raised on', () => {
+      const host = blockedWhileTheNameContradicts();
+      host
+        .querySelector<HTMLButtonElement>('[data-testid="cds-strength-choose-other-item"]')
+        ?.click();
+      component.catalogOptions.set([tablet500 as never, tablet1000 as never]);
+
+      component.selectCatalogItem('cat-1000');
+      fixture.detectChanges();
+
+      expect(component.form.medicationCatalogItemId).toBe('cat-1000');
+      expect(component.form.strengthConflictResolution).toBe('CHOOSE_OTHER_ITEM');
+      expect(component.cdsCriticalBlocked()).toBeFalse();
+      expect(host.querySelector('[data-testid="cds-strength-conflict"]')).toBeNull();
+
+      component.submitForm();
+      expect(sent[1]).toEqual(
+        jasmine.objectContaining({
+          medicationCatalogItemId: 'cat-1000',
+          strengthConflictResolution: 'CHOOSE_OTHER_ITEM',
+          strengthConflictName: 'Paracétamol 1 g',
+          strengthConflictItemId: 'cat-500',
+        }),
+      );
+    });
+
+    it('picking the item of the alert itself is « use the item’s strength », never « another item »', () => {
+      blockedWhileTheNameContradicts();
+      component.resolveStrengthConflict(strengthCard.suggestions[1] as never);
+      component.catalogOptions.set([tablet500 as never]);
+
+      component.selectCatalogItem('cat-500');
+
+      expect(component.form.medicationName).not.toBe('Paracétamol 1 g');
+      expect(component.form.medicationCatalogItemId).toBe('cat-500');
+      expect(component.form.strengthConflictResolution).toBe('USE_ITEM_STRENGTH');
+      expect(component.form.strengthConflictName).toBe('Paracétamol 1 g');
+      expect(toast.info).toHaveBeenCalled();
+    });
+
+    it('an item picked with no alert being answered says nothing of the strength alert', () => {
+      component.openCreate();
+      component.catalogOptions.set([tablet1000 as never]);
+
+      component.selectCatalogItem('cat-1000');
+
+      expect(component.form.strengthConflictResolution).toBeUndefined();
+      expect(component.strengthAnswerPending()).toBeFalse();
+    });
+
+    it('answering the strength alert leaves another hard stop standing until the save has checked again', () => {
+      const maximum = {
+        summary: 'Dose au-dessus du maximum absolu',
+        indicator: 'critical',
+        hardStop: true,
+        uuid: 'paediatric-dose:hard',
+        source: { label: 'x' },
+      };
+      const host = blockedWhileTheNameContradicts([maximum]);
+
+      host
+        .querySelector<HTMLButtonElement>('[data-testid="cds-strength-use-item-strength"]')
+        ?.click();
+      fixture.detectChanges();
+
+      // Only the strength alert went: the other hard stop is still shown and still blocks.
+      expect(component.cdsAdvisories().map((card) => card.uuid)).toEqual(['paediatric-dose:hard']);
+      expect(component.cdsCriticalBlocked()).toBeTrue();
+      expect(host.querySelector('[data-testid="cds-strength-conflict"]')).toBeNull();
+      expect(host.querySelector('[data-testid="cds-hard-stop"]')).not.toBeNull();
+      expect(host.querySelector('[data-testid="cds-force-override"]')).toBeNull();
+      expect(host.querySelector('[data-testid="cds-recheck-pending"]')).not.toBeNull();
+    });
+
+    it('answering the strength alert keeps a critical card and its override, and a warning without a block', () => {
+      const critical = {
+        summary: 'Interaction',
+        indicator: 'critical',
+        uuid: 'ddi:1',
+        source: { label: 'x' },
+      };
+      const host = blockedWhileTheNameContradicts([critical]);
+      component.resolveStrengthConflict(strengthCard.suggestions[2] as never);
+      fixture.detectChanges();
+
+      expect(component.cdsCriticalBlocked()).toBeTrue();
+      expect(host.querySelector('[data-testid="cds-force-override"]')).not.toBeNull();
+
+      const warning = {
+        summary: 'Doublon',
+        indicator: 'warning',
+        uuid: 'dup:1',
+        source: { label: 'x' },
+      };
+      const again = blockedWhileTheNameContradicts([warning]);
+      component.resolveStrengthConflict(strengthCard.suggestions[2] as never);
+      fixture.detectChanges();
+
+      expect(component.cdsAdvisories().length).toBe(1);
+      expect(component.cdsCriticalBlocked()).toBeFalse();
+      expect(again.querySelector('[data-testid="cds-recheck-pending"]')).not.toBeNull();
     });
 
     it('« prescribe without a catalogue item » keeps the typed name; the save says so', () => {
@@ -2600,10 +2762,18 @@ describe('PrescriptionsComponent — signing', () => {
       expect(component.form.strengthConflictResolution).toBeUndefined();
     });
 
-    it('a name typed again drops the answer, except while choosing another item', () => {
+    it('a name typed again drops the answer, and the choice of another item with it', () => {
       blockedOnce();
       component.resolveStrengthConflict(strengthCard.suggestions[0] as never);
       component.onMedicationNameChange('Ibuprofène');
+      expect(component.form.strengthConflictResolution).toBeUndefined();
+
+      blockedOnce();
+      component.resolveStrengthConflict(strengthCard.suggestions[1] as never);
+      component.onMedicationNameChange('Ibuprofène');
+      component.catalogOptions.set([tablet1000 as never]);
+      component.selectCatalogItem('cat-1000');
+      expect(component.choosingOtherItem()).toBeNull();
       expect(component.form.strengthConflictResolution).toBeUndefined();
     });
 
@@ -6010,6 +6180,11 @@ describe('PrescriptionsComponent — row actions per role and status (QA D611/D6
       .toBeFalse();
     expect(c.canEditRow(row('staff-other'))).toBeFalse();
     expect(c.canSign(row('staff-other'))).toBeFalse();
+    // The server knows a record the session does not list.
+    const unlisted = { ...row('staff-unlisted'), writtenByCaller: true };
+    expect(c.canEditRow(unlisted)).toBeTrue();
+    expect(c.canSign(unlisted)).toBeTrue();
+    expect(c.canCosign(unlisted)).toBeFalse();
   });
 
   for (const persona of PERSONAS) {

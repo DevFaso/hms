@@ -137,10 +137,11 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
      */
     @EntityGraph(attributePaths = {"patient", "hospital", "admittingProvider", "admittingProvider.user", "admittingProvider.user.patientProfile", "department", "attendingPhysician", "attendingPhysician.user", "attendingPhysician.user.patientProfile", "dischargingProvider", "dischargingProvider.user", "dischargingProvider.user.patientProfile"})
     @org.springframework.data.jpa.repository.Query("SELECT a FROM Admission a WHERE a.admittingProvider.user.id" + StaffRepository.PERSON
-            + " AND a.hospital.id" + StaffRepository.ITS_HOSPITAL
+            + " AND a.hospital.id = :hospitalId"
             + " ORDER BY a.admissionDateTime DESC")
     List<Admission> findByAdmittingProviderIdOrderByAdmissionDateTimeDesc(
-        @org.springframework.data.repository.query.Param("staffId") UUID staffId);
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
 
     /**
      * Find active/awaiting-discharge admissions for a given admitting provider (doctor patient-flow board).
@@ -149,10 +150,10 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     @Query("SELECT a FROM Admission a " +
            "JOIN FETCH a.patient p " +
            "WHERE a.admittingProvider.user.id" + StaffRepository.PERSON +
-           " AND a.hospital.id" + StaffRepository.ITS_HOSPITAL + " " +
+           " AND a.hospital.id = :hospitalId " +
            "AND a.status IN ('ACTIVE', 'AWAITING_DISCHARGE', 'ON_LEAVE') " +
            "ORDER BY a.admissionDateTime DESC")
-    List<Admission> findActiveByAdmittingProvider(@Param("staffId") UUID staffId);
+    List<Admission> findActiveByAdmittingProvider(@Param("staffId") UUID staffId, @Param("hospitalId") UUID hospitalId);
 
     /**
      * Find admissions by department/ward

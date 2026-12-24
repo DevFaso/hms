@@ -312,6 +312,8 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
         UUID hospitalId = roleValidator.requireActiveHospitalId();
         Prescription prescription = findPrescriptionForWrite(prescriptionId, hospitalId);
         validateRoutableStatus(prescription);
+        // The offer names the catalogue item's strength to the partner: not for an order whose name states another.
+        dispenseVerificationService.refuseStrengthConflict(prescription);
 
         UUID targetPharmacyId = dto.getTargetPharmacyId();
         if (targetPharmacyId == null) {

@@ -132,11 +132,11 @@ class PractitionerCheckUnderLockGuardTest {
             .as("only the acting hospital's staff are looked up and locked (review of #1732, round 12)")
             .contains("findStaffIdByIdAndHospitalId(id, hospitalId)").contains("existsByIdAndHospital_Id(requestedStaffId, hospitalId)")
             .doesNotContain("findStaffIdById(id)").contains("staffRepository.findLockedById(staffId)")
-            .as("both practitioners of a transfer are locked in one fixed order (review of #1732, round 10)")
-            .contains(".sorted(java.util.Comparator.comparing(UUID::toString))")
+            .as("both practitioners of a transfer are locked in one fixed order, with every record they have (review of #1732, round 10; of #1788)")
+            .contains("staffRepository.lockAllOfSamePeople(practitioners)").doesNotContain("staffRepository::findLockedById")
             .as("all in one go: a template that changed hands meanwhile is refused (409), never re-locked while a "
                 + "lock is held out of order (review of #1732, round 11)")
-            .contains(".forEach(staffRepository::findLockedById)").contains("OptimisticLockingFailureException(\"concurrent.modification\")")
+            .contains("OptimisticLockingFailureException(\"concurrent.modification\")")
             .doesNotContain("attempt <");
 
         String slots = SourceScan.stripComments(Files.readString(

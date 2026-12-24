@@ -302,7 +302,8 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
         com.example.hms.security.CallerIdentity.requireAuthor(dischargeSummary.getDischargingProvider(),
             "dischargeSummary.finalize.authorOnly");
         if (providerId != null && !dischargeSummary.getDischargingProvider().getId().equals(providerId)
-                && !ownRecordHere(dischargeSummary.getDischargingProvider(), dischargeSummary.getHospital(), providerId)) {
+                && !com.example.hms.service.support.StaffRecords.isTheirs(staffRepository,
+                    dischargeSummary.getDischargingProvider(), providerId)) {
             throw new com.example.hms.exception.ClientSafeAccessDeniedException(
                 com.example.hms.utility.MessageUtil.resolveOrRaw("identity.notCaller"));
         }
@@ -551,6 +552,7 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
         DischargeSummaryResponseDTO dto = dischargeSummaryMapper.toResponseDTO(summary);
         if (dto != null) {
             dto.setEditableByCaller(editableByCaller(summary));
+            dto.setWrittenByCaller(com.example.hms.security.CallerIdentity.isCaller(summary.getDischargingProvider()));
             dto.setPendingSignature(awaitsSignature(summary, pendingSignature));
         }
         return dto;
@@ -958,12 +960,5 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
             return Boolean.TRUE.equals(summary.getIsFinalized());
         }
         return visit.getStatus() == com.example.hms.enums.EncounterStatus.COMPLETED;
-    }
-
-    /** Whether {@code staffId} is the record the author has now at this hospital (theirs may have moved, V743). */
-    private boolean ownRecordHere(Staff author, com.example.hms.model.Hospital hospital, UUID staffId) {
-        return author.getUser() != null && hospital != null
-            && staffRepository.findByUserIdAndHospitalId(author.getUser().getId(), hospital.getId())
-                .filter(record -> staffId.equals(record.getId())).isPresent();
     }
 }

@@ -1451,7 +1451,9 @@
       "CRITICAL": "Critique"
     },
     "HARD_STOP": "Cette dose dépasse un maximum absolu et ne peut pas être outrepassée. Modifiez la dose ou la fréquence.",
-    "STRENGTH_CONFLICT": "Le nom et l’article du catalogue n’indiquent pas le même dosage, et aucun motif ne permet de passer cette alerte. Choisissez une des actions ci-dessous : l’alerte disparaît et la dose est contrôlée de nouveau."
+    "STRENGTH_CONFLICT": "Le nom et l’article du catalogue n’indiquent pas le même dosage, et aucun motif ne permet de passer cette alerte. Choisissez une des actions ci-dessous : l’alerte disparaît et la dose est contrôlée de nouveau.",
+    "STRENGTH_CONFLICT_CHOOSING": "Choisissez un article dans la liste sous le nom du médicament. L’alerte reste affichée tant qu’aucun article n’est choisi.",
+    "RECHECK_ON_SAVE": "Les alertes restantes datent d’avant votre réponse. Elles sont contrôlées à nouveau à l’enregistrement."
   },
   "BPA": {
     "ACK_FAILED": "Impossible d’enregistrer la prise en compte de l’avis.",
@@ -2794,6 +2796,7 @@
       "PHARMACY_PRICE_CHANGED": "Prix de vente de la pharmacie modifié",
       "REVERSAL_EVENT": "{{what}} : contre-passation {{refund}} sur la facture {{invoice}}",
       "CASH_SESSION_EVENT": "{{what}} : caisse {{session}}",
+      "INVOICE_LINE_QUANTITY_CHANGED": "Quantité de la ligne {{line}} du brouillon {{invoice}} modifiée à la main",
       "INVOICE_LINE_PRICED_MANUALLY": "Ligne {{line}} du brouillon {{invoice}} tarifée à la main",
       "SENSITIVE_RESULT_RELEASED": "Résultat sensible ({{category}}) communiqué à un parent ou tuteur vérifié",
       "PROXY_RELATIONSHIP_VERIFIED": "Lien de parenté de l’accès famille vérifié ({{relationship}})",
@@ -3451,6 +3454,13 @@
     "INSURER_WITHOUT_PLAN": "Assurance « {{insurer}} » enregistrée sans formule : rien n’est demandé à l’assureur, le patient paie toute la facture.",
     "INSURER_WITHOUT_PLAN_DRAFT": "Pour partager la facture, choisissez une formule dans la couverture du patient avant de l’émettre.",
     "ADDED_LINE_REASON_VALUE": "Ligne ajoutée à la main — motif : {{ reason }}",
+    "LINE_REASON_VALUE": "Motif : {{ reason }}",
+    "CHANGED_MEANWHILE": "Cette facture a changé depuis son affichage. Elle est montrée telle qu’elle est maintenant : vérifiez ses lignes et son total, puis recommencez.",
+    "CHANGE_REASON": "Quantité modifiée — motif",
+    "QUANTITY_REASON_REQUIRED": "Indiquez pourquoi la quantité de cet acte est modifiée.",
+    "LINES_LOCKED_ISSUED": "Cette facture est émise : ses lignes ne changent plus. Pour la corriger, faites un avoir, ou annulez-la et émettez-en une nouvelle.",
+    "LINES_LOCKED_PAID": "Un paiement est enregistré sur cette facture : ses lignes ne changent plus. Pour la corriger, faites un avoir ou un remboursement.",
+    "LINES_LOCKED_CANCELLED": "Cette facture est annulée : ses lignes ne changent plus.",
     "HAND_PRICE_REASON_VALUE": "Prix saisi à la main — motif : {{ reason }}",
     "OVERRIDE_REASON_VALUE": "Prix modifié — motif : {{ reason }}",
     "OVERRIDE_REASON_PLACEHOLDER": "Pourquoi un autre prix que la grille ?",

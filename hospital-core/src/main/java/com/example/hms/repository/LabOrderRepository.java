@@ -190,10 +190,11 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, UUID>, LabOr
 
     // Count lab orders placed by a specific ordering staff with a given status
     @org.springframework.data.jpa.repository.Query("SELECT COUNT(o) FROM LabOrder o WHERE o.orderingStaff.user.id" + StaffRepository.PERSON
-            + " AND o.hospital.id" + StaffRepository.ITS_HOSPITAL
+            + " AND o.hospital.id = :hospitalId"
             + " AND o.status = :status")
     long countByOrderingStaff_IdAndStatus(
         @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
         @org.springframework.data.repository.query.Param("status") LabOrderStatus status);
 
     /**
@@ -203,10 +204,11 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, UUID>, LabOr
      * and RECEIVED as well.
      */
     @org.springframework.data.jpa.repository.Query("SELECT COUNT(o) FROM LabOrder o WHERE o.orderingStaff.user.id" + StaffRepository.PERSON
-            + " AND o.hospital.id" + StaffRepository.ITS_HOSPITAL
+            + " AND o.hospital.id = :hospitalId"
             + " AND o.status IN :statuses")
     long countByOrderingStaff_IdAndStatusIn(
         @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
         @org.springframework.data.repository.query.Param("statuses") java.util.Collection<LabOrderStatus> statuses);
 
     // ── Dashboard count queries ──────────────────────────────────────────────

@@ -546,8 +546,14 @@ public class CdsRuleEngine {
         if (perKg != null && perKg.find()) {
             // The amount per kilogram, in whatever unit it is written, then the weight.
             String unit = perKg.group(1) == null ? null : perKg.group(1).toLowerCase(Locale.ROOT);
+            String afterPerKg = read.substring(perKg.end());
+            // Review: an amount per kilogram per minute or per hour ("5 mcg/kg/min") is a rate, never one dose,
+            // whatever its unit. Per day and per dose stay read as the dose, as they always were.
+            if (statesARate(afterPerKg)) {
+                return null;
+            }
             Double each = unit == null ? parseDoseMg(read)
-                : doseMgInUnit(read, unit, item, medicationName, withoutWeightConditions(read.substring(perKg.end())));
+                : doseMgInUnit(read, unit, item, medicationName, withoutWeightConditions(afterPerKg));
             return each == null || weightKg == null || weightKg <= 0d ? null : each * weightKg;
         }
         if (read == null) {
@@ -555,6 +561,12 @@ public class CdsRuleEngine {
         }
         String unit = leadingUnit(read);
         String rest = afterLeadingQuantity(read);
+        // Review: an amount to multiply by the weight ("15 mg x poids", "60 mg × poids (20 kg)") is a dose per
+        // kilogram written in words, with or without a kilogram after it. Read as the amount alone it is as many
+        // times too small as the patient weighs: the dose is not read.
+        if (multipliesByTheWeight(rest)) {
+            return null;
+        }
         if (!KILOGRAM_QUALIFIER.matcher(rest).find()) {
             return unit == null ? parseDoseMg(read) : doseMgInUnit(read, unit, item, medicationName, rest);
         }
@@ -645,17 +657,91 @@ public class CdsRuleEngine {
         return from;
     }
 
-    /** The words of a text, lower-cased, without their accents, a slash on its own. */
+    /** A multiplication as it is written: a sign, or a word of the three languages. A closed list. */
+    static final Set<String> MULTIPLICATION_WORDS = Set.of(
+        "x", "fois", "times", "por", "multiplie par", "multiplier par", "multiplied by", "multiply by",
+        "multiplicado por", "multiplicar por");
+    /** The weight, as a multiplication names it, and the small words that may stand before it. */
+    static final Set<String> WEIGHT_NOUNS = Set.of("poids", "weight", "peso");
+    private static final Set<String> BEFORE_A_WEIGHT_NOUN = Set.of(
+        "le", "du", "de", "son", "the", "his", "her", "body", "el", "del", "su", "corporal", "corporel");
+    private static final Pattern MULTIPLICATION_SIGN = Pattern.compile("[\u00d7*\u2715\u2a2f]");
+
+    /** Whether the text multiplies by the weight: a multiplication, then the weight, with at most small words between. */
+    static boolean multipliesByTheWeight(String rest) {
+        List<String> words = plainWords(NUMBER_THEN_LETTER.matcher(MULTIPLICATION_SIGN.matcher(rest).replaceAll(" x "))
+            .replaceAll("$1 $2"));
+        for (int i = 0; i < words.size(); i++) {
+            boolean multiplies = MULTIPLICATION_WORDS.contains(words.get(i))
+                || (i > 0 && MULTIPLICATION_WORDS.contains(words.get(i - 1) + " " + words.get(i)));
+            int next = i + 1;
+            while (multiplies && next < words.size() && BEFORE_A_WEIGHT_NOUN.contains(words.get(next))) {
+                next++;
+            }
+            if (multiplies && next < words.size() && WEIGHT_NOUNS.contains(words.get(next))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final Set<String> PER_WORDS = Set.of("/", "par", "per", "por");
+    /** What a rate is per: an hour, a minute, a second, a square metre, in the three languages. */
+    private static final Set<String> RATE_DENOMINATORS = Set.of(
+        "h", "hr", "hrs", "heure", "heures", "hour", "hours", "hora", "horas",
+        "min", "mn", "minute", "minutes", "minuto", "minutos",
+        "s", "sec", "secs", "seconde", "secondes", "second", "seconds", "segundo", "segundos", "m2", "m\u00b2");
+
+    /** Whether the text states an amount per hour, per minute, per second or per square metre. */
+    static boolean statesARate(String rest) {
+        List<String> words = plainWords(rest);
+        for (int i = 0; i + 1 < words.size(); i++) {
+            if (PER_WORDS.contains(words.get(i)) && RATE_DENOMINATORS.contains(words.get(i + 1))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The words of a text, lower-cased, without their accents, a slash on its own, a decimal number whole. */
     private static List<String> plainWords(String text) {
         String plain = COMBINING_MARKS.matcher(java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD))
             .replaceAll("").toLowerCase(Locale.ROOT).replace("/", " / ");
         List<String> words = new ArrayList<>();
-        for (String word : BETWEEN_WORDS.split(plain)) {
-            if (!word.isEmpty()) {
-                words.add(word);
+        StringBuilder word = new StringBuilder();
+        for (int i = 0; i < plain.length(); i++) {
+            if (standsBetweenWords(plain, i)) {
+                if (word.length() > 0) {
+                    words.add(word.toString());
+                    word.setLength(0);
+                }
+            } else {
+                word.append(plain.charAt(i));
             }
         }
+        if (word.length() > 0) {
+            words.add(word.toString());
+        }
         return words;
+    }
+
+    /**
+     * Whether the character at {@code at} separates two words: a space, a bracket, a semicolon or a colon; a
+     * point or a comma too, unless it stands alone between two digits, where it is a decimal mark. One look at
+     * each character and its two neighbours: linear in the length of the text.
+     */
+    private static boolean standsBetweenWords(String text, int at) {
+        char c = text.charAt(at);
+        if (c == '.' || c == ',') {
+            boolean afterADigit = at > 0 && isAsciiDigit(text.charAt(at - 1));
+            boolean beforeADigit = at + 1 < text.length() && isAsciiDigit(text.charAt(at + 1));
+            return !(afterADigit && beforeADigit);
+        }
+        return WORD_BREAKS.indexOf(c) >= 0;
+    }
+
+    private static boolean isAsciiDigit(char c) {
+        return c >= '0' && c <= '9';
     }
 
     /**
@@ -847,7 +933,8 @@ public class CdsRuleEngine {
     /** The longest entry of {@link #AFTER_A_WHOLE_VOLUME}, in words. */
     private static final int LONGEST_ALLOWED_WORDS = 4;
     private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{M}+");
-    private static final Pattern BETWEEN_WORDS = Pattern.compile("[\\s.,;:()\\[\\]]+");
+    /** With the spaces, what separates two words; a point or a comma does too, see {@link #standsBetweenWords}. */
+    private static final String WORD_BREAKS = " \t\n\u000B\f\r;:()[]";
 
     /**
      * Review of R117-D-16: whether the volume read is all the dose says: nothing follows it, or only words of

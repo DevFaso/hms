@@ -260,9 +260,7 @@ public class PharmacistVerificationService {
         if (productCheck == null) {
             return;
         }
-        productCheck.strengthConflictOf(prescription).ifPresent(conflict -> {
-            throw new BusinessException("pharmacy.r7.nameStrengthConflict", conflict.named(), conflict.ofItem());
-        });
+        productCheck.refuseStrengthConflict(prescription);
     }
 
     /**
@@ -276,6 +274,8 @@ public class PharmacistVerificationService {
         if (prescription == null || verifier == null || isVerified(prescription)) {
             return;
         }
+        // The attestation at the counter is a verification: the same refusal as the separate step.
+        refuseStrengthConflict(prescription);
         if (prescription.getStaff() != null
                 && prescription.getStaff().getUser() != null
                 && verifier.getId() != null

@@ -80,4 +80,9 @@ public class InvoiceItemResponseDTO {
      */
     private boolean lastConsultationOfEpisode;
 
+    /** RT-H: what this answer shows, to send back with the write made from it ({@code InvoiceState}). */
+    private String state;
+
+    /** V744: typed at the till; false for a line the server posted, whose quantity changes only with a reason. */
+    private Boolean addedByHand;
 }

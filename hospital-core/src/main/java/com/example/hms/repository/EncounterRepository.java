@@ -161,12 +161,17 @@ public interface EncounterRepository
 
     Optional<Encounter> findByCode(String code);
 
+    /** The visit a code names at {@code hospitalId} (any, when null), without loading it: it is locked before it is read. */
+    @Query("SELECT e.id FROM Encounter e WHERE e.code = :code AND (:hospitalId IS NULL OR e.hospital.id = :hospitalId)")
+    Optional<UUID> findIdByCode(@Param("code") String code, @Param("hospitalId") UUID hospitalId);
+
     // Find active (in-progress) encounters for a specific doctor — used for "roomed patients"
     @org.springframework.data.jpa.repository.Query("SELECT e FROM Encounter e WHERE e.staff.user.id" + StaffRepository.PERSON
-            + " AND e.hospital.id" + StaffRepository.ITS_HOSPITAL
+            + " AND e.hospital.id = :hospitalId"
             + " AND e.status = :status")
     List<Encounter> findByStaff_IdAndStatus(
         @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
         @org.springframework.data.repository.query.Param("status") EncounterStatus status);
 
     /**

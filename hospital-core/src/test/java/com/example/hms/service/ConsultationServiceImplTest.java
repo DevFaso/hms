@@ -114,14 +114,14 @@ class ConsultationServiceImplTest {
     void setUp() {
         // Review of #1739: the practitioner is read fresh under the staff lock, active and at the work's hospital;
         // the tests about a practitioner who left or moved say so themselves.
-        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(org.mockito.ArgumentMatchers.any()))
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(any()))
             .thenReturn(true);
         org.mockito.Mockito.lenient().when(staffRepository.belongsToHospitalNow(
-            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
+            any(), any())).thenReturn(true);
         // Consultants in these fixtures hold an active assignment at the
         // consultation's hospital unless a test says otherwise.
         org.mockito.Mockito.lenient().when(assignmentRepository.findFirstByUser_IdAndHospital_IdAndActiveTrue(
-            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+            any(), any()))
             .thenReturn(java.util.Optional.of(new com.example.hms.model.UserRoleHospitalAssignment()));
         // HospitalContextHolder is a ThreadLocal and JUnit reuses the thread.
         // Several tests here read it without setting it, so a context left
@@ -592,23 +592,23 @@ class ConsultationServiceImplTest {
         @Test
         @DisplayName("filters by status when provided")
         void filtersByStatus() {
-            when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(consultantId, ConsultationStatus.IN_PROGRESS))
+            when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(consultantId), any(), eq(ConsultationStatus.IN_PROGRESS)))
                     .thenReturn(List.of());
 
             service.getConsultationsAssignedTo(consultantId, ConsultationStatus.IN_PROGRESS);
 
-            verify(consultationRepository).findByConsultant_IdAndStatusOrderByRequestedAtDesc(consultantId, ConsultationStatus.IN_PROGRESS);
+            verify(consultationRepository).findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(consultantId), any(), eq(ConsultationStatus.IN_PROGRESS));
         }
 
         @Test
         @DisplayName("returns all when status is null")
         void returnsAllWhenNull() {
-            when(consultationRepository.findByConsultant_IdOrderByRequestedAtDesc(consultantId))
+            when(consultationRepository.findByConsultant_IdOrderByRequestedAtDesc(eq(consultantId), any()))
                     .thenReturn(List.of());
 
             service.getConsultationsAssignedTo(consultantId, null);
 
-            verify(consultationRepository).findByConsultant_IdOrderByRequestedAtDesc(consultantId);
+            verify(consultationRepository).findByConsultant_IdOrderByRequestedAtDesc(eq(consultantId), any());
         }
     }
 
@@ -962,7 +962,7 @@ class ConsultationServiceImplTest {
     @Test
     @DisplayName("getConsultationsRequestedBy delegates to repository")
     void getConsultationsRequestedBy() {
-        when(consultationRepository.findByRequestingProvider_IdOrderByRequestedAtDesc(staffId))
+        when(consultationRepository.findByRequestingProvider_IdOrderByRequestedAtDesc(eq(staffId), any()))
                 .thenReturn(List.of());
 
         List<ConsultationResponseDTO> result = service.getConsultationsRequestedBy(staffId);
@@ -1369,7 +1369,7 @@ class ConsultationServiceImplTest {
     @DisplayName("getMyConsultations returns consultant's consultations")
     void getMyConsultations_returnsForConsultant() {
         Consultation c = buildConsultation(ConsultationStatus.ASSIGNED);
-        when(consultationRepository.findByConsultant_IdOrderByRequestedAtDesc(consultantId))
+        when(consultationRepository.findByConsultant_IdOrderByRequestedAtDesc(eq(consultantId), any()))
                 .thenReturn(List.of(c));
 
         List<ConsultationResponseDTO> result = service.getMyConsultations(consultantId);
