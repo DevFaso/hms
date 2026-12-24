@@ -29,4 +29,32 @@ describe('ListLoadFailedComponent', () => {
     const el: HTMLElement = create(true).nativeElement;
     expect(el.querySelector('.notice.compact')?.textContent).toContain('COMMON.LIST_STALE');
   });
+
+  it('keeps the retry button, and the focus on it, while the retry is on its way', () => {
+    const fixture = create(false);
+    const el: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(el);
+    let retried = 0;
+    fixture.componentInstance.retry.subscribe(() => retried++);
+    const button = el.querySelector('button')!;
+    button.focus();
+    button.click();
+    fixture.componentRef.setInput('retrying', true);
+    fixture.detectChanges();
+
+    expect(el.querySelector('button')).toBe(button);
+    expect(document.activeElement).toBe(button);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.disabled).toBeFalse();
+    expect(button.textContent).toContain('COMMON.LOADING');
+    // A second press while it is working asks for nothing.
+    button.click();
+    expect(retried).toBe(1);
+
+    fixture.componentRef.setInput('retrying', false);
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-disabled')).toBeNull();
+    expect(button.textContent).toContain('COMMON.RETRY');
+    el.remove();
+  });
 });

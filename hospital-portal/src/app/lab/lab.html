@@ -110,18 +110,19 @@
     />
   </div>
 
-  @if (loading()) {
+  @if (loading() && !loadFailed()) {
     <div class="loading-state">
       <div class="spinner"></div>
       <p>{{ 'LAB.LOADING' | translate }}</p>
     </div>
   }
 
-  @if (!loading() && loadFailed()) {
+  @if (loadFailed()) {
     <!-- QA r117: a failed read is not an empty work list. -->
     <app-list-load-failed
       data-testid="lab-orders-load-failed"
       [stale]="orders().length > 0"
+      [retrying]="loading()"
       (retry)="loadOrders()"
     />
   }

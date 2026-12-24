@@ -16,8 +16,11 @@
  *     `unavailable`, …) set to something other than `false`, or a state told so
  *     (`state.set('error')`).
  *
- * One finding per list: a list with one read that raises a flag has its failure state, and its
- * other fills are the saves and refreshes that put the server's answer back on screen.
+ * Every read that fills the list is held to it: one finding per read. A handler that only puts the
+ * server's answer back after a write says so in a comment on its statement,
+ * `// load-failure-ok: <reason>`, and is not reported. `@if (rows().length > 0) { … } @else { … }`
+ * and `@let none = rows().length === 0;` are empty branches too, and a flag named only in an HTML
+ * comment is read by nobody.
  *
  * It reads the component with the TypeScript parser, so a comment or a string cannot satisfy it.
  * What it cannot see: a list filled by a store or a service, and a read whose failure is turned
@@ -49,19 +52,56 @@ const EMPTY_TESTS = [
   /!\s*(\w+)(?:\(\))?\.length\b(?!\s*[=<>])/g,
 ];
 
+// `rows().length > 0`, `rows().length` — the list has rows; its `@else` is the empty branch.
+const FILLED_TESTS = [
+  /(?<![.\w)\]])(\w+)(?:\(\))?\.length\s*(?:>\s*0|>=\s*1|!==?\s*0)/g,
+  /(?<![.\w)\]!])(?<!!\s)(\w+)(?:\(\))?\.length\b(?!\s*[=<>!])/g,
+];
+
+/** A template without its HTML comments: a name in a comment is read by nobody. */
+export function withoutComments(template) {
+  return template.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ' '));
+}
+
+/** Where the `{ … }` block opening at or after `from` ends (the index after its `}`). */
+function blockEnd(text, from) {
+  const open = text.indexOf('{', from);
+  if (open < 0) return -1;
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === '{') depth++;
+    else if (text[i] === '}' && --depth === 0) return i + 1;
+  }
+  return -1;
+}
+
 /** The names of the lists whose emptiness the template turns into a branch. */
-export function emptyTestedLists(template) {
+export function emptyTestedLists(rawTemplate) {
+  const template = withoutComments(rawTemplate);
   const names = new Set();
   const conditions = [];
-  for (const m of template.matchAll(/@(?:else\s+)?if\s*\(/g)) {
-    conditions.push(balanced(template, m.index + m[0].length - 1));
-  }
-  for (const m of template.matchAll(/\*ngIf\s*=\s*"([^"]*)"/g)) conditions.push(m[1]);
-  for (const condition of conditions) {
-    for (const pattern of EMPTY_TESTS) {
+  const collect = (condition, patterns) => {
+    for (const pattern of patterns) {
       for (const m of condition.matchAll(pattern)) names.add(m[1]);
     }
+  };
+  for (const m of template.matchAll(/@(?:else\s+)?if\s*\(/g)) {
+    const open = m.index + m[0].length - 1;
+    const condition = balanced(template, open);
+    conditions.push(condition);
+    // `@if (rows().length > 0) { … } @else { empty }`: the `@else` is the empty branch.
+    const end = blockEnd(template, open + condition.length + 2);
+    if (end > 0 && /^\s*@else\b/.test(template.slice(end, end + 40))) {
+      collect(condition, FILLED_TESTS);
+    }
   }
+  for (const m of template.matchAll(/\*ngIf\s*=\s*"([^"]*)"/g)) {
+    conditions.push(m[1]);
+    if (/;\s*else\b/.test(m[1])) collect(m[1].split(';')[0], FILLED_TESTS);
+  }
+  // `@let none = rows().length === 0;`: the test is made once and the branch reads the name.
+  for (const m of template.matchAll(/@let\s+\w+\s*=([^;]*);/g)) conditions.push(m[1]);
+  for (const condition of conditions) collect(condition, EMPTY_TESTS);
   // `@for (row of rows(); track row.id) { … } @empty { … }`: the nearest `@for` above an `@empty`.
   for (const m of template.matchAll(/@empty\b/g)) {
     const loops = [
@@ -97,7 +137,8 @@ function thisAccesses(node, visit) {
  * @param {string} template its template (the same text for an inline template)
  * @returns {{ line: number, rule: string, anchor: string, message: string }[]}
  */
-export function scanLoadFailure(source, template) {
+export function scanLoadFailure(source, rawTemplate) {
+  const template = withoutComments(rawTemplate);
   const lists = emptyTestedLists(template);
   if (lists.size === 0) return [];
   const file = ts.createSourceFile('component.ts', source, ts.ScriptTarget.Latest, true);
@@ -245,14 +286,28 @@ export function scanLoadFailure(source, template) {
         new RegExp(`\\b${name}\\b`).test(template),
       );
 
-    // list -> { line of its first fill, whether any fill answers a failure with a flag }
-    const fills = new Map();
+    // A handler that puts the server's answer back after a write is no read of the list: its
+    // failure is a refused write, said where the write is. It says so itself, with its reason, in
+    // a comment on its statement: `// load-failure-ok: <why this is not a read>`.
+    const excused = (node) => {
+      let statement = node;
+      while (statement.parent && !ts.isStatement(statement)) statement = statement.parent;
+      return /load-failure-ok:[ \t]*\S/.test(
+        source.slice(statement.getFullStart(), statement.getEnd()),
+      );
+    };
     const note = (node, names, flagged) => {
+      if (flagged || excused(node)) return;
       const line = file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
       for (const name of names) {
-        const seen = fills.get(name);
-        if (seen) seen.flagged ||= flagged;
-        else fills.set(name, { line, flagged });
+        findings.push({
+          line,
+          rule: 'load-failure-not-empty',
+          anchor: name,
+          message:
+            `the template shows an empty state for \`${wanted.get(name)}\`, and this read fills ` +
+            `\`${name}\` without answering a failure with a flag the template reads (loadFailed, …)`,
+        });
       }
     };
 
@@ -287,20 +342,6 @@ export function scanLoadFailure(source, template) {
       ts.forEachChild(node, walk);
     };
     for (const member of cls.members) walk(member);
-
-    // One fill that answers a failure with a flag means the list has its failure state; the other
-    // fills are the saves and refreshes that put the server's answer back on screen.
-    for (const [name, { line, flagged }] of fills) {
-      if (flagged) continue;
-      findings.push({
-        line,
-        rule: 'load-failure-not-empty',
-        anchor: name,
-        message:
-          `the template shows an empty state for \`${wanted.get(name)}\`, and no read that fills ` +
-          `\`${name}\` answers a failure with a flag the template reads (loadFailed, …)`,
-      });
-    }
   }
 
   eachClass(file);

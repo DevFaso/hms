@@ -226,17 +226,18 @@
     <p id="imaging-search-help" class="field-hint">
       {{ 'IMAGING.SEARCH_PLACEHOLDER' | translate }}
     </p>
-    @if (loading()) {
+    @if (loading() && !loadFailed()) {
       <div class="loading-state">
         <div class="spinner"></div>
         <p>{{ 'IMAGING.LOADING' | translate }}</p>
       </div>
     }
-    @if (!loading() && loadFailed()) {
+    @if (loadFailed()) {
       <!-- QA r117: a failed read is not an empty work list. -->
       <app-list-load-failed
         data-testid="imaging-orders-load-failed"
         [stale]="orders().length > 0"
+        [retrying]="loading()"
         (retry)="load()"
       />
     }
@@ -528,14 +529,28 @@
         }}
       </p>
     }
-    @if (reportsLoading()) {
+    @if (reportsLoadFailed()) {
+      <!-- QA r117: a failed read of the results is not « no report »; over rows of the same
+           selection it says they may be out of date. -->
+      <app-list-load-failed
+        data-testid="imaging-reports-load-failed"
+        [stale]="reports().length > 0"
+        [retrying]="reportsLoading()"
+        (retry)="loadReports()"
+      />
+    }
+    @if (reportsLoading() && !reportsLoadFailed()) {
       <div class="loading-state">
         <div class="spinner"></div>
         <p>{{ 'IMAGING.LOADING' | translate }}</p>
       </div>
     }
-    @if (!reportsLoading() && visibleReports().length === 0) {
-      <div class="empty-state">
+    @if (
+      !reportsLoading() &&
+      !(reportsLoadFailed() && reports().length === 0) &&
+      visibleReports().length === 0
+    ) {
+      <div class="empty-state" data-testid="imaging-reports-empty">
         <span class="material-symbols-outlined empty-icon">description</span>
         <h3>{{ 'IMAGING.NO_REPORTS_FOUND' | translate }}</h3>
         <p>{{ 'IMAGING.REPORTS_WILL_APPEAR' | translate }}</p>
@@ -1844,6 +1859,14 @@
                     </option>
                   }
                 </select>
+              } @else if (orderVisitsFailed()) {
+                <!-- QA r117: visits that could not be read are not « no open visit ». -->
+                <span class="field-label">{{ 'IMAGING.ORDER_VISIT' | translate }}</span>
+                <app-list-load-failed
+                  data-testid="img-visits-load-failed"
+                  [compact]="true"
+                  (retry)="retryOrderVisits()"
+                />
               } @else {
                 <span class="field-label">{{ 'IMAGING.ORDER_VISIT' | translate }}</span>
                 <p class="field-hint" data-testid="img-no-open-visit">

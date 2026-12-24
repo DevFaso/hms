@@ -57,14 +57,15 @@
     </div>
   </div>
 
-  @if (loading()) {
+  @if (loading() && !loadFailed()) {
     <p class="hint">{{ 'COMMON.LOADING' | translate }}</p>
   }
-  @if (!loading() && loadFailed()) {
+  @if (loadFailed()) {
     <!-- QA r117: a failed read is not « no claim ». -->
     <app-list-load-failed
       data-testid="claims-load-failed"
       [stale]="claims().length > 0"
+      [retrying]="loading()"
       (retry)="load()"
     />
   }

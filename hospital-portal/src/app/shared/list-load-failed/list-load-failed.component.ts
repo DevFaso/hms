@@ -20,8 +20,19 @@ import { TranslatePipe } from '@ngx-translate/core';
       stale() ? 'sync_problem' : 'error'
     }}</span>
     <p>{{ (stale() ? 'COMMON.LIST_STALE' : 'COMMON.LIST_LOAD_FAILED') | translate }}</p>
-    <button type="button" class="btn-secondary" [disabled]="retrying()" (click)="retry.emit()">
-      {{ 'COMMON.RETRY' | translate }}
+    <!-- The button stays while the retry is on its way (aria-disabled, never removed or
+         disabled): the keyboard focus that pressed it is still on it when the answer lands. -->
+    <button
+      type="button"
+      class="btn-secondary"
+      [attr.aria-disabled]="retrying() ? 'true' : null"
+      [attr.aria-busy]="retrying() ? 'true' : null"
+      (click)="onRetry()"
+    >
+      @if (retrying()) {
+        <span class="material-symbols-outlined spin" aria-hidden="true">progress_activity</span>
+      }
+      {{ (retrying() ? 'COMMON.LOADING' : 'COMMON.RETRY') | translate }}
     </button>
   </div>`,
   styles: `
@@ -47,6 +58,29 @@ import { TranslatePipe } from '@ngx-translate/core';
       flex: none;
       font-size: 2rem;
     }
+    .notice button {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+    }
+    .notice button[aria-disabled='true'] {
+      cursor: progress;
+      opacity: 0.7;
+    }
+    .notice button .spin {
+      font-size: 1.125rem;
+      animation: list-load-failed-spin 1s linear infinite;
+    }
+    @keyframes list-load-failed-spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .notice button .spin {
+        animation: none;
+      }
+    }
     .notice.compact {
       flex-flow: row wrap;
       gap: 0.5rem 0.75rem;
@@ -70,7 +104,11 @@ export class ListLoadFailedComponent {
   readonly stale = input(false);
   /** The one-line shape, for a failure inside a form (a picker's options that did not load). */
   readonly compact = input(false);
-  /** The retry is already on its way: the button waits for it. */
+  /** The retry is on its way: the button says so and ignores a second press. */
   readonly retrying = input(false);
   readonly retry = output<void>();
+
+  protected onRetry(): void {
+    if (!this.retrying()) this.retry.emit();
+  }
 }

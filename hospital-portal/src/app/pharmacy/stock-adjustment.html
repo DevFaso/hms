@@ -11,6 +11,7 @@
         <app-list-load-failed
           data-testid="pharmacies-load-failed"
           [compact]="true"
+          [retrying]="pharmaciesLoading()"
           (retry)="loadPharmacies()"
         />
       } @else if (pharmaciesLoaded() && pharmacies().length === 0) {
@@ -208,6 +209,7 @@
                 <app-list-load-failed
                   data-testid="witness-load-failed"
                   [compact]="true"
+                  [retrying]="witnessLoading()"
                   (retry)="loadWitnessCandidates()"
                 />
               } @else if (witnessCandidates().length === 0) {

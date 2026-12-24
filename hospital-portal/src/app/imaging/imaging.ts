@@ -295,6 +295,12 @@ export class ImagingComponent implements OnInit {
   loading = signal(true);
   /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
   readonly loadFailed = signal(false);
+  /** Only the latest read's answer is applied; an older one landing late changes nothing. */
+  private ordersRead = 0;
+  /** The hospital choice the orders on screen answer; a failed read of another one drops them. */
+  private ordersView: string | null = null;
+  /** QA r117: the visits of the order form's patient could not be read: not « no open visit ». */
+  readonly orderVisitsFailed = signal(false);
   searchTerm = '';
   /** r44: the ordered-on range (yyyy-MM-dd, the reader's calendar), '' = open. */
   dateFrom = '';
@@ -380,6 +386,14 @@ export class ImagingComponent implements OnInit {
   view = signal<'orders' | 'results' | 'catalogue'>('orders');
   reports = signal<ImagingReportResponse[]>([]);
   reportsLoading = signal(false);
+  /**
+   * QA r117: the read of the Results view failed (one hospital, « À signer », or every hospital of
+   * the combined view): said as such with a retry, never as « no report ».
+   */
+  readonly reportsLoadFailed = signal(false);
+  private reportsRequest = 0;
+  /** The hospital, status or « À signer » selection the reports on screen answer. */
+  private reportsView: string | null = null;
   reportStatusFilter = signal<ImagingReportStatus>('FINAL');
   reportModalityFilter = signal<ImagingModality | ''>('');
   criticalOnly = signal(false);
@@ -1024,6 +1038,11 @@ export class ImagingComponent implements OnInit {
     this.loadOrderVisits();
   }
 
+  /** QA r117: « Réessayer » after the patient's visits could not be read. */
+  retryOrderVisits(): void {
+    this.loadOrderVisits();
+  }
+
   /** A super-admin changing the hospital: the visits offered are the patient's there. */
   onOrderHospitalChange(hospitalId: string): void {
     this.form.hospitalId = hospitalId;
@@ -1038,6 +1057,7 @@ export class ImagingComponent implements OnInit {
   private loadOrderVisits(): void {
     const request = ++this.orderVisitsRequest;
     this.orderVisits.set([]);
+    this.orderVisitsFailed.set(false);
     this.form.encounterId = undefined;
     const patientId = this.form.patientId;
     const hospitalId = this.form.hospitalId;
@@ -1054,7 +1074,9 @@ export class ImagingComponent implements OnInit {
         this.form.encounterId = requested ?? open[0]?.id;
       },
       error: () => {
-        if (request === this.orderVisitsRequest) this.orderVisits.set([]);
+        if (request !== this.orderVisitsRequest) return;
+        this.orderVisits.set([]);
+        this.orderVisitsFailed.set(true);
       },
     });
   }
@@ -1465,16 +1487,27 @@ export class ImagingComponent implements OnInit {
 
   load(): void {
     this.imageCountsSub?.unsubscribe();
+    const read = ++this.ordersRead;
+    const view = this.canPickHospital ? this.hospitalFilter() : '';
     this.loading.set(true);
     this.ordersRequest().subscribe({
       next: (list) => {
+        if (read !== this.ordersRead) return;
         this.orders.set(Array.isArray(list) ? list : []);
+        this.ordersView = view;
         this.applyFilter();
         this.loadFailed.set(false);
         this.loading.set(false);
       },
       error: () => {
-        // QA r117: the orders on screen stay, marked as possibly out of date.
+        if (read !== this.ordersRead) return;
+        // QA r117: the orders of the same hospital choice stay, marked as possibly out of date.
+        // Those of another choice go: every hospital's orders under hospital B, with the hospital
+        // column hidden, would be read as B's.
+        if (view !== this.ordersView) {
+          this.orders.set([]);
+          this.applyFilter();
+        }
         this.loadFailed.set(true);
         this.toast.error(this.translate.instant('IMAGING.ORDERS_LOAD_ERROR'));
         this.loading.set(false);
@@ -1501,6 +1534,8 @@ export class ImagingComponent implements OnInit {
    */
   refreshImageCounts(): void {
     this.imageCountsSub?.unsubscribe();
+    // load-failure-ok: a quiet re-count of the rows already shown; a failed one leaves the list as
+    // it was, and the list's own read (load) has the failure state.
     this.imageCountsSub = this.ordersRequest().subscribe({
       next: (list) => {
         const counts = new Map(
@@ -1799,7 +1834,10 @@ export class ImagingComponent implements OnInit {
     this.hospitalFilter.set(hospitalId ?? '');
     this.load();
     if (this.view() === 'results') this.loadReports();
-    else this.reports.set([]);
+    else {
+      this.reports.set([]);
+      this.reportsView = null;
+    }
   }
 
   /** A row's hospital in the combined view (a report carries its id only). */
@@ -1810,15 +1848,18 @@ export class ImagingComponent implements OnInit {
 
   loadReports(): void {
     this.reportsFailedHospitals.set([]);
+    // Only the latest read of the Results view is applied, whichever of the three it is.
+    const request = ++this.reportsRequest;
     if (this.toSignOnly()) {
-      this.loadToSign();
+      this.loadToSign(request);
       return;
     }
     const hospitalId = this.resultsHospitalId();
     if (!hospitalId) {
-      if (this.canPickHospital) this.loadReportsEverywhere();
+      if (this.canPickHospital) this.loadReportsEverywhere(request);
       return;
     }
+    const view = `${hospitalId}|${this.reportStatusFilter()}`;
     this.reportsLoading.set(true);
     // Backend ignores `modality` whenever `status` is present, so fetch by
     // status only and apply the modality filter client-side (visibleReports).
@@ -1826,30 +1867,45 @@ export class ImagingComponent implements OnInit {
       .getReportsByHospital(hospitalId, { status: this.reportStatusFilter() })
       .subscribe({
         next: (list) => {
+          if (request !== this.reportsRequest) return;
           this.reports.set(Array.isArray(list) ? list : []);
-          this.reportsLoading.set(false);
+          this.reportsAnswered(view);
         },
-        error: () => {
-          this.toast.error(this.translate.instant('IMAGING.RESULTS_LOAD_ERROR'));
-          this.reportsLoading.set(false);
-        },
+        error: () => this.reportsRefused(request, view),
       });
   }
 
+  private reportsAnswered(view: string): void {
+    this.reportsView = view;
+    this.reportsLoadFailed.set(false);
+    this.reportsLoading.set(false);
+  }
+
+  /**
+   * QA r117: the reports of the same selection stay, marked as possibly out of date; those of
+   * another hospital, status or « À signer » go. Never « no report »: nothing was read.
+   */
+  private reportsRefused(request: number, view: string): void {
+    if (request !== this.reportsRequest) return;
+    if (view !== this.reportsView) this.reports.set([]);
+    this.reportsLoadFailed.set(true);
+    this.reportsLoading.set(false);
+    this.toast.error(this.translate.instant('IMAGING.RESULTS_LOAD_ERROR'));
+  }
+
   /** QA D2306 (r63): the reads waiting for my signature, at the active hospital. */
-  private loadToSign(): void {
+  private loadToSign(request: number): void {
+    const view = 'to-sign';
     this.reportsLoading.set(true);
     this.readingService.toSign().subscribe({
       next: (list) => {
+        if (request !== this.reportsRequest) return;
         const reports = Array.isArray(list) ? list : [];
         this.reports.set(reports);
         this.toSignCount.set(reports.length);
-        this.reportsLoading.set(false);
+        this.reportsAnswered(view);
       },
-      error: () => {
-        this.toast.error(this.translate.instant('IMAGING.RESULTS_LOAD_ERROR'));
-        this.reportsLoading.set(false);
-      },
+      error: () => this.reportsRefused(request, view),
     });
   }
 
@@ -1858,7 +1914,8 @@ export class ImagingComponent implements OnInit {
    * combined list is each hospital's, merged; a hospital that fails to answer
    * costs its own rows only.
    */
-  private loadReportsEverywhere(): void {
+  private loadReportsEverywhere(request: number): void {
+    const view = `everywhere|${this.reportStatusFilter()}`;
     this.reportsFailedHospitals.set([]);
     if (!this.hospitalsLoaded()) {
       // The directory is still loading: it reloads the results when it lands.
@@ -1868,7 +1925,7 @@ export class ImagingComponent implements OnInit {
     const hospitals = this.hospitals();
     if (hospitals.length === 0) {
       this.reports.set([]);
-      this.reportsLoading.set(false);
+      this.reportsAnswered(view);
       return;
     }
     this.reportsLoading.set(true);
@@ -1880,14 +1937,17 @@ export class ImagingComponent implements OnInit {
         ),
       ),
     ).subscribe((answers) => {
-      this.reports.set(answers.flatMap((a) => a.list));
+      if (request !== this.reportsRequest) return;
       // A hospital that did not answer is named, never shown as "no reports".
       const failed = answers.filter((a) => a.failed).map((a) => a.hospital.name);
-      this.reportsFailedHospitals.set(failed);
       if (failed.length === answers.length) {
-        this.toast.error(this.translate.instant('IMAGING.RESULTS_LOAD_ERROR'));
+        // QA r117: no hospital answered: the whole read failed, and says so.
+        this.reportsRefused(request, view);
+        return;
       }
-      this.reportsLoading.set(false);
+      this.reports.set(answers.flatMap((a) => a.list));
+      this.reportsFailedHospitals.set(failed);
+      this.reportsAnswered(view);
     });
   }
 

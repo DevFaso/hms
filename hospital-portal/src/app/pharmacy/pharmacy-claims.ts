@@ -82,6 +82,8 @@ export class PharmacyClaimsComponent implements OnInit {
   readonly loading = signal(false);
   /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
   readonly loadFailed = signal(false);
+  /** Only the latest read's answer is applied; an older one landing late changes nothing. */
+  private claimsRequest = 0;
   readonly claims = signal<PharmacyClaimResponse[]>([]);
   readonly filter = signal<PharmacyClaimStatus | 'ALL'>('ALL');
 
@@ -98,17 +100,20 @@ export class PharmacyClaimsComponent implements OnInit {
   }
 
   load(): void {
+    const request = ++this.claimsRequest;
     this.loading.set(true);
     // QA D1347: every claim (all pages), not the 100 newest.
     allRows((page, size) =>
       this.pharmacy.listClaimsByHospital(page, size).pipe(map((r) => r?.data)),
     ).subscribe({
       next: (claims) => {
+        if (request !== this.claimsRequest) return;
         this.claims.set(claims);
         this.loadFailed.set(false);
         this.loading.set(false);
       },
       error: () => {
+        if (request !== this.claimsRequest) return;
         // QA r117: the claims on screen stay, marked as possibly out of date.
         this.loadFailed.set(true);
         this.toast.error(this.translate.instant('PHARMACY.CLAIMS_LOAD_FAILED'));

@@ -37,7 +37,8 @@
   <div class="workspace-strip">
     <p>
       <!-- QA r117: no count until a read of the queue has answered; « 0 » after a failure was false. -->
-      @let queueCounted = !queueLoading() && queueLoaded();
+      @let queueCounted =
+        !queueLoading() && queueLoaded() && !(queueLoadFailed() && workQueue().length === 0);
       <strong data-testid="queue-count">{{ queueCounted ? workQueue().length : '—' }}</strong>{{
         ' '
       }}<span>{{
@@ -385,6 +386,7 @@
                 <app-list-load-failed
                   data-testid="witness-load-failed"
                   [compact]="true"
+                  [retrying]="witnessLoading()"
                   (retry)="loadWitnessCandidates()"
                 />
               } @else if (witnessCandidates().length === 0) {
@@ -1075,12 +1077,23 @@
       }
     </div>
 
-    @if (queueLoading() || (!pharmaciesLoaded() && !queueLoadFailed())) {
+    @if (queueLoadFailed()) {
+      <!-- QA r117: a failed read says so, with a retry; never « Aucune ordonnance en attente ».
+           Over rows of the same view it says they may be out of date. One block for both, kept
+           while the retry is on its way, so the focus stays on « Réessayer ». -->
+      <app-list-load-failed
+        data-testid="queue-load-failed"
+        [stale]="workQueue().length > 0"
+        [retrying]="queueLoading() || pharmaciesLoading()"
+        (retry)="retryWorkQueue()"
+      />
+    }
+    @if (queueLoadFailed() && workQueue().length === 0) {
+      <!-- Nothing else: the failure above is all there is to say. -->
+    } @else if (queueLoading() || !pharmaciesLoaded()) {
       <div class="loading-bar"></div>
-    } @else if (queueLoadFailed() && workQueue().length === 0) {
-      <!-- QA r117: a failed read says so, with a retry; never « Aucune ordonnance en attente ». -->
-      <app-list-load-failed data-testid="queue-load-failed" (retry)="retryWorkQueue()" />
-    } @else if (queueLoaded() && workQueue().length === 0) {
+    } @else if (workQueue().length === 0) {
+      <!-- A read that answered with no row, or no pharmacy at all (the header says so). -->
       <div class="empty-state" data-testid="queue-empty">
         @if (queueSearchApplied()) {
           <span class="material-symbols-outlined" aria-hidden="true">search_off</span>
@@ -1092,11 +1105,7 @@
           <p>{{ 'PHARMACY.NO_PENDING_RX' | translate }}</p>
         }
       </div>
-    } @else if (workQueue().length > 0) {
-      @if (queueLoadFailed()) {
-        <!-- QA r117: the last refresh failed; the rows stay, said to be possibly out of date. -->
-        <app-list-load-failed data-testid="queue-stale" [stale]="true" (retry)="retryWorkQueue()" />
-      }
+    } @else {
       <div
         class="table-responsive"
         tabindex="0"
@@ -1542,24 +1551,25 @@
       </div>
     }
 
-    @if (dispensesLoading()) {
-      <div class="loading-bar"></div>
-    } @else if (dispensesLoadFailed() && recentDispenses().length === 0) {
+    @if (dispensesLoadFailed()) {
       <!-- QA r117: a failed read says so, with a retry; never « Aucune dispensation enregistrée ». -->
-      <app-list-load-failed data-testid="dispenses-load-failed" (retry)="retryRecentDispenses()" />
-    } @else if (dispensesLoaded() && recentDispenses().length === 0) {
+      <app-list-load-failed
+        data-testid="dispenses-load-failed"
+        [stale]="recentDispenses().length > 0"
+        [retrying]="dispensesLoading()"
+        (retry)="retryRecentDispenses()"
+      />
+    }
+    @if (dispensesLoadFailed() && recentDispenses().length === 0) {
+      <!-- Nothing else: the failure above is all there is to say. -->
+    } @else if (dispensesLoading() || !pharmaciesLoaded()) {
+      <div class="loading-bar"></div>
+    } @else if (recentDispenses().length === 0) {
       <div class="empty-state" data-testid="dispenses-empty">
         <span class="material-symbols-outlined">info</span>
         <p>{{ 'PHARMACY.NO_DISPENSES_YET' | translate }}</p>
       </div>
-    } @else if (recentDispenses().length > 0) {
-      @if (dispensesLoadFailed()) {
-        <app-list-load-failed
-          data-testid="dispenses-stale"
-          [stale]="true"
-          (retry)="retryRecentDispenses()"
-        />
-      }
+    } @else {
       <div
         class="table-responsive"
         tabindex="0"

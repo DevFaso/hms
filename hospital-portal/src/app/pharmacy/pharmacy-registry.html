@@ -24,18 +24,19 @@
     />
   </div>
 
-  @if (loading()) {
+  @if (loading() && !loadFailed()) {
     <div class="loading-state">
       <div class="spinner"></div>
       <p>{{ 'COMMON.LOADING' | translate }}</p>
     </div>
   }
 
-  @if (!loading() && loadFailed()) {
+  @if (loadFailed()) {
     <!-- QA r117: a failed read is not « no pharmacy ». -->
     <app-list-load-failed
       data-testid="pharmacies-load-failed"
       [stale]="pharmacies().length > 0"
+      [retrying]="loading()"
       (retry)="loadPharmacies()"
     />
   }

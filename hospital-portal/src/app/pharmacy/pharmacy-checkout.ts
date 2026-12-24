@@ -156,6 +156,8 @@ export class PharmacyCheckoutComponent implements OnInit {
   dispensesLoading = signal(false);
   /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
   readonly dispensesLoadFailed = signal(false);
+  /** Only the latest read's answer is applied; an older one landing late changes nothing. */
+  private dispensesRequest = 0;
   dispense = signal<DispenseResponse | null>(null);
   receipt = signal<PharmacyPaymentResponse | null>(null);
 
@@ -293,6 +295,7 @@ export class PharmacyCheckoutComponent implements OnInit {
    */
   loadDispenses(): void {
     const pharmacyId = this.selectedPharmacyId();
+    const request = ++this.dispensesRequest;
     if (!pharmacyId) {
       this.dispenses.set([]);
       return;
@@ -304,6 +307,7 @@ export class PharmacyCheckoutComponent implements OnInit {
       this.svc.listDispensesByPharmacy(pharmacyId, page, size).pipe(map((r) => r?.data)),
     ).subscribe({
       next: (rows) => {
+        if (request !== this.dispensesRequest) return;
         this.dispenses.set(
           rows.filter((d) => d.status !== 'CANCELLED' && (d.paid !== true || topUpDue(d) !== null)),
         );
@@ -311,6 +315,7 @@ export class PharmacyCheckoutComponent implements OnInit {
         this.dispensesLoading.set(false);
       },
       error: () => {
+        if (request !== this.dispensesRequest) return;
         // QA r117: the till offers nothing it could not read, and says the read failed: an empty
         // select under « aucune délivrance à encaisser » sent a patient away unpaid.
         this.dispenses.set([]);

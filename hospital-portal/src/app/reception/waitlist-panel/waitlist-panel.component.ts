@@ -108,6 +108,10 @@ export class WaitlistPanelComponent implements OnInit {
   loading = signal(false);
   /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
   readonly loadFailed = signal(false);
+  /** Only the latest read's answer is applied; an older one landing late changes nothing. */
+  private entriesRequest = 0;
+  /** The status filter the entries on screen answer; a failed read of another one drops them. */
+  private entriesView: string | null = null;
   statusFilter = signal<WaitlistStatus>('WAITING');
   readonly statusOptions: WaitlistStatus[] = ['ALL', 'WAITING', 'OFFERED', 'CLOSED'];
 
@@ -226,16 +230,23 @@ export class WaitlistPanelComponent implements OnInit {
   }
 
   loadEntries(focusEntryId?: string): void {
+    const request = ++this.entriesRequest;
+    const view = this.statusFilter();
     this.loading.set(true);
     this.waitlistRows().subscribe({
       next: (list) => {
+        if (request !== this.entriesRequest) return;
         this.entries.set(list);
+        this.entriesView = view;
         this.loadFailed.set(false);
         this.loading.set(false);
         if (focusEntryId) this.focusEntry(focusEntryId);
       },
       error: () => {
-        // QA r117: the entries on screen stay, marked as possibly out of date.
+        if (request !== this.entriesRequest) return;
+        // QA r117: the entries of the same filter stay, marked as possibly out of date; those of
+        // another filter go.
+        if (view !== this.entriesView) this.entries.set([]);
         this.loadFailed.set(true);
         this.toast.error(this.translate.instant('RECEPTION.LOAD_WAITLIST_FAILED'));
         this.loading.set(false);

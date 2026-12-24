@@ -180,6 +180,7 @@
                 <app-list-load-failed
                   data-testid="witness-load-failed"
                   [compact]="true"
+                  [retrying]="witnessLoading()"
                   (retry)="loadWitnessCandidates()"
                 />
               } @else if (witnessCandidates().length === 0) {

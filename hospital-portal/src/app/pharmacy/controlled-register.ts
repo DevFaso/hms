@@ -88,6 +88,7 @@ export class ControlledRegisterComponent implements OnInit {
   readonly pharmaciesLoaded = signal(false);
   /** QA r117: the pharmacies could not be read; said as such with a retry, never as « no pharmacy ». */
   readonly pharmaciesLoadFailed = signal(false);
+  readonly pharmaciesLoading = signal(false);
   /** The pharmacy's controlled items, for the drug filter. */
   readonly controlledItems = signal<InventoryItemResponse[]>([]);
   readonly register = signal<ControlledRegister | null>(null);
@@ -110,18 +111,23 @@ export class ControlledRegisterComponent implements OnInit {
   }
 
   loadPharmacies(): void {
+    this.pharmaciesLoading.set(true);
     // QA D1347: every pharmacy (all pages), not the first 100.
     allRows((page, size) => this.svc.listStores(page, size)).subscribe({
       next: (list) => {
         this.pharmacies.set(list);
         this.pharmaciesLoaded.set(true);
         this.pharmaciesLoadFailed.set(false);
+        this.pharmaciesLoading.set(false);
         if (list.length > 0) {
           this.selectedPharmacyId = list[0].id;
           this.onPharmacyChange();
         }
       },
-      error: () => this.pharmaciesLoadFailed.set(true),
+      error: () => {
+        this.pharmaciesLoadFailed.set(true);
+        this.pharmaciesLoading.set(false);
+      },
     });
   }
 

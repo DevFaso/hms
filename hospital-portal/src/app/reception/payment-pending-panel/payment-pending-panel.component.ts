@@ -145,6 +145,8 @@ export class PaymentPendingPanelComponent {
   loadingInvoices = signal(false);
   /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
   readonly invoicesLoadFailed = signal(false);
+  /** Only the latest read's answer is applied; an older one landing late changes nothing. */
+  private invoicesRequest = 0;
   /** The patient whose invoices were last asked for; « Réessayer » asks again for the same one. */
   private invoicesPatientId = '';
   /**
@@ -205,7 +207,10 @@ export class PaymentPendingPanelComponent {
   }
 
   private loadInvoices(patientId: string): void {
+    // Another patient's failure is not this one's.
+    if (patientId !== this.invoicesPatientId) this.invoicesLoadFailed.set(false);
     this.invoicesPatientId = patientId;
+    const request = ++this.invoicesRequest;
     this.loadingInvoices.set(true);
     // QA D1347: every invoice of the patient (all pages), not the 20 newest —
     // an older open invoice was never offered for payment.
@@ -219,6 +224,7 @@ export class PaymentPendingPanelComponent {
       }),
     ).subscribe({
       next: (invoices) => {
+        if (request !== this.invoicesRequest) return;
         const open = invoices.filter(
           (inv) =>
             inv.status !== 'PAID' &&
@@ -232,6 +238,7 @@ export class PaymentPendingPanelComponent {
         this.loadingInvoices.set(false);
       },
       error: () => {
+        if (request !== this.invoicesRequest) return;
         // QA r117: nothing is offered that could not be read, and the desk is told the read
         // failed: « aucune facture ouverte » would send away a patient who owes.
         this.openInvoices.set([]);

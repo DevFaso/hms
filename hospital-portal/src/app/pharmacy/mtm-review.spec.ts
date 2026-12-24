@@ -91,13 +91,12 @@ describe('MtmReviewComponent (QA D886)', () => {
     component.loadReviews();
     fixture.detectChanges();
     expect(component.reviews().length).toBeGreaterThan(0);
-    expect(shown('mtm-stale')).not.toBeNull();
-    expect(shown('mtm-load-failed')).toBeNull();
+    expect(shown('mtm-load-failed')!.textContent).toContain('COMMON.LIST_STALE');
 
     // With nothing read at all, the failure is the whole list: never the empty state.
     component.reviews.set([]);
     fixture.detectChanges();
-    expect(shown('mtm-load-failed')).not.toBeNull();
+    expect(shown('mtm-load-failed')!.textContent).toContain('COMMON.LIST_LOAD_FAILED');
     expect(shown('mtm-empty')).toBeNull();
 
     svc.listMtmReviewsByHospital.and.returnValue(of({ content: [] }) as never);

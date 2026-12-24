@@ -313,15 +313,15 @@ describe('DispensingComponent', () => {
 
       expect(component.workQueue().length).toBe(1);
       expect(host().querySelector('.queue-table')).not.toBeNull();
-      expect(shown('queue-stale')!.textContent).toContain('COMMON.LIST_STALE');
-      expect(shown('queue-load-failed')).toBeNull();
+      expect(shown('queue-load-failed')!.textContent).toContain('COMMON.LIST_STALE');
+      expect(shown('queue-load-failed')!.textContent).not.toContain('COMMON.LIST_LOAD_FAILED');
       expect(shown('queue-empty')).toBeNull();
 
       // The next read that answers clears the notice.
       pharmacySvc.getDispenseWorkQueue.and.returnValue(of(mockWorkQueue) as never);
-      shown('queue-stale')!.querySelector('button')!.click();
+      shown('queue-load-failed')!.querySelector('button')!.click();
       fixture.detectChanges();
-      expect(shown('queue-stale')).toBeNull();
+      expect(shown('queue-load-failed')).toBeNull();
     });
 
     it('a failed read of another page drops the rows of the page before', () => {
@@ -350,6 +350,76 @@ describe('DispensingComponent', () => {
       fixture.detectChanges();
       expect(shown('queue-empty')).toBeNull();
       expect(shown('queue-load-failed')).not.toBeNull();
+      // Review of #1822: no « 0 » beside « could not load ».
+      expect(shown('queue-count')!.textContent!.trim()).toBe('—');
+    });
+
+    it('review of #1822: « Réessayer » stays, focused and busy, while the read is on its way', () => {
+      pharmacySvc.getDispenseWorkQueue.and.returnValue(refused());
+      reopen();
+      document.body.appendChild(host());
+      const answer = new Subject<never>();
+      pharmacySvc.getDispenseWorkQueue.and.returnValue(answer as never);
+      const button = shown('queue-load-failed')!.querySelector('button')!;
+      button.focus();
+      button.click();
+      fixture.detectChanges();
+
+      expect(shown('queue-load-failed')!.querySelector('button')).toBe(button);
+      expect(document.activeElement).toBe(button);
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect(host().querySelector('.section-card .loading-bar')).toBeNull();
+
+      answer.next(mockWorkQueue as never);
+      fixture.detectChanges();
+      expect(shown('queue-load-failed')).toBeNull();
+      expect(component.workQueue().length).toBe(1);
+      host().remove();
+    });
+
+    it('review of #1822: with no pharmacy the sections say there is nothing, and a retry that finds none clears the failure', () => {
+      pharmacySvc.listStores.and.returnValue(refused());
+      reopen();
+      expect(shown('queue-load-failed')).not.toBeNull();
+
+      pharmacySvc.listStores.and.returnValue(of({ content: [] }) as never);
+      shown('queue-load-failed')!.querySelector('button')!.click();
+      fixture.detectChanges();
+
+      expect(component.queueLoadFailed()).toBeFalse();
+      expect(shown('queue-load-failed')).toBeNull();
+      expect(shown('queue-empty')!.textContent).toContain('PHARMACY.NO_PENDING_RX');
+      expect(shown('dispenses-empty')!.textContent).toContain('PHARMACY.NO_DISPENSES_YET');
+      expect(shown('no-pharmacy-hint')).not.toBeNull();
+    });
+
+    it('review of #1822: an older answer for the recent dispenses, landing late, changes nothing', () => {
+      const older = new Subject<never>();
+      const newer = new Subject<never>();
+      pharmacySvc.listDispensesByPharmacy.and.returnValues(older as never, newer as never);
+      component.retryRecentDispenses();
+      component.retryRecentDispenses();
+
+      // The newer read fails; the older one answers after it.
+      newer.error({ status: 504 });
+      older.next({ data: { content: [] } } as never);
+      fixture.detectChanges();
+      expect(component.dispensesLoadFailed()).toBeTrue();
+      expect(shown('dispenses-load-failed')).not.toBeNull();
+      expect(shown('dispenses-empty')).toBeNull();
+
+      // And an older failure does not mark the newer rows as out of date.
+      const failing = new Subject<never>();
+      pharmacySvc.listDispensesByPharmacy.and.returnValues(
+        failing as never,
+        of(mockDispenses) as never,
+      );
+      component.retryRecentDispenses();
+      component.retryRecentDispenses();
+      failing.error({ status: 504 });
+      fixture.detectChanges();
+      expect(component.dispensesLoadFailed()).toBeFalse();
+      expect(shown('dispenses-load-failed')).toBeNull();
     });
 
     it('pharmacies that could not be read leave a failure, and the retry reads them again', () => {

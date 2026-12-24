@@ -222,8 +222,10 @@ export class StockAdjustmentComponent implements OnInit {
   pharmaciesLoaded = signal(false);
   /** QA r117: the pharmacies could not be read; said as such with a retry, never as « no pharmacy ». */
   readonly pharmaciesLoadFailed = signal(false);
+  readonly pharmaciesLoading = signal(false);
   /** QA r117: the witnesses could not be read; said as such, never as « nobody can witness ». */
   readonly witnessLoadFailed = signal(false);
+  readonly witnessLoading = signal(false);
   selectedPharmacyId = '';
   inventoryItems = signal<InventoryItemResponse[]>([]);
 
@@ -316,18 +318,23 @@ export class StockAdjustmentComponent implements OnInit {
   }
 
   loadPharmacies(): void {
+    this.pharmaciesLoading.set(true);
     // QA D1347: every pharmacy (all pages), not the first 100.
     allRows((page, size) => this.svc.listStores(page, size)).subscribe({
       next: (list) => {
         this.pharmacies.set(list);
         this.pharmaciesLoaded.set(true);
         this.pharmaciesLoadFailed.set(false);
+        this.pharmaciesLoading.set(false);
         if (list.length > 0) {
           this.selectedPharmacyId = list[0].id;
           this.onPharmacyChange();
         }
       },
-      error: () => this.pharmaciesLoadFailed.set(true),
+      error: () => {
+        this.pharmaciesLoadFailed.set(true);
+        this.pharmaciesLoading.set(false);
+      },
     });
   }
 
@@ -557,14 +564,17 @@ export class StockAdjustmentComponent implements OnInit {
   }
 
   loadWitnessCandidates(): void {
+    this.witnessLoading.set(true);
     this.svc.listWitnessCandidates().subscribe({
       next: (res) => {
         this.witnessCandidates.set(res?.data ?? []);
         this.witnessLoadFailed.set(false);
+        this.witnessLoading.set(false);
       },
       error: () => {
         this.witnessCandidates.set([]);
         this.witnessLoadFailed.set(true);
+        this.witnessLoading.set(false);
       },
     });
   }

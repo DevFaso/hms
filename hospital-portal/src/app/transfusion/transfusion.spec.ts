@@ -153,6 +153,60 @@ describe('TransfusionComponent', () => {
     component = TestBed.createComponent(TransfusionComponent).componentInstance;
   });
 
+  describe('review of #1822: another filter, and late answers', () => {
+    const refused = () => throwError(() => ({ status: 504 }));
+
+    it('requests: a failed read of another status drops the rows; the same status keeps them', () => {
+      component.loadRequests();
+      expect(component.requests().length).toBe(1);
+
+      txSpy.listRequests.and.returnValue(refused());
+      component.loadRequests();
+      expect(component.requests().length).toBe(1);
+      expect(component.requestsLoadFailed()).toBeTrue();
+
+      component.onRequestStatusFilter('COMPLETED');
+      expect(component.requests()).toEqual([]);
+      expect(component.requestsLoadFailed()).toBeTrue();
+    });
+
+    it('units: a failed read of another status drops the rows', () => {
+      component.loadUnits();
+      expect(component.units().length).toBe(1);
+      txSpy.listUnits.and.returnValue(refused());
+      component.onUnitStatusFilter('ISSUED');
+      expect(component.units()).toEqual([]);
+      expect(component.unitsLoadFailed()).toBeTrue();
+    });
+
+    it('requests: an older answer landing late changes nothing', () => {
+      const older = new Subject<never>();
+      const newer = new Subject<never>();
+      txSpy.listRequests.and.returnValues(older, newer);
+      component.loadRequests();
+      component.loadRequests();
+      newer.error({ status: 504 });
+      older.next([mockRequest()] as never);
+      older.complete();
+      expect(component.requestsLoadFailed()).toBeTrue();
+      expect(component.requests()).toEqual([]);
+      expect(component.loading()).toBeFalse();
+
+      // An older failure does not mark the newer rows as out of date, nor stop their spinner.
+      const failing = new Subject<never>();
+      const pending = new Subject<never>();
+      txSpy.listRequests.and.returnValues(failing, pending);
+      component.loadRequests();
+      component.loadRequests();
+      failing.error({ status: 504 });
+      expect(component.loading()).toBeTrue();
+      pending.next([mockRequest()] as never);
+      pending.complete();
+      expect(component.requestsLoadFailed()).toBeFalse();
+      expect(component.requests().length).toBe(1);
+    });
+  });
+
   it('QA r117: requests and units that could not be read are not « none »; « Réessayer » reads them again', () => {
     txSpy.listRequests.and.returnValue(throwError(() => ({ status: 504 })));
     txSpy.listUnits.and.returnValue(throwError(() => ({ status: 504 })));

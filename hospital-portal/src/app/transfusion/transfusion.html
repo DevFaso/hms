@@ -101,12 +101,14 @@
   }
 
   <!-- ══ Requests ══ -->
-  @if (!loading() && tab() === 'requests') {
+  <!-- QA r117: the failure block stays while its retry is on its way (the focus is on its button). -->
+  @if (tab() === 'requests' && (!loading() || requestsLoadFailed())) {
     @if (requestsLoadFailed()) {
       <!-- QA r117: a failed read is not « no request ». -->
       <app-list-load-failed
         data-testid="requests-load-failed"
         [stale]="requests().length > 0"
+        [retrying]="loading()"
         (retry)="loadRequests()"
       />
     }
@@ -229,7 +231,7 @@
   }
 
   <!-- ══ Units ══ -->
-  @if (!loading() && tab() === 'units') {
+  @if (tab() === 'units' && (!loading() || unitsLoadFailed())) {
     @if (levels().length) {
       <section class="blood-stock" data-testid="blood-stock" aria-labelledby="blood-stock-title">
         <h2 id="blood-stock-title" class="blood-stock-title">
@@ -300,6 +302,7 @@
       <app-list-load-failed
         data-testid="units-load-failed"
         [stale]="units().length > 0"
+        [retrying]="loading()"
         (retry)="loadUnits()"
       />
     }

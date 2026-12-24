@@ -79,6 +79,7 @@ export class PharmacyReconciliationComponent implements OnInit {
   readonly pharmaciesLoaded = signal(false);
   /** QA r117: the pharmacies could not be read; said as such with a retry, never as « no pharmacy ». */
   readonly pharmaciesLoadFailed = signal(false);
+  readonly pharmaciesLoading = signal(false);
   readonly selectedPharmacyId = signal('');
   /** QA R101-18: the page always shows a day; the emptied field takes today back when left. */
   private readonly clock = inject(LocalDayService);
@@ -113,18 +114,23 @@ export class PharmacyReconciliationComponent implements OnInit {
   }
 
   loadPharmacies(): void {
+    this.pharmaciesLoading.set(true);
     this.money.reconciliationPharmacies().subscribe({
       next: (res) => {
         const list = (res?.data ?? []).map((p) => ({ id: p.pharmacyId, name: p.pharmacyName }));
         this.pharmacies.set(list);
         this.pharmaciesLoaded.set(true);
         this.pharmaciesLoadFailed.set(false);
+        this.pharmaciesLoading.set(false);
         if (list.length > 0) {
           this.selectedPharmacyId.set(list[0].id);
           this.load();
         }
       },
-      error: () => this.pharmaciesLoadFailed.set(true),
+      error: () => {
+        this.pharmaciesLoadFailed.set(true);
+        this.pharmaciesLoading.set(false);
+      },
     });
   }
 

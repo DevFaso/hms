@@ -14,8 +14,8 @@ import { scanLoadFailure } from './lib/load-failure-scan.mjs';
  * with a retry (`<app-list-load-failed>`); its empty state is what a successful read of zero rows
  * shows.
  *
- * The scan (lib/load-failure-scan.mjs) reports a list whose template has an empty branch and whose
- * read raises no failure flag the template reads. The pharmacy screens and the clinical work lists
+ * The scan (lib/load-failure-scan.mjs) reports every read that fills a list whose template has an
+ * empty branch and raises no failure flag the template reads. The pharmacy screens and the clinical work lists
  * fixed with the defect are clean and must stay so. The lists not converted yet are pinned in
  * scripts/load-failure-baseline.json: a pin may only go (a stale pin fails), and a new list is
  * never pinned to pass. `node scripts/load-failure-not-empty.test.mjs --write-baseline` rewrites
@@ -39,6 +39,7 @@ const MUST_BE_CLEAN = [
   'src/app/reception/recalls-panel/recalls-panel.component.ts',
   'src/app/reception/payment-pending-panel/payment-pending-panel.component.ts',
   'src/app/transfusion/transfusion.ts',
+  'src/app/shared/list-load-failed/list-load-failed.component.ts',
 ];
 
 const COMMENT = [
@@ -195,7 +196,9 @@ test('a list derived by a computed is traced to the list that is read', () => {
   assert.deepEqual(anchors(source, `@if (!filtered().length) { <p>None</p> }`), ['rows']);
 });
 
-test('a save that puts the answer back does not count against a list that has its failure state', () => {
+test('every read that fills the list is held to it, not only the first', () => {
+  // The r117 review: one read with its failure state hid a second read of the same list that had
+  // none (the « critical » tab of the lab results, the Results view of imaging).
   const source = component(`
     load() {
       this.svc.list().subscribe({
@@ -203,13 +206,69 @@ test('a save that puts the answer back does not count against a list that has it
         error: () => this.loadFailed.set(true),
       });
     }
-    save() {
-      this.svc.save().subscribe({
+    loadOther() {
+      this.svc.other().subscribe({
         next: (rows) => this.rows.set(rows),
-        error: (err) => this.toast.error(refusalReason(err)),
+        error: () => this.toast.error('x'),
       });
     }`);
-  assert.deepEqual(anchors(source, EMPTY_WITH_FLAG), []);
+  const found = scanLoadFailure(source, EMPTY_WITH_FLAG);
+  assert.deepEqual(
+    found.map((f) => f.anchor),
+    ['rows'],
+  );
+  assert.match(source.split('\n')[found[0].line - 1], /other\(\)\.subscribe/);
+});
+
+test('a handler that puts the answer back after a write is excused only with its reason', () => {
+  const save = (comment) =>
+    component(`
+      load() {
+        this.svc.list().subscribe({
+          next: (rows) => this.rows.set(rows),
+          error: () => this.loadFailed.set(true),
+        });
+      }
+      save() {
+        ${comment}
+        this.svc.save().subscribe({
+          next: (rows) => this.rows.set(rows),
+          error: (err) => this.toast.error(refusalReason(err)),
+        });
+      }`);
+  assert.deepEqual(anchors(save(''), EMPTY_WITH_FLAG), ['rows']);
+  assert.deepEqual(anchors(save('// load-failure-ok:'), EMPTY_WITH_FLAG), ['rows']);
+  assert.deepEqual(
+    anchors(save('// load-failure-ok: a save; its refusal is said in the toast'), EMPTY_WITH_FLAG),
+    [],
+  );
+});
+
+test('an @else of « has rows », and an @let of « is empty », are empty branches', () => {
+  const source = component(`load() { this.svc.list().subscribe((rows) => this.rows.set(rows)); }`);
+  assert.deepEqual(anchors(source, `@if (rows().length > 0) { … } @else { <p>None</p> }`), [
+    'rows',
+  ]);
+  assert.deepEqual(anchors(source, `@if (rows().length) { … } @else { <p>None</p> }`), ['rows']);
+  assert.deepEqual(anchors(source, `<ul *ngIf="rows().length > 0; else none"></ul>`), ['rows']);
+  assert.deepEqual(anchors(source, `@let none = rows().length === 0; @if (none) { <p>None</p> }`), [
+    'rows',
+  ]);
+  // « has rows » with no @else shows nothing when empty: no empty state to get wrong.
+  assert.deepEqual(anchors(source, `@if (rows().length > 0) { … }`), []);
+});
+
+test('a flag named only in an HTML comment is read by nobody', () => {
+  const source = component(`
+    load() {
+      this.svc.list().subscribe({
+        next: (rows) => this.rows.set(rows),
+        error: () => this.loadFailed.set(true),
+      });
+    }`);
+  assert.deepEqual(anchors(source, `<!-- loadFailed() is shown elsewhere --> ${EMPTY}`), ['rows']);
+  // And an empty test that sits in a comment is no empty branch.
+  assert.deepEqual(anchors(source, `<!-- @if (rows().length === 0) { None } -->`), []);
 });
 
 test('a template with no empty branch is not scanned', () => {

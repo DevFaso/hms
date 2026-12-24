@@ -95,6 +95,10 @@ export class RecallsPanelComponent implements OnInit {
   loading = signal(false);
   /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
   readonly loadFailed = signal(false);
+  /** Only the latest read's answer is applied; an older one landing late changes nothing. */
+  private recallsRequest = 0;
+  /** The status filter the recalls on screen answer; a failed read of another one drops them. */
+  private recallsView: string | null = null;
   statusFilter = signal<RecallFilter>('PENDING');
   readonly statusOptions: RecallFilter[] = [
     'ALL',
@@ -154,17 +158,24 @@ export class RecallsPanelComponent implements OnInit {
   }
 
   loadRecalls(): void {
+    const request = ++this.recallsRequest;
+    const view = this.statusFilter();
     this.loading.set(true);
     const status =
       this.statusFilter() === 'ALL' ? undefined : (this.statusFilter() as RecallStatus);
     this.receptionService.getRecalls({ status }).subscribe({
       next: (list) => {
+        if (request !== this.recallsRequest) return;
         this.recalls.set(list);
+        this.recallsView = view;
         this.loadFailed.set(false);
         this.loading.set(false);
       },
       error: () => {
-        // QA r117: the recalls on screen stay, marked as possibly out of date.
+        if (request !== this.recallsRequest) return;
+        // QA r117: the recalls of the same filter stay, marked as possibly out of date; those of
+        // another filter go.
+        if (view !== this.recallsView) this.recalls.set([]);
         this.loadFailed.set(true);
         this.toast.error(this.translate.instant('RECEPTION.LOAD_RECALLS_FAILED'));
         this.loading.set(false);

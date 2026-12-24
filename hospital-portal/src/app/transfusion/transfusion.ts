@@ -132,6 +132,11 @@ export class TransfusionComponent implements OnInit {
   loading = signal(false);
   /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
   readonly requestsLoadFailed = signal(false);
+  /** Only the latest read's answer is applied; an older one landing late changes nothing. */
+  private requestsRequest = 0;
+  /** The status filter the requests / units on screen answer; a failed read of another drops them. */
+  private requestsView: string | null = null;
+  private unitsView: string | null = null;
   readonly unitsLoadFailed = signal(false);
 
   requests = signal<TransfusionRequestResponse[]>([]);
@@ -479,23 +484,31 @@ export class TransfusionComponent implements OnInit {
   /* ── Requests ── */
 
   loadRequests(): void {
+    const request = ++this.requestsRequest;
     this.loading.set(true);
     const filter = this.requestStatusFilter();
     this.transfusion
       .listRequests(filter || undefined)
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.loading.set(false)),
+        finalize(() => {
+          if (request === this.requestsRequest) this.loading.set(false);
+        }),
       )
       .subscribe({
         next: (list) => {
+          if (request !== this.requestsRequest) return;
           this.requests.set(list ?? []);
+          this.requestsView = filter;
           this.requestsLoaded.set(true);
           this.requestsLoadFailed.set(false);
           this.loading.set(false);
         },
         error: () => {
-          // QA r117: the requests on screen stay, marked as possibly out of date.
+          if (request !== this.requestsRequest) return;
+          // QA r117: the requests of the same filter stay, marked as possibly out of date; those
+          // of another filter go.
+          if (filter !== this.requestsView) this.requests.set([]);
           this.requestsLoadFailed.set(true);
           this.toast.error(this.translate.instant('TRANSFUSION.LOAD_ERROR'));
           this.loading.set(false);
@@ -815,12 +828,15 @@ export class TransfusionComponent implements OnInit {
         next: (list) => {
           if (request !== this.unitRequest) return;
           this.units.set(list ?? []);
+          this.unitsView = filter;
           this.unitsLoaded.set(true);
           this.unitsLoadFailed.set(false);
         },
         error: () => {
           if (request !== this.unitRequest) return;
-          // QA r117: the units on screen stay, marked as possibly out of date.
+          // QA r117: the units of the same filter stay, marked as possibly out of date; those of
+          // another filter go.
+          if (filter !== this.unitsView) this.units.set([]);
           this.unitsLoadFailed.set(true);
           this.toast.error(this.translate.instant('TRANSFUSION.LOAD_ERROR'));
         },
