@@ -126,6 +126,8 @@ class WatchAgentsIT {
     @Autowired
     private LabWatchAgent labAgent;
     @Autowired
+    private StayWatchAgent stayAgent;
+    @Autowired
     private com.example.hms.cdshooks.rules.CdsRuleEngine medicineChecks;
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
@@ -281,6 +283,7 @@ class WatchAgentsIT {
             findings.pharmacyPayments(from, to);
             findings.signedWithoutSignature(from, to);
             findings.criticalResultsWithoutAlert(from, to);
+            findings.closedStaysHoldingABed();
             findings.closedAfter(WatchRule.SERVER_ERROR, "GET", "/pharmacy-sales", from);
         }).doesNotThrowAnyException();
     }
@@ -426,6 +429,40 @@ class WatchAgentsIT {
             + "created_at, updated_at) VALUES (?, ?, '1', now(), 'SYSTEM', false, 0, false, ?, ?, ?, ?, now(), now())",
             id, order, flag, released, releasedAt == null ? null : stored(releasedAt),
             alertedAt == null ? null : stored(alertedAt));
+    }
+
+    @Test
+    void aDischargedStayThatStillHoldsItsBedIsFoundAndAnOpenOrReleasedOneIsNot() {
+        LocalDateTime now = LocalDateTime.now();
+        UUID stillInBed = UUID.randomUUID();
+        withoutParents(jdbc -> {
+            UUID open = UUID.randomUUID();
+            UUID released = UUID.randomUUID();
+            admission(jdbc, stillInBed, "DISCHARGED");
+            admission(jdbc, open, "ACTIVE");
+            admission(jdbc, released, "DISCHARGED");
+            bedStay(jdbc, stillInBed, null);
+            bedStay(jdbc, open, null);
+            bedStay(jdbc, released, now.minusMinutes(5));
+
+            assertThat(stayAgent.readRecords(now.minusMinutes(30), now)).singleElement().satisfies(signal -> {
+                assertThat(signal.rule()).isEqualTo(WatchRule.CLOSED_STAY_HOLDS_BED);
+                assertThat(signal.referenceId()).isEqualTo(stillInBed);
+            });
+        });
+    }
+
+    private static void admission(JdbcTemplate jdbc, UUID id, String status) {
+        jdbc.update("INSERT INTO public.admissions (id, patient_id, hospital_id, admitting_provider_id, admission_date_time, "
+            + "chief_complaint, acuity_level, admission_type, status, created_at, updated_at) "
+            + "VALUES (?, ?, ?, ?, now(), 'test', 'LEVEL_3_MAJOR', 'EMERGENCY', ?, now(), now())", id, UUID.randomUUID(),
+            HOSPITAL, UUID.randomUUID(), status);
+    }
+
+    private static void bedStay(JdbcTemplate jdbc, UUID admission, LocalDateTime endedAt) {
+        jdbc.update("INSERT INTO clinical.admission_bed_stays (id, hospital_id, admission_id, started_at, ended_at, "
+            + "created_at, updated_at) VALUES (?, ?, ?, now() - interval '1 day', ?, now(), now())", UUID.randomUUID(),
+            HOSPITAL, admission, endedAt == null ? null : stored(endedAt));
     }
 
     /** Rows without the invoice, pharmacy and people they name, gone again at the end. */

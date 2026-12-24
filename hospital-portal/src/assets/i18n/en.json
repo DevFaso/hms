@@ -1156,7 +1156,8 @@
       "PHARMACY": "Pharmacy",
       "BILLING": "Billing",
       "PRESCRIBING": "Prescribing",
-      "LAB": "Laboratory"
+      "LAB": "Laboratory",
+      "STAYS": "Hospital stays"
     },
     "FUNCTION": {
       "DISPENSING": "Dispensing",
@@ -1170,7 +1171,10 @@
       "MEDICINE_CHECKS": "Medicine checks",
       "LAB_ORDERS": "Lab orders and samples",
       "LAB_RESULTS": "Lab results",
-      "LAB_BENCH": "Instruments and quality control"
+      "LAB_BENCH": "Instruments and quality control",
+      "ADMISSIONS": "Admissions",
+      "DISCHARGES": "Discharges",
+      "TRANSFERS": "Transfers"
     },
     "STATE": {
       "WORKING": "Working",
@@ -1193,7 +1197,8 @@
       "DUPLICATE_PAYMENT": "The same payment was recorded twice within seconds.",
       "CHECK_FAILED": "A medicine check broke, and the order went on without it.",
       "SIGNED_WITHOUT_SIGNATURE": "A prescription has a signing time, but the signer or the proof of signature is missing.",
-      "CRITICAL_RESULT_WITHOUT_ALERT": "A critical lab result was released, but its alert was never written."
+      "CRITICAL_RESULT_WITHOUT_ALERT": "A critical lab result was released, but its alert was never written.",
+      "CLOSED_STAY_HOLDS_BED": "A stay was closed, but it still holds its bed."
     },
     "SPEAKER": {
       "WATCH": "Watch agent",
