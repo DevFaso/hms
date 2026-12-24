@@ -17,6 +17,7 @@ import { markServerFieldErrors, scopeOf } from '../shared/forms/server-field-err
 import {
   BillingService,
   BillingInvoiceResponse,
+  InvoiceAdjustmentRow,
   InvoiceItemResponse,
   InvoiceMailRecipientOptions,
   InvoicePage,
@@ -294,24 +295,91 @@ describe('BillingComponent', () => {
       );
     });
 
-    it('the issue form opens on the invoice read again, and is refused if it changed before the confirmation', () => {
-      const now = { ...draft, totalAmount: 5700, state: 'state-now' };
-      billingSpy.getInvoice.and.returnValue(of(now));
+    it('issues what was on screen, and is refused if it changes before the confirmation', () => {
       component.openIssue(draft);
-      expect(component.form.totalAmount).toBe(5700);
+      expect(component.form.totalAmount).toBe(1000);
       billingSpy.updateInvoice.and.returnValue(refused(409));
       component.submitForm();
       expect(billingSpy.updateInvoice.calls.mostRecent().args[1]).toEqual(
-        jasmine.objectContaining({ status: 'SENT', seenState: 'state-now' }),
+        jasmine.objectContaining({ status: 'SENT', seenState: 'seen-invoice' }),
       );
       expect(component.showModal()).toBeFalse();
       expect(toastSpy.error).toHaveBeenCalledWith('Cette facture a changé');
     });
 
-    it('an invoice issued elsewhere meanwhile is shown as issued, not proposed for issue again', () => {
-      billingSpy.getInvoice.and.returnValue(of({ ...draft, status: 'PAID' as const }));
-      component.openIssue(draft);
-      expect(component.form.status).toBe('PAID');
+    // The total, or only the lines or the insurer's part under the same total; issued or cancelled elsewhere.
+    for (const now of [
+      { totalAmount: 7500, state: 'state-now' },
+      { state: 'state-now' },
+      { status: 'PAID' as const, state: 'state-now' },
+    ]) {
+      it(`changed since it was shown (${JSON.stringify(now)}): nothing opens, the panel shows it as it is now`, () => {
+        for (const open of ['openIssue', 'openEdit', 'confirmDelete'] as const) {
+          component.viewInvoice(draft);
+          component.selectedInvoice.set(draft);
+          billingSpy.getInvoice.and.returnValue(of({ ...draft, ...now }));
+          billingSpy.getInvoiceItems.and.returnValue(of([{ ...posted, quantity: 4 }]));
+          toastSpy.error.calls.reset();
+          component[open](draft);
+          expect(component.showModal()).withContext(open).toBeFalse();
+          expect(component.showDeleteConfirm()).withContext(open).toBeFalse();
+          expect(component.selectedInvoice()?.state).withContext(open).toBe('state-now');
+          expect(component.items()[0].quantity).withContext(open).toBe(4);
+          expect(toastSpy.error).toHaveBeenCalledTimes(1);
+          billingSpy.getInvoice.and.returnValue(of(draft));
+        }
+        expect(billingSpy.updateInvoice).not.toHaveBeenCalled();
+        expect(billingSpy.deleteInvoice).not.toHaveBeenCalled();
+      });
+    }
+
+    it('a row of the list has no state: what it shows is compared', () => {
+      const row = { ...draft, state: undefined, totalAmount: 0 };
+      component.closeDetail();
+      component.invoices.set([row]);
+      billingSpy.getInvoice.and.returnValue(of({ ...draft, totalAmount: 15000 }));
+      component.confirmDelete(row);
+      expect(component.showDeleteConfirm()).toBeFalse();
+      expect(component.invoices()[0].totalAmount).toBe(15000);
+
+      component.confirmDelete(component.invoices()[0]);
+      expect(component.showDeleteConfirm()).toBeTrue();
+      billingSpy.deleteInvoice.and.returnValue(of(''));
+      component.executeDelete();
+      expect(billingSpy.deleteInvoice).toHaveBeenCalledWith('inv-1', 'seen-invoice');
+    });
+
+    it('a read still on its way does not replace the new invoice being typed', () => {
+      const late = new Subject<BillingInvoiceResponse>();
+      billingSpy.getInvoice.and.returnValue(late);
+      component.openEdit(draft);
+      component.openCreate();
+      late.next(draft);
+      expect(component.editing()).toBeFalse();
+
+      component.openEdit(draft);
+      component.closeModal();
+      component.closeDetail();
+      late.next(draft);
+      expect(component.showModal()).toBeFalse();
+    });
+
+    it("a discount refused because the invoice changed shows the other tab's before another is given", () => {
+      component.adjustmentAmount.set(500);
+      component.adjustmentReason.set('Geste');
+      component.showAdjustmentForm.set(true);
+      billingSpy.addAdjustment.and.returnValue(refused(409));
+      const other = { id: 'adj-1', type: 'DISCOUNT', amount: 500 } as InvoiceAdjustmentRow;
+      billingSpy.listAdjustments.and.returnValue(of([other]));
+      component.submitAdjustment();
+      expect(billingSpy.addAdjustment.calls.mostRecent().args[1].seenState).toBe('seen-invoice');
+      expect(component.adjustments()).toEqual([other]);
+      expect(component.showAdjustmentForm()).toBeFalse();
+    });
+
+    it('a line nothing marks says its reason, not that its quantity changed', () => {
+      const old = { ...posted, priceSource: 'TARIFF' as const, tariffUnitPrice: 500 };
+      expect(component.lineReasonKey(old)).toBe('BILLING.LINE_REASON_VALUE');
     });
 
     it('the quantity of a line the system posted changes only with a reason; a typed one freely', () => {

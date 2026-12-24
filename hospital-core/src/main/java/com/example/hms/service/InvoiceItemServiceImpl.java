@@ -336,9 +336,13 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
 
         // RT-H: the quantity of a line the server posted is what was done; like its price, it changes with a reason.
         Integer quantityBefore = item.getQuantity();
-        boolean quantityByHand = !item.isAddedByHand() && !dto.getQuantity().equals(quantityBefore);
-        if (quantityByHand) {
-            item.setOverrideReason(requireReason(dto.getOverrideReason(), "billing.item.quantityReasonRequired"));
+        String quantityReason = item.isAddedByHand() || dto.getQuantity().equals(quantityBefore) ? null
+            : requireReason(dto.getOverrideReason(), "billing.item.quantityReasonRequired");
+        // Kept in the journal. The line's own reason says why its PRICE is what it is, and the day report reads it so:
+        // it is only filled where the price is the price list's and nothing is said yet, never replaced.
+        if (quantityReason != null && item.getOverrideReason() == null
+                && item.getPriceSource() == InvoiceLinePriceSource.TARIFF) {
+            item.setOverrideReason(quantityReason);
         }
 
         // apply updates
@@ -373,16 +377,17 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         // totalPrice recalculated by @PreUpdate
 
         InvoiceItem saved = invoiceItemRepository.save(item);
-        if (quantityByHand) {
-            auditLineWithDetails(AuditEventType.INVOICE_LINE_PRICED_MANUALLY, pricedByHand(saved.getId(), invoice.getId()),
-                saved.getId(), invoice, java.util.Map.of("reason", saved.getOverrideReason(),
+        if (quantityReason != null) {
+            auditLineWithDetails(AuditEventType.INVOICE_LINE_PRICED_MANUALLY, "Draft line " + saved.getId()
+                    + " of invoice " + invoice.getId() + " quantity changed by hand",
+                saved.getId(), invoice, java.util.Map.of("reason", quantityReason,
                     "quantityBefore", String.valueOf(quantityBefore), "quantityAfter", String.valueOf(dto.getQuantity())));
         }
         if (priceChange == PriceChange.OVERRIDDEN) {
             auditLineAfterCommit(AuditEventType.INVOICE_LINE_PRICE_OVERRIDDEN, "Tariff price version "
                 + saved.getPriceListPriceId() + " overridden on draft line " + saved.getId() + " of invoice "
-                + invoice.getId(), saved.getId(), invoice, null);
-        } else if (priceChange == PriceChange.PRICED_BY_HAND && !quantityByHand) {
+                + invoice.getId(), saved.getId(), invoice, saved.getOverrideReason());
+        } else if (priceChange == PriceChange.PRICED_BY_HAND) {
             // QA D2703: an unpriced line priced (or a line set to 0 F) by hand: ids in the description, reason in details.
             auditLineAfterCommit(AuditEventType.INVOICE_LINE_PRICED_MANUALLY,
                 pricedByHand(saved.getId(), invoice.getId()), saved.getId(), invoice, saved.getOverrideReason());

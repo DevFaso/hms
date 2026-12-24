@@ -780,6 +780,33 @@ class InvoiceItemServiceImplTest {
             "Fait deux fois");
     }
 
+    /** Review of #1815: the day report reads the line's reason as why its PRICE is what it is. */
+    @Test
+    void aQuantityReasonNeverReplacesOrPosesAsAPriceReason() {
+        InvoiceItem overridden = unmarkedLine();
+        overridden.setPriceSource(com.example.hms.enums.InvoiceLinePriceSource.MANUAL);
+        overridden.setTariffUnitPrice(new BigDecimal("3000"));
+        overridden.setOverrideReason("Tarif social");
+        service.updateInvoiceItem(overridden.getId(), quantityOf(2, "Fait deux fois"), Locale.FRENCH);
+        assertThat(overridden.getQuantity()).isEqualTo(2);
+        assertThat(overridden.getOverrideReason()).isEqualTo("Tarif social");
+
+        InvoiceItem noGridPrice = unmarkedLine();
+        noGridPrice.setPriceSource(com.example.hms.enums.InvoiceLinePriceSource.MANUAL);
+        noGridPrice.setPriceListItemId(null);
+        noGridPrice.setPriceListPriceId(null);
+        service.updateInvoiceItem(noGridPrice.getId(), quantityOf(2, "Fait deux fois"), Locale.FRENCH);
+        assertThat(noGridPrice.getOverrideReason()).as("not on the day report as priced by hand").isNull();
+
+        org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> written =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(audit, org.mockito.Mockito.times(2)).logEvent(written.capture());
+        assertThat(written.getAllValues()).allSatisfy(row -> {
+            assertThat(row.getEventDescription()).endsWith("quantity changed by hand");
+            assertThat(String.valueOf(row.getDetails())).contains("Fait deux fois", "quantityBefore");
+        });
+    }
+
     @Test
     void theSameQuantityAsksNoReason() {
         InvoiceItem posted = unmarkedLine();

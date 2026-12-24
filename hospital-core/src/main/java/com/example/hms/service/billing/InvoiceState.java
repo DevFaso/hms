@@ -29,6 +29,7 @@ import java.util.UUID;
 public final class InvoiceState {
 
     static final String CHANGED_KEY = "billing.invoice.changedMeanwhile";
+    static final String OLD_PAGE_KEY = "billing.invoice.oldPage";
 
     private InvoiceState() {
     }
@@ -51,14 +52,15 @@ public final class InvoiceState {
             : coverage.previewForDraft(invoice).map(CoverageCalculator.Result::total).orElse(null);
         return digest(invoice.getId(), invoice.getStatus(), idOf(invoice.getPatient()), idOf(invoice.getEncounter()),
             invoice.getInvoiceDate(), invoice.getDueDate(), unscaled(invoice.getTotalAmount()),
-            unscaled(invoice.getAmountPaid()), invoice.getNotes(), unscaled(insurerPart),
+            unscaled(invoice.getAmountPaid()), unscaled(invoice.getAmountRefunded()),
+            unscaled(invoice.getPayerShareTotal()), invoice.getNotes(), unscaled(insurerPart),
             lines.stream().map(InvoiceState::of).sorted().toList());
     }
 
-    /** At the endpoint: a write that does not say what it was made from is refused like a stale one. */
+    /** At the endpoint: only a page loaded before this rule sends none; reading the invoice again would not help it. */
     public static void requireSent(String seen) {
         if (seen == null || seen.isBlank()) {
-            throw changed();
+            throw new ConflictException(MessageUtil.resolve(OLD_PAGE_KEY));
         }
     }
 

@@ -142,6 +142,22 @@ function isStale(err: unknown): boolean {
   return err instanceof HttpErrorResponse && (err.status === 409 || err.status === 404);
 }
 
+/**
+ * RT-H: whether the invoice read now is the one that was on screen. A row of the list has no state: what it shows is
+ * compared instead.
+ */
+function sameAsShown(shown: BillingInvoiceResponse, now: BillingInvoiceResponse): boolean {
+  if (shown.state && now.state) return shown.state === now.state;
+  return (
+    shown.status === now.status &&
+    Number(shown.totalAmount ?? 0) === Number(now.totalAmount ?? 0) &&
+    Number(shown.amountPaid ?? 0) === Number(now.amountPaid ?? 0) &&
+    (shown.patientId ?? null) === (now.patientId ?? null) &&
+    shown.invoiceDate === now.invoiceDate &&
+    shown.dueDate === now.dueDate
+  );
+}
+
 @Component({
   selector: 'app-billing',
   standalone: true,
@@ -713,7 +729,12 @@ export class BillingComponent implements OnInit {
           this.toast.error(
             refusalReason(err) ?? this.translate.instant('BILLING.ADJUSTMENT_FAILED'),
           );
-          if (isStale(err)) this.readDetail(inv.id);
+          // The other tab's discount is shown before another can be given.
+          if (isStale(err)) {
+            this.resetAdjustment();
+            this.readDetail(inv.id);
+            this.loadAdjustments(inv.id);
+          }
         },
       });
   }
@@ -806,6 +827,7 @@ export class BillingComponent implements OnInit {
   unpricedLines = signal<string | null>(null);
 
   openCreate(): void {
+    this.formRead?.unsubscribe();
     this.unpricedLines.set(null);
     this.form = this.emptyForm();
     // One key per form: a double click or a retry creates one invoice (QA D94).
@@ -822,8 +844,9 @@ export class BillingComponent implements OnInit {
   private formRead?: Subscription;
 
   /**
-   * RT-H: an edit, an issue or a deletion starts from what the server has now, never from a row read a while ago, and
-   * carries its state: the server refuses it (409) if anything on the invoice changed before it is confirmed.
+   * RT-H: an edit, an issue or a deletion is of the invoice the cashier was looking at. It is read again, and when it
+   * is no longer that one nothing opens: it is shown as it is now, with a message. The form then carries its state, so
+   * the server refuses it (409) if anything changes before it is confirmed.
    */
   private withCurrent(
     inv: BillingInvoiceResponse,
@@ -831,7 +854,20 @@ export class BillingComponent implements OnInit {
   ): void {
     this.formRead?.unsubscribe();
     this.formRead = this.billingService.getInvoice(inv.id).subscribe({
-      next: then,
+      next: (current) => {
+        if (sameAsShown(inv, current)) {
+          then(current);
+          return;
+        }
+        this.toast.error(this.translate.instant('BILLING.CHANGED_MEANWHILE'));
+        if (this.selectedInvoice()?.id === current.id) {
+          this.selectedInvoice.set(current);
+          this.loadItems(current.id);
+        }
+        this.invoices.update((list) => list.map((i) => (i.id === current.id ? current : i)));
+        this.refreshStats();
+        this.applyFilter();
+      },
       error: (err: unknown) =>
         this.toast.error(refusalReason(err) ?? this.translate.instant('BILLING.LOAD_FAILED')),
     });
@@ -885,8 +921,7 @@ export class BillingComponent implements OnInit {
     this.withCurrent(inv, (current) => {
       this.closeDetail();
       this.showEditForm(current);
-      // Issued or cancelled elsewhere meanwhile: the form shows it as it is, and proposes nothing.
-      if (current.status === 'DRAFT') this.form.status = 'SENT';
+      this.form.status = 'SENT';
     });
   }
 
@@ -1328,6 +1363,7 @@ export class BillingComponent implements OnInit {
   }
 
   closeDetail(): void {
+    this.formRead?.unsubscribe();
     this.selectedInvoice.set(null);
     this.items.set([]);
     this.payments.set([]);
@@ -1376,8 +1412,9 @@ export class BillingComponent implements OnInit {
     if (!this.isTariffLine(item)) return 'BILLING.HAND_PRICE_REASON_VALUE';
     if (Number(item.tariffUnitPrice) !== Number(item.unitPrice))
       return 'BILLING.OVERRIDE_REASON_VALUE';
+    // Not marked: the quantity's reason, or a line typed before the mark existed (V744). Only its words are known.
     return item.addedByHand === false
-      ? 'BILLING.QUANTITY_REASON_VALUE'
+      ? 'BILLING.LINE_REASON_VALUE'
       : 'BILLING.ADDED_LINE_REASON_VALUE';
   }
 

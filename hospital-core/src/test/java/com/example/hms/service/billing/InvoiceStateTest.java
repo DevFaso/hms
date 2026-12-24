@@ -81,6 +81,13 @@ class InvoiceStateTest {
         invoice.setDueDate(LocalDate.of(2026, 12, 31));
         invoice.setStatus(InvoiceStatus.SENT);
         assertThat(InvoiceState.of(invoice, null)).isNotEqualTo(shown);
+        // Review of #1815: a refused insurer share, or a refund, changes what the patient owes and no total.
+        String issued = InvoiceState.of(invoice, null);
+        invoice.setPayerShareTotal(new BigDecimal("4000"));
+        String shared = InvoiceState.of(invoice, null);
+        assertThat(shared).isNotEqualTo(issued);
+        invoice.setAmountRefunded(new BigDecimal("100"));
+        assertThat(InvoiceState.of(invoice, null)).isNotEqualTo(shared);
     }
 
     @Test

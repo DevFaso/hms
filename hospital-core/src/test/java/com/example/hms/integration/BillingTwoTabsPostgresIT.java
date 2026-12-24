@@ -39,6 +39,9 @@ class BillingTwoTabsPostgresIT extends CrossHospitalPostgresSupport {
 
     @Autowired private PlatformTransactionManager transactions;
 
+    /** Only a page loaded before the rule sends no state: reading the invoice again would not help it. */
+    private static final String OLD_PAGE = "Rechargez la page dans le navigateur";
+
     private Staff cashier;
     private UUID invoice;
     private UUID dressing;
@@ -136,11 +139,15 @@ class BillingTwoTabsPostgresIT extends CrossHospitalPostgresSupport {
     }
 
     private void refused(String what, MockHttpServletRequestBuilder request) throws Exception {
+        refused(what, request, "a changé");
+    }
+
+    private void refused(String what, MockHttpServletRequestBuilder request, String says) throws Exception {
         List<Map<String, Object>> before = stored();
         MockHttpServletResponse answer = send(request);
         answer.setCharacterEncoding("UTF-8");
         assertThat(answer.getStatus()).as("%s: %s", what, answer.getContentAsString()).isEqualTo(409);
-        assertThat(answer.getContentAsString()).as(what).contains("a changé");
+        assertThat(answer.getContentAsString()).as(what).contains(says);
         assertThat(stored()).as("%s changed nothing", what).isEqualTo(before);
     }
 
@@ -217,12 +224,12 @@ class BillingTwoTabsPostgresIT extends CrossHospitalPostgresSupport {
     @Test
     @DisplayName("a write that does not say what it was made from is refused like a stale one")
     void aWriteWithNoStateIsRefused() throws Exception {
-        refused("line added", add(null));
-        refused("line edited", edit(dressing, "Pansement", 1, 1000, null));
-        refused("line deleted", removal(delete("/invoice-items/{id}", dressing).param("reason", "Erreur"), null));
-        refused("discount", discount(null));
-        refused("issued", save("SENT", null));
-        refused("draft deleted", removal(delete("/billing-invoices/{id}", invoice), null));
+        refused("line added", add(null), OLD_PAGE);
+        refused("line edited", edit(dressing, "Pansement", 1, 1000, null), OLD_PAGE);
+        refused("line deleted", removal(delete("/invoice-items/{id}", dressing).param("reason", "Erreur"), null), OLD_PAGE);
+        refused("discount", discount(null), OLD_PAGE);
+        refused("issued", save("SENT", null), OLD_PAGE);
+        refused("draft deleted", removal(delete("/billing-invoices/{id}", invoice), null), OLD_PAGE);
     }
 
     @Test
