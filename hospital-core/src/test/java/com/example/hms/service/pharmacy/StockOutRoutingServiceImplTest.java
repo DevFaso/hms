@@ -497,6 +497,42 @@ class StockOutRoutingServiceImplTest {
         assertThat(result.getPartnerPharmacies()).isEmpty();
     }
 
+    @Test
+    @DisplayName("R117-D-11: 18 bottles of 100 mL cover an order of 100 mL; the shelf is read in the order's unit")
+    void bottlesAreComparedInTheOrdersMeasure() {
+        stubDispensaryStock(BigDecimal.valueOf(18));
+        prescription.setQuantity(BigDecimal.valueOf(100));
+        prescription.setQuantityUnit("mL");
+        InventoryItem bottles = inventoryItemRepository
+                .findByPharmacyHospitalIdAndMedicationCatalogItemIdAndActiveTrue(hospitalId, medicationId).get(0);
+        bottles.setUnit("flacon de 100 mL");
+
+        StockCheckResultDTO result = service.checkStock(prescriptionId);
+
+        assertThat(result.isSufficient()).isTrue();
+        assertThat(result.getQuantityOnHand()).isEqualByComparingTo("1800");
+        assertThat(result.getStores().get(0).quantityOnHand()).as("the store still says what it holds, in its unit")
+                .isEqualByComparingTo("18");
+    }
+
+    @Test
+    @DisplayName("R117-D-11 class: 20 tablets do not cover an order of 3 blisters of 10")
+    void unitsAreComparedInTheOrdersPacks() {
+        stubDispensaryStock(BigDecimal.valueOf(20));
+        prescription.setQuantity(BigDecimal.valueOf(3));
+        prescription.setQuantityUnit("plaquette");
+        InventoryItem tablets = inventoryItemRepository
+                .findByPharmacyHospitalIdAndMedicationCatalogItemIdAndActiveTrue(hospitalId, medicationId).get(0);
+        tablets.setUnit("comprimé");
+        tablets.setPackUnit("plaquette");
+        tablets.setUnitsPerPack(10);
+
+        StockCheckResultDTO result = service.checkStock(prescriptionId);
+
+        assertThat(result.isSufficient()).isFalse();
+        assertThat(result.getQuantityOnHand()).isEqualByComparingTo("2");
+    }
+
     /** Stubs a dispensary holding {@code onHand} of the order's drug. */
     private void stubDispensaryStock(BigDecimal onHand) {
         InventoryItem dispensaryInventory = InventoryItem.builder()

@@ -615,6 +615,36 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
       expect(c.returnDispenseId).toBe('');
     });
 
+    it('r117: a returnable fill says the unit of its quantities', () => {
+      create();
+      const fixture = TestBed.createComponent(StockAdjustmentComponent);
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation(
+        'fr',
+        { PHARMACY: { RETURNABLE_OF: '{{left}} sur {{given}}' } },
+        true,
+      );
+      translate.use('fr');
+      const shown = fixture.componentInstance;
+      svc.listReturnableDispenses.and.returnValue(
+        of({
+          data: [{ ...fill, unit: 'gélule', quantityDispensed: 12, returnableQuantity: 8 }],
+        }) as never,
+      );
+      shown.openForm();
+      shown.onTypeChange('RETURN');
+      shown.onItemChange('item-1');
+      shown.form.stockLotId = 'lot-1';
+      shown.onLotChange();
+      fixture.detectChanges();
+      const options = Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll(
+          '[data-testid="return-dispense"] option',
+        ),
+      ).map((o) => o.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+      expect(options.some((o) => o.includes('8 sur 12 gélules'))).toBeTrue();
+    });
+
     it('lists the fills of the chosen item and lot', () => {
       const c = create();
       openReturn(c);

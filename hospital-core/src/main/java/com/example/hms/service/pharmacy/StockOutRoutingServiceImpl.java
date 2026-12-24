@@ -139,6 +139,22 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
 
     private static final String PRESCRIPTION_PREFIX = "Prescription ";
 
+    /**
+     * R117-D-11: an item's stock counted in the unit the order is written in, by the rule the fill applies
+     * ({@link DispenseUnitForms}): 18 bottles of 100 mL cover an order of 100 mL (they were compared as 18 against
+     * 100), and 20 tablets do not cover 3 blisters of 10. Any other stock is compared as it is counted.
+     */
+    static BigDecimal inOrderUnit(Prescription prescription, InventoryItem item) {
+        BigDecimal onHand = item.getQuantityOnHand();
+        BigDecimal perContainer = DispenseUnitForms.measurePerContainer(prescription.getQuantityUnit(), item.getUnit());
+        if (perContainer != null) {
+            return onHand.multiply(perContainer);
+        }
+        Integer perPack = DispenseUnitForms.unitsPerOrderedPack(prescription, item);
+        return perPack == null ? onHand
+                : onHand.divide(BigDecimal.valueOf(perPack.longValue()), 0, java.math.RoundingMode.FLOOR);
+    }
+
     @Override
     @Transactional(readOnly = true)
     public StockCheckResultDTO checkStock(UUID prescriptionId) {
@@ -178,7 +194,7 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
                 if (item.getPharmacy() != null
                         && item.getPharmacy().getPharmacyType() == PharmacyType.HOSPITAL_DISPENSARY
                         && item.getQuantityOnHand() != null) {
-                    totalOnHand = totalOnHand.add(item.getQuantityOnHand());
+                    totalOnHand = totalOnHand.add(inOrderUnit(prescription, item));
                     perStore.merge(item.getPharmacy().getId(),
                         new StockCheckResultDTO.StoreStock(item.getPharmacy().getId(), item.getPharmacy().getName(),
                             item.getQuantityOnHand(), item.getUnit()),

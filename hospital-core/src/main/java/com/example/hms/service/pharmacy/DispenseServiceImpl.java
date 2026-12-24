@@ -1343,8 +1343,12 @@ public class DispenseServiceImpl implements DispenseService {
         if (stockLot != null && stockLot.getInventoryItem() != null) {
             // R116-P5-03: the order's own unit too, as the lot picker reads it.
             Integer perPack = DispenseUnitForms.unitsPerOrderedPack(prescription, stockLot.getInventoryItem());
+            BigDecimal perContainer = perPack != null ? null : DispenseUnitForms.measurePerContainer(
+                    prescription.getQuantityUnit(), stockLot.getInventoryItem().getUnit());
             if (perPack != null) {
                 orderedPacks = countInUnits(dto, prescription, stockLot.getInventoryItem(), perPack);
+            } else if (perContainer != null) {
+                orderedPacks = countInContainers(dto, prescription, stockLot.getInventoryItem(), perContainer);
             } else {
                 requireSubstituteStrength(dto, prescription, stockLot.getInventoryItem());
                 DispenseUnitForms.requireLotFor(prescription.getQuantityUnit(), dto.getUnit(),
@@ -1419,6 +1423,32 @@ public class DispenseServiceImpl implements DispenseService {
         dto.setQuantityRequested(PackQuantity.toUnits(dto.getQuantityRequested(), perPack, "quantityRequested"));
         dto.setUnit(item.getUnit());
         return packs;
+    }
+
+    /**
+     * R117-D-11: an order written in a measured amount (« 100 mL ») of stock counted in containers that state it
+     * (« flacon de 100 mL »). The fill is typed in the order's measure (checked against the order above) and leaves
+     * the shelf, and is priced and returned, in whole containers; the measure is kept beside it, for the order's own
+     * count. A controlled substance never leaves above the prescription: its fill is whole containers exactly.
+     */
+    private static OrderedPacks countInContainers(DispenseRequestDTO dto, Prescription prescription,
+                                                  InventoryItem item, BigDecimal perContainer) {
+        if (DispenseUnitForms.measurePerContainer(dto.getUnit(), item.getUnit()) == null) {
+            // « 1 flacon » would count as 1 mL of the order.
+            throw new com.example.hms.exception.FieldBusinessException("unit", "pharmacy.dispense.unitAsOrdered",
+                    prescription.getQuantityUnit().trim());
+        }
+        BigDecimal containers = DispenseUnitForms.containersFor(dto.getQuantityDispensed(), perContainer);
+        if (ControlledStockWitness.isControlled(item) && dto.getQuantityDispensed() != null
+                && containers.multiply(perContainer).compareTo(dto.getQuantityDispensed()) != 0) {
+            throw new com.example.hms.exception.FieldBusinessException(FIELD_QUANTITY_DISPENSED,
+                    "pharmacy.dispense.wholeContainersControlled", item.getUnit().trim());
+        }
+        OrderedPacks ordered = new OrderedPacks(dto.getQuantityDispensed(), prescription.getQuantityUnit().trim());
+        dto.setQuantityDispensed(containers);
+        dto.setQuantityRequested(DispenseUnitForms.containersFor(dto.getQuantityRequested(), perContainer));
+        dto.setUnit(item.getUnit());
+        return ordered;
     }
 
     /** Review of #1380 (F2): whether this pharmacy keeps {@code medication} in lots (any lot of its item). */
@@ -1719,6 +1749,14 @@ public class DispenseServiceImpl implements DispenseService {
                     DispenseVerificationService.describeProduct(dispensed),
                     DispenseVerificationService.describePrescribed(prescription));
         }
+        if (Boolean.TRUE.equals(dto.getSubstitution()) && isOrdersOwnItem(prescription, dispensed)
+                && !isUnitSubstitute(prescription, dto, stockLot)) {
+            // R117-D-12: a substitution recorded on the prescribed product itself said « replaced by » the product
+            // that was prescribed. A substitution names another product: its lot is chosen, or the box is unticked.
+            throw new com.example.hms.exception.FieldBusinessException("substitution",
+                    "pharmacy.dispense.substitutionSameProduct",
+                    DispenseVerificationService.describeProduct(dispensed));
+        }
         // The lot's checks (EXPIRY, PATIENT, DRUG with its scan); the DRUG failure gives way only to a substitute.
         applyVerificationOutcome(dto, verification);
         if (stockLot == null && match != null && !match.mayBeDispensed(substitution)) {
@@ -1729,6 +1767,19 @@ public class DispenseServiceImpl implements DispenseService {
         requireDispensedProductAllergyFree(prescription, dispensed, match, allergyAck);
         dto.setMedicationName(dispensedName(prescription, dispensed, dto.getMedicationName()));
         return dispensed;
+    }
+
+    /** R117-D-12: whether the product that leaves is the very catalogue item the order was written from. */
+    private static boolean isOrdersOwnItem(Prescription prescription, MedicationCatalogItem dispensed) {
+        return dispensed != null && dispensed.getId() != null
+                && dispensed.getId().equals(prescription.getMedicationCatalogItemId());
+    }
+
+    /** R116-P5-03: the same item in another single dose (a sachet for a tablet) is a substitution of its own. */
+    private static boolean isUnitSubstitute(Prescription prescription, DispenseRequestDTO dto, StockLot stockLot) {
+        InventoryItem item = stockLot != null ? stockLot.getInventoryItem() : null;
+        return item != null && (DispenseUnitForms.substitutes(prescription.getQuantityUnit(), item)
+                || DispenseUnitForms.substitutes(dto.getUnit(), item));
     }
 
     /**
@@ -2192,6 +2243,13 @@ public class DispenseServiceImpl implements DispenseService {
         if (perPack != null) {
             dto.setUnitFits(true);
             dto.setUnitsPerOrderedPack(perPack);
+        }
+        // R117-D-11: an order in mL of stock counted in bottles that state their volume leaves in whole bottles.
+        BigDecimal perContainer = perPack != null ? null
+                : DispenseUnitForms.measurePerContainer(orderUnit, stock.getUnit());
+        if (perContainer != null) {
+            dto.setUnitFits(true);
+            dto.setOrderMeasurePerContainer(perContainer);
         }
         DispenseUnitForms.PackStanding pack = DispenseUnitForms.packStanding(orderUnit, stock);
         if (pack != null) {

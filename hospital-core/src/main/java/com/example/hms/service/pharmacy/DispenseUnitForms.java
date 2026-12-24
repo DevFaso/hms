@@ -6,6 +6,8 @@ import com.example.hms.model.medication.MedicationCatalogItem;
 import com.example.hms.model.Prescription;
 import com.example.hms.model.pharmacy.InventoryItem;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.List;
@@ -89,6 +91,10 @@ public final class DispenseUnitForms {
     private static final String SACHET = "sachet";
     private static final String AMPOULE = "ampoule";
     private static final String BOTTLE = "flacon";
+    private static final String TUBE = "tube";
+    private static final String BAG = "poche";
+    private static final String SYRINGE = "seringue";
+    private static final String JAR = "pot";
 
     /** The catalogue forms counted one by one, whatever they come in. */
     private static final Map<DosageForm, String> DOSE_OF_PRODUCT = Map.of(DosageForm.TABLET, TABLET,
@@ -111,10 +117,13 @@ public final class DispenseUnitForms {
         Map.entry("frasco", Form.CONTAINER), Map.entry("vial", Form.CONTAINER),
         Map.entry(AMPOULE, Form.CONTAINER), Map.entry("ampule", Form.CONTAINER),
         Map.entry("ampolla", Form.CONTAINER), Map.entry("amp", Form.CONTAINER),
-        Map.entry(SACHET, Form.CONTAINER), Map.entry("tube", Form.CONTAINER),
-        Map.entry("tubo", Form.CONTAINER), Map.entry("poche", Form.CONTAINER),
-        Map.entry("bag", Form.CONTAINER), Map.entry("seringue", Form.CONTAINER),
-        Map.entry("syringe", Form.CONTAINER), Map.entry("sobre", Form.CONTAINER),
+        Map.entry(SACHET, Form.CONTAINER), Map.entry(TUBE, Form.CONTAINER),
+        Map.entry("tubo", Form.CONTAINER), Map.entry(BAG, Form.CONTAINER),
+        Map.entry("bag", Form.CONTAINER), Map.entry("bolsa", Form.CONTAINER),
+        Map.entry(SYRINGE, Form.CONTAINER), Map.entry("syringe", Form.CONTAINER),
+        Map.entry("jeringa", Form.CONTAINER), Map.entry("sobre", Form.CONTAINER),
+        Map.entry(JAR, Form.CONTAINER), Map.entry("jar", Form.CONTAINER),
+        Map.entry("tarro", Form.CONTAINER),
         Map.entry(BOX, Form.OUTER_PACK), Map.entry("box", Form.OUTER_PACK),
         Map.entry("boxe", Form.OUTER_PACK), Map.entry("caja", Form.OUTER_PACK),
         Map.entry(BLISTER, Form.OUTER_PACK), Map.entry("blister", Form.OUTER_PACK),
@@ -149,7 +158,11 @@ public final class DispenseUnitForms {
         Map.entry("estuche", "etui"), Map.entry("paquete", PACKET), Map.entry("pack", PACKET),
         Map.entry("packet", PACKET), Map.entry("sobre", SACHET), Map.entry("ampule", AMPOULE),
         Map.entry("ampolla", AMPOULE), Map.entry("amp", AMPOULE), Map.entry("bottle", BOTTLE),
-        Map.entry("frasco", BOTTLE), Map.entry("vial", BOTTLE));
+        Map.entry("frasco", BOTTLE), Map.entry("vial", BOTTLE),
+        // Review of #1786: a container said in Spanish or English is the same container (« tubo de 10 comprimidos »).
+        Map.entry("tubo", TUBE), Map.entry("bag", BAG), Map.entry("bolsa", BAG),
+        Map.entry("syringe", SYRINGE), Map.entry("jeringa", SYRINGE), Map.entry("jar", JAR),
+        Map.entry("tarro", JAR));
 
     /** R116-P5-03: how a tablet or capsule is made; it is still counted one by one (« comprimé pelliculé »). */
     private static final Set<String> SOLID_QUALIFIERS = Set.of("pellicule", "secable", "effervescent", "dispersible",
@@ -529,7 +542,7 @@ public final class DispenseUnitForms {
         PackUnit fillPack = packUnit(fillUnit);
         PackUnit lotPack = packUnit(lotUnit);
         if (fillPack.contents() != null || lotPack.contents() != null) {
-            return samePack(fillPack, lotPack);
+            return samePack(fillPack, lotPack) || isOneContainerOf(fillPack, lotPack);
         }
         if (key(fillUnit).equals(key(lotUnit))) {
             return true;
@@ -550,6 +563,65 @@ public final class DispenseUnitForms {
         return fill == lot
             || (fill == Form.LIQUID_PREPARATION && lot == Form.CONTAINER)
             || (fill == Form.CONTAINER && lot == Form.LIQUID_PREPARATION);
+    }
+
+    /**
+     * R117-D-11: a container that states a measured amount (« flacon de 100 mL », « tube de 30 g ») is one
+     * container, not a pack of things to count: an order for the bare container (« 1 flacon ») or for the liquid
+     * itself (« sirop ») is filled from it, one for one. A syrup stocked as « flacon de 100 mL » could not be handed
+     * over for « 1 flacon ». Never the reverse (an order that states a size against a stock that states none), nor a
+     * pack that holds a count (« flacon de 100 comprimés »), nor another container.
+     */
+    private static boolean isOneContainerOf(PackUnit fill, PackUnit lot) {
+        if (fill.contents() != null || !holdsMeasuredAmount(lot)) {
+            return false;
+        }
+        Form ordered = formOf(fill.name());
+        return ordered == Form.LIQUID_PREPARATION
+            || (ordered == Form.CONTAINER && canonical(fill.name()).equals(canonical(lot.name())));
+    }
+
+    /** Whether a unit is a container that states a measured amount: « flacon de 100 mL », never « flacon de 100 ». */
+    private static boolean holdsMeasuredAmount(PackUnit pack) {
+        return pack.contents() != null && formOf(pack.name()) == Form.CONTAINER
+            && formOf(heldBy(pack)) == Form.MEASURED;
+    }
+
+    /**
+     * R117-D-11: how much of the order's measure one of the item's containers holds, for an order written in a
+     * measured amount (« 100 mL ») of stock counted in containers that state it (« flacon de 100 mL »): 100. Null for
+     * any other pair, and for another measure than the order's (mL against g, or against L: nothing is converted
+     * between measures). The fill is typed in the order's measure and leaves the shelf in whole containers
+     * ({@link #containersFor}).
+     */
+    public static BigDecimal measurePerContainer(String orderUnit, String lotUnit) {
+        if (orderUnit == null || orderUnit.isBlank() || lotUnit == null || lotUnit.isBlank()) {
+            return null;
+        }
+        PackUnit order = packUnit(orderUnit);
+        PackUnit lot = packUnit(lotUnit);
+        if (order.contents() != null || formOf(order.name()) != Form.MEASURED || !holdsMeasuredAmount(lot)
+            || !canonical(order.name()).equals(canonical(heldBy(lot)))) {
+            return null;
+        }
+        String amount = lot.contents().split(" ", 2)[0];
+        if (amount.isEmpty() || amount.length() > 9) {
+            return null;
+        }
+        try {
+            BigDecimal held = new BigDecimal(amount);
+            return held.signum() > 0 ? held : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * R117-D-11: the whole containers that give {@code measured} of the order: 150 mL from bottles of 100 mL is 2.
+     * A bottle is not opened at the counter, so what is left of the last one leaves with it.
+     */
+    public static BigDecimal containersFor(BigDecimal measured, BigDecimal perContainer) {
+        return measured == null ? null : measured.divide(perContainer, 0, RoundingMode.CEILING);
     }
 
     /** The kind of a unit ("Comprimés" and "comprime" alike), or {@code null} when no group knows it. */

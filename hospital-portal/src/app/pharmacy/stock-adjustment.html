@@ -380,7 +380,11 @@
                       {{ d.dispensedAt | serverTime | dateTime }} · {{ d.patientName || '—' }} ·
                       {{
                         'PHARMACY.RETURNABLE_OF'
-                          | translate: { left: d.returnableQuantity, given: d.quantityDispensed }
+                          | translate
+                            : {
+                                left: d.returnableQuantity,
+                                given: (d.quantityDispensed | countUnit: d.unit),
+                              }
                       }}
                     </option>
                   }

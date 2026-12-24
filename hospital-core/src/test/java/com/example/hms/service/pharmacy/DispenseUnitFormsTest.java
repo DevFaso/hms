@@ -64,7 +64,7 @@ class DispenseUnitFormsTest {
     @ParameterizedTest(name = "{0} from a {1} lot is refused")
     @CsvSource({"boîte de 24 comprimés, boîte de 12 comprimés", "flacon de 100 ml, flacon de 250 ml",
         "plaquette de 10 comprimés, sirop", "sirop, plaquette de 10 comprimés", "plaquette de 10 comprimés, flacon",
-        "flacon, plaquette de 10 comprimés", "sirop, flacon de 100 ml", "plaquette de 10 comprimés, boîte de 10 comprimés",
+        "flacon, plaquette de 10 comprimés", "plaquette de 10 comprimés, boîte de 10 comprimés",
         "plaquette de 10 comprimés, plaquette de 10 gélules", "comprimé, plaquette de 10 comprimés",
         "plaquette de 10 comprimés, comprimé", "ml, flacon de 100 ml", "gouttes, flacon de 20 ml",
         "dose, pot de 30 gélules", "blister (10 cp), blister (20 cp)"})
@@ -81,12 +81,82 @@ class DispenseUnitFormsTest {
     @ParameterizedTest(name = "{0} from a {1} lot is refused")
     @CsvSource({"plaquette, plaquette de 10 comprimés", "plaquette de 10 comprimés, plaquette",
         "Plaquettes, plaquette de 10 comprimés", "plaquette de 10 comprimés, Plaquettes", "boîte, boîte de 24 comprimés",
-        "boîte de 24 comprimés, boîte", "flacon, flacon de 100 ml", "flacon de 100 ml, flacon",
-        "pot, pot de 30 gélules", "blister, blister (10 cp)"})
+        "boîte de 24 comprimés, boîte", "flacon de 100 ml, flacon", "flacon, flacon de 100 comprimés",
+        "flacon, flacon de 100", "tube de 30 g, tube", "pot, pot de 30 gélules", "blister, blister (10 cp)"})
     void aBarePackNeverFitsAPackWithContents(String fill, String lot) {
         assertThat(DispenseUnitForms.fits(fill, lot)).isFalse();
         assertThatThrownBy(() -> DispenseUnitForms.requireCompatible(fill, lot))
             .isInstanceOf(BusinessException.class);
+    }
+
+    /**
+     * R117-D-11 (changed assertion: « flacon » and « sirop » against « flacon de 100 ml » were refused): a container
+     * that states a measured amount is one container. The order for the bare container, in any of the three
+     * languages, or for the liquid itself is filled from it; another container, a tablet or a dose measure is not.
+     */
+    @ParameterizedTest(name = "{0} from a {1} lot is accepted")
+    @CsvSource({"flacon, flacon de 100 mL", "Flacons, flacon de 100 ml", "bottle, flacon de 100 mL",
+        "frasco, flacon de 60 ml", "sirop, flacon de 100 ml", "suspension, flacon de 60 mL", "tube, tube de 30 g",
+        "tubo, tube de 30 g", "ampoule, ampoule de 2 ml", "sachet, sachet de 5 g", "poche, poche de 500 ml"})
+    void aContainerOfAMeasuredAmountIsOneContainer(String fill, String lot) {
+        assertThat(DispenseUnitForms.fits(fill, lot)).isTrue();
+        assertThatCode(() -> DispenseUnitForms.requireCompatible(fill, lot)).doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest(name = "{0} from a {1} lot is refused")
+    @CsvSource({"ampoule, flacon de 100 ml", "tube, flacon de 100 ml", "comprimé, flacon de 100 ml",
+        "gouttes, flacon de 20 ml", "plaquette, flacon de 100 ml", "boîte, tube de 30 g", "unité, flacon de 100 ml"})
+    void anotherContainerIsNotThatContainer(String fill, String lot) {
+        assertThat(DispenseUnitForms.fits(fill, lot)).isFalse();
+    }
+
+    /** R117-D-11: an order in mL of stock in bottles that state their volume: how much one bottle gives. */
+    @ParameterizedTest(name = "{0} ordered, stock in {1}: {2} per container")
+    @CsvSource({"mL, flacon de 100 mL, 100", "ml, Flacons de 60ml, 60", "ML, 'flacon de 2,5 ml', 2.5",
+        "g, tube de 30 g, 30", "ml, ampoule (2 ml), 2"})
+    void theMeasureOneContainerHolds(String orderUnit, String lotUnit, String held) {
+        assertThat(DispenseUnitForms.measurePerContainer(orderUnit, lotUnit)).isEqualByComparingTo(held);
+    }
+
+    @ParameterizedTest(name = "{0} ordered, stock in {1}: nothing to convert")
+    @CsvSource({"mL, flacon", "mL, flacon de 100 comprimés", "mL, tube de 30 g", "l, flacon de 100 ml",
+        "flacon, flacon de 100 ml", "comprimé, flacon de 100 ml", "mL, mL", "mL, boîte de 10 ml", "mL, flacon de 0 ml",
+        "'', flacon de 100 ml"})
+    void noMeasurePerContainerForAnyOtherPair(String orderUnit, String lotUnit) {
+        assertThat(DispenseUnitForms.measurePerContainer(orderUnit, lotUnit)).isNull();
+    }
+
+    /** R117-D-11: a bottle is not opened at the counter: 150 mL from bottles of 100 mL is 2 bottles. */
+    @ParameterizedTest(name = "{0} from containers of {1}: {2}")
+    @CsvSource({"100, 100, 1", "150, 100, 2", "5, 100, 1", "200, 100, 2", "7.5, 2.5, 3", "201, 100, 3"})
+    void wholeContainersGiveTheMeasure(String measured, String perContainer, String containers) {
+        assertThat(DispenseUnitForms.containersFor(new java.math.BigDecimal(measured),
+            new java.math.BigDecimal(perContainer))).isEqualByComparingTo(containers);
+    }
+
+    /**
+     * Review of #1786: a container said in Spanish or English is the same container, so a pack converted as « tube
+     * de 10 comprimés » is found again under « tubo de 10 comprimidos », and a pack names the same pack.
+     */
+    @ParameterizedTest(name = "{0} is {1}")
+    @CsvSource({"tubo de 10 comprimidos, tube de 10 comprimés", "tubos, tube", "bag of 500 ml, poche de 500 ml",
+        "bolsa, poche", "syringe, seringue", "jeringas, seringue", "jar of 30 capsules, pot de 30 gélules",
+        "tarro, pot", "boîte de 10 seringues, box of 10 syringes", "caja de 5 tubos, boîte de 5 tubes",
+        "frasco, flacon", "ampolla, ampoule", "sobre, sachet", "estuche, étui", "paquete, paquet"})
+    void aContainerIsTheSameInTheThreeLanguages(String one, String other) {
+        assertThat(DispenseUnitForms.namesSamePack(one, other)).isTrue();
+        assertThat(DispenseUnitForms.fits(one, other)).isTrue();
+    }
+
+    @Test
+    void aPackConvertedAsATubeIsFoundUnderItsSpanishName() {
+        InventoryItem item = new InventoryItem();
+        item.setUnit("comprimé");
+        item.setPackUnit("tube de 10 comprimés");
+        item.setUnitsPerPack(10);
+        assertThat(DispenseUnitForms.unitsPerPackNamed("tubo de 10 comprimidos", item)).isEqualTo(10);
+        assertThat(DispenseUnitForms.unitsPerPackNamed("tubo", item)).isEqualTo(10);
+        assertThat(DispenseUnitForms.unitsPerPackNamed("frasco", item)).isNull();
     }
 
     @ParameterizedTest(name = "\"{0}\" reads as \"{1}\"")
