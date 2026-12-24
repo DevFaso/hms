@@ -354,7 +354,9 @@ export class PrenatalTabComponent implements OnInit {
       this.toast.error(message);
       return;
     }
-    const settle = this.late.beginSave(this.rescheduleBusy);
+    // Nothing to read again: the schedule on screen is the one generated here, and the answer is put
+    // in its row (below) whether the dialog is still open or not.
+    const settle = this.late.beginSave(this.rescheduleBusy, null);
     // Review of #1752: what was sent; a refusal that comes back after the dialog moved on is not this one's.
     const sentChoice = this.rescheduleChoice();
     const sentDate = this.rescheduleDate;
@@ -373,29 +375,34 @@ export class PrenatalTabComponent implements OnInit {
       })
       .subscribe({
         next: () =>
-          settle('saved', () => {
-            this.toast.success(this.translate.instant('PRENATAL.RESCHEDULED'));
-            // Patch the row in place rather than re-running generate(): the
-            // generate form is live state the user may have edited or cleared
-            // since, so regenerating could toast a spurious required-fields
-            // error or repaint the table with a different LMP's cadence.
-            const date = sentDate;
-            const time = sentTime;
-            const appointmentId = target.appointmentId;
-            this.schedule.update((s) =>
-              s
-                ? {
-                    ...s,
-                    existingAppointments: (s.existingAppointments ?? []).map((a) =>
-                      a.appointmentId === appointmentId
-                        ? { ...a, appointmentDate: date, startTime: time }
-                        : a,
-                    ),
-                  }
-                : s,
-            );
-            this.closeReschedule();
-          }),
+          settle(
+            'saved',
+            () => {
+              this.toast.success(this.translate.instant('PRENATAL.RESCHEDULED'));
+              this.closeReschedule();
+            },
+            // Review of #1809: the visit's new day is the patient's, not the dialog's. The dialog
+            // dismissed while the save was on its way, the row kept the old date after success.
+            () => {
+              // Patch the row in place rather than re-running generate(): the
+              // generate form is live state the user may have edited or cleared
+              // since, so regenerating could toast a spurious required-fields
+              // error or repaint the table with a different LMP's cadence.
+              const appointmentId = target.appointmentId;
+              this.schedule.update((s) =>
+                s
+                  ? {
+                      ...s,
+                      existingAppointments: (s.existingAppointments ?? []).map((a) =>
+                        a.appointmentId === appointmentId
+                          ? { ...a, appointmentDate: sentDate, startTime: sentTime }
+                          : a,
+                      ),
+                    }
+                  : s,
+              );
+            },
+          ),
         error: (err: unknown) =>
           settle('failed', () => {
             const stillShown =
@@ -446,7 +453,8 @@ export class PrenatalTabComponent implements OnInit {
     // A number the browser cannot read ("12,5" in a Firefox or Safari field)
     // reads as empty: it is refused on its field, and nothing is sent.
     if (this.refuseUnreadableNumbers()) return;
-    const settle = this.late.beginSave(this.reminderBusy);
+    // A reminder changes nothing this tab shows.
+    const settle = this.late.beginSave(this.reminderBusy, null);
     this.prenatalService
       .sendReminder(
         target.appointmentId,

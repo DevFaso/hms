@@ -412,7 +412,11 @@ export class PostpartumTabComponent {
    * Review of #1802: an answer that comes after another patient was picked, or after the tab was left,
    * writes and names nothing here (see {@link LateAnswers}).
    */
-  private readonly late = injectLateAnswers();
+  private readonly late = injectLateAnswers({
+    // Review of #1809: a save for this patient that ended in a tab since left is read here again.
+    key: () => (this.patient() ? `postpartum:${this.patient()!.id}` : null),
+    reread: () => this.load(),
+  });
 
   constructor() {
     const current = this.late.beginSharedRead('instruments');

@@ -114,7 +114,11 @@ export class BirthPlanTabComponent implements OnInit {
    * Review of #1802: an answer that comes after another plan was opened, after another filter or page
    * was chosen, or after the tab was left, writes and names nothing here (see {@link LateAnswers}).
    */
-  private readonly late = injectLateAnswers();
+  private readonly late = injectLateAnswers({
+    // Review of #1809: a plan saved from this tab before it was left and opened again is read here.
+    key: () => (this.hospitalId ? `birth-plans:${this.hospitalId}` : null),
+    reread: () => this.reloadAfterChange(),
+  });
 
   ngOnInit(): void {
     this.hospitalId = this.roleContext.effectiveHospitalIdForRequest();
@@ -223,6 +227,10 @@ export class BirthPlanTabComponent implements OnInit {
       next: (result) => {
         if (!current()) return;
         this.plans.set(result?.content ?? []);
+        // Review of #1809: the detail left open is the same record: a list read again brings it up to date.
+        this.viewedPlan.update(
+          (shown) => (result?.content ?? []).find((plan) => plan.id === shown?.id) ?? shown,
+        );
         this.totalPages.set(result?.totalPages ?? 0);
         this.loading.set(false);
       },
@@ -373,10 +381,12 @@ export class BirthPlanTabComponent implements OnInit {
   /* ── Detail / review / delete ── */
 
   openPlan(plan: BirthPlanResponse): void {
+    this.late.draftChanged();
     this.viewedPlan.set(plan);
   }
 
   closePlan(): void {
+    this.late.draftChanged();
     this.viewedPlan.set(null);
   }
 

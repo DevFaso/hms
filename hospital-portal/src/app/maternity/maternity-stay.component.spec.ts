@@ -455,4 +455,130 @@ describe('MaternityStayComponent (QA D2594)', () => {
       expect(cmp.loading()).toBeFalse();
     });
   });
+
+  describe('review of #1809: a card left and come back to while its save is on its way reads the stay again when the save succeeds', () => {
+    /** The card opened again, as the screen makes a new one when it is come back to. */
+    function again(patientId = 'p1') {
+      const fixture = TestBed.createComponent(MaternityStayComponent);
+      fixture.componentRef.setInput('patientId', patientId);
+      fixture.componentRef.setInput('patientName', 'Patient Test 04');
+      fixture.componentRef.setInput('kind', 'LABOR_DELIVERY');
+      fixture.componentRef.setInput('admittedAt', '2026-11-20T00:22:00');
+      fixture.detectChanges();
+      return fixture;
+    }
+    const shown = (fixture: ReturnType<typeof again>, testId: string) =>
+      (fixture.nativeElement as HTMLElement).querySelector(`[data-testid="${testId}"]`);
+
+    it('an admission already made is no longer offered by the card opened since', () => {
+      roles = ['ROLE_MIDWIFE', 'ROLE_NURSE'];
+      const first = render();
+      const info = spyOn(TestBed.inject(ToastService), 'info');
+      const pending = new Subject<AdmissionResponse>();
+      admissions.create.and.returnValue(pending);
+      first.componentInstance.acuity = 'LEVEL_3_MAJOR';
+      first.componentInstance.admit();
+
+      // Away, and back before the admission is answered: the new card reads her as not admitted.
+      first.destroy();
+      const second = again();
+      expect(shown(second, 'maternity-stay-admit')).not.toBeNull();
+
+      admissions.getCurrentByPatient.and.returnValue(of(stay(null)));
+      pending.next(stay(null));
+      second.detectChanges();
+
+      expect(second.componentInstance.stay()?.id).toBe('adm1');
+      expect(shown(second, 'maternity-stay-admit')).toBeNull();
+      expect(shown(second, 'maternity-stay-no-bed')).not.toBeNull();
+      // The late save is still said, once.
+      expect(info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+    });
+
+    it('a bed already assigned is no longer offered by the card opened since', () => {
+      roles = ['ROLE_MIDWIFE', 'ROLE_NURSE'];
+      admissions.getCurrentByPatient.and.returnValue(of(stay(null)));
+      const first = render();
+      const info = spyOn(TestBed.inject(ToastService), 'info');
+      const pending = new Subject<AdmissionResponse>();
+      admissions.assignBed.and.returnValue(pending);
+      first.componentInstance.bedId = 'b1';
+      first.componentInstance.assignBed(stay(null));
+
+      first.destroy();
+      const second = again();
+      expect(shown(second, 'maternity-stay-assign')).not.toBeNull();
+
+      admissions.getCurrentByPatient.and.returnValue(of(stay('MAT65A/M-01')));
+      pending.next(stay('MAT65A/M-01'));
+      second.detectChanges();
+
+      expect(shown(second, 'maternity-stay-assign')).toBeNull();
+      expect(shown(second, 'maternity-stay-bed')).not.toBeNull();
+      expect(second.componentInstance.stay()?.roomBed).toBe('MAT65A/M-01');
+      expect(info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+    });
+
+    it('the same card, moved to another patient and back, reads her stay again too', () => {
+      roles = ['ROLE_MIDWIFE', 'ROLE_NURSE'];
+      const fixture = render();
+      const pending = new Subject<AdmissionResponse>();
+      admissions.create.and.returnValue(pending);
+      fixture.componentInstance.acuity = 'LEVEL_3_MAJOR';
+      fixture.componentInstance.admit();
+      fixture.componentRef.setInput('patientId', 'p2');
+      fixture.detectChanges();
+      fixture.componentRef.setInput('patientId', 'p1');
+      fixture.detectChanges();
+      expect(shown(fixture, 'maternity-stay-admit')).not.toBeNull();
+
+      admissions.getCurrentByPatient.and.returnValue(of(stay(null)));
+      pending.next(stay(null));
+      fixture.detectChanges();
+
+      expect(shown(fixture, 'maternity-stay-admit')).toBeNull();
+    });
+
+    it('a card that shows another patient, and a save that failed, read nothing again', () => {
+      roles = ['ROLE_MIDWIFE', 'ROLE_NURSE'];
+      const first = render();
+      const saved = new Subject<AdmissionResponse>();
+      admissions.create.and.returnValue(saved);
+      first.componentInstance.acuity = 'LEVEL_3_MAJOR';
+      first.componentInstance.admit();
+      first.destroy();
+      const other = again('p2');
+      const same = again();
+      const refused = new Subject<AdmissionResponse>();
+      admissions.create.and.returnValue(refused);
+      same.componentInstance.acuity = 'LEVEL_3_MAJOR';
+      same.componentInstance.admit();
+      same.destroy();
+      const back = again();
+      const reads = () => admissions.getCurrentByPatient.calls.allArgs().flat();
+      const before = reads();
+
+      refused.error(fieldErrorsResponse({ acuityLevel: 'Refusé' }));
+      expect(reads()).toEqual(before);
+
+      saved.next(stay(null));
+      // Read again by the card of the patient the save was for, not by the other patient's.
+      expect(reads()).toEqual([...before, 'p1']);
+      expect(other.componentInstance.stay()).toBeNull();
+      back.destroy();
+    });
+
+    it('a save that ends in the card it was sent from is shown from its answer, with no second read', () => {
+      roles = ['ROLE_MIDWIFE', 'ROLE_NURSE'];
+      const fixture = render();
+      admissions.create.and.returnValue(of(stay('MAT65A/M-01')));
+      const reads = admissions.getCurrentByPatient.calls.count();
+      fixture.componentInstance.acuity = 'LEVEL_3_MAJOR';
+
+      fixture.componentInstance.admit();
+
+      expect(fixture.componentInstance.stay()?.roomBed).toBe('MAT65A/M-01');
+      expect(admissions.getCurrentByPatient.calls.count()).toBe(reads);
+    });
+  });
 });

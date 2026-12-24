@@ -895,4 +895,100 @@ describe('MaternityComponent: an answer that comes late touches nothing of what 
     expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
     expect(maternity.search.calls.count() + maternity.highRisk.calls.count()).toBe(reads);
   });
+
+  // Review of #1809: what a save changed is shown wherever it is still on screen, the form it was
+  // sent from dismissed or not; and a page left and opened again reads it again.
+  it('a referral started that ends after its detail was closed and opened again shows it started, and no longer offers to start it', () => {
+    const cmp = fixture.componentInstance;
+    cmp.referrals.set([referral('r-a'), referral('r-b')]);
+    const pending = new Subject<never>();
+    referrals.start.and.returnValue(pending);
+    cmp.openReferral(referral('r-a'));
+    cmp.startReferral();
+
+    cmp.closeReferral();
+    cmp.openReferral(referral('r-a'));
+    pending.next({ id: 'r-a', status: 'IN_PROGRESS' } as never);
+
+    expect(cmp.viewedReferral()?.status).toBe('IN_PROGRESS');
+    expect(cmp.referrals().map((r) => r.status)).toEqual(['IN_PROGRESS', 'SUBMITTED']);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+  });
+
+  it('a referral action that ends after its form was dismissed and another opened leaves the reason typed since', () => {
+    const cmp = fixture.componentInstance;
+    const pending = new Subject<never>();
+    (referrals as unknown as { acknowledge: jasmine.Spy }).acknowledge = jasmine
+      .createSpy('acknowledge')
+      .and.returnValue(pending);
+    cmp.openReferral(referral('r-a'));
+    cmp.openReferralAction('acknowledge');
+    cmp.referralActionText = 'Reçu';
+    cmp.submitReferralAction();
+    expect(cmp.referralActionBusy()).toBeTrue();
+
+    cmp.cancelReferralAction();
+    expect(cmp.referralActionBusy()).toBeFalse();
+    cmp.openReferralAction('cancel');
+    cmp.referralActionText = 'Motif en cours de saisie';
+    pending.next({ id: 'r-a', status: 'ACKNOWLEDGED' } as never);
+
+    // The form opened since is neither closed nor emptied; the referral itself shows the answer.
+    expect(cmp.referralAction()).toBe('cancel');
+    expect(cmp.referralActionText).toBe('Motif en cours de saisie');
+    expect(cmp.viewedReferral()?.status).toBe('ACKNOWLEDGED');
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+  });
+
+  it('a message that ends after its referral was closed and opened again is read into the thread', () => {
+    const cmp = fixture.componentInstance;
+    const pending = new Subject<never>();
+    referrals.postMessage.and.returnValue(pending);
+    cmp.openReferral(referral('r-a'));
+    cmp.messageDraft = 'Vu';
+    cmp.sendMessage();
+    cmp.closeReferral();
+    cmp.openReferral(referral('r-a'));
+    referrals.messages.and.returnValue(of([{ id: 'm-a', body: 'Vu' }] as never[]));
+
+    pending.next({ id: 'm-a', body: 'Vu' } as never);
+
+    expect(cmp.messages().map((m) => m.id)).toEqual(['m-a']);
+  });
+
+  it('a history reviewed that ends after its detail was opened brings the row and the detail up to date', () => {
+    const cmp = fixture.componentInstance;
+    const row = { id: 'h-1', patientId: 'p-1', reviewedByProvider: false } as never;
+    cmp.histories.set([row]);
+    const pending = new Subject<never>();
+    maternity.markReviewed.and.returnValue(pending);
+    (maternity as unknown as { versionsForPatient: jasmine.Spy }).versionsForPatient = jasmine
+      .createSpy('versionsForPatient')
+      .and.returnValue(of([]));
+    cmp.markReviewed(row);
+    cmp.openHistoryDetail(row);
+
+    pending.next({ id: 'h-1', patientId: 'p-1', reviewedByProvider: true } as never);
+
+    expect(cmp.histories()[0].reviewedByProvider).toBeTrue();
+    expect(cmp.viewedHistory()?.reviewedByProvider).toBeTrue();
+  });
+
+  it('a review that ends after the page was left and opened again is read by the page now open', () => {
+    const pending = new Subject<never>();
+    maternity.markReviewed.and.returnValue(pending);
+    fixture.componentInstance.markReviewed({ id: 'h-1', patientId: 'p-1' } as never);
+    fixture.destroy();
+    const again = TestBed.createComponent(MaternityComponent);
+    again.detectChanges();
+    const reads = () => maternity.search.calls.count() + maternity.highRisk.calls.count();
+    const before = reads();
+
+    pending.next({ id: 'h-1', patientId: 'p-1' } as never);
+
+    expect(reads()).toBeGreaterThan(before);
+    expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+  });
 });

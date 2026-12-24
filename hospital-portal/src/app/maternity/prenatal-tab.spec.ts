@@ -653,6 +653,51 @@ describe('PrenatalTabComponent', () => {
       }
     }
 
+    // Review of #1809: the visit's new day belongs to the patient's schedule, not to the dialog.
+    it('a reschedule that ends after its dialog was dismissed, the same schedule still on screen, moves the visit in its row', () => {
+      generateFor(schedule());
+      const pending = sendReschedule();
+      component.closeReschedule();
+      toast.success.calls.reset();
+
+      pending.next({});
+      fixture.detectChanges();
+
+      const row = component.schedule()?.existingAppointments[0];
+      expect([row?.appointmentDate, row?.startTime]).toEqual(['2026-10-08', '10:30']);
+      // Nothing of a dialog: it stays closed, and the save is said as one that ended late.
+      expect(component.showRescheduleModal()).toBeFalse();
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+    });
+
+    it('a reschedule that ends after its dialog was dismissed and opened again on the same visit moves the row and leaves that dialog as it is', () => {
+      generateFor(schedule());
+      const pending = sendReschedule();
+      component.closeReschedule();
+      component.openReschedule(visit());
+      component.rescheduleDate = '2026-12-24';
+
+      pending.next({});
+
+      expect(component.schedule()?.existingAppointments[0].appointmentDate).toBe('2026-10-08');
+      expect(component.showRescheduleModal()).toBeTrue();
+      expect(component.rescheduleDate).toBe('2026-12-24');
+    });
+
+    it('a reschedule that fails after its dialog was dismissed, or ends after another patient was picked, moves no row', () => {
+      generateFor(schedule());
+      const refused = sendReschedule();
+      component.closeReschedule();
+      refused.error(new HttpErrorResponse({ status: 400, error: { message: 'Refusé' } }));
+      expect(component.schedule()?.existingAppointments[0].appointmentDate).toBe('2026-10-01');
+
+      const pending = sendReschedule();
+      component.onPatientPicked({ id: 'p-2' } as PatientResponse);
+      pending.next({});
+      expect(component.schedule()).toBeNull();
+    });
+
     it('a reschedule that ends in place still moves the visit and closes its dialog', () => {
       generateFor(schedule());
       const pending = sendReschedule();

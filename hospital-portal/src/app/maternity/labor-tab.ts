@@ -301,7 +301,14 @@ export class LaborTabComponent {
    * Review of #1802: an answer that comes after another record was opened, or after the tab was left,
    * writes and names nothing here (see {@link LateAnswers}).
    */
-  private readonly late = injectLateAnswers();
+  private readonly late = injectLateAnswers({
+    // Review of #1809: a save of this labour that ended in a tab since left is read here again.
+    key: () => (this.patient() ? `labor:${this.patient()!.id}` : null),
+    reread: () => {
+      const patient = this.patient();
+      if (patient) this.rereadIfShown(patient.id);
+    },
+  });
 
   constructor() {
     // Opening the tab also re-asks for the write capabilities after a failed load.
@@ -665,11 +672,20 @@ export class LaborTabComponent {
 
   openStartForm(): void {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
+    this.late.draftChanged();
     this.startForm = {};
     this.startFormOpen.set(true);
   }
 
+  /**
+   * Review of #1809: every way a form of this tab opens or closes (its button, Escape, the backdrop,
+   * a save that ended in it) goes through its open and close function, and each says so to the late
+   * answers: a save sent from the form as it was before is no longer this form's. The partograph
+   * entry form was closed from the template and opened without a word, so an entry saved after
+   * Escape closed and emptied the entry typed since.
+   */
   cancelStart(): void {
+    this.late.draftChanged();
     this.startFormOpen.set(false);
   }
 
@@ -716,7 +732,7 @@ export class LaborTabComponent {
         next: () =>
           settle('saved', () => {
             this.toast.success(this.translate.instant('LABOR.EPISODE_STARTED'));
-            this.startFormOpen.set(false);
+            this.cancelStart();
             this.loadEpisodes(patient.id);
             // Review of #1800: a labour started here means she is here; an earlier departure no longer stands.
             this.loadStayLeftOpen(patient.id);
@@ -741,7 +757,14 @@ export class LaborTabComponent {
   /** "Nouvelle entrée": the partograph entry form. */
   openEntryForm(): void {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
+    this.late.draftChanged();
     this.entryFormOpen.set(true);
+  }
+
+  /** Closes the entry form and keeps what was typed, as Escape always did. */
+  closeEntryForm(): void {
+    this.late.draftChanged();
+    this.entryFormOpen.set(false);
   }
 
   submitEntry(): void {
@@ -823,7 +846,7 @@ export class LaborTabComponent {
               }
             }
             this.entryForm = {};
-            this.entryFormOpen.set(false);
+            this.closeEntryForm();
             this.loadEpisodes(patient.id);
           }),
         error: (err: unknown) =>
@@ -895,6 +918,7 @@ export class LaborTabComponent {
 
   openDeliveryForm(): void {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
+    this.late.draftChanged();
     this.deliveryForm = { numberOfInfants: 1 };
     this.babyOutcomes = ['LIVE'];
     this.deliveryFormOpen.set(true);
@@ -930,6 +954,7 @@ export class LaborTabComponent {
   }
 
   cancelDelivery(): void {
+    this.late.draftChanged();
     this.deliveryFormOpen.set(false);
   }
 
@@ -1000,7 +1025,7 @@ export class LaborTabComponent {
                   this.toast.error(alert.message);
                 }
               }
-              this.deliveryFormOpen.set(false);
+              this.cancelDelivery();
               this.loadEpisodes(patient.id);
             },
           ),
@@ -1084,6 +1109,7 @@ export class LaborTabComponent {
 
   openTransfer(): void {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
+    this.late.draftChanged();
     this.transferForm = {};
     this.transferOpen.set(true);
     if (this.destinations().length === 0) {
@@ -1102,6 +1128,7 @@ export class LaborTabComponent {
   }
 
   cancelTransfer(): void {
+    this.late.draftChanged();
     this.transferOpen.set(false);
   }
 
@@ -1132,7 +1159,7 @@ export class LaborTabComponent {
         next: () =>
           settle('saved', () => {
             this.toast.success(this.translate.instant('LABOR.TRANSFER.DONE'));
-            this.transferOpen.set(false);
+            this.cancelTransfer();
             this.loadEpisodes(patient.id);
             this.loadStayLeftOpen(patient.id, true);
           }),
@@ -1149,11 +1176,13 @@ export class LaborTabComponent {
 
   openArrival(): void {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
+    this.late.draftChanged();
     this.arrivalReason = '';
     this.arrivalOpen.set(true);
   }
 
   cancelArrival(): void {
+    this.late.draftChanged();
     this.arrivalOpen.set(false);
   }
 
@@ -1177,7 +1206,7 @@ export class LaborTabComponent {
           this.toast.success(
             this.translate.instant('LABOR.ARRIVAL.DONE', { hospital: episode.hospitalName || '—' }),
           );
-          this.arrivalOpen.set(false);
+          this.cancelArrival();
           this.loadEpisodes(patient.id);
           // Review of #1800: she has come back (A → B → A): the notice of her earlier departure goes.
           this.loadStayLeftOpen(patient.id);

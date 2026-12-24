@@ -469,7 +469,11 @@ export class UltrasoundTabComponent implements OnInit {
    * Review of #1802: an answer that comes after another order or report was opened, after another list
    * was chosen, or after the tab was left, writes and names nothing here (see {@link LateAnswers}).
    */
-  private readonly late = injectLateAnswers();
+  private readonly late = injectLateAnswers({
+    // Review of #1809: an order saved from this tab before it was left and opened again is read here.
+    key: () => (this.hospitalId ? `ultrasound:${this.hospitalId}` : null),
+    reread: () => this.reloadAfterChange(),
+  });
 
   ngOnInit(): void {
     this.hospitalId = this.roleContext.effectiveHospitalIdForRequest();
@@ -545,6 +549,10 @@ export class UltrasoundTabComponent implements OnInit {
       next: (list) => {
         if (!current()) return;
         this.orders.set(list ?? []);
+        // Review of #1809: the detail left open is the same record: a list read again brings it up to date.
+        this.viewedOrder.update(
+          (shown) => (list ?? []).find((order) => order.id === shown?.id) ?? shown,
+        );
         this.loading.set(false);
       },
       error: () => {
@@ -776,20 +784,28 @@ export class UltrasoundTabComponent implements OnInit {
     const settle = this.late.beginSave(this.cancelBusy, () => this.reloadAfterChange());
     this.ultrasoundService.cancelOrder(order.id, reason).subscribe({
       next: (updated) =>
-        settle('saved', () => {
-          this.toast.success(this.translate.instant('ULTRASOUND.ORDER_CANCELLED'));
-          this.showCancelPrompt.set(false);
-          this.viewedOrder.set(updated);
-          // QA D1144: a cancelled order offers no "Cancel" button to return to;
-          // the keyboard lands on the dialog's Close, never on the page body.
-          focusWhenRendered(this.host.nativeElement, '[data-testid="us-order-close"]');
-          // Patch in place; a cancelled order leaves the pending worklist.
-          this.orders.update((list) =>
-            this.worklist() === 'pending'
-              ? list.filter((o) => o.id !== updated.id)
-              : list.map((o) => (o.id === updated.id ? updated : o)),
-          );
-        }),
+        settle(
+          'saved',
+          () => {
+            this.toast.success(this.translate.instant('ULTRASOUND.ORDER_CANCELLED'));
+            this.late.draftChanged();
+            this.showCancelPrompt.set(false);
+            // QA D1144: a cancelled order offers no "Cancel" button to return to;
+            // the keyboard lands on the dialog's Close, never on the page body.
+            focusWhenRendered(this.host.nativeElement, '[data-testid="us-order-close"]');
+          },
+          // Review of #1809: the order is cancelled whether its prompt was dismissed or not; the
+          // detail still open on it and its row say so, and no longer offer to cancel it.
+          () => {
+            this.viewedOrder.update((shown) => (shown?.id === updated.id ? updated : shown));
+            // Patch in place; a cancelled order leaves the pending worklist.
+            this.orders.update((list) =>
+              this.worklist() === 'pending'
+                ? list.filter((o) => o.id !== updated.id)
+                : list.map((o) => (o.id === updated.id ? updated : o)),
+            );
+          },
+        ),
       error: (err: unknown) =>
         settle('failed', () => {
           // QA D930 class: the server says only the ordering clinician may cancel.

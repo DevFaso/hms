@@ -1310,5 +1310,45 @@ describe('UltrasoundTabComponent', () => {
       expect(toast.success).not.toHaveBeenCalled();
       expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
     });
+
+    it('review of #1809: a cancellation that ends after its prompt was dismissed and opened again shows the order cancelled and leaves the reason typed since', () => {
+      create(['ROLE_DOCTOR'], [order({ id: 'o-a' }), order({ id: 'o-b' })]);
+      const cmp = fixture.componentInstance;
+      const pending = new Subject<UltrasoundOrderResponse>();
+      service.cancelOrder.and.returnValue(pending);
+      cmp.openOrder(order({ id: 'o-a' }));
+      cmp.openCancelPrompt();
+      cmp.cancelReason = 'Doublon';
+      cmp.submitCancel();
+
+      cmp.closeCancelPrompt();
+      expect(cmp.cancelBusy()).toBeFalse();
+      cmp.openCancelPrompt();
+      cmp.cancelReason = 'Autre motif en cours';
+      pending.next(order({ id: 'o-a', status: 'CANCELLED' }));
+
+      // The order is hers and still open: it says cancelled, in the detail and in its row.
+      expect(cmp.viewedOrder()?.status).toBe('CANCELLED');
+      expect(cmp.orders().find((o) => o.id === 'o-a')?.status).toBe('CANCELLED');
+      // The prompt opened since is not closed, nor its reason emptied.
+      expect(cmp.showCancelPrompt()).toBeTrue();
+      expect(cmp.cancelReason).toBe('Autre motif en cours');
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+    });
+
+    it('review of #1809: an order saved after the tab was left and opened again is read by the tab now open', () => {
+      create(['ROLE_DOCTOR']);
+      const pending = sendOrder();
+      fixture.destroy();
+      fixture = TestBed.createComponent(UltrasoundTabComponent);
+      fixture.detectChanges();
+      const listReads = service.ordersByHospital.calls.count();
+
+      pending.next(order());
+
+      // The list, and the count of its worklist.
+      expect(service.ordersByHospital.calls.count()).toBeGreaterThan(listReads);
+    });
   });
 });

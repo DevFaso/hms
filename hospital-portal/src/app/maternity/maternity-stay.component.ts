@@ -272,7 +272,13 @@ export class MaternityStayComponent implements OnChanges {
    * used to end with the card (`takeUntilDestroyed`): a switch within a few tens of milliseconds
    * aborted the admission, and one a little later saved it without a word.
    */
-  private readonly late = injectLateAnswers();
+  private readonly late = injectLateAnswers({
+    // Review of #1809: the card may be left and come back to while its admission is on its way. The
+    // card that sent it is gone; the one shown now read the stay as it was before, and still offered
+    // the admission. Whichever card shows the patient when the save succeeds reads her stay again.
+    key: () => (this.patientId() ? `stay:${this.patientId()}` : null),
+    reread: () => this.load(),
+  });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly acuityLevels: AcuityLevel[] = [

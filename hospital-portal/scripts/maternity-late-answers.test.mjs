@@ -28,6 +28,17 @@ import { test } from 'node:test';
  *    not enough: it let through a read from the first opening of a patient opened again (A → B → A).
  * And a busy flag handed to `beginSave` is set nowhere else: the helper holds and releases it. No request
  * is ended with the component (`takeUntil…`), and a file that saves unsubscribes from nothing.
+ *
+ * Review of #1809:
+ *  - a save belongs to the FORM it was sent from, so every way a form opens or closes says so
+ *    (`late.draftChanged()`, or `recordChanged()`). The partograph entry form was closed by the template
+ *    itself (`entryFormOpen.set(false)`) and opened without a word: an entry saved after Escape closed
+ *    and emptied the entry typed since. A closing handler of a template (Escape, `(dismissed)`,
+ *    `(cancelled)`, a click on the backdrop) is one call of a function of the component and writes no
+ *    state itself; that function says the form changed; and whatever else writes the flag such a
+ *    function lowers (the opening, the save that ended in place, a reset) says it too;
+ *  - every save names what is read again when its own callbacks did not see to the screen
+ *    (`beginSave(busy, reread)`, `null` when it changes nothing shown).
  */
 const folder = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'src', 'app', 'maternity');
 const tabs = readdirSync(folder)
@@ -185,7 +196,7 @@ function problems(name, text) {
   }
   if (
     subscriptions(text).length > 0 &&
-    !/\blate = (?:injectLateAnswers\(\)|new LateAnswers\()/.test(text)
+    !/\blate = (?:injectLateAnswers|new LateAnswers)\(/.test(text)
   ) {
     out.push(`${name}: the file does not take its late answers from the shared helper`);
   }
@@ -207,12 +218,146 @@ function problems(name, text) {
   return out;
 }
 
-const allProblems = (changed = new Map()) =>
-  [...sources].flatMap(([name, text]) => problems(name, changed.get(name) ?? text));
+/** The templates of the folder, each with the component it belongs to. */
+const templates = new Map(
+  readdirSync(folder)
+    .filter((name) => name.endsWith('.html'))
+    .sort()
+    .map((name) => [name, readFileSync(join(folder, name), 'utf8').replace(/\r\n/g, '\n')]),
+);
+
+/** The text of the class member `member`, from its signature to the brace that closes it. */
+function memberBody(text, member) {
+  const start = new RegExp(
+    String.raw`\n {2}(?:private |protected |readonly |async )*${member}\([^\n]*\{\n`,
+  ).exec(text);
+  if (!start) return null;
+  const end = text.indexOf('\n  }\n', start.index + 1);
+  return text.slice(start.index, end < 0 ? text.length : end);
+}
+
+/** Whether `member` says the form changed, itself or through a function of the component it calls. */
+function saysFormChanged(text, member, seen = new Set()) {
+  if (seen.has(member)) return false;
+  seen.add(member);
+  const body = memberBody(text, member);
+  if (!body) return false;
+  if (/this\.late\.(?:draftChanged|recordChanged)\(\)/.test(body)) return true;
+  return [...body.matchAll(/this\.(\w+)\(/g)].some((call) => saysFormChanged(text, call[1], seen));
+}
+
+/** The handlers of a template that close a form: Escape, a dismissal, a click on the backdrop. */
+function closingHandlers(template) {
+  const found = [];
+  const add = (index, event, expression) =>
+    found.push({ line: template.slice(0, index).split('\n').length, event, expression });
+  const closing = /\((keydown\.escape|keyup\.escape|dismissed|cancelled)\)="([^"]*)"/g;
+  let m;
+  while ((m = closing.exec(template))) add(m.index, m[1], m[2]);
+  const backdrop = /<\w+\b[^<]*?class="[^"]*\bmodal-backdrop\b[^"]*"[^<]*?>/g;
+  while ((m = backdrop.exec(template))) {
+    const click = /\(click\)="([^"]*)"/.exec(m[0]);
+    if (click) add(m.index, 'click on the backdrop', click[1]);
+  }
+  // A click that lowers a flag in the template is a form closed without its function.
+  const lowered = /\(click\)="([^"]*\.set\((?:false|null)\)[^"]*)"/g;
+  while ((m = lowered.exec(template))) add(m.index, 'click', m[1]);
+  return found;
+}
+
+function formProblems(name, template, text) {
+  const out = [];
+  const closers = new Set();
+  for (const handler of closingHandlers(template)) {
+    const call = /^\s*(\w+)\(\)\s*(?:;\s*\$event\.stopPropagation\(\)\s*)?$/.exec(
+      handler.expression,
+    );
+    if (!call) {
+      out.push(
+        `${name}:${handler.line}: a form is closed by the template itself (${handler.event}): ${handler.expression.trim()}`,
+      );
+      continue;
+    }
+    closers.add(call[1]);
+    if (!saysFormChanged(text, call[1])) {
+      out.push(
+        `${name}:${handler.line}: ${call[1]}() closes a form (${handler.event}) without late.draftChanged()`,
+      );
+    }
+  }
+  // The flags those functions lower are what shows a form: whatever else writes one opens, closes or
+  // resets a form too.
+  const flags = new Set(
+    [...closers].flatMap((closer) =>
+      [...(memberBody(text, closer) ?? '').matchAll(/this\.(\w+)\.set\((?:false|null)\)/g)].map(
+        (set) => set[1],
+      ),
+    ),
+  );
+  const members = [
+    ...text.matchAll(/\n {2}(?:private |protected |readonly |async )*(\w+)\([^\n]*\{\n/g),
+  ].map((member) => member[1]);
+  for (const member of new Set(members)) {
+    const body = memberBody(text, member) ?? '';
+    for (const flag of flags) {
+      if (body.includes(`this.${flag}.set(`) && !saysFormChanged(text, member)) {
+        out.push(
+          `${name.replace(/\.html$/, '.ts')} (${member}): writes ${flag}, which shows a form, without late.draftChanged()`,
+        );
+      }
+    }
+  }
+  return out;
+}
+
+function saveProblems(name, text) {
+  const out = [];
+  const begun = /late\.beginSave\(/g;
+  let m;
+  while ((m = begun.exec(text))) {
+    // One argument only: nothing says what is read again when the save's callbacks did not run.
+    let depth = 0;
+    let commas = 0;
+    for (let i = m.index + m[0].length - 1; i < text.length; i++) {
+      const after = skipQuiet(text, i);
+      if (after !== i) {
+        i = after - 1;
+        continue;
+      }
+      const c = text[i];
+      if (c === '(' || c === '{' || c === '[') depth++;
+      else if (c === ')' || c === '}' || c === ']') {
+        if (--depth === 0) break;
+      } else if (c === ',' && depth === 1) commas++;
+    }
+    if (commas === 0) {
+      const line = text.slice(0, m.index).split('\n').length;
+      out.push(
+        `${name}:${line}: a save does not say what is read again after it (beginSave(busy, reread))`,
+      );
+    }
+  }
+  return out;
+}
+
+const allProblems = (changed = new Map()) => [
+  ...[...sources].flatMap(([name, text]) => {
+    const now = changed.get(name) ?? text;
+    return [...problems(name, now), ...saveProblems(name, now)];
+  }),
+  ...[...templates].flatMap(([name, template]) => {
+    const component = name.replace(/\.html$/, '.ts');
+    return formProblems(
+      name,
+      changed.get(name) ?? template,
+      changed.get(component) ?? sources.get(component) ?? '',
+    );
+  }),
+];
 
 /** One tab's source after `change`, which must change it. */
 function mutated(name, change) {
-  const text = sources.get(name);
+  const text = sources.get(name) ?? templates.get(name);
   const next = change(text);
   assert.notEqual(next, text, `the mutation of ${name} changed nothing`);
   return new Map([[name, next]]);
@@ -360,5 +505,79 @@ test('maternity tabs: the scan refuses a write that ends with the component', ()
   assert.match(
     allProblems(unchecked).join('\n'),
     /maternity\.ts:\d+ \(loadMessages\): the success callback of a read does not ask current\(\) first/,
+  );
+});
+
+test('maternity tabs: the scan refuses a form opened or closed without a word to the late answers', () => {
+  // Review of #1809: the entry form closed by the template itself.
+  const byTemplate = mutated('labor-tab.html', (text) =>
+    text.replace(
+      '(keydown.escape)="closeEntryForm()"',
+      '(keydown.escape)="entryFormOpen.set(false)"',
+    ),
+  );
+  assert.match(
+    allProblems(byTemplate).join('\n'),
+    /labor-tab\.html:\d+: a form is closed by the template itself \(keydown\.escape\): entryFormOpen\.set\(false\)/,
+  );
+
+  const byButton = mutated('labor-tab.html', (text) =>
+    text.replace(
+      '<button class="btn-secondary" (click)="closeEntryForm()"',
+      '<button class="btn-secondary" (click)="entryFormOpen.set(false)"',
+    ),
+  );
+  assert.match(
+    allProblems(byButton).join('\n'),
+    /labor-tab\.html:\d+: a form is closed by the template itself \(click\)/,
+  );
+
+  // The function Escape calls no longer says so.
+  const silentClose = mutated('prenatal-tab.ts', (text) =>
+    text.replace(
+      '  closeReschedule(): void {\n    this.late.draftChanged();\n',
+      '  closeReschedule(): void {\n',
+    ),
+  );
+  assert.match(
+    allProblems(silentClose).join('\n'),
+    /prenatal-tab\.html:\d+: closeReschedule\(\) closes a form \(keydown\.escape\) without late\.draftChanged\(\)/,
+  );
+
+  // The opening: the same flag, raised without a word.
+  const silentOpen = mutated('labor-tab.ts', (text) =>
+    text.replace(
+      '    this.late.draftChanged();\n    this.entryFormOpen.set(true);',
+      '    this.entryFormOpen.set(true);',
+    ),
+  );
+  assert.match(
+    allProblems(silentOpen).join('\n'),
+    /labor-tab\.ts \(openEntryForm\): writes entryFormOpen, which shows a form, without late\.draftChanged\(\)/,
+  );
+
+  // The save that ended in place and lowers the flag itself.
+  const inPlace = mutated('labor-tab.ts', (text) =>
+    text.replace(
+      '            this.entryForm = {};\n            this.closeEntryForm();',
+      '            this.entryForm = {};\n            this.entryFormOpen.set(false);',
+    ),
+  );
+  assert.match(
+    allProblems(inPlace).join('\n'),
+    /labor-tab\.ts \(submitEntry\): writes entryFormOpen, which shows a form/,
+  );
+});
+
+test('maternity tabs: the scan refuses a save that does not say what is read again after it', () => {
+  const unsaid = mutated('prenatal-tab.ts', (text) =>
+    text.replace(
+      'this.late.beginSave(this.rescheduleBusy, null)',
+      'this.late.beginSave(this.rescheduleBusy)',
+    ),
+  );
+  assert.match(
+    allProblems(unsaid).join('\n'),
+    /prenatal-tab\.ts:\d+: a save does not say what is read again after it/,
   );
 });
