@@ -406,7 +406,50 @@ class WatchAgentsIT {
             signInThrottle.recordFailure(name);
         }
 
-        assertThat(activityLog.locksBetween(before, LocalDateTime.now().plusSeconds(1))).hasSize(1);
+        assertThat(activityLog.unsavedLocks()).filteredOn(at -> at.isAfter(before)).hasSize(1);
+    }
+
+    /**
+     * What a restart used to lose: a failure waits in the database, where the round reads it whichever server saved it,
+     * once. A lock's time waits there too, and is deleted when it is too old to be read.
+     */
+    @Test
+    void aFailureAndALockWaitInTheDatabaseAndTheRoundReadsThemOnce() {
+        String route = "/pharmacy/claims/{id}/watch-it-" + UUID.randomUUID();
+        activityLog.note(WatchFunction.INSURER_CLAIMS, "PUT", false, route, 500, 40);
+        activityLog.noteLock();
+        mainAgent.saveFailures();
+
+        assertThat(activityLog.unsavedFailures()).isEmpty();
+        assertThat(activityLog.unsavedLocks()).isEmpty();
+        assertThat(jdbcTemplate.queryForMap("SELECT rule_code, function_code, http_method, response_code, reads_only "
+            + "FROM platform.watch_failures_waiting WHERE route = ?", route))
+            .containsEntry("rule_code", "SERVER_ERROR").containsEntry("function_code", "INSURER_CLAIMS")
+            .containsEntry("http_method", "PUT").containsEntry("response_code", 500).containsEntry("reads_only", false);
+        // Another server's, and one written by a version whose rule this one does not know.
+        LocalDateTime at = stored(LocalDateTime.now());
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            findings.keepFailure("SERVER_ERROR", "INSURER_CLAIMS", "PUT", route, 500, false, at);
+            findings.keepLock(at.minusDays(3));
+        });
+        jdbcTemplate.update("INSERT INTO platform.watch_failures_waiting (id, rule_code, function_code, http_method, route, "
+            + "response_code, reads_only, seen_at) VALUES (?, 'A_RULE_OF_TOMORROW', 'INSURER_CLAIMS', 'PUT', ?, 500, false, ?)",
+            UUID.randomUUID(), route, at);
+
+        mainAgent.round();
+
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM platform.watch_failures_waiting", Long.class)).isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT occurrences FROM platform.watch_findings WHERE route = ?",
+            Integer.class, route)).as("this server's and the other's, one issue").isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM platform.watch_account_locks "
+            + "WHERE locked_at < now() - interval '2 days'", Long.class)).as("too old to be read").isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM platform.watch_account_locks", Long.class))
+            .as("the recent one is kept for the burst rule").isPositive();
+        mainAgent.round();
+        assertThat(jdbcTemplate.queryForObject("SELECT occurrences FROM platform.watch_findings WHERE route = ?",
+            Integer.class, route)).as("read once").isEqualTo(2);
+        // The other tests read this function's state.
+        jdbcTemplate.update("DELETE FROM platform.watch_findings WHERE route = ?", route);
     }
 
     /** The engine the application runs is wired to the agents: a check that breaks there reaches the page. */
@@ -415,7 +458,7 @@ class WatchAgentsIT {
         LocalDateTime before = LocalDateTime.now().minusSeconds(1);
         org.springframework.test.util.ReflectionTestUtils.invokeMethod(medicineChecks, "tellCheckFailed", "watch-it-check");
 
-        assertThat(activityLog.between(before, LocalDateTime.now().plusSeconds(1))).anySatisfy(activity -> {
+        assertThat(activityLog.unsavedFailures()).filteredOn(activity -> activity.at().isAfter(before)).anySatisfy(activity -> {
             assertThat(activity.function()).isEqualTo(WatchFunction.MEDICINE_CHECKS);
             assertThat(activity.route()).isEqualTo("watch-it-check");
             assertThat(activity.fault()).isEqualTo(WatchRule.CHECK_FAILED);
