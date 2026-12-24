@@ -527,23 +527,26 @@ public class CdsRuleEngine {
                 : doseMgInUnit(read, unit, item, medicationName, read.substring(perKg.end()));
             return each == null || weightKg == null || weightKg <= 0d ? null : each * weightKg;
         }
-        String unit = leadingUnit(read);
-        if (unit == null) {
-            return parseDoseMg(read);
+        if (read == null) {
+            return null;
         }
+        String unit = leadingUnit(read);
         String rest = afterLeadingQuantity(read);
         Matcher kilogram = KILOGRAM_QUALIFIER.matcher(rest);
         if (kilogram.find()) {
             // Review of R117-D-16: a kilogram written anywhere after the amount ("1 mL (par kg)", "3 mL kg",
-            // "5 mL de sirop/kg") is an amount per kilogram, never a fixed one. With another number beside it
-            // ("5 mL si plus de 10 kg") nothing says which: a volume is then not read at all.
+            // "15 mg (par kg)", "5 mL de sirop/kg") makes the dose an amount per kilogram, or an unknown one.
+            // It is never read as a fixed dose: with another number beside it ("20 mg (per kg) every 6 hours",
+            // "500 mg si > 50 kg") nothing says whether the kilogram is the dose's or a condition's, and a dose
+            // per kilogram read as fixed is as many times too small as the patient weighs.
             String without = rest.substring(0, kilogram.start()) + " " + rest.substring(kilogram.end());
-            if (!ANY_DIGIT.matcher(without).find()) {
-                Double each = doseMgInUnit(read, unit, item, medicationName, without);
-                return each == null || weightKg == null || weightKg <= 0d ? null : each * weightKg;
+            if (ANY_DIGIT.matcher(without).find() || KILOGRAM_QUALIFIER.matcher(without).find()) {
+                return null;
             }
+            Double each = unit == null ? parseDoseMg(read) : doseMgInUnit(read, unit, item, medicationName, without);
+            return each == null || weightKg == null || weightKg <= 0d ? null : each * weightKg;
         }
-        return doseMgInUnit(read, unit, item, medicationName, rest);
+        return unit == null ? parseDoseMg(read) : doseMgInUnit(read, unit, item, medicationName, rest);
     }
 
     /**
@@ -710,57 +713,69 @@ public class CdsRuleEngine {
         return m.find() ? dosage.substring(m.end()) : "";
     }
 
-    /** "/j", "par jour", "per day", "/dose", "par prise": read as the dose, the larger reading for a limit. */
-    private static final Pattern PER_DAY_OR_DOSE = Pattern.compile(
-        "^\\s*+" + PER_WORD + "\\s*+(?:j|jr|jour|jours|day|d|d\\p{L}\\p{M}*+a|dose|dosis|prise|toma)(?!\\p{L})",
-        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-    /** A volume per anything else: per hour, per minute, per square metre. Never one dose. */
-    private static final Pattern PER_SOMETHING = Pattern.compile("^\\s*+" + PER_WORD,
-        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     /**
-     * Review of R117-D-16: a rate written anywhere after the volume, behind a route or any other word ("10 mL IV
-     * par heure", "10 ml PO /h", "per minute", "por hora", "/m2"). A volume per hour is never one dose.
+     * Review of R117-D-16: everything that may follow a volume and leave it one fixed dose, as the words are once
+     * lower-cased, without their accents, and separated by one space. A closed list: a route, the form of the
+     * liquid, "per dose" and "per day" (read as the dose, the larger reading for a limit), when in the day and
+     * "if needed". Anything else leaves the dose unknown, so a wording nobody thought of fails closed: a rate
+     * however it is spelt ("/h", "/s", "horaire", "hourly"), another number, a part, a spoonful, any other word.
      */
-    private static final Pattern A_RATE = Pattern.compile(
-        "(?:/\\s*+|(?<!\\p{L})(?:par|per|por)\\s++)"
-            + "(?:(?:h|hr|heure|hour|hora|min|mn|minute|minuto|sec|seconde|second|segundo)s?+|m2|m\u00b2)(?!\\p{L})",
-        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-    /**
-     * What makes the leading volume less than the dose: another number ("10 mL x 3", "2,5 mL + 2,5 mL", "5 mL
-     * puis 10 mL"), a part ("2 mL et demi", "2 mL ½"), a sum or a product, a drop or a spoonful beside it, a
-     * multiple in words.
-     */
-    private static final Pattern ANOTHER_QUANTITY = Pattern.compile(
-        "\\d|[\u00bd\u00bc\u00be+*\u00d7]|(?<!\\p{L})(?:x|demie?|half|medi[oa]|quarts?|cuart[oa]s?"
-            + "|double|doble|triple)(?!\\p{L})",
-        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-    /** A drop, a measure or a container beside the volume. */
-    private static final Pattern ANOTHER_MEASURE = Pattern.compile(
-        "(?<!\\p{L})(?:goutte|gtt|gtte|drop|gota|tsp|tbsp|mesure|measure|medida|pipette|seringue|bouchon|flacon"
-            + "|ampoule)s?+(?!\\p{L})",
-        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-    /** A spoonful, in full or as "c. \u00e0 s." (the accented letter composed or not). */
-    private static final Pattern A_SPOONFUL = Pattern.compile(
-        "(?<!\\p{L})(?:(?:cuill|spoon|cuchar)\\p{L}*+|c\\.?\\s?(?:a\\p{M}|[^\\p{ASCII}])\\.?\\s?[cs]\\.?(?!\\p{L}))",
-        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    static final Set<String> AFTER_A_WHOLE_VOLUME = Set.of(
+        // Routes.
+        "po", "per os", "par voie orale", "voie orale", "par la bouche", "by mouth", "oral", "orale", "orally",
+        "vo", "por via oral", "via oral", "iv", "im", "sc", "ivl", "ivd",
+        // The form of the liquid.
+        "de sirop", "sirop", "syrup", "of syrup", "jarabe", "de jarabe", "de solution", "solution", "solution buvable",
+        "buvable", "suspension", "de suspension",
+        // Per dose and per day.
+        "par prise", "par dose", "per dose", "por toma", "por dosis", "/ prise", "/ dose", "/ toma", "/ dosis",
+        "par jour", "par j", "per day", "por dia", "al dia", "/ j", "/ jr", "/ jour", "/ jours", "/ day", "/ d",
+        "/ dia",
+        // When in the day, and if needed.
+        "matin", "midi", "soir", "et", "au coucher", "le matin", "le soir", "morning", "evening", "at night",
+        "manana", "noche", "si besoin", "au besoin", "en cas de fievre", "en cas de douleur", "prn", "as needed",
+        "if needed", "si necesario");
+
+    /** The longest entry of {@link #AFTER_A_WHOLE_VOLUME}, in words. */
+    private static final int LONGEST_ALLOWED_WORDS = 4;
+    private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{M}+");
+    private static final Pattern BETWEEN_WORDS = Pattern.compile("[\\s.,;:()\\[\\]]+");
 
     /**
-     * Review of R117-D-16: whether the volume read is all the dose says. A per-day or per-dose amount is read as
-     * the dose (never smaller); a rate, a second quantity, a part or another measure beside it leaves the dose
-     * unknown, and the card says it was not read.
+     * Review of R117-D-16: whether the volume read is all the dose says: nothing follows it, or only words of
+     * {@link #AFTER_A_WHOLE_VOLUME}. The card says a dose that is not read was not read.
      */
     static boolean isAllOfTheVolume(String rest) {
         if (rest == null || rest.isBlank()) {
             return true;
         }
-        String after = rest;
-        Matcher per = PER_DAY_OR_DOSE.matcher(after);
-        if (per.find()) {
-            after = after.substring(per.end());
+        String plain = COMBINING_MARKS.matcher(java.text.Normalizer.normalize(rest, java.text.Normalizer.Form.NFD))
+            .replaceAll("").toLowerCase(Locale.ROOT).replace("/", " / ");
+        List<String> words = new ArrayList<>();
+        for (String word : BETWEEN_WORDS.split(plain)) {
+            if (!word.isEmpty()) {
+                words.add(word);
+            }
         }
-        return !PER_SOMETHING.matcher(after).find() && !A_RATE.matcher(rest).find()
-            && !ANOTHER_QUANTITY.matcher(after).find()
-            && !ANOTHER_MEASURE.matcher(after).find() && !A_SPOONFUL.matcher(after).find();
+        int at = 0;
+        while (at < words.size()) {
+            int taken = allowedWordsAt(words, at);
+            if (taken == 0) {
+                return false;
+            }
+            at += taken;
+        }
+        return true;
+    }
+
+    /** How many words from {@code at} make the longest allowed entry; 0 when none does. */
+    private static int allowedWordsAt(List<String> words, int at) {
+        for (int length = Math.min(LONGEST_ALLOWED_WORDS, words.size() - at); length > 0; length--) {
+            if (AFTER_A_WHOLE_VOLUME.contains(String.join(" ", words.subList(at, at + length)))) {
+                return length;
+            }
+        }
+        return 0;
     }
 
     /**

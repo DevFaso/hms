@@ -241,7 +241,35 @@ class LiquidDoseInMgTest {
         "10 ml matin et soir | 120 | mg/5 mL | - | 240",
         "10 ml PO        | 120 | mg/5 mL | - | 240",
         "10 ml PO par jour | 120 | mg/5 mL | - | 240",
-        "10 ml IV en une heure | 120 | mg/5 mL | - | 240",
+        // Review: every route, form, per-dose and per-day wording of the closed list, in three languages.
+        "10 ml per os    | 120 | mg/5 mL | - | 240",
+        "10 ml par voie orale | 120 | mg/5 mL | - | 240",
+        "10 mL (voie orale) | 120 | mg/5 mL | - | 240",
+        "10 ml by mouth  | 120 | mg/5 mL | - | 240",
+        "10 ml por vía oral | 120 | mg/5 mL | - | 240",
+        "10 ml VO        | 120 | mg/5 mL | - | 240",
+        "10 mL IV        | 120 | mg/5 mL | - | 240",
+        "10 mL IM, le soir | 120 | mg/5 mL | - | 240",
+        "10 ml de sirop  | 120 | mg/5 mL | - | 240",
+        "10 ml de sirop per os | 120 | mg/5 mL | - | 240",
+        "10 ml syrup     | 120 | mg/5 mL | - | 240",
+        "10 ml de jarabe por toma | 120 | mg/5 mL | - | 240",
+        "10 ml de solution buvable | 120 | mg/5 mL | - | 240",
+        "10 ml suspension, per dose | 120 | mg/5 mL | - | 240",
+        "10 ml al día    | 120 | mg/5 mL | - | 240",
+        "10 ml por día   | 120 | mg/5 mL | - | 240",
+        "10 ml per day   | 120 | mg/5 mL | - | 240",
+        "10 ml / jour    | 120 | mg/5 mL | - | 240",
+        "10 ML PO SI BESOIN | 120 | mg/5 mL | - | 240",
+        "10 ml matin, midi et soir | 120 | mg/5 mL | - | 240",
+        // A clean per-kilogram qualifier beside words of the list.
+        "1 mL de sirop per os (par kg) | 120 | mg/5 mL | - | 480",
+        "1 ml por kg por toma | 120 | mg/5 mL | - | 480",
+        "1 ml/kg PO      | 120 | mg/5 mL | - | 480",
+        // A mass with a clean per-kilogram qualifier, whatever else it says in words.
+        "15 mg (par kg) matin et soir | - | - | - | 300",
+        "15 mg kg        | -   | -       | - | 300",
+        "15 mg (por kilo) | -  | -       | - | 300",
         "10 ml en cas de fièvre | 120 | mg/5 mL | - | 240",
         // Per mL, per 5 mL, grams, a decimal comma.
         "10 ml           | 24  | mg/ml   | - | 240",
@@ -321,6 +349,30 @@ class LiquidDoseInMgTest {
         "30 mL           | 120 | mg/5 mL | Paracétamol 120 mg/5 ml ou 250 mg/5 ml",
         "30 mL           | 120 | mg/5 mL | Paracétamol 1.000 mg/5 ml",
         "30 mL           | 120 | mg/5 mL | Paracétamol 250 mg/5 ml (2 flacons)",
+        // Review: a rate in any spelling, and any word the closed list does not hold.
+        "1 mL IV /s      | 120 | mg/5 mL | -",
+        "1 mL IV /sec    | 120 | mg/5 mL | -",
+        "10 mL IV horaire | 120 | mg/5 mL | -",
+        "10 mL IV hourly | 120 | mg/5 mL | -",
+        "10 ml cada hora | 120 | mg/5 mL | -",
+        "10 ml toutes les heures | 120 | mg/5 mL | -",
+        "10 ml IV en une heure | 120 | mg/5 mL | -",
+        "10 ml/kg/min    | 120 | mg/5 mL | -",
+        "1 mL (par kg) horaire | 120 | mg/5 mL | -",
+        "10 ml x         | 120 | mg/5 mL | -",
+        "10 ml et demi   | 120 | mg/5 mL | -",
+        "10 ml deux fois | 120 | mg/5 mL | -",
+        "10 ml + rinçage | 120 | mg/5 mL | -",
+        "10 ml - PO      | 120 | mg/5 mL | -",
+        "10 ml /         | 120 | mg/5 mL | -",
+        // A kilogram twice, or beside another number, for a volume or a mass: never a fixed dose.
+        "1 mL/kg (max 20 kg) | 120 | mg/5 mL | -",
+        "20 mg (per kg) every 6 hours | - | - | -",
+        "500 mg si > 50 kg | - | -       | -",
+        "500 mg si poids supérieur à 50 kilos | - | - | -",
+        "20 mg (par kg) x 3 | - | -      | -",
+        "15 mg kg par kg | -   | -       | -",
+        "2 cp si plus de 50 kg | 500 | mg | -",
         // A kilogram beside another number: per kilogram or a condition, nothing says which.
         "5 mL si plus de 10 kg | 120 | mg/5 mL | -",
         "5 mL (enfant de 20 kg) | 120 | mg/5 mL | -",
@@ -461,5 +513,42 @@ class LiquidDoseInMgTest {
             && c.indicator() == CdsCard.Indicator.CRITICAL);
         // A name that states no strength leaves the count unread: no limit is judged on a guess.
         assertThat(CdsRuleEngine.parseDoseMg("2 cp", 20d, null, "Paracétamol")).isNull();
+    }
+
+    // ── Review: what may follow a volume is a closed list, so a new wording fails closed ──
+
+    /** Words nobody listed, in any language and any place after the volume: the dose is unknown by construction. */
+    @ParameterizedTest(name = "10 mL then \"{0}\" is not read")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "zzz", "PO zzz", "zzz PO", "de sirop rapidement", "bolus", "stat", "lentement", "en 30 minutes", "q6h",
+        "tid", "chaque heure", "every hour", "cada hora", "/zzz", "par zzz", "per zzz", "por zzz", "PO/", "²",
+        "½", "x", "×", "encore", "puis", "then", "luego", "bis", "au total", "max", "minimum", "à volonté"})
+    void aVolumeFollowedByAWordOutsideTheClosedListIsNotRead(String after) {
+        assertThat(CdsRuleEngine.parseDoseMg("10 mL " + after, 20d, SYRUP, null)).as(after).isNull();
+        assertThat(CdsRuleEngine.isAllOfTheVolume(" " + after)).as(after).isFalse();
+    }
+
+    /** Every entry of the closed list is read, alone and in capitals; the list holds no digit and no rate. */
+    @Test
+    void theClosedListIsReadAndHoldsNoNumberAndNoRate() {
+        for (String allowed : CdsRuleEngine.AFTER_A_WHOLE_VOLUME) {
+            assertThat(CdsRuleEngine.parseDoseMg("10 mL " + allowed, 20d, SYRUP, null)).as(allowed).isEqualTo(240.0);
+            assertThat(CdsRuleEngine.isAllOfTheVolume(allowed.toUpperCase(java.util.Locale.ROOT))).as(allowed).isTrue();
+            assertThat(allowed).as("no number, no kilogram, no time unit in the list")
+                .doesNotContainPattern("\\d")
+                .doesNotContainPattern("(^| )(kg|kilo\\p{L}*|h|hr|heures?|hours?|horas?|min\\p{L}*|mn|s|sec\\p{L}*|seg\\p{L}*)( |$)");
+            assertThat(allowed.split(" ").length).as("an entry longer than the reader looks for").isLessThanOrEqualTo(4);
+        }
+    }
+
+    /** A mass with no kilogram reads as it did: the kilogram rule changes nothing else. */
+    @Test
+    void aMassWithNoKilogramReadsAsItDid() {
+        assertThat(CdsRuleEngine.parseDoseMg("500 mg", 20d, null, null)).isEqualTo(500.0);
+        assertThat(CdsRuleEngine.parseDoseMg("500 mg x 2", 20d, null, null)).isEqualTo(500.0);
+        assertThat(CdsRuleEngine.parseDoseMg("500 mg toutes les 6 heures", 20d, null, null)).isEqualTo(500.0);
+        assertThat(CdsRuleEngine.parseDoseMg("1 g IV", 20d, null, null)).isEqualTo(1000.0);
+        assertThat(CdsRuleEngine.parseDoseMg("15 mg/kg toutes les 6 heures", 20d, null, null)).isEqualTo(300.0);
+        assertThat(CdsRuleEngine.parseDoseMg(null, 20d, null, null)).isNull();
     }
 }
