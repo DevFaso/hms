@@ -258,9 +258,14 @@ public final class ConsultationTariffContext {
 
     /** The fallback's label says so: on the line, on the invoice and to the cashier. */
     static TariffResolver.Tariff asFallback(TariffResolver.Tariff tariff) {
-        String template = com.example.hms.utility.MessageUtil.resolveLabel(null, FALLBACK_LABEL, "{0} (default rate applied)");
-        return new TariffResolver.Tariff(tariff.itemId(), tariff.priceId(),
-            template.replace("{0}", tariff.label()), tariff.unitPrice());
+        return new TariffResolver.Tariff(tariff.itemId(), tariff.priceId(), asFallback(tariff.label()),
+            tariff.unitPrice());
+    }
+
+    /** The words of a line billed at the price of something else, for want of its own. */
+    static String asFallback(String label) {
+        return com.example.hms.utility.MessageUtil.resolveLabel(null, FALLBACK_LABEL, "{0} (default rate applied)")
+            .replace("{0}", label);
     }
 
     public static TariffResolver.Tariff labelFallback(List<PriceListSystemKey> keys, PriceListSystemKey key,

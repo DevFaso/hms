@@ -61,25 +61,46 @@ class PriceLinkGapsServiceTest {
         return new PriceLinkGapDTO(PriceListLinkType.SYSTEM, key.name(), null, uses, billedAs == null ? null : billedAs.name());
     }
 
-    @Test
-    @DisplayName("an observation is billed the ward day until its own price is linked")
-    void observation() {
-        when(uses.countStays(HOSPITAL, TODAY.minusDays(90).atStartOfDay())).thenReturn(List.of(
-            new Object[]{AdmissionType.OBSERVATION, 3L}, new Object[]{AdmissionType.EMERGENCY, 5L}));
-        linked(PriceListLinkType.SYSTEM, "BED_DAY");
-        assertThat(service.gaps()).containsExactly(
-            system(PriceListSystemKey.BED_DAY_OBSERVATION, 3, PriceListSystemKey.BED_DAY));
+    private static Object[] stay(AdmissionType type, int hours, long beds) {
+        java.time.LocalDateTime in = TODAY.minusDays(10).atTime(8, 0);
+        return new Object[]{type, in, in.plusHours(hours), beds};
+    }
 
-        linked(PriceListLinkType.SYSTEM, "BED_DAY_OBSERVATION");
-        assertThat(service.gaps()).isEmpty();
+    private void stays(Object[]... stays) {
+        when(uses.endedStays(HOSPITAL, TODAY.minusDays(90).atStartOfDay())).thenReturn(List.of(stays));
     }
 
     @Test
-    @DisplayName("a stay with no ward-day price at all is posted at zero, unless one of the hospital's services names it")
-    void wardDay() {
-        when(uses.countStays(any(), any())).thenReturn(List.<Object[]>of(new Object[]{AdmissionType.EMERGENCY, 5L}));
-        assertThat(service.gaps()).containsExactly(system(PriceListSystemKey.BED_DAY, 5, null));
+    @DisplayName("an observation under a day is billed the ward day until its own price is linked; a longer one is a ward stay")
+    void observation() {
+        stays(stay(AdmissionType.OBSERVATION, 6, 1), stay(AdmissionType.OBSERVATION, 48, 1),
+            stay(AdmissionType.EMERGENCY, 30, 1));
+        linked(PriceListLinkType.SYSTEM, "BED_DAY");
+        assertThat(service.gaps()).containsExactly(
+            system(PriceListSystemKey.BED_DAY_OBSERVATION, 1, PriceListSystemKey.BED_DAY));
 
+        linked(PriceListLinkType.SYSTEM, "BED_DAY_OBSERVATION");
+        assertThat(service.gaps()).isEmpty();
+
+        stays(stay(AdmissionType.OBSERVATION, 48, 1));
+        when(tariffs.peek(eq(HOSPITAL), eq(PriceListLinkType.SYSTEM), eq("BED_DAY_OBSERVATION"), eq(TODAY)))
+            .thenReturn(Optional.empty());
+        assertThat(service.gaps()).as("no observation of under a day").isEmpty();
+    }
+
+    @Test
+    @DisplayName("a stay with no ward-day price is posted at zero, unless a service names it or the stay is not billed one")
+    void wardDay() {
+        stays(stay(AdmissionType.EMERGENCY, 30, 1), stay(AdmissionType.NEWBORN, 30, 1),
+            stay(AdmissionType.NEWBORN, 30, 0));
+        assertThat(service.gaps()).as("a newborn with no cot is billed no day")
+            .containsExactly(system(PriceListSystemKey.BED_DAY, 2, null));
+
+        stays(stay(AdmissionType.OBSERVATION, 6, 1));
+        linked(PriceListLinkType.SYSTEM, "BED_DAY_OBSERVATION");
+        assertThat(service.gaps()).as("a priced short observation needs no ward-day price").isEmpty();
+
+        stays(stay(AdmissionType.EMERGENCY, 30, 1));
         Treatment ward = new Treatment();
         ward.setName("Hospitalisation");
         ward.setPrice(new BigDecimal("5000"));

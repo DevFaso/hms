@@ -128,7 +128,20 @@ class BedDaysChargeSourceTest {
         });
 
         when(tariffs.find(com.example.hms.enums.PriceListLinkType.SYSTEM, "BED_DAY_OBSERVATION")).thenReturn(Optional.empty());
+        // Neither price linked: the hospital's own service named for a stay, said the same way.
+        Treatment service = new Treatment();
+        service.setName("Hospitalisation");
+        service.setPrice(new BigDecimal("5000"));
+        service.setActive(true);
+        VisitChargeSource.Visit unlinked = new VisitChargeSource.Visit(visit.encounter(), DISCHARGED,
+            new VisitPriceList(List.of(service)), org.mockito.Mockito.mock(TariffResolver.Tariffs.class));
+        when(unlinked.tariffs().find(any(), any())).thenReturn(Optional.empty());
+        assertThat(source.charges(unlinked)).singleElement().extracting(VisitChargeSource.VisitCharge::description)
+            .isEqualTo("Hospitalisation (tarif par défaut appliqué)");
+
         stay.setAdmissionType(AdmissionType.EMERGENCY);
+        assertThat(source.charges(unlinked)).singleElement().extracting(VisitChargeSource.VisitCharge::description)
+            .isEqualTo("Hospitalisation");
         assertThat(source.charges(visit).get(0).tariff().label()).as("an ordinary stay takes its own price")
             .isEqualTo("Journée d’hospitalisation");
     }

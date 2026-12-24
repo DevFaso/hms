@@ -289,6 +289,30 @@ describe('BillingComponent', () => {
     expect(component.payerPartIsEstimate({ ...row, status: 'SENT' })).toBeFalse();
   });
 
+  it('QA r117 M-04: the list shows the estimate the search gives, before any invoice is opened', () => {
+    billingSpy.searchInvoices.and.returnValue(
+      of(
+        mockPage([
+          mockInvoice({
+            status: 'DRAFT',
+            totalAmount: 10000,
+            insuranceCoverageAmount: 0,
+            estimatedInsuranceCoverageAmount: 8000,
+          }),
+        ]),
+      ),
+    );
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-testid="invoice-payer-share"]')?.textContent).toContain(
+      component.formatCurrency(8000),
+    );
+    expect(root.querySelector('[data-testid="invoice-patient-share"]')?.textContent).toContain(
+      component.formatCurrency(2000),
+    );
+    expect(billingSpy.getInvoice).not.toHaveBeenCalled();
+  });
+
   it('QA r117 M-04: an answer for an invoice closed meanwhile does not open it again', () => {
     const late = new Subject<BillingInvoiceResponse>();
     billingSpy.getInvoice.and.returnValue(late);

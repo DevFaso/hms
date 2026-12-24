@@ -452,6 +452,22 @@ class BillingInvoiceServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("QA r117 M-04: the invoice list carries the insurer's estimate of a draft")
+    void searchInvoices_carriesTheEstimateOfADraft() {
+        BillingInvoice draft = new BillingInvoice();
+        draft.setId(UUID.randomUUID());
+        draft.setStatus(InvoiceStatus.DRAFT);
+        when(invoiceRepository.findAllWithFilters(any(), any(), any(), any(), any(), any(), any(), any(), any(),
+            any(Pageable.class))).thenReturn(new PageImpl<>(List.of(draft)));
+        var estimates = org.mockito.Mockito.mock(com.example.hms.service.billing.DraftInsurerEstimates.class);
+        when(estimates.of(List.of(draft))).thenReturn(java.util.Map.of(draft.getId(), new BigDecimal("8000")));
+        billingInvoiceService.setDraftEstimates(estimates);
+
+        assertEquals(new BigDecimal("8000"), billingInvoiceService.searchInvoices(null, PageRequest.of(0, 10),
+            Locale.FRENCH).getContent().get(0).getEstimatedInsuranceCoverageAmount());
+    }
+
+    @Test
     void searchInvoices_translatesStatusesToEnum() {
         UUID patientId = UUID.randomUUID();
         UUID hospitalId = UUID.randomUUID();

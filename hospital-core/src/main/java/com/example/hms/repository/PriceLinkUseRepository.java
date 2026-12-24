@@ -15,10 +15,17 @@ import java.util.UUID;
  */
 public interface PriceLinkUseRepository extends Repository<PriceListItem, UUID> {
 
-    /** {@code [AdmissionType, count]}. */
-    @Query("SELECT a.admissionType, COUNT(a) FROM Admission a"
-        + " WHERE a.hospital.id = :hospitalId AND a.admissionDateTime >= :since GROUP BY a.admissionType")
-    List<Object[]> countStays(@Param("hospitalId") UUID hospitalId, @Param("since") LocalDateTime since);
+    /**
+     * {@code [AdmissionType, admitted at, discharged at, beds of its own]} of the stays that ended: a stay is billed
+     * once it has. Whether it is billed, and as what, is {@code BedDaysChargeSource}'s to say.
+     */
+    @Query("SELECT a.admissionType, a.admissionDateTime, a.actualDischargeDateTime,"
+        + " (SELECT COUNT(b) FROM AdmissionBedStay b WHERE b.admissionId = a.id AND b.bedId IS NOT NULL)"
+        + " FROM Admission a WHERE a.hospital.id = :hospitalId AND a.admissionDateTime >= :since"
+        + " AND a.actualDischargeDateTime IS NOT NULL"
+        + " AND a.status NOT IN (com.example.hms.enums.AdmissionStatus.CANCELLED,"
+        + " com.example.hms.enums.AdmissionStatus.CLOSED_IN_ERROR)")
+    List<Object[]> endedStays(@Param("hospitalId") UUID hospitalId, @Param("since") LocalDateTime since);
 
     /** {@code [EncounterType, department name, department code, staff id, count]} of the visits that are not a stay's. */
     @Query("SELECT e.encounterType, d.name, d.code, s.id, COUNT(e) FROM Encounter e LEFT JOIN e.department d"

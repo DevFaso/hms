@@ -71,16 +71,27 @@ public class PriceLinkGapsService {
     }
 
     private void stays(Lookup lookup, LocalDateTime since, List<PriceLinkGapDTO> gaps) {
-        Map<AdmissionType, Long> stays = counted(uses.countStays(lookup.hospitalId, since), AdmissionType.class);
-        long observed = stays.getOrDefault(AdmissionType.OBSERVATION, 0L);
-        long all = stays.values().stream().mapToLong(Long::longValue).sum();
+        long observed = 0;
+        long perWardDay = 0;
+        for (Object[] row : uses.endedStays(lookup.hospitalId, since)) {
+            // As the checkout bills them: a newborn only with a cot of their own, an observation apart under 24 hours.
+            if (row[0] == AdmissionType.NEWBORN && ((Number) row[3]).longValue() == 0) {
+                continue;
+            }
+            if (row[0] == AdmissionType.OBSERVATION
+                    && BedDaysChargeSource.underADay((LocalDateTime) row[1], (LocalDateTime) row[2])) {
+                observed++;
+            } else {
+                perWardDay++;
+            }
+        }
         boolean perDay = lookup.prices(PriceListSystemKey.BED_DAY)
             || lookup.services.naming(BedDaysChargeSource.STAY_WORDS).isPresent();
         if (observed > 0 && !lookup.prices(PriceListSystemKey.BED_DAY_OBSERVATION)) {
             gaps.add(system(PriceListSystemKey.BED_DAY_OBSERVATION, observed, perDay ? PriceListSystemKey.BED_DAY : null));
         }
-        if (all > 0 && !perDay) {
-            gaps.add(system(PriceListSystemKey.BED_DAY, all, null));
+        if (perWardDay > 0 && !perDay) {
+            gaps.add(system(PriceListSystemKey.BED_DAY, perWardDay, null));
         }
     }
 
@@ -137,13 +148,6 @@ public class PriceLinkGapsService {
     private static PriceLinkGapDTO system(PriceListSystemKey key, long uses, PriceListSystemKey billedAs) {
         return new PriceLinkGapDTO(PriceListLinkType.SYSTEM, key.name(), null, uses,
             billedAs == null ? null : billedAs.name());
-    }
-
-    private static <E extends Enum<E>> Map<E, Long> counted(List<Object[]> rows, Class<E> type) {
-        Map<E, Long> counts = new EnumMap<>(type);
-        rows.stream().filter(row -> row[0] != null)
-            .forEach(row -> counts.put(type.cast(row[0]), ((Number) row[1]).longValue()));
-        return counts;
     }
 
     /** What the checkout would find today, asked without charging. */

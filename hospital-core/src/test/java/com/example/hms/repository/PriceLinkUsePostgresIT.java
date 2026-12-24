@@ -91,7 +91,8 @@ class PriceLinkUsePostgresIT {
     @Test
     @DisplayName("one hospital, since the date, without what was cancelled")
     void countsOnlyWhatWasUsedHere() {
-        assertThat(uses.countStays(hospital, SINCE)).singleElement().isEqualTo(new Object[]{AdmissionType.OBSERVATION, 1L});
+        assertThat(uses.endedStays(hospital, SINCE)).as("ended, and not cancelled").singleElement()
+            .isEqualTo(new Object[]{AdmissionType.OBSERVATION, WITHIN, WITHIN.plusHours(6), 0L});
         assertThat(uses.countVisits(hospital, SINCE)).singleElement().satisfies(row -> {
             assertThat(row[0]).isEqualTo(EncounterType.OUTPATIENT);
             assertThat(row[4]).as("the visit that belongs to a stay is not a consultation").isEqualTo(1L);
@@ -107,13 +108,19 @@ class PriceLinkUsePostgresIT {
     }
 
     private void everyKind(UUID at, LocalDateTime when, String orders, String labs) {
-        run("INSERT INTO public.admissions (id, patient_id, hospital_id, admitting_provider_id, admission_type, status,"
-            + " acuity_level, admission_date_time, chief_complaint, created_at, updated_at)"
-            + " VALUES (?1, ?2, ?3, ?4, 'OBSERVATION', 'ACTIVE', 'LEVEL_3_MAJOR', ?5, 'Test', now(), now())",
-            UUID.randomUUID(), UUID.randomUUID(), at, UUID.randomUUID(), when);
+        stay(at, when, when.plusHours(6), "DISCHARGED");
+        stay(at, when, null, "ACTIVE");
+        stay(at, when, when.plusHours(1), "CANCELLED");
         visit(at, when, "NULL");
         visit(at, when, "gen_random_uuid()");
         order(at, when, orders, labs);
+    }
+
+    private void stay(UUID at, LocalDateTime in, LocalDateTime out, String status) {
+        run("INSERT INTO public.admissions (id, patient_id, hospital_id, admitting_provider_id, admission_type, status,"
+            + " acuity_level, admission_date_time, actual_discharge_date_time, chief_complaint, created_at, updated_at)"
+            + " VALUES (?1, ?2, ?3, ?4, 'OBSERVATION', ?5, 'LEVEL_3_MAJOR', ?6, CAST(?7 AS timestamp), 'Test', now(), now())",
+            UUID.randomUUID(), UUID.randomUUID(), at, UUID.randomUUID(), status, in, out == null ? null : out.toString());
     }
 
     private void visit(UUID at, LocalDateTime when, String stay) {
