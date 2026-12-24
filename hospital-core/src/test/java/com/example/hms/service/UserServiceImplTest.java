@@ -3152,6 +3152,31 @@ class UserServiceImplTest {
                 });
         }
 
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+        @DisplayName("QA r117: the invitation copies are dispatched with the welcome mail's REAL enqueue result")
+        void registrationDispatchesTheCopiesWithTheWelcomeMailsRealResult(boolean queued) {
+            stubCreation(superAdminRole);
+            UserRoleHospitalAssignment withCodes = new UserRoleHospitalAssignment();
+            withCodes.setId(UUID.randomUUID());
+            withCodes.setRole(superAdminRole);
+            withCodes.setAssignmentCode("ASSIGN-R117");
+            withCodes.setConfirmationCode("123456");
+            when(assignmentRepository.findFirstByUserIdAndHospitalIdAndRoleId(any(), any(), any()))
+                .thenReturn(Optional.of(withCodes));
+            lenient().when(assignmentLinkService.buildProfileCompletionUrl(any())).thenReturn("https://x/a");
+            if (!queued) {
+                // The mail could not be queued: the deployment sending mail in general changes nothing.
+                lenient().when(emailService.deliversRealEmail()).thenReturn(true);
+                org.mockito.Mockito.doThrow(new IllegalStateException("outbox"))
+                    .when(emailService).sendAdminWelcomeEmail(any(), any(), any(), org.mockito.ArgumentMatchers.<List<EmailService.WelcomeRole>>any());
+            }
+
+            userService.createUserWithRolesAndHospital(request("ROLE_SUPER_ADMIN", "a@hospital.bf", "70202020"));
+
+            verify(assignmentService).sendWelcomeMailCopies(List.of(withCodes.getId()), queued);
+        }
+
         @Test
         @DisplayName("a username already taken is retried until a free one is found")
         void generatedUsernameAvoidsCollisions() {

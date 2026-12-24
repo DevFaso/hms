@@ -691,6 +691,10 @@ public class UserServiceImpl implements UserService {
             // activation, so its outcome is kept for each of them (ids only: this runs after commit).
             final List<UUID[]> invitationsCovered = welcomeRoles.isEmpty()
                     ? List.of() : welcomeInvitationIds(ensuredAssignments);
+            // QA r117: every invitation whose separate mail was left to this one, and whose copies
+            // therefore wait for this mail's result (the same rows sendNotifications held back).
+            final List<UUID[]> copiesHeld = welcomeInvitationIds(ensuredAssignments);
+            final boolean mailCarriesTheCodes = !welcomeRoles.isEmpty();
             TransactionCallbacks.afterCommit(() -> {
                 boolean sent = com.example.hms.utility.ActivationDeliveryTracker.sendEmailAndReport(
                     welcomePurpose,
@@ -711,6 +715,9 @@ public class UserServiceImpl implements UserService {
                     },
                     emailService::deliversRealEmail);
                 recordWelcomeActivationDelivery(invitationsCovered, user.getId(), user.getEmail(), sent);
+                // QA r117: the registrar's and the hospital's copies of these invitations waited for
+                // this result: « by e-mail » only when the mail was really queued.
+                sendWelcomeMailCopies(copiesHeld, sent && mailCarriesTheCodes);
                 if (sent) {
                     log.info("📧 Welcome email queued for new user '{}'", user.getUsername());
                 } else {
@@ -2898,6 +2905,18 @@ public class UserServiceImpl implements UserService {
             out.add(new UUID[] {a.getId(), a.getHospital() != null ? a.getHospital().getId() : null});
         }
         return out;
+    }
+
+    /** Never at the expense of the registration: a failure here is logged, by its class only. */
+    private void sendWelcomeMailCopies(List<UUID[]> invitations, boolean welcomeQueued) {
+        if (invitations.isEmpty()) {
+            return;
+        }
+        try {
+            assignmentService.sendWelcomeMailCopies(invitations.stream().map(pair -> pair[0]).toList(), welcomeQueued);
+        } catch (RuntimeException ex) {
+            log.warn("⚠️ Activation copies after the welcome mail failed: {}", ex.getClass().getSimpleName());
+        }
     }
 
     /**

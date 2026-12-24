@@ -1007,6 +1007,81 @@ class UserRoleHospitalAssignmentServiceImplTest {
         }
     }
 
+    /** A brand-new staff invitation whose e-mail is the welcome mail: both codes, a number, copies to send. */
+    private void welcomeCoveredInvitation() {
+        assignment.setConfirmationCode("602517");
+        assignment.setAssignmentCode("CTO-TEST-0001");
+        assignee.setPhoneNumber("+22670123456");
+        registrarAndHospitalNumbers();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: welcome path, SMS refused and welcome mail NOT queued: the copies say NOT sent")
+    void r117_welcomePath_smsRefusedAndWelcomeNotQueued_saysNotSent() {
+        welcomeCoveredInvitation();
+        doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+            .when(smsService).sendTracked(eq("+22670123456"), anyString());
+
+        service.sendNotifications(assignment.getId(), true);
+        // Nothing is said before the welcome mail's result is known.
+        verify(smsService, never()).send(anyString(), anyString());
+
+        service.sendWelcomeMailCopies(List.of(assignment.getId()), false);
+
+        verify(smsService).send("+22699999999", "sms.activation.registrar.notSent");
+        verify(smsService).send("+22625300000", "sms.activation.hospital.notSent");
+        verify(smsService, never()).send("+22699999999", "sms.activation.registrar.byEmail");
+        // The deployment sending mail in general proves nothing about THIS mail.
+        verify(emailService, never()).deliversRealEmail();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: welcome path, SMS refused and welcome mail queued: the copies say by e-mail")
+    void r117_welcomePath_smsRefusedAndWelcomeQueued_saysByEmail() {
+        welcomeCoveredInvitation();
+        doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+            .when(smsService).sendTracked(eq("+22670123456"), anyString());
+
+        service.sendNotifications(assignment.getId(), true);
+        service.sendWelcomeMailCopies(List.of(assignment.getId()), true);
+
+        verify(smsService).send("+22699999999", "sms.activation.registrar.byEmail");
+        verify(smsService).send("+22625300000", "sms.activation.hospital.byEmail");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    @org.junit.jupiter.api.DisplayName("QA r117: welcome path, SMS accepted: the copies say sent, whatever became of the mail")
+    void r117_welcomePath_smsAccepted_saysSent(boolean welcomeQueued) {
+        welcomeCoveredInvitation();
+        when(smsService.deliversRealSms()).thenReturn(true);
+        when(smsService.sendTracked(anyString(), anyString()))
+            .thenReturn(new SmsService.SmsSendReceipt("test", null));
+
+        service.sendNotifications(assignment.getId(), true);
+        service.sendWelcomeMailCopies(List.of(assignment.getId()), welcomeQueued);
+
+        verify(smsService, times(1)).send("+22699999999", "sms.activation.registrar");
+        verify(smsService, times(1)).send("+22625300000", "sms.activation.hospital");
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: welcome path: copies go once, only for invitations that sent their SMS step, and nothing stays held")
+    void r117_welcomePath_copiesGoOnceAndNothingStaysHeld() {
+        welcomeCoveredInvitation();
+
+        // No SMS step ran for this id: no copy.
+        service.sendWelcomeMailCopies(List.of(assignment.getId()), true);
+        verify(smsService, never()).send(anyString(), anyString());
+
+        service.sendNotifications(assignment.getId(), true);
+        service.sendWelcomeMailCopies(List.of(assignment.getId()), true);
+        service.sendWelcomeMailCopies(List.of(assignment.getId()), true);
+
+        verify(smsService, times(1)).send("+22699999999", "sms.activation.registrar");
+        verify(smsService, times(1)).send("+22625300000", "sms.activation.hospital");
+    }
+
     @Test
     void qaD1840_aPlatformWideAssignmentIsWordedAsSuchNeverAsTheScopeCode() {
         // A super-admin's assignment has no hospital: the mail and both SMS name

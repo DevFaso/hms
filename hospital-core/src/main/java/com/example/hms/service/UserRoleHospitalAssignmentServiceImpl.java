@@ -4142,14 +4142,66 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             // (UserServiceImpl) already carries this code, link and sign-in
             // details and records its own delivery outcome.
             log.info("📧 Assignment '{}' e-mail covered by the welcome mail; SMS only", assignment.getId());
-            // The welcome mail is queued by its own after-commit step, whose outcome is not known
-            // here: it is on its way only where this deployment sends mail at all.
-            User holder = assignment.getUser();
-            boolean welcomeOnItsWay = holder != null && hasText(holder.getEmail()) && emailService.deliversRealEmail();
-            sendAssignmentSmsNotifications(assignment, true, welcomeOnItsWay);
+            // QA r117: the welcome mail is queued by a later after-commit step of the same
+            // registration, so what became of it is not known yet. The copies wait for it
+            // (sendWelcomeMailCopies): they never say « by e-mail » for a mail that was not queued.
+            String smsFailure = sendAssignmentSmsNotifications(assignment, false, false);
+            holdWelcomeCopy(assignment.getId(), smsFailure);
             return;
         }
         notifyAssignee(assignment);
+    }
+
+    /** {@link #WELCOME_COPIES} value for an SMS that went out (the map holds no null). */
+    private static final String SMS_WENT_OUT = "";
+    /** More held copies than one registration creates: entries a failed callback left behind are dropped. */
+    private static final int WELCOME_COPIES_LIMIT = 32;
+
+    /**
+     * The SMS outcome of each invitation whose copies wait for the welcome mail, by assignment id.
+     * Per thread: the registration's after-commit steps run one after the other on the request
+     * thread (the invitation's SMS, then the welcome mail), and nothing else reads it. Ids and
+     * failure keys only, taken out by {@link #sendWelcomeMailCopies}.
+     */
+    private static final ThreadLocal<Map<UUID, String>> WELCOME_COPIES = new ThreadLocal<>();
+
+    private static void holdWelcomeCopy(UUID assignmentId, String smsFailure) {
+        if (assignmentId == null) {
+            return;
+        }
+        Map<UUID, String> held = WELCOME_COPIES.get();
+        if (held == null || held.size() >= WELCOME_COPIES_LIMIT) {
+            held = new HashMap<>();
+            WELCOME_COPIES.set(held);
+        }
+        held.put(assignmentId, smsFailure == null ? SMS_WENT_OUT : smsFailure);
+    }
+
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW, readOnly = true)
+    public void sendWelcomeMailCopies(Collection<UUID> assignmentIds, boolean welcomeQueued) {
+        Map<UUID, String> held = WELCOME_COPIES.get();
+        // Taken out first: whatever happens below, nothing stays on a pooled thread.
+        WELCOME_COPIES.remove();
+        if (held == null || assignmentIds == null) {
+            return;
+        }
+        for (UUID assignmentId : assignmentIds) {
+            String outcome = held.get(assignmentId);
+            if (outcome == null) {
+                // No SMS step ran for it (no invitation, a closed hospital): no copy either.
+                continue;
+            }
+            // Read here, by id: this runs after commit, the registration's entities are detached. A
+            // failure is the caller's to log (it joins this transaction, so it is not swallowed here);
+            // each copy's own send is already isolated (sendFyiSmsQuietly).
+            UserRoleHospitalAssignment assignment = assignmentRepository.findById(assignmentId).orElse(null);
+            if (assignment == null) {
+                continue;
+            }
+            sendActivationCopies(assignment, smsLocaleFor(assignment, assignment.getUser()),
+                SMS_WENT_OUT.equals(outcome) ? null : outcome, welcomeQueued);
+        }
     }
 
     private static boolean hasText(String value) {
