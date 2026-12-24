@@ -1409,7 +1409,12 @@ describe('UltrasoundTabComponent', () => {
           },
           sent: () => service.submitReport,
           reopen: (cmp: UltrasoundTabComponent, id = 'o-a') => cmp.openReport({ ...stored(), id }),
-          type: (cmp: UltrasoundTabComponent) => (cmp.reportForm.findingsSummary = 'typed since'),
+          // A report that could be sent: only the stale refusal stops it.
+          type: (cmp: UltrasoundTabComponent) => {
+            cmp.reportForm.fetalHeartRate = 150;
+            cmp.reportForm.findingCategory = 'NORMAL';
+            cmp.reportForm.findingsSummary = 'typed since';
+          },
           typed: (cmp: UltrasoundTabComponent) => cmp.reportForm.findingsSummary,
           isOpen: (cmp: UltrasoundTabComponent) => cmp.showReportModal(),
           openOn: (cmp: UltrasoundTabComponent) => cmp.reportTargetOrder()?.id,
