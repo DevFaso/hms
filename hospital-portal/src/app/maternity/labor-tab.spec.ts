@@ -2429,8 +2429,8 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     fixture.detectChanges();
     expect(cmp.entryFormOpen()).toBeFalse();
-    // The form opened next is not held by the save of the one dismissed.
-    expect(cmp.saving()).toBeFalse();
+    // The request is still on its way: it holds the buttons until its answer.
+    expect(cmp.saving()).toBeTrue();
 
     cmp.openEntryForm();
     cmp.entryForm = { fetalHeartRateBpm: 120, notes: 'second entry, being typed' };
@@ -2448,6 +2448,46 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
     expect(toastSpy.success).not.toHaveBeenCalled();
     // What the save changed is hers and still on screen: it is read again.
     expect(laborSpy.episodes.calls.count()).toBe(readsBefore + 1);
+  });
+
+  it('review of #1809: Save, Escape, reopen, Save again posts the partograph entry once: the form dismissed does not free its Save button', () => {
+    const pending = new Subject<never>();
+    laborSpy.addEntry.and.returnValue(pending as never);
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    const fixture = render([episode('e1', 'ACTIVE')]);
+    const cmp = fixture.componentInstance;
+    const save = () =>
+      [...attached!.querySelectorAll<HTMLButtonElement>('.modal-actions .btn-primary')].find(
+        (button) => button.textContent?.includes('LABOR.SAVE_ENTRY'),
+      )!;
+    cmp.openEntryForm();
+    cmp.entryForm = { fetalHeartRateBpm: 140, notes: 'one entry' };
+    fixture.detectChanges();
+    save().click();
+    fixture.detectChanges();
+    expect(laborSpy.addEntry).toHaveBeenCalledTimes(1);
+
+    // The network is slow. Escape, then the form again: what was typed is still in it.
+    attached!
+      .querySelector('.modal-backdrop')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    cmp.openEntryForm();
+    fixture.detectChanges();
+    expect(cmp.entryForm).toEqual({ fetalHeartRateBpm: 140, notes: 'one entry' });
+
+    expect(cmp.saving()).toBeTrue();
+    expect(save().disabled).toBeTrue();
+    save().click();
+    fixture.detectChanges();
+    expect(laborSpy.addEntry).toHaveBeenCalledTimes(1);
+
+    // The first answer frees it.
+    pending.next({ id: 'pe1', alerts: [] } as never);
+    pending.complete();
+    fixture.detectChanges();
+    expect(cmp.saving()).toBeFalse();
+    expect(save().disabled).toBeFalse();
   });
 
   const forms: Record<
@@ -2499,7 +2539,7 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
 
         const form = forms[path.spy];
         form.close(cmp);
-        expect(cmp.saving()).toBeFalse();
+        expect(cmp.saving()).toBeTrue(); // held until the answer of its request (review of #1809)
         form.open(cmp);
         fixture.detectChanges();
         const readsBefore = laborSpy.episodes.calls.count();
@@ -2531,6 +2571,8 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
         expect(attached!.querySelector('.field-error, [aria-invalid="true"]')).toBeNull();
         // The record is the same patient's: it is read again.
         expect(laborSpy.episodes.calls.count()).toBe(readsBefore + 1);
+        // The answer of the request, and nothing before it, freed the buttons.
+        expect(cmp.saving()).toBeFalse();
       });
     }
   }

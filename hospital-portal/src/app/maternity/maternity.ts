@@ -428,6 +428,12 @@ export class MaternityComponent implements OnInit {
       if (this.referralsInitialized) this.rereadReferrals();
     },
   });
+  /** One draft per form: opening one never detaches the save of another (review of #1809). */
+  private readonly historyDetailScope = this.late.draft();
+  private readonly historyScope = this.late.draft();
+  private readonly referralScope = this.late.draft();
+  private readonly messageScope = this.late.draft();
+  private readonly actionScope = this.late.draft();
 
   ngOnInit(): void {
     this.hospitalId = this.roleContext.effectiveHospitalIdForRequest();
@@ -635,7 +641,7 @@ export class MaternityComponent implements OnInit {
   }
 
   openHistoryDetail(history: MaternalHistoryResponse): void {
-    this.late.draftChanged();
+    this.historyDetailScope.changed();
     this.viewedHistory.set(history);
     this.historyVersions.set([]);
     this.historyVersionsLoading.set(true);
@@ -658,12 +664,12 @@ export class MaternityComponent implements OnInit {
   }
 
   closeHistoryDetail(): void {
-    this.late.draftChanged();
+    this.historyDetailScope.changed();
     this.viewedHistory.set(null);
   }
 
   markReviewed(history: MaternalHistoryResponse): void {
-    const settle = this.late.beginSave(this.rowBusy(history.id), () => this.loadBoard(false));
+    const settle = this.late.beginSave(this.rowBusy(history.id), null, () => this.loadBoard(false));
     this.maternityService.markReviewed(history.id).subscribe({
       next: (updated) =>
         settle(
@@ -680,7 +686,7 @@ export class MaternityComponent implements OnInit {
   }
 
   calculateRisk(history: MaternalHistoryResponse): void {
-    const settle = this.late.beginSave(this.rowBusy(history.id), () => this.loadBoard(false));
+    const settle = this.late.beginSave(this.rowBusy(history.id), null, () => this.loadBoard(false));
     this.maternityService.calculateRisk(history.id).subscribe({
       next: (updated) =>
         settle(
@@ -728,17 +734,19 @@ export class MaternityComponent implements OnInit {
   }
 
   openCreateHistory(): void {
-    this.late.draftChanged();
+    this.historyScope.changed();
     this.historyForm = this.emptyHistoryForm();
     this.editingHistoryId.set(null);
     this.selectedPatient.set(null);
+    // No history is looked up for what is in the dialog now: a look-up still on its way is dropped.
+    this.late.dropRead('existingHistory');
     this.existingHistory.set(null);
     this.historyHeldElsewhere.set(false);
     this.showHistoryModal.set(true);
   }
 
   openEditHistory(history: MaternalHistoryResponse): void {
-    this.late.draftChanged();
+    this.historyScope.changed();
     this.historyForm = {
       patientId: history.patientId,
       hospitalId: history.hospitalId,
@@ -760,6 +768,8 @@ export class MaternityComponent implements OnInit {
       specialistReferralReason: history.specialistReferralReason ?? '',
     };
     this.editingHistoryId.set(history.id);
+    // No history is looked up for what is in the dialog now: a look-up still on its way is dropped.
+    this.late.dropRead('existingHistory');
     this.existingHistory.set(null);
     this.historyHeldElsewhere.set(false);
     this.selectedPatient.set({
@@ -772,7 +782,7 @@ export class MaternityComponent implements OnInit {
   }
 
   closeHistoryModal(): void {
-    this.late.draftChanged();
+    this.historyScope.changed();
     this.showHistoryModal.set(false);
   }
 
@@ -790,8 +800,13 @@ export class MaternityComponent implements OnInit {
   }
 
   onHistoryPatientPicked(p: PatientResponse | null): void {
+    // Review of #1809: another patient in the dialog is another draft. A save sent for the first
+    // one closes, empties and marks nothing of it; it is said in one sentence.
+    this.historyScope.changed();
     this.selectedPatient.set(p);
     this.historyForm.patientId = p?.id ?? '';
+    // No history is looked up for what is in the dialog now: a look-up still on its way is dropped.
+    this.late.dropRead('existingHistory');
     this.existingHistory.set(null);
     this.historyHeldElsewhere.set(false);
     if (p && !this.editingHistoryId()) {
@@ -892,7 +907,9 @@ export class MaternityComponent implements OnInit {
     refuseFields(this.hostEl.nativeElement, [], HISTORY_FIELD_IDS, '');
     form.hospitalId = this.hospitalId;
     form.recordedByStaffId = this.auth.getUserProfile()?.staffId ?? undefined;
-    const settle = this.late.beginSave(this.historySaving, () => this.loadBoard());
+    const settle = this.late.beginSave(this.historySaving, this.historyScope, () =>
+      this.loadBoard(),
+    );
     const editingId = this.editingHistoryId();
     const op = editingId
       ? this.maternityService.update(editingId, withServerDateTimes(form, ['recordedDate']))
@@ -931,8 +948,7 @@ export class MaternityComponent implements OnInit {
     this.referralMode.set(mode);
     this.referralPage.set(0);
     if (mode === 'patient' && !this.referralPatient()) {
-      this.referrals.set([]);
-      this.referralTotalPages.set(0);
+      this.clearReferrals();
       return;
     }
     this.loadReferrals();
@@ -944,9 +960,20 @@ export class MaternityComponent implements OnInit {
     if (p) {
       this.loadReferrals();
     } else {
-      this.referrals.set([]);
-      this.referralTotalPages.set(0);
+      this.clearReferrals();
     }
+  }
+
+  /**
+   * Review of #1809: nothing is chosen to list (the patient was cleared, or none is picked yet). The
+   * list is emptied AND the read still on its way for the earlier choice is dropped: its answer put
+   * the previous patient's referrals back in the table, under no patient.
+   */
+  private clearReferrals(): void {
+    this.late.dropRead('referrals');
+    this.referrals.set([]);
+    this.referralTotalPages.set(0);
+    this.referralsLoading.set(false);
   }
 
   referralPrev(): void {
@@ -976,7 +1003,10 @@ export class MaternityComponent implements OnInit {
       source = this.referralService.assignedTo(userId, page);
     } else {
       const patient = this.referralPatient();
-      if (!patient) return;
+      if (!patient) {
+        this.clearReferrals();
+        return;
+      }
       source = this.referralService.byPatient(patient.id, page);
     }
     this.referralsLoading.set(true);
@@ -1072,18 +1102,21 @@ export class MaternityComponent implements OnInit {
   }
 
   openCreateReferral(): void {
-    this.late.draftChanged();
+    this.referralScope.changed();
     this.referralForm = this.emptyReferralForm();
     this.referralFormPatient.set(null);
     this.showReferralModal.set(true);
   }
 
   closeReferralModal(): void {
-    this.late.draftChanged();
+    this.referralScope.changed();
     this.showReferralModal.set(false);
   }
 
   onReferralFormPatientPicked(p: PatientResponse | null): void {
+    // Review of #1809: another patient in the dialog is another draft. A save sent for the first
+    // one closes, empties and marks nothing of it; it is said in one sentence.
+    this.referralScope.changed();
     this.referralFormPatient.set(p);
     this.referralForm.patientId = p?.id ?? '';
   }
@@ -1110,7 +1143,9 @@ export class MaternityComponent implements OnInit {
     }
     form.hospitalId = this.hospitalId;
     form.referralReason = form.referralReason.trim();
-    const settle = this.late.beginSave(this.referralSaving, () => this.rereadReferrals());
+    const settle = this.late.beginSave(this.referralSaving, this.referralScope, () =>
+      this.rereadReferrals(),
+    );
     this.referralService.create(form).subscribe({
       next: () =>
         settle('saved', () => {
@@ -1137,16 +1172,21 @@ export class MaternityComponent implements OnInit {
   /* ── Referral detail + lifecycle ── */
 
   openReferral(referral: ObgynReferralResponse): void {
-    this.late.draftChanged();
+    this.messageScope.changed();
+    this.actionScope.changed();
     this.viewedReferral.set(referral);
     this.messageDraft = '';
     this.loadMessages(referral.id);
   }
 
   closeReferral(): void {
-    this.late.draftChanged();
+    this.messageScope.changed();
+    this.actionScope.changed();
     this.viewedReferral.set(null);
+    // No thread is shown: the one still being read is dropped.
+    this.late.dropRead('messages');
     this.messages.set([]);
+    this.messagesLoading.set(false);
     this.referralAction.set(null);
   }
 
@@ -1175,7 +1215,7 @@ export class MaternityComponent implements OnInit {
     // A message sent on one referral is never added to the thread, nor empties the draft, of the
     // referral opened since.
     // Its form dismissed and the same referral opened again: the thread is read again.
-    const settle = this.late.beginSave(this.messageSending, () => {
+    const settle = this.late.beginSave(this.messageSending, this.messageScope, () => {
       if (this.viewedReferral()?.id === referral.id) this.loadMessages(referral.id);
     });
     this.referralService.postMessage(referral.id, body).subscribe({
@@ -1194,7 +1234,7 @@ export class MaternityComponent implements OnInit {
   }
 
   openReferralAction(action: 'acknowledge' | 'complete' | 'cancel'): void {
-    this.late.draftChanged();
+    this.actionScope.changed();
     this.referralAction.set(action);
     this.referralActionText = '';
     this.referralActionUpdateCareTeam = false;
@@ -1208,14 +1248,16 @@ export class MaternityComponent implements OnInit {
   }
 
   cancelReferralAction(): void {
-    this.late.draftChanged();
+    this.actionScope.changed();
     this.referralAction.set(null);
   }
 
   startReferral(): void {
     const referral = this.viewedReferral();
     if (!referral) return;
-    const settle = this.late.beginSave(this.referralActionBusy, () => this.rereadReferrals());
+    const settle = this.late.beginSave(this.referralActionBusy, this.actionScope, () =>
+      this.rereadReferrals(),
+    );
     this.referralService.start(referral.id).subscribe({
       next: (updated) =>
         settle(
@@ -1232,7 +1274,9 @@ export class MaternityComponent implements OnInit {
     const action = this.referralAction();
     const text = this.referralActionText.trim();
     if (!referral || !action || !text) return;
-    const settle = this.late.beginSave(this.referralActionBusy, () => this.rereadReferrals());
+    const settle = this.late.beginSave(this.referralActionBusy, this.actionScope, () =>
+      this.rereadReferrals(),
+    );
     const op =
       action === 'acknowledge'
         ? this.referralService.acknowledge(referral.id, this.auth.getUserProfile()?.id ?? '', text)

@@ -408,7 +408,7 @@ export class MaternityStayComponent implements OnChanges {
     const newborn = this.kind() === 'NEWBORN';
     const patientId = this.patientId();
     const patientName = this.patientName() ?? '';
-    const settle = this.late.beginSave(this.saving, () => this.load());
+    const settle = this.late.beginSave(this.saving, null, () => this.load());
     this.admissions
       .create({
         patientId,
@@ -447,7 +447,7 @@ export class MaternityStayComponent implements OnChanges {
     const physicianAsked =
       this.midwifeOnly() && isNeonatalCot(this.beds().find((bed) => bed.id === this.bedId));
     const patientId = this.patientId();
-    const settle = this.late.beginSave(this.saving, () => this.load());
+    const settle = this.late.beginSave(this.saving, null, () => this.load());
     this.admissions.assignBed(stay.id, this.bedId).subscribe({
       next: (updated) =>
         settle('saved', () => {

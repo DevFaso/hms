@@ -119,6 +119,11 @@ export class BirthPlanTabComponent implements OnInit {
     key: () => (this.hospitalId ? `birth-plans:${this.hospitalId}` : null),
     reread: () => this.reloadAfterChange(),
   });
+  /** One draft per form: opening one never detaches the save of another (review of #1809). */
+  private readonly planScope = this.late.draft();
+  private readonly detailScope = this.late.draft();
+  private readonly reviewScope = this.late.draft();
+  private readonly deleteScope = this.late.draft();
 
   ngOnInit(): void {
     this.hospitalId = this.roleContext.effectiveHospitalIdForRequest();
@@ -269,7 +274,7 @@ export class BirthPlanTabComponent implements OnInit {
   }
 
   openCreatePlan(): void {
-    this.late.draftChanged();
+    this.planScope.changed();
     this.planForm = this.emptyPlanForm();
     this.listInputs = this.emptyListInputs();
     this.editingPlanId.set(null);
@@ -278,7 +283,7 @@ export class BirthPlanTabComponent implements OnInit {
   }
 
   openEditPlan(plan: BirthPlanResponse): void {
-    this.late.draftChanged();
+    this.planScope.changed();
     this.planForm = {
       patientId: plan.patientId,
       hospitalId: plan.hospitalId,
@@ -312,11 +317,14 @@ export class BirthPlanTabComponent implements OnInit {
   }
 
   closePlanModal(): void {
-    this.late.draftChanged();
+    this.planScope.changed();
     this.showPlanModal.set(false);
   }
 
   onPlanPatientPicked(p: PatientResponse | null): void {
+    // Review of #1809: another patient in the dialog is another draft. A save sent for the first
+    // one closes, empties and marks nothing of it; it is said in one sentence.
+    this.planScope.changed();
     this.planPatient.set(p);
     this.planForm.patientId = p?.id ?? '';
     if (p && !this.planForm.introduction.patientName) {
@@ -357,7 +365,9 @@ export class BirthPlanTabComponent implements OnInit {
     form.painManagement!.medicatedOptions = this.splitList(this.listInputs.medicated);
     form.deliveryRoomEnvironment!.supportPersons = this.splitList(this.listInputs.supportPersons);
     form.deliveryRoomEnvironment!.comfortItems = this.splitList(this.listInputs.comfortItems);
-    const settle = this.late.beginSave(this.planSaving, () => this.reloadAfterChange());
+    const settle = this.late.beginSave(this.planSaving, this.planScope, () =>
+      this.reloadAfterChange(),
+    );
     const editingId = this.editingPlanId();
     const op = editingId
       ? this.birthPlanService.update(editingId, form)
@@ -381,17 +391,17 @@ export class BirthPlanTabComponent implements OnInit {
   /* ── Detail / review / delete ── */
 
   openPlan(plan: BirthPlanResponse): void {
-    this.late.draftChanged();
+    this.detailScope.changed();
     this.viewedPlan.set(plan);
   }
 
   closePlan(): void {
-    this.late.draftChanged();
+    this.detailScope.changed();
     this.viewedPlan.set(null);
   }
 
   openReview(plan: BirthPlanResponse): void {
-    this.late.draftChanged();
+    this.reviewScope.changed();
     this.reviewTarget.set(plan);
     this.reviewSignature = '';
     this.reviewComments = '';
@@ -399,7 +409,7 @@ export class BirthPlanTabComponent implements OnInit {
   }
 
   closeReview(): void {
-    this.late.draftChanged();
+    this.reviewScope.changed();
     this.showReviewModal.set(false);
     this.reviewTarget.set(null);
   }
@@ -410,7 +420,9 @@ export class BirthPlanTabComponent implements OnInit {
       this.toast.error(this.translate.instant('BIRTH_PLAN.SIGNATURE_REQUIRED'));
       return;
     }
-    const settle = this.late.beginSave(this.reviewBusy, () => this.reloadAfterChange());
+    const settle = this.late.beginSave(this.reviewBusy, this.reviewScope, () =>
+      this.reloadAfterChange(),
+    );
     this.birthPlanService
       .review(plan.id, true, this.reviewSignature.trim(), this.reviewComments.trim() || undefined)
       .subscribe({
@@ -430,13 +442,13 @@ export class BirthPlanTabComponent implements OnInit {
   }
 
   confirmDelete(plan: BirthPlanResponse): void {
-    this.late.draftChanged();
+    this.deleteScope.changed();
     this.deleteTarget.set(plan);
     this.showDeleteConfirm.set(true);
   }
 
   closeDelete(): void {
-    this.late.draftChanged();
+    this.deleteScope.changed();
     this.showDeleteConfirm.set(false);
     this.deleteTarget.set(null);
   }
@@ -455,7 +467,9 @@ export class BirthPlanTabComponent implements OnInit {
   submitDelete(reason: string): void {
     const plan = this.deleteTarget();
     if (!plan) return;
-    const settle = this.late.beginSave(this.deleteBusy, () => this.reloadAfterChange());
+    const settle = this.late.beginSave(this.deleteBusy, this.deleteScope, () =>
+      this.reloadAfterChange(),
+    );
     this.birthPlanService
       .delete(plan.id, reason)
       .pipe(

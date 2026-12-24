@@ -68,27 +68,58 @@ export interface WatchedRecord {
 }
 
 /**
+ * The draft of ONE form (a dialog, an inline form, the message box of a detail). It changes each time
+ * the form is opened, closed, or turned to another patient or record: a save sent from the form as it
+ * was before is then no longer this form's, and its `body` does not run. Each form of a component has
+ * its own, so that opening one form never detaches the save of another.
+ */
+export class DraftScope {
+  private generation = 0;
+
+  /** The form was opened, closed, or turned to another patient or record. */
+  changed(): void {
+    this.generation++;
+  }
+
+  /** True while the form is still the draft it was when this was asked for. */
+  still(): StillCurrent {
+    const generation = this.generation;
+    return () => generation === this.generation;
+  }
+}
+
+/**
  * Review of #1802, for every maternity tab: an answer that comes late never touches what the clinician
- * sees or types now. A save or a read sent for one record (a patient, an order, a plan) may be answered
- * after another was opened, after the same one was opened again, or after the tab was left. Then:
- *  - a save runs nothing of its callback: no form is closed or emptied, no field is marked with the other
- *    record's refusal, no alert or name of it is shown. One sentence says how it ended, with nothing of
- *    the record in it, as a warning when its answer asks for something now;
- *  - a read writes nothing, in success as in failure.
+ * sees or types now. Three things are kept apart (review of #1809), each with its own lifetime:
  *
- * Every `.subscribe(` of a maternity tab goes through {@link beginSave}, {@link beginRead} or
+ *  1. the REQUEST. A save holds its busy flag from the moment it is sent until ITS answer comes,
+ *     success or failure, and nothing else releases it: not a form dismissed, not a form opened
+ *     again. One save in flight per form: its submit stays disabled across a close and a reopen, so
+ *     Escape, reopen, Save never posts the same thing twice. The one exception is {@link recordChanged}:
+ *     the forms are then rebuilt for another patient, whose buttons are not held by the first one's
+ *     request;
+ *  2. the RECORD on screen (a patient, the stay of a card). It decides whether what a save changed is
+ *     put on screen (`onRecord`, or the record read again) or only said in one sentence, and it is what
+ *     a READ belongs to: a read sent for one record writes nothing once another is opened, in success
+ *     as in failure. A list whose selection was emptied drops its outstanding read ({@link dropRead});
+ *  3. the DRAFT of each form ({@link DraftScope}). It decides whether the form's own handling runs
+ *     (`body`: close it, empty it, mark its fields, say its result).
+ *
+ * A save answered when its form is no longer the one it was sent from is said in one sentence with
+ * nothing of the record in it, as a warning when its answer asks for something now.
+ *
+ * Every `.subscribe(` of the maternity folder goes through {@link beginSave}, {@link beginRead} or
  * {@link beginSharedRead}; scripts/maternity-late-answers.test.mjs holds the source to it.
  */
 export class LateAnswers {
   private destroyed = false;
   /** Counts the records opened: a save or a read belongs to the opening it was sent in. */
   private opening = 0;
-  /** Counts the forms opened and closed: a save belongs to the form it was sent from. */
-  private draft = 0;
   /** The latest read asked for, by kind. */
   private readonly asked = new Map<string, number>();
-  /** The busy flags held by saves of the record now open. */
-  private readonly held = new Set<BusyFlag>();
+  /** The busy flags held, each by the request that took it last. */
+  private readonly held = new Map<BusyFlag, number>();
+  private requests = 0;
 
   constructor(
     destroyRef: DestroyRef,
@@ -108,53 +139,56 @@ export class LateAnswers {
     });
   }
 
-  /**
-   * Another record is opened, or this one closed or opened again. Saves and record reads still on their
-   * way are no longer for the screen, and they no longer hold the buttons.
-   */
-  recordChanged(): void {
-    this.opening++;
-    this.draftChanged();
+  /** The draft of one form of the component (a field of it, one per form). */
+  draft(): DraftScope {
+    return new DraftScope();
   }
 
   /**
-   * A form (a dialog) is opened or closed, on the same record. A save still on its way was sent from the
-   * form that was there before: it closes, empties and marks nothing of the one opened since, and no
-   * longer holds its buttons. The reads of the record stay wanted.
+   * Another record is opened, or this one closed or opened again. Saves and record reads still on their
+   * way are no longer for the screen: no form handling of theirs runs, whatever the form, and since the
+   * forms are now another patient's, their requests no longer hold the buttons.
    */
-  draftChanged(): void {
-    this.draft++;
-    for (const busy of this.held) busy.set(false);
+  recordChanged(): void {
+    this.opening++;
+    for (const busy of this.held.keys()) busy.set(false);
     this.held.clear();
   }
 
   /**
-   * Starts a save and holds `busy` for it. Both callbacks of the save go through the function returned.
+   * Starts a save and holds `busy` for it until its answer comes. Both callbacks of the save go through
+   * the function returned.
    *
-   * `reread` reads again what the save may have changed, and is asked of every save (`null` only when
-   * the save changes nothing a view shows). It runs when the save's own callbacks did not see to the
-   * screen: the form was dismissed (its `body` does not run) and the save gave no `onRecord`, or
-   * another record was opened in the same view. It checks for itself what is on screen by then.
+   * `draft` is the form the save is sent from (`null` for a save sent from no form: a button of a row
+   * or of a card). `reread` reads again what the save may have changed, and is asked of every save
+   * (`null` only when the save changes nothing a view shows). It runs when the save's own callbacks did
+   * not see to the screen: the form is no longer the one it was sent from (its `body` does not run)
+   * and the save gave no `onRecord`, or another record was opened in the same view. It checks for
+   * itself what is on screen by then.
    *
    * A save that succeeds is also said to the other views of the record it was sent for.
    */
-  beginSave(busy: BusyFlag, reread: (() => void) | null): Settle {
+  beginSave(busy: BusyFlag, draft: DraftScope | null, reread: (() => void) | null): Settle {
     const opening = this.opening;
-    const draft = this.draft;
+    const sameDraft = draft?.still() ?? (() => true);
     const key = this.watched?.key();
+    const request = ++this.requests;
     busy.set(true);
-    this.held.add(busy);
+    this.held.set(busy, request);
     return (outcome, body, onRecord) => {
-      const sameRecord = !this.destroyed && opening === this.opening;
-      if (sameRecord && draft === this.draft) {
-        // A flag taken over by a save of a later form is not this save's to release; here it is.
+      // 1. The request has its answer: its flag is released, unless a later request holds it now, or
+      // the record changed and released it already.
+      if (this.held.get(busy) === request) {
         busy.set(false);
         this.held.delete(busy);
+      }
+      // 2. The record: what the save changed is shown while that record is still on screen.
+      const sameRecord = !this.destroyed && opening === this.opening;
+      // 3. The draft: the form's own handling, only for the form as it was sent.
+      if (sameRecord && sameDraft()) {
         onRecord?.();
         body();
       } else {
-        // The form is no longer the one the save was sent from: nothing of a form is touched. The
-        // record still on screen is brought up to date all the same.
         if (sameRecord && onRecord) onRecord();
         else if (!this.destroyed) reread?.();
         this.say(outcome);
@@ -184,6 +218,15 @@ export class LateAnswers {
   beginSharedRead(kind: string): StillCurrent {
     const asked = this.ask(kind);
     return () => !this.destroyed && asked === this.asked.get(kind);
+  }
+
+  /**
+   * Review of #1809: what the reads of `kind` were asked for is no longer chosen (the patient of a
+   * list was cleared, a selection emptied) and nothing is read in its place. A read still on its way
+   * is dropped: its answer would fill the list emptied since with the earlier selection's rows.
+   */
+  dropRead(kind: string): void {
+    this.ask(kind);
   }
 
   private ask(kind: string): number {

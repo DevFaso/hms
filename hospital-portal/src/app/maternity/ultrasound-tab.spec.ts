@@ -1241,7 +1241,7 @@ describe('UltrasoundTabComponent', () => {
         cmp.closeOrderModal();
         cmp.openCreateOrder();
         cmp.orderForm.patientId = 'p2';
-        expect(cmp.orderSaving()).toBeFalse();
+        expect(cmp.orderSaving()).toBeTrue(); // held until the answer of its request (review of #1809)
         const listReads = service.ordersByHospital.calls.count();
 
         if (ending === 'saved') pending.next(order());
@@ -1303,7 +1303,7 @@ describe('UltrasoundTabComponent', () => {
 
       cmp.closeOrder();
       cmp.openOrder(order({ id: 'o-b' }));
-      expect(cmp.cancelBusy()).toBeFalse();
+      expect(cmp.cancelBusy()).toBeTrue(); // held until the answer of its request (review of #1809)
       pending.next(order({ id: 'o-a', status: 'CANCELLED' }));
 
       expect(cmp.viewedOrder()?.id).toBe('o-b');
@@ -1322,7 +1322,7 @@ describe('UltrasoundTabComponent', () => {
       cmp.submitCancel();
 
       cmp.closeCancelPrompt();
-      expect(cmp.cancelBusy()).toBeFalse();
+      expect(cmp.cancelBusy()).toBeTrue(); // held until the answer of its request (review of #1809)
       cmp.openCancelPrompt();
       cmp.cancelReason = 'Autre motif en cours';
       pending.next(order({ id: 'o-a', status: 'CANCELLED' }));
@@ -1349,6 +1349,22 @@ describe('UltrasoundTabComponent', () => {
 
       // The list, and the count of its worklist.
       expect(service.ordersByHospital.calls.count()).toBeGreaterThan(listReads);
+    });
+
+    it('review of #1809: an order sent for one patient that ends after another was picked in the dialog leaves her dialog as it is', () => {
+      create(['ROLE_DOCTOR']);
+      const cmp = fixture.componentInstance;
+      const pending = sendOrder();
+
+      cmp.onOrderPatientPicked({ id: 'p2' } as never);
+      expect(cmp.orderSaving()).toBeTrue();
+      pending.next(order());
+
+      expect(cmp.showOrderModal()).toBeTrue();
+      expect(cmp.orderForm.patientId).toBe('p2');
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+      expect(cmp.orderSaving()).toBeFalse();
     });
   });
 });

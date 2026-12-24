@@ -29,16 +29,24 @@ import { test } from 'node:test';
  * And a busy flag handed to `beginSave` is set nowhere else: the helper holds and releases it. No request
  * is ended with the component (`takeUntil…`), and a file that saves unsubscribes from nothing.
  *
- * Review of #1809:
- *  - a save belongs to the FORM it was sent from, so every way a form opens or closes says so
- *    (`late.draftChanged()`, or `recordChanged()`). The partograph entry form was closed by the template
- *    itself (`entryFormOpen.set(false)`) and opened without a word: an entry saved after Escape closed
- *    and emptied the entry typed since. A closing handler of a template (Escape, `(dismissed)`,
- *    `(cancelled)`, a click on the backdrop) is one call of a function of the component and writes no
- *    state itself; that function says the form changed; and whatever else writes the flag such a
- *    function lowers (the opening, the save that ended in place, a reset) says it too;
- *  - every save names what is read again when its own callbacks did not see to the screen
- *    (`beginSave(busy, reread)`, `null` when it changes nothing shown).
+ * Review of #1809. The helper keeps three lifetimes apart, and the source is held to each:
+ *  1. the REQUEST owns the busy flag: `beginSave(busy, draft, reread)` takes it, the answer releases it,
+ *     and nothing else does (no `.set(` on it anywhere, and no helper call that frees the buttons of a
+ *     form dismissed: Escape, reopen, Save posted the partograph entry twice);
+ *  2. the RECORD decides what is shown and owns the reads. Every save names what is read again when its
+ *     callbacks did not see to the screen (`reread`, `null` when it changes nothing shown). A function
+ *     that empties what a read fills (a list whose patient was cleared, a thread closed) drops the read
+ *     still on its way (`late.dropRead(kind)`), starts another itself, or changes the record: the answer
+ *     for a patient cleared since filled the table again;
+ *  3. the DRAFT, one per form (`private readonly <form>Scope = this.late.draft()`), decides whether the
+ *     form's own handling runs. A save names the form it is sent from (its scope, or `null` for a button
+ *     of a row or a card). Every way a form opens or closes says so (`this.<form>Scope.changed()`, or
+ *     `recordChanged()`): a closing handler of a template (Escape, `(dismissed)`, `(cancelled)`, a click
+ *     on the backdrop) is one call of a function of the component and writes no state itself; that
+ *     function says the form changed; and whatever else writes the flag such a function lowers (the
+ *     opening, the save that ended in place, a reset) says it too. A patient picked in a template
+ *     (`(selectedChange)`) changes a draft, the record, or what is read. There is no draft shared by
+ *     the forms of a component: opening one form detached the save of another.
  */
 const folder = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'src', 'app', 'maternity');
 const tabs = readdirSync(folder)
@@ -242,7 +250,7 @@ function saysFormChanged(text, member, seen = new Set()) {
   seen.add(member);
   const body = memberBody(text, member);
   if (!body) return false;
-  if (/this\.late\.(?:draftChanged|recordChanged)\(\)/.test(body)) return true;
+  if (/this\.\w+Scope\.changed\(\)|this\.late\.recordChanged\(\)/.test(body)) return true;
   return [...body.matchAll(/this\.(\w+)\(/g)].some((call) => saysFormChanged(text, call[1], seen));
 }
 
@@ -281,19 +289,23 @@ function formProblems(name, template, text) {
     closers.add(call[1]);
     if (!saysFormChanged(text, call[1])) {
       out.push(
-        `${name}:${handler.line}: ${call[1]}() closes a form (${handler.event}) without late.draftChanged()`,
+        `${name}:${handler.line}: ${call[1]}() closes a form (${handler.event}) and does not say its draft changed`,
       );
     }
   }
   // The flags those functions lower are what shows a form: whatever else writes one opens, closes or
   // resets a form too.
-  const flags = new Set(
+  const lowered = new Set(
     [...closers].flatMap((closer) =>
       [...(memberBody(text, closer) ?? '').matchAll(/this\.(\w+)\.set\((?:false|null)\)/g)].map(
         (set) => set[1],
       ),
     ),
   );
+  // What a read fills (a thread, its loading mark) is the record's, not a form's: held by the reads' rule.
+  const read = filledByReads(text);
+  const flags = new Set([...lowered].filter((flag) => !read.has(flag)));
+
   const members = [
     ...text.matchAll(/\n {2}(?:private |protected |readonly |async )*(\w+)\([^\n]*\{\n/g),
   ].map((member) => member[1]);
@@ -302,7 +314,7 @@ function formProblems(name, template, text) {
     for (const flag of flags) {
       if (body.includes(`this.${flag}.set(`) && !saysFormChanged(text, member)) {
         out.push(
-          `${name.replace(/\.html$/, '.ts')} (${member}): writes ${flag}, which shows a form, without late.draftChanged()`,
+          `${name.replace(/\.html$/, '.ts')} (${member}): writes ${flag}, which shows a form, and does not say its draft changed`,
         );
       }
     }
@@ -310,30 +322,145 @@ function formProblems(name, template, text) {
   return out;
 }
 
+/** The arguments of the call whose parenthesis opens at `open`, each trimmed. */
+function callArguments(text, open) {
+  const parts = [];
+  let depth = 0;
+  let from = open + 1;
+  for (let i = open; i < text.length; i++) {
+    const after = skipQuiet(text, i);
+    if (after !== i) {
+      i = after - 1;
+      continue;
+    }
+    const c = text[i];
+    if (c === '(' || c === '{' || c === '[') depth++;
+    else if (c === ')' || c === '}' || c === ']') {
+      if (--depth === 0) {
+        parts.push(text.slice(from, i));
+        break;
+      }
+    } else if (c === ',' && depth === 1) {
+      parts.push(text.slice(from, i));
+      from = i + 1;
+    }
+  }
+  return parts.map((part) => part.replace(/^(?:\s|\/\/[^\n]*\n)+/, '').trim()).filter(Boolean);
+}
+
+/** The class members of a source: `{ name, body }`. */
+function membersOf(text) {
+  return [
+    ...new Set(
+      [...text.matchAll(/\n {2}(?:private |protected |readonly |async )*(\w+)\([^\n]*\{\n/g)].map(
+        (member) => member[1],
+      ),
+    ),
+  ].map((name) => ({ name, body: memberBody(text, name) ?? '' }));
+}
+
+/** Whether `member` reaches a call that matches `call`, itself or through a function it calls. */
+function reaches(text, member, call, seen = new Set()) {
+  if (seen.has(member)) return false;
+  seen.add(member);
+  const body = memberBody(text, member);
+  if (!body) return false;
+  if (call.test(body)) return true;
+  return [...body.matchAll(/this\.(\w+)\(/g)].some((next) => reaches(text, next[1], call, seen));
+}
+
 function saveProblems(name, text) {
   const out = [];
+  const scopes = new Set(
+    [...text.matchAll(/\n {2}private readonly (\w+Scope) = this\.late\.draft\(\);/g)].map(
+      (scope) => scope[1],
+    ),
+  );
   const begun = /late\.beginSave\(/g;
   let m;
   while ((m = begun.exec(text))) {
-    // One argument only: nothing says what is read again when the save's callbacks did not run.
-    let depth = 0;
-    let commas = 0;
-    for (let i = m.index + m[0].length - 1; i < text.length; i++) {
-      const after = skipQuiet(text, i);
-      if (after !== i) {
-        i = after - 1;
-        continue;
-      }
-      const c = text[i];
-      if (c === '(' || c === '{' || c === '[') depth++;
-      else if (c === ')' || c === '}' || c === ']') {
-        if (--depth === 0) break;
-      } else if (c === ',' && depth === 1) commas++;
-    }
-    if (commas === 0) {
-      const line = text.slice(0, m.index).split('\n').length;
+    const line = text.slice(0, m.index).split('\n').length;
+    const given = callArguments(text, m.index + m[0].length - 1);
+    if (given.length !== 3) {
       out.push(
-        `${name}:${line}: a save does not say what is read again after it (beginSave(busy, reread))`,
+        `${name}:${line}: a save does not name its busy flag, its form and what is read again (beginSave(busy, draft, reread))`,
+      );
+      continue;
+    }
+    const scope = /^this\.(\w+)$/.exec(given[1])?.[1];
+    if (given[1] !== 'null' && !(scope && scopes.has(scope))) {
+      out.push(`${name}:${line}: the form of a save is not a draft of the component (${given[1]})`);
+    }
+  }
+  for (const scope of scopes) {
+    if (!text.includes(`this.${scope}.changed()`)) {
+      out.push(`${name}: the draft ${scope} never changes: nothing says its form opens or closes`);
+    }
+  }
+  // 1. Nothing but the answer of a request (or a change of record) frees the buttons, and no draft is
+  // shared by the forms of a component.
+  const freed = /\blate\.(draftChanged|release\w*|free\w*)\(/g;
+  while ((m = freed.exec(text))) {
+    const line = text.slice(0, m.index).split('\n').length;
+    out.push(
+      `${name}:${line}: late.${m[1]}() is not a lifetime of the helper (request, record, draft of one form)`,
+    );
+  }
+  return out;
+}
+
+/** The signals the callbacks of a read set: a list, its loading mark. */
+function filledByReads(text) {
+  const fed = new Set();
+  for (const { body } of membersOf(text)) {
+    const reads = /late\.begin(?:Shared)?Read\(/.test(body) || /: StillCurrent\b/.test(body);
+    const at = body.indexOf('.subscribe(');
+    if (!reads || at < 0) continue;
+    for (const set of body.slice(at).matchAll(/this\.(\w+)\.set\(/g)) fed.add(set[1]);
+  }
+  return fed;
+}
+
+/**
+ * 2. What a read fills is emptied, outside the read's own callbacks, only by a function that drops the
+ * read still on its way, starts another itself, or changes the record.
+ */
+function resetProblems(name, text) {
+  const out = [];
+  const members = membersOf(text);
+  const fed = filledByReads(text);
+  for (const { name: member, body } of members) {
+    const at = body.indexOf('.subscribe(');
+    const own = at < 0 ? body : body.slice(0, at);
+    const emptied = [...own.matchAll(/this\.(\w+)\.set\((?:\[\]|null|undefined)\)/g)]
+      .map((set) => set[1])
+      .filter((signal) => fed.has(signal));
+    if (emptied.length === 0) continue;
+    const settled =
+      /late\.begin(?:Shared)?Read\(/.test(body) ||
+      reaches(text, member, /late\.(?:dropRead|recordChanged)\(/);
+    if (!settled) {
+      out.push(
+        `${name} (${member}): empties ${[...new Set(emptied)].join(', ')}, which a read fills, and leaves the read on its way`,
+      );
+    }
+  }
+  return out;
+}
+
+/** 3. A patient picked in a template changes a draft, the record, or what is read. */
+function pickerProblems(name, template, text) {
+  const out = [];
+  for (const picked of template.matchAll(/\(selectedChange\)="\s*(\w+)\(\$event\)\s*"/g)) {
+    const settled = reaches(
+      text,
+      picked[1],
+      /this\.\w+Scope\.changed\(\)|late\.(?:recordChanged|dropRead|begin(?:Shared)?Read)\(/,
+    );
+    if (!settled) {
+      const line = template.slice(0, picked.index).split('\n').length;
+      out.push(
+        `${name}:${line}: ${picked[1]}() picks another patient and changes neither a draft, the record nor a read`,
       );
     }
   }
@@ -343,15 +470,13 @@ function saveProblems(name, text) {
 const allProblems = (changed = new Map()) => [
   ...[...sources].flatMap(([name, text]) => {
     const now = changed.get(name) ?? text;
-    return [...problems(name, now), ...saveProblems(name, now)];
+    return [...problems(name, now), ...saveProblems(name, now), ...resetProblems(name, now)];
   }),
   ...[...templates].flatMap(([name, template]) => {
     const component = name.replace(/\.html$/, '.ts');
-    return formProblems(
-      name,
-      changed.get(name) ?? template,
-      changed.get(component) ?? sources.get(component) ?? '',
-    );
+    const now = changed.get(name) ?? template;
+    const source = changed.get(component) ?? sources.get(component) ?? '';
+    return [...formProblems(name, now, source), ...pickerProblems(name, now, source)];
   }),
 ];
 
@@ -417,7 +542,7 @@ test('maternity tabs: the scan refuses a save that skips the helper', () => {
 
   const notBegun = mutated('ultrasound-tab.ts', (text) =>
     text.replace(
-      'const settle = this.late.beginSave(this.cancelBusy, () => this.reloadAfterChange());',
+      'const settle = this.late.beginSave(this.cancelBusy, this.cancelScope, () =>\n      this.reloadAfterChange(),\n    );',
       'const settle = (_: string, body: () => void) => body();',
     ),
   );
@@ -535,25 +660,25 @@ test('maternity tabs: the scan refuses a form opened or closed without a word to
   // The function Escape calls no longer says so.
   const silentClose = mutated('prenatal-tab.ts', (text) =>
     text.replace(
-      '  closeReschedule(): void {\n    this.late.draftChanged();\n',
+      '  closeReschedule(): void {\n    this.rescheduleScope.changed();\n',
       '  closeReschedule(): void {\n',
     ),
   );
   assert.match(
     allProblems(silentClose).join('\n'),
-    /prenatal-tab\.html:\d+: closeReschedule\(\) closes a form \(keydown\.escape\) without late\.draftChanged\(\)/,
+    /prenatal-tab\.html:\d+: closeReschedule\(\) closes a form \(keydown\.escape\) and does not say its draft changed/,
   );
 
   // The opening: the same flag, raised without a word.
   const silentOpen = mutated('labor-tab.ts', (text) =>
     text.replace(
-      '    this.late.draftChanged();\n    this.entryFormOpen.set(true);',
+      '    this.entryScope.changed();\n    this.entryFormOpen.set(true);',
       '    this.entryFormOpen.set(true);',
     ),
   );
   assert.match(
     allProblems(silentOpen).join('\n'),
-    /labor-tab\.ts \(openEntryForm\): writes entryFormOpen, which shows a form, without late\.draftChanged\(\)/,
+    /labor-tab\.ts \(openEntryForm\): writes entryFormOpen, which shows a form, and does not say its draft changed/,
   );
 
   // The save that ended in place and lowers the flag itself.
@@ -572,12 +697,59 @@ test('maternity tabs: the scan refuses a form opened or closed without a word to
 test('maternity tabs: the scan refuses a save that does not say what is read again after it', () => {
   const unsaid = mutated('prenatal-tab.ts', (text) =>
     text.replace(
-      'this.late.beginSave(this.rescheduleBusy, null)',
-      'this.late.beginSave(this.rescheduleBusy)',
+      'this.late.beginSave(this.rescheduleBusy, this.rescheduleScope, null)',
+      'this.late.beginSave(this.rescheduleBusy, this.rescheduleScope)',
     ),
   );
   assert.match(
     allProblems(unsaid).join('\n'),
-    /prenatal-tab\.ts:\d+: a save does not say what is read again after it/,
+    /prenatal-tab\.ts:\d+: a save does not name its busy flag, its form and what is read again/,
+  );
+});
+
+test('maternity tabs: the scan holds the three lifetimes apart (request, record, draft of one form)', () => {
+  // 1. The request: no call of the helper frees the buttons of a form dismissed.
+  const freed = mutated('labor-tab.ts', (text) =>
+    text.replace(
+      '  closeEntryForm(): void {\n    this.entryScope.changed();',
+      '  closeEntryForm(): void {\n    this.late.draftChanged();\n    this.entryScope.changed();',
+    ),
+  );
+  assert.match(
+    allProblems(freed).join('\n'),
+    /labor-tab\.ts:\d+: late\.draftChanged\(\) is not a lifetime of the helper/,
+  );
+
+  // 3. The draft: a save sent from a form names that form, and the form is a draft of the component.
+  const unnamed = mutated('maternity.ts', (text) =>
+    text.replace(
+      'this.late.beginSave(this.messageSending, this.messageScope,',
+      'this.late.beginSave(this.messageSending, this.viewedReferral,',
+    ),
+  );
+  assert.match(
+    allProblems(unnamed).join('\n'),
+    /maternity\.ts:\d+: the form of a save is not a draft of the component \(this\.viewedReferral\)/,
+  );
+
+  // A patient picked inside a create dialog, with no word to the draft.
+  const picked = mutated('ultrasound-tab.ts', (text) =>
+    text.replace(
+      /(onOrderPatientPicked\([^\n]*\n(?:\s*\/\/[^\n]*\n)*)\s*this\.orderScope\.changed\(\);\n/,
+      '$1',
+    ),
+  );
+  assert.match(
+    allProblems(picked).join('\n'),
+    /ultrasound-tab\.html:\d+: onOrderPatientPicked\(\) picks another patient and changes neither a draft/,
+  );
+
+  // 2. The record: a list emptied while its read is on its way.
+  const emptied = mutated('maternity.ts', (text) =>
+    text.replace("    this.late.dropRead('referrals');\n", ''),
+  );
+  assert.match(
+    allProblems(emptied).join('\n'),
+    /maternity\.ts \(clearReferrals\): empties referrals, which a read fills, and leaves the read on its way/,
   );
 });

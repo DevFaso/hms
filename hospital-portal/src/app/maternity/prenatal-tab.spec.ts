@@ -618,7 +618,7 @@ describe('PrenatalTabComponent', () => {
 
           leave();
           expect(component.showRescheduleModal()).toBeFalse();
-          expect(component.rescheduleBusy()).toBeFalse();
+          expect(component.rescheduleBusy()).toBe(left === 'her dialog was closed'); // a dismissed dialog does not free its request's button (review of #1809)
           // A dialog opened since, on another visit, with a day typed.
           component.openReschedule(otherVisit());
           component.rescheduleDate = '2026-11-12';

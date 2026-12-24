@@ -169,6 +169,9 @@ export class PrenatalTabComponent implements OnInit {
    * writes and names nothing here (see {@link LateAnswers}).
    */
   private readonly late = injectLateAnswers();
+  /** One draft per form: opening one never detaches the save of another (review of #1809). */
+  private readonly rescheduleScope = this.late.draft();
+  private readonly reminderScope = this.late.draft();
 
   ngOnInit(): void {
     // Opening the tab also re-asks for the write capabilities after a failed load.
@@ -306,7 +309,7 @@ export class PrenatalTabComponent implements OnInit {
 
   openReschedule(appointment: PrenatalAppointmentSummary): void {
     if (!this.capabilities.canWrite('appointmentWrite')) return;
-    this.late.draftChanged();
+    this.rescheduleScope.changed();
     this.rescheduleTarget.set(appointment);
     this.rescheduleDate = '';
     this.rescheduleTime = appointment.startTime?.substring(0, 5) ?? '';
@@ -333,7 +336,7 @@ export class PrenatalTabComponent implements OnInit {
   }
 
   closeReschedule(): void {
-    this.late.draftChanged();
+    this.rescheduleScope.changed();
     this.showRescheduleModal.set(false);
     this.rescheduleTarget.set(null);
   }
@@ -356,7 +359,7 @@ export class PrenatalTabComponent implements OnInit {
     }
     // Nothing to read again: the schedule on screen is the one generated here, and the answer is put
     // in its row (below) whether the dialog is still open or not.
-    const settle = this.late.beginSave(this.rescheduleBusy, null);
+    const settle = this.late.beginSave(this.rescheduleBusy, this.rescheduleScope, null);
     // Review of #1752: what was sent; a refusal that comes back after the dialog moved on is not this one's.
     const sentChoice = this.rescheduleChoice();
     const sentDate = this.rescheduleDate;
@@ -433,7 +436,7 @@ export class PrenatalTabComponent implements OnInit {
 
   openReminder(appointment: PrenatalAppointmentSummary): void {
     if (!this.capabilities.canWrite('appointmentWrite')) return;
-    this.late.draftChanged();
+    this.reminderScope.changed();
     this.reminderTarget.set(appointment);
     this.reminderDaysBefore = 1;
     this.reminderMessage = '';
@@ -441,7 +444,7 @@ export class PrenatalTabComponent implements OnInit {
   }
 
   closeReminder(): void {
-    this.late.draftChanged();
+    this.reminderScope.changed();
     this.showReminderModal.set(false);
     this.reminderTarget.set(null);
   }
@@ -454,7 +457,7 @@ export class PrenatalTabComponent implements OnInit {
     // reads as empty: it is refused on its field, and nothing is sent.
     if (this.refuseUnreadableNumbers()) return;
     // A reminder changes nothing this tab shows.
-    const settle = this.late.beginSave(this.reminderBusy, null);
+    const settle = this.late.beginSave(this.reminderBusy, this.reminderScope, null);
     this.prenatalService
       .sendReminder(
         target.appointmentId,

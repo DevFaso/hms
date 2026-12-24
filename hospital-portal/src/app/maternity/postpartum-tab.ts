@@ -417,6 +417,11 @@ export class PostpartumTabComponent {
     key: () => (this.patient() ? `postpartum:${this.patient()!.id}` : null),
     reread: () => this.load(),
   });
+  /** One draft per form: opening one never detaches the save of another (review of #1809). */
+  private readonly observationScope = this.late.draft();
+  private readonly assessmentScope = this.late.draft();
+  private readonly screeningScope = this.late.draft();
+  private readonly ackScope = this.late.draft();
 
   constructor() {
     const current = this.late.beginSharedRead('instruments');
@@ -643,13 +648,13 @@ export class PostpartumTabComponent {
   /* ── Observation ── */
 
   openObservation(): void {
-    this.late.draftChanged();
+    this.observationScope.changed();
     this.observationForm = { observationTime: nowLocalDatetime() };
     this.showObservationModal.set(true);
   }
 
   closeObservation(): void {
-    this.late.draftChanged();
+    this.observationScope.changed();
     this.showObservationModal.set(false);
   }
 
@@ -703,7 +708,7 @@ export class PostpartumTabComponent {
       this.toast.error(message);
       return;
     }
-    const settle = this.late.beginSave(this.observationSaving, () =>
+    const settle = this.late.beginSave(this.observationSaving, this.observationScope, () =>
       this.reloadIfShown(patient.id),
     );
     this.postpartumService
@@ -735,7 +740,7 @@ export class PostpartumTabComponent {
   /* ── Newborn assessment ── */
 
   openAssessment(): void {
-    this.late.draftChanged();
+    this.assessmentScope.changed();
     this.assessmentForm = { assessmentTime: nowLocalDatetime() };
     // One recorded delivery is the overwhelmingly common case; preselect it so
     // the linkage happens by default and a clinician only touches the selector
@@ -764,7 +769,7 @@ export class PostpartumTabComponent {
   }
 
   closeAssessment(): void {
-    this.late.draftChanged();
+    this.assessmentScope.changed();
     this.showAssessmentModal.set(false);
   }
 
@@ -817,7 +822,9 @@ export class PostpartumTabComponent {
       this.toast.error(message);
       return;
     }
-    const settle = this.late.beginSave(this.assessmentSaving, () => this.reloadIfShown(patient.id));
+    const settle = this.late.beginSave(this.assessmentSaving, this.assessmentScope, () =>
+      this.reloadIfShown(patient.id),
+    );
     this.postpartumService
       .createNewbornAssessment(
         patient.id,
@@ -993,7 +1000,7 @@ export class PostpartumTabComponent {
   }
 
   openScreening(event?: Event): void {
-    this.late.draftChanged();
+    this.screeningScope.changed();
     this.dialogOpener = (event?.currentTarget as HTMLElement) ?? null;
     this.screeningAnswers.set({});
     this.screeningNotes = '';
@@ -1005,7 +1012,7 @@ export class PostpartumTabComponent {
   }
 
   closeScreening(): void {
-    this.late.draftChanged();
+    this.screeningScope.changed();
     this.showScreeningModal.set(false);
     this.restoreOpenerFocus();
   }
@@ -1056,7 +1063,9 @@ export class PostpartumTabComponent {
       return;
     }
     refuseFields(this.host.nativeElement, [], allItems, '');
-    const settle = this.late.beginSave(this.screeningSaving, () => this.reloadIfShown(patient.id));
+    const settle = this.late.beginSave(this.screeningSaving, this.screeningScope, () =>
+      this.reloadIfShown(patient.id),
+    );
     this.screeningService
       .record(patient.id, {
         instrumentCode: instrument.code,
@@ -1095,7 +1104,7 @@ export class PostpartumTabComponent {
   }
 
   openAcknowledge(r: ProResponse, event?: Event): void {
-    this.late.draftChanged();
+    this.ackScope.changed();
     this.dialogOpener = (event?.currentTarget as HTMLElement) ?? null;
     this.ackTarget.set(r);
     this.ackNote = '';
@@ -1104,7 +1113,7 @@ export class PostpartumTabComponent {
   }
 
   closeAcknowledge(): void {
-    this.late.draftChanged();
+    this.ackScope.changed();
     this.showAckModal.set(false);
     this.ackTarget.set(null);
     this.restoreOpenerFocus();
@@ -1144,7 +1153,9 @@ export class PostpartumTabComponent {
     const patient = this.patient();
     const target = this.ackTarget();
     if (!patient || !target) return;
-    const settle = this.late.beginSave(this.ackSaving, () => this.reloadIfShown(patient.id));
+    const settle = this.late.beginSave(this.ackSaving, this.ackScope, () =>
+      this.reloadIfShown(patient.id),
+    );
     this.screeningService.acknowledge(patient.id, target.id, this.ackNote).subscribe({
       next: (updated) =>
         settle('saved', () => {

@@ -309,6 +309,12 @@ export class LaborTabComponent {
       if (patient) this.rereadIfShown(patient.id);
     },
   });
+  /** One draft per form: opening one never detaches the save of another (review of #1809). */
+  private readonly startScope = this.late.draft();
+  private readonly entryScope = this.late.draft();
+  private readonly deliveryScope = this.late.draft();
+  private readonly transferScope = this.late.draft();
+  private readonly arrivalScope = this.late.draft();
 
   constructor() {
     // Opening the tab also re-asks for the write capabilities after a failed load.
@@ -672,7 +678,7 @@ export class LaborTabComponent {
 
   openStartForm(): void {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
-    this.late.draftChanged();
+    this.startScope.changed();
     this.startForm = {};
     this.startFormOpen.set(true);
   }
@@ -685,7 +691,7 @@ export class LaborTabComponent {
    * Escape closed and emptied the entry typed since.
    */
   cancelStart(): void {
-    this.late.draftChanged();
+    this.startScope.changed();
     this.startFormOpen.set(false);
   }
 
@@ -722,7 +728,9 @@ export class LaborTabComponent {
       return;
     }
     refuseFields(this.host.nativeElement, [], EPISODE_IDS, '');
-    const settle = this.late.beginSave(this.saving, () => this.rereadIfShown(patient.id));
+    const settle = this.late.beginSave(this.saving, this.startScope, () =>
+      this.rereadIfShown(patient.id),
+    );
     this.laborService
       .startEpisode(
         patient.id,
@@ -757,13 +765,13 @@ export class LaborTabComponent {
   /** "Nouvelle entrée": the partograph entry form. */
   openEntryForm(): void {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
-    this.late.draftChanged();
+    this.entryScope.changed();
     this.entryFormOpen.set(true);
   }
 
   /** Closes the entry form and keeps what was typed, as Escape always did. */
   closeEntryForm(): void {
-    this.late.draftChanged();
+    this.entryScope.changed();
     this.entryFormOpen.set(false);
   }
 
@@ -831,7 +839,9 @@ export class LaborTabComponent {
       return;
     }
     refuseFields(this.host.nativeElement, [], PARTOGRAPH_IDS, '');
-    const settle = this.late.beginSave(this.saving, () => this.rereadIfShown(patient.id));
+    const settle = this.late.beginSave(this.saving, this.entryScope, () =>
+      this.rereadIfShown(patient.id),
+    );
     this.laborService
       .addEntry(patient.id, episode.id, withServerDateTimes(form, ['observationTime']))
       .subscribe({
@@ -918,7 +928,7 @@ export class LaborTabComponent {
 
   openDeliveryForm(): void {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
-    this.late.draftChanged();
+    this.deliveryScope.changed();
     this.deliveryForm = { numberOfInfants: 1 };
     this.babyOutcomes = ['LIVE'];
     this.deliveryFormOpen.set(true);
@@ -954,7 +964,7 @@ export class LaborTabComponent {
   }
 
   cancelDelivery(): void {
-    this.late.draftChanged();
+    this.deliveryScope.changed();
     this.deliveryFormOpen.set(false);
   }
 
@@ -982,7 +992,9 @@ export class LaborTabComponent {
       return;
     }
     refuseFields(this.host.nativeElement, [], DELIVERY_IDS, '');
-    const settle = this.late.beginSave(this.saving, () => this.rereadIfShown(patient.id));
+    const settle = this.late.beginSave(this.saving, this.deliveryScope, () =>
+      this.rereadIfShown(patient.id),
+    );
     this.laborService
       .recordDelivery(
         patient.id,
@@ -1109,7 +1121,7 @@ export class LaborTabComponent {
 
   openTransfer(): void {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
-    this.late.draftChanged();
+    this.transferScope.changed();
     this.transferForm = {};
     this.transferOpen.set(true);
     if (this.destinations().length === 0) {
@@ -1128,7 +1140,7 @@ export class LaborTabComponent {
   }
 
   cancelTransfer(): void {
-    this.late.draftChanged();
+    this.transferScope.changed();
     this.transferOpen.set(false);
   }
 
@@ -1149,7 +1161,9 @@ export class LaborTabComponent {
       return;
     }
     refuseFields(this.host.nativeElement, [], TRANSFER_IDS, '');
-    const settle = this.late.beginSave(this.saving, () => this.rereadIfShown(patient.id));
+    const settle = this.late.beginSave(this.saving, this.transferScope, () =>
+      this.rereadIfShown(patient.id),
+    );
     this.laborService
       .transfer(patient.id, episode.id, {
         destinationHospitalId: this.transferForm.destinationHospitalId,
@@ -1176,13 +1190,13 @@ export class LaborTabComponent {
 
   openArrival(): void {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
-    this.late.draftChanged();
+    this.arrivalScope.changed();
     this.arrivalReason = '';
     this.arrivalOpen.set(true);
   }
 
   cancelArrival(): void {
-    this.late.draftChanged();
+    this.arrivalScope.changed();
     this.arrivalOpen.set(false);
   }
 
@@ -1199,7 +1213,9 @@ export class LaborTabComponent {
       return;
     }
     refuseFields(this.host.nativeElement, [], ARRIVAL_IDS, '');
-    const settle = this.late.beginSave(this.saving, () => this.rereadIfShown(patient.id));
+    const settle = this.late.beginSave(this.saving, this.arrivalScope, () =>
+      this.rereadIfShown(patient.id),
+    );
     this.laborService.arrivalWithoutHandover(patient.id, episode.id, { reason }).subscribe({
       next: () =>
         settle('saved', () => {

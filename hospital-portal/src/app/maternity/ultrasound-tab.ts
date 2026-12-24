@@ -474,6 +474,11 @@ export class UltrasoundTabComponent implements OnInit {
     key: () => (this.hospitalId ? `ultrasound:${this.hospitalId}` : null),
     reread: () => this.reloadAfterChange(),
   });
+  /** One draft per form: opening one never detaches the save of another (review of #1809). */
+  private readonly orderScope = this.late.draft();
+  private readonly detailScope = this.late.draft();
+  private readonly cancelScope = this.late.draft();
+  private readonly reportScope = this.late.draft();
 
   ngOnInit(): void {
     this.hospitalId = this.roleContext.effectiveHospitalIdForRequest();
@@ -608,7 +613,7 @@ export class UltrasoundTabComponent implements OnInit {
   }
 
   openCreateOrder(): void {
-    this.late.draftChanged();
+    this.orderScope.changed();
     this.editedOrder = null;
     this.orderForm = this.emptyOrderForm();
     this.editingOrderId.set(null);
@@ -654,7 +659,7 @@ export class UltrasoundTabComponent implements OnInit {
   }
 
   openEditOrder(order: UltrasoundOrderResponse): void {
-    this.late.draftChanged();
+    this.orderScope.changed();
     this.editedOrder = order;
     this.orderForm = {
       patientId: order.patientId,
@@ -683,11 +688,14 @@ export class UltrasoundTabComponent implements OnInit {
   }
 
   closeOrderModal(): void {
-    this.late.draftChanged();
+    this.orderScope.changed();
     this.showOrderModal.set(false);
   }
 
   onOrderPatientPicked(p: PatientResponse | null): void {
+    // Review of #1809: another patient in the dialog is another draft. A save sent for the first
+    // one closes, empties and marks nothing of it; it is said in one sentence.
+    this.orderScope.changed();
     this.orderPatient.set(p);
     this.orderForm.patientId = p?.id ?? '';
   }
@@ -718,7 +726,9 @@ export class UltrasoundTabComponent implements OnInit {
     }
     refuseFields(this.host.nativeElement, [], ORDER_CHECKED_IDS, '');
     this.orderForm.hospitalId = this.hospitalId;
-    const settle = this.late.beginSave(this.orderSaving, () => this.reloadAfterChange());
+    const settle = this.late.beginSave(this.orderSaving, this.orderScope, () =>
+      this.reloadAfterChange(),
+    );
     const editingId = this.editingOrderId();
     const op = editingId
       ? this.ultrasoundService.updateOrder(editingId, this.orderForm)
@@ -746,18 +756,20 @@ export class UltrasoundTabComponent implements OnInit {
   /* ── Detail / cancel ── */
 
   openOrder(order: UltrasoundOrderResponse): void {
-    this.late.draftChanged();
+    this.detailScope.changed();
+    this.cancelScope.changed();
     this.viewedOrder.set(order);
   }
 
   closeOrder(): void {
-    this.late.draftChanged();
+    this.detailScope.changed();
+    this.cancelScope.changed();
     this.viewedOrder.set(null);
     this.showCancelPrompt.set(false);
   }
 
   openCancelPrompt(): void {
-    this.late.draftChanged();
+    this.cancelScope.changed();
     this.cancelReason = '';
     this.showCancelPrompt.set(true);
     // QA D1144: the button that opened the prompt is gone; the keyboard goes to the reason.
@@ -766,7 +778,7 @@ export class UltrasoundTabComponent implements OnInit {
 
   /** Closes the cancel prompt and gives the keyboard back to "Cancel the order". */
   closeCancelPrompt(): void {
-    this.late.draftChanged();
+    this.cancelScope.changed();
     this.showCancelPrompt.set(false);
     focusWhenRendered(this.host.nativeElement, '[data-testid="us-cancel-order"]');
   }
@@ -781,14 +793,16 @@ export class UltrasoundTabComponent implements OnInit {
       refuseFields(this.host.nativeElement, ['us-cancel-reason'], ['us-cancel-reason'], message);
       return;
     }
-    const settle = this.late.beginSave(this.cancelBusy, () => this.reloadAfterChange());
+    const settle = this.late.beginSave(this.cancelBusy, this.cancelScope, () =>
+      this.reloadAfterChange(),
+    );
     this.ultrasoundService.cancelOrder(order.id, reason).subscribe({
       next: (updated) =>
         settle(
           'saved',
           () => {
             this.toast.success(this.translate.instant('ULTRASOUND.ORDER_CANCELLED'));
-            this.late.draftChanged();
+            this.cancelScope.changed();
             this.showCancelPrompt.set(false);
             // QA D1144: a cancelled order offers no "Cancel" button to return to;
             // the keyboard lands on the dialog's Close, never on the page body.
@@ -913,7 +927,7 @@ export class UltrasoundTabComponent implements OnInit {
   }
 
   openReport(order: UltrasoundOrderResponse): void {
-    this.late.draftChanged();
+    this.reportScope.changed();
     this.reportTargetOrder.set(order);
     const existing = order.report;
     this.loadedFetuses = existing?.numberOfFetuses ?? undefined;
@@ -965,7 +979,7 @@ export class UltrasoundTabComponent implements OnInit {
   }
 
   closeReportModal(): void {
-    this.late.draftChanged();
+    this.reportScope.changed();
     this.showReportModal.set(false);
     this.reportTargetOrder.set(null);
   }
@@ -1044,7 +1058,9 @@ export class UltrasoundTabComponent implements OnInit {
     // save that changes an observation marks a legacy report stated on the
     // server (a new report is stated already).
     const request = { ...form } as Partial<UltrasoundReportRequest>;
-    const settle = this.late.beginSave(this.reportSaving, () => this.reloadAfterChange());
+    const settle = this.late.beginSave(this.reportSaving, this.reportScope, () =>
+      this.reloadAfterChange(),
+    );
     this.ultrasoundService.submitReport(order.id, request as UltrasoundReportRequest).subscribe({
       next: () =>
         settle('saved', () => {
@@ -1074,7 +1090,9 @@ export class UltrasoundTabComponent implements OnInit {
 
   reviewReport(report: UltrasoundReportResponse): void {
     if (this.refuseEmptyReport(report)) return;
-    const settle = this.late.beginSave(this.reportActionBusy, () => this.reloadAfterChange());
+    const settle = this.late.beginSave(this.reportActionBusy, this.detailScope, () =>
+      this.reloadAfterChange(),
+    );
     this.ultrasoundService.reviewReport(report.id).subscribe({
       next: () =>
         settle('saved', () => {
@@ -1098,7 +1116,9 @@ export class UltrasoundTabComponent implements OnInit {
     const grandfathered =
       report.reportReviewedByProvider === true && report.observationsStated === false;
     if (!grandfathered && this.refuseEmptyReport(report)) return;
-    const settle = this.late.beginSave(this.reportActionBusy, () => this.reloadAfterChange());
+    const settle = this.late.beginSave(this.reportActionBusy, this.detailScope, () =>
+      this.reloadAfterChange(),
+    );
     this.ultrasoundService.notifyPatient(report.id).subscribe({
       next: () =>
         settle('saved', () => {

@@ -315,7 +315,7 @@ describe('BirthPlanTabComponent', () => {
 
         cmp.closeDelete();
         cmp.confirmDelete(plan({ id: 'bp-b' }));
-        expect(cmp.deleteBusy()).toBeFalse();
+        expect(cmp.deleteBusy()).toBeTrue(); // held until the answer of its request (review of #1809)
         const listReads = service.search.calls.count();
         if (ending === 'saved') pending.next();
         else pending.error({ status: 409, error: { message: 'Refusé pour bp-a' } });
@@ -349,6 +349,33 @@ describe('BirthPlanTabComponent', () => {
       expect(toast.success).not.toHaveBeenCalled();
       expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
       expect(service.search.calls.count()).toBe(listReads);
+    });
+
+    it('review of #1809: a plan sent for one patient that ends after another was picked in the dialog leaves her dialog as it is', () => {
+      create(['ROLE_MIDWIFE']);
+      const cmp = fixture.componentInstance;
+      const pending = new Subject<BirthPlanResponse>();
+      const sent = ((service as unknown as { create: jasmine.Spy }).create = jasmine
+        .createSpy('create')
+        .and.returnValue(pending));
+      cmp.openCreatePlan();
+      cmp.onPlanPatientPicked({ id: 'p-a', firstName: 'Awa', lastName: 'Test' } as never);
+      cmp.planForm.introduction.patientName = 'Patiente Test 01';
+      cmp.planForm.introduction.expectedDueDate = '2027-03-01';
+      cmp.planForm.flexibilityAcknowledgment = true;
+      cmp.submitPlan();
+      expect(sent).toHaveBeenCalledTimes(1);
+
+      cmp.onPlanPatientPicked({ id: 'p-b', firstName: 'Bintou', lastName: 'Test' } as never);
+      expect(cmp.planSaving()).toBeTrue();
+      toast.success.calls.reset();
+      pending.next(plan());
+
+      expect(cmp.showPlanModal()).toBeTrue();
+      expect(cmp.planForm.patientId).toBe('p-b');
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.info).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_DONE');
+      expect(cmp.planSaving()).toBeFalse();
     });
   });
 });
