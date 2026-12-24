@@ -76,11 +76,16 @@ record CounterSalePaperPrescription(String prescriberName, LocalDate prescriptio
     }
 
     /**
-     * The text as written, without the spaces around it; null when nothing visible is left. Every Unicode space
-     * counts (a non-breaking or narrow space pasted from a document is still no prescriber).
+     * The text as written, without the spaces around it; null when it holds no letter and no digit. Every Unicode
+     * space counts (a non-breaking or narrow space pasted from a document is still no prescriber), and so does a
+     * text made only of characters nobody sees (zero-width spaces and joiners, other format or control
+     * characters) or only of punctuation: a prescriber, or a facility or licence number, has something to read.
      */
     private static String text(String value) {
         String trimmed = ClinicalOverrideReason.trim(value);
-        return trimmed == null || trimmed.isEmpty() ? null : trimmed;
+        if (trimmed == null || trimmed.codePoints().noneMatch(Character::isLetterOrDigit)) {
+            return null;
+        }
+        return trimmed;
     }
 }

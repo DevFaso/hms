@@ -97,6 +97,15 @@ const SALE_FIELD_BY_KEY: Readonly<Record<string, string>> = {
   paperPrescriberReference: 'salePaperReference',
 };
 
+/**
+ * What is written, trimmed; empty when it holds no letter and no digit. A name made only of spaces or of
+ * characters nobody sees (a zero-width space pasted from a document) is no name, as the server reads it.
+ */
+function visibleText(value: string): string {
+  const text = value.trim();
+  return /[\p{L}\p{N}]/u.test(text) ? text : '';
+}
+
 /** One basket line, as the pharmacist edits it. */
 export interface BasketLine {
   /** Stable for the line's lifetime: its control ids are built from it. */
@@ -395,6 +404,12 @@ export class CounterSaleComponent implements OnInit {
   removeLine(line: BasketLine): void {
     if (this.unsettledRequest()) return;
     this.lines.update((list) => list.filter((l) => l.key !== line.key));
+    if (this.paperPrescriptionAsked()) {
+      // The server asked about the basket as it was sent. It no longer is: the fields are required only
+      // for what the basket holds now, and the classes are read again so its lines say so.
+      this.paperPrescriptionAsked.set(false);
+      this.loadItems();
+    }
     // A prescription belongs to the basket it was shown for: once no line asks for it, it is forgotten,
     // so that it never follows the next customer's basket.
     if (this.lines().length === 0) this.clearPaperPrescription();
@@ -648,8 +663,8 @@ export class CounterSaleComponent implements OnInit {
   /** QA r117: the paper prescription as sent; nothing when its fields are not shown or left empty. */
   private paperPrescriptionRequest(): Partial<CounterSaleRequest> {
     if (!this.paperPrescriptionOffered()) return {};
-    const name = this.paperPrescriberName.trim();
-    const reference = this.paperPrescriberReference.trim();
+    const name = visibleText(this.paperPrescriberName);
+    const reference = visibleText(this.paperPrescriberReference);
     return {
       ...(name ? { paperPrescriberName: name } : {}),
       ...(this.paperPrescriptionDate ? { paperPrescriptionDate: this.paperPrescriptionDate } : {}),
@@ -661,9 +676,9 @@ export class CounterSaleComponent implements OnInit {
   private paperPrescriptionRefusals(t: (key: string) => string): FieldRefusal[] {
     if (!this.paperPrescriptionOffered()) return [];
     const refusals: FieldRefusal[] = [];
-    const name = this.paperPrescriberName.trim();
+    const name = visibleText(this.paperPrescriberName);
     const date = this.paperPrescriptionDate;
-    const stated = !!name || !!date || !!this.paperPrescriberReference.trim();
+    const stated = !!name || !!date || !!visibleText(this.paperPrescriberReference);
     if (!this.paperPrescriptionRequired() && !stated) return [];
     if (!name) {
       refusals.push({

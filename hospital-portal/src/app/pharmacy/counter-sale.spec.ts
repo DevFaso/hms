@@ -742,5 +742,43 @@ describe('CounterSaleComponent', () => {
       expect(component.prescriptionOnly(component.lines()[0].item)).toBeTrue();
       expectFieldsMarked(fixture, { salePaperPrescriber: reason });
     }));
+
+    it('stops requiring the prescription once the line the server asked about leaves the basket', fakeAsync(() => {
+      const reason = 'Ce médicament est vendu sur ordonnance.';
+      add('inv-otc');
+      add('inv-otc');
+      sales.createSale.and.returnValue(
+        throwError(() => refusal(reason, { paperPrescriberName: reason })),
+      );
+      // The classes cannot be re-read: the page only knows what the server answered about that basket.
+      pharmacy.listInventoryByPharmacy.and.returnValue(throwError(() => new Error('offline')));
+      component.submit();
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+      expect(component.paperPrescriptionRequired()).toBeTrue();
+      component.paperPrescriberName = 'Dr Exemple';
+
+      component.removeLine(component.lines()[0]);
+      fixture.detectChanges();
+
+      expect(component.paperPrescriptionRequired()).toBeFalse();
+      expect(paperFields()).toBeNull();
+      expect(component.paperPrescriberName).toBe('');
+    }));
+
+    it('reads a prescriber made only of invisible characters as missing, and keeps a real name that holds one', () => {
+      add('inv-war');
+      component.paperPrescriberName = '\u200B\u200C\u2060';
+      component.paperPrescriptionDate = '2026-12-20';
+      component.submit();
+      expect(sales.createSale).not.toHaveBeenCalled();
+
+      component.paperPrescriberName = 'Dr Exem\u200Bple';
+      component.paperPrescriberReference = '\u200B';
+      component.submit();
+      expect(sentRequest().paperPrescriberName).toBe('Dr Exem\u200Bple');
+      expect('paperPrescriberReference' in sentRequest()).toBeFalse();
+    });
   });
 });

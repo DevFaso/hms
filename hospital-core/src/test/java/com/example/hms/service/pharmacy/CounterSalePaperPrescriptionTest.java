@@ -48,6 +48,27 @@ class CounterSalePaperPrescriptionTest {
     }
 
     @Test
+    @DisplayName("Review of #1812: a prescriber made only of zero-width or other invisible characters is no prescriber")
+    void invisibleCharactersAreNotAPrescriber() {
+        String invisible = "\u200B\u200C\u200D\u2060\uFEFF";
+        assertThat(CounterSalePaperPrescription.of(request(invisible, null, invisible), TODAY)).isNull();
+        assertThatThrownBy(() -> CounterSalePaperPrescription.of(request(invisible, TODAY, null), TODAY))
+            .isInstanceOfSatisfying(FieldBusinessException.class, refused -> {
+                assertThat(refused.getField()).isEqualTo("paperPrescriberName");
+                assertThat(refused.getMessageKey())
+                    .isEqualTo("pharmacy.sale.paperPrescription.prescriberRequired");
+            });
+        assertThatThrownBy(() -> CounterSalePaperPrescription.of(request("\u200B - \u200B", TODAY, null), TODAY))
+            .isInstanceOf(FieldBusinessException.class);
+
+        // A real name that holds such a character is still a name; a reference made of them is no reference.
+        assertThat(CounterSalePaperPrescription.of(request("Dr Exem\u200Bple", TODAY, invisible), TODAY))
+            .isEqualTo(new CounterSalePaperPrescription("Dr Exem\u200Bple", TODAY, null));
+        assertThat(CounterSalePaperPrescription.of(request("Dr Exemple", TODAY, "12"), TODAY))
+            .isEqualTo(new CounterSalePaperPrescription("Dr Exemple", TODAY, "12"));
+    }
+
+    @Test
     @DisplayName("the prescriber and the reference are kept trimmed; the reference is optional; today's date is accepted")
     void statedPrescriptionIsKeptTrimmed() {
         assertThat(CounterSalePaperPrescription.of(request("  Dr Exemple ", TODAY, " CSPS 12 "), TODAY))
