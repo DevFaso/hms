@@ -328,7 +328,9 @@ public final class ProductStrength {
                     return Agreement.DIFFERENT;
                 }
             }
-            return Agreement.SAME;
+            // The same amounts in another order, and nothing says which is which ingredient's: not known to
+            // agree. (Written in the same order, the two were found the same above or are the same here.)
+            return byIngredient || sameInTheOrderWritten(a, b, converted) ? Agreement.SAME : Agreement.UNKNOWN;
         }
         // A combination named by one figure: one of its amounts, or their total, is no contradiction.
         java.util.List<BigDecimal> one = a.size() == 1 ? a : b;
@@ -342,7 +344,11 @@ public final class ProductStrength {
             ? Agreement.DIFFERENT : Agreement.UNKNOWN;
     }
 
-    private static final Pattern BETWEEN_INGREDIENTS = Pattern.compile("\\s*+[/+]\\s*+|\\s++(?:et|and|y)\\s++", FLAGS);
+    /**
+     * What stands between two ingredients, in a text already {@link #normalize normalised} (one plain space at
+     * most between two words). A linear-time pattern: no repetition, so no run of spaces is read twice.
+     */
+    private static final Pattern BETWEEN_INGREDIENTS = Pattern.compile(" ?[/+] ?| (?:et|and|y) ", FLAGS);
     private static final Pattern FIRST_DIGIT = Pattern.compile("\\d");
 
     /**
@@ -359,10 +365,12 @@ public final class ProductStrength {
         if (count < 2 || count != ofItem.amounts().size() || orderName == null || item == null) {
             return null;
         }
-        java.util.List<String> ofName = ingredientsOf(orderName);
-        java.util.List<String> ofTheItem = ingredientsOf(item.getGenericName());
+        // Review: the ingredients are read from the same text the amounts were, the name less its pack: read
+        // from the name as written, « boîte de 16 » before the amounts was taken for part of an ingredient.
+        java.util.List<String> ofName = ingredientsOf(withoutItsPack(orderName));
+        java.util.List<String> ofTheItem = ingredientsOf(withoutItsPack(item.getGenericName()));
         if (ofTheItem.size() != count) {
-            ofTheItem = ingredientsOf(item.getNameFr());
+            ofTheItem = ingredientsOf(withoutItsPack(item.getNameFr()));
         }
         if (ofName.size() != count || ofTheItem.size() != count
                 || new java.util.HashSet<>(ofName).size() != count
@@ -405,6 +413,16 @@ public final class ProductStrength {
             per = per.multiply(BigDecimal.valueOf(1000));
         }
         return per.signum() > 0 ? per : null;
+    }
+
+    private static boolean sameInTheOrderWritten(java.util.List<BigDecimal> a, java.util.List<BigDecimal> b,
+                                                 boolean divided) {
+        for (int i = 0; i < a.size(); i++) {
+            if (!sameWithinRounding(a.get(i), b.get(i), divided)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean sameWithinRounding(BigDecimal a, BigDecimal b, boolean divided) {
@@ -450,9 +468,13 @@ public final class ProductStrength {
         "(?<![\\p{L}\\d])(?:(?:bo\\p{L}tes?|btes?|box|caja|pack)\\s{0,3}+(?:(?:de|of)\\s{1,3}+)?+|b\\s{0,3}+/\\s{0,3}+)"
             + "\\d{1,4}+(?:\\s{0,3}+" + COUNTED + ")?+(?![\\p{L}\\d.,/%])(?!\\s{0,3}+(?:" + UNIT + "|ml|l(?!\\p{L})))",
         FLAGS);
-    /** A count of tablets on its own: « 8 cp », « 16 comprimés », « 20 tablets ». */
+    /**
+     * A count of tablets on its own: « 8 cp », « 16 comprimés », « 20 tablets ». Review: never a count after a
+     * slash, with or without spaces around it: « 1000 mg / 2 tablets » states what two tablets hold, and that
+     * denominator stays in the text, so the strength is not understood rather than read as one tablet's.
+     */
     private static final Pattern PACK_COUNT_OF_TABLETS = Pattern.compile(
-        "(?<![\\p{L}\\d.,/])\\d{1,4}+\\s{0,3}+" + COUNTED + "(?!\\p{L})", FLAGS);
+        "(?<![\\p{L}\\d.,/])(?<!/ {1,4})\\d{1,4}+\\s{0,3}+" + COUNTED + "(?!\\p{L})", FLAGS);
     /** A thousand written with a space before its unit: « 1 000 mg », « 100 000 UI ». Only whole thousands. */
     private static final Pattern SPACED_THOUSANDS = Pattern.compile(
         "(?<![\\d.,])([1-9]\\d{0,2}+) (000)(?: (000))?+(?=\\s{0,3}+" + UNIT + ")", FLAGS);

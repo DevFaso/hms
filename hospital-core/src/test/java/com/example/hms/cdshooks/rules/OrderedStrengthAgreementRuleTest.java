@@ -77,6 +77,10 @@ class OrderedStrengthAgreementRuleTest {
         "Amoxicilline/acide clavulanique 125 mg/500 mg | Amoxicilline/acide clavulanique | 500/125 | mg | 125/500 mg | 500/125 mg",
         "Amoxicilline + acide clavulanique 125 mg/500 mg | Amoxicilline/acide clavulanique | 500/125 | mg | 125/500 mg | 500/125 mg",
         "Artéméther/luméfantrine 120/20 mg | Artéméther/luméfantrine | 20/120 | mg | 120/20 mg  | 20/120 mg",
+        // Review: the pack is taken out before the ingredients are read, as it is before the amounts are.
+        "Amoxicilline/acide clavulanique boîte de 16 125/500 mg | Amoxicilline/acide clavulanique | 500/125 | mg | 125/500 mg | 500/125 mg",
+        "Amoxicilline/acide clavulanique 16 cp 125/500 mg | Amoxicilline/acide clavulanique | 500/125 | mg | 125/500 mg | 500/125 mg",
+        "Amoxicilline/acide clavulanique B/16 125 mg/500 mg | Amoxicilline/acide clavulanique | 500/125 | mg | 125/500 mg | 500/125 mg",
         // The ingredients permuted, the amounts not: shown in the item's order.
         "Acide clavulanique/amoxicilline 500 mg/125 mg | Amoxicilline/acide clavulanique | 500/125 | mg | 125/500 mg | 500/125 mg",
         // Stated per the same measure: no conversion, so no rounding.
@@ -148,6 +152,11 @@ class OrderedStrengthAgreementRuleTest {
         "Héparine 2 500 UI               | Héparine             | 5000 | UI       | not a whole thousand: not joined",
 
         "Paracétamol 500 mg x 2          | Paracétamol          | 1    | g        | a count beside the strength",
+        // Review: a count after a slash is what the amount is per, never the pack; not supported, so not read.
+        "Paracetamol 1000 mg / 2 tablets | Paracétamol          | 500  | mg       | an amount per two tablets, spaced",
+        "Paracetamol 1000 mg/2 tablets   | Paracétamol          | 500  | mg       | an amount per two tablets",
+        "Paracétamol 1 g /2 cp           | Paracétamol          | 500  | mg       | an amount per two tablets, a space before",
+        "Paracétamol 1 g/ 2 comprimés    | Paracétamol          | 500  | mg       | an amount per two tablets, a space after",
         "Paracétamol 1.000 mg            | Paracétamol          | 500  | mg       | a number read two ways",
         "Amoxicilline 500 mg + acide clavulanique 125 mg | Amoxicilline | 250 | mg | a strength not read in full",
         "Paracétamol 250 mg/5 mL 100 mL  | Paracétamol sirop    | 120  | mg/5 mL  | a volume that may be the pack",
@@ -166,6 +175,61 @@ class OrderedStrengthAgreementRuleTest {
         MedicationCatalogItem item = item(itemName, strength, unit);
         assertThat(ProductStrength.disagreement(name, item, Locale.ROOT)).as(why).isEmpty();
         assertThat(cards(name, item, OrderedRoute.NOT_STATED)).as(why).isEmpty();
+    }
+
+    @Test
+    void anAmountPerSeveralTabletsIsNeverReadAsOneTablets() {
+        MedicationCatalogItem tablet = item("Paracétamol", "500", "mg");
+
+        for (String name : List.of("Paracetamol 1000 mg / 2 tablets", "Paracetamol 1000 mg/2 tablets",
+                "Paracétamol 1 g / 2 cp", "Paracétamol 1 g /2 comprimés")) {
+            assertThat(ProductStrength.milligramsInName(name)).as(name).isEmpty();
+            assertThat(ProductStrength.statesAStrengthNotRead(name)).as(name).isTrue();
+            // Neither the name's 1000 mg nor the item's 500 mg per tablet: the dose is not read.
+            assertThat(CdsRuleEngine.parseDoseMg("3 cp", 70d, tablet, name)).as(name).isNull();
+        }
+        // A pack count with no slash before it is still the pack.
+        assertThat(ProductStrength.milligramsInName("Paracétamol 1 g 8 cp")).contains(new java.math.BigDecimal("1000"));
+    }
+
+    @Test
+    void aVeryLongNameOrDoseIsReadInLinearTime() {
+        MedicationCatalogItem combination = item("Amoxicilline/acide clavulanique", "500/125", "mg");
+        List<String> long5000 = List.of(
+            "1" + ",".repeat(5000) + "1", ",".repeat(5000), "1" + ".,".repeat(2500), " ".repeat(5000) + "x",
+            "a" + " /".repeat(2500), "a" + " + ".repeat(1666) + "b", "1,".repeat(2500), "(".repeat(5000),
+            "1 ".repeat(2500), "et ".repeat(1666), "a" + " ".repeat(4998) + "/");
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> {
+            for (String text : long5000) {
+                CdsRuleEngine.statesARate(text);
+                CdsRuleEngine.multipliesByTheWeight(text);
+                CdsRuleEngine.isAllOfTheVolume(text);
+                CdsRuleEngine.parseDoseMg("5 ml " + text, 20d, combination, text + " 125/500 mg");
+                ProductStrength.disagreement(text + " 125/500 mg", combination, Locale.ROOT);
+                ProductStrength.disagreement("Amoxicilline" + text + "acide clavulanique 125/500 mg", combination,
+                    Locale.ROOT);
+                ProductStrength.milligramsInName(text + " 500 mg");
+                ProductStrength.statesAStrengthNotRead(text);
+                DoseRange.highEnd(text);
+            }
+        });
+        // What the words are is unchanged: a decimal mark stays in its number, any other point or comma separates.
+        assertThat(CdsRuleEngine.statesARate("2,5 ml/h")).isTrue();
+        assertThat(CdsRuleEngine.statesARate("5 ml, par heure.")).isTrue();
+        assertThat(CdsRuleEngine.isAllOfTheVolume("po, le matin.")).isTrue();
+        assertThat(CdsRuleEngine.isAllOfTheVolume("po 2,5")).isFalse();
+        assertThat(CdsRuleEngine.isAllOfTheVolume("po 1,,5")).isFalse();
+    }
+
+    @Test
+    void theWordsAndTheIngredientsAreSplitWithNoUnboundedRepetition() throws ReflectiveOperationException {
+        // The words of a dose are split one character at a time, by no pattern at all.
+        assertThat(java.util.Arrays.stream(CdsRuleEngine.class.getDeclaredFields()).map(java.lang.reflect.Field::getName))
+            .doesNotContain("BETWEEN_WORDS");
+        java.lang.reflect.Field between = ProductStrength.class.getDeclaredField("BETWEEN_INGREDIENTS");
+        between.setAccessible(true);
+        String pattern = ((java.util.regex.Pattern) between.get(null)).pattern().replace("[/+]", "");
+        assertThat(pattern).doesNotContain("*").doesNotContain("+");
     }
 
     @Test
