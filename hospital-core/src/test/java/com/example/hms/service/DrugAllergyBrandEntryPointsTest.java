@@ -182,6 +182,9 @@ class DrugAllergyBrandEntryPointsTest {
         "service/pharmacy/DispenseVerificationService.java",
         "cdshooks/service/MedicationAllergyCdsService.java",
         "cdshooks/rules/OrderedDrugIdentityRule.java",
+        // Owner decision 2026-12-24: stops an order whose name states another strength than its item, and only
+        // for an item the name names (a name that contradicts the item is OrderedDrugIdentityRule's card).
+        "cdshooks/rules/OrderedStrengthAgreementRule.java",
         "cdshooks/rules/ParacetamolFactsReader.java",
         "cdshooks/rules/DuplicateMedicationOrderRule.java",
         // QA D1563 / D1555: the allergy re-check reads the order's item through AllergyDrugIdentity.

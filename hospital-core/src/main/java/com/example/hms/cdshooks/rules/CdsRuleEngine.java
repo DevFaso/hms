@@ -256,7 +256,11 @@ public class CdsRuleEngine {
         // QA D1462: a cited paracetamol brand on an item says the INN is the item's, not the strength.
         boolean strengthUnknown = ParacetamolIdentity.nameIsParacetamolAlone(proposedMedicationName)
             && com.example.hms.service.pharmacy.OrderedDrugIdentity.namesOnlyThroughCitedBrand(proposedMedicationName, catalogItem);
-        Double doseMg = parseDoseMg(proposedDosage, weight, strengthUnknown ? null : catalogItem, proposedMedicationName);
+        // Review of R117-D-16: an item that stands for several products the name matches was picked for its dose
+        // limits. Its strength is not the ordered product's: a count or a volume is then read from the name's own
+        // strength, or not at all.
+        MedicationCatalogItem strengthItem = strengthUnknown || order.productAmbiguous() ? null : catalogItem;
+        Double doseMg = parseDoseMg(proposedDosage, weight, strengthItem, proposedMedicationName);
 
         return new CdsRuleContext(
             patient,
@@ -524,8 +528,22 @@ public class CdsRuleEngine {
             return each == null || weightKg == null || weightKg <= 0d ? null : each * weightKg;
         }
         String unit = leadingUnit(read);
-        return unit == null ? parseDoseMg(read)
-            : doseMgInUnit(read, unit, item, medicationName, afterLeadingQuantity(read));
+        if (unit == null) {
+            return parseDoseMg(read);
+        }
+        String rest = afterLeadingQuantity(read);
+        Matcher kilogram = KILOGRAM_QUALIFIER.matcher(rest);
+        if (kilogram.find()) {
+            // Review of R117-D-16: a kilogram written anywhere after the amount ("1 mL (par kg)", "3 mL kg",
+            // "5 mL de sirop/kg") is an amount per kilogram, never a fixed one. With another number beside it
+            // ("5 mL si plus de 10 kg") nothing says which: a volume is then not read at all.
+            String without = rest.substring(0, kilogram.start()) + " " + rest.substring(kilogram.end());
+            if (!ANY_DIGIT.matcher(without).find()) {
+                Double each = doseMgInUnit(read, unit, item, medicationName, without);
+                return each == null || weightKg == null || weightKg <= 0d ? null : each * weightKg;
+            }
+        }
+        return doseMgInUnit(read, unit, item, medicationName, rest);
     }
 
     /**
@@ -668,6 +686,15 @@ public class CdsRuleEngine {
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
     );
 
+    /**
+     * A kilogram qualifier after the amount and its unit, with the "per" and the brackets written around it:
+     * "/kg", "(par kg)", "per kg", a bare "kg".
+     */
+    private static final Pattern KILOGRAM_QUALIFIER = Pattern.compile(
+        "\\(?+\\s*+(?:/\\s*+|(?<!\\p{L})(?:par|per|por)\\s++)?+(?<!\\p{L})" + KILOGRAM + "\\s*+\\)?+",
+        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern ANY_DIGIT = Pattern.compile("\\d");
+
     /** What follows the leading amount and its unit. */
     private static String afterLeadingQuantity(String dosage) {
         Matcher m = LEADING_QUANTITY.matcher(dosage);
@@ -676,7 +703,7 @@ public class CdsRuleEngine {
 
     /** "/j", "par jour", "per day", "/dose", "par prise": read as the dose, the larger reading for a limit. */
     private static final Pattern PER_DAY_OR_DOSE = Pattern.compile(
-        "^\\s*+" + PER_WORD + "\\s*+(?:j|jr|jour|jours|day|d|dia|d\u00eda|dose|dosis|prise|toma)(?!\\p{L})",
+        "^\\s*+" + PER_WORD + "\\s*+(?:j|jr|jour|jours|day|d|d\\p{L}\\p{M}*+a|dose|dosis|prise|toma)(?!\\p{L})",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     /** A volume per anything else: per hour, per minute, per square metre. Never one dose. */
     private static final Pattern PER_SOMETHING = Pattern.compile("^\\s*+" + PER_WORD,
@@ -686,11 +713,18 @@ public class CdsRuleEngine {
      * puis 10 mL"), a part ("2 mL et demi", "2 mL ½"), a sum or a product, a drop or a spoonful beside it, a
      * multiple in words.
      */
-    private static final Pattern MORE_THAN_THE_VOLUME = Pattern.compile(
+    private static final Pattern ANOTHER_QUANTITY = Pattern.compile(
         "\\d|[\u00bd\u00bc\u00be+*\u00d7]|(?<!\\p{L})(?:x|demie?|half|medi[oa]|quarts?|cuart[oa]s?"
-            + "|double|doble|triple|gouttes?|gtt|gttes?|drops?|gotas?|cuill\\p{L}*|c\\.?\\s?\u00e0\\.?\\s?[cs]\\.?"
-            + "|spoon\\p{L}*|tsp|tbsp|cuchar\\p{L}*|mesures?|measures?|medidas?|pipettes?|seringues?"
-            + "|bouchons?|flacons?|ampoules?)(?!\\p{L})",
+            + "|double|doble|triple)(?!\\p{L})",
+        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    /** A drop, a measure or a container beside the volume. */
+    private static final Pattern ANOTHER_MEASURE = Pattern.compile(
+        "(?<!\\p{L})(?:goutte|gtt|gtte|drop|gota|tsp|tbsp|mesure|measure|medida|pipette|seringue|bouchon|flacon"
+            + "|ampoule)s?+(?!\\p{L})",
+        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    /** A spoonful, in full or as "c. \u00e0 s." (the accented letter composed or not). */
+    private static final Pattern A_SPOONFUL = Pattern.compile(
+        "(?<!\\p{L})(?:(?:cuill|spoon|cuchar)\\p{L}*+|c\\.?\\s?(?:a\\p{M}|[^\\p{ASCII}])\\.?\\s?[cs]\\.?(?!\\p{L}))",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     /**
@@ -707,7 +741,8 @@ public class CdsRuleEngine {
         if (per.find()) {
             after = after.substring(per.end());
         }
-        return !PER_SOMETHING.matcher(after).find() && !MORE_THAN_THE_VOLUME.matcher(after).find();
+        return !PER_SOMETHING.matcher(after).find() && !ANOTHER_QUANTITY.matcher(after).find()
+            && !ANOTHER_MEASURE.matcher(after).find() && !A_SPOONFUL.matcher(after).find();
     }
 
     /**

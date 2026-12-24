@@ -213,6 +213,16 @@ class LiquidDoseInMgTest {
         "1 ml por kilo   | 120 | mg/5 mL | - | 480",
         "1 cc/kg         | 120 | mg/5 mL | - | 480",
         "0,5-1 mL/kg     | 120 | mg/5 mL | - | 480",
+        // Review: the kilogram written after the volume, in brackets, bare, or after another word.
+        "1 mL (per kg)   | 120 | mg/5 mL | - | 480",
+        "1 mL (par kg)   | 120 | mg/5 mL | - | 480",
+        "1 mL (por kg)   | 120 | mg/5 mL | - | 480",
+        "1 mL por kg     | 120 | mg/5 mL | - | 480",
+        "3 mL kg         | 120 | mg/5 mL | - | 1440",
+        "5 mL de sirop/kg | 120 | mg/5 mL | - | 2400",
+        "5 mL de sirop par kilo | 120 | mg/5 mL | - | 2400",
+        "1 mL/j/kg       | 120 | mg/5 mL | - | 480",
+        "15 mg (par kg)  | -   | -       | - | 300",
         // Per kilogram per day, or per dose: read as the dose, as a mass per kilogram is. Never smaller.
         "1 mL/kg/j       | 120 | mg/5 mL | - | 480",
         "1 ml/kg/dose    | 120 | mg/5 mL | - | 480",
@@ -298,6 +308,10 @@ class LiquidDoseInMgTest {
         "30 mL           | 120 | mg/5 mL | Paracétamol 120 mg/5 ml ou 250 mg/5 ml",
         "30 mL           | 120 | mg/5 mL | Paracétamol 1.000 mg/5 ml",
         "30 mL           | 120 | mg/5 mL | Paracétamol 250 mg/5 ml (2 flacons)",
+        // A kilogram beside another number: per kilogram or a condition, nothing says which.
+        "5 mL si plus de 10 kg | 120 | mg/5 mL | -",
+        "5 mL (enfant de 20 kg) | 120 | mg/5 mL | -",
+        "1 mL (par kg) x 3 | 120 | mg/5 mL | -",
         // More than one ingredient, on the item or in the name.
         "10 ml           | 20/120 | mg/5 ml | -",
         "10 ml           | -   | -       | Produit 250 mg/62,5 mg/5 ml",
@@ -316,6 +330,8 @@ class LiquidDoseInMgTest {
         assertThat(CdsRuleEngine.parseDoseMg("1 mL par kg", null, SYRUP, null)).isNull();
         assertThat(CdsRuleEngine.parseDoseMg("15 mg par kg", null, null, null)).isNull();
         assertThat(CdsRuleEngine.parseDoseMg("5 mcg/kg", 0d, null, null)).isNull();
+        assertThat(CdsRuleEngine.parseDoseMg("1 mL (par kg)", null, SYRUP, null)).isNull();
+        assertThat(CdsRuleEngine.parseDoseMg("3 mL kg", null, SYRUP, null)).isNull();
     }
 
     /** Review case 1 at the adult rule: 1 mL/kg for 70 kg is 70 mL, 1680 mg, not 1 mL. */

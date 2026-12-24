@@ -326,20 +326,25 @@ public final class ProductStrength {
     }
 
     private static final String CONTAINER =
-        "(?:flacons?|fl\\.?|bouteilles?|bottles?|frascos?|botellas?|sachets?|sobres?|ampoules?|amp\\.?|poches?)";
+        "(?:flacon|fl|bouteille|bottle|frasco|botella|sachet|sobre|ampoule|amp|poche)[s.]?+";
+    private static final String PACK_SIZE = "(?:(?:de|of)\\s{1,3}+)?+" + NUMBER + "\\s{0,3}+(?:ml|cl|l)";
     /**
      * The size of the pack, which is no strength: a volume alone between brackets, « (100 mL) », « (flacon de
      * 100 ml) », or after the word for its container, « flacon de 100 ml ». A volume with neither stays in the
      * text, and the strength is then not understood.
      */
-    private static final Pattern PACK_VOLUME = Pattern.compile(
-        "\\(\\s{0,3}+(?:" + CONTAINER + "\\s{0,3}+)?+(?:(?:de|of)\\s{1,3}+)?+" + NUMBER + "\\s{0,3}+(?:ml|cl|l)\\s{0,3}+\\)"
-            + "|(?<!\\p{L})" + CONTAINER + "\\s{0,3}+(?:(?:de|of)\\s{1,3}+)?+" + NUMBER + "\\s{0,3}+(?:ml|cl|l)(?!\\p{L})",
-        FLAGS);
+    private static final Pattern PACK_IN_BRACKETS = Pattern.compile(
+        "\\(\\s{0,3}+(?:" + CONTAINER + "\\s{0,3}+)?+" + PACK_SIZE + "\\s{0,3}+\\)", FLAGS);
+    private static final Pattern PACK_AFTER_ITS_CONTAINER = Pattern.compile(
+        "(?<!\\p{L})" + CONTAINER + "\\s{0,3}+" + PACK_SIZE + "(?!\\p{L})", FLAGS);
 
     /** The text less the size of its pack; unchanged when it states none. */
     static String withoutPackVolume(String text) {
-        return text == null ? null : PACK_VOLUME.matcher(normalize(text)).replaceAll(" ");
+        if (text == null) {
+            return null;
+        }
+        String withoutBrackets = PACK_IN_BRACKETS.matcher(normalize(text)).replaceAll(" ");
+        return PACK_AFTER_ITS_CONTAINER.matcher(withoutBrackets).replaceAll(" ");
     }
 
     private static Optional<BigDecimal> perMillilitre(Reading reading) {

@@ -176,7 +176,9 @@ class AdultParacetamolGuardTest {
             .contains("static Double parseDoseMg(String dosage, Double weightKg, MedicationCatalogItem item, String medicationName)")
             .doesNotContain("static Double parseDoseMg(String dosage, Double weightKg, MedicationCatalogItem item)")
             .doesNotContain("static Double parseLabelledDoseMg(String dosage, Double weightKg, MedicationCatalogItem item)")
-            .contains("parseDoseMg(proposedDosage, weight, strengthUnknown ? null : catalogItem, proposedMedicationName)")
+            .contains("parseDoseMg(proposedDosage, weight, strengthItem, proposedMedicationName)")
+            // An item that stands for several products gives its limits, never its strength.
+            .contains("strengthItem = strengthUnknown || order.productAmbiguous() ? null : catalogItem;")
             .contains("ProductStrength.milligramsPerMillilitre(item, medicationName)");
         assertThat(code(RULE))
             .contains("CdsRuleEngine.parseLabelledDoseMg(dose.dose(), weightKg(), dose.item(), dose.name())")
