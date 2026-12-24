@@ -12,7 +12,7 @@ public enum WatchRule {
     DISPENSE_WITHOUT_STOCK_MOVEMENT,
     /** Two identical payments by the same person within seconds. */
     DUPLICATE_PAYMENT,
-    /** A medicine check that broke while an order was written: the order went on without it. */
+    /** A medicine check that broke while an order was checked; whether that order was held or went on is not known. */
     CHECK_FAILED,
     /** A prescription with a signing time but no signer or no digest of what was signed. */
     SIGNED_WITHOUT_SIGNATURE,
@@ -27,7 +27,7 @@ public enum WatchRule {
         return switch (this) {
             case DUPLICATE_PAYMENT -> WatchSeverity.CRITICAL;
             case DISPENSE_WITHOUT_STOCK_MOVEMENT, SIGNED_WITHOUT_SIGNATURE -> WatchSeverity.HIGH;
-            // Nobody has to meet it twice: one order written without its check is enough.
+            // Nobody has to meet it twice: one order its check could not read is enough.
             case CHECK_FAILED -> FAILED_ACTION;
             case SERVER_ERROR, DATABASE_REFUSAL -> readsOnly ? WatchSeverity.MEDIUM : FAILED_ACTION;
             case CRITICAL_RESULT_WITHOUT_ALERT -> WatchSeverity.CRITICAL;

@@ -26,13 +26,16 @@ public class WatchAgentScheduler {
             // The agents watch the hospital's work; a round that fails must never get in its way.
             log.warn("[WATCH] Round failed: {}", ex.getMessage(), ex);
         }
-        // Whatever the round did: its failure must not cost the day's counts.
-        saveLastUses();
     }
 
-    /** Also when a deployment stops the server between two rounds: what succeeded since the last one still counts. */
+    /**
+     * Adds what succeeded on this instance to the day's counts. On every instance and under no lock: the counts wait in
+     * this instance's memory, so the instance that does not run the round must save its own, whatever the round did.
+     * Also when a deployment stops the server between two saves: what succeeded since the last one still counts.
+     */
+    @Scheduled(initialDelayString = "${app.watch.round:PT15S}", fixedDelayString = "${app.watch.round:PT15S}")
     @PreDestroy
-    void saveLastUses() {
+    public void saveUses() {
         try {
             mainAgent.saveUses();
         } catch (RuntimeException ex) {
