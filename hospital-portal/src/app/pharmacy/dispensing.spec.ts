@@ -3527,6 +3527,16 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       // 150 mL from bottles of 100 mL: 2 whole bottles, never 150.
       expect(component.unitsLeaving()).toBe(2);
       expect(exists('pack-order-units')).toBeTrue();
+      // Review of #1798: decimal containers are counted as the server counts them (floating point gave 8).
+      component.stockLots.update((lots) =>
+        lots.map((l) => ({ ...l, orderMeasurePerContainer: 0.3 })),
+      );
+      component.form.quantityDispensed = 2.1;
+      expect(component.unitsLeaving()).toBe(7);
+      component.stockLots.update((lots) =>
+        lots.map((l) => ({ ...l, orderMeasurePerContainer: 100 })),
+      );
+      component.form.quantityDispensed = 150;
       // Review of #1798: the bottle leaves whole and counts whole on the order; said before it leaves.
       expect(exists('container-counts-whole')).toBeTrue();
       expect(component.fefoSplit()).toEqual([]);

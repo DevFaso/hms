@@ -2209,6 +2209,11 @@ public class DispenseServiceImpl implements DispenseService {
         // ingredient at the prescribed strength, another form) is listed after
         // the prescribed product, labelled, never first.
         MedicationCatalogItem prescribed = dispenseVerificationService.prescribedItemOf(prescription);
+        // Review of #1798: what the order still owes and whether it is controlled, as the fill reads them, so a lot
+        // counted in containers is offered by the fill's own rule.
+        OwedOfOrder owed = new OwedOfOrder(FillAccounting.remaining(prescription,
+                dispenseRepository.sumQuantityCommittedForPrescription(prescription.getId())),
+                controlledResolver.isControlled(prescription));
         return stockLotRepository.findByInventoryItemPharmacyId(pharmacy.getId(), Pageable.unpaged()).stream()
                 .filter(lot -> lot.getRemainingQuantity() != null && lot.getRemainingQuantity().signum() > 0)
                 // QA D335: an expired lot is not dispensable (the fill refuses
@@ -2230,7 +2235,7 @@ public class DispenseServiceImpl implements DispenseService {
                 .map(e -> withProduct(stockLotMapper.toResponseDTO(e.getKey()),
                         e.getKey().getInventoryItem(), e.getValue(), prescription,
                         DispenseVerificationService.strengthIsShown(prescription, prescribed,
-                                e.getKey().getInventoryItem().getMedicationCatalogItem())))
+                                e.getKey().getInventoryItem().getMedicationCatalogItem()), owed))
                 .toList();
     }
 
@@ -2240,10 +2245,14 @@ public class DispenseServiceImpl implements DispenseService {
                 ? DispensedProductMatch.SUBSTITUTE : match;
     }
 
+    /** What an order still owes (null when unknown) and whether it is of a controlled substance. */
+    private record OwedOfOrder(BigDecimal owed, boolean controlled) {
+    }
+
     /** QA D3940: the lot's product, strength, form and match, so the picker shows what it offers. */
     private static com.example.hms.payload.dto.pharmacy.StockLotResponseDTO withProduct(
             com.example.hms.payload.dto.pharmacy.StockLotResponseDTO dto, InventoryItem stock,
-            DispensedProductMatch match, Prescription order, boolean strengthShown) {
+            DispensedProductMatch match, Prescription order, boolean strengthShown, OwedOfOrder owedOfOrder) {
         String orderUnit = order.getQuantityUnit();
         MedicationCatalogItem item = stock.getMedicationCatalogItem();
         // QA D3949: the fill's unit rule, decided here for the order's unit (the panel's default).
@@ -2258,7 +2267,13 @@ public class DispenseServiceImpl implements DispenseService {
         BigDecimal perContainer = perPack != null ? null
                 : DispenseUnitForms.measurePerContainer(orderUnit, stock.getUnit());
         if (perContainer != null) {
-            dto.setUnitFits(true);
+            // Review of #1798: offered when one container at least can leave by the fill's rule
+            // (DispenseUnitForms.containerRelease): a controlled liquid whose bottle holds more than the order
+            // still owes is refused by the fill, so its lot does not fit.
+            BigDecimal owed = owedOfOrder.owed();
+            boolean controlled = owedOfOrder.controlled() || ControlledStockWitness.isControlled(stock);
+            dto.setUnitFits(owed == null || owed.signum() <= 0 || DispenseUnitForms
+                    .containerRelease(owed.min(perContainer), owed, perContainer, controlled).isPresent());
             dto.setOrderMeasurePerContainer(perContainer);
         }
         DispenseUnitForms.PackStanding pack = DispenseUnitForms.packStanding(orderUnit, stock);

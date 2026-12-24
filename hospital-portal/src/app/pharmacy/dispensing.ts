@@ -1,4 +1,5 @@
 import { serverDateOrInstant } from '../shared/date-utils';
+import { exactDecimal, wholeContainers, wholeFrancs } from './decimal-quantity';
 import { MedicationLabelPipe } from './catalog-label';
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
@@ -999,11 +1000,12 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
     const lot = this.selectedLot();
     const quantity = Number(this.form.quantityDispensed) || 0;
     const perPack = lot?.unitsPerOrderedPack;
-    if (perPack) return quantity * perPack;
+    if (perPack) return exactDecimal(quantity * perPack);
     // R117-D-11: an order in mL of stock counted in bottles that state their volume leaves in whole
     // bottles (150 mL from bottles of 100 mL is 2), as the server will count them.
     const perContainer = Number(lot?.orderMeasurePerContainer) || 0;
-    return perContainer > 0 ? Math.ceil(quantity / perContainer) : null;
+    // Review of #1798: counted as the server's decimals count it (2.1 from 0.3 is 7, not 8).
+    return perContainer > 0 ? wholeContainers(quantity, perContainer) : null;
   }
 
   /**
@@ -1115,7 +1117,7 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
         );
     const price = Number(item?.unitPrice ?? 0);
     const quantity = this.unitsLeaving() ?? Number(this.form.quantityDispensed ?? 0);
-    return price > 0 && quantity > 0 ? Math.round(price * quantity) : 0;
+    return price > 0 && quantity > 0 ? wholeFrancs(price, quantity) : 0;
   }
 
   /** The server refused a one-step fill as unpaid (a price it knows and this page does not). */

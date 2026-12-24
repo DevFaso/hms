@@ -4212,6 +4212,34 @@ class DispenseServiceImplTest {
             assertNothingMoved();
         }
 
+        @Test
+        @DisplayName("review of #1798: a fill prepared for collection counts its bottles by the same rule as a fill handed over")
+        void aPreparedFillCountsItsBottlesAsAFillDoes() {
+            // 50 mL typed on an order of 100 mL from bottles of 100 mL: one bottle, the 100 mL of the order.
+            DispenseRequestDTO dto = millilitreOrderOnBottleStock("mL", "50");
+            prescription.setQuantity(new BigDecimal("100"));
+            Dispense entity = buildDispense(DispenseStatus.PENDING);
+            when(dispenseMapper.toEntity(eq(dto), any())).thenReturn(entity);
+            when(dispenseRepository.save(any(Dispense.class))).thenReturn(entity);
+            when(dispenseMapper.toResponseDTO(entity))
+                    .thenReturn(DispenseResponseDTO.builder().id(dispenseId).status("PENDING").build());
+
+            service.markReadyForCollectionTransactionally(dto);
+
+            assertThat(dto.getQuantityDispensed()).isEqualByComparingTo("1");
+            assertThat(entity.getOrderQuantity()).isEqualByComparingTo("100");
+            assertThat(entity.getOrderUnit()).isEqualTo("mL");
+            verify(stockLotRepository).decrementRemaining(eq(stockLotId),
+                    org.mockito.ArgumentMatchers.argThat(q -> q.compareTo(BigDecimal.ONE) == 0), any());
+
+            // And a controlled order is refused there too, above what it owes.
+            DispenseRequestDTO above = millilitreOrderOnBottleStock("mL", "150");
+            when(controlledResolver.isControlled(prescription)).thenReturn(true);
+            assertThatThrownBy(() -> service.markReadyForCollectionTransactionally(above))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                    .hasFieldOrPropertyWithValue("messageKey", "pharmacy.dispense.wholeContainersControlled");
+        }
+
         /** The stock check of the routing page, over this test's own repositories. */
         private StockOutRoutingServiceImpl stockCheck() {
             StockOutRoutingServiceImpl routing = new StockOutRoutingServiceImpl(prescriptionRepository,
@@ -4841,6 +4869,41 @@ class DispenseServiceImplTest {
                                 org.assertj.core.groups.Tuple.tuple("flacon", true, null),
                                 org.assertj.core.groups.Tuple.tuple("comprimé", false, null));
             }
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest(name = "{0} mL owed, controlled by {1}: a bottle of 100 mL fits {2}")
+        @org.junit.jupiter.params.provider.CsvSource({
+            "150, nothing, true",
+            " 50, nothing, true",    // the last bottle completes the order
+            "150, order,   true",    // one bottle is within the order
+            "100, item,    true",
+            " 50, order,   false",   // the fill refuses a bottle above what a controlled order owes
+            " 50, item,    false",
+        })
+        @DisplayName("review of #1798: the lot picker offers a bottle by the rule the fill applies")
+        void theLotPickerOffersABottleByTheFillsRule(String owed, String controlledBy, boolean fits) {
+            prescription.setMedicationName("Paracétamol 500 mg comprimé");
+            prescription.setQuantityUnit("mL");
+            prescription.setQuantity(new BigDecimal(owed));
+            StockLot bottles = lot("paracetamol", "flacon de 100 mL", BigDecimal.TEN);
+            bottles.getInventoryItem().setUnit("flacon de 100 mL");
+            if ("order".equals(controlledBy)) {
+                when(controlledResolver.isControlled(prescription)).thenReturn(true);
+            } else if ("item".equals(controlledBy)) {
+                bottles.getInventoryItem().getMedicationCatalogItem().setControlled(true);
+            }
+            when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            when(prescriptionRepository.findById(prescriptionId)).thenReturn(Optional.of(prescription));
+            when(pharmacyRepository.findById(pharmacyId)).thenReturn(Optional.of(pharmacy));
+            when(stockLotRepository.findByInventoryItemPharmacyId(eq(pharmacyId), any()))
+                    .thenReturn(new PageImpl<>(List.of(bottles)));
+
+            assertThat(service.listDispensableLots(prescriptionId, pharmacyId))
+                    .extracting("unitFits", "orderMeasurePerContainer")
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple(fits, new BigDecimal("100")));
+            assertThat(DispenseUnitForms.containerRelease(new BigDecimal(owed).min(new BigDecimal("100")),
+                    new BigDecimal(owed), new BigDecimal("100"), !"nothing".equals(controlledBy)).isPresent())
+                    .as("the fill's own answer for one bottle").isEqualTo(fits);
         }
 
         /** Review of #1777: the picker says what leaves the shelf for each pack ordered, and which pack may hold one. */
