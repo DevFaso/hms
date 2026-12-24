@@ -2705,6 +2705,61 @@ class DispenseServiceImplTest {
                             && row.getReason().endsWith(StockQuarantine.CLOSED_CIRCUIT_SIGN_OFF)));
         }
 
+        /** S1777-1: the fill was recorded in blisters; the item counts tablets since its pack size was set. */
+        private Dispense fillOfThreeBlistersBeforeTheConversion() {
+            java.time.LocalDateTime setAt = java.time.LocalDateTime.of(2026, 12, 20, 10, 0);
+            stockLot.getInventoryItem().setUnitsPerPack(10);
+            stockLot.getInventoryItem().setPackSizeSetAt(setAt);
+            Dispense dispense = buildDispense(DispenseStatus.COMPLETED);
+            dispense.setQuantityDispensed(new BigDecimal("3"));
+            dispense.setCreatedAt(setAt.minusDays(1));
+            dispense.setStockLot(stockLot);
+            when(dispenseRepository.findById(dispenseId)).thenReturn(Optional.of(dispense));
+            when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            when(roleValidator.getCurrentUserId()).thenReturn(userId);
+            org.mockito.Mockito.lenient().when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            org.mockito.Mockito.lenient().when(dispenseRepository.save(any(Dispense.class))).thenReturn(dispense);
+            return dispense;
+        }
+
+        @Test
+        @DisplayName("S1777-1: the cancel of a fill of 3 blisters, after the stock was converted to tablets, gives "
+                + "back 30 tablets, not 3")
+        void s1777_aFillRecordedInPacksComesBackInUnits() {
+            fillOfThreeBlistersBeforeTheConversion();
+            prescription.setInpatientOrder(true);
+            stockLot.getInventoryItem().getPharmacy().setPharmacyType(
+                    com.example.hms.enums.PharmacyType.HOSPITAL_DISPENSARY);
+            when(roleValidator.canSignOffClosedCircuitReturn(userId, hospitalId)).thenReturn(true);
+
+            service.cancelDispense(dispenseId, null, CANCEL_REASON, true);
+
+            verify(stockLotRepository).incrementRemaining(eq(stockLotId),
+                    org.mockito.ArgumentMatchers.argThat(q -> q.compareTo(new BigDecimal("30")) == 0), any());
+            verify(inventoryItemRepository).incrementOnHand(any(),
+                    org.mockito.ArgumentMatchers.argThat(q -> q.compareTo(new BigDecimal("30")) == 0), any());
+            verify(stockTransactionRepository).save(org.mockito.ArgumentMatchers.argThat(
+                    row -> row.getTransactionType() == StockTransactionType.RETURN
+                            && row.getQuantity().compareTo(new BigDecimal("30")) == 0));
+        }
+
+        @Test
+        @DisplayName("S1777-1: what already came back is counted in tablets too: 10 returned of 3 blisters leave 20")
+        void s1777_theCancelOfAPackFillSubtractsWhatCameBackInUnits() {
+            Dispense dispense = fillOfThreeBlistersBeforeTheConversion();
+            // The query sums the returns in today's unit: 1 blister given back before the conversion is 10.
+            when(stockTransactionRepository.sumQuantityForReference(dispense.getId(),
+                    java.util.EnumSet.of(StockTransactionType.RETURN))).thenReturn(BigDecimal.TEN);
+
+            service.cancelDispense(dispenseId, null, CANCEL_REASON);
+
+            // A patient's fill: quarantined, never put back on sale; the ledger says how many.
+            verify(stockLotRepository, never()).incrementRemaining(any(), any(), any());
+            verify(stockTransactionRepository).save(org.mockito.ArgumentMatchers.argThat(
+                    row -> row.getTransactionType() == StockTransactionType.RETURN
+                            && row.getQuantity().compareTo(new BigDecimal("20")) == 0));
+        }
+
         /**
          * QA D792 (#953 review, round 3): the emergency_carry_over shape. A
          * department order carried onto the ward, fully dispensed before the

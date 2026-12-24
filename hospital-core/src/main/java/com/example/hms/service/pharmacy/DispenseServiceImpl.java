@@ -2383,10 +2383,15 @@ public class DispenseServiceImpl implements DispenseService {
         return dispenseMapper.toResponseDTO(saved);
     }
 
-    /** QA D604: what a fill delivered minus what was already returned against it. */
+    /**
+     * QA D604: what a fill delivered minus what was already returned against it. S1777-1: in the unit the stock is
+     * counted in today. A fill recorded before the item's pack size was set counts packs (3 blisters came back as
+     * 3 tablets); the returns are summed in today's unit by the query.
+     */
     private BigDecimal notYetReturned(Dispense dispense) {
-        BigDecimal dispensed = dispense.getQuantityDispensed() == null
-                ? BigDecimal.ZERO : dispense.getQuantityDispensed();
+        BigDecimal dispensed = PackCountedQuantity.inTodaysUnit(dispense.getQuantityDispensed(),
+                dispense.getStockLot() != null ? dispense.getStockLot().getInventoryItem() : null,
+                dispense.getCreatedAt());
         BigDecimal returned = stockTransactionRepository.sumQuantityForReference(
                 dispense.getId(), java.util.EnumSet.of(StockTransactionType.RETURN));
         BigDecimal stillOut = dispensed.subtract(returned == null ? BigDecimal.ZERO : returned)
