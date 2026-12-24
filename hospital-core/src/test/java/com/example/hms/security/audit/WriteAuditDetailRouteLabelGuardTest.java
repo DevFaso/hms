@@ -32,6 +32,8 @@ class WriteAuditDetailRouteLabelGuardTest {
 
     /** The classes that state details on their audit row, and the write route each serves. */
     private static final Map<String, List<String>> ROUTE_OF = Map.of(
+        // A culture whose sample was collected before its order was entered keeps the reason.
+        "MicroCultureServiceImpl.java", List.of("POST /micro-cultures", "PUT /micro-cultures/{cultureId}"),
         "InvoiceEmailService.java", List.of("POST /billing-invoices/{id}/email"),
         // Review of #1411: a critical finding acknowledged, or a critical value read back, by the person who sent
         // it while also its ordering clinician (selfAcknowledged on the row).

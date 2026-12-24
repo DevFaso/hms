@@ -71,7 +71,25 @@ class WatchActivityInterceptorTest {
     void anExceptionThatLeftNoStatusIsAFailure() {
         finish(interceptor(activityLog), "/billing-invoices/{id}", 200, new IllegalStateException());
 
-        assertThat(activityLog.between(LocalDateTime.MIN, LocalDateTime.MAX)).singleElement().matches(WatchActivity::failed);
+        assertThat(activityLog.between(LocalDateTime.MIN, LocalDateTime.MAX)).singleElement().matches(WatchActivity::failed)
+            .extracting(WatchActivity::status).isEqualTo(500);
+    }
+
+    @Test
+    void anAnswerThatBrokeHalfWayKeepsTheCodeAlreadySent() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/billing-invoices/7f3c");
+        request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/billing-invoices/{id}");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        WatchActivityInterceptor interceptor = interceptor(activityLog);
+        interceptor.preHandle(request, response, new Object());
+        response.setCommitted(true);
+        interceptor.afterCompletion(request, response, new Object(), new IllegalStateException());
+
+        assertThat(activityLog.between(LocalDateTime.MIN, LocalDateTime.MAX)).singleElement().satisfies(activity -> {
+            assertThat(activity.status()).isEqualTo(200);
+            assertThat(activity.failed()).isTrue();
+            assertThat(activity.succeeded()).isFalse();
+        });
     }
 
     @Test

@@ -11,6 +11,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -81,6 +82,7 @@ public final class DispenseUnitForms {
     private static final String TABLET = "comprime";
     private static final String CAPSULE = "gelule";
     private static final String SUPPOSITORY = "suppositoire";
+    private static final String OVULE = "ovule";
     private static final String BLISTER = "plaquette";
     private static final String BOX = "boite";
     private static final String PACKET = "paquet";
@@ -99,8 +101,12 @@ public final class DispenseUnitForms {
         Map.entry("tab", Form.SOLID_DOSE), Map.entry("comprimido", Form.SOLID_DOSE),
         Map.entry(CAPSULE, Form.SOLID_DOSE), Map.entry("capsule", Form.SOLID_DOSE),
         Map.entry("caps", Form.SOLID_DOSE), Map.entry("capsula", Form.SOLID_DOSE),
-        Map.entry("cachet", Form.SOLID_DOSE), Map.entry("ovule", Form.SOLID_DOSE),
+        Map.entry("cachet", Form.SOLID_DOSE), Map.entry(OVULE, Form.SOLID_DOSE),
+        Map.entry("ovulo", Form.SOLID_DOSE), Map.entry("pessaire", Form.SOLID_DOSE),
+        Map.entry("pessary", Form.SOLID_DOSE), Map.entry("pessarie", Form.SOLID_DOSE),
+        Map.entry("pesario", Form.SOLID_DOSE),
         Map.entry(SUPPOSITORY, Form.SOLID_DOSE), Map.entry("suppository", Form.SOLID_DOSE),
+        Map.entry("suppositorie", Form.SOLID_DOSE), Map.entry("supositorio", Form.SOLID_DOSE),
         Map.entry(BOTTLE, Form.CONTAINER), Map.entry("bottle", Form.CONTAINER),
         Map.entry("frasco", Form.CONTAINER), Map.entry("vial", Form.CONTAINER),
         Map.entry(AMPOULE, Form.CONTAINER), Map.entry("ampule", Form.CONTAINER),
@@ -136,7 +142,9 @@ public final class DispenseUnitForms {
         Map.entry("cp", TABLET), Map.entry("cpr", TABLET), Map.entry("tab", TABLET), Map.entry("tablet", TABLET),
         Map.entry("comprimido", TABLET), Map.entry("capsule", CAPSULE), Map.entry("caps", CAPSULE),
         Map.entry("cap", CAPSULE), Map.entry("capsula", CAPSULE), Map.entry("suppository", SUPPOSITORY),
-        Map.entry("supositorio", SUPPOSITORY), Map.entry("blister", BLISTER),
+        Map.entry("suppositorie", SUPPOSITORY), Map.entry("supositorio", SUPPOSITORY),
+        Map.entry("ovulo", OVULE), Map.entry("pessaire", OVULE), Map.entry("pessary", OVULE),
+        Map.entry("pessarie", OVULE), Map.entry("pesario", OVULE), Map.entry("blister", BLISTER),
         Map.entry("strip", BLISTER), Map.entry("box", BOX), Map.entry("boxe", BOX), Map.entry("caja", BOX),
         Map.entry("estuche", "etui"), Map.entry("paquete", PACKET), Map.entry("pack", PACKET),
         Map.entry("packet", PACKET), Map.entry("sobre", SACHET), Map.entry("ampule", AMPOULE),
@@ -148,8 +156,22 @@ public final class DispenseUnitForms {
         "orodispersible", "enrobe", "gastroresistant", "film", "coated", "scored", "recubierto", "efervescente",
         "dispersable");
 
-    /** Solid doses given by another route than the mouth: a sachet never stands in for one, nor the reverse. */
-    private static final Set<String> NOT_SWALLOWED = Set.of(SUPPOSITORY, "ovule");
+    /**
+     * Solid doses given by another route than the mouth, by their one name ({@link #canonical}): a sachet never
+     * stands in for one, nor the reverse. S1777-3: nor does a tablet or a capsule. An order in « comprimé » was
+     * accepted against stock counted in « suppositoire » or « ovule », because both are solid doses; such a dose
+     * fits only the same one ({@link #notSwallowed}). Each with the route it is given by when the unit names none:
+     * a suppository is rectal, an ovule or a pessary vaginal.
+     */
+    private static final Map<String, String> NOT_SWALLOWED = Map.of(SUPPOSITORY, "rectal", OVULE, "vaginal");
+
+    /**
+     * S1777-3: the words that say a tablet or a capsule is not swallowed (« comprimé vaginal », « rectal capsule »,
+     * « cápsula vaginal »), as their singular reads ({@link #singularWords}), with the route each one names.
+     */
+    private static final Map<String, String> ROUTE_WORDS = Map.of("vaginal", "vaginal", "vaginale", "vaginal",
+        "vaginau", "vaginal", "gynecologique", "vaginal", "rectal", "rectal", "rectale", "rectal",
+        "rectau", "rectal");
 
     /** The most units one pack may hold, as {@code InventoryService#setPackSize} accepts it. */
     private static final int MAX_UNITS_IN_PACK = 10_000;
@@ -244,6 +266,53 @@ public final class DispenseUnitForms {
         String held = heldBy(pack);
         return (held.isEmpty() ? formOf(unit) != Form.OUTER_PACK : namesTheUnit(held, unit))
             && unitsInPack(packUnit).filter(units -> units != perPack).isPresent();
+    }
+
+    /**
+     * S1777-4: whether two units name the same pack: the same word (« blister » and « plaquette », case, accents and
+     * plurals aside) and, when both say what they hold, the same number of the same thing. « plaquette » names « plaquette de 10
+     * comprimés »; « boîte » does not, nor does « plaquette de 14 comprimés ».
+     */
+    public static boolean namesSamePack(String a, String b) {
+        PackUnit one = packUnit(a);
+        PackUnit other = packUnit(b);
+        if (!canonical(one.name()).equals(canonical(other.name()))) {
+            return false;
+        }
+        if (one.contents() == null || other.contents() == null) {
+            return true;
+        }
+        // « plaquette de 10 » and « plaquette de 10 comprimés »: the same number, and the same thing when both say it.
+        String held = heldBy(one);
+        String otherHeld = heldBy(other);
+        String amount = one.contents().split(" ", 2)[0];
+        return amount.equals(other.contents().split(" ", 2)[0])
+            && (held.isEmpty() || otherHeld.isEmpty() || holdTheSame(held, otherHeld));
+    }
+
+    /**
+     * Whether two packs hold the same thing. A dose is read as a dose, not word for word: « comprimés pelliculés »
+     * and « film-coated tablets » are the same tablet ({@link #sameDose}), a vaginal tablet is not. Anything else
+     * by its one name in the three languages.
+     */
+    private static boolean holdTheSame(String held, String otherHeld) {
+        if (formOf(held) == Form.SOLID_DOSE || formOf(otherHeld) == Form.SOLID_DOSE) {
+            return sameDose(held, otherHeld);
+        }
+        return canonicalWords(held).equals(canonicalWords(otherHeld));
+    }
+
+    /**
+     * S1777-4: whether a unit names a pack: a box, a blister, a bottle or another container, or anything said with
+     * its contents (« pot de 30 gélules »). A placeholder (« UNIT », « unité ») or a dose names none.
+     */
+    public static boolean namesAPack(String unit) {
+        if (unit == null || unit.isBlank()) {
+            return false;
+        }
+        PackUnit pack = packUnit(unit);
+        Form form = formOf(pack.name());
+        return pack.contents() != null || form == Form.OUTER_PACK || form == Form.CONTAINER;
     }
 
     /**
@@ -350,7 +419,23 @@ public final class DispenseUnitForms {
      */
     private static boolean sameDose(String a, String b) {
         String dose = doseWord(a);
-        return dose != null && dose.equals(doseWord(b));
+        return dose != null && dose.equals(doseWord(b)) && Objects.equals(notSwallowed(a), notSwallowed(b));
+    }
+
+    /**
+     * S1777-3: what a solid dose that is not swallowed is, or null for one taken by mouth: the dose and its route.
+     * The route is the one the unit names (« suppositoire vaginal », « rectal capsule »); a suppository, an ovule or
+     * a pessary that names none has its usual one, so « suppositoire » is « suppositoire rectal » and never a
+     * « suppositoire vaginal ». Two solid doses fit only when this is the same for both.
+     */
+    private static String notSwallowed(String unit) {
+        String dose = doseWord(unit);
+        if (dose == null) {
+            return null;
+        }
+        String route = Arrays.stream(singularWords(key(unit)).split(" ")).map(ROUTE_WORDS::get)
+            .filter(Objects::nonNull).findFirst().orElse(NOT_SWALLOWED.get(dose));
+        return route == null ? null : dose + " " + route;
     }
 
     /** The one word of a unit that names a solid dose (« comprime », « gelule »), or null. */
@@ -362,7 +447,8 @@ public final class DispenseUnitForms {
     /** Whether the unit names a tablet, a capsule or a suppository while the product is another of the three. */
     private static boolean namesAnotherDose(String unit, DosageForm product) {
         String dose = doseWord(unit);
-        return dose != null && DOSE_OF_PRODUCT.containsValue(dose) && !dose.equals(DOSE_OF_PRODUCT.get(product));
+        return dose != null && (DOSE_OF_PRODUCT.containsValue(dose) || NOT_SWALLOWED.containsKey(dose))
+            && !dose.equals(DOSE_OF_PRODUCT.get(product));
     }
 
     /** How many units {@code lotUnit} says one pack holds (« plaquette de 10 comprimés » is 10), when it says so. */
@@ -404,7 +490,7 @@ public final class DispenseUnitForms {
 
     private static boolean isSingleDose(String unit) {
         return packUnit(unit).contents() == null
-            && ((formOf(unit) == Form.SOLID_DOSE && !NOT_SWALLOWED.contains(doseWord(unit)))
+            && ((formOf(unit) == Form.SOLID_DOSE && notSwallowed(unit) == null)
                 || SACHET.equals(canonical(singularWords(key(unit)))));
     }
 
@@ -457,6 +543,10 @@ public final class DispenseUnitForms {
             // R116-P5-03: a box is not a blister.
             return canonical(key(fillUnit)).equals(canonical(key(lotUnit)));
         }
+        if (fill == Form.SOLID_DOSE && lot == Form.SOLID_DOSE) {
+            // S1777-3: a suppository, an ovule or a vaginal tablet fits only the same dose; a tablet fits a capsule.
+            return Objects.equals(notSwallowed(fillUnit), notSwallowed(lotUnit));
+        }
         return fill == lot
             || (fill == Form.LIQUID_PREPARATION && lot == Form.CONTAINER)
             || (fill == Form.CONTAINER && lot == Form.LIQUID_PREPARATION);
@@ -481,7 +571,7 @@ public final class DispenseUnitForms {
         for (String word : singularWords(key).split(" ")) {
             if (FORMS.get(word) == Form.SOLID_DOSE) {
                 doses++;
-            } else if (!SOLID_QUALIFIERS.contains(word)) {
+            } else if (!SOLID_QUALIFIERS.contains(word) && !ROUTE_WORDS.containsKey(word)) {
                 return false;
             }
         }

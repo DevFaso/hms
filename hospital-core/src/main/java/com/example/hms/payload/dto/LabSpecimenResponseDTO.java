@@ -26,6 +26,8 @@ public class LabSpecimenResponseDTO {
     private String barcodeValue;
     private String specimenType;
     private LocalDateTime collectedAt;
+    /** Why the sample was collected before its order was entered; null when it was not. */
+    private String collectedBeforeOrderReason;
     private UUID collectedById;
     /** Lab requests drawer timeline: who collected it (set on the per-order specimen list). */
     private String collectedByName;

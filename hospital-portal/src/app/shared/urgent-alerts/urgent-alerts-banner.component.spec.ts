@@ -112,6 +112,28 @@ describe('UrgentAlertsBannerComponent (QA D4100, D4101)', () => {
     expect(alerts.refreshMine).not.toHaveBeenCalled();
   });
 
+  it('QA R117-I-03: the blood bank reads the emergency request filed to it, opens it and acknowledges it', () => {
+    const emergency = { ...item('e'), referenceType: 'TRANSFUSION_EMERGENCY_REQUEST' };
+    alerts = urgentAlertsStub({ mine: { toAcknowledge: 1, items: [emergency] } });
+    setup(['ROLE_LAB_TECHNICIAN'], 'list');
+
+    expect(query('urgent-alert-open-blood-bank')?.getAttribute('href')).toBe('/transfusions');
+    expect(query('urgent-alert-acknowledge')).not.toBeNull();
+  });
+
+  it('QA R117-D-03: a critical imaging finding is acknowledged on its report, not from the list', () => {
+    const critical = {
+      ...item('c'),
+      referenceType: 'IMAGING_CRITICAL_RESULT',
+      referenceId: 'rep-9',
+    };
+    alerts = urgentAlertsStub({ mine: { toAcknowledge: 1, items: [critical] } });
+    setup(['ROLE_DOCTOR'], 'list');
+
+    expect(query('urgent-alert-open-report')?.getAttribute('href')).toBe('/imaging?report=rep-9');
+    expect(query('urgent-alert-acknowledge')).toBeNull();
+  });
+
   it('lists each alert with its own acknowledge button, and reads everything again after one', () => {
     alerts = urgentAlertsStub({ mine: { toAcknowledge: 2, items: [item('a'), item('b')] } });
     setup(['ROLE_DOCTOR'], 'list');

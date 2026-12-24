@@ -161,6 +161,8 @@ public class LabResultResponseDTO {
     private String specimenType;
     /** When that specimen was collected. */
     private LocalDateTime specimenCollectedAt;
+    /** Why it was collected before the order was entered; null when it was not. */
+    private String specimenCollectedBeforeOrderReason;
     /** The laboratory the order was sent to, when it was not the ordering hospital's own (B1). */
     private String performingLabName;
 

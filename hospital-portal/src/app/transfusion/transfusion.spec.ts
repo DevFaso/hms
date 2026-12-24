@@ -343,6 +343,7 @@ describe('TransfusionComponent', () => {
     component.selectedRequest.set(mockRequest());
     component.openCrossmatch();
     component.crossmatchForm.bloodUnitId = 'u1';
+    component.crossmatchForm.compatible = true;
     component.submitCrossmatch();
 
     expect(toastSpy.error).toHaveBeenCalled();
@@ -355,6 +356,7 @@ describe('TransfusionComponent', () => {
     component.selectedRequest.set(mockRequest());
     component.openCrossmatch();
     component.crossmatchForm.bloodUnitId = 'u1';
+    component.crossmatchForm.compatible = true;
     component.submitCrossmatch();
 
     expect(txSpy.recordCrossmatch).toHaveBeenCalled();
@@ -388,6 +390,8 @@ describe('TransfusionComponent', () => {
     txSpy.getRequest.and.returnValue(of(mockRequest()));
     component.selectedRequest.set(mockRequest());
     component.openReaction('adm-1');
+    component.reactionForm.reactionType = 'ALLERGIC';
+    component.reactionForm.severity = 'MODERATE';
     component.reactionForm.onsetAt = '2026-08-25T10:00';
     component.reactionForm.signsSymptoms = 'Fever and rigors';
     component.submitReaction();
@@ -406,6 +410,8 @@ describe('TransfusionComponent', () => {
       })),
     );
     component.openReaction('adm-1');
+    component.reactionForm.reactionType = 'ALLERGIC';
+    component.reactionForm.severity = 'MODERATE';
     component.reactionForm.onsetAt = '2099-01-01T10:00';
     component.reactionForm.signsSymptoms = 'Fièvre 38,6 °C';
     component.submitReaction();
@@ -459,6 +465,8 @@ describe('TransfusionComponent', () => {
 
   it('does not record a reaction with no signs described', () => {
     component.openReaction('adm-1');
+    component.reactionForm.reactionType = 'ALLERGIC';
+    component.reactionForm.severity = 'MODERATE';
     component.reactionForm.onsetAt = '2026-08-25T10:00';
     component.reactionForm.signsSymptoms = '';
     component.submitReaction();
@@ -1573,13 +1581,14 @@ describe('TransfusionComponent: a transfusion in progress (QA CX-008)', () => {
           buttonOf('TRANSFUSION.RECORD_CROSSMATCH').click();
           await settle();
           await pick('#xm-unit', 'bag');
-          const compatible = '.modal-body input[type="checkbox"]';
-          expect(box(compatible).checked).toBeTrue();
+          const result = root().querySelector<HTMLSelectElement>('#xm-result')!;
+          expect(result.selectedOptions[0].textContent).toContain('COMMON.SELECT');
           expect(root().querySelector('#xm-reason')).toBeNull();
 
-          box(compatible).click();
-          await settle();
-          expect(box(compatible).checked).toBeFalse();
+          const incompatible = [...result.options].find((o) =>
+            o.textContent!.includes('TRANSFUSION.INCOMPATIBLE'),
+          )!;
+          await pick('#xm-result', incompatible.value);
           await type('#xm-reason', 'Anti-K');
           root().querySelector<HTMLButtonElement>('.modal-actions .btn-primary')!.click();
           expect(txSpy.recordCrossmatch).toHaveBeenCalledWith('req-1', {
@@ -2037,6 +2046,13 @@ describe('TransfusionComponent: a transfusion in progress (QA CX-008)', () => {
     const fetches = txSpy.getRequest.calls.count();
     component.openGroupModalForRequest(issuedRequest);
     component.submitGroup();
+    expect(txSpy.recordBloodGroup).withContext('no group typed').not.toHaveBeenCalled();
+    Object.assign(component.groupForm, {
+      aboGroup: 'A',
+      rhFactor: 'NEGATIVE',
+      antibodyScreen: 'NEGATIVE',
+    });
+    component.submitGroup();
     expect(txSpy.getRequest.calls.count()).toBe(fetches + 1);
   });
 
@@ -2046,9 +2062,54 @@ describe('TransfusionComponent: a transfusion in progress (QA CX-008)', () => {
     fixture.detectChanges();
     component.openGroupModalForAnyPatient();
     fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
     const marked = expectEmptySubmitRefusal(fixture, { button: '[data-testid="submit-group"]' });
-    expect(marked).toEqual(['grp-patient']);
+    expect(marked).toEqual(['grp-patient', 'grp-abo', 'grp-rh', 'grp-screen']);
     expect(txSpy.recordBloodGroup).not.toHaveBeenCalled();
+  });
+
+  it('QA R117-I-12: a crossmatch, a bag and a reaction open with no finding chosen, and are refused so', async () => {
+    await start(['ROLE_LAB_TECHNICIAN']);
+    txSpy.listAssignableUnits.and.returnValue(of([]));
+    txSpy.recordCrossmatch = jasmine.createSpy();
+    txSpy.receiveUnit = jasmine.createSpy();
+    component.selectedRequest.set(issuedRequest);
+    const settled = async (): Promise<void> => {
+      // Twice: the date and time field hands its value on to its own two controls.
+      for (let pass = 0; pass < 2; pass++) {
+        fixture.detectChanges();
+        await fixture.whenStable();
+      }
+      fixture.detectChanges();
+    };
+
+    component.openCrossmatch();
+    await settled();
+    expect(
+      expectEmptySubmitRefusal(fixture, { button: '[data-testid="submit-crossmatch"]' }),
+    ).toEqual(['xm-unit', 'xm-result']);
+    component.crossmatchForm.bloodUnitId = 'bag';
+    component.submitCrossmatch();
+    expect(txSpy.recordCrossmatch).not.toHaveBeenCalled();
+    component.closeCrossmatch();
+
+    component.openUnitModal();
+    await settled();
+    const unit = expectEmptySubmitRefusal(fixture, { button: '[data-testid="submit-unit"]' });
+    expect(unit).toEqual(jasmine.arrayContaining(['u-product', 'u-abo', 'u-rh']));
+    component.submitUnit();
+    expect(txSpy.receiveUnit).not.toHaveBeenCalled();
+    component.closeUnitModal();
+
+    component.openReaction('adm-1');
+    await settled();
+    expect(
+      expectEmptySubmitRefusal(fixture, { button: '[data-testid="submit-reaction"]' }),
+    ).toEqual(['rx-type', 'rx-severity', 'rx-signs']);
+    component.reactionForm.signsSymptoms = 'Frissons';
+    component.submitReaction();
+    expect(txSpy.recordReaction).not.toHaveBeenCalled();
   });
 
   it('a clinician who cannot do lab work is not offered the screen', async () => {

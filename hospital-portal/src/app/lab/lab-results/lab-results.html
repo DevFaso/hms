@@ -538,6 +538,12 @@
               <div class="detail-field" data-testid="detail-collected-at">
                 <span class="field-label">{{ 'LAB.COLLECTED_AT' | translate }}</span>
                 <span class="field-value">{{ r.specimenCollectedAt | serverTime | dateTime }}</span>
+                @if (r.specimenCollectedBeforeOrderReason) {
+                  <span class="field-value" data-testid="detail-before-order">{{
+                    'LAB.BEFORE_ORDER.SHOWN'
+                      | translate: { reason: r.specimenCollectedBeforeOrderReason }
+                  }}</span>
+                }
               </div>
             }
             @if (r.performingLabName) {

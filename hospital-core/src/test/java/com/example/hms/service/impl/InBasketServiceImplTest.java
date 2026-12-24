@@ -363,6 +363,32 @@ class InBasketServiceImplTest {
         }
 
         @Test
+        void r117_theItemOfACriticalImagingFindingStaysOpenUntilTheReportIsAcknowledged() {
+            signInAs("ROLE_DOCTOR");
+            com.example.hms.repository.ImagingReportRepository reports =
+                org.mockito.Mockito.mock(com.example.hms.repository.ImagingReportRepository.class);
+            service.setImagingReportRepository(reports);
+            com.example.hms.model.ImagingReport report = new com.example.hms.model.ImagingReport();
+            report.setCriticalResultFlaggedAt(java.time.LocalDateTime.now());
+            UUID reportId = UUID.randomUUID();
+            item.setReferenceId(reportId);
+            item.setReferenceType("IMAGING_CRITICAL_RESULT");
+            when(inBasketItemRepository.findById(itemId)).thenReturn(Optional.of(item));
+            when(reports.findById(reportId)).thenReturn(Optional.of(report));
+
+            assertThatThrownBy(() -> service.acknowledge(itemId, userId))
+                    .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getMessageKey())
+                        .isEqualTo("imaging.report.criticalAcknowledgeOnReport"));
+            verify(inBasketItemRepository, never()).save(any());
+
+            report.setCriticalResultAcknowledgedAt(java.time.LocalDateTime.now());
+            when(inBasketItemRepository.save(any(InBasketItem.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(inBasketMapper.toDto(any(InBasketItem.class))).thenReturn(dto);
+            service.acknowledge(itemId, userId);
+            assertThat(item.getStatus()).isEqualTo(InBasketItemStatus.ACKNOWLEDGED);
+        }
+
+        @Test
         void k4_aLabDirectorClosesTheIncompatibleCrossmatchItemFiledToThem() {
             // TransfusionServiceImpl files an URGENT RESULT to the lab directors when the emergency
             // request has no requester: they must be able to close it.

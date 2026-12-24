@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * QA D304 / D800: a patient holds at most one open stay. The rule is a check
- * ({@code AdmissionRepository.existsOpenAdmissionForPatient}) in each code path
+ * ({@code AdmissionRepository.existsOpenAdmissionBlocking}) in each code path
  * that opens a stay, so this guard finds those paths in the bytecode and
  * fails when one appears without the check:
  * <ul>
@@ -79,7 +79,7 @@ class AdmissionCreationGuardTest {
         for (String creator : CREATORS) {
             assertThat(usage.get(creator).calls())
                 .as(creator + " opens a stay, so it refuses a second open one")
-                .contains(ADMISSION_REPOSITORY + "#existsOpenAdmissionForPatient");
+                .contains(ADMISSION_REPOSITORY + "#existsOpenAdmissionBlocking");
         }
     }
 

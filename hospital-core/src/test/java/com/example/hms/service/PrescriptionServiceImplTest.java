@@ -1630,7 +1630,7 @@ class PrescriptionServiceImplTest {
     @Test
     void d1183_anUnknownNameWithoutAClassAllergyIsNotBlocked() {
         PrescriptionRequestDTO request = d1183Request("Zorbalix 500 mg", false, null);
-        d1183StubCreate("Aspirine");
+        d1183StubCreate("Latex");
         Prescription mappedEntity = mappedOrder();
         when(prescriptionMapper.toEntity(request, patient, staff, encounter)).thenReturn(mappedEntity);
         when(prescriptionRepository.save(mappedEntity)).thenReturn(mappedEntity);

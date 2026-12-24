@@ -112,6 +112,14 @@ public class BpaRuleEngine {
         this.postpartumObservationRepository = postpartumObservationRepository;
     }
 
+    /** QA R117-J-10: absent when built outside Spring, and only this hospital's orders are then read. */
+    private com.example.hms.cdshooks.rules.OtherHospitalOrders otherHospitalOrders;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setOtherHospitalOrders(com.example.hms.cdshooks.rules.OtherHospitalOrders otherHospitalOrders) {
+        this.otherHospitalOrders = otherHospitalOrders;
+    }
+
     public BpaRuleEngine(
         List<BpaRule> rules,
         PatientVitalSignRepository vitalSignRepository,
@@ -351,9 +359,27 @@ public class BpaRuleEngine {
         List<Prescription> all = hospitalId != null
             ? prescriptionRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId)
             : prescriptionRepository.findByPatient_Id(patientId, Pageable.unpaged()).getContent();
-        return all.stream()
+        // QA R117-J-10: a treatment another hospital gave is treatment, where its record is shared.
+        return java.util.stream.Stream.concat(all.stream(), ordersOfOtherHospitals(patientId, hospitalId).stream())
             // QA D1515: the one definition of an order in force; a draft antimalarial is not treatment.
             .filter(com.example.hms.cdshooks.rules.CdsRuleEngine::inForce)
             .toList();
+    }
+
+    /** A failed read leaves the advisory standing: the chart still loads (QA D1121). */
+    private List<Prescription> ordersOfOtherHospitals(UUID patientId, UUID hospitalId) {
+        if (otherHospitalOrders == null) {
+            return List.of();
+        }
+        try {
+            return otherHospitalOrders.read(patientId, hospitalId);
+        } catch (RuntimeException ex) {
+            if (failFast) {
+                throw ex;
+            }
+            logger.error("BPA read of the other hospitals' orders threw {}: {}",
+                ex.getClass().getSimpleName(), ex.getMessage(), ex);
+            return List.of();
+        }
     }
 }

@@ -519,6 +519,7 @@
       "CONTINUES": "Continúa su episodio de trabajo de parto en {{hospital}}",
       "PREVIOUS_PARTOGRAPH": "Partograma en {{hospital}} antes del traslado, solo lectura",
       "CLOSED_TRANSFERRED": "Trabajo de parto trasladado a {{hospital}}",
+      "STAY_TO_CLOSE": "Si estaba ingresada aquí, su ingreso sigue abierto: un médico debe cerrarlo.",
       "CLOSED_LEFT": "Llegó a {{hospital}} sin traspaso; ese hospital asumió su trabajo de parto"
     },
     "ARRIVAL": {
@@ -2214,6 +2215,8 @@
       "INVOICE_EMAILED": "Envío de la factura por correo",
       "IMAGING_CRITICAL_ACKNOWLEDGED": "Hallazgo crítico de imagen confirmado",
       "LAB_CRITICAL_READ_BACK": "Valor crítico de laboratorio repetido",
+      "MICRO_CULTURE_CREATED": "Cultivo microbiológico registrado",
+      "MICRO_CULTURE_UPDATED": "Cultivo microbiológico modificado",
       "FAMILY_ACCESS_GRANTED": "Acceso familiar concedido",
       "FAMILY_ACCESS_REVOKED": "Acceso familiar retirado"
     },
@@ -2418,6 +2421,7 @@
       "CROSS_HOSPITAL_READ_LAB": "Solicitud de laboratorio de otro hospital consultada por el laboratorio que la realiza",
       "CROSS_HOSPITAL_READ_LAB_RESULT": "Resultado de laboratorio de otro hospital consultado por el laboratorio que lo realiza",
       "CROSS_HOSPITAL_READ_DISPENSE_ALLERGIES": "Alergias de otro hospital consultadas durante una dispensación",
+      "CROSS_HOSPITAL_READ_MEDICINE_CHECK": "El control de medicamentos mostró una prescripción de otro hospital",
       "CROSS_HOSPITAL_READ_DISPENSE_WEIGHT": "Peso de otro hospital consultado durante una dispensación",
       "CROSS_HOSPITAL_ANTIBODY_FLAG": "Alerta de aloinmunización de otro hospital consultada (seguridad transfusional, mostrada sea cual sea la elección de compartir el expediente)",
       "CROSS_HOSPITAL_SEVERE_REACTION": "Reacción transfusional grave de otro hospital consultada (seguridad transfusional, mostrada sea cual sea la elección de compartir el expediente)",
@@ -2445,6 +2449,7 @@
       "IMPERSONATION_ENDED": "Sesión de soporte como {{user}} finalizada",
       "IMPERSONATION_ENDED_BECAUSE": "Sesión de soporte como {{user}} finalizada ({{why}})",
       "ADMISSION_DISCHARGED": "Alta de hospitalización registrada",
+      "ADMISSION_DISCHARGED_ALERTS_OPEN": "Alta de hospitalización registrada con alertas urgentes sin confirmar ({{count}}), confirmada por el médico",
       "USER_ACTION_REFUSED": "Rechazo de {{action}} del usuario: el autor no puede administrar esta cuenta",
       "USER_REGISTRATION_REFUSED": "Registro de usuario rechazado: el autor no puede conceder estos roles",
       "OWN_EMAIL_VERIFIED": "Dirección de correo propia verificada",
@@ -5272,6 +5277,13 @@
     "COLLECT": "Registrar recolección",
     "COLLECTED": "Recolectada",
     "COLLECTED_AT": "Recolectada el",
+    "BEFORE_ORDER": {
+      "LABEL": "Motivo (recogida antes de la solicitud)",
+      "HINT": "Esta hora es anterior a la solicitud. Indique el porqué en pocas palabras (3 a 500 caracteres).",
+      "REQUIRED": "La muestra se recogió antes de la solicitud: indique el motivo (3 a 500 caracteres).",
+      "SHOWN": "Recogida antes de la solicitud: {{reason}}",
+      "TIME_HINT": "Si se deja vacía, se registra la hora actual."
+    },
     "COLLECTED_DATE": "Fecha de recolección",
     "COLLECT_SPECIMEN": "Recolectar muestra",
     "COMPLETED": "Completada",
@@ -9118,7 +9130,10 @@
         "SEVERE_HYPERTENSION": "Hipertensión grave",
         "PHARMACY_BILLING_DEFERRAL": "Deferred pharmacy billing",
         "PHARMACY_PRICE_NEEDED": "Precio de venta por fijar",
-        "MEWS_ESCALATION": "Alerta temprana materna (MEWS)"
+        "MEWS_ESCALATION": "Alerta temprana materna (MEWS)",
+        "NURSE_HANDOFF": "Relevo de enfermería",
+        "TRANSFUSION_EMERGENCY_REQUEST": "Solicitud urgente de sangre",
+        "TRANSFUSION_REACTION_NOTICE": "Reacción transfusional"
       },
       "ORGANIZATION_TYPE": {
         "ACADEMIC_CENTER": "Centro académico",
@@ -11987,6 +12002,8 @@
     "openPlatformItem": "Open",
     "openImagingRequest": "Abrir la solicitud",
     "openBloodBank": "Abrir el banco de sangre",
+    "openImagingReport": "Abrir el informe de imagen",
+    "openNurseStation": "Abrir el puesto de enfermería",
     "openNewbornRegistration": "Registrar al recién nacido",
     "platformRequest": {
       "open": "Write to the platform",
@@ -12120,6 +12137,9 @@
     "NO_APPROVALS": "No hay solicitudes de alta",
     "NO_APPROVALS_HINT": "Las solicitudes del personal de enfermería aparecerán aquí.",
     "NO_NURSE_SUMMARY": "Sin resumen de enfermería",
+    "OPEN_ALERTS_TITLE": "Alertas urgentes de este paciente que nadie ha confirmado",
+    "OPEN_ALERTS_FAILED": "No se pudieron leer las alertas urgentes abiertas de este paciente. Compruébelas antes del alta.",
+    "OPEN_ALERTS_CONFIRM": "He leído estas alertas y doy el alta de todos modos",
     "NO_REGISTRATION": "No se encontró un registro hospitalario activo para este paciente",
     "NO_STAFF_CONTEXT": "No se pudo resolver su perfil de personal o contexto hospitalario",
     "NO_SUMMARIES": "No hay resúmenes de alta",
@@ -12185,6 +12205,7 @@
     "ADD_PROBLEM": "Agregar diagnóstico",
     "ADD_SECTION": "Agregar sección",
     "ALLERGEN": "Alérgeno",
+    "ALLERGEN_HINT": "Para un medicamento, escriba su nombre o su familia (ibuprofeno, AINE, penicilina): el control de las recetas lee este texto.",
     "ALLERGEN_REQUIRED": "El nombre del alérgeno es obligatorio",
     "ALLERGIES": "Alergias",
     "ALLERGIES_LOAD_ERROR": "Error al cargar las alergias",
@@ -14179,6 +14200,7 @@
     "GENERATE": "Generar calendario",
     "GENERATE_ERROR": "Error al generar el calendario",
     "REQUIRED_FIELDS": "La paciente y la fecha de última menstruación son obligatorias",
+    "LMP_FROM_HISTORY": "Tomada de los antecedentes maternos de la paciente: compruébela antes de crear el calendario.",
     "SUPPLEMENTAL_WEEKS": "Semanas de visitas adicionales",
     "SUPPLEMENTAL_HINT": "p. ej. 22, 30 (máx. 8)",
     "RESULT_TITLE": "Calendario de visitas",
@@ -15006,8 +15028,8 @@
     "LATE_ENTRY": "registro tardío"
   },
   "MICRO": {
-    "ORDERS_NONE_OPEN": "Ninguna orden de cultivo abierta. Solo una orden abierta de una prueba configurada como cultivo puede recibir un informe de cultivo.",
-    "ORDERS_CULTURE_ONLY": "Solo se proponen las órdenes abiertas de una prueba configurada como cultivo.",
+    "ORDERS_NONE_OPEN": "Ninguna orden de cultivo abierta con muestra tomada. Un informe de cultivo necesita una orden abierta de una prueba configurada como cultivo, con su muestra registrada.",
+    "ORDERS_CULTURE_ONLY": "Solo se proponen las órdenes abiertas de una prueba configurada como cultivo, con la muestra tomada.",
     "OTHER_REPORTS_EARLIER_MANY": "Esta solicitud también tiene informes anteriores:",
     "OTHER_REPORTS_EARLIER": "Esta solicitud también tiene un informe anterior:",
     "OTHER_REPORTS_LATER": "Existe un informe más reciente para esta solicitud: léalo antes de fiarse de este.",
@@ -15811,6 +15833,9 @@
     "HANG_ERROR": "No se pudo iniciar la transfusión",
     "REACTION_RECORDED": "Reacción registrada y transfusión detenida",
     "REACTION_ERROR": "No se pudo registrar la reacción",
+    "PREVIOUS_REACTIONS": "Reacciones transfusionales anteriores en la historia: compruebe antes de cualquier transfusión",
+    "PREVIOUS_REACTION": "{{type}}, {{severity}}, {{date}}",
+    "PREVIOUS_REACTION_ELSEWHERE": "{{type}}, {{severity}}, {{date}}, {{hospital}}",
     "PLATELET_O_TO_B": "Pendiente de confirmación",
     "PLATELET_O_TO_B_DETAIL": "Plaquetas de grupo O para un receptor de grupo B. Permitido por el protocolo de este centro: esta transfusión no está bloqueada ni cuestionada. El protocolo excluye las plaquetas O para receptores A y AB pero no para receptores B, y aún no se ha confirmado con hematología si esa diferencia es intencionada. Plantéelo en la próxima revisión.",
     "CANCEL_REQUEST_CONFIRM": "Cancelar la solicitud",
@@ -19004,6 +19029,8 @@
     "OLDEST": "La más antigua espera desde hace {{age}}",
     "OPEN_IN_BASKET": "Abrir la bandeja de entrada",
     "ACKNOWLEDGE": "Confirmar",
+    "READ_IMAGING_REPORT": "Leer y confirmar el informe",
+    "OPEN_BLOOD_BANK": "Abrir el banco de sangre",
     "AGE_DAYS": "{{days}} d {{hours}} h ({{date}})",
     "AGE_MINUTES": "{{minutes}} min",
     "AGE_HOURS": "{{hours}} h {{minutes}} min",

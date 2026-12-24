@@ -772,6 +772,38 @@ class NurseTaskServiceImplTest {
         assertThat(created.getCompletableByMe()).isFalse(); // the author cannot complete it
     }
 
+    @Test
+    void r117_theColleagueWhoTakesThePatientIsTold_withoutWhatTheHandoffSays() {
+        com.example.hms.service.support.StaffNoticeDelivery notices =
+            mock(com.example.hms.service.support.StaffNoticeDelivery.class);
+        service.setStaffNotices(notices);
+        UUID nurseId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID recipientId = UUID.randomUUID();
+        UUID patientId = stubHandoffPatient(hospitalId);
+        when(assignmentRepository.existsActiveWitness(eq(recipientId), eq(hospitalId), any())).thenReturn(true);
+        UUID handoffId = UUID.randomUUID();
+        when(nurseHandoffRepository.save(any(NurseHandoff.class))).thenAnswer(inv -> {
+            NurseHandoff saved = inv.getArgument(0);
+            saved.setId(handoffId);
+            return saved;
+        });
+        com.example.hms.model.User recipient = new com.example.hms.model.User();
+        recipient.setId(recipientId);
+        recipient.setUsername("nurse.next");
+        when(userRepository.findById(any())).thenAnswer(call ->
+            recipientId.equals(call.getArgument(0)) ? Optional.of(recipient) : Optional.empty());
+
+        service.createHandoff(nurseId, hospitalId, validHandoff(patientId, recipientId));
+
+        ArgumentCaptor<com.example.hms.service.support.StaffNoticeDelivery.Notice> notice =
+            ArgumentCaptor.forClass(com.example.hms.service.support.StaffNoticeDelivery.Notice.class);
+        verify(notices).afterCommit(notice.capture(),
+            eq(List.of(new com.example.hms.service.support.StaffNoticeDelivery.Reader(recipientId, "nurse.next"))));
+        assertThat(notice.getValue().referenceId()).isEqualTo(handoffId);
+        assertThat(notice.getValue().args().toString()).doesNotContain("Stable");
+    }
+
     private NurseHandoffCreateRequestDTO validHandoff(UUID patientId, UUID recipientId) {
         return NurseHandoffCreateRequestDTO.builder()
             .patientId(patientId).direction("SHIFT_CHANGE").situation("Stable").recipientUserId(recipientId).build();
@@ -2250,6 +2282,11 @@ class NurseTaskServiceImplTest {
 
         assertThat(board.getActive()).hasSize(1);
         assertThat(board.getActive().get(0).getPatientName()).isEqualTo("Dept Pat");
+
+        // The same department read for another hospital: an empty board, as for an unknown one.
+        NurseFlowBoardDTO elsewhere = service.getPatientFlow(UUID.randomUUID(), deptId);
+        assertThat(elsewhere.getActive()).isEmpty();
+        assertThat(elsewhere.getCritical()).isEmpty();
     }
 
     @Test

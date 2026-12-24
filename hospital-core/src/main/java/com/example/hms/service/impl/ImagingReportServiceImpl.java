@@ -124,6 +124,14 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         this.notificationLedger = notificationLedger;
     }
 
+    /** QA R117: the In-Basket copies of a critical finding; null in a hand-built unit test. */
+    private com.example.hms.repository.InBasketItemRepository inBasketItems;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setInBasketItems(com.example.hms.repository.InBasketItemRepository inBasketItems) {
+        this.inBasketItems = inBasketItems;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setPreAuthorisationFollowUp(
             com.example.hms.service.imaging.ImagingPreAuthorisationFollowUp preAuthorisationFollowUp) {
@@ -437,8 +445,17 @@ public class ImagingReportServiceImpl implements ImagingReportService {
             com.example.hms.enums.AuditEventType.IMAGING_CRITICAL_ACKNOWLEDGED, report.getId(),
             ordered != null && ordered.getPatient() != null ? ordered.getPatient().getId() : null,
             java.util.Map.of("criticalAcknowledgement", true, "selfAcknowledged", selfAcknowledged));
+        if (inBasketItems != null) {
+            // QA R117: one acknowledgement answers the finding for everybody it was filed to.
+            inBasketItems.acknowledgeOpenByReference(report.getId(),
+                com.example.hms.service.ImagingCriticalNotificationService.IN_BASKET_REFERENCE_TYPE,
+                roleValidator.getCurrentUserId(), report.getCriticalResultAcknowledgedAt());
+        }
 
-        return imagingReportMapper.toResponseDTO(imagingReportRepository.save(report));
+        ImagingReport saved = imagingReportRepository.save(report);
+        // R117-D-09: the incident of the unanswered finding ends with the acknowledgement, not at a later sweep.
+        criticalNotificationService.closeAcknowledgedIncident(saved);
+        return imagingReportMapper.toResponseDTO(saved);
     }
 
     @Override

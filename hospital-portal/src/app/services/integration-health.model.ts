@@ -41,7 +41,7 @@ export interface IntegrationHealthSummary {
 }
 
 /**
- * MVP-3b — result of POST /super-admin/integrations/{id}/probe.
+ * MVP-3b — result of POST /super-admin/integrations/probe.
  * Mirrors the backend `IntegrationProbeResultDTO` (QA D851: the field is
  * `message`; the console read an `errorMessage` the server never sends).
  */
@@ -53,7 +53,7 @@ export interface IntegrationProbeResult {
 }
 
 /**
- * MVP-3b — one hourly bucket from GET /super-admin/integrations/{id}/history,
+ * MVP-3b — one hourly bucket from GET /super-admin/integrations/history,
  * oldest first. Mirrors the backend `IntegrationHistoryBucketDTO` (QA D851:
  * success and failure counts; the console read three fields it never got).
  */
