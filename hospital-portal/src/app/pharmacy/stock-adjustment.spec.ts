@@ -79,6 +79,32 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
     return TestBed.createComponent(StockAdjustmentComponent).componentInstance;
   }
 
+  it('QA r117: pharmacies and witnesses that could not be read say so, with a retry', () => {
+    create();
+    svc.listStores.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    const fixture = TestBed.createComponent(StockAdjustmentComponent);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('pharmacies-load-failed')).not.toBeNull();
+    expect(shown('no-pharmacy-hint')).toBeNull();
+
+    svc.listStores.and.returnValue(of({ content: [] }) as never);
+    shown('pharmacies-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('pharmacies-load-failed')).toBeNull();
+    expect(shown('no-pharmacy-hint')).not.toBeNull();
+
+    // Witnesses: a failed read is not « nobody can witness ».
+    svc.listWitnessCandidates.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    c.loadWitnessCandidates();
+    expect(c.witnessLoadFailed()).toBeTrue();
+    svc.listWitnessCandidates.and.returnValue(of({ data: [] }) as never);
+    c.loadWitnessCandidates();
+    expect(c.witnessLoadFailed()).toBeFalse();
+  });
+
   it('D3943: lists every other active store of the source hospital, including ward stores', () => {
     const c = create();
     c.selectedPharmacyId = 'source';

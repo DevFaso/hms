@@ -117,6 +117,15 @@
     </div>
   }
 
+  @if (!loading() && loadFailed()) {
+    <!-- QA r117: a failed read is not an empty work list. -->
+    <app-list-load-failed
+      data-testid="lab-orders-load-failed"
+      [stale]="orders().length > 0"
+      (retry)="loadOrders()"
+    />
+  }
+
   @if (!loading() && filtered().length > 0) {
     <!-- QA D1284: a void (or any dialog action) reloads this table; focus comes
          back to the order's row, or to the active tab when the order left the list. -->
@@ -292,8 +301,8 @@
     />
   }
 
-  @if (!loading() && filtered().length === 0) {
-    <div class="empty-state">
+  @if (!loading() && !(loadFailed() && orders().length === 0) && filtered().length === 0) {
+    <div class="empty-state" data-testid="lab-orders-empty">
       <span class="material-symbols-outlined empty-icon">science</span>
       <h3>{{ 'LAB.NO_RESULTS' | translate }}</h3>
       <p>

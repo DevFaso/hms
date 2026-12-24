@@ -102,6 +102,24 @@ describe('WaitlistPanelComponent', () => {
     fixture.detectChanges();
   });
 
+  it('QA r117: waiting-list entries that could not be read are not « none »; « Réessayer » reads them again', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('waitlist-empty')).not.toBeNull();
+
+    mockReceptionService.getWaitlist.and.returnValue(throwError(() => ({ status: 504 })));
+    component.loadEntries();
+    fixture.detectChanges();
+    expect(shown('waitlist-load-failed')).not.toBeNull();
+    expect(shown('waitlist-empty')).toBeNull();
+
+    mockReceptionService.getWaitlist.and.returnValue(of([]));
+    shown('waitlist-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('waitlist-load-failed')).toBeNull();
+    expect(shown('waitlist-empty')).not.toBeNull();
+  });
+
   it('r96: without the appointment capability the waiting list is read; nothing is added, offered or closed', () => {
     spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
     const closed = TestBed.createComponent(WaitlistPanelComponent);

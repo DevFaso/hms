@@ -49,6 +49,7 @@ import { DashPipe } from '../../shared/pipes/dash.pipe';
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 import { LocalDayService } from '../../shared/local-day.service';
 import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
+import { ListLoadFailedComponent } from '../../shared/list-load-failed/list-load-failed.component';
 type WaitlistStatus = 'ALL' | 'WAITING' | 'OFFERED' | 'CLOSED';
 /** Every status a waitlist entry can hold (ReceptionServiceImpl WAITLIST_STATUS_*). */
 const WAITLIST_STATUSES: readonly Exclude<WaitlistStatus, 'ALL'>[] = [
@@ -66,6 +67,7 @@ const OFFER_SLOT_IDS = ['waitlist-offer-slots'];
   selector: 'app-waitlist-panel',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     NumberEntryDirective,
     DateFieldDirective,
     DateTimePipe,
@@ -104,6 +106,8 @@ export class WaitlistPanelComponent implements OnInit {
   /* ── List state ─────────── */
   entries = signal<WaitlistEntryResponse[]>([]);
   loading = signal(false);
+  /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
+  readonly loadFailed = signal(false);
   statusFilter = signal<WaitlistStatus>('WAITING');
   readonly statusOptions: WaitlistStatus[] = ['ALL', 'WAITING', 'OFFERED', 'CLOSED'];
 
@@ -226,10 +230,13 @@ export class WaitlistPanelComponent implements OnInit {
     this.waitlistRows().subscribe({
       next: (list) => {
         this.entries.set(list);
+        this.loadFailed.set(false);
         this.loading.set(false);
         if (focusEntryId) this.focusEntry(focusEntryId);
       },
       error: () => {
+        // QA r117: the entries on screen stay, marked as possibly out of date.
+        this.loadFailed.set(true);
         this.toast.error(this.translate.instant('RECEPTION.LOAD_WAITLIST_FAILED'));
         this.loading.set(false);
       },

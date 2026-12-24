@@ -36,10 +36,13 @@
 
   <div class="workspace-strip">
     <p>
-      <strong>{{ queueLoading() ? '—' : workQueue().length }}</strong>{{ ' '
+      <!-- QA r117: no count until a read of the queue has answered; « 0 » after a failure was false. -->
+      @let queueCounted = !queueLoading() && queueLoaded();
+      <strong data-testid="queue-count">{{ queueCounted ? workQueue().length : '—' }}</strong>{{
+        ' '
       }}<span>{{
         'PHARMACY_WORKSPACE.LOADED_QUEUE'
-          | pluralKey: (queueLoading() ? 2 : workQueue().length)
+          | pluralKey: (queueCounted ? workQueue().length : 2)
           | translate
       }}</span>
     </p>
@@ -377,8 +380,17 @@
                 (confirmed)="confirmWitness($event)"
                 (expired)="confirmWitness(null)"
               />
-              @if (witnessCandidates().length === 0) {
-                <small class="field-hint">{{ 'PHARMACY.NO_WITNESS_HINT' | translate }}</small>
+              @if (witnessLoadFailed()) {
+                <!-- QA r117: a failed read is not « nobody can witness ». -->
+                <app-list-load-failed
+                  data-testid="witness-load-failed"
+                  [compact]="true"
+                  (retry)="loadWitnessCandidates()"
+                />
+              } @else if (witnessCandidates().length === 0) {
+                <small class="field-hint" data-testid="no-witness-hint">{{
+                  'PHARMACY.NO_WITNESS_HINT' | translate
+                }}</small>
               }
             </div>
           }
@@ -393,10 +405,14 @@
               {{ 'PHARMACY.SUBSTITUTION' | translate }}
             </label>
             @if (substitutionNamesNoProduct()) {
-              <!-- R117-D-12: a substitution names the product given in place of the prescribed one. -->
+              <!-- R117-D-12: a substitution names the product given in place of the prescribed one.
+                   QA r117: « choisissez dans la liste » only when the list offers a lot of another product. -->
               {{ ' '
               }}<small class="field-hint" role="alert" data-testid="substitution-same-product">{{
-                'PHARMACY.SUBSTITUTION_SAME_PRODUCT' | translate
+                (substitutionChoiceOffered()
+                  ? 'PHARMACY.SUBSTITUTION_SAME_PRODUCT'
+                  : 'PHARMACY.SUBSTITUTION_NONE_OFFERED'
+                ) | translate
               }}</small>
             }
           </div>
@@ -1059,10 +1075,13 @@
       }
     </div>
 
-    @if (queueLoading()) {
+    @if (queueLoading() || (!pharmaciesLoaded() && !queueLoadFailed())) {
       <div class="loading-bar"></div>
-    } @else if (workQueue().length === 0) {
-      <div class="empty-state">
+    } @else if (queueLoadFailed() && workQueue().length === 0) {
+      <!-- QA r117: a failed read says so, with a retry; never « Aucune ordonnance en attente ». -->
+      <app-list-load-failed data-testid="queue-load-failed" (retry)="retryWorkQueue()" />
+    } @else if (queueLoaded() && workQueue().length === 0) {
+      <div class="empty-state" data-testid="queue-empty">
         @if (queueSearchApplied()) {
           <span class="material-symbols-outlined" aria-hidden="true">search_off</span>
           <p data-testid="queue-search-empty">
@@ -1073,7 +1092,11 @@
           <p>{{ 'PHARMACY.NO_PENDING_RX' | translate }}</p>
         }
       </div>
-    } @else {
+    } @else if (workQueue().length > 0) {
+      @if (queueLoadFailed()) {
+        <!-- QA r117: the last refresh failed; the rows stay, said to be possibly out of date. -->
+        <app-list-load-failed data-testid="queue-stale" [stale]="true" (retry)="retryWorkQueue()" />
+      }
       <div
         class="table-responsive"
         tabindex="0"
@@ -1521,12 +1544,22 @@
 
     @if (dispensesLoading()) {
       <div class="loading-bar"></div>
-    } @else if (recentDispenses().length === 0) {
-      <div class="empty-state">
+    } @else if (dispensesLoadFailed() && recentDispenses().length === 0) {
+      <!-- QA r117: a failed read says so, with a retry; never « Aucune dispensation enregistrée ». -->
+      <app-list-load-failed data-testid="dispenses-load-failed" (retry)="retryRecentDispenses()" />
+    } @else if (dispensesLoaded() && recentDispenses().length === 0) {
+      <div class="empty-state" data-testid="dispenses-empty">
         <span class="material-symbols-outlined">info</span>
         <p>{{ 'PHARMACY.NO_DISPENSES_YET' | translate }}</p>
       </div>
-    } @else {
+    } @else if (recentDispenses().length > 0) {
+      @if (dispensesLoadFailed()) {
+        <app-list-load-failed
+          data-testid="dispenses-stale"
+          [stale]="true"
+          (retry)="retryRecentDispenses()"
+        />
+      }
       <div
         class="table-responsive"
         tabindex="0"

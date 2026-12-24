@@ -134,6 +134,15 @@
     </div>
   }
 
+  @if (!loading() && loadFailed()) {
+    <!-- QA r117: a failed read is not an empty work list. -->
+    <app-list-load-failed
+      data-testid="lab-results-load-failed"
+      [stale]="results().length > 0"
+      (retry)="loadResults()"
+    />
+  }
+
   @if (!loading() && filtered().length > 0) {
     <div
       class="data-table"
@@ -398,8 +407,8 @@
     </nav>
   }
 
-  @if (!loading() && filtered().length === 0) {
-    <div class="empty-state">
+  @if (!loading() && !(loadFailed() && results().length === 0) && filtered().length === 0) {
+    <div class="empty-state" data-testid="lab-results-empty">
       <span class="material-symbols-outlined empty-icon">biotech</span>
       @if (isSuperAdmin() && globalView() && !searchTerm) {
         <h3>{{ 'HOSPITAL_SCOPE.EMPTY_GLOBAL.LAB_RESULTS' | translate }}</h3>

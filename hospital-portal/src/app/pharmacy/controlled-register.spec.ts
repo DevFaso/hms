@@ -79,6 +79,24 @@ describe('ControlledRegisterComponent (QA D967)', () => {
     fixture.detectChanges();
   });
 
+  it('QA r117: pharmacies that could not be read are not « no pharmacy »; « Réessayer » reads them again', () => {
+    svc.listStores.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    const failed = TestBed.createComponent(ControlledRegisterComponent);
+    failed.detectChanges();
+    const el = failed.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('pharmacies-load-failed')).not.toBeNull();
+    expect(shown('no-pharmacy-hint')).toBeNull();
+
+    svc.listStores.and.returnValue(
+      of({ content: [{ id: 'ph-1', name: 'Pharmacie centrale' }] }) as never,
+    );
+    shown('pharmacies-load-failed')!.querySelector('button')!.click();
+    failed.detectChanges();
+    expect(shown('pharmacies-load-failed')).toBeNull();
+    expect(failed.componentInstance.pharmacies().length).toBe(1);
+  });
+
   it('loads the first pharmacy’s register for the month so far', () => {
     expect(svc.getControlledRegister).toHaveBeenCalledWith(
       'ph-1',

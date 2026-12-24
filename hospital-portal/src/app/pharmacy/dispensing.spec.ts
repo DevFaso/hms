@@ -269,6 +269,128 @@ describe('DispensingComponent', () => {
     expect(component.workQueue().length).toBe(1);
   });
 
+  describe('QA r117: a queue that could not be read is not an empty queue', () => {
+    const host = () => fixture.nativeElement as HTMLElement;
+    const shown = (testId: string) => host().querySelector(`[data-testid="${testId}"]`);
+    const emptyPage = () => of({ data: { content: [], totalPages: 0 } }) as never;
+    const refused = () => throwError(() => ({ status: 504 })) as never;
+    const reopen = () => {
+      fixture = TestBed.createComponent(DispensingComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+    };
+
+    it('a failed first read shows the failure with a retry, never « no prescription »', () => {
+      pharmacySvc.getDispenseWorkQueue.and.returnValue(refused());
+      reopen();
+
+      expect(shown('queue-load-failed')!.textContent).toContain('COMMON.LIST_LOAD_FAILED');
+      expect(shown('queue-load-failed')!.querySelector('[role="alert"]')).not.toBeNull();
+      expect(shown('queue-empty')).toBeNull();
+      expect(host().textContent).not.toContain('PHARMACY.NO_PENDING_RX');
+      // No count of a queue nobody read.
+      expect(shown('queue-count')!.textContent!.trim()).toBe('—');
+    });
+
+    it('« Réessayer » reads the queue again and shows its rows', () => {
+      pharmacySvc.getDispenseWorkQueue.and.returnValue(refused());
+      reopen();
+      pharmacySvc.getDispenseWorkQueue.and.returnValue(of(mockWorkQueue) as never);
+
+      shown('queue-load-failed')!.querySelector('button')!.click();
+      fixture.detectChanges();
+
+      expect(shown('queue-load-failed')).toBeNull();
+      expect(component.workQueue().length).toBe(1);
+      expect(host().querySelector('.queue-table')).not.toBeNull();
+      expect(shown('queue-count')!.textContent!.trim()).toBe('1');
+    });
+
+    it('a failed refresh keeps the rows on screen and says they may be out of date', () => {
+      pharmacySvc.getDispenseWorkQueue.and.returnValue(refused());
+      component.loadWorkQueue(true);
+      fixture.detectChanges();
+
+      expect(component.workQueue().length).toBe(1);
+      expect(host().querySelector('.queue-table')).not.toBeNull();
+      expect(shown('queue-stale')!.textContent).toContain('COMMON.LIST_STALE');
+      expect(shown('queue-load-failed')).toBeNull();
+      expect(shown('queue-empty')).toBeNull();
+
+      // The next read that answers clears the notice.
+      pharmacySvc.getDispenseWorkQueue.and.returnValue(of(mockWorkQueue) as never);
+      shown('queue-stale')!.querySelector('button')!.click();
+      fixture.detectChanges();
+      expect(shown('queue-stale')).toBeNull();
+    });
+
+    it('a failed read of another page drops the rows of the page before', () => {
+      pharmacySvc.getDispenseWorkQueue.and.returnValue(refused());
+      component.queuePage = 1;
+      component.loadWorkQueue();
+      fixture.detectChanges();
+
+      expect(component.workQueue()).toEqual([]);
+      expect(shown('queue-load-failed')).not.toBeNull();
+      expect(shown('queue-empty')).toBeNull();
+    });
+
+    it('a read that answers with no row shows the empty state, and no failure', () => {
+      pharmacySvc.getDispenseWorkQueue.and.returnValue(emptyPage());
+      component.loadWorkQueue();
+      fixture.detectChanges();
+
+      expect(shown('queue-empty')!.textContent).toContain('PHARMACY.NO_PENDING_RX');
+      expect(shown('queue-load-failed')).toBeNull();
+      expect(shown('queue-count')!.textContent!.trim()).toBe('0');
+
+      // An empty queue whose refresh then fails is no longer known to be empty.
+      pharmacySvc.getDispenseWorkQueue.and.returnValue(refused());
+      component.loadWorkQueue(true);
+      fixture.detectChanges();
+      expect(shown('queue-empty')).toBeNull();
+      expect(shown('queue-load-failed')).not.toBeNull();
+    });
+
+    it('pharmacies that could not be read leave a failure, and the retry reads them again', () => {
+      pharmacySvc.listStores.and.returnValue(refused());
+      reopen();
+
+      expect(shown('queue-load-failed')).not.toBeNull();
+      expect(shown('queue-empty')).toBeNull();
+
+      pharmacySvc.listStores.and.returnValue(of(mockPharmacies) as never);
+      shown('queue-load-failed')!.querySelector('button')!.click();
+      fixture.detectChanges();
+      expect(shown('queue-load-failed')).toBeNull();
+      expect(component.workQueue().length).toBe(1);
+    });
+
+    it('recent dispenses that could not be read are not « none yet »', () => {
+      pharmacySvc.listDispensesByPharmacy.and.returnValue(refused());
+      reopen();
+
+      expect(shown('dispenses-load-failed')).not.toBeNull();
+      expect(shown('dispenses-empty')).toBeNull();
+      expect(host().textContent).not.toContain('PHARMACY.NO_DISPENSES_YET');
+
+      pharmacySvc.listDispensesByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+      shown('dispenses-load-failed')!.querySelector('button')!.click();
+      fixture.detectChanges();
+      expect(shown('dispenses-empty')!.textContent).toContain('PHARMACY.NO_DISPENSES_YET');
+    });
+
+    it('witnesses that could not be read are not « nobody can witness »', () => {
+      pharmacySvc.listWitnessCandidates.and.returnValue(refused());
+      reopen();
+      expect(component.witnessLoadFailed()).toBeTrue();
+
+      pharmacySvc.listWitnessCandidates.and.returnValue(of({ data: [] }) as never);
+      component.loadWitnessCandidates();
+      expect(component.witnessLoadFailed()).toBeFalse();
+    });
+  });
+
   it('QA D2319: the queue search reads the whole queue for the term, from the first page', () => {
     const box = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
       '#queueSearch',
@@ -3562,6 +3684,20 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       fixture.detectChanges();
       expect(component.substitutionNamesNoProduct()).toBeTrue();
       expect(exists('substitution-same-product')).toBeTrue();
+      const hint = () =>
+        (fixture.nativeElement as HTMLElement)
+          .querySelector('[data-testid="substitution-same-product"]')!
+          .textContent!.trim();
+      expect(hint()).toBe('PHARMACY.SUBSTITUTION_SAME_PRODUCT');
+      // QA r117: with no lot of another product on the list, nothing is to be chosen from it.
+      component.stockLots.update((lots) => lots.filter((l) => l.id === 'own'));
+      fixture.detectChanges();
+      expect(hint()).toBe('PHARMACY.SUBSTITUTION_NONE_OFFERED');
+      component.stockLots.set([
+        { ...lot('own', '2099-01-31', 20), unitFits: true, productMatch: 'PRESCRIBED' },
+        { ...lot('generic', '2099-03-31', 20), unitFits: true, productMatch: 'EQUIVALENT' },
+      ]);
+      fixture.detectChanges();
       // Another product of the same molecule, strength and form is one.
       component.form.stockLotId = 'generic';
       component.onLotChange();

@@ -153,6 +153,42 @@ describe('TransfusionComponent', () => {
     component = TestBed.createComponent(TransfusionComponent).componentInstance;
   });
 
+  it('QA r117: requests and units that could not be read are not « none »; « Réessayer » reads them again', () => {
+    txSpy.listRequests.and.returnValue(throwError(() => ({ status: 504 })));
+    txSpy.listUnits.and.returnValue(throwError(() => ({ status: 504 })));
+    const fixture = TestBed.createComponent(TransfusionComponent);
+    const c = fixture.componentInstance;
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('requests-load-failed')).not.toBeNull();
+    expect(shown('requests-empty')).toBeNull();
+
+    txSpy.listRequests.and.returnValue(of([]));
+    shown('requests-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('requests-load-failed')).toBeNull();
+    expect(shown('requests-empty')).not.toBeNull();
+
+    c.tab.set('units');
+    c.loadUnits();
+    fixture.detectChanges();
+    expect(c.unitsLoadFailed()).toBeTrue();
+    expect(shown('units-load-failed')).not.toBeNull();
+    expect(shown('units-empty')).toBeNull();
+
+    // A failed refresh keeps the units on screen, said to be possibly out of date.
+    txSpy.listUnits.and.returnValue(of([mockUnit()]));
+    shown('units-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('units-load-failed')).toBeNull();
+    txSpy.listUnits.and.returnValue(throwError(() => ({ status: 504 })));
+    c.loadUnits();
+    fixture.detectChanges();
+    expect(c.units().length).toBe(1);
+    expect(shown('units-load-failed')!.textContent).toContain('COMMON.LIST_STALE');
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
   });

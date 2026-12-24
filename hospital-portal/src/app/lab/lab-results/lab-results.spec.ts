@@ -54,6 +54,26 @@ function mockResult(overrides: Record<string, unknown> = {}): Record<string, unk
 }
 
 describe('LabResultsComponent', () => {
+  it('QA r117: results that could not be read are not « no result »; « Réessayer » reads them again', () => {
+    const emptyPage = { data: { content: [], totalElements: 0, totalPages: 1, number: 0 } };
+    const results = () => httpMock.expectOne((r) => r.url === '/lab-results' && r.method === 'GET');
+    fixture.detectChanges();
+    results().flush('down', { status: 504, statusText: 'Gateway Timeout' });
+    httpMock.expectOne((r) => r.url === '/lab-orders' && r.method === 'GET').flush(emptyPage);
+    httpMock.expectOne((r) => r.url.includes('/assignments')).flush([]);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('lab-results-load-failed')).not.toBeNull();
+    expect(shown('lab-results-empty')).toBeNull();
+
+    shown('lab-results-load-failed')!.querySelector('button')!.click();
+    results().flush(emptyPage);
+    fixture.detectChanges();
+    expect(shown('lab-results-load-failed')).toBeNull();
+    expect(shown('lab-results-empty')).not.toBeNull();
+  });
+
   it('keeps critical severity visible while filter buttons announce their selected state', () => {
     fixture.detectChanges();
     flushInit([mockResult({ severityFlag: 'CRITICAL', released: false })]);

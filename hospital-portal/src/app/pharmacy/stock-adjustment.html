@@ -6,7 +6,14 @@
       <p class="page-subtitle">{{ 'PHARMACY.STOCK_ADJUSTMENT_SUBTITLE' | translate }}</p>
     </div>
     <div class="header-actions">
-      @if (pharmaciesLoaded() && pharmacies().length === 0) {
+      @if (pharmaciesLoadFailed()) {
+        <!-- QA r117: a failed read is not an empty choice of pharmacies. -->
+        <app-list-load-failed
+          data-testid="pharmacies-load-failed"
+          [compact]="true"
+          (retry)="loadPharmacies()"
+        />
+      } @else if (pharmaciesLoaded() && pharmacies().length === 0) {
         <p class="pharmacy-empty-hint" role="status" data-testid="no-pharmacy-hint">
           {{ 'PHARMACY.NO_PHARMACY_HINT' | translate }}
         </p>
@@ -196,8 +203,17 @@
                 [witnessId]="form.witnessedBy"
                 [candidates]="witnessCandidates()"
               />
-              @if (witnessCandidates().length === 0) {
-                <small class="field-hint">{{ 'PHARMACY.NO_WITNESS_HINT' | translate }}</small>
+              @if (witnessLoadFailed()) {
+                <!-- QA r117: a failed read is not « nobody can witness ». -->
+                <app-list-load-failed
+                  data-testid="witness-load-failed"
+                  [compact]="true"
+                  (retry)="loadWitnessCandidates()"
+                />
+              } @else if (witnessCandidates().length === 0) {
+                <small class="field-hint" data-testid="no-witness-hint">{{
+                  'PHARMACY.NO_WITNESS_HINT' | translate
+                }}</small>
               }
             </div>
           </div>

@@ -51,6 +51,7 @@ import {
   isMobileMoney,
 } from '../../shared/mobile-money-operator';
 import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
+import { ListLoadFailedComponent } from '../../shared/list-load-failed/list-load-failed.component';
 
 interface OpenInvoice {
   id: string;
@@ -66,6 +67,7 @@ interface OpenInvoice {
   selector: 'app-payment-pending-panel',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     NumberEntryDirective,
     DashPipe,
     CommonModule,
@@ -141,6 +143,10 @@ export class PaymentPendingPanelComponent {
   /** Billing plan PR 11 (QA D2430): one key per opening of the collect dialog, sent with every press. */
   payKey: string | undefined;
   loadingInvoices = signal(false);
+  /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
+  readonly invoicesLoadFailed = signal(false);
+  /** The patient whose invoices were last asked for; « Réessayer » asks again for the same one. */
+  private invoicesPatientId = '';
   /**
    * QA D1321 (round 29): what the patient declared on the selected invoice and
    * staff have not confirmed yet. The dialog says it, prefills only what is
@@ -193,7 +199,13 @@ export class PaymentPendingPanelComponent {
     return inv ? Math.max(this.balanceOf(inv) - this.pending(), 0) : null;
   }
 
+  /** QA r117: « Réessayer » after the patient's invoices could not be read. */
+  retryInvoices(): void {
+    if (this.invoicesPatientId) this.loadInvoices(this.invoicesPatientId);
+  }
+
   private loadInvoices(patientId: string): void {
+    this.invoicesPatientId = patientId;
     this.loadingInvoices.set(true);
     // QA D1347: every invoice of the patient (all pages), not the 20 newest —
     // an older open invoice was never offered for payment.
@@ -216,9 +228,14 @@ export class PaymentPendingPanelComponent {
         );
         this.openInvoices.set(open);
         if (open.length === 1) this.selectInvoice(open[0].id);
+        this.invoicesLoadFailed.set(false);
         this.loadingInvoices.set(false);
       },
       error: () => {
+        // QA r117: nothing is offered that could not be read, and the desk is told the read
+        // failed: « aucune facture ouverte » would send away a patient who owes.
+        this.openInvoices.set([]);
+        this.invoicesLoadFailed.set(true);
         this.toast.error(this.translate.instant('RECEPTION.LOAD_INVOICES_FAILED'));
         this.loadingInvoices.set(false);
       },

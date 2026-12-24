@@ -26,9 +26,17 @@
       <span class="material-symbols-outlined spin">progress_activity</span>
       {{ 'COMMON.LOADING' | translate }}
     </div>
+  } @else if (loadFailed() && recalls().length === 0) {
+    <!-- QA r117: a failed read is not « no recall ». -->
+    <app-list-load-failed data-testid="recalls-load-failed" (retry)="loadRecalls()" />
   } @else if (recalls().length === 0) {
-    <div class="empty-state">{{ 'RECEPTION.NO_RECALLS' | translate }}</div>
+    <div class="empty-state" data-testid="recalls-empty">
+      {{ 'RECEPTION.NO_RECALLS' | translate }}
+    </div>
   } @else {
+    @if (loadFailed()) {
+      <app-list-load-failed data-testid="recalls-stale" [stale]="true" (retry)="loadRecalls()" />
+    }
     <table class="recalls-table">
       <thead>
         <tr>

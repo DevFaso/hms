@@ -83,6 +83,7 @@ import { invalidDateInputs, refuseInvalidDates } from '../shared/forms/date-subm
 import { LocalDayService } from '../shared/local-day.service';
 import { TimeFieldDirective } from '../shared/forms/time-field.directive';
 import { RevealOnShowDirective } from '../shared/a11y/reveal-on-show.directive';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 /** The cancellation reason's field (QA D1098), marked when it is refused. */
 const CANCEL_REASON_ID = 'imaging-cancel-reason';
 
@@ -229,6 +230,7 @@ const ORDER_FIELD_LABELS: Readonly<Record<string, string>> = {
   selector: 'app-imaging',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     RevealOnShowDirective,
     TimeFieldDirective,
     DateFieldDirective,
@@ -291,6 +293,8 @@ export class ImagingComponent implements OnInit {
   orders = signal<ImagingOrderResponse[]>([]);
   filtered = signal<ImagingOrderResponse[]>([]);
   loading = signal(true);
+  /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
+  readonly loadFailed = signal(false);
   searchTerm = '';
   /** r44: the ordered-on range (yyyy-MM-dd, the reader's calendar), '' = open. */
   dateFrom = '';
@@ -1466,9 +1470,12 @@ export class ImagingComponent implements OnInit {
       next: (list) => {
         this.orders.set(Array.isArray(list) ? list : []);
         this.applyFilter();
+        this.loadFailed.set(false);
         this.loading.set(false);
       },
       error: () => {
+        // QA r117: the orders on screen stay, marked as possibly out of date.
+        this.loadFailed.set(true);
         this.toast.error(this.translate.instant('IMAGING.ORDERS_LOAD_ERROR'));
         this.loading.set(false);
       },

@@ -55,6 +55,7 @@ import { deltaPrecision, previousObservation } from '../shared/result-evolution'
 import { criticalAtEntry, CriticalEntryVerdict } from '../shared/lab-critical-entry';
 import { LabPanelValuesComponent } from '../shared/lab-panel-values.component';
 import { DateTimeFieldComponent } from '../../shared/forms/date-time-field.component';
+import { ListLoadFailedComponent } from '../../shared/list-load-failed/list-load-failed.component';
 /**
  * D49: the order code the API sends is the order's UUID. Readers get its first
  * eight characters, enough to tell two orders apart on one screen.
@@ -82,6 +83,7 @@ const ORDER_STATUSES_WITHOUT_NEW_RESULT: ReadonlySet<string> = new Set([
   selector: 'app-lab-results',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     DateTimeFieldComponent,
     LabPanelValuesComponent,
     ResultEvolutionComponent,
@@ -179,6 +181,8 @@ export class LabResultsComponent implements OnInit {
   protected readonly globalView = this.roleContext.globalView;
 
   loading = signal(true);
+  /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
+  readonly loadFailed = signal(false);
   results = signal<LabResultResponse[]>([]);
   filtered = signal<LabResultResponse[]>([]);
   pageSize = signal(10);
@@ -910,9 +914,12 @@ export class LabResultsComponent implements OnInit {
         this.results.set(list);
         this.computeStats(list);
         this.applyFilter(false);
+        this.loadFailed.set(false);
         this.loading.set(false);
       },
       error: () => {
+        // QA r117: the results on screen stay, marked as possibly out of date.
+        this.loadFailed.set(true);
         this.toast.error(this.translate.instant('LAB_RESULTS.LOAD_ERROR'));
         this.loading.set(false);
       },

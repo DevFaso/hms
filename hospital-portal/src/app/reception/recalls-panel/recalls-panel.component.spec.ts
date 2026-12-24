@@ -100,6 +100,24 @@ describe('RecallsPanelComponent', () => {
     fixture.detectChanges();
   });
 
+  it('QA r117: recalls that could not be read are not « none »; « Réessayer » reads them again', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('recalls-empty')).not.toBeNull();
+
+    mockReceptionService.getRecalls.and.returnValue(throwError(() => ({ status: 504 })));
+    component.loadRecalls();
+    fixture.detectChanges();
+    expect(shown('recalls-load-failed')).not.toBeNull();
+    expect(shown('recalls-empty')).toBeNull();
+
+    mockReceptionService.getRecalls.and.returnValue(of([]));
+    shown('recalls-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('recalls-load-failed')).toBeNull();
+    expect(shown('recalls-empty')).not.toBeNull();
+  });
+
   it('r96: without the appointment capability the recalls are read; nothing is added, closed or cancelled', () => {
     spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
     const closed = TestBed.createComponent(RecallsPanelComponent);

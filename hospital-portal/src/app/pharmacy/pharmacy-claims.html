@@ -22,7 +22,9 @@
   </header>
   <div class="workspace-strip">
     <p>
-      <strong>{{ loading() ? '—' : claims().length }}</strong>{{ ' '
+      <strong>{{
+        loading() || (loadFailed() && claims().length === 0) ? '—' : claims().length
+      }}</strong>{{ ' '
       }}<span>{{
         'PHARMACY_WORKSPACE.LOADED_CLAIMS' | pluralKey: claims().length | translate
       }}</span>
@@ -58,8 +60,16 @@
   @if (loading()) {
     <p class="hint">{{ 'COMMON.LOADING' | translate }}</p>
   }
-  @if (!loading() && filtered().length === 0) {
-    <div class="claims-empty" role="status">
+  @if (!loading() && loadFailed()) {
+    <!-- QA r117: a failed read is not « no claim ». -->
+    <app-list-load-failed
+      data-testid="claims-load-failed"
+      [stale]="claims().length > 0"
+      (retry)="load()"
+    />
+  }
+  @if (!loading() && !(loadFailed() && claims().length === 0) && filtered().length === 0) {
+    <div class="claims-empty" role="status" data-testid="claims-empty">
       <span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>
       <h2>{{ 'PHARMACY_CLAIMS.EMPTY' | translate }}</h2>
       <p>

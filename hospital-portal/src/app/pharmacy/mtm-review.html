@@ -126,12 +126,18 @@
 
   @if (loading()) {
     <div class="loading-bar"></div>
+  } @else if (loadFailed() && reviews().length === 0) {
+    <!-- QA r117: a failed read is not « no review ». -->
+    <app-list-load-failed data-testid="mtm-load-failed" (retry)="loadReviews()" />
   } @else if (reviews().length === 0) {
-    <div class="empty-state">
+    <div class="empty-state" data-testid="mtm-empty">
       <span class="material-symbols-outlined empty-icon">medication</span>
       <h3>{{ 'PHARMACY.MTM_EMPTY' | translate }}</h3>
     </div>
   } @else {
+    @if (loadFailed()) {
+      <app-list-load-failed data-testid="mtm-stale" [stale]="true" (retry)="loadReviews()" />
+    }
     <div class="table-wrapper">
       <table class="data-table">
         <thead>

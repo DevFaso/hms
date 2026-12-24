@@ -112,6 +112,34 @@ describe('ImagingComponent', () => {
     component = TestBed.createComponent(ImagingComponent).componentInstance;
   });
 
+  it('QA r117: orders that could not be read are not « no order »; a failed refresh keeps the rows', () => {
+    const fixture = TestBed.createComponent(ImagingComponent);
+    const c = fixture.componentInstance;
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(c.orders().length).toBe(3);
+
+    imagingSpy.getAllOrders.and.returnValue(throwError(() => ({ status: 504 })));
+    c.load();
+    fixture.detectChanges();
+    expect(c.orders().length).toBe(3);
+    expect(shown('imaging-orders-load-failed')!.textContent).toContain('COMMON.LIST_STALE');
+
+    // With nothing read at all, the failure is the whole list: never the empty state.
+    c.orders.set([]);
+    c.filtered.set([]);
+    fixture.detectChanges();
+    expect(shown('imaging-orders-load-failed')!.textContent).toContain('COMMON.LIST_LOAD_FAILED');
+    expect(shown('imaging-orders-empty')).toBeNull();
+
+    imagingSpy.getAllOrders.and.returnValue(of([]));
+    shown('imaging-orders-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('imaging-orders-load-failed')).toBeNull();
+    expect(shown('imaging-orders-empty')).not.toBeNull();
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
   });

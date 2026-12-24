@@ -232,8 +232,16 @@
         <p>{{ 'IMAGING.LOADING' | translate }}</p>
       </div>
     }
-    @if (!loading() && filtered().length === 0) {
-      <div class="empty-state">
+    @if (!loading() && loadFailed()) {
+      <!-- QA r117: a failed read is not an empty work list. -->
+      <app-list-load-failed
+        data-testid="imaging-orders-load-failed"
+        [stale]="orders().length > 0"
+        (retry)="load()"
+      />
+    }
+    @if (!loading() && !(loadFailed() && orders().length === 0) && filtered().length === 0) {
+      <div class="empty-state" data-testid="imaging-orders-empty">
         <span class="material-symbols-outlined empty-icon">radiology</span>
         <h3>{{ 'IMAGING.NO_ORDERS_FOUND' | translate }}</h3>
         <p>{{ 'IMAGING.ORDERS_WILL_APPEAR' | translate }}</p>

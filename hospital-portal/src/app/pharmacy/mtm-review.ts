@@ -30,6 +30,7 @@ import { InlineDiscardAskComponent } from '../shared/a11y/inline-discard-ask.com
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { refuseFields } from '../shared/forms/invalid-fields';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 /**
  * P-09: MTM (Medication Therapy Management) review screen — pharmacist-led
  * chronic disease review, adherence counselling flag, polypharmacy alert,
@@ -43,6 +44,7 @@ const MTM_FIELD_IDS = ['mtmPatient'];
   selector: 'app-mtm-review',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     DateFieldDirective,
     DateTimePipe,
     SubmitGuardDirective,
@@ -77,6 +79,8 @@ export class MtmReviewComponent implements OnInit {
 
   reviews = signal<MtmReviewResponse[]>([]);
   loading = signal(false);
+  /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
+  readonly loadFailed = signal(false);
   saving = signal(false);
 
   // Form state
@@ -129,9 +133,12 @@ export class MtmReviewComponent implements OnInit {
       .subscribe({
         next: (reviews) => {
           this.reviews.set(reviews);
+          this.loadFailed.set(false);
           this.loading.set(false);
         },
         error: () => {
+          // QA r117: the reviews on screen stay, marked as possibly out of date.
+          this.loadFailed.set(true);
           this.loading.set(false);
           this.toast.error(this.translate.instant('PHARMACY.MTM_LOAD_FAILED'));
         },

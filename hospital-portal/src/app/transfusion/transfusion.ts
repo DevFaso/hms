@@ -70,6 +70,7 @@ import { LocalDayService } from '../shared/local-day.service';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 import { injectUnreadableNumberCheck } from '../shared/forms/number-entry';
 import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
 
 /**
@@ -84,6 +85,7 @@ type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
   selector: 'app-transfusion',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     NumberEntryDirective,
     RevealOnArrivalDirective,
     DateTimeFieldComponent,
@@ -128,6 +130,9 @@ export class TransfusionComponent implements OnInit {
   /** QA R109-05: the tab a link named (`?tab=units`), until it is scrolled into view and focused. */
   readonly arrivalTab = signal<Tab | null>(null);
   loading = signal(false);
+  /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
+  readonly requestsLoadFailed = signal(false);
+  readonly unitsLoadFailed = signal(false);
 
   requests = signal<TransfusionRequestResponse[]>([]);
   requestStatusFilter = signal<TransfusionRequestStatus | ''>('');
@@ -486,9 +491,12 @@ export class TransfusionComponent implements OnInit {
         next: (list) => {
           this.requests.set(list ?? []);
           this.requestsLoaded.set(true);
+          this.requestsLoadFailed.set(false);
           this.loading.set(false);
         },
         error: () => {
+          // QA r117: the requests on screen stay, marked as possibly out of date.
+          this.requestsLoadFailed.set(true);
           this.toast.error(this.translate.instant('TRANSFUSION.LOAD_ERROR'));
           this.loading.set(false);
         },
@@ -808,9 +816,12 @@ export class TransfusionComponent implements OnInit {
           if (request !== this.unitRequest) return;
           this.units.set(list ?? []);
           this.unitsLoaded.set(true);
+          this.unitsLoadFailed.set(false);
         },
         error: () => {
           if (request !== this.unitRequest) return;
+          // QA r117: the units on screen stay, marked as possibly out of date.
+          this.unitsLoadFailed.set(true);
           this.toast.error(this.translate.instant('TRANSFUSION.LOAD_ERROR'));
         },
       });
