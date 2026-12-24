@@ -205,8 +205,16 @@ export class MedicationCatalogComponent implements OnInit {
   }
 
   private ownerFilterParams(): MedicationCatalogOwnerFilter | undefined {
-    // The server lists one class across the whole scope: the search and the owner are then not applied.
-    if (this.unclassifiedOnly) return { dispensingClass: 'UNCLASSIFIED' };
+    // « Unclassified only » narrows within the owner filter and the search box, never instead of them.
+    const byClass: MedicationCatalogOwnerFilter = this.unclassifiedOnly
+      ? { dispensingClass: 'UNCLASSIFIED' }
+      : {};
+    const owner = this.ownerParams();
+    if (!owner && !this.unclassifiedOnly) return undefined;
+    return { ...owner, ...byClass };
+  }
+
+  private ownerParams(): MedicationCatalogOwnerFilter | undefined {
     if (!this.inGlobalView() || !this.ownerFilter) return undefined;
     if (this.ownerFilter === 'NATIONAL' || this.ownerFilter === 'HOSPITAL') {
       return { owner: this.ownerFilter };
@@ -415,15 +423,9 @@ export class MedicationCatalogComponent implements OnInit {
     this.loadFailed.set(false);
     this.loading.set(true);
     const filter = this.ownerFilterParams();
-    const obs =
-      this.searchTerm.trim() && !this.unclassifiedOnly
-        ? this.svc.searchMedications(
-            this.searchTerm.trim(),
-            this.currentPage,
-            this.pageSize,
-            filter,
-          )
-        : this.svc.listMedications(this.currentPage, this.pageSize, filter);
+    const obs = this.searchTerm.trim()
+      ? this.svc.searchMedications(this.searchTerm.trim(), this.currentPage, this.pageSize, filter)
+      : this.svc.listMedications(this.currentPage, this.pageSize, filter);
 
     obs.subscribe({
       next: (page) => {

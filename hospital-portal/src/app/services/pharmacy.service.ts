@@ -64,7 +64,7 @@ export const MEDICATION_DISPENSING_CLASSES: readonly MedicationDispensingClass[]
 export interface MedicationCatalogOwnerFilter {
   owner?: MedicationCatalogScope | null;
   hospitalId?: string | null;
-  /** QA r117: only the entries of this dispensing class (the list endpoint; the owner is then not applied). */
+  /** QA r117: only the entries of this dispensing class, within the owner filter and the search. */
   dispensingClass?: MedicationDispensingClass | null;
 }
 

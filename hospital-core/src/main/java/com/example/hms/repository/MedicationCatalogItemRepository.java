@@ -82,44 +82,43 @@ public interface MedicationCatalogItemRepository extends JpaRepository<Medicatio
     /**
      * QA r117 (V779): the active catalogue as {@link #findActivePage} reads it (the hospital's own entries and the
      * national list; every tenant's for the super-admin's global view), narrowed to one dispensing class, so that
-     * a pharmacist works through the entries nobody classified yet.
+     * a pharmacist works through the entries nobody classified yet. The owner filter and the search box narrow it
+     * further, as they narrow the list: {@code owner} is {@code NATIONAL}, {@code HOSPITAL} or {@code ANY}, and a
+     * blank search matches every row. Nothing here widens the scope.
      */
-    @Query(value = """
-        SELECT m FROM MedicationCatalogItem m
-        WHERE m.active = true
-          AND m.dispensingClass = :dispensingClass
-          AND (:hospitalId IS NULL
-               OR m.hospital IS NULL
-               OR m.hospital.id = :hospitalId)
-        ORDER BY LOWER(m.nameFr)
-        """,
-        countQuery = """
-        SELECT COUNT(m) FROM MedicationCatalogItem m
-        WHERE m.active = true
-          AND m.dispensingClass = :dispensingClass
-          AND (:hospitalId IS NULL
-               OR m.hospital IS NULL
-               OR m.hospital.id = :hospitalId)
-        """)
-    Page<MedicationCatalogItem> findActivePageByDispensingClass(
+    default Page<MedicationCatalogItem> searchActiveByDispensingClass(
+            UUID hospitalId, com.example.hms.enums.MedicationDispensingClass dispensingClass, String owner,
+            String search, Pageable pageable) {
+        return searchActiveByDispensingClassAndPattern(hospitalId, dispensingClass, owner == null ? "ANY" : owner,
+            searchPattern(search), pageable);
+    }
+
+    @Query("SELECT m FROM MedicationCatalogItem m WHERE m.active = true "
+         + "AND m.dispensingClass = :dispensingClass "
+         + "AND (:hospitalId IS NULL OR m.hospital IS NULL OR m.hospital.id = :hospitalId) "
+         + "AND (:owner = 'ANY' OR (:owner = 'NATIONAL' AND m.hospital IS NULL) "
+         + "OR (:owner = 'HOSPITAL' AND m.hospital IS NOT NULL)) "
+         + "AND " + SEARCH_MATCH + " ORDER BY LOWER(m.nameFr)")
+    Page<MedicationCatalogItem> searchActiveByDispensingClassAndPattern(
         @Param("hospitalId") UUID hospitalId,
         @Param("dispensingClass") com.example.hms.enums.MedicationDispensingClass dispensingClass,
+        @Param("owner") String owner,
+        @Param("pattern") String pattern,
         Pageable pageable);
 
-    /** QA r117: the active entries one hospital prescribes and sells from (its own and the national list). */
-    @Query("""
-        SELECT COUNT(m) FROM MedicationCatalogItem m
-        WHERE m.active = true AND (m.hospital IS NULL OR m.hospital.id = :hospitalId)
-        """)
-    long countActiveAt(@Param("hospitalId") UUID hospitalId);
+    /**
+     * QA r117: the active entries a hospital's administrator can classify: the hospital's own. The national list
+     * is the platform's to classify, so it is not counted against the hospital.
+     */
+    @Query("SELECT COUNT(m) FROM MedicationCatalogItem m WHERE m.active = true AND m.hospital.id = :hospitalId")
+    long countActiveOwnedBy(@Param("hospitalId") UUID hospitalId);
 
-    /** QA r117: of {@link #countActiveAt}, those still in {@code dispensingClass}. */
+    /** QA r117: of {@link #countActiveOwnedBy}, those still in {@code dispensingClass}. */
     @Query("""
         SELECT COUNT(m) FROM MedicationCatalogItem m
-        WHERE m.active = true AND m.dispensingClass = :dispensingClass
-          AND (m.hospital IS NULL OR m.hospital.id = :hospitalId)
+        WHERE m.active = true AND m.dispensingClass = :dispensingClass AND m.hospital.id = :hospitalId
         """)
-    long countActiveAtByDispensingClass(
+    long countActiveOwnedByAndDispensingClass(
         @Param("hospitalId") UUID hospitalId,
         @Param("dispensingClass") com.example.hms.enums.MedicationDispensingClass dispensingClass);
 

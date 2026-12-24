@@ -193,6 +193,11 @@ export class CounterSaleComponent implements OnInit {
   paperPrescriberName = '';
   paperPrescriptionDate = '';
   paperPrescriberReference = '';
+  /**
+   * The server asked for the paper prescription of a medicine this page still lists as freely sold (its
+   * class changed since the list was read): the fields are shown and required until the list is re-read.
+   */
+  private readonly paperPrescriptionAsked = signal(false);
   private readonly localDay = inject(LocalDayService);
   /** The latest date a paper prescription can carry: today, read at each check (it follows midnight). */
   get today(): string {
@@ -233,8 +238,8 @@ export class CounterSaleComponent implements OnInit {
   );
 
   /** QA r117: the basket holds a medicine sold only against a prescription: the sale must state it. */
-  readonly paperPrescriptionRequired = computed(() =>
-    this.lines().some((l) => this.prescriptionOnly(l.item)),
+  readonly paperPrescriptionRequired = computed(
+    () => this.paperPrescriptionAsked() || this.lines().some((l) => this.prescriptionOnly(l.item)),
   );
 
   /** QA r117: the prescription fields are shown: required, or offered for an unclassified medicine. */
@@ -281,6 +286,7 @@ export class CounterSaleComponent implements OnInit {
     this.scopeVersion++;
     this.inventoryItems.set([]);
     this.lines.set([]);
+    this.clearPaperPrescription();
     this.lotsByItem.set({});
     this.lotsState.set({});
     this.searchTerm.set('');
@@ -303,6 +309,7 @@ export class CounterSaleComponent implements OnInit {
         if (scope !== this.scopeVersion) return;
         this.inventoryItems.set(items);
         this.itemsLoading.set(false);
+        this.refreshBasketItems(items);
       },
       error: () => {
         if (scope !== this.scopeVersion) return;
@@ -385,6 +392,32 @@ export class CounterSaleComponent implements OnInit {
   removeLine(line: BasketLine): void {
     if (this.unsettledRequest()) return;
     this.lines.update((list) => list.filter((l) => l.key !== line.key));
+    // A prescription belongs to the basket it was shown for: once no line asks for it, it is forgotten,
+    // so that it never follows the next customer's basket.
+    if (this.lines().length === 0) this.clearPaperPrescription();
+    else if (!this.paperPrescriptionOffered()) this.forgetPaperPrescriptionFields();
+  }
+
+  /** The paper prescription of this basket, forgotten: its fields and the server's request for it. */
+  private clearPaperPrescription(): void {
+    this.paperPrescriptionAsked.set(false);
+    this.forgetPaperPrescriptionFields();
+  }
+
+  private forgetPaperPrescriptionFields(): void {
+    this.paperPrescriberName = '';
+    this.paperPrescriptionDate = '';
+    this.paperPrescriberReference = '';
+  }
+
+  /** The basket's lines follow the re-read list, so a class changed meanwhile shows on them. */
+  private refreshBasketItems(items: InventoryItemResponse[]): void {
+    if (this.receipt()) return;
+    const fresh = new Map(items.map((i) => [i.id, i]));
+    // In place, as the form edits a line: its controls and pending lot reads keep the same object.
+    for (const line of this.lines()) line.item = fresh.get(line.item.id) ?? line.item;
+    this.lines.update((list) => [...list]);
+    this.paperPrescriptionAsked.set(false);
   }
 
   loadLots(itemId: string): void {
@@ -566,6 +599,8 @@ export class CounterSaleComponent implements OnInit {
           this.receiptDuplicate.set(false);
           this.receipt.set(sale);
           this.toast.success(this.translate.instant('PHARMACY_SALE.SAVED'));
+          // Recorded: the prescription stays on the receipt, not in the form of the next sale.
+          this.clearPaperPrescription();
           this.lotsByItem.set({});
           this.lotsState.set({});
           this.loadItems();
@@ -585,10 +620,26 @@ export class CounterSaleComponent implements OnInit {
             const message = refusalReason(err) ?? this.translate.instant('PHARMACY_SALE.FAILED');
             this.serverError.set(message);
             this.toast.error(message);
-            this.markServerRefusal(err);
+            if (this.asksUnshownPaperPrescription(err)) {
+              // The class changed since the list was read: show the fields, re-read the classes, then
+              // mark the field once it is on screen.
+              this.paperPrescriptionAsked.set(true);
+              this.loadItems();
+              setTimeout(() => this.markServerRefusal(err));
+            } else {
+              this.markServerRefusal(err);
+            }
           }
         },
       });
+  }
+
+  /** The server refused on a paper-prescription field this page was not showing. */
+  private asksUnshownPaperPrescription(err: unknown): boolean {
+    if (this.paperPrescriptionOffered()) return false;
+    const fieldErrors = (err as { error?: { fieldErrors?: unknown } } | null)?.error?.fieldErrors;
+    if (!fieldErrors || typeof fieldErrors !== 'object') return false;
+    return 'paperPrescriberName' in fieldErrors || 'paperPrescriptionDate' in fieldErrors;
   }
 
   /** QA r117: the paper prescription as sent; nothing when its fields are not shown or left empty. */
@@ -767,9 +818,7 @@ export class CounterSaleComponent implements OnInit {
     this.mobileMoneyOperator = null;
     this.referenceNumber = '';
     this.notes = '';
-    this.paperPrescriberName = '';
-    this.paperPrescriptionDate = '';
-    this.paperPrescriberReference = '';
+    this.clearPaperPrescription();
     this.searchTerm.set('');
     this.serverError.set(null);
     this.unsettledRequest.set(null);

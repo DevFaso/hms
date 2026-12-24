@@ -18302,8 +18302,8 @@
         },
         "MEDICINE_CLASSES": {
           "TITLE": "Médicaments classés pour le comptoir",
-          "DONE": "Médicaments classés (vente libre ou sur ordonnance) : {{count}} / {{total}}",
-          "TODO": "Médicaments classés (vente libre ou sur ordonnance) : {{count}} / {{total}}. Dans le catalogue, cochez « Non classés seulement » et classez chaque médicament."
+          "DONE": "Médicaments de votre établissement classés (vente libre ou sur ordonnance) : {{count}} / {{total}}. Les médicaments de la liste nationale sont classés par la plateforme.",
+          "TODO": "Médicaments de votre établissement classés (vente libre ou sur ordonnance) : {{count}} / {{total}}. Dans le catalogue, cochez « Non classés seulement » et classez chaque médicament de votre établissement. Les médicaments de la liste nationale sont classés par la plateforme."
         },
         "LAB_TESTS": {
           "TITLE": "Examens de laboratoire",

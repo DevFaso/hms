@@ -344,6 +344,16 @@ describe('MedicationCatalogComponent: save, tag and deactivate (r66 D2901)', () 
     );
     expect(unclassified.request.params.get('dispensingClass')).toBe('UNCLASSIFIED');
     unclassified.flush(page([zidovudine]));
+
+    // Review of #1812: the search box narrows within the filter instead of being ignored.
+    component.searchTerm = 'zido';
+    component.loadItems();
+    const searched = http.expectOne(
+      (r) => r.method === 'GET' && r.url === '/medication-catalog/search',
+    );
+    expect(searched.request.params.get('q')).toBe('zido');
+    expect(searched.request.params.get('dispensingClass')).toBe('UNCLASSIFIED');
+    searched.flush(page([zidovudine]));
   });
 
   it('proposes a new medicine with its reason: 202, a version awaiting approval, never "created"', () => {

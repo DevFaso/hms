@@ -18302,8 +18302,8 @@
         },
         "MEDICINE_CLASSES": {
           "TITLE": "Medicamentos clasificados para el mostrador",
-          "DONE": "Medicamentos clasificados (venta libre o con receta): {{count}} / {{total}}",
-          "TODO": "Medicamentos clasificados (venta libre o con receta): {{count}} / {{total}}. En el catálogo, marque « Solo sin clasificar » y clasifique cada medicamento."
+          "DONE": "Medicamentos de su establecimiento clasificados (venta libre o con receta): {{count}} / {{total}}. Los medicamentos de la lista nacional los clasifica la plataforma.",
+          "TODO": "Medicamentos de su establecimiento clasificados (venta libre o con receta): {{count}} / {{total}}. En el catálogo, marque « Solo sin clasificar » y clasifique cada medicamento de su establecimiento. Los medicamentos de la lista nacional los clasifica la plataforma."
         },
         "LAB_TESTS": {
           "TITLE": "Pruebas de laboratorio",

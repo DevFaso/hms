@@ -177,9 +177,11 @@ public class MedicationCatalogItemServiceImpl implements MedicationCatalogItemSe
     @Override
     @Transactional(readOnly = true)
     public Page<MedicationCatalogItemResponseDTO> listByDispensingClass(UUID hospitalId,
-            com.example.hms.enums.MedicationDispensingClass dispensingClass, Pageable pageable) {
+            com.example.hms.enums.MedicationDispensingClass dispensingClass, MedicationCatalogScope owner,
+            String query, Pageable pageable) {
         // A null scope is the verified super-admin's global view, as on list and search.
-        return withPending(catalogRepository.findActivePageByDispensingClass(hospitalId, dispensingClass, pageable));
+        return withPending(catalogRepository.searchActiveByDispensingClass(hospitalId, dispensingClass,
+            owner == null ? null : owner.name(), query, pageable));
     }
 
     @Override
