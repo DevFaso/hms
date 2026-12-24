@@ -27,14 +27,12 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
 
     /**
      * Review of #1788: a query for one clinician's work names their staff record ({@code :staffId}) and matches the
-     * PERSON, at one hospital. A person has a record per hospital, and a record can move to another one: matched by
+     * PERSON, at the hospital given: never at the record's own, which another request may be moving. A person has a
+     * record per hospital, and a record can move to another one: matched by
      * record, their work at the former hospital shows at the new one, and stays unanswered where it was done.
      * {@code StaffKeyedReadsGuardTest} fails on a new query that matches the record.
      */
     String PERSON = " = (SELECT own.user.id FROM Staff own WHERE own.id = :staffId)";
-
-    /** The hospital of the staff record {@code :staffId}, for a query that takes no hospital of its own. */
-    String ITS_HOSPITAL = " = (SELECT own.hospital.id FROM Staff own WHERE own.id = :staffId)";
 
 
     /**
@@ -64,6 +62,15 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM Staff s WHERE s.user.id = (SELECT own.user.id FROM Staff own WHERE own.id = :id) ORDER BY s.id")
     List<Staff> lockAllOfSamePerson(@Param("id") UUID id);
+
+    /**
+     * The same for several people at once, all in one id order. A transaction that goes on to
+     * {@link #lockAllOfSamePerson} takes these first: holding one record alone, it would wait for another that a
+     * booking of the same person holds while waiting for this one.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Staff s WHERE s.user.id IN (SELECT own.user.id FROM Staff own WHERE own.id IN :ids) ORDER BY s.id")
+    List<Staff> lockAllOfSamePeople(@Param("ids") Collection<UUID> ids);
 
     /**
      * QA r112 R112-02: staff rows no longer active for new work (the rule of {@link #isActivePractitionerNow},
@@ -170,6 +177,9 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
 
     /** Review of #1732, round 12: is this staff member of this hospital (active or not)? Asked before locking them. */
     boolean existsByIdAndHospital_Id(UUID id, UUID hospitalId);
+
+    /** Whether the record is this account's own, at whatever hospital it is now; ask {@code StaffRecords.isTheirs}. */
+    boolean existsByIdAndUser_Id(UUID id, UUID userId);
 
     /** QA D4282: an active staff row, only when it belongs to {@code hospitalId}. */
     Optional<Staff> findByIdAndHospital_IdAndActiveTrue(UUID id, UUID hospitalId);

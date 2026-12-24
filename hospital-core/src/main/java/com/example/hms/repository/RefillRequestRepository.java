@@ -59,32 +59,36 @@ public interface RefillRequestRepository extends JpaRepository<RefillRequest, UU
 
     // Count pending refill requests for prescriptions written by a specific doctor (staff)
     @org.springframework.data.jpa.repository.Query("SELECT COUNT(r) FROM RefillRequest r WHERE r.prescription.staff.user.id" + StaffRepository.PERSON
-            + " AND r.prescription.hospital.id" + StaffRepository.ITS_HOSPITAL
+            + " AND r.prescription.hospital.id = :hospitalId"
             + " AND r.status = :status")
     long countByPrescription_Staff_IdAndStatus(
         @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
         @org.springframework.data.repository.query.Param("status") RefillStatus status);
 
     @org.springframework.data.jpa.repository.Query("SELECT r FROM RefillRequest r WHERE r.prescription.staff.user.id" + StaffRepository.PERSON
-            + " AND r.prescription.hospital.id" + StaffRepository.ITS_HOSPITAL)
+            + " AND r.prescription.hospital.id = :hospitalId")
     Page<RefillRequest> findByPrescription_Staff_Id(
         @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
         Pageable pageable);
 
     @org.springframework.data.jpa.repository.Query("SELECT r FROM RefillRequest r WHERE r.prescription.staff.user.id" + StaffRepository.PERSON
-            + " AND r.prescription.hospital.id" + StaffRepository.ITS_HOSPITAL
+            + " AND r.prescription.hospital.id = :hospitalId"
             + " AND r.status = :status")
     Page<RefillRequest> findByPrescription_Staff_IdAndStatus(
         @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
         @org.springframework.data.repository.query.Param("status") RefillStatus status,
         Pageable pageable);
 
     // Unpaged variant used to build the prescriber's clinical-inbox rows.
     @org.springframework.data.jpa.repository.Query("SELECT r FROM RefillRequest r WHERE r.prescription.staff.user.id" + StaffRepository.PERSON
-            + " AND r.prescription.hospital.id" + StaffRepository.ITS_HOSPITAL
+            + " AND r.prescription.hospital.id = :hospitalId"
             + " AND r.status = :status ORDER BY r.createdAt DESC")
     List<RefillRequest> findByPrescription_Staff_IdAndStatusOrderByCreatedAtDesc(
         @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
         @org.springframework.data.repository.query.Param("status") RefillStatus status);
 
     // ── Pharmacy-facing reads ────────────────────────────────────────
