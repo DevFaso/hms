@@ -1368,7 +1368,8 @@
       "WARNING": "Advertencia",
       "CRITICAL": "Crítico"
     },
-    "HARD_STOP": "Esta dosis supera un máximo absoluto y no puede anularse. Cambie la dosis o la frecuencia."
+    "HARD_STOP": "Esta dosis supera un máximo absoluto y no puede anularse. Cambie la dosis o la frecuencia.",
+    "STRENGTH_CONFLICT": "El nombre y el artículo del catálogo no indican la misma concentración, y ningún motivo permite pasar esta alerta. Elija una de las acciones siguientes: la alerta desaparece y la dosis se controla de nuevo."
   },
   "BPA": {
     "ACK_FAILED": "No se pudo registrar el reconocimiento del aviso.",
@@ -2611,6 +2612,7 @@
       "QUEUE_CLAIM_RELEASED": "Elemento de la cola de trabajo liberado ({{why}}), tomado el {{claimed}}, receta {{rx}}",
       "ADMISSION_BED_RELEASED": "Cama {{bed}} liberada de la hospitalización {{admission}}",
       "PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED": "Revisión de dosis pediátrica registrada",
+      "PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED": "Concentración indicada por el nombre y por el artículo del catálogo puesta de acuerdo",
       "PAYMENT_EVENT": "{{what}}: pago {{payment}} en la factura {{invoice}}",
       "STATUS_WAS": "{{what}} (estaba {{previous}})",
       "PLATFORM_SERVICE_UPDATED": "Servicio de plataforma modificado: {{details}}",
@@ -8883,6 +8885,7 @@
         "PRESCRIPTION_CDS_OVERRIDDEN": "Alerta de apoyo a la decisión anulada en una receta",
         "PRESCRIPTION_SIGN_REAUTHENTICATION": "Reautenticación para firmar una receta de estupefaciente",
         "PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED": "Revisión de dosis pediátrica registrada",
+        "PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED": "Conflicto de concentración entre el nombre y el artículo del catálogo resuelto",
         "ADMISSION_BED_RELEASED": "Cama de hospitalización liberada",
         "MAR_ALLERGY_ACKNOWLEDGED": "Conflicto alérgico superado en una administración",
         "DISPENSE_ALLERGY_ACKNOWLEDGED": "Conflicto alérgico superado en la farmacia",
@@ -10134,6 +10137,12 @@
     "ROUTE_REQUIRED_FOR_FORM": "Elija la vía: la forma de este producto se administra por vías concretas.",
     "ROUTE_FORM_MISMATCH_RECORDED": "Atención: la vía prescrita no corresponde a la forma de este producto. Compruebe la vía y el motivo del prescriptor antes de continuar.",
     "ROUTE_FORM_MISMATCH_SHORT": "Vía inadecuada para la forma",
+    "STRENGTH_CONFLICT_USED_ITEM": "El nombre se sustituyó por el del artículo del catálogo. Compruebe la dosis y guarde.",
+    "STRENGTH_CONFLICT_NO_ITEM": "La receta se guardará sin artículo del catálogo: su dosis no se controla con un producto del catálogo. Guarde para continuar.",
+    "STRENGTH_NOT_CONFIRMED": "Concentración no confirmada: el nombre indica {{named}}, el artículo del catálogo {{item}}. Devuelva la receta al prescriptor con una solicitud de aclaración.",
+    "STRENGTH_NOT_CONFIRMED_SHORT": "Concentración no confirmada: nombre {{named}}, artículo del catálogo {{item}}",
+    "NO_CATALOGUE_ITEM": "Prescrito sin artículo del catálogo: la dosis no se controló con un producto del catálogo. Compruebe la concentración indicada en el nombre antes de validar.",
+    "NO_CATALOGUE_ITEM_SHORT": "Fuera de catálogo: dosis no controlada",
     "SIGN_ROUTE": {
       "TITLE": "Compruebe la vía antes de firmar"
     },

@@ -280,6 +280,11 @@ public enum AuditEventType {
     PRESCRIPTION_SIGN_REAUTHENTICATION,
     /** Round 19 (QA D1096): a pharmacist or physician recorded the paediatric dose review an order needed. */
     PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED,
+    /**
+     * Owner decision 2026-12-24: the name of an order and its catalogue item stated two strengths, and the
+     * prescriber reconciled them: which of the three ways, and both strengths.
+     */
+    PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED,
     PHARMACY_DEACTIVATED,
     MTM_REVIEW_STARTED,
     MTM_INTERVENTION_RECORDED,

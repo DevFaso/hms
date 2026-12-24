@@ -1368,7 +1368,8 @@
       "WARNING": "Avertissement",
       "CRITICAL": "Critique"
     },
-    "HARD_STOP": "Cette dose dépasse un maximum absolu et ne peut pas être outrepassée. Modifiez la dose ou la fréquence."
+    "HARD_STOP": "Cette dose dépasse un maximum absolu et ne peut pas être outrepassée. Modifiez la dose ou la fréquence.",
+    "STRENGTH_CONFLICT": "Le nom et l’article du catalogue n’indiquent pas le même dosage, et aucun motif ne permet de passer cette alerte. Choisissez une des actions ci-dessous : l’alerte disparaît et la dose est contrôlée de nouveau."
   },
   "BPA": {
     "ACK_FAILED": "Impossible d’enregistrer la prise en compte de l’avis.",
@@ -2609,6 +2610,7 @@
       "QUEUE_CLAIM_RELEASED": "Élément de la file de travail libéré ({{why}}), pris le {{claimed}}, ordonnance {{rx}}",
       "ADMISSION_BED_RELEASED": "Lit {{bed}} libéré de l’hospitalisation {{admission}}",
       "PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED": "Revue de dose pédiatrique enregistrée",
+      "PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED": "Dosage indiqué par le nom et par l’article du catalogue mis en accord",
       "PAYMENT_EVENT": "{{what}} : paiement {{payment}} sur la facture {{invoice}}",
       "STATUS_WAS": "{{what}} (était {{previous}})",
       "PLATFORM_SERVICE_UPDATED": "Service de plateforme modifié : {{details}}",
@@ -8849,6 +8851,7 @@
         "PRESCRIPTION_CDS_OVERRIDDEN": "Alerte d’aide à la décision outrepassée sur une ordonnance",
         "PRESCRIPTION_SIGN_REAUTHENTICATION": "Réauthentification pour signer une ordonnance de stupéfiant",
         "PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED": "Revue de dose pédiatrique enregistrée",
+        "PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED": "Conflit de dosage entre le nom et l’article du catalogue résolu",
         "ADMISSION_BED_RELEASED": "Lit d’hospitalisation libéré",
         "MAR_ALLERGY_ACKNOWLEDGED": "Conflit allergique franchi lors d’une administration",
         "DISPENSE_ALLERGY_ACKNOWLEDGED": "Conflit allergique franchi à la pharmacie",
@@ -10134,6 +10137,12 @@
     "ROUTE_REQUIRED_FOR_FORM": "Choisissez la voie : la forme de ce produit se donne par des voies précises.",
     "ROUTE_FORM_MISMATCH_RECORDED": "Attention : la voie prescrite ne correspond pas à la forme de ce produit. Contrôlez la voie et le motif du prescripteur avant de continuer.",
     "ROUTE_FORM_MISMATCH_SHORT": "Voie inadaptée à la forme",
+    "STRENGTH_CONFLICT_USED_ITEM": "Le nom a été remplacé par celui de l’article du catalogue. Vérifiez la dose, puis enregistrez.",
+    "STRENGTH_CONFLICT_NO_ITEM": "L’ordonnance sera enregistrée sans article du catalogue : sa dose n’est pas contrôlée sur un produit du catalogue. Enregistrez pour continuer.",
+    "STRENGTH_NOT_CONFIRMED": "Dosage non confirmé : le nom indique {{named}}, l’article du catalogue {{item}}. Renvoyez l’ordonnance au prescripteur par une demande de clarification.",
+    "STRENGTH_NOT_CONFIRMED_SHORT": "Dosage non confirmé : nom {{named}}, article du catalogue {{item}}",
+    "NO_CATALOGUE_ITEM": "Prescrit sans article du catalogue : la dose n’a pas été contrôlée sur un produit du catalogue. Vérifiez le dosage indiqué dans le nom avant de valider.",
+    "NO_CATALOGUE_ITEM_SHORT": "Hors catalogue : dose non contrôlée",
     "SIGN_ROUTE": {
       "TITLE": "Contrôlez la voie avant de signer"
     },

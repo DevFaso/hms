@@ -549,7 +549,10 @@ public class CdsRuleEngine {
         }
         if (COUNT_UNITS.contains(unit)) {
             Double count = leadingNumber(dosage);
-            Double strengthMg = strengthMgOf(item);
+            // A count is so many times the product's strength. When the name states another strength than the
+            // item, nothing says which tablet is meant: the dose is not read (OrderedStrengthAgreementRule).
+            Double strengthMg = com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(medicationName, item)
+                ? null : strengthMgOf(item);
             return count == null || strengthMg == null ? null : count * strengthMg;
         }
         if (MICROGRAM_UNITS.contains(unit)) {

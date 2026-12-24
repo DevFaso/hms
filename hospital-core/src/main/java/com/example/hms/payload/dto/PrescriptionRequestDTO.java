@@ -55,6 +55,24 @@ public class PrescriptionRequestDTO {
      */
     private UUID medicationCatalogItemId;
 
+    /**
+     * Owner decision 2026-12-24: how the prescriber answered the alert « the name states one strength, the
+     * catalogue item another » ({@code OrderedStrengthAgreementRule}): {@code USE_ITEM_STRENGTH} (the name was
+     * rewritten to the item), {@code CHOOSE_OTHER_ITEM} (another item was picked), or
+     * {@code WITHOUT_CATALOGUE_ITEM}: the order keeps its typed name and is written without a catalogue item, so
+     * a product the catalogue does not hold never stops care. The last one is the only one the server acts on,
+     * and only while the contradiction stands; all three are audited. Null on every other save.
+     */
+    @Size(max = 32)
+    private String strengthConflictResolution;
+
+    /** With {@link #strengthConflictResolution}: the name the alert was raised on, for the audit. */
+    @Size(max = 255)
+    private String strengthConflictName;
+
+    /** With {@link #strengthConflictResolution}: the catalogue item the alert was raised on, for the audit. */
+    private UUID strengthConflictItemId;
+
     @Size(max = 100)
     private String dosage;
 
