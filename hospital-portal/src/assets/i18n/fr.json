@@ -520,6 +520,12 @@
       "PREVIOUS_PARTOGRAPH": "Partogramme à {{hospital}} avant le transfert, lecture seule",
       "CLOSED_TRANSFERRED": "Travail transféré vers {{hospital}}",
       "STAY_TO_CLOSE": "Si elle était hospitalisée ici, son séjour reste ouvert : un médecin doit le clôturer.",
+      "STAY_OPEN_TITLE": "Son séjour ici est toujours ouvert",
+      "STAY_OPEN_TRANSFERRED": "Son travail a été transféré vers {{hospital}}",
+      "STAY_OPEN_LEFT": "Elle est arrivée à {{hospital}} sans transmission",
+      "STAY_OPEN_ACTION": "Elle reste hospitalisée ici et occupe son lit tant qu’un médecin n’a pas prononcé sa sortie.",
+      "STAY_OPEN_LINK": "Ouvrir les hospitalisations pour prononcer la sortie",
+      "STAY_OPEN_TOAST": "Son séjour ici reste ouvert : un médecin doit prononcer la sortie.",
       "CLOSED_LEFT": "Elle est arrivée à {{hospital}} sans transmission ; cet hôpital a repris son travail"
     },
     "ARRIVAL": {
@@ -1818,6 +1824,11 @@
     "TOAST_RELEASE_FAILED": "Le renouvellement n’a pas pu être libéré."
   },
   "ADMISSIONS": {
+    "LEFT_IN_LABOUR": {
+      "TRANSFERRED": "Transférée en travail vers {{hospital}}",
+      "LEFT": "Partie en travail à {{hospital}}, sans transmission",
+      "TO_CLOSE": "séjour toujours ouvert ici : un médecin doit prononcer la sortie"
+    },
     "CREATED_BED_UNCONFIRMED": "Admission enregistr\u00e9e. L\u2019attribution du lit n\u2019a pas pu \u00eatre confirm\u00e9e ; v\u00e9rifiez l\u2019admission avant de r\u00e9essayer.",
     "BED_OPTIONAL": "Aucun lit choisi (facultatif)",
     "CREATED_WITHOUT_BED": "Admission enregistr\u00e9e sans lit. Attribuez un lit depuis la liste des admissions.",
@@ -12137,9 +12148,12 @@
     "NO_APPROVALS": "Aucune demande de sortie",
     "NO_APPROVALS_HINT": "Les demandes soumises par le personnel infirmier apparaîtront ici.",
     "NO_NURSE_SUMMARY": "Aucun résumé infirmier fourni",
-    "OPEN_ALERTS_TITLE": "Alertes urgentes de ce patient que personne n’a acquittées",
+    "OPEN_ALERTS_COUNT_ONE": "{{count}} alerte urgente ouverte pour ce patient : personne ne l’a acquittée",
+    "OPEN_ALERTS_COUNT_OTHER": "{{count}} alertes urgentes ouvertes pour ce patient : personne ne les a acquittées",
+    "OPEN_ALERTS_NEW": "Nouvelle ou aggravée depuis votre lecture",
     "OPEN_ALERTS_FAILED": "Les alertes urgentes en cours de ce patient n’ont pas pu être lues. Vérifiez-les avant la sortie.",
-    "OPEN_ALERTS_CONFIRM": "J’ai lu ces alertes et je prononce la sortie malgré tout",
+    "OPEN_ALERTS_CONFIRM_ONE": "J’ai lu cette alerte et je prononce la sortie malgré tout",
+    "OPEN_ALERTS_CONFIRM_OTHER": "J’ai lu ces {{count}} alertes et je prononce la sortie malgré tout",
     "NO_REGISTRATION": "Aucune inscription hospitalière active trouvée pour ce patient",
     "NO_STAFF_CONTEXT": "Votre profil personnel ou contexte hospitalier n’a pas pu être résolu",
     "NO_SUMMARIES": "Aucun compte rendu de sortie",

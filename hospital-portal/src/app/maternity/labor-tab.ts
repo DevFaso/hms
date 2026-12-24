@@ -27,6 +27,7 @@ import {
   LaborTransferRequest,
   BabyOutcome,
 } from '../services/labor.service';
+import { AdmissionService, StayLeftInLabour } from '../services/admission.service';
 import { HospitalService, HospitalDirectoryEntry } from '../services/hospital.service';
 import { actionRoles } from '../core/action-permissions';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
@@ -271,6 +272,7 @@ export class LaborTabComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
   private readonly laborService = inject(LaborService);
+  private readonly admissionService = inject(AdmissionService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly roleContext = inject(RoleContextService);
@@ -406,6 +408,32 @@ export class LaborTabComponent {
       : null;
   });
 
+  /**
+   * Re-test of QA R117-I-01 (F2): this hospital's stay is still open although she left in labour for another
+   * hospital. The sentence that said so stood under {@link closedByTransfer}, which is empty while ANY episode is
+   * active, the receiving hospital's included: so for as long as the labour went on there, nothing here said that
+   * the stay and its bed were still to be closed. Read from the server, which knows whether a stay is open:
+   * `undefined` while it is not known (not read yet, or the read failed), `null` when there is none.
+   */
+  readonly stayLeftOpen = signal<StayLeftInLabour | null | undefined>(undefined);
+
+  private loadStayLeftOpen(patientId: string, afterTransfer = false): void {
+    this.admissionService.leftInLabour(patientId).subscribe({
+      next: (rows) => {
+        if (this.patient()?.id !== patientId) return;
+        const left = rows?.[0] ?? null;
+        this.stayLeftOpen.set(left);
+        // The transfer's own answer: the stay she leaves behind is said at once, not found later.
+        if (left && afterTransfer) {
+          this.toast.info(this.translate.instant('LABOR.TRANSFER.STAY_OPEN_TOAST'));
+        }
+      },
+      error: () => {
+        if (this.patient()?.id === patientId) this.stayLeftOpen.set(undefined);
+      },
+    });
+  }
+
   transferOpen = signal(false);
   transferForm: Partial<LaborTransferRequest> = {};
   destinations = signal<HospitalDirectoryEntry[]>([]);
@@ -465,8 +493,10 @@ export class LaborTabComponent {
     this.delivery.set(null);
     this.startFormOpen.set(false);
     this.deliveryFormOpen.set(false);
+    this.stayLeftOpen.set(undefined);
     if (patient) {
       this.loadEpisodes(patient.id);
+      this.loadStayLeftOpen(patient.id);
     } else {
       // Back to the list: it may have changed while a record was open.
       this.loadWard();
@@ -982,6 +1012,7 @@ export class LaborTabComponent {
           this.saving.set(false);
           this.transferOpen.set(false);
           this.loadEpisodes(patient.id);
+          this.loadStayLeftOpen(patient.id, true);
         },
         error: (err: unknown) => {
           this.markServerRefusals(err, TRANSFER_FIELD_IDS, TRANSFER_IDS);

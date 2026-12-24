@@ -4754,4 +4754,11 @@
         <sqlFile path="V770__lab_collected_before_order_reason.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V771 (QA R117-I-01): one open admission per patient PER HOSPITAL; V209's index (one per patient across all
+         hospitals) is dropped, the cross-hospital rule stays in the service. Created only when no patient has two
+         open stays at one hospital; nothing is deleted. DO block. V772-V773 are reserved for branches in flight. -->
+    <changeSet id="V771-one-open-admission-per-patient-per-hospital" author="hms-team" runOnChange="false">
+        <sqlFile path="V771__one_open_admission_per_patient_per_hospital.sql" relativeToChangelogFile="true"
+                 splitStatements="false" stripComments="false"/>
+    </changeSet>
 </databaseChangeLog>

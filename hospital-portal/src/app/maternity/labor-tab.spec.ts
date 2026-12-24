@@ -22,6 +22,7 @@ import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { PatientService, PatientResponse } from '../services/patient.service';
 import { HospitalService } from '../services/hospital.service';
+import { AdmissionService, StayLeftInLabour } from '../services/admission.service';
 import { PatientStoryboard, StoryboardService } from '../services/storyboard.service';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
@@ -1686,5 +1687,141 @@ describe('LaborTabComponent newborns (QA D1592)', () => {
     await settle();
     expect(time.getAttribute('aria-invalid')).toBeNull();
     expect(said()).toBeNull();
+  });
+});
+
+describe('LaborTabComponent: the stay left open by a labour transfer (re-test of R117-I-01, F2)', () => {
+  let laborSpy: jasmine.SpyObj<LaborService>;
+  let admissionSpy: jasmine.SpyObj<AdmissionService>;
+  let toastSpy: jasmine.SpyObj<ToastService>;
+  let attached: HTMLElement | null = null;
+
+  const left: StayLeftInLabour = {
+    admissionId: 'a1',
+    patientId: 'p1',
+    destinationHospitalName: 'Hôpital B',
+    leftAt: '2026-08-20T09:00:00',
+    handedOver: true,
+  };
+  const transferredOut = (): LaborEpisodeResponse => ({
+    ...episode('e1', 'TRANSFERRED_OUT'),
+    transferHospitalName: 'Hôpital B',
+    transferredAt: '2026-08-20T09:00:00',
+  });
+  const activeAtB = (): LaborEpisodeResponse => ({
+    ...episode('eB', 'ACTIVE'),
+    hospitalId: 'hB',
+    hospitalName: 'Hôpital B',
+    transferredFromEpisodeId: 'e1',
+  });
+
+  beforeEach(async () => {
+    laborSpy = jasmine.createSpyObj('LaborService', [
+      'episodes',
+      'entries',
+      'delivery',
+      'transfer',
+      'activeEpisodes',
+    ]);
+    laborSpy.activeEpisodes.and.returnValue(of([]));
+    laborSpy.entries.and.returnValue(of([]));
+    laborSpy.delivery.and.returnValue(throwError(() => ({ status: 404 })));
+    admissionSpy = jasmine.createSpyObj('AdmissionService', [
+      'leftInLabour',
+      'getCurrentByPatient',
+    ]);
+    admissionSpy.getCurrentByPatient.and.returnValue(of(null));
+    toastSpy = jasmine.createSpyObj('ToastService', ['success', 'error', 'info']);
+    const hospitalSpy = jasmine.createSpyObj('HospitalService', ['directory']);
+    hospitalSpy.directory.and.returnValue(of([{ id: 'hB', name: 'Hôpital B', city: null }]));
+    const patientSpy = jasmine.createSpyObj('PatientService', ['search', 'lookup']);
+    patientSpy.search.and.returnValue(of([]));
+    patientSpy.lookup.and.returnValue(of([]));
+    await TestBed.configureTestingModule({
+      imports: [LaborTabComponent, TranslateModule.forRoot()],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
+        { provide: LaborService, useValue: laborSpy },
+        { provide: AdmissionService, useValue: admissionSpy },
+        { provide: HospitalService, useValue: hospitalSpy },
+        { provide: ToastService, useValue: toastSpy },
+        { provide: PatientService, useValue: patientSpy },
+      ],
+    }).compileComponents();
+  });
+
+  afterEach(() => {
+    attached?.remove();
+    attached = null;
+  });
+
+  function render(episodes: LaborEpisodeResponse[]) {
+    const roleContext = TestBed.inject(RoleContextService);
+    roleContext.setRoles(['ROLE_MIDWIFE']);
+    roleContext.activeHospitalId = 'h1';
+    laborSpy.episodes.and.returnValue(of(episodes));
+    const fixture = TestBed.createComponent(LaborTabComponent);
+    attached = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(attached);
+    fixture.componentInstance.onPatientChange({ id: 'p1' } as PatientResponse);
+    fixture.detectChanges();
+    return fixture;
+  }
+  const shown = (testId: string): HTMLElement | null =>
+    attached!.querySelector(`[data-testid="${testId}"]`);
+
+  it('says the stay here is still open while her labour goes on at the receiving hospital, with where to close it', () => {
+    admissionSpy.leftInLabour.and.returnValue(of([left]));
+    render([activeAtB(), transferredOut()]);
+
+    expect(admissionSpy.leftInLabour).toHaveBeenCalledOnceWith('p1');
+    // The case the re-test met: an episode is active (the other hospital's), so the old sentence had no place.
+    expect(shown('labor-transferred-out')).toBeNull();
+    const banner = shown('labor-stay-still-open')!;
+    expect(banner.textContent).toContain('LABOR.TRANSFER.STAY_OPEN_TITLE');
+    expect(banner.textContent).toContain('LABOR.TRANSFER.STAY_OPEN_TRANSFERRED');
+    expect(banner.textContent).toContain('LABOR.TRANSFER.STAY_OPEN_ACTION');
+    expect(shown('labor-stay-still-open-link')!.getAttribute('href')).toBe('/admissions');
+  });
+
+  it('an arrival without a handover is worded as such', () => {
+    admissionSpy.leftInLabour.and.returnValue(of([{ ...left, handedOver: false }]));
+    render([activeAtB(), { ...transferredOut(), status: 'LEFT_WITHOUT_HANDOVER' }]);
+    expect(shown('labor-stay-still-open')!.textContent).toContain('LABOR.TRANSFER.STAY_OPEN_LEFT');
+  });
+
+  it('says nothing of a stay when none is open here, and keeps the conditional sentence only while that is not known', () => {
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    render([transferredOut()]);
+    expect(shown('labor-transferred-out')).not.toBeNull();
+    expect(shown('labor-stay-still-open')).toBeNull();
+    expect(shown('labor-stay-maybe-open')).toBeNull();
+
+    attached?.remove();
+    admissionSpy.leftInLabour.and.returnValue(throwError(() => ({ status: 500 })));
+    render([transferredOut()]);
+    expect(shown('labor-stay-still-open')).toBeNull();
+    expect(shown('labor-stay-maybe-open')!.textContent).toContain('LABOR.TRANSFER.STAY_TO_CLOSE');
+  });
+
+  it('the transfer itself answers that the stay she leaves stays open', () => {
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    laborSpy.transfer.and.returnValue(of({ ...episode('eB', 'ACTIVE'), hospitalId: 'hB' }));
+    const fixture = render([episode('e1', 'ACTIVE')]);
+    expect(shown('labor-stay-still-open')).toBeNull();
+
+    admissionSpy.leftInLabour.and.returnValue(of([left]));
+    laborSpy.episodes.and.returnValue(of([activeAtB(), transferredOut()]));
+    const cmp = fixture.componentInstance;
+    cmp.transferForm = { destinationHospitalId: 'hB', reason: 'Bloc opératoire' };
+    cmp.submitTransfer();
+    fixture.detectChanges();
+
+    expect(toastSpy.info).toHaveBeenCalledOnceWith('LABOR.TRANSFER.STAY_OPEN_TOAST');
+    expect(shown('labor-stay-still-open')).not.toBeNull();
   });
 });

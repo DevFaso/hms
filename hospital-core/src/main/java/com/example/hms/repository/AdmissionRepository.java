@@ -209,16 +209,44 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
      * labour for {@code hospitalId}: its labour episode was handed over to this hospital, or closed by it on her
      * arrival, since that stay began. That hospital still has its stay to close; the woman in labour is admitted
      * where she is, and nowhere else.
+     *
+     * <p>Re-test of R117-I-01: the same holds one hospital further. Transferred from A to B and then from B to C, she
+     * is admitted at C although A's stay is open too: A's episode left since that stay began (it names B), and C
+     * holds an episode it received by transfer after that. A hospital that received nothing is still refused.
+     *
+     * <p>The database only refuses a second open stay at the SAME hospital (V771): callers take the patient row
+     * lock first ({@code OpenStayRule}).
      */
     @Query("""
         SELECT COUNT(a) > 0 FROM Admission a WHERE a.patient.id = :patientId
         AND a.status IN ('PENDING', 'ACTIVE', 'ON_LEAVE', 'AWAITING_DISCHARGE')
         AND (a.hospital.id = :hospitalId OR NOT EXISTS (
             SELECT e.id FROM LaborEpisode e WHERE e.patient.id = a.patient.id AND e.hospital.id = a.hospital.id
-            AND e.status IN ('TRANSFERRED_OUT', 'LEFT_WITHOUT_HANDOVER') AND e.transferHospital.id = :hospitalId
-            AND e.transferredAt >= a.admissionDateTime))
+            AND e.status IN ('TRANSFERRED_OUT', 'LEFT_WITHOUT_HANDOVER')
+            AND e.transferredAt >= a.admissionDateTime
+            AND (e.transferHospital.id = :hospitalId OR EXISTS (
+                SELECT r.id FROM LaborEpisode r WHERE r.patient.id = a.patient.id AND r.hospital.id = :hospitalId
+                AND r.transferredFrom IS NOT NULL AND r.admittedAt >= e.transferredAt))))
     """)
     boolean existsOpenAdmissionBlocking(@Param("patientId") UUID patientId, @Param("hospitalId") UUID hospitalId);
+
+    /**
+     * Re-test of QA R117-I-01: the open stays of a hospital whose patient has left in labour for another hospital
+     * since the stay began, the latest departure first. The same episode test as
+     * {@link #existsOpenAdmissionBlocking}, read from the sending hospital's side: these are the stays it still has
+     * to close.
+     */
+    @Query("""
+        SELECT new com.example.hms.payload.dto.StayLeftInLabourDTO(a.id, a.patient.id, h.name, e.transferredAt, e.status)
+        FROM LaborEpisode e JOIN Admission a ON a.patient.id = e.patient.id AND a.hospital.id = e.hospital.id
+        LEFT JOIN e.transferHospital h
+        WHERE e.hospital.id = :hospitalId
+        AND a.status IN ('PENDING', 'ACTIVE', 'ON_LEAVE', 'AWAITING_DISCHARGE')
+        AND e.status IN ('TRANSFERRED_OUT', 'LEFT_WITHOUT_HANDOVER')
+        AND e.transferredAt >= a.admissionDateTime
+        ORDER BY e.transferredAt DESC
+    """)
+    List<com.example.hms.payload.dto.StayLeftInLabourDTO> findOpenStaysLeftInLabour(@Param("hospitalId") UUID hospitalId);
 
     /** Whether the stay that refuses the admission is this hospital's own, which it can close itself. */
     @Query("SELECT COUNT(a) > 0 FROM Admission a WHERE a.patient.id = :patientId AND a.hospital.id = :hospitalId "

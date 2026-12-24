@@ -520,6 +520,12 @@
       "PREVIOUS_PARTOGRAPH": "Partograma en {{hospital}} antes del traslado, solo lectura",
       "CLOSED_TRANSFERRED": "Trabajo de parto trasladado a {{hospital}}",
       "STAY_TO_CLOSE": "Si estaba ingresada aquí, su ingreso sigue abierto: un médico debe cerrarlo.",
+      "STAY_OPEN_TITLE": "Su ingreso aquí sigue abierto",
+      "STAY_OPEN_TRANSFERRED": "Su trabajo de parto fue trasladado a {{hospital}}",
+      "STAY_OPEN_LEFT": "Llegó a {{hospital}} sin traspaso",
+      "STAY_OPEN_ACTION": "Sigue ingresada aquí y ocupa su cama hasta que un médico le dé el alta.",
+      "STAY_OPEN_LINK": "Abrir los ingresos para dar el alta",
+      "STAY_OPEN_TOAST": "Su ingreso aquí sigue abierto: un médico debe dar el alta.",
       "CLOSED_LEFT": "Llegó a {{hospital}} sin traspaso; ese hospital asumió su trabajo de parto"
     },
     "ARRIVAL": {
@@ -1818,6 +1824,11 @@
     "TOAST_RELEASE_FAILED": "The refill could not be released."
   },
   "ADMISSIONS": {
+    "LEFT_IN_LABOUR": {
+      "TRANSFERRED": "Trasladada en trabajo de parto a {{hospital}}",
+      "LEFT": "Se fue en trabajo de parto a {{hospital}}, sin traspaso",
+      "TO_CLOSE": "ingreso todavía abierto aquí: un médico debe dar el alta"
+    },
     "CREATED_BED_UNCONFIRMED": "Admisi\u00f3n guardada. No se pudo confirmar la asignaci\u00f3n de cama; compruebe la admisi\u00f3n antes de reintentar.",
     "BED_OPTIONAL": "Sin cama seleccionada (opcional)",
     "CREATED_WITHOUT_BED": "Admisi\u00f3n guardada sin cama. Asigne una cama desde la lista de admisiones.",
@@ -12137,9 +12148,12 @@
     "NO_APPROVALS": "No hay solicitudes de alta",
     "NO_APPROVALS_HINT": "Las solicitudes del personal de enfermería aparecerán aquí.",
     "NO_NURSE_SUMMARY": "Sin resumen de enfermería",
-    "OPEN_ALERTS_TITLE": "Alertas urgentes de este paciente que nadie ha confirmado",
+    "OPEN_ALERTS_COUNT_ONE": "{{count}} alerta urgente abierta de este paciente: nadie la ha confirmado",
+    "OPEN_ALERTS_COUNT_OTHER": "{{count}} alertas urgentes abiertas de este paciente: nadie las ha confirmado",
+    "OPEN_ALERTS_NEW": "Nueva o agravada desde su lectura",
     "OPEN_ALERTS_FAILED": "No se pudieron leer las alertas urgentes abiertas de este paciente. Compruébelas antes del alta.",
-    "OPEN_ALERTS_CONFIRM": "He leído estas alertas y doy el alta de todos modos",
+    "OPEN_ALERTS_CONFIRM_ONE": "He leído esta alerta y doy el alta de todos modos",
+    "OPEN_ALERTS_CONFIRM_OTHER": "He leído estas {{count}} alertas y doy el alta de todos modos",
     "NO_REGISTRATION": "No se encontró un registro hospitalario activo para este paciente",
     "NO_STAFF_CONTEXT": "No se pudo resolver su perfil de personal o contexto hospitalario",
     "NO_SUMMARIES": "No hay resúmenes de alta",
