@@ -19,7 +19,13 @@ import { PatientService } from '../services/patient.service';
 import { PrescriptionService } from '../services/prescription.service';
 import { StaffService } from '../services/staff.service';
 import { roleContextStub } from '../testing/role-context.stub';
-import { FONTS, listLayoutProblems, showInScreen, useFont } from '../testing/list-layout';
+import {
+  FONTS,
+  leastWidth,
+  listLayoutProblems,
+  showInScreen,
+  useFont,
+} from '../testing/list-layout';
 import { closeScreens, openScreen } from '../testing/screen-frame';
 import { AdmissionsComponent } from './admissions';
 
@@ -142,7 +148,7 @@ describe('admissions list: « Statut » is never under « Actions » (QA r117 de
 
   afterEach(() => closeScreens());
 
-  for (const screen of [1024, 1280, 1366, 1440]) {
+  for (const screen of [1024, 1280, 1366, 1440, 1536, 1920]) {
     for (const font of FONTS) {
       it(`${screen} px, ${font}: every column is on screen, the status and the date clear of the actions`, async () => {
         useFont(await showInScreen(host, screen), font);
@@ -152,6 +158,12 @@ describe('admissions list: « Statut » is never under « Actions » (QA r117 de
         const open = table.querySelector<HTMLTableRowElement>('tbody tr.data-row')!;
         expect(open.querySelectorAll('.action-group button').length).toBe(MAX_ROW_ACTIONS);
 
+        // The list's least width is under its box whatever the font: the room comes from the
+        // data columns' floors, in pixels.
+        const least = leastWidth(scroller);
+        expect(least)
+          .withContext('least width of the list')
+          .toBeLessThanOrEqual(scroller.clientWidth);
         expect(listLayoutProblems(scroller)).toEqual([]);
         expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth + 1);
 

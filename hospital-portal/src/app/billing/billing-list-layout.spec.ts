@@ -13,6 +13,7 @@ import { ToastService } from '../core/toast.service';
 import { BillingInvoiceResponse, BillingService } from '../services/billing.service';
 import {
   FONTS,
+  leastWidth,
   listLayoutProblems,
   showInScreen,
   brokenPieces,
@@ -128,7 +129,7 @@ describe('invoice list: every column is on screen at a laptop width (QA r117 RT-
 
   afterEach(() => closeScreens());
 
-  for (const screen of [1024, 1280, 1366, 1440]) {
+  for (const screen of [1024, 1280, 1366, 1440, 1536, 1920]) {
     for (const font of FONTS) {
       it(`${screen} px, ${font}: the status, the balance and the dates are clear of the actions`, async () => {
         fixture.detectChanges();
@@ -141,6 +142,9 @@ describe('invoice list: every column is on screen at a laptop width (QA r117 RT-
         expect(row.querySelector('.balance-amount')?.textContent).toContain('7');
 
         expect(listLayoutProblems(scroller)).toEqual([]);
+        expect(leastWidth(scroller))
+          .withContext('least width of the list')
+          .toBeLessThanOrEqual(scroller.clientWidth);
         // An amount may put its unit under its figure where there is no room; neither the
         // figure nor the unit is ever cut (asked of the text itself, not as a number of lines:
         // how many lines a text takes depends on the reader's font).

@@ -1004,11 +1004,47 @@ td:has(> .action-group) {
       -webkit-line-clamp: 2;
       line-clamp: 2;
       overflow: hidden;
-      overflow-wrap: break-word;
+      // With the cell (`absorb`): a word longer than the column breaks; it never widens it.
+      overflow-wrap: anywhere;
     }
-    // A day (« 24 déc. 2026 ») is read in one piece; a long status wraps at its spaces.
-    .admitted-cell {
-      white-space: nowrap;
+    /* CI of #1808 (Linux fonts, 1440 px): beside one line of six buttons the list fitted in one
+       font and not in a wider one. The room comes from the data columns, never from the
+       actions: each gives way down to a floor in pixels (`desktop-fit.absorb`), so the list's
+       least width is a sum of pixels whatever the font. A floor holds its column's longest
+       piece in the page font (the stay's reference, a day, a badge); a wider font takes more
+       lines. Content floors: 630 px here (beside the 232 px strip and 166 px of padding, 29 px
+       under the ~1059 px of a 1440 screen), 598 px on a laptop, 476 px on a 1024 one. */
+    > table > thead > tr > th {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    td.hospital-cell {
+      @include desktop-fit.absorb(80px);
+    }
+    td.name-cell {
+      @include desktop-fit.absorb(150px);
+      .id-nowrap {
+        white-space: normal;
+      }
+    }
+    td.bed-cell {
+      @include desktop-fit.absorb(74px);
+    }
+    td.type-cell {
+      @include desktop-fit.absorb(84px);
+    }
+    td.acuity-cell {
+      @include desktop-fit.absorb(76px);
+    }
+    td.complaint-cell {
+      @include desktop-fit.absorb(80px);
+    }
+    // A day (« 24 déc. 2026 ») is one piece in the page font.
+    td.admitted-cell {
+      @include desktop-fit.absorb(90px);
+    }
+    td.status-cell {
+      @include desktop-fit.absorb(76px);
     }
   }
   // r94 (e2e/layout-overflow.spec.ts): where the list has the room, at 1440 px and wider, a row's
@@ -1019,6 +1055,28 @@ td:has(> .action-group) {
       @include desktop-fit.action-rows(3);
       margin-left: auto;
     }
+    .list-panel .data-table {
+      td.name-cell {
+        min-width: 144px;
+      }
+      td.hospital-cell,
+      td.bed-cell {
+        min-width: 70px;
+      }
+      td.type-cell {
+        min-width: 80px;
+      }
+      td.admitted-cell {
+        min-width: 84px;
+      }
+      td.acuity-cell,
+      td.status-cell {
+        min-width: 72px;
+      }
+      td.complaint-cell {
+        min-width: 76px;
+      }
+    }
   }
 }
 // A 1024 laptop leaves ~714 px: the stay's reference and its day take two lines, the buttons two
@@ -1026,12 +1084,23 @@ td:has(> .action-group) {
 @media (min-width: 1024px) {
   @include desktop-fit.tight {
     .list-panel .data-table {
-      .admitted-cell {
-        white-space: normal;
+      td.name-cell {
+        min-width: 100px;
       }
-      .id-nowrap {
-        white-space: normal;
-        overflow-wrap: anywhere;
+      td.hospital-cell,
+      td.bed-cell {
+        min-width: 60px;
+      }
+      td.type-cell,
+      td.complaint-cell {
+        min-width: 70px;
+      }
+      td.acuity-cell,
+      td.status-cell {
+        min-width: 66px;
+      }
+      td.admitted-cell {
+        min-width: 44px;
       }
       .action-group {
         @include desktop-fit.action-rows(2);

@@ -18,7 +18,13 @@ import {
   PrescriptionService,
 } from '../services/prescription.service';
 import { StaffService } from '../services/staff.service';
-import { FONTS, listLayoutProblems, showInScreen, useFont } from '../testing/list-layout';
+import {
+  FONTS,
+  leastWidth,
+  listLayoutProblems,
+  showInScreen,
+  useFont,
+} from '../testing/list-layout';
 import { closeScreens } from '../testing/screen-frame';
 import { PrescriptionsComponent } from './prescriptions';
 
@@ -126,7 +132,7 @@ describe('prescription list: every column is on screen at a laptop width (QA r11
 
   afterEach(() => closeScreens());
 
-  for (const screen of [1024, 1280, 1366, 1440]) {
+  for (const screen of [1024, 1280, 1366, 1440, 1536, 1920]) {
     for (const font of FONTS) {
       it(`${screen} px, ${font}: the prescriber and the status are clear of the actions`, async () => {
         useFont(await showInScreen(host, screen), font);
@@ -148,6 +154,9 @@ describe('prescription list: every column is on screen at a laptop width (QA r11
         expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(2);
 
         expect(listLayoutProblems(scroller)).toEqual([]);
+        expect(leastWidth(scroller))
+          .withContext('least width of the list')
+          .toBeLessThanOrEqual(scroller.clientWidth);
       });
     }
   }

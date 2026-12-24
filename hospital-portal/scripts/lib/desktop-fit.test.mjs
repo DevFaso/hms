@@ -181,7 +181,7 @@ test('QA r117: a column that gives way has a pixel floor, and the layout specs r
   const floors = [...billing.matchAll(/@include desktop-fit\.absorb\((\d+)px\)/g)];
   assert.ok(floors.length >= 6, 'every column of the invoice list gives way down to a floor');
   const helper = readFileSync(join(SRC, 'app/testing/list-layout.ts'), 'utf8');
-  assert.match(helper, /letter-spacing: 0\.1em !important/);
+  assert.match(helper, /letter-spacing: 0\.2em !important/);
   for (const list of ['admissions/admissions', 'billing/billing', 'prescriptions/prescriptions']) {
     const spec = readFileSync(join(SRC, `app/${list}-list-layout.spec.ts`), 'utf8');
     assert.match(spec, /for \(const font of FONTS\)/, `${list}: each width in both fonts`);

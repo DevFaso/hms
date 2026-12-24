@@ -15,6 +15,8 @@ export const PAGE_WIDTH: Readonly<Record<number, number>> = {
   1280: 899,
   1366: 985,
   1440: 1059,
+  1536: 1155,
+  1920: 1539,
 };
 
 /** Moves the rendered `host` into a screen `screen` px wide, its page as wide as that screen leaves; returns the document. */
@@ -37,11 +39,12 @@ export async function showInScreen(host: HTMLElement, screen: number): Promise<D
 }
 
 /**
- * CI caught what a Windows run did not (#1808): the Linux fallback font is a little wider, and a
- * list that fitted by 4 px no longer did. A reader's fonts differ too. Each layout case is run a
- * second time with every glyph 10 % of an em further apart (text about a fifth wider than the
- * widest font the portal is likely to meet), so a fit that depends on the width of the text
- * fails wherever the specs run.
+ * CI caught what a Windows run did not (#1808, twice): the Linux fallback fonts are wider, and a
+ * list that fitted by a few pixels here did not fit there. A reader's fonts differ too. Each
+ * layout case is run a second time with every glyph a fifth of an em further apart: text about
+ * 40 % wider, well past any font the portal meets, so that a fit which depends on the width of
+ * the text fails wherever the specs run. (A tenth of an em was not enough: Linux failed by
+ * 19 px a case that passed here.)
  */
 export const FONTS = ['the page font', 'a wider font'] as const;
 export type Font = (typeof FONTS)[number];
@@ -50,7 +53,7 @@ export type Font = (typeof FONTS)[number];
 export function useFont(doc: Document, font: Font): void {
   if (font === 'the page font') return;
   const style = doc.createElement('style');
-  style.textContent = '* { letter-spacing: 0.1em !important; }';
+  style.textContent = '* { letter-spacing: 0.2em !important; }';
   doc.head.appendChild(style);
 }
 
@@ -115,4 +118,19 @@ export function brokenPieces(cell: Element): string[] {
       return new Set(tops).size > 1;
     })
     .map((node) => (node.textContent ?? '').trim());
+}
+
+/**
+ * The least width the table in `scroller` can take (every column at its floor), in pixels. Under
+ * the box's width, the list fits; the difference is the room to spare, and with pixel floors
+ * (`desktop-fit.absorb`) it is the same in every font.
+ */
+export function leastWidth(scroller: HTMLElement): number {
+  const table = scroller.querySelector<HTMLElement>('table')!;
+  const before = table.style.cssText;
+  table.style.width = '0';
+  table.style.minWidth = '0';
+  const width = Math.ceil(table.getBoundingClientRect().width);
+  table.style.cssText = before;
+  return width;
 }
