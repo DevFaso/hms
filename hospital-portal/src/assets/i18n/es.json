@@ -1416,7 +1416,9 @@
       "CRITICAL": "Crítico"
     },
     "HARD_STOP": "Esta dosis supera un máximo absoluto y no puede anularse. Cambie la dosis o la frecuencia.",
-    "STRENGTH_CONFLICT": "El nombre y el artículo del catálogo no indican la misma concentración, y ningún motivo permite pasar esta alerta. Elija una de las acciones siguientes: la alerta desaparece y la dosis se controla de nuevo."
+    "STRENGTH_CONFLICT": "El nombre y el artículo del catálogo no indican la misma concentración, y ningún motivo permite pasar esta alerta. Elija una de las acciones siguientes: la alerta desaparece y la dosis se controla de nuevo.",
+    "STRENGTH_CONFLICT_CHOOSING": "Elija un artículo en la lista bajo el nombre del medicamento. La alerta permanece hasta que se elija un artículo.",
+    "RECHECK_ON_SAVE": "Las alertas restantes son anteriores a su respuesta. Se controlan de nuevo al guardar."
   },
   "BPA": {
     "ACK_FAILED": "No se pudo registrar el reconocimiento del aviso.",

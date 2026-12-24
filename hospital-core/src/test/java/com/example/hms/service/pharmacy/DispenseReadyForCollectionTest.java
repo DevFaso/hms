@@ -2290,4 +2290,136 @@ class DispenseReadyForCollectionTest {
             assertThat(ready.getSubstitutionReason()).isEqualTo("Rupture des gélules");
         }
     }
+
+    @Nested
+    @DisplayName("an order whose name states another strength than its item leaves by no path")
+    class StrengthConflictGate {
+
+        /** « Paracétamol 1 g » linked to a 500 mg item: signed before the rule, and verified since. */
+        private void theOrderStatesAnotherStrengthThanItsItem() {
+            MedicationCatalogItem tablet = new MedicationCatalogItem();
+            tablet.setId(UUID.randomUUID());
+            tablet.setNameFr("Paracétamol");
+            tablet.setGenericName("Paracétamol");
+            tablet.setStrength("500");
+            tablet.setStrengthUnit("mg");
+            prescription.setMedicationName("Paracétamol 1 g");
+            prescription.setMedicationCatalogItemId(tablet.getId());
+            prescription.setPharmacistVerifiedAt(LocalDateTime.now(FIXED_CLOCK).minusDays(1));
+            org.mockito.Mockito.doReturn(tablet).when(dispenseVerificationService).prescribedItemOf(any());
+        }
+
+        private void stubTheFill() {
+            org.mockito.Mockito.lenient().when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            org.mockito.Mockito.lenient().when(roleValidator.getCurrentUserId()).thenReturn(userId);
+            org.mockito.Mockito.lenient().when(prescriptionRepository.findByIdAndHospitalIdForUpdate(eq(prescriptionId), any()))
+                    .thenReturn(Optional.of(prescription));
+            org.mockito.Mockito.lenient().when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
+            org.mockito.Mockito.lenient().when(pharmacyRepository.findById(pharmacyId)).thenReturn(Optional.of(pharmacy));
+            org.mockito.Mockito.lenient().when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            org.mockito.Mockito.lenient().when(stockLotRepository.findById(stockLotId)).thenReturn(Optional.of(stockLot));
+        }
+
+        private void assertRefusedAndNothingMoved(org.assertj.core.api.ThrowableAssert.ThrowingCallable fill) {
+            assertThatThrownBy(fill)
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("messageKey").isEqualTo("pharmacy.r7.nameStrengthConflict");
+            verify(stockLotRepository, never()).decrementRemaining(any(), any(), any());
+            verify(dispenseRepository, never()).save(any());
+            verify(dispenseRepository, never()).completePreparedFill(any(), any(), any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("a one-step fill with no lot and no product named: the linked item is not restored and dispensed")
+        void aOneStepFillThatNamesNoProduct() {
+            theOrderStatesAnotherStrengthThanItsItem();
+            stubTheFill();
+            DispenseRequestDTO dto = request();
+            dto.setMedicationCatalogItemId(null);
+
+            assertRefusedAndNothingMoved(() -> service.createDispense(dto));
+        }
+
+        @Test
+        @DisplayName("a one-step fill from a lot")
+        void aOneStepFillFromALot() {
+            theOrderStatesAnotherStrengthThanItsItem();
+            stubTheFill();
+            DispenseRequestDTO dto = request();
+            dto.setStockLotId(stockLotId);
+
+            assertRefusedAndNothingMoved(() -> service.createDispense(dto));
+        }
+
+        @Test
+        @DisplayName("a partial fill")
+        void aPartialFill() {
+            theOrderStatesAnotherStrengthThanItsItem();
+            stubTheFill();
+            DispenseRequestDTO dto = request();
+            dto.setStockLotId(stockLotId);
+            dto.setQuantityDispensed(BigDecimal.ONE);
+
+            assertRefusedAndNothingMoved(() -> service.createDispense(dto));
+        }
+
+        @Test
+        @DisplayName("a recorded substitution")
+        void aSubstitution() {
+            theOrderStatesAnotherStrengthThanItsItem();
+            stubTheFill();
+            DispenseRequestDTO dto = request();
+            dto.setStockLotId(stockLotId);
+            dto.setSubstitution(true);
+            dto.setSubstitutionReason("Rupture du dosage prescrit");
+
+            assertRefusedAndNothingMoved(() -> service.createDispense(dto));
+        }
+
+        @Test
+        @DisplayName("a fill attested at the counter by the dispensing pharmacist, on an order nobody verified")
+        void aFillVerifiedAtTheCounter() {
+            theOrderStatesAnotherStrengthThanItsItem();
+            prescription.setPharmacistVerifiedAt(null);
+            stubTheFill();
+            DispenseRequestDTO dto = request();
+            dto.setVerifiedBy(userId);
+
+            assertRefusedAndNothingMoved(() -> service.createDispense(dto));
+            assertThat(prescription.getPharmacistVerifiedAt()).isNull();
+        }
+
+        @Test
+        @DisplayName("a fill prepared for collection, with a lot and with none")
+        void aPreparedFill() {
+            theOrderStatesAnotherStrengthThanItsItem();
+            stubTheFill();
+            DispenseRequestDTO withLot = request();
+            withLot.setStockLotId(stockLotId);
+            DispenseRequestDTO withNone = request();
+            withNone.setMedicationCatalogItemId(null);
+
+            assertRefusedAndNothingMoved(() -> service.markReadyForCollection(withLot));
+            assertRefusedAndNothingMoved(() -> service.markReadyForCollection(withNone));
+        }
+
+        @Test
+        @DisplayName("a fill prepared before the rule is not handed over")
+        void aFillPreparedEarlierIsNotHandedOver() {
+            theOrderStatesAnotherStrengthThanItsItem();
+            stubLocked(preparedFill());
+
+            assertRefusedAndNothingMoved(() -> service.handOver(dispenseId, null));
+        }
+
+        @Test
+        @DisplayName("an order whose name and item agree is handed over as before")
+        void anOrderThatAgreesIsHandedOver() {
+            Dispense d = preparedFill();
+            stubLocked(d);
+            stubHandOverWrites(d);
+
+            assertThat(service.handOver(dispenseId, null).getStatus()).isEqualTo("COMPLETED");
+        }
+    }
 }

@@ -293,6 +293,35 @@ class PrescriptionSentAcrossHospitalsRepositoryTest {
         assertThat(ofUntouched[2]).isNull();
     }
 
+    /**
+     * Review: a fill counts for its order wherever it was handed over. The read is not narrowed to one hospital's
+     * pharmacies: the question is whether the patient holds medicine for the order (see the query's comment).
+     */
+    @Test
+    @DisplayName("a hand-over at another hospital's pharmacy counts for the order it filled")
+    void supplyHistoryCountsAHandOverAtAnotherHospital() {
+        LocalDateTime atThePartner = LocalDateTime.now().minusDays(1).withNano(0);
+        com.example.hms.model.pharmacy.Pharmacy partner = em.persist(com.example.hms.model.pharmacy.Pharmacy.builder()
+                .hospital(otherHospital).name("Partner dispensary").build());
+        User pharmacist = em.persist(user("partner-pharmacist"));
+        Prescription orderOfA = em.find(Prescription.class, signedAtA.getId());
+        Prescription untouchedOfA = em.find(Prescription.class, pendingAtA.getId());
+        fill(orderOfA, partner, pharmacist, com.example.hms.enums.DispenseStatus.COMPLETED, atThePartner);
+        em.flush();
+        em.clear();
+
+        List<Object[]> rows = prescriptionRepository.findSupplyHistory(
+            List.of(orderOfA.getId(), untouchedOfA.getId()),
+            Set.of(com.example.hms.enums.DispenseStatus.COMPLETED, com.example.hms.enums.DispenseStatus.PARTIAL),
+            Set.of(com.example.hms.enums.RefillStatus.APPROVED, com.example.hms.enums.RefillStatus.DISPENSED));
+
+        Object[] ofA = rows.stream().filter(r -> orderOfA.getId().equals(r[0])).findFirst().orElseThrow();
+        Object[] ofUntouched = rows.stream().filter(r -> untouchedOfA.getId().equals(r[0])).findFirst().orElseThrow();
+        assertThat(ofA[1]).isEqualTo(atThePartner);
+        // Only the order that was filled: nothing leaks to another order of the same patient.
+        assertThat(ofUntouched[1]).isNull();
+    }
+
     private void fill(Prescription order, com.example.hms.model.pharmacy.Pharmacy dispensary, User by,
                       com.example.hms.enums.DispenseStatus status, LocalDateTime at) {
         em.persist(com.example.hms.model.pharmacy.Dispense.builder()

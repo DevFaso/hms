@@ -343,4 +343,38 @@ class CdsRuleEngineTest {
         assertThat(doseOf("Paracétamol sirop", "10 mL", weak, false)).isEqualTo(240.0);
         assertThat(doseOf("Paracétamol sirop", "10 mL", strong, false)).isEqualTo(500.0);
     }
+
+    /**
+     * Review: a linked 500 mg item and a name that says « 1 g » beside the count of its pack. Two tablets were
+     * counted as 1000 mg from the item. The pack is now read past, so the name's 1 g is seen: the two strengths
+     * differ and the count is not read (the strength alert stops the order); with no item to contradict it reads
+     * 2000 mg. A name whose strength is not understood, one that states none, or a bare number, leaves the item's
+     * strength in use, as before.
+     */
+    @Test
+    void aCountIsNeverReadFromAnItemWhoseStrengthTheNameDoesNotConfirm() {
+        var tablet500 = product("Paracétamol", "500", "mg", "TABLET");
+        var tablet1g = product("Paracétamol", "1", "g", "TABLET");
+        assertThat(doseOf("Paracétamol 1 g boîte de 16", "2 cp", tablet500, false)).isNull();
+        assertThat(doseOf("Paracétamol 1 g B/16", "2 cp", tablet500, false)).isNull();
+        assertThat(doseOf("Paracétamol 1 000 mg", "2 cp", tablet500, false)).isNull();
+        assertThat(doseOf("Paracétamol 1 g boîte de 16", "2 cp", tablet1g, false)).isEqualTo(2000.0);
+        assertThat(doseOf("Paracétamol 1 000 mg 8 cp", "2 cp", tablet1g, false)).isEqualTo(2000.0);
+        assertThat(doseOf("Paracétamol 1 g boîte de 16", "2 cp", tablet500, true)).isEqualTo(2000.0);
+        assertThat(doseOf("Paracétamol 1 g boîte de 16", "2 cp", null, false)).isEqualTo(2000.0);
+        // A name whose strength is not understood (a number nothing explains beside it, a bare count of tablets)
+        // contradicts nothing: the linked item's strength counts the tablets, as on the base branch. Review: every
+        // rule that left such a count unread lost the dose of a correct order (« 500 mg 16 cp », « 500 mg 3 cp »).
+        assertThat(doseOf("Paracétamol 1 g x 2", "2 cp", tablet500, false)).isEqualTo(1000.0);
+        assertThat(doseOf("Paracétamol 500 mg + caféine 50 mg", "2 cp", tablet500, false)).isEqualTo(1000.0);
+        assertThat(doseOf("Paracétamol 500 250 mg", "2 cp", tablet500, false)).isEqualTo(1000.0);
+        assertThat(doseOf("Paracétamol 500 mg 16 cp", "2 cp", tablet500, false)).isEqualTo(1000.0);
+        assertThat(doseOf("Azithromycine 500 mg 3 cp", "1 cp", tablet500, false)).isEqualTo(500.0);
+        assertThat(doseOf("Paracétamol 500 mg comprimé effervescent 16 cp", "2 cp", tablet500, false)).isEqualTo(1000.0);
+        assertThat(doseOf("Paracétamol 500 mg 16 cp", "2 cp", null, false)).isNull();
+        // No strength stated: the linked item's, as it always was.
+        assertThat(doseOf("Paracétamol", "2 cp", tablet500, false)).isEqualTo(1000.0);
+        assertThat(doseOf("Paracétamol comprimé boîte de 16", "2 cp", tablet500, false)).isEqualTo(1000.0);
+        assertThat(doseOf("Paracétamol 500 mg boîte de 16", "2 cp", tablet500, false)).isEqualTo(1000.0);
+    }
 }

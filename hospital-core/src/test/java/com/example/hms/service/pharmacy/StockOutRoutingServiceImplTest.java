@@ -1672,4 +1672,28 @@ class StockOutRoutingServiceImplTest {
             com.example.hms.service.support.OrderReviewHoldGuard.useHolds(null);
         }
     }
+
+    /** Review: the offer to a partner names the item's strength; an order whose name states another is not sent. */
+    @Test
+    void routeToPartnerRefusesAnOrderWhoseNameStatesAnotherStrengthThanItsItem() {
+        com.example.hms.model.medication.MedicationCatalogItem tablet =
+            new com.example.hms.model.medication.MedicationCatalogItem();
+        tablet.setId(UUID.randomUUID());
+        tablet.setNameFr("Paracétamol");
+        tablet.setGenericName("Paracétamol");
+        tablet.setStrength("500");
+        tablet.setStrengthUnit("mg");
+        prescription.setMedicationName("Paracétamol 1 g");
+        prescription.setMedicationCatalogItemId(tablet.getId());
+        org.mockito.Mockito.doReturn(tablet).when(dispenseVerificationService).prescribedItemOf(any());
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(prescriptionRepository.findByIdAndHospitalIdForUpdate(eq(prescriptionId), any())).thenReturn(Optional.of(prescription));
+        RoutingDecisionRequestDTO request = RoutingDecisionRequestDTO.builder()
+                .prescriptionId(prescriptionId).targetPharmacyId(partnerId).reason("Nearest partner has stock").build();
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.routeToPartner(prescriptionId, request))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class)
+            .extracting("messageKey").isEqualTo("pharmacy.r7.nameStrengthConflict");
+        org.mockito.Mockito.verify(routingDecisionRepository, org.mockito.Mockito.never()).save(any());
+    }
 }
