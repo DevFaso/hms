@@ -58,8 +58,6 @@ class OrderedStrengthAgreementRuleTest {
         "Paracétamol 1 g boîte de 16     | Paracétamol          | 500  | mg       | 1000 mg      | 500 mg",
         "Paracétamol 1 g boîte de 16 cp  | Paracétamol          | 500  | mg       | 1000 mg      | 500 mg",
         "Paracétamol 1 g B/16            | Paracétamol          | 500  | mg       | 1000 mg      | 500 mg",
-        "Paracétamol 1 g 8 cp            | Paracétamol          | 500  | mg       | 1000 mg      | 500 mg",
-        "Paracétamol 1 g comprimé, 16 comprimés | Paracétamol   | 500  | mg       | 1000 mg      | 500 mg",
         "Paracetamol 1 g box of 20 tablets | Paracétamol        | 500  | mg       | 1000 mg      | 500 mg",
         "Paracétamol 1 000 mg            | Paracétamol          | 500  | mg       | 1000 mg      | 500 mg",
         "Paracétamol 500 mg boîte de 16  | Paracétamol          | 1    | g        | 500 mg       | 1000 mg",
@@ -156,7 +154,6 @@ class OrderedStrengthAgreementRuleTest {
         "Paracetamol 1000 mg/2 tablets   | Paracétamol          | 500  | mg       | an amount per two tablets",
         "Paracétamol 1 g /2 cp           | Paracétamol          | 500  | mg       | an amount per two tablets, a space before",
         "Paracétamol 1 g/ 2 comprimés    | Paracétamol          | 500  | mg       | an amount per two tablets, a space after",
-        // Review: a count is the pack only right after the strength or the form. Any word between is not.
         "Paracetamol 1000 mg per 2 tablets | Paracétamol        | 500  | mg       | per, in English",
         "Paracetamol 1000 mg each 2 tablets | Paracétamol       | 500  | mg       | each",
         "Paracetamol 1000 mg every 2 tablets | Paracétamol      | 500  | mg       | every",
@@ -172,14 +169,16 @@ class OrderedStrengthAgreementRuleTest {
         "Paracétamol 1 g pro 2 cp        | Paracétamol          | 500  | mg       | pro",
         "Paracétamol 1 g soit 2 cp       | Paracétamol          | 500  | mg       | a word on no list",
         "Paracétamol 1 g - 2 cp          | Paracétamol          | 500  | mg       | a dash is not on the list",
-        // Review: a bracket, « = », a semicolon are not on the list either, whatever the count.
+        // Review: a bare count of tablets is not interpreted, whatever stands before it and whatever its size.
+        "Paracétamol 1 g 8 cp            | Paracétamol          | 500  | mg       | a bare count after the strength",
+        "Paracétamol 1 g comprimé, 16 comprimés | Paracétamol   | 500  | mg       | a bare count after the form",
+        "Paracétamol 500 mg 16 cp        | Paracétamol          | 1    | g        | a bare count, the other way",
         "Paracétamol 1 g (2 cp)          | Paracétamol          | 500  | mg       | a count between brackets",
         "Paracétamol 1 g (8 cp)          | Paracétamol          | 500  | mg       | a larger count between brackets",
         "Paracétamol 1 g = 2 cp          | Paracétamol          | 500  | mg       | equals",
         "Paracétamol 1 g pour 2 cp       | Paracétamol          | 500  | mg       | pour, short form",
         "Paracétamol 1000 mg pour 2 comprimés | Paracétamol     | 500  | mg       | pour, in milligrams",
         "Paracetamol 1 g tablets; 2 tablets | Paracétamol       | 500  | mg       | a semicolon",
-        // Review: a count that one take can be is not surely the pack, even right after the strength.
         "Paracétamol 1 g 2 cp            | Paracétamol          | 500  | mg       | two tablets may be the take",
         "Paracétamol 1 g, 2 cp           | Paracétamol          | 500  | mg       | two tablets after a comma",
         "Paracétamol 1 g 4 cp            | Paracétamol          | 500  | mg       | four tablets may be the take",
@@ -206,59 +205,36 @@ class OrderedStrengthAgreementRuleTest {
         assertThat(cards(name, item, OrderedRoute.NOT_STATED)).as(why).isEmpty();
     }
 
-    @Test
-    void anAmountPerSeveralTabletsIsNeverReadAsOneTablets() {
-        MedicationCatalogItem tablet = item("Paracétamol", "500", "mg");
-
-        for (String name : List.of("Paracetamol 1000 mg / 2 tablets", "Paracetamol 1000 mg/2 tablets",
-                "Paracétamol 1 g / 2 cp", "Paracétamol 1 g /2 comprimés", "Paracetamol 1000 mg per 2 tablets",
-                "Paracétamol 1 g par 2 comprimés", "Paracétamol 1 g pour 2 cp", "Paracetamol 1 g por 2 tabs",
-                "Paracetamol 1000 mg each 2 tablets", "Paracétamol 1 g chaque 2 cp")) {
-            assertThat(ProductStrength.milligramsInName(name)).as(name).isEmpty();
-            assertThat(ProductStrength.statesAStrengthNotRead(name)).as(name).isTrue();
-            // Neither the name's 1000 mg nor the item's 500 mg per tablet: the dose is not read.
-            assertThat(CdsRuleEngine.parseDoseMg("3 cp", 70d, tablet, name)).as(name).isNull();
-        }
-        // The same amount on the 1 g item: not read either, so the item is not refused for it.
-        MedicationCatalogItem oneGram = item("Paracétamol", "1", "g");
-        assertThat(ProductStrength.disagreement("Paracetamol 1000 mg per 2 tablets", item("Paracétamol", "500", "mg"),
-            Locale.ROOT)).isEmpty();
-        assertThat(ProductStrength.disagreement("Paracetamol 1000 mg per 2 tablets", oneGram, Locale.ROOT)).isEmpty();
-        // The pack forms: right after the strength, or after the form word, with at most a comma between.
-        for (String pack : List.of("Paracétamol 1 g 8 cp", "Paracétamol 1g 8 cp", "Paracétamol 1 g, 8 cp",
-                "Paracétamol 1 g 5 cp", "Paracétamol 1 g comprimé, 16 comprimés", "Paracétamol 1 g comprimé 16 cp",
-                "Paracétamol 1 g boîte de 16", "Paracétamol 1 g B/16", "Paracétamol 1 g (boîte de 16)",
-                "Paracétamol 1 g (B/16)", "Paracétamol 1 g boîte de 2", "Paracétamol 1 g B/4",
-                "Paracetamol 1 g box of 20 tablets")) {
-            assertThat(ProductStrength.milligramsInName(pack)).as(pack).contains(new java.math.BigDecimal("1000"));
-        }
-    }
-
     /**
-     * Review: one gram written beside two tablets may be one gram AS two tablets. Read as one tablet's, the
-     * matching 500 mg item was refused and « 2 cp » counted double. Whatever stands between, a bracket, a word,
-     * a sign, or nothing at all when the count is one a take can be: the strength is not understood.
+     * Review: a bare count of tablets beside the strength is the pack (« 500 mg 16 cp »), the take, or what the
+     * amount is per (« 1000 mg / 2 tablets »), and the name does not say which. It is not interpreted: the name
+     * is not understood, as on the base branch, so no item is refused for it, a linked order's tablets count
+     * with the item's strength, and an order with no item is not converted. Row by row:
+     * {@link StrengthReadingGoldenTest}.
      */
     @Test
-    void aCountThatMayBeTheTakeIsNeverThePack() {
+    void aBareCountOfTabletsIsNotInterpreted() {
         MedicationCatalogItem tablet = item("Paracétamol", "500", "mg");
+        MedicationCatalogItem oneGram = item("Paracétamol", "1", "g");
 
-        for (String name : List.of("Paracétamol 1 g (2 cp)", "Paracétamol 1 g pour 2 cp",
-                "Paracétamol 1000 mg pour 2 comprimés", "Paracétamol 1 g soit 2 cp", "Paracétamol 1 g = 2 cp",
-                "Paracétamol 1 g - 2 cp", "Paracétamol 1 g 2 cp", "Paracétamol 1 g, 2 cp", "Paracétamol 1g 1 cp",
-                "Paracétamol 1 g 3 comprimés", "Paracétamol 1 g 4 cp", "Paracétamol 1 g comprimé, 2 comprimés",
-                "Paracétamol 1 g (8 cp)", "Paracétamol 1 g; 8 cp", "Paracétamol 1 g (16 comprimés)")) {
-            assertThat(ProductStrength.disagreement(name, tablet, Locale.ROOT)).as(name).isEmpty();
-            assertThat(cards(name, tablet, OrderedRoute.NOT_STATED)).as(name).isEmpty();
+        for (String name : List.of("Paracétamol 500 mg 16 cp", "Paracétamol 500 mg 3 cp", "Paracétamol 500 mg (16 cp)",
+                "Paracétamol 500 mg comprimé effervescent 16 cp", "Paracétamol 500 mg x 16 cp",
+                "Paracétamol 16 cp 500 mg", "Paracétamol 1 g 8 cp", "Paracétamol 1 g 2 cp", "Paracétamol 1 g (2 cp)",
+                "Paracétamol 1 g / 2 cp", "Paracétamol 1 g pour 2 cp", "Paracetamol 1000 mg per 2 tablets",
+                "Paracétamol 1 g soit 2 cp", "Paracétamol 1 g = 2 cp", "Paracétamol 1 g - 2 cp")) {
             assertThat(ProductStrength.milligramsInName(name)).as(name).isEmpty();
-            assertThat(ProductStrength.statesAStrengthNotRead(name)).as(name).isTrue();
-            // Neither 2 × 1000 mg from the name nor 2 × 500 mg from the item, linked or not: not converted.
-            assertThat(CdsRuleEngine.parseDoseMg("2 cp", 70d, tablet, name)).as(name).isNull();
+            assertThat(ProductStrength.disagreement(name, tablet, Locale.ROOT)).as(name).isEmpty();
+            assertThat(ProductStrength.disagreement(name, oneGram, Locale.ROOT)).as(name).isEmpty();
+            assertThat(cards(name, tablet, OrderedRoute.NOT_STATED)).as(name).isEmpty();
+            assertThat(CdsRuleEngine.parseDoseMg("2 cp", 70d, tablet, name)).as(name).isEqualTo(1000.0);
             assertThat(CdsRuleEngine.parseDoseMg("2 cp", 70d, null, name)).as(name).isNull();
         }
-        // One more than a take: the pack, as before.
-        assertThat(ProductStrength.disagreement("Paracétamol 1 g 5 cp", tablet, Locale.ROOT)).isPresent();
-        assertThat(CdsRuleEngine.parseDoseMg("2 cp", 70d, null, "Paracétamol 1 g 8 cp")).isEqualTo(2000.0);
+        // The pack its own word names is read past, also between brackets.
+        for (String pack : List.of("Paracétamol 1 g boîte de 16", "Paracétamol 1 g boîte de 16 cp",
+                "Paracétamol 1 g B/16", "Paracétamol 1 g (boîte de 16)", "Paracétamol 1 g (B/16)",
+                "Paracétamol 1 g boîte de 2", "Paracétamol 1 g B/4", "Paracetamol 1 g box of 20 tablets")) {
+            assertThat(ProductStrength.milligramsInName(pack)).as(pack).contains(new java.math.BigDecimal("1000"));
+        }
     }
 
     @Test
@@ -278,7 +254,6 @@ class OrderedStrengthAgreementRuleTest {
                 ProductStrength.disagreement("Amoxicilline" + text + "acide clavulanique 125/500 mg", combination,
                     Locale.ROOT);
                 ProductStrength.milligramsInName(text + " 500 mg");
-                ProductStrength.statesAStrengthNotRead(text);
                 DoseRange.highEnd(text);
             }
         });
