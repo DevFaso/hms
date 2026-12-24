@@ -351,6 +351,7 @@ class PatientReachableStaffFieldGuardTest {
         assertThat(summary.getProviderSignature()).isNull();
         assertThat(summary.getPatientOrCaregiverSignature()).isNull();
         assertThat(summary.getEditableByCaller()).isNull();
+        assertThat(summary.getWrittenByCaller()).isNull();
         assertThat(summary.getVersion()).isNull();
         assertThat(summary.getPendingTestResults()).isNotEmpty().allSatisfy(test -> {
             assertThat(test.getNotificationInstructions()).isNull();

@@ -631,12 +631,12 @@ public interface LabResultRepository extends JpaRepository<LabResult, UUID> {
      * the doctor cannot open, acknowledge or read back.
      */
     @Query("SELECT COUNT(r) FROM LabResult r WHERE r.labOrder.orderingStaff.user.id" + StaffRepository.PERSON
-        + " AND r.labOrder.hospital.id" + StaffRepository.ITS_HOSPITAL
+        + " AND r.labOrder.hospital.id = :hospitalId"
         + " AND r.released = true "
         + "AND r.acknowledged = false AND r.createdAt > :floor "
         + "AND (r.criticalNotifiedAt IS NOT NULL "
         + "OR r.abnormalFlag = com.example.hms.enums.AbnormalFlag.CRITICAL)")
-    long countUnacknowledgedCriticalForOrderingStaff(@Param("staffId") UUID staffId,
+    long countUnacknowledgedCriticalForOrderingStaff(@Param("staffId") UUID staffId, @Param("hospitalId") UUID hospitalId,
                                                      @Param("floor") java.time.LocalDateTime floor);
 
     /**

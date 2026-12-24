@@ -376,7 +376,7 @@ class RefillApprovalServiceImplTest {
         verify(refillRequestRepository).findAnsweredBy(prescribers.capture(), eq(prescribingHospitalId), statuses.capture(), eq(pageable));
         assertThat(prescribers.getValue()).containsExactlyInAnyOrder(cover.getId(), prescriber.getId());
         assertThat(statuses.getValue()).containsExactly(RefillStatus.REQUESTED);
-        verify(refillRequestRepository, never()).findByPrescription_Staff_IdAndStatus(any(), any(), any());
+        verify(refillRequestRepository, never()).findByPrescription_Staff_IdAndStatus(any(), any(), any(), any());
     }
 
     @Test
@@ -386,7 +386,7 @@ class RefillApprovalServiceImplTest {
         when(staffRepository.findInDepartmentsHeadedBy(cover.getId(), prescribingHospitalId))
                 .thenReturn(List.of(prescriber));
         Pageable pageable = PageRequest.of(0, 10);
-        when(refillRequestRepository.findByPrescription_Staff_IdAndStatus(cover.getId(), RefillStatus.REQUESTED, pageable))
+        when(refillRequestRepository.findByPrescription_Staff_IdAndStatus(eq(cover.getId()), any(), eq(RefillStatus.REQUESTED), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of()));
 
         service.listForProvider(auth, RefillStatus.REQUESTED, pageable);
@@ -474,7 +474,7 @@ class RefillApprovalServiceImplTest {
         stubStaffResolution();
         Pageable pageable = PageRequest.of(0, 10);
         Page<RefillRequest> page = new PageImpl<>(List.of(pendingRefill()));
-        when(refillRequestRepository.findByPrescription_Staff_IdAndStatus(staffId, RefillStatus.REQUESTED, pageable))
+        when(refillRequestRepository.findByPrescription_Staff_IdAndStatus(eq(staffId), any(), eq(RefillStatus.REQUESTED), eq(pageable)))
                 .thenReturn(page);
 
         Page<MedicationRefillResponseDTO> result =
@@ -489,7 +489,7 @@ class RefillApprovalServiceImplTest {
     void listForProvider_all() {
         stubStaffResolution();
         Pageable pageable = PageRequest.of(0, 10);
-        when(refillRequestRepository.findByPrescription_Staff_Id(staffId, pageable))
+        when(refillRequestRepository.findByPrescription_Staff_Id(eq(staffId), any(), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(pendingRefill())));
 
         Page<MedicationRefillResponseDTO> result = service.listForProvider(auth, null, pageable);
@@ -501,7 +501,7 @@ class RefillApprovalServiceImplTest {
     @DisplayName("countPendingForProvider — sums REQUESTED count")
     void count_pending() {
         stubStaffResolution();
-        when(refillRequestRepository.countByPrescription_Staff_IdAndStatus(staffId, RefillStatus.REQUESTED))
+        when(refillRequestRepository.countByPrescription_Staff_IdAndStatus(eq(staffId), any(), eq(RefillStatus.REQUESTED)))
                 .thenReturn(7L);
 
         assertThat(service.countPendingForProvider(auth)).isEqualTo(7L);
@@ -671,12 +671,12 @@ class RefillApprovalServiceImplTest {
     @DisplayName("countPendingForProvider — a paused refill is no longer pending")
     void count_pendingExcludesPaused() {
         stubStaffResolution();
-        when(refillRequestRepository.countByPrescription_Staff_IdAndStatus(staffId, RefillStatus.REQUESTED))
+        when(refillRequestRepository.countByPrescription_Staff_IdAndStatus(eq(staffId), any(), eq(RefillStatus.REQUESTED)))
                 .thenReturn(2L);
 
         assertThat(service.countPendingForProvider(auth)).isEqualTo(2L);
         verify(refillRequestRepository, never())
-                .countByPrescription_Staff_IdAndStatus(staffId, RefillStatus.PAUSED);
+                .countByPrescription_Staff_IdAndStatus(eq(staffId), any(), eq(RefillStatus.PAUSED));
     }
 
     // ── Approval must produce something the pharmacy can dispense ──────
@@ -887,7 +887,7 @@ class RefillApprovalServiceImplTest {
         // The staff-scoped query would have returned nothing — a pharmacist is
         // never the prescriber, which is why this endpoint was empty for them.
         verify(refillRequestRepository, never())
-                .findByPrescription_Staff_IdAndStatus(any(), any(), any());
+                .findByPrescription_Staff_IdAndStatus(any(), any(), any(), any());
     }
 
     @Test
@@ -897,7 +897,7 @@ class RefillApprovalServiceImplTest {
         when(roleValidator.hasAnyAuthority("DOCTOR", "NURSE", "MIDWIFE")).thenReturn(true);
         stubStaffResolution();
         Pageable pageable = PageRequest.of(0, 10);
-        when(refillRequestRepository.findByPrescription_Staff_Id(staffId, pageable))
+        when(refillRequestRepository.findByPrescription_Staff_Id(eq(staffId), any(), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(pendingRefill())));
 
         assertThat(service.listForProvider(auth, null, pageable).getContent()).hasSize(1);

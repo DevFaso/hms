@@ -228,6 +228,34 @@ class StaffKeyedReadsGuardTest {
             .isEqualTo(new TreeSet<>(QUERIES.keySet()));
     }
 
+    /** Queries that read the hospital from the staff record, with the reason that is right. */
+    private static final Map<String, String> HOSPITAL_OF_THE_RECORD = Map.of(
+        "AppointmentRepository.findByStaff_IdAndAppointmentDate", "when they are taken, at the record's own hospital",
+        "AppointmentRepository.findOfSamePersonElsewhere", "when they are taken, everywhere else: the other half",
+        "StaffRepository.findHospitalIdNow", "the record's hospital is what is asked, under its lock");
+
+    @Test
+    @DisplayName("the hospital is the request's, never read from the record inside the query")
+    void theHospitalIsGiven() throws IOException {
+        Pattern subquery = Pattern.compile("SELECT\\s+(\\w+)\\.hospital(?:\\.id)?\\s+FROM\\s+Staff\\s+\\1\\b|,\\s*Staff\\s+\\w+\\b");
+        Set<String> found = new TreeSet<>();
+        for (Map.Entry<String, String> file : sources("repository").entrySet()) {
+            String repository = file.getKey().substring(file.getKey().lastIndexOf('/') + 1).replace(".java", "");
+            Matcher method = DECLARATION.matcher(file.getValue());
+            int from = file.getValue().indexOf('{');
+            while (method.find()) {
+                String before = file.getValue().substring(Math.max(0, Math.min(from, method.start())), method.start());
+                if (subquery.matcher(before).find()) {
+                    found.add(repository + "." + method.group(1));
+                }
+                from = method.end();
+            }
+        }
+        assertThat(found).as("a query takes its hospital from a staff record, which another request may be moving, and"
+            + " which is not where the caller acts. Pass the acting hospital (StaffRecords.work)" + SourceScan.MANDATE)
+            .isEqualTo(new TreeSet<>(HOSPITAL_OF_THE_RECORD.keySet()));
+    }
+
     @Test
     @DisplayName("queries written in services")
     void aQueryOutsideARepositoryMatchesThePerson() throws IOException {

@@ -108,12 +108,12 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
     @Override
     public CriticalStripDTO getCriticalStrip(UUID userId, UUID hospitalId) {
         log.info("Building critical strip for user: {}", userId);
-        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.here(staffRepository, userId);
-        if (staffOpt.isEmpty()) {
-            return stripWithoutARecordHere(userId, hospitalId);
+        Optional<com.example.hms.service.support.StaffRecords.Work> workOpt = com.example.hms.service.support.StaffRecords.work(staffRepository, userId);
+        if (workOpt.isEmpty()) {
+            return CriticalStripDTO.builder().build();
         }
-        Staff staff = staffOpt.get();
-        UUID staffId = staff.getId();
+        UUID staffId = workOpt.get().staffId();
+        UUID workHospitalId = workOpt.get().hospitalId();
 
         // Critical labs still needing this doctor's attention: flagged CRITICAL
         // by the lab, not yet acknowledged, and recent (B15). The old count was
@@ -130,10 +130,10 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
         // own, it read 0 above ten critical values on the panel.
         long criticalLabs = hospitalId != null
                 ? resultReviewService.countCriticalAwaitingReview(userId, hospitalId)
-                : labResultRepository.countUnacknowledgedCriticalForOrderingStaff(staffId, safetyAlertFloor);
+                : labResultRepository.countUnacknowledgedCriticalForOrderingStaff(staffId, workHospitalId, safetyAlertFloor);
 
         // Waiting > threshold: active encounters whose elapsed time > 30 min
-        List<Encounter> activeEncounters = encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS);
+        List<Encounter> activeEncounters = encounterRepository.findByStaff_IdAndStatus(staffId, workHospitalId, EncounterStatus.IN_PROGRESS);
         long waitingLong = activeEncounters.stream()
                 // QA D1039: from the arrival, never from the visit day's midnight.
                 .filter(e -> com.example.hms.utility.EncounterWait.since(e) != null)
@@ -144,7 +144,7 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
         long pendingConsults = 0;
         try {
             pendingConsults = consultationRepository
-                    .findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED)
+                    .findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, workHospitalId, ConsultationStatus.REQUESTED)
                     .size();
         } catch (Exception e) {
             log.debug("Consultation query unavailable: {}", e.getMessage());
@@ -162,7 +162,7 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
         // laboratory never collected is outstanding work however long it has
         // been waiting, and the longest-waiting ones are exactly the ones a
         // doctor needs to see.
-        long pendingOrderReview = labOrderRepository.countByOrderingStaff_IdAndStatusIn(staffId, AWAITING_LAB);
+        long pendingOrderReview = labOrderRepository.countByOrderingStaff_IdAndStatusIn(staffId, workHospitalId, AWAITING_LAB);
 
         return CriticalStripDTO.builder()
                 .criticalLabsCount((int) Math.min(criticalLabs, Integer.MAX_VALUE))
@@ -171,24 +171,6 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
                 .unsignedNotesCount((int) Math.min(unsignedNotes, Integer.MAX_VALUE))
                 .pendingOrderReviewCount((int) Math.min(pendingOrderReview, Integer.MAX_VALUE))
                 .activeSafetyAlertsCount((int) Math.min(criticalLabs, Integer.MAX_VALUE)) // CRITICAL lab results = real safety alerts
-                .build();
-    }
-
-    /**
-     * Review of #1788: someone with no staff record at this hospital (theirs moved to another one) still answers here
-     * for the critical results of what they ordered and for the notes they wrote: both are read by the person, at this
-     * hospital. The other tiles count a staff record's work, and there is none here.
-     */
-    private CriticalStripDTO stripWithoutARecordHere(UUID userId, UUID hospitalId) {
-        if (hospitalId == null) {
-            return CriticalStripDTO.builder().build();
-        }
-        int criticalLabs = (int) Math.min(resultReviewService.countCriticalAwaitingReview(userId, hospitalId),
-                Integer.MAX_VALUE);
-        return CriticalStripDTO.builder()
-                .criticalLabsCount(criticalLabs)
-                .activeSafetyAlertsCount(criticalLabs)
-                .unsignedNotesCount((int) Math.min(unsignedNotes(userId, hospitalId), Integer.MAX_VALUE))
                 .build();
     }
 
@@ -203,27 +185,26 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
     @Override
     public List<DoctorWorklistItemDTO> getWorklist(UUID userId, String status, String urgency, LocalDate date) {
         log.info("Building worklist for user: {} status={} urgency={} date={}", userId, status, urgency, date);
-        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.here(staffRepository, userId);
-        if (staffOpt.isEmpty()) {
+        Optional<com.example.hms.service.support.StaffRecords.Work> workOpt = com.example.hms.service.support.StaffRecords.work(staffRepository, userId);
+        if (workOpt.isEmpty()) {
             return Collections.emptyList();
         }
-        Staff staff = staffOpt.get();
-        UUID staffId = staff.getId();
+        com.example.hms.service.support.StaffRecords.Work work = workOpt.get();
 
         Set<UUID> seenPatients = new HashSet<>();
         List<DoctorWorklistItemDTO> items = new ArrayList<>();
 
-        Map<UUID, String> patientRoomBed = buildPatientRoomBedMap(staffId);
+        Map<UUID, String> patientRoomBed = buildPatientRoomBedMap(work);
 
         LocalDate worklistDate = date != null ? date : LocalDate.now();
         // QA D306: the visits the encounter rows already show, so an
         // appointment row is dropped only when it IS one of them.
         Set<UUID> coveredAppointments = new HashSet<>();
         Set<UUID> patientsSeenOnDay = new HashSet<>();
-        addEncounterItems(staffId, status, worklistDate, seenPatients, coveredAppointments, patientsSeenOnDay,
+        addEncounterItems(work, status, worklistDate, seenPatients, coveredAppointments, patientsSeenOnDay,
                 items, patientRoomBed);
-        addAppointmentItems(staffId, status, worklistDate, coveredAppointments, patientsSeenOnDay, seenPatients, items);
-        addConsultItems(staffId, status, seenPatients, items);
+        addAppointmentItems(work, status, worklistDate, coveredAppointments, patientsSeenOnDay, seenPatients, items);
+        addConsultItems(work, status, seenPatients, items);
 
         // Apply urgency filter if provided
         if (urgency != null && !urgency.isEmpty()) {
@@ -238,10 +219,10 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
         return items;
     }
 
-    private Map<UUID, String> buildPatientRoomBedMap(UUID staffId) {
+    private Map<UUID, String> buildPatientRoomBedMap(com.example.hms.service.support.StaffRecords.Work work) {
         Map<UUID, String> patientRoomBed = new HashMap<>();
         try {
-            admissionRepository.findByAdmittingProviderIdOrderByAdmissionDateTimeDesc(staffId)
+            admissionRepository.findByAdmittingProviderIdOrderByAdmissionDateTimeDesc(work.staffId(), work.hospitalId())
                     .stream()
                     .filter(a -> a.getStatus() == AdmissionStatus.ACTIVE)
                     .forEach(a -> patientRoomBed.putIfAbsent(a.getPatient().getId(), a.getRoomBed()));
@@ -252,7 +233,7 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
     }
 
     @SuppressWarnings("java:S107") // QA D306: the visit-matching sets are the point
-    private void addEncounterItems(UUID staffId, String status, LocalDate worklistDate, Set<UUID> seenPatients,
+    private void addEncounterItems(com.example.hms.service.support.StaffRecords.Work work, String status, LocalDate worklistDate, Set<UUID> seenPatients,
                                    Set<UUID> coveredAppointments, Set<UUID> patientsSeenOnDay,
                                    List<DoctorWorklistItemDTO> items, Map<UUID, String> patientRoomBed) {
         Set<UUID> seenEncounters = new HashSet<>();
@@ -261,7 +242,7 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
                 EncounterStatus.TRIAGE, EncounterStatus.WAITING_FOR_PHYSICIAN,
                 EncounterStatus.AWAITING_RESULTS, EncounterStatus.READY_FOR_DISCHARGE);
         for (EncounterStatus es : encounterStatuses) {
-            for (Encounter enc : encounterRepository.findByStaff_IdAndStatus(staffId, es)) {
+            for (Encounter enc : encounterRepository.findByStaff_IdAndStatus(work.staffId(), work.hospitalId(), es)) {
                 Patient p = enc.getPatient();
                 // QA D306: one row per OPEN ENCOUNTER, not per patient. Keyed on
                 // the patient, an older encounter left IN_PROGRESS hid the visit
@@ -284,11 +265,11 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
         }
     }
 
-    private void addAppointmentItems(UUID staffId, String status, LocalDate worklistDate,
+    private void addAppointmentItems(com.example.hms.service.support.StaffRecords.Work work, String status, LocalDate worklistDate,
                                      Set<UUID> coveredAppointments, Set<UUID> patientsSeenOnDay,
                                      Set<UUID> seenPatients, List<DoctorWorklistItemDTO> items) {
         Set<UUID> appointmentPatients = new HashSet<>();
-        List<Appointment> todayAppts = appointmentRepository.findByStaff_IdAndAppointmentDate(staffId, worklistDate);
+        List<Appointment> todayAppts = appointmentRepository.findOfPersonAtHospitalOn(work.staffId(), work.hospitalId(), worklistDate);
         for (Appointment appt : todayAppts) {
             Patient p = appt.getPatient();
             // QA D306: an OLDER open encounter of the same patient no longer
@@ -308,10 +289,11 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
         }
     }
 
-    private void addConsultItems(UUID staffId, String status, Set<UUID> seenPatients,
+    private void addConsultItems(com.example.hms.service.support.StaffRecords.Work work, String status, Set<UUID> seenPatients,
                                  List<DoctorWorklistItemDTO> items) {
         try {
-            var pendingConsults = consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED);
+            var pendingConsults = consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(
+                    work.staffId(), work.hospitalId(), ConsultationStatus.REQUESTED);
             for (var consult : pendingConsults) {
                 Patient p = consult.getPatient();
                 if (p == null || !seenPatients.add(p.getId())) continue;

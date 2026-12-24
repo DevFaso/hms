@@ -113,6 +113,9 @@ export interface PrescriptionResponse {
   signatureAlgorithm?: string | null;
   signedAt?: string | null;
   signedByStaffId?: string | null;
+  /** The signed-in user prescribed it, or signed it, under any of their staff records. */
+  writtenByCaller?: boolean | null;
+  signedByCaller?: boolean | null;
   /** Reason recorded when an issued prescription was withdrawn; older rows may not have one. */
   withdrawalReason?: string | null;
   stoppedAfterAllergyReview?: boolean;

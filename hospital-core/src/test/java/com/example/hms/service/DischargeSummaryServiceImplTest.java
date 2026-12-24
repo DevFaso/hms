@@ -568,6 +568,7 @@ class DischargeSummaryServiceImplTest {
         when(dischargeSummaryRepository.findById(summaryId)).thenReturn(Optional.of(summary));
         when(dischargeSummaryMapper.toResponseDTO(summary)).thenReturn(own);
         assertThat(service.getDischargeSummaryById(summaryId, Locale.ENGLISH).getEditableByCaller()).isTrue();
+        assertThat(own.getWrittenByCaller()).as("the only one who finalizes it").isTrue();
 
         com.example.hms.model.User doctorTwo = new com.example.hms.model.User();
         doctorTwo.setId(UUID.randomUUID());
@@ -577,6 +578,7 @@ class DischargeSummaryServiceImplTest {
         DischargeSummaryResponseDTO theirs = DischargeSummaryResponseDTO.builder().id(summaryId).build();
         when(dischargeSummaryMapper.toResponseDTO(summary)).thenReturn(theirs);
         assertThat(service.getDischargeSummaryById(summaryId, Locale.ENGLISH).getEditableByCaller()).isFalse();
+        assertThat(theirs.getWrittenByCaller()).isFalse();
     }
 
     @Test void qaD930_anotherDoctorCannotRewriteTheAuthorsDraft() {

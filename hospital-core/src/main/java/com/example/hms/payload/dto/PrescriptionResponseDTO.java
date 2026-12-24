@@ -103,6 +103,12 @@ public class PrescriptionResponseDTO {
     private String signatureAlgorithm;
     private java.time.LocalDateTime signedAt;
     private java.util.UUID signedByStaffId;
+    /**
+     * Review of #1788: the signed-in user is its prescriber, or its signer, under whichever of their staff records.
+     * Decided here, since a session does not list a record of a hospital it no longer reaches; null where not asked.
+     */
+    private Boolean writtenByCaller;
+    private Boolean signedByCaller;
 
     /**
      * Safeguard state (P2 #15), surfaced so a refused sign or dispense is

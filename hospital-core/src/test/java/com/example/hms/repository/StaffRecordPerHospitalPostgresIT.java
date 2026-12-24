@@ -180,7 +180,7 @@ class StaffRecordPerHospitalPostgresIT {
 
     private java.util.List<Appointment> bookedOn(UUID staffId, LocalDate day) {
         return new TransactionTemplate(transactions).execute(status ->
-            ClinicianBookings.onDay(appointments, staffId, day));
+            ClinicianBookings.onDay(appointments, staffId, day, null));
     }
 
     @Test
@@ -208,6 +208,20 @@ class StaffRecordPerHospitalPostgresIT {
     }
 
     @Test
+    @DisplayName("review of #1788: an edit of a weekly template takes every record of the person, so a booking elsewhere never holds the one it needs")
+    void aTemplateEditTakesEveryRecord() {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            assertThat(staff.lockAllOfSamePeople(java.util.List.of(atB))).extracting(Staff::getId)
+                .containsExactlyInAnyOrder(atA, atB);
+            // Another transaction cannot take the record of the other hospital, not only the one named.
+            var elsewhere = new TransactionTemplate(transactions);
+            elsewhere.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            assertThat(elsewhere.<java.util.List<UUID>>execute(other -> jdbc.queryForList(
+                "SELECT id FROM hospital.staff WHERE id IN (?, ?) FOR UPDATE SKIP LOCKED", UUID.class, atA, atB))).isEmpty();
+        });
+    }
+
+    @Test
     @DisplayName("review of #1788: two hospitals booking the same person at once: the second waits, then sees the first")
     void bothRecordsAreLocked() throws Exception {
         LocalDate day = LocalDate.of(2026, 7, 17);
@@ -215,7 +229,7 @@ class StaffRecordPerHospitalPostgresIT {
         java.util.concurrent.CountDownLatch mayCommit = new java.util.concurrent.CountDownLatch(1);
         var one = java.util.concurrent.CompletableFuture.runAsync(() ->
             new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                assertThat(ClinicianBookings.toBook(staff, appointments, atA, day)).isEmpty();
+                assertThat(ClinicianBookings.toBook(staff, appointments, atA, day, null)).isEmpty();
                 checked.countDown();
                 try {
                     mayCommit.await(30, java.util.concurrent.TimeUnit.SECONDS);
@@ -228,7 +242,7 @@ class StaffRecordPerHospitalPostgresIT {
         assertThat(checked.await(30, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
         var two = java.util.concurrent.CompletableFuture.supplyAsync(() ->
             new TransactionTemplate(transactions).execute(status ->
-                ClinicianBookings.toBook(staff, appointments, atB, day).size()));
+                ClinicianBookings.toBook(staff, appointments, atB, day, null).size()));
         try {
             assertThatThrownBy(() -> two.get(2, java.util.concurrent.TimeUnit.SECONDS)).as("it waits")
                 .isInstanceOf(java.util.concurrent.TimeoutException.class);
@@ -322,39 +336,45 @@ class StaffRecordPerHospitalPostgresIT {
 
         PageRequest page = PageRequest.of(0, 5);
         var requested = java.util.EnumSet.of(com.example.hms.enums.RefillStatus.REQUESTED);
-        java.util.Map<String, java.util.function.Function<UUID, Long>> reads = new java.util.LinkedHashMap<>();
-        reads.put("open visits", id -> (long) encounters.findByStaff_IdAndStatus(id,
+        java.util.Map<String, java.util.function.BiFunction<UUID, UUID, Long>> reads = new java.util.LinkedHashMap<>();
+        reads.put("open visits", (id, at) -> (long) encounters.findByStaff_IdAndStatus(id, at,
             com.example.hms.enums.EncounterStatus.IN_PROGRESS).size());
-        reads.put("prescriptions to clarify", id -> prescriptions.countByStaff_IdAndStatus(id,
+        reads.put("prescriptions to clarify", (id, at) -> prescriptions.countByStaff_IdAndStatus(id, at,
             com.example.hms.enums.PrescriptionStatus.PENDING_CLARIFICATION));
-        reads.put("renewals counted", id -> refills.countByPrescription_Staff_IdAndStatus(id,
+        reads.put("renewals counted", (id, at) -> refills.countByPrescription_Staff_IdAndStatus(id, at,
             com.example.hms.enums.RefillStatus.REQUESTED));
-        reads.put("renewals listed", id -> refills.findByPrescription_Staff_Id(id, page).getTotalElements());
-        reads.put("renewals by status", id -> refills.findByPrescription_Staff_IdAndStatus(id,
+        reads.put("renewals listed", (id, at) -> refills.findByPrescription_Staff_Id(id, at, page).getTotalElements());
+        reads.put("renewals by status", (id, at) -> refills.findByPrescription_Staff_IdAndStatus(id, at,
             com.example.hms.enums.RefillStatus.REQUESTED, page).getTotalElements());
-        reads.put("renewals in the inbox", id -> (long) refills.findByPrescription_Staff_IdAndStatusOrderByCreatedAtDesc(
-            id, com.example.hms.enums.RefillStatus.REQUESTED).size());
-        reads.put("renewals with a cover", id -> refills.countAnsweredBy(java.util.Set.of(id),
-            id.equals(atA) ? hospitalA : hospitalB, requested));
-        reads.put("consultations asked of them", id -> (long) consultations
-            .findByConsultant_IdAndStatusOrderByRequestedAtDesc(id, com.example.hms.enums.ConsultationStatus.REQUESTED).size());
-        reads.put("their consultations", id -> (long) consultations.findByConsultant_IdOrderByRequestedAtDesc(id).size());
-        reads.put("consultations they asked", id -> (long) consultations
-            .findByRequestingProvider_IdOrderByRequestedAtDesc(id).size());
-        reads.put("signatures", id -> signatures.countBySignedBy_IdAndStatus(id,
+        reads.put("renewals in the inbox", (id, at) -> (long) refills.findByPrescription_Staff_IdAndStatusOrderByCreatedAtDesc(
+            id, at, com.example.hms.enums.RefillStatus.REQUESTED).size());
+        reads.put("renewals with a cover", (id, at) -> refills.countAnsweredBy(java.util.Set.of(id),
+            at, requested));
+        reads.put("consultations asked of them", (id, at) -> (long) consultations
+            .findByConsultant_IdAndStatusOrderByRequestedAtDesc(id, at, com.example.hms.enums.ConsultationStatus.REQUESTED).size());
+        reads.put("their consultations", (id, at) -> (long) consultations.findByConsultant_IdOrderByRequestedAtDesc(id, at).size());
+        reads.put("consultations they asked", (id, at) -> (long) consultations
+            .findByRequestingProvider_IdOrderByRequestedAtDesc(id, at).size());
+        reads.put("signatures", (id, at) -> signatures.countBySignedBy_IdAndStatus(id, at,
             com.example.hms.enums.SignatureStatus.PENDING));
-        reads.put("appointments of the day", id -> (long) appointments.findByStaff_IdAndAppointmentDate(id,
+        reads.put("appointments of the day", (id, at) -> (long) appointments.findOfPersonAtHospitalOn(id, at,
             LocalDate.of(2026, 7, 16)).size());
-        reads.put("prescriptions", id -> prescriptions.findByStaff_IdAndHospital_Id(id,
-            id.equals(atA) ? hospitalA : hospitalB, page).getTotalElements());
+        reads.put("prescriptions", (id, at) -> prescriptions.findByStaff_IdAndHospital_Id(id,
+            at, page).getTotalElements());
 
+        reads.put("current stays", (id, at) -> (long) admissions.findActiveByAdmittingProvider(id, at).size());
+        reads.put("stays", (id, at) -> (long) admissions.findByAdmittingProviderIdOrderByAdmissionDateTimeDesc(id, at).size());
+
+        // Either record says who they are; the hospital given says where, whatever the record's own is now.
         new TransactionTemplate(transactions).executeWithoutResult(status -> reads.forEach((what, read) -> {
-            assertThat(read.apply(atA)).as(what + ", where it was done").isEqualTo(1);
-            assertThat(read.apply(atB)).as(what + ", at the hospital the record moved to").isZero();
+            for (UUID record : java.util.List.of(atA, atB)) {
+                assertThat(read.apply(record, hospitalA)).as(what + ", where it was done").isEqualTo(1);
+                assertThat(read.apply(record, hospitalB)).as(what + ", at the hospital the record moved to").isZero();
+            }
         }));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM public.admissions WHERE admitting_provider_id = ?",
             Integer.class, atB)).isEqualTo(1);
-        assertThat(ClinicianBookings.onDay(appointments, atB, LocalDate.of(2026, 7, 16))).singleElement()
+        assertThat(ClinicianBookings.onDay(appointments, atB, LocalDate.of(2026, 7, 16), null)).singleElement()
             .satisfies(time -> assertThat(time.getPatient()).as("a taken time, no patient").isNull());
     }
 }

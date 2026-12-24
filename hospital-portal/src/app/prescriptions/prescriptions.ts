@@ -631,7 +631,7 @@ export class PrescriptionsComponent implements OnInit {
    */
   private isOtherPrescriber(p: PrescriptionResponse): boolean {
     const own = this.ownPrescriberStaffId();
-    return !!own && !!p.staffId && !this.isMine(p.staffId);
+    return !!own && !!p.staffId && !this.wroteIt(p);
   }
 
   /**
@@ -662,12 +662,10 @@ export class PrescriptionsComponent implements OnInit {
    * their own order of this hospital, while it is still to be dispensed.
    */
   canPrintOrdonnance(p: PrescriptionResponse): boolean {
-    const own = this.ownPrescriberStaffId();
     return (
       this.canPrintOrdonnanceRole() &&
       !this.isForeign(p) &&
-      !!own &&
-      this.isMine(p.staffId) &&
+      this.wroteIt(p) &&
       !!p.status &&
       PrescriptionsComponent.ORDONNANCE_STATUSES.includes(p.status)
     );
@@ -700,7 +698,6 @@ export class PrescriptionsComponent implements OnInit {
     if (isWithdrawnStatus(p.status)) return false;
     // QA D678: a dispensed order is history; every PUT there answers 400.
     if (PrescriptionsComponent.DISPENSED_STATUSES.includes(p.status)) return false;
-    const own = this.ownPrescriberStaffId();
     if (p.status !== 'SIGNED') {
       // QA D611/D677: a DRAFT or PENDING_SIGNATURE order is rewritten only by
       // its own prescriber. The server keeps the prescriber of record and
@@ -708,9 +705,9 @@ export class PrescriptionsComponent implements OnInit {
       // included, so a nurse or midwife offered Edit on a doctor's draft
       // failed every save. An order with no prescriber on file stays open.
       if (!this.canWrite()) return false;
-      return !p.staffId || (!!own && this.isMine(p.staffId));
+      return !p.staffId || this.wroteIt(p);
     }
-    if (own && this.isMine(p.staffId)) return true;
+    if (this.wroteIt(p)) return true;
     return expandRoleEquivalents(this.roleContext.activeRoles).some((r) =>
       PrescriptionsComponent.SIGNED_WITHDRAW_ROLES.includes(r),
     );
@@ -1170,6 +1167,15 @@ export class PrescriptionsComponent implements OnInit {
     const userId = this.auth.getUserProfile()?.id;
     if (!userId) return '';
     return this.staffMembers().find((s) => s.userId === userId)?.id ?? '';
+  }
+
+  /** The server says so (it knows every record of the caller); an older one is read by the records of the session. */
+  private wroteIt(p: PrescriptionResponse): boolean {
+    return p.writtenByCaller ?? this.isMine(p.staffId);
+  }
+
+  private signedIt(p: PrescriptionResponse): boolean {
+    return p.signedByCaller ?? this.isMine(p.signedByStaffId);
   }
 
   /** Written or signed under any of the caller's staff records: theirs may have moved to another hospital since. */
@@ -1727,8 +1733,7 @@ export class PrescriptionsComponent implements OnInit {
    */
   canCosign(p: PrescriptionResponse): boolean {
     if (!this.canCosignRole()) return false;
-    const own = this.ownPrescriberStaffId();
-    if (own && this.isMine(p.staffId)) return false;
+    if (this.wroteIt(p)) return false;
     return (
       !!p.requiresCosign &&
       !p.cosignedAt &&
@@ -1817,10 +1822,9 @@ export class PrescriptionsComponent implements OnInit {
   canRecordDoseReview(p: PrescriptionResponse): boolean {
     if (!this.capabilities.canWrite('clinicalWrite')) return false;
     if (!this.awaitsDoseReview(p)) return false;
-    const own = this.ownPrescriberStaffId();
-    if (own && this.isMine(p.staffId)) return false;
+    if (this.wroteIt(p)) return false;
     // CR-01: the signer of an urgent exception is not its second pair of eyes.
-    if (own && p.pediatricDoseUrgentExceptionAt && this.isMine(p.signedByStaffId)) return false;
+    if (p.pediatricDoseUrgentExceptionAt && this.signedIt(p)) return false;
     return this.roleContext.hasAnyActiveRole(PrescriptionsComponent.DOSE_REVIEWER_ROLES);
   }
 
@@ -3206,7 +3210,7 @@ export class PrescriptionsComponent implements OnInit {
     return (
       !p.smsSensitive &&
       this.canSignRole() &&
-      (!this.isOtherPrescriber(p) || this.isMine(p.signedByStaffId)) &&
+      (!this.isOtherPrescriber(p) || this.signedIt(p)) &&
       (this.canDispatchSms(p) || p.status === 'PARTNER_ACCEPTED')
     );
   }

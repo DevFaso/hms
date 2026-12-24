@@ -551,6 +551,7 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
         DischargeSummaryResponseDTO dto = dischargeSummaryMapper.toResponseDTO(summary);
         if (dto != null) {
             dto.setEditableByCaller(editableByCaller(summary));
+            dto.setWrittenByCaller(com.example.hms.security.CallerIdentity.isCaller(summary.getDischargingProvider()));
             dto.setPendingSignature(awaitsSignature(summary, pendingSignature));
         }
         return dto;

@@ -170,6 +170,21 @@ describe('DischargeComponent — encounter picker label', () => {
     expect(
       component.canFinalizeSummary({ ...draft, dischargingProviderId: 'staff-other' }),
     ).toBeFalse();
+    // The server knows a record the session does not list; its answer wins either way.
+    expect(
+      component.canFinalizeSummary({
+        ...draft,
+        dischargingProviderId: 'staff-unlisted',
+        writtenByCaller: true,
+      }),
+    ).toBeTrue();
+    expect(
+      component.canFinalizeSummary({
+        ...draft,
+        dischargingProviderId: 'staff-moved',
+        writtenByCaller: false,
+      }),
+    ).toBeFalse();
   });
 
   // QA D1065: a discharge was requested (200 PENDING) for a walk-in never admitted.

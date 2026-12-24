@@ -144,7 +144,8 @@ export class DischargeComponent implements OnInit {
    */
   canFinalizeSummary(summary: DischargeSummary): boolean {
     return (
-      this.canWriteSummary(summary) && !!this.staffId && this.isMine(summary.dischargingProviderId)
+      this.canWriteSummary(summary) &&
+      (summary.writtenByCaller ?? (!!this.staffId && this.isMine(summary.dischargingProviderId)))
     );
   }
 

@@ -1513,9 +1513,33 @@ public class ReceptionServiceImpl implements ReceptionService {
     private boolean isAdminOrReceptionist(String username, UUID hospitalId) {
         if (username == null) return false;
         return staffRepo.findByUsernameOrLicenseOrRoleCode(username, hospitalId)
-                .map(s -> s.getAssignment() != null && s.getAssignment().getRole() != null
-                        && isPrivilegedRoleCode(s.getAssignment().getRole().getCode()))
+                .map(s -> isOfAnotherHospital(s, hospitalId) ? holdsPrivilegedRoleAt(s, hospitalId)
+                        : isPrivileged(s.getAssignment()))
                 .orElse(false);
+    }
+
+    /** With no record at the hospital, the look-up answers their oldest: it says who they are, not what they are here. */
+    private static boolean isOfAnotherHospital(Staff staff, UUID hospitalId) {
+        return staff.getHospital() != null && !staff.getHospital().getId().equals(hospitalId);
+    }
+
+    /** Review of #1788: the role held at this hospital now, never the one of a record of another hospital. */
+    private boolean holdsPrivilegedRoleAt(Staff staff, UUID hospitalId) {
+        return assignmentRepo != null && staff.getUser() != null
+                && assignmentRepo.findAllByUser_IdAndHospital_IdAndActiveTrue(staff.getUser().getId(), hospitalId).stream()
+                    .anyMatch(this::isPrivileged);
+    }
+
+    private boolean isPrivileged(com.example.hms.model.UserRoleHospitalAssignment assignment) {
+        return assignment != null && assignment.getRole() != null && isPrivilegedRoleCode(assignment.getRole().getCode());
+    }
+
+    /** Setter-injected; null in a hand-built unit test, where nobody holds a role elsewhere. */
+    private com.example.hms.repository.UserRoleHospitalAssignmentRepository assignmentRepo;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAssignmentRepo(com.example.hms.repository.UserRoleHospitalAssignmentRepository assignmentRepo) {
+        this.assignmentRepo = assignmentRepo;
     }
 
     // ── MVP 1: Patient Check-In ──────────────────────────────────────────────

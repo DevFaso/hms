@@ -487,13 +487,13 @@ class SessionTemplateServiceImplTest {
 
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository, templateRepository);
         order.verify(templateRepository).findStaffIdByIdAndHospitalId(entity.getId(), hospitalId);
-        order.verify(staffRepository).findLockedById(staff.getId());
+        order.verify(staffRepository).lockAllOfSamePeople(java.util.List.of(staff.getId()));
         order.verify(templateRepository).findById(entity.getId());
     }
 
     @Test
     @org.junit.jupiter.api.DisplayName("review of #1732: a transfer locks both practitioners in one fixed order, whichever way it goes")
-    void p3_01_aTransferLocksBothPractitionersInIdOrder() {
+    void p3_01_aTransferLocksBothPractitionersInOneGo() {
         Staff other = Staff.builder().hospital(hospital).build();
         other.setId(UUID.randomUUID());
         SessionTemplate entity = existing(1, 9, 12);
@@ -506,11 +506,9 @@ class SessionTemplateServiceImplTest {
 
         service.update(entity.getId(), request);
 
-        UUID first = staff.getId().toString().compareTo(other.getId().toString()) < 0 ? staff.getId() : other.getId();
-        UUID second = first.equals(staff.getId()) ? other.getId() : staff.getId();
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository, templateRepository);
-        order.verify(staffRepository).findLockedById(first);
-        order.verify(staffRepository).findLockedById(second);
+        // One statement takes every record of both people in one order; none is locked alone before it.
+        order.verify(staffRepository).lockAllOfSamePeople(java.util.List.of(staff.getId(), other.getId()));
         order.verify(templateRepository).findById(entity.getId());
     }
 
@@ -525,8 +523,8 @@ class SessionTemplateServiceImplTest {
         assertThatThrownBy(() -> service.deactivate(entity.getId()))
             .isInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class);
 
-        verify(staffRepository).findLockedById(staff.getId());
-        verify(staffRepository, never()).findLockedById(newOwner);
+        verify(staffRepository).lockAllOfSamePeople(java.util.List.of(staff.getId()));
+        verify(staffRepository, never()).lockAllOfSamePerson(newOwner);
         verify(templateRepository, never()).findById(any());
         assertThat(entity.isActive()).isTrue();
     }
@@ -544,6 +542,7 @@ class SessionTemplateServiceImplTest {
             .isInstanceOf(ResourceNotFoundException.class)
             .hasFieldOrPropertyWithValue("messageKey", "staff.notFound");
 
+        verify(staffRepository, never()).lockAllOfSamePeople(any());
         verify(staffRepository, never()).findLockedById(any());
         verify(templateRepository, never()).save(any());
     }
@@ -561,6 +560,7 @@ class SessionTemplateServiceImplTest {
         assertThatThrownBy(() -> service.deactivate(entity.getId()))
             .isInstanceOf(ResourceNotFoundException.class);
 
+        verify(staffRepository, never()).lockAllOfSamePeople(any());
         verify(staffRepository, never()).findLockedById(any());
         verify(templateRepository, org.mockito.Mockito.atLeastOnce()).findStaffIdByIdAndHospitalId(entity.getId(), hospitalId);
     }
