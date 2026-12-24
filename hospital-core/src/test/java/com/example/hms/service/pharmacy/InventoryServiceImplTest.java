@@ -1869,7 +1869,9 @@ class InventoryServiceImplTest {
 
     @org.junit.jupiter.params.ParameterizedTest(name = "stock in « {0} », pack typed « {1} »")
     @org.junit.jupiter.params.provider.CsvSource({"plaquette de 10, boîte", "plaquette, boîte", "boîte, plaquette",
-        "plaquette de 10 comprimés, plaquette de 14 comprimés", "flacon, boîte", "Plaquettes de 10, Boîtes de 10"})
+        "plaquette de 10 comprimés, plaquette de 14 comprimés", "flacon, boîte", "Plaquettes de 10, Boîtes de 10",
+        "boîte de 10 comprimés, box of 10 vaginal tablets", "boîte de 10 comprimés pelliculés, blister of 10 film-coated tablets",
+        "boîte de 10 comprimés pelliculés, box of 14 film-coated tablets"})
     @org.junit.jupiter.api.DisplayName("S1777-4: stock counted in one pack is never converted under the name of another")
     void s1777_anotherPackNameIsRefused(String countedIn, String typed) {
         inventoryItem.setUnit(countedIn);
@@ -1921,7 +1923,12 @@ class InventoryServiceImplTest {
     @org.junit.jupiter.params.ParameterizedTest(name = "stock in « {0} », pack typed « {1} », kept as « {2} »")
     @org.junit.jupiter.params.provider.CsvSource({"plaquette de 10, plaquette, plaquette de 10",
         "plaquette de 10, Blisters, plaquette de 10", "plaquette de 10, '', plaquette de 10",
-        "plaquette de 10, plaquette de 10 comprimés, plaquette de 10", "UNIT, boîte, boîte", "unité, plaquette, plaquette"})
+        "plaquette de 10, plaquette de 10 comprimés, plaquette de 10", "UNIT, boîte, boîte", "unité, plaquette, plaquette",
+        // Review of #1786: the same pack said in another language, or with how the tablet is made.
+        "boîte de 10 comprimés pelliculés, box of 10 film-coated tablets, boîte de 10 comprimés pelliculés",
+        "boîte de 10 comprimés pelliculés, caja de 10 comprimidos recubiertos, boîte de 10 comprimés pelliculés",
+        "box of 10 tablets, boîte de 10 comprimés sécables, box of 10 tablets",
+        "plaquette de 10 comprimés, blíster de 10 comprimidos, plaquette de 10 comprimés"})
     @org.junit.jupiter.api.DisplayName("S1777-4: the item's own pack name is kept when the typed one names the same "
             + "pack; a unit that names no pack leaves the typed name")
     void s1777_theItemsOwnPackNameIsKept(String countedIn, String typed, String kept) {

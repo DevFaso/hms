@@ -241,7 +241,20 @@ class DispenseUnitFormsTest {
     @CsvSource({"plaquette, plaquette de 10 comprimés, true", "Blisters, plaquette de 10, true",
         "plaquette de 10 cp, plaquette de 10 comprimés, true", "boîte, plaquette de 10, false",
         "plaquette de 14 comprimés, plaquette de 10 comprimés, false", "box, boîte, true", "boîte, flacon, false",
-        "plaquette, comprimé, false"})
+        "plaquette, comprimé, false",
+        // Review of #1786: what a pack holds is read as a dose, in any of the three languages and however it is made.
+        "box of 10 film-coated tablets, boîte de 10 comprimés pelliculés, true",
+        "caja de 10 comprimidos recubiertos, boîte de 10 comprimés pelliculés, true",
+        "boîte de 10 comprimés sécables, box of 10 tablets, true", "blíster de 10 cápsulas, plaquette de 10 gélules, true",
+        "blister (10 cp), plaquette de 10 comprimés pelliculés, true", "box of 6 suppositories, boîte de 6 suppositoires, true",
+        "bottle of 100 tablets, flacon de 100 comprimés, true", "frasco de 100 comprimidos, flacon de 100 comprimés, true",
+        "caja de 10 ampollas, boîte de 10 ampoules, true", "box of 10 sachets, caja de 10 sobres, true",
+        // The pack, the number, the dose and the route still decide.
+        "box of 10 vaginal tablets, boîte de 10 comprimés, false", "boîte de 10 comprimés vaginaux, box of 10 vaginal tablets, true",
+        "box of 10 capsules, boîte de 10 comprimés, false", "blister of 10 film-coated tablets, boîte de 10 comprimés pelliculés, false",
+        "box of 14 film-coated tablets, boîte de 10 comprimés pelliculés, false",
+        "box of 6 vaginal suppositories, boîte de 6 suppositoires, false", "box of 10 ampoules, boîte de 10 flacons, false",
+        "box of 10 tablets, boîte de 10 ampoules, false"})
     void whetherTwoUnitsNameTheSamePack(String a, String b, boolean same) {
         assertThat(DispenseUnitForms.namesSamePack(a, b)).isEqualTo(same);
     }

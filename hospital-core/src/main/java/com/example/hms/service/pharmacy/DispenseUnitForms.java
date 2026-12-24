@@ -283,11 +283,23 @@ public final class DispenseUnitForms {
             return true;
         }
         // « plaquette de 10 » and « plaquette de 10 comprimés »: the same number, and the same thing when both say it.
-        String held = canonicalWords(heldBy(one));
-        String otherHeld = canonicalWords(heldBy(other));
+        String held = heldBy(one);
+        String otherHeld = heldBy(other);
         String amount = one.contents().split(" ", 2)[0];
         return amount.equals(other.contents().split(" ", 2)[0])
-            && (held.isEmpty() || otherHeld.isEmpty() || held.equals(otherHeld));
+            && (held.isEmpty() || otherHeld.isEmpty() || holdTheSame(held, otherHeld));
+    }
+
+    /**
+     * Whether two packs hold the same thing. A dose is read as a dose, not word for word: « comprimés pelliculés »
+     * and « film-coated tablets » are the same tablet ({@link #sameDose}), a vaginal tablet is not. Anything else
+     * by its one name in the three languages.
+     */
+    private static boolean holdTheSame(String held, String otherHeld) {
+        if (formOf(held) == Form.SOLID_DOSE || formOf(otherHeld) == Form.SOLID_DOSE) {
+            return sameDose(held, otherHeld);
+        }
+        return canonicalWords(held).equals(canonicalWords(otherHeld));
     }
 
     /**
