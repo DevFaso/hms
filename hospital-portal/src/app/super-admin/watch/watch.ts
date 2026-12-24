@@ -40,8 +40,11 @@ const SEVERITIES: readonly WatchSeverity[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW
 const STATES: readonly WatchState[] = ['WORKING', 'CHECKING', 'ISSUE', 'NOT_USED'];
 /** How many findings of a function its panel holds. */
 const SHOWN = 3;
-/** Nothing, or one whole number of seven digits at most, alone or after « PR » or « # ». */
-const PULL_REQUEST = /^\s*(?:PR)?\s*#?\s*(\d{0,7})\s*$/i;
+/**
+ * Nothing at all, or one whole number of seven digits at most, alone or after « PR » or « # ». A « PR # » with no number
+ * is neither: it is the start of one being typed, or a paste that lost its number.
+ */
+const PULL_REQUEST = /^\s*(?:(?:PR)?\s*#?\s*(\d{1,7})\s*)?$/i;
 const PLACES: Readonly<Record<WatchFindingStatus, number>> = {
   CONFIRMED: 0,
   CHECKING: 1,
@@ -426,7 +429,7 @@ export class WatchComponent {
   keepDigits(typed: string): string {
     const whole = PULL_REQUEST.exec(typed);
     if (whole) {
-      this.pullRequest.set(whole[1]);
+      this.pullRequest.set(whole[1] ?? '');
     }
     return this.pullRequest();
   }
