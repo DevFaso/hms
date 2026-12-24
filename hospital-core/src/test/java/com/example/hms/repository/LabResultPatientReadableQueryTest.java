@@ -306,7 +306,7 @@ class LabResultPatientReadableQueryTest {
     @DisplayName("QA D206: a hand-entered result the server paged as critical counts on the doctor's tile")
     void criticallyNotifiedResultCountsOnTheTile() {
         LocalDateTime floor = LocalDateTime.now().minusDays(7);
-        assertThat(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(atA.getId(), floor)).isZero();
+        assertThat(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(atA.getId(), atA.getHospital().getId(), floor)).isZero();
 
         HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
         // The page is sent at release (QA D709), so a paged result is a released one.
@@ -315,7 +315,7 @@ class LabResultPatientReadableQueryTest {
         labResultRepository.save(orderedAndRunAtA);
         HospitalContextHolder.clear();
 
-        assertThat(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(atA.getId(), floor)).isEqualTo(1);
+        assertThat(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(atA.getId(), atA.getHospital().getId(), floor)).isEqualTo(1);
     }
 
     @Test
@@ -328,14 +328,14 @@ class LabResultPatientReadableQueryTest {
         HospitalContextHolder.clear();
 
         // The doctor cannot open, acknowledge or read back the laboratory's draft: it is not counted.
-        assertThat(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(atA.getId(), floor)).isZero();
+        assertThat(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(atA.getId(), atA.getHospital().getId(), floor)).isZero();
 
         HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
         orderedAndRunAtA.setReleased(true);
         labResultRepository.saveAndFlush(orderedAndRunAtA);
         HospitalContextHolder.clear();
 
-        assertThat(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(atA.getId(), floor)).isEqualTo(1);
+        assertThat(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(atA.getId(), atA.getHospital().getId(), floor)).isEqualTo(1);
     }
 
     @Test
@@ -383,7 +383,7 @@ class LabResultPatientReadableQueryTest {
         assertThat(labResultRepository.findHandledByHospitals(List.of(hospitalB.getId())))
             .extracting(LabResult::getId).contains(orderedAtB.getId());
         assertThat(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(
-            orderedAtB.getLabOrder().getOrderingStaff().getId(), LocalDateTime.now().minusDays(7))).isEqualTo(1);
+            orderedAtB.getLabOrder().getOrderingStaff().getId(), hospitalB.getId(), LocalDateTime.now().minusDays(7))).isEqualTo(1);
     }
 
     @Test
@@ -425,7 +425,7 @@ class LabResultPatientReadableQueryTest {
         assertThat(labResultRepository.findHandledByHospitals(List.of(hospitalB.getId())))
             .extracting(LabResult::getId).doesNotContain(voidedId);
         assertThat(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(
-            voided.getOrderingStaff().getId(), LocalDateTime.now().minusDays(7))).isZero();
+            voided.getOrderingStaff().getId(), voided.getHospital().getId(), LocalDateTime.now().minusDays(7))).isZero();
         // The order itself still loads, with its status and reason.
         LabOrder reloaded = labOrderRepository.findById(voided.getId()).orElseThrow();
         assertThat(reloaded.getStatus()).isEqualTo(com.example.hms.enums.LabOrderStatus.ENTERED_IN_ERROR);

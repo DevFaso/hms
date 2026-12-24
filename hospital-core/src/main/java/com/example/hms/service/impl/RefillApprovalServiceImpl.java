@@ -97,16 +97,16 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
     }
 
     private Page<RefillRequest> listForPrescriber(Authentication auth, RefillStatus status, Pageable pageable) {
-        UUID staffId = resolveStaffId(auth);
-        java.util.Set<UUID> answered = answeredPrescribers(auth, staffId);
+        com.example.hms.service.support.StaffRecords.Work work = resolveWork(auth);
+        java.util.Set<UUID> answered = answeredPrescribers(auth, work.staffId());
         if (answered.size() > 1) {
             // QA D3301: the designated cover of a prescriber who no longer answers lists their requests too.
             return refillRequestRepository.findAnsweredBy(answered, roleValidator.getCurrentHospitalId(),
                 status == null ? java.util.EnumSet.allOf(RefillStatus.class) : java.util.EnumSet.of(status), pageable);
         }
         return (status == null)
-                ? refillRequestRepository.findByPrescription_Staff_Id(staffId, pageable)
-                : refillRequestRepository.findByPrescription_Staff_IdAndStatus(staffId, status, pageable);
+                ? refillRequestRepository.findByPrescription_Staff_Id(work.staffId(), work.hospitalId(), pageable)
+                : refillRequestRepository.findByPrescription_Staff_IdAndStatus(work.staffId(), work.hospitalId(), status, pageable);
     }
 
     /** QA D3301: who is told of a renewal request and answers it, over this service's role reader. */
@@ -153,12 +153,12 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
                     : refillRequestRepository.countByPrescription_Hospital_IdAndStatus(
                             hospitalId, RefillStatus.REQUESTED);
         }
-        UUID staffId = resolveStaffId(auth);
-        java.util.Set<UUID> answered = answeredPrescribers(auth, staffId);
+        com.example.hms.service.support.StaffRecords.Work work = resolveWork(auth);
+        java.util.Set<UUID> answered = answeredPrescribers(auth, work.staffId());
         if (answered.size() > 1) {
             return refillRequestRepository.countAnsweredBy(answered, roleValidator.getCurrentHospitalId(), java.util.EnumSet.of(RefillStatus.REQUESTED));
         }
-        return refillRequestRepository.countByPrescription_Staff_IdAndStatus(staffId, RefillStatus.REQUESTED);
+        return refillRequestRepository.countByPrescription_Staff_IdAndStatus(work.staffId(), work.hospitalId(), RefillStatus.REQUESTED);
     }
 
     @Override
@@ -199,7 +199,7 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
         if (isDispensingRole()) {
             throw new com.example.hms.exception.ClientSafeAccessDeniedException(MSG_PRESCRIBER_ONLY);
         }
-        UUID staffId = resolveStaffId(auth);
+        com.example.hms.service.support.StaffRecords.Work work = resolveWork(auth);
         UUID callerId = authUtils.resolveUserId(auth).orElse(null);
 
         RefillRequest refill = refillHere(refillId);
@@ -208,7 +208,7 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
         Staff prescriber = prescription != null ? prescription.getStaff() : null;
         // QA D3301: the prescriber, or the designated cover of a prescriber who no longer answers. The cover is
         // the caller's staff record at the hospital they act at, never another hospital's.
-        boolean answers = prescriber != null && (staffId.equals(prescriber.getId()) || writtenBy(prescriber, callerId)
+        boolean answers = prescriber != null && (work.staffId().equals(prescriber.getId()) || writtenBy(prescriber, callerId)
             || coverRecordHere(auth).map(cover -> routing().isCoverOf(cover.getId(), prescription)).orElse(false));
         if (!answers) {
             // QA D4904 (r82): the reason is shown (who may decide), never a bare « Accès refusé ».
@@ -246,7 +246,7 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
         refill = refillRequestRepository.save(refill);
 
         notifyPatient(refill, newStatus);
-        log.info("Staff {} marked refill {} as {}", staffId, refillId, newStatus);
+        log.info("Staff {} marked refill {} as {}", work.staffId(), refillId, newStatus);
         return toResponseDTO(refill);
     }
 
@@ -501,11 +501,11 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
         return callerId != null && prescriber.getUser() != null && callerId.equals(prescriber.getUser().getId());
     }
 
-    private UUID resolveStaffId(Authentication auth) {
+    private com.example.hms.service.support.StaffRecords.Work resolveWork(Authentication auth) {
         authUtils.requireAuth(auth);
         UUID userId = authUtils.resolveUserId(auth)
                 .orElseThrow(() -> new BusinessException(MSG_USER_UNRESOLVED));
-        return com.example.hms.service.support.StaffRecords.here(staffRepository, userId).map(Staff::getId)
+        return com.example.hms.service.support.StaffRecords.work(staffRepository, userId)
             .orElseThrow(() -> new BusinessException("patient.refill.decision.noStaffRecord"));
     }
 

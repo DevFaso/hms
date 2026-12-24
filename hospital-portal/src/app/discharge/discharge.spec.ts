@@ -265,6 +265,74 @@ describe('DischargeComponent — encounter picker label', () => {
     expect(
       component.canFinalizeSummary({ ...draft, dischargingProviderId: 'staff-other' }),
     ).toBeFalse();
+    // The server knows a record the session does not list; its answer wins either way.
+    expect(
+      component.canFinalizeSummary({
+        ...draft,
+        dischargingProviderId: 'staff-unlisted',
+        writtenByCaller: true,
+      }),
+    ).toBeTrue();
+    expect(
+      component.canFinalizeSummary({
+        ...draft,
+        dischargingProviderId: 'staff-moved',
+        writtenByCaller: false,
+      }),
+    ).toBeFalse();
+  });
+
+  it('finalizes, edits and deletes an own summary with no staff record in the session (review of #1807)', () => {
+    const fixture = TestBed.createComponent(DischargeComponent);
+    const cmp = fixture.componentInstance;
+    fixture.detectChanges();
+    Object.assign(cmp as unknown as Record<string, unknown>, {
+      staffId: null,
+      assignmentId: null,
+      hospitalId: 'h1',
+      canEditSummaries: true,
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const own = {
+      id: 's1',
+      patientId: 'p1',
+      encounterId: 'e1',
+      hospitalId: 'h1',
+      patientName: 'Awa Kaboré',
+      dischargingProviderId: 'staff-moved',
+      assignmentId: 'asg-1',
+      dischargeDate: '2026-12-01',
+      dischargeDiagnosis: 'Paludisme',
+      editableByCaller: true,
+      writtenByCaller: true,
+    } as DischargeSummary;
+    expect(cmp.canFinalizeSummary(own)).toBeTrue();
+
+    cmp.openFinalize(own);
+    expect(cmp.showFinalizeModal()).toBeTrue();
+    cmp.finalizeSignature = 'Dr Moi';
+    cmp.submitFinalize();
+    const finalize = http.expectOne((r) => r.url.endsWith('/discharge-summaries/s1/finalize'));
+    expect(finalize.request.params.has('providerId')).toBeFalse();
+    finalize.flush({ ...own, isFinalized: true });
+    expect(cmp.showFinalizeModal()).toBeFalse();
+
+    cmp.openEditSummary(own);
+    expect(cmp.showSummaryModal()).toBeTrue();
+    cmp.submitSummary();
+    const update = http.expectOne(
+      (r) => r.method === 'PUT' && r.url.endsWith('/discharge-summaries/s1'),
+    );
+    expect(update.request.body.dischargingProviderId).toBe('staff-moved');
+    expect(update.request.body.assignmentId).toBe('asg-1');
+    update.flush(own);
+
+    cmp.openDelete(own);
+    cmp.submitDelete();
+    http
+      .expectOne((r) => r.method === 'DELETE' && r.url.endsWith('/discharge-summaries/s1'))
+      .flush(null);
+    expect(cmp.showDeleteModal()).toBeFalse();
   });
 
   // QA D1065: a discharge was requested (200 PENDING) for a walk-in never admitted.

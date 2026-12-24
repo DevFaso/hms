@@ -144,7 +144,8 @@ export class DischargeComponent implements OnInit {
    */
   canFinalizeSummary(summary: DischargeSummary): boolean {
     return (
-      this.canWriteSummary(summary) && !!this.staffId && this.isMine(summary.dischargingProviderId)
+      this.canWriteSummary(summary) &&
+      (summary.writtenByCaller ?? (!!this.staffId && this.isMine(summary.dischargingProviderId)))
     );
   }
 
@@ -696,8 +697,10 @@ export class DischargeComponent implements OnInit {
     this.showSummaryModal.set(true);
   }
 
+  /** An own draft may be edited with no staff record here now: it keeps the record and role it was written under. */
   openEditSummary(summary: DischargeSummary): void {
-    if (!this.requireStaffContext(true)) return;
+    const keepsItsOwn = !!this.hospitalId && !!summary.assignmentId;
+    if (!keepsItsOwn && !this.requireStaffContext(true)) return;
     this.summaryForm = {
       patientId: summary.patientId,
       encounterId: summary.encounterId,
@@ -761,7 +764,7 @@ export class DischargeComponent implements OnInit {
   submitSummary(): void {
     const fieldIds = ['summary-patient', 'summary-encounter', 'summary-date', 'summary-diagnosis'];
     refuseFields(this.host.nativeElement, [], fieldIds);
-    if (!this.requireStaffContext(true)) return;
+    if (!this.editingSummaryId() && !this.requireStaffContext(true)) return;
     const form = this.summaryForm;
     if (
       !form.patientId ||
@@ -852,7 +855,6 @@ export class DischargeComponent implements OnInit {
   }
 
   openFinalize(summary: DischargeSummary): void {
-    if (!this.requireStaffContext()) return;
     this.finalizeTarget.set(summary);
     this.finalizeSignature = '';
     this.showFinalizeModal.set(true);
@@ -866,7 +868,7 @@ export class DischargeComponent implements OnInit {
   submitFinalize(): void {
     refuseFields(this.host.nativeElement, [], ['finalize-signature']);
     const target = this.finalizeTarget();
-    if (!target || !this.staffId) return;
+    if (!target) return;
     if (!this.finalizeSignature.trim()) {
       refuseFields(
         this.host.nativeElement,
@@ -878,28 +880,23 @@ export class DischargeComponent implements OnInit {
       return;
     }
     this.finalizeSubmitting.set(true);
-    this.dischargeService
-      .finalizeSummary(target.id, this.finalizeSignature.trim(), this.staffId)
-      .subscribe({
-        next: () => {
-          this.toast.success(this.translate.instant('DISCHARGE.FINALIZED_SUCCESS'));
-          this.finalizeSubmitting.set(false);
-          this.closeFinalize();
-          this.reloadSummariesAfterChange();
-        },
-        error: (err: unknown) => {
-          // QA D1111: the server's localized reason (a second request, a colleague's
-          // record…), the generic text only when it gives none.
-          this.toast.error(
-            refusalReason(err) ?? this.translate.instant('DISCHARGE.FINALIZE_ERROR'),
-          );
-          this.finalizeSubmitting.set(false);
-        },
-      });
+    this.dischargeService.finalizeSummary(target.id, this.finalizeSignature.trim()).subscribe({
+      next: () => {
+        this.toast.success(this.translate.instant('DISCHARGE.FINALIZED_SUCCESS'));
+        this.finalizeSubmitting.set(false);
+        this.closeFinalize();
+        this.reloadSummariesAfterChange();
+      },
+      error: (err: unknown) => {
+        // QA D1111: the server's localized reason (a second request, a colleague's
+        // record…), the generic text only when it gives none.
+        this.toast.error(refusalReason(err) ?? this.translate.instant('DISCHARGE.FINALIZE_ERROR'));
+        this.finalizeSubmitting.set(false);
+      },
+    });
   }
 
   openDelete(summary: DischargeSummary): void {
-    if (!this.requireStaffContext()) return;
     this.deleteTarget.set(summary);
     this.showDeleteModal.set(true);
   }
@@ -911,9 +908,11 @@ export class DischargeComponent implements OnInit {
 
   submitDelete(): void {
     const target = this.deleteTarget();
-    if (!target || !this.staffId) return;
+    // The server judges the signed-in user; the id is only asked for by the endpoint.
+    const actorId = this.staffId ?? target?.dischargingProviderId;
+    if (!target || !actorId) return;
     this.deleteSubmitting.set(true);
-    this.dischargeService.deleteSummary(target.id, this.staffId).subscribe({
+    this.dischargeService.deleteSummary(target.id, actorId).subscribe({
       next: () => {
         this.toast.success(this.translate.instant('DISCHARGE.SUMMARY_DELETED'));
         this.deleteSubmitting.set(false);

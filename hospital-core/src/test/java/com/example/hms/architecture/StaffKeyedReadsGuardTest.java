@@ -160,9 +160,9 @@ class StaffKeyedReadsGuardTest {
         QUERIES.put("ImagingReportRepository.findAwaitingSignatureBy",
             "an account, not a staff record");
         CHECKS.put("service/DischargeApprovalServiceImpl.java",
-            "1 another record named in the request must be the author's own here (ownRecordHere)");
+            "1 another record named in the request must be the author's own (ownRecord)");
         CHECKS.put("service/DischargeSummaryServiceImpl.java",
-            "1 another record named in the request must be the author's own here (ownRecordHere)");
+            "1 another record named in the request must be the author's own (ownRecord)");
         CHECKS.put("model/Encounter.java",
             "1 the visit of an appointment keeps its record; a record that moves has its appointments reassigned");
         CHECKS.put("service/AppointmentServiceImpl.java",
@@ -172,7 +172,7 @@ class StaffKeyedReadsGuardTest {
         CHECKS.put("service/LabOrderServiceImpl.java",
             "1 keeps the assignment while an edit names the same record");
         CHECKS.put("service/PrescriptionServiceImpl.java",
-            "1 whether an edit changes the prescription");
+            "2 whether an edit changes the prescription; whether it keeps the record its author wrote it under");
         CHECKS.put("service/ReceptionServiceImpl.java",
             "1 the desk filters one hospital's list by the record it picked");
         CHECKS.put("service/ResultReviewServiceImpl.java",
@@ -226,6 +226,34 @@ class StaffKeyedReadsGuardTest {
         assertThat(found).as("a query matches a staff record. Match the person (StaffRepository.PERSON) at one hospital,"
             + " or list it here with the reason the record is right" + SourceScan.MANDATE)
             .isEqualTo(new TreeSet<>(QUERIES.keySet()));
+    }
+
+    /** Queries that read the hospital from the staff record, with the reason that is right. */
+    private static final Map<String, String> HOSPITAL_OF_THE_RECORD = Map.of(
+        "AppointmentRepository.findByStaff_IdAndAppointmentDate", "when they are taken, at the record's own hospital",
+        "AppointmentRepository.findOfSamePersonElsewhere", "when they are taken, everywhere else: the other half",
+        "StaffRepository.findHospitalIdNow", "the record's hospital is what is asked, under its lock");
+
+    @Test
+    @DisplayName("the hospital is the request's, never read from the record inside the query")
+    void theHospitalIsGiven() throws IOException {
+        Pattern subquery = Pattern.compile("SELECT\\s+(\\w+)\\.hospital(?:\\.id)?\\s+FROM\\s+Staff\\s+\\1\\b|,\\s*Staff\\s+\\w+\\b");
+        Set<String> found = new TreeSet<>();
+        for (Map.Entry<String, String> file : sources("repository").entrySet()) {
+            String repository = file.getKey().substring(file.getKey().lastIndexOf('/') + 1).replace(".java", "");
+            Matcher method = DECLARATION.matcher(file.getValue());
+            int from = file.getValue().indexOf('{');
+            while (method.find()) {
+                String before = file.getValue().substring(Math.max(0, Math.min(from, method.start())), method.start());
+                if (subquery.matcher(before).find()) {
+                    found.add(repository + "." + method.group(1));
+                }
+                from = method.end();
+            }
+        }
+        assertThat(found).as("a query takes its hospital from a staff record, which another request may be moving, and"
+            + " which is not where the caller acts. Pass the acting hospital (StaffRecords.work)" + SourceScan.MANDATE)
+            .isEqualTo(new TreeSet<>(HOSPITAL_OF_THE_RECORD.keySet()));
     }
 
     @Test

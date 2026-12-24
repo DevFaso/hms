@@ -46,14 +46,45 @@ public final class StaffRecords {
     }
 
     /**
-     * The person's record at the hospital the request acts at, and no other: for a list of their patients or their
-     * work, where another hospital's record would show that hospital's patients here (review of #1788). With no
-     * hospital named, their oldest.
+     * The person's record at the hospital the request acts at, and no other: for what is the record's own (their
+     * department, their title). Their patients and their work are read by {@link #work}. With no hospital named, their
+     * oldest.
      */
     public static Optional<Staff> here(StaffRepository records, UUID userId) {
         UUID hospitalId = ActingScopeResolver.pinnedHospitalIdOrNull();
         return userId == null || hospitalId == null ? at(records, userId, null)
             : records.findByUserIdAndHospitalId(userId, hospitalId);
+    }
+
+    /**
+     * A person's work at one hospital, as a query names it: {@code staffId} is any record of theirs and says WHO,
+     * {@code hospitalId} says where.
+     */
+    public record Work(UUID staffId, UUID hospitalId) { }
+
+    /**
+     * The work of the person at the hospital the request acts at, whether or not they have a record there now: it may
+     * have moved to another hospital, and what they did here still waits on them. With no hospital named, at their
+     * oldest record's. Empty for somebody with no record at all.
+     */
+    public static Optional<Work> work(StaffRepository records, UUID userId) {
+        UUID pinned = ActingScopeResolver.pinnedHospitalIdOrNull();
+        return at(records, userId, pinned).map(staff -> new Work(staff.getId(), pinned != null || staff.getHospital() == null
+            ? pinned : staff.getHospital().getId()));
+    }
+
+    /**
+     * Whether {@code staffId}, an id a request names, is a record of the same account as {@code author}: theirs may be
+     * of another hospital now. Anybody else's, like an unknown one, is not; the record itself is not read.
+     */
+    public static boolean isTheirs(StaffRepository records, Staff author, UUID staffId) {
+        return staffId != null && author != null && author.getUser() != null && author.getUser().getId() != null
+            && records.existsByIdAndUser_Id(staffId, author.getUser().getId());
+    }
+
+    /** {@code hospitalId}, or for a super-admin reading every hospital ({@code null}) the record's own. */
+    public static UUID hospitalOr(StaffRepository records, UUID hospitalId, UUID staffId) {
+        return hospitalId != null || staffId == null ? hospitalId : records.findHospitalIdNow(staffId).orElse(null);
     }
 
     /** Of one person's records, the one at {@code hospitalId}, else the oldest. */

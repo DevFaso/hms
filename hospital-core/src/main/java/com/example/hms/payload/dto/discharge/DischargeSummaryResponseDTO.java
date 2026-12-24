@@ -92,6 +92,12 @@ public class DischargeSummaryResponseDTO {
     /** Review of #971 (D930): whether the signed-in user may update or delete this draft; the portal shows the buttons the server accepts. */
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private Boolean editableByCaller;
+    /**
+     * Review of #1788: the signed-in user is its discharging provider, under whichever of their staff records: the only
+     * one who finalizes it. Decided here, since a session does not list a record of a hospital it no longer reaches.
+     */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private Boolean writtenByCaller;
     
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime finalizedAt;

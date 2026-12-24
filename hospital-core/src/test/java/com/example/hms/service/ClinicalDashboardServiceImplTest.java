@@ -99,12 +99,21 @@ class ClinicalDashboardServiceImplTest {
         UUID userId = newUserId();
         com.example.hms.security.tenant.ActingScopeTestSupport.superAdminAt(userId, HOSPITAL);
         try {
+            com.example.hms.model.Hospital elsewhere = new com.example.hms.model.Hospital();
+            elsewhere.setId(UUID.randomUUID());
+            Staff record = new Staff();
+            record.setId(UUID.randomUUID());
+            record.setHospital(elsewhere);
             when(staffRepository.findByUserIdAndHospitalId(userId, HOSPITAL)).thenReturn(Optional.empty());
+            when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId)).thenReturn(Optional.of(record));
 
             assertTrue(service.getRecentPatients(userId).isEmpty());
             assertTrue(service.getRoomedPatients(userId).isEmpty());
-            org.mockito.Mockito.verifyNoInteractions(encounterRepository);
-            org.mockito.Mockito.verify(staffRepository, org.mockito.Mockito.never()).findFirstByUserIdOrderByCreatedAtAsc(any());
+            // The record says who; every read is of the hospital acted at, and of no other.
+            org.mockito.Mockito.verify(encounterRepository).findByStaff_IdAndHospital_Id(record.getId(), HOSPITAL);
+            org.mockito.Mockito.verify(encounterRepository).findByStaff_IdAndStatus(record.getId(), HOSPITAL,
+                com.example.hms.enums.EncounterStatus.IN_PROGRESS);
+            org.mockito.Mockito.verifyNoMoreInteractions(encounterRepository);
         } finally {
             com.example.hms.security.tenant.ActingScopeTestSupport.clear();
         }
@@ -157,15 +166,15 @@ class ClinicalDashboardServiceImplTest {
         Staff staff = stubStaff(staffId);
         givenStaffFor(userId, staff);
 
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(labOrderRepository.countByOrderingStaff_IdAndStatus(staffId, LabOrderStatus.PENDING)).thenReturn(2L);
-        when(labOrderRepository.countByOrderingStaff_IdAndStatus(staffId, LabOrderStatus.IN_PROGRESS)).thenReturn(1L);
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(labOrderRepository.countByOrderingStaff_IdAndStatus(eq(staffId), any(), eq(LabOrderStatus.PENDING))).thenReturn(2L);
+        when(labOrderRepository.countByOrderingStaff_IdAndStatus(eq(staffId), any(), eq(LabOrderStatus.IN_PROGRESS))).thenReturn(1L);
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
-        when(refillRequestRepository.countByPrescription_Staff_IdAndStatus(staffId, RefillStatus.REQUESTED)).thenReturn(3L);
+        when(refillRequestRepository.countByPrescription_Staff_IdAndStatus(eq(staffId), any(), eq(RefillStatus.REQUESTED))).thenReturn(3L);
         when(chatMessageRepository.countByRecipient_IdAndReadFalse(userId)).thenReturn(0L);
-        when(digitalSignatureRepository.countBySignedBy_IdAndStatus(staffId, SignatureStatus.PENDING)).thenReturn(0L);
+        when(digitalSignatureRepository.countBySignedBy_IdAndStatus(eq(staffId), any(), eq(SignatureStatus.PENDING))).thenReturn(0L);
 
         ClinicalDashboardResponseDTO result = service.getClinicalDashboard(userId);
 
@@ -270,12 +279,12 @@ class ClinicalDashboardServiceImplTest {
         givenStaffFor(userId, staff);
 
         when(chatMessageRepository.countByRecipient_IdAndReadFalse(userId)).thenReturn(5L);
-        when(refillRequestRepository.countByPrescription_Staff_IdAndStatus(staffId, RefillStatus.REQUESTED)).thenReturn(3L);
-        when(labOrderRepository.countByOrderingStaff_IdAndStatus(staffId, LabOrderStatus.PENDING)).thenReturn(2L);
-        when(labOrderRepository.countByOrderingStaff_IdAndStatus(staffId, LabOrderStatus.IN_PROGRESS)).thenReturn(1L);
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(refillRequestRepository.countByPrescription_Staff_IdAndStatus(eq(staffId), any(), eq(RefillStatus.REQUESTED))).thenReturn(3L);
+        when(labOrderRepository.countByOrderingStaff_IdAndStatus(eq(staffId), any(), eq(LabOrderStatus.PENDING))).thenReturn(2L);
+        when(labOrderRepository.countByOrderingStaff_IdAndStatus(eq(staffId), any(), eq(LabOrderStatus.IN_PROGRESS))).thenReturn(1L);
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(mock(Encounter.class), mock(Encounter.class)));
-        when(digitalSignatureRepository.countBySignedBy_IdAndStatus(staffId, SignatureStatus.PENDING)).thenReturn(4L);
+        when(digitalSignatureRepository.countBySignedBy_IdAndStatus(eq(staffId), any(), eq(SignatureStatus.PENDING))).thenReturn(4L);
 
         InboxCountsDTO counts = service.getInboxCounts(userId);
 
@@ -319,7 +328,7 @@ class ClinicalDashboardServiceImplTest {
         UUID userId = newUserId();
         UUID staffId = UUID.randomUUID();
         givenStaffFor(userId, stubStaff(staffId));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
 
         List<RoomedPatientDTO> patients = service.getRoomedPatients(userId);
@@ -349,7 +358,7 @@ class ClinicalDashboardServiceImplTest {
         when(encounter.getEncounterDate()).thenReturn(LocalDateTime.now().minusMinutes(30));
         when(encounter.getNotes()).thenReturn("Chest pain");
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(encounter));
 
         List<RoomedPatientDTO> patients = service.getRoomedPatients(userId);
@@ -373,7 +382,7 @@ class ClinicalDashboardServiceImplTest {
         Encounter enc = mock(Encounter.class);
         when(enc.getPatient()).thenReturn(null);
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
 
         List<RoomedPatientDTO> patients = service.getRoomedPatients(userId);
@@ -448,15 +457,15 @@ class ClinicalDashboardServiceImplTest {
         Staff staff = stubStaff(staffId);
         givenStaffFor(userId, staff);
 
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(labOrderRepository.countByOrderingStaff_IdAndStatus(staffId, LabOrderStatus.PENDING)).thenReturn(0L);
-        when(labOrderRepository.countByOrderingStaff_IdAndStatus(staffId, LabOrderStatus.IN_PROGRESS)).thenReturn(0L);
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(labOrderRepository.countByOrderingStaff_IdAndStatus(eq(staffId), any(), eq(LabOrderStatus.PENDING))).thenReturn(0L);
+        when(labOrderRepository.countByOrderingStaff_IdAndStatus(eq(staffId), any(), eq(LabOrderStatus.IN_PROGRESS))).thenReturn(0L);
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
-        when(refillRequestRepository.countByPrescription_Staff_IdAndStatus(staffId, RefillStatus.REQUESTED)).thenReturn(0L);
+        when(refillRequestRepository.countByPrescription_Staff_IdAndStatus(eq(staffId), any(), eq(RefillStatus.REQUESTED))).thenReturn(0L);
         when(chatMessageRepository.countByRecipient_IdAndReadFalse(userId)).thenReturn(0L);
-        when(digitalSignatureRepository.countBySignedBy_IdAndStatus(staffId, SignatureStatus.PENDING)).thenReturn(0L);
+        when(digitalSignatureRepository.countBySignedBy_IdAndStatus(eq(staffId), any(), eq(SignatureStatus.PENDING))).thenReturn(0L);
 
         List<DashboardKPI> kpis = service.getClinicalDashboard(userId).getKpis();
 
@@ -475,15 +484,15 @@ class ClinicalDashboardServiceImplTest {
         Staff staff = stubStaff(staffId);
         givenStaffFor(userId, staff);
 
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(labOrderRepository.countByOrderingStaff_IdAndStatus(staffId, LabOrderStatus.PENDING)).thenReturn(2L);
-        when(labOrderRepository.countByOrderingStaff_IdAndStatus(staffId, LabOrderStatus.IN_PROGRESS)).thenReturn(0L);
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(labOrderRepository.countByOrderingStaff_IdAndStatus(eq(staffId), any(), eq(LabOrderStatus.PENDING))).thenReturn(2L);
+        when(labOrderRepository.countByOrderingStaff_IdAndStatus(eq(staffId), any(), eq(LabOrderStatus.IN_PROGRESS))).thenReturn(0L);
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
-        when(refillRequestRepository.countByPrescription_Staff_IdAndStatus(staffId, RefillStatus.REQUESTED)).thenReturn(0L);
+        when(refillRequestRepository.countByPrescription_Staff_IdAndStatus(eq(staffId), any(), eq(RefillStatus.REQUESTED))).thenReturn(0L);
         when(chatMessageRepository.countByRecipient_IdAndReadFalse(userId)).thenReturn(0L);
-        when(digitalSignatureRepository.countBySignedBy_IdAndStatus(staffId, SignatureStatus.PENDING)).thenReturn(0L);
+        when(digitalSignatureRepository.countBySignedBy_IdAndStatus(eq(staffId), any(), eq(SignatureStatus.PENDING))).thenReturn(0L);
 
         List<DashboardKPI> kpis = service.getClinicalDashboard(userId).getKpis();
         DashboardKPI pendingResults = kpis.stream()

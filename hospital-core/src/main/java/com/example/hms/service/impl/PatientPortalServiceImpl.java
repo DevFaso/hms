@@ -882,7 +882,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
 
         // Overlap check. QA D937: a cancelled booking or a no-show frees its slot.
         boolean hasConflict = com.example.hms.service.AppointmentSlotRules.overlapsHeldSlot(
-                com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, staff.getId(), dto.getDate()),
+                com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, staff.getId(), dto.getDate(), null),
                 null, requestedStart, requestedEnd);
         if (hasConflict) {
             throw new BusinessException(MessageUtil.resolve("portal.booking.providerBusy"));
@@ -942,7 +942,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         return available.stream()
                 .filter(st -> slotted.containsKey(st.getId()))
                 .filter(st -> !com.example.hms.service.AppointmentSlotRules.overlapsHeldSlot(
-                        com.example.hms.service.support.ClinicianBookings.onDay(appointmentRepository, st.getId(), dto.getDate()),
+                        com.example.hms.service.support.ClinicianBookings.onDay(appointmentRepository, st.getId(), dto.getDate(), null),
                         null, start, slotted.get(st.getId()).getEndAt()))
                 .findFirst()
                 .orElseThrow(() -> new com.example.hms.exception.FieldBusinessException("startTime", "portal.booking.notAPublishedSlot"));
@@ -973,7 +973,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
                         s.getStartAt(), s.getEndAt(), hospitalNow))
                 .filter(s -> !com.example.hms.service.AppointmentSlotRules.overlapsHeldSlot(
                         booked.computeIfAbsent(s.getStaff().getId(),
-                                id -> com.example.hms.service.support.ClinicianBookings.onDay(appointmentRepository, id, date)),
+                                id -> com.example.hms.service.support.ClinicianBookings.onDay(appointmentRepository, id, date, null)),
                         movingAppointmentId, s.getStartAt(), s.getEndAt()))
                 .map(s -> {
                     Map<String, Object> m = new java.util.LinkedHashMap<>();
@@ -1207,7 +1207,8 @@ public class PatientPortalServiceImpl implements PatientPortalService {
             throw new com.example.hms.exception.FieldBusinessException("newDate", MessageUtil.resolve(PROVIDER_UNAVAILABLE_KEY));
         }
         if (com.example.hms.service.AppointmentSlotRules.overlapsHeldSlot(
-                com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, staffId, newStart.toLocalDate()),
+                com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, staffId, newStart.toLocalDate(),
+                    appointment.getId()),
                 appointment.getId(), newStart, newEnd)) {
             throw new com.example.hms.exception.FieldBusinessException("newDate", MessageUtil.resolve("portal.booking.providerBusy"));
         }
