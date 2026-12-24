@@ -52,6 +52,25 @@ class StaffRecordsTest {
     }
 
     @Test
+    @DisplayName("their work is read at the hospital acted at, by any record of theirs; with none named, at the oldest's")
+    void theirWork() {
+        when(repository.findByUserIdAndHospitalId(PERSON, HOSPITAL_B)).thenReturn(Optional.of(atB));
+        when(repository.findByUserIdAndHospitalId(PERSON, HOSPITAL_C)).thenReturn(Optional.empty());
+        when(repository.findFirstByUserIdOrderByCreatedAtAsc(PERSON)).thenReturn(Optional.of(atA));
+        try {
+            com.example.hms.security.tenant.ActingScopeTestSupport.actingAt(PERSON, HOSPITAL_B);
+            assertThat(StaffRecords.work(repository, PERSON)).contains(new StaffRecords.Work(atB.getId(), HOSPITAL_B));
+            com.example.hms.security.tenant.ActingScopeTestSupport.actingAt(PERSON, HOSPITAL_C);
+            assertThat(StaffRecords.work(repository, PERSON)).as("no record here: never the other hospital's work")
+                .contains(new StaffRecords.Work(atA.getId(), HOSPITAL_C));
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+        assertThat(StaffRecords.work(repository, PERSON)).contains(new StaffRecords.Work(atA.getId(), HOSPITAL_A));
+        assertThat(StaffRecords.work(repository, UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
     @DisplayName("the same choice among records already read, whatever their order")
     void picked() {
         assertThat(StaffRecords.pick(List.of(atA, atB), HOSPITAL_B)).contains(atB);

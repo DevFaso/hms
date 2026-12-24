@@ -45,19 +45,21 @@ public interface DigitalSignatureRepository extends JpaRepository<DigitalSignatu
      * Find all signatures by a specific staff member
      */
     @org.springframework.data.jpa.repository.Query("SELECT s FROM DigitalSignature s WHERE s.signedBy.user.id" + StaffRepository.PERSON
-            + " AND s.hospital.id" + StaffRepository.ITS_HOSPITAL
+            + " AND s.hospital.id = :hospitalId"
             + " ORDER BY s.signatureDateTime DESC")
     List<DigitalSignature> findBySignedBy_IdOrderBySignatureDateTimeDesc(
-        @org.springframework.data.repository.query.Param("staffId") UUID staffId);
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
 
     /**
      * Find signatures by staff member and status
      */
     @org.springframework.data.jpa.repository.Query("SELECT s FROM DigitalSignature s WHERE s.signedBy.user.id" + StaffRepository.PERSON
-            + " AND s.hospital.id" + StaffRepository.ITS_HOSPITAL
+            + " AND s.hospital.id = :hospitalId"
             + " AND s.status = :status ORDER BY s.signatureDateTime DESC")
     List<DigitalSignature> findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(
         @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
         @org.springframework.data.repository.query.Param("status") SignatureStatus status);
 
     /**
@@ -138,10 +140,11 @@ public interface DigitalSignatureRepository extends JpaRepository<DigitalSignatu
      * Count signatures by staff member and status
      */
     @org.springframework.data.jpa.repository.Query("SELECT COUNT(s) FROM DigitalSignature s WHERE s.signedBy.user.id" + StaffRepository.PERSON
-            + " AND s.hospital.id" + StaffRepository.ITS_HOSPITAL
+            + " AND s.hospital.id = :hospitalId"
             + " AND s.status = :status")
     long countBySignedBy_IdAndStatus(
         @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
         @org.springframework.data.repository.query.Param("status") SignatureStatus status);
 
     /**

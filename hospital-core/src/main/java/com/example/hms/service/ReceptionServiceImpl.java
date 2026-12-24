@@ -1457,7 +1457,8 @@ public class ReceptionServiceImpl implements ReceptionService {
 
         // Ownership check: RECEPTIONIST and admin roles may move any encounter.
         // DOCTOR / NURSE / MIDWIFE may only move encounters assigned to them.
-        boolean isAdminActor = isAdminOrReceptionist(callerUsername, hospitalId);
+        boolean isAdminActor = isAdminOrReceptionist(callerUsername, hospitalId)
+            && !isItsClinicianHere(callerUsername, encounter, hospitalId);
         if (!isAdminActor) {
             Staff callerStaff = staffRepo.findByUsernameOrLicenseOrRoleCode(callerUsername, hospitalId)
                     .orElse(null);
@@ -1513,9 +1514,54 @@ public class ReceptionServiceImpl implements ReceptionService {
     private boolean isAdminOrReceptionist(String username, UUID hospitalId) {
         if (username == null) return false;
         return staffRepo.findByUsernameOrLicenseOrRoleCode(username, hospitalId)
-                .map(s -> s.getAssignment() != null && s.getAssignment().getRole() != null
-                        && isPrivilegedRoleCode(s.getAssignment().getRole().getCode()))
+                .map(s -> isOfAnotherHospital(s, hospitalId) ? holdsRoleAt(s, hospitalId, this::isPrivileged)
+                        : isPrivileged(s.getAssignment()))
                 .orElse(false);
+    }
+
+    /**
+     * Someone with no record here who is both at the desk and a clinician here: on their own visit they act as its
+     * clinician, whom the desk's statuses would refuse. With a record here, its role decides, as before.
+     */
+    private boolean isItsClinicianHere(String username, Encounter encounter, UUID hospitalId) {
+        return username != null && staffRepo.findByUsernameOrLicenseOrRoleCode(username, hospitalId)
+                .filter(s -> isOfAnotherHospital(s, hospitalId) && holdsRoleAt(s, hospitalId, this::isClinical))
+                .filter(s -> com.example.hms.security.CallerIdentity.sameUser(s, encounter.getStaff()))
+                .isPresent();
+    }
+
+    private boolean isClinical(com.example.hms.model.UserRoleHospitalAssignment assignment) {
+        return assignment != null && assignment.getRole() != null && assignment.getRole().getCode() != null
+                && CLINICAL_FLOW_ROLES.contains(assignment.getRole().getCode());
+    }
+
+    /** The clinical roles the flow board's endpoint admits. */
+    private static final java.util.Set<String> CLINICAL_FLOW_ROLES =
+        java.util.Set.of("ROLE_DOCTOR", "ROLE_NURSE", "ROLE_MIDWIFE");
+
+    /** With no record at the hospital, the look-up answers their oldest: it says who they are, not what they are here. */
+    private static boolean isOfAnotherHospital(Staff staff, UUID hospitalId) {
+        return staff.getHospital() != null && !staff.getHospital().getId().equals(hospitalId);
+    }
+
+    /** Review of #1788: the role held at this hospital now, never the one of a record of another hospital. */
+    private boolean holdsRoleAt(Staff staff, UUID hospitalId,
+                                java.util.function.Predicate<com.example.hms.model.UserRoleHospitalAssignment> which) {
+        return assignmentRepo != null && staff.getUser() != null
+                && assignmentRepo.findAllByUser_IdAndHospital_IdAndActiveTrue(staff.getUser().getId(), hospitalId).stream()
+                    .anyMatch(which);
+    }
+
+    private boolean isPrivileged(com.example.hms.model.UserRoleHospitalAssignment assignment) {
+        return assignment != null && assignment.getRole() != null && isPrivilegedRoleCode(assignment.getRole().getCode());
+    }
+
+    /** Setter-injected; null in a hand-built unit test, where nobody holds a role elsewhere. */
+    private com.example.hms.repository.UserRoleHospitalAssignmentRepository assignmentRepo;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAssignmentRepo(com.example.hms.repository.UserRoleHospitalAssignmentRepository assignmentRepo) {
+        this.assignmentRepo = assignmentRepo;
     }
 
     // ── MVP 1: Patient Check-In ──────────────────────────────────────────────

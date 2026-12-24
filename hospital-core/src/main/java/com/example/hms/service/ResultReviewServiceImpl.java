@@ -291,12 +291,14 @@ public class ResultReviewServiceImpl implements ResultReviewService {
     public List<ClinicalInboxItemDTO> getInboxItems(UUID userId) {
         log.info("Building clinical inbox items for user: {}", userId);
 
-        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.here(staffRepository, userId);
-        if (staffOpt.isEmpty()) {
+        Optional<com.example.hms.service.support.StaffRecords.Work> workOpt = com.example.hms.service.support.StaffRecords.work(staffRepository, userId);
+        if (workOpt.isEmpty()) {
             return Collections.emptyList();
         }
-        Staff staff = staffOpt.get();
-        UUID staffId = staff.getId();
+        UUID staffId = workOpt.get().staffId();
+        UUID workHospitalId = workOpt.get().hospitalId();
+        // Their record here: null when it moved to another hospital. The co-signature queue is the hospital's, not theirs.
+        Staff staffHere = com.example.hms.service.support.StaffRecords.here(staffRepository, userId).orElse(null);
         List<ClinicalInboxItemDTO> items = new ArrayList<>();
         // The inbox is rendered for the clinician making the request, so
         // every label below follows the request locale.
@@ -322,7 +324,7 @@ public class ResultReviewServiceImpl implements ResultReviewService {
 
         // 2. Pending consult requests (where this doctor is consultant)
         try {
-            consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED)
+            consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, workHospitalId, ConsultationStatus.REQUESTED)
                     .forEach(consult -> {
                         items.add(ClinicalInboxItemDTO.builder()
                                 .id(consult.getId())
@@ -346,7 +348,7 @@ public class ResultReviewServiceImpl implements ResultReviewService {
 
         // 3. Documents to sign — one inbox item per pending signature with document-type label
         try {
-            digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, SignatureStatus.PENDING)
+            digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, workHospitalId, SignatureStatus.PENDING)
                     .forEach(sig -> {
                         String docLabel = formatSignatureType(sig.getReportType(), locale);
                         items.add(ClinicalInboxItemDTO.builder()
@@ -368,7 +370,7 @@ public class ResultReviewServiceImpl implements ResultReviewService {
         // every clinician at the hospital sees the pending notes, minus their
         // own (self-cosign is refused by the ceremony anyway).
         try {
-            UUID hospitalId = staff.getHospital() != null ? staff.getHospital().getId() : null;
+            UUID hospitalId = staffHere != null && staffHere.getHospital() != null ? staffHere.getHospital().getId() : null;
             if (hospitalId != null) {
                 encounterNoteRepository
                         .findByHospital_IdAndRequiresCosignTrueAndCosignedAtIsNullAndSignedAtIsNotNullOrderBySignedAtAsc(hospitalId)
@@ -395,7 +397,7 @@ public class ResultReviewServiceImpl implements ResultReviewService {
         }
 
         // 4. Active encounters as tasks
-        encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS).forEach(enc -> {
+        encounterRepository.findByStaff_IdAndStatus(staffId, workHospitalId, EncounterStatus.IN_PROGRESS).forEach(enc -> {
             items.add(ClinicalInboxItemDTO.builder()
                     .id(enc.getId())
                     .category("TASK")
@@ -411,7 +413,7 @@ public class ResultReviewServiceImpl implements ResultReviewService {
 
         // 5. Pharmacy clarification requests — prescriptions awaiting physician response
         try {
-            long clarificationCount = prescriptionRepository.countByStaff_IdAndStatus(staffId, PrescriptionStatus.PENDING_CLARIFICATION);
+            long clarificationCount = prescriptionRepository.countByStaff_IdAndStatus(staffId, workHospitalId, PrescriptionStatus.PENDING_CLARIFICATION);
             if (clarificationCount > 0) {
                 items.add(ClinicalInboxItemDTO.builder()
                         .id(UUID.randomUUID())
@@ -434,7 +436,8 @@ public class ResultReviewServiceImpl implements ResultReviewService {
         //     a new category rather than a second PHARMACY_CLARIFICATION
         //     count; the portal lists it in its category order.
         try {
-            String username = staff.getUser() != null ? staff.getUser().getUsername() : null;
+            String username = com.example.hms.service.support.StaffRecords.acting(staffRepository, userId)
+                    .map(Staff::getUser).map(com.example.hms.model.User::getUsername).orElse(null);
             if (username != null) {
                 notificationRepository
                         .findByRecipientUsernameAndTypeAndReadFalseOrderByCreatedAtDesc(
@@ -462,7 +465,7 @@ public class ResultReviewServiceImpl implements ResultReviewService {
         //    triaged those, so re-listing them would make the inbox un-clearable.
         try {
             refillRequestRepository
-                    .findByPrescription_Staff_IdAndStatusOrderByCreatedAtDesc(staffId, RefillStatus.REQUESTED)
+                    .findByPrescription_Staff_IdAndStatusOrderByCreatedAtDesc(staffId, workHospitalId, RefillStatus.REQUESTED)
                     .forEach(refill -> {
                         String medication = refill.getPrescription() != null
                                 && refill.getPrescription().getMedicationName() != null

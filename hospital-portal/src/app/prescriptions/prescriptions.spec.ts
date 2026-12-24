@@ -6266,6 +6266,11 @@ describe('PrescriptionsComponent — row actions per role and status (QA D611/D6
       .toBeFalse();
     expect(c.canEditRow(row('staff-other'))).toBeFalse();
     expect(c.canSign(row('staff-other'))).toBeFalse();
+    // The server knows a record the session does not list.
+    const unlisted = { ...row('staff-unlisted'), writtenByCaller: true };
+    expect(c.canEditRow(unlisted)).toBeTrue();
+    expect(c.canSign(unlisted)).toBeTrue();
+    expect(c.canCosign(unlisted)).toBeFalse();
   });
 
   for (const persona of PERSONAS) {

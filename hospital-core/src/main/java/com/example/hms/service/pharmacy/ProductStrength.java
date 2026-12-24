@@ -172,19 +172,31 @@ public final class ProductStrength {
      * field that states a strength not understood is unreadable; the names do not stand in for it.
      */
     static Reading readItem(MedicationCatalogItem item) {
+        return readItemAndItsSource(item).reading();
+    }
+
+    /**
+     * An item's strength with where it was read: {@code name} is the name that states it, null when its strength
+     * fields do (or when the item states none).
+     */
+    private record ItemReading(Reading reading, String name) {
+    }
+
+    private static ItemReading readItemAndItsSource(MedicationCatalogItem item) {
         if (item == null) {
-            return Reading.NONE;
+            return new ItemReading(Reading.NONE, null);
         }
         String strength = item.getStrength();
         if (strength != null && !strength.isBlank()) {
             String unit = item.getStrengthUnit() == null ? "" : item.getStrengthUnit().trim();
             Reading stated = read(strength.trim() + " " + unit);
             if (stated.kind() != Kind.NONE) {
-                return stated;
+                return new ItemReading(stated, null);
             }
         }
         Reading named = read(item.getNameFr());
-        return named.kind() != Kind.NONE ? named : read(item.getBrandName());
+        return named.kind() != Kind.NONE ? new ItemReading(named, item.getNameFr())
+            : new ItemReading(read(item.getBrandName()), item.getBrandName());
     }
 
     /**
@@ -486,6 +498,12 @@ public final class ProductStrength {
      * ingredient's: a brand name, an ingredient written another way, a number of ingredients that is not the
      * number of amounts. The amounts are then compared in any order, as they were: a tolerance, kept because a
      * false stop on a real order is worse here than a permutation nobody can prove.
+     *
+     * <p>Review: the item's ingredient order is taken where its amounts were. Amounts read in one of its names
+     * follow that name's ingredients and no other's: an item called « Amoxicilline/acide clavulanique » whose
+     * French name is « Acide clavulanique/amoxicilline 125/500 mg » is 125 of acide clavulanique. Amounts in the
+     * strength fields follow the item's names only when every name that lists the ingredients lists the same
+     * ones in the same order; otherwise nothing says which the fields follow, and no order is claimed.</p>
      */
     private static java.util.List<BigDecimal> amountsInTheItemsOrder(Value named, String orderName,
                                                                     MedicationCatalogItem item, Value ofItem) {
@@ -496,10 +514,7 @@ public final class ProductStrength {
         // Review: the ingredients are read from the same text the amounts were, the name less its pack: read
         // from the name as written, « boîte de 16 » before the amounts was taken for part of an ingredient.
         java.util.List<String> ofName = ingredientsOf(withoutItsPack(orderName));
-        java.util.List<String> ofTheItem = ingredientsOf(withoutItsPack(item.getGenericName()));
-        if (ofTheItem.size() != count) {
-            ofTheItem = ingredientsOf(withoutItsPack(item.getNameFr()));
-        }
+        java.util.List<String> ofTheItem = ingredientsWhereTheAmountsWere(item, count);
         if (ofName.size() != count || ofTheItem.size() != count
                 || new java.util.HashSet<>(ofName).size() != count
                 || !new java.util.HashSet<>(ofName).equals(new java.util.HashSet<>(ofTheItem))) {
@@ -510,6 +525,31 @@ public final class ProductStrength {
             ordered.add(named.amounts().get(ofName.indexOf(ingredient)));
         }
         return ordered;
+    }
+
+    /**
+     * The item's ingredients in the order its amounts are stated: those of the name the amounts were read in,
+     * or, for amounts in the strength fields, those every name of the item agrees on. Empty when no order is
+     * established.
+     */
+    private static java.util.List<String> ingredientsWhereTheAmountsWere(MedicationCatalogItem item, int count) {
+        String source = readItemAndItsSource(item).name();
+        if (source != null) {
+            return ingredientsOf(withoutItsPack(source));
+        }
+        java.util.List<String> agreed = null;
+        for (String name : new String[] {item.getGenericName(), item.getNameFr(), item.getBrandName()}) {
+            java.util.List<String> listed = ingredientsOf(withoutItsPack(name));
+            if (listed.size() != count) {
+                // A name that does not list the ingredients (a brand, the first of them alone) says nothing.
+                continue;
+            }
+            if (agreed != null && !agreed.equals(listed)) {
+                return java.util.List.of();
+            }
+            agreed = listed;
+        }
+        return agreed == null ? java.util.List.of() : agreed;
     }
 
     /** The ingredients a text names before its first number, each in its spelling form; empty when it names none. */
@@ -587,7 +627,7 @@ public final class ProductStrength {
     }
 
     /**
-     * What a pack of tablets is called, and the tablets it counts. The longer spelling first: inside a possessive
+     * The tablets a pack counts, after the word for the pack. The longer spelling first: inside a possessive
      * group the first alternative that matches is kept, and « tab » kept for « tablets » left the count unread.
      */
     private static final String COUNTED = "(?:comprim\\p{L}{1,2}|cps|cpr|cp|tablets?|tabs?|g\\p{L}lules?|capsules?|caps|sachets?)";
@@ -599,63 +639,25 @@ public final class ProductStrength {
         "(?<![\\p{L}\\d])(?:(?:bo\\p{L}tes?|btes?|box|caja|pack)\\s{0,3}+(?:(?:de|of)\\s{1,3}+)?+|b\\s{0,3}+/\\s{0,3}+)"
             + "\\d{1,4}+(?:\\s{0,3}+" + COUNTED + ")?+(?![\\p{L}\\d.,/%])(?!\\s{0,3}+(?:" + UNIT + "|ml|l(?!\\p{L})))",
         FLAGS);
-    /** A count of tablets: « 8 cp », « 16 comprimés », « 20 tablets ». A pack only where {@link #introducesAPack} says so. */
-    private static final Pattern PACK_COUNT_OF_TABLETS = Pattern.compile(
-        "(?<![\\p{L}\\d.,/])\\d{1,4}+\\s{0,3}+" + COUNTED + "(?!\\p{L})", FLAGS);
-    /** The end of a strength: a unit right after its number, or after the slash of a concentration (« /ml »). */
-    private static final Pattern ENDS_WITH_A_STRENGTH = Pattern.compile(
-        "(?:\\d ?|/ ?)(?:mg|g|mcg|" + MICRO + "|ug|ui|iu|meq|mmol|%|ml|l)$", FLAGS);
-    /** The end of a form word: « comprimé », « cp », « tablets », « gélules ». */
-    private static final Pattern ENDS_WITH_A_FORM = Pattern.compile("(?<![\\p{L}\\d])" + COUNTED + "$", FLAGS);
-    /** How much of the text before a count is looked at: a strength or a form word ends well within it. */
-    private static final int BEFORE_A_COUNT = 24;
-    private static final String PUNCTUATION_BEFORE_A_COUNT = " ,;(";
-
-    /**
-     * Review: whether what stands before a count of tablets makes it the size of the pack. A closed list: the
-     * strength itself (« 1 g 8 cp ») or the word for the form (« 1 g comprimé, 16 comprimés »), with at most a
-     * comma, a semicolon or an opening bracket between. Anything else between the amount and the count, a slash,
-     * « per », « par », « por », « pour », « each », « chaque », « in », any other word, the name of the drug,
-     * leaves the count in the text: it may be what the amount is per (« 1000 mg per 2 tablets »), and the strength
-     * is then not understood rather than read as one tablet's.
-     */
-    private static boolean introducesAPack(String text, int countStart) {
-        int end = countStart;
-        while (end > 0 && PUNCTUATION_BEFORE_A_COUNT.indexOf(text.charAt(end - 1)) >= 0) {
-            end--;
-        }
-        String before = text.substring(Math.max(0, end - BEFORE_A_COUNT), end);
-        return ENDS_WITH_A_STRENGTH.matcher(before).find() || ENDS_WITH_A_FORM.matcher(before).find();
-    }
-
-    /** The text less each count of tablets that is the size of the pack; any other count stays. */
-    private static String withoutPackCountOfTablets(String text) {
-        Matcher count = PACK_COUNT_OF_TABLETS.matcher(text);
-        StringBuilder kept = new StringBuilder();
-        int from = 0;
-        while (count.find()) {
-            if (introducesAPack(text, count.start())) {
-                kept.append(text, from, count.start()).append(' ');
-                from = count.end();
-            }
-        }
-        return kept.append(text, from, text.length()).toString();
-    }
     /** A thousand written with a space before its unit: « 1 000 mg », « 100 000 UI ». Only whole thousands. */
     private static final Pattern SPACED_THOUSANDS = Pattern.compile(
         "(?<![\\d.,])([1-9]\\d{0,2}+) (000)(?: (000))?+(?=\\s{0,3}+" + UNIT + ")", FLAGS);
 
     /**
      * An order's name less what says nothing of its strength, so the strength beside it is read: the size of the
-     * pack (« (100 mL) », « boîte de 16 », « B/16 », « 8 cp »), and the space in a whole thousand (« 1 000 mg »).
-     * A number that is none of these stays, and the strength is then not understood.
+     * pack when the word for the pack says it (« (100 mL) », « boîte de 16 », « B/16 »), and the space in a whole
+     * thousand (« 1 000 mg »). A number that is none of these stays, and the strength is then not understood.
+     *
+     * <p>Review: a bare count of tablets (« 500 mg 16 cp », « 1 g 2 cp », « 1000 mg / 2 tablets ») is left as it
+     * is. Nothing in the name says whether it is the pack, the take, or what the amount is per, and every rule
+     * tried for it lost a dose that was read before. The name is then not understood, as it always was, and
+     * the dose of a linked order is counted with its item's strength.</p>
      */
     static String withoutItsPack(String orderName) {
         if (orderName == null) {
             return null;
         }
         String text = PACK_COUNT_AFTER_ITS_BOX.matcher(withoutPackVolume(orderName)).replaceAll(" ");
-        text = withoutPackCountOfTablets(text);
         Matcher thousands = SPACED_THOUSANDS.matcher(text);
         StringBuilder joined = new StringBuilder();
         while (thousands.find()) {
@@ -664,16 +666,6 @@ public final class ProductStrength {
         }
         thousands.appendTail(joined);
         return joined.toString();
-    }
-
-    /**
-     * Whether an order's name states a strength, a number with its unit, that is not read in full even without
-     * its pack: nothing then says what one unit of the product holds, whatever its catalogue item states. A bare
-     * number (« Doliprane 1000 », « Vitamine B12 ») is no stated strength.
-     */
-    public static boolean statesAStrengthNotRead(String orderName) {
-        String text = withoutItsPack(orderName);
-        return text != null && AMOUNT.matcher(normalize(text)).find() && read(text).kind() == Kind.UNREADABLE;
     }
 
     private static Optional<BigDecimal> perMillilitre(Reading reading) {

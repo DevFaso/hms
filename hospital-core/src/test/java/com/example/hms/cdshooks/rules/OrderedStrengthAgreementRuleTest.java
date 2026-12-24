@@ -58,8 +58,6 @@ class OrderedStrengthAgreementRuleTest {
         "Paracétamol 1 g boîte de 16     | Paracétamol          | 500  | mg       | 1000 mg      | 500 mg",
         "Paracétamol 1 g boîte de 16 cp  | Paracétamol          | 500  | mg       | 1000 mg      | 500 mg",
         "Paracétamol 1 g B/16            | Paracétamol          | 500  | mg       | 1000 mg      | 500 mg",
-        "Paracétamol 1 g 8 cp            | Paracétamol          | 500  | mg       | 1000 mg      | 500 mg",
-        "Paracétamol 1 g comprimé, 16 comprimés | Paracétamol   | 500  | mg       | 1000 mg      | 500 mg",
         "Paracetamol 1 g box of 20 tablets | Paracétamol        | 500  | mg       | 1000 mg      | 500 mg",
         "Paracétamol 1 000 mg            | Paracétamol          | 500  | mg       | 1000 mg      | 500 mg",
         "Paracétamol 500 mg boîte de 16  | Paracétamol          | 1    | g        | 500 mg       | 1000 mg",
@@ -156,7 +154,6 @@ class OrderedStrengthAgreementRuleTest {
         "Paracetamol 1000 mg/2 tablets   | Paracétamol          | 500  | mg       | an amount per two tablets",
         "Paracétamol 1 g /2 cp           | Paracétamol          | 500  | mg       | an amount per two tablets, a space before",
         "Paracétamol 1 g/ 2 comprimés    | Paracétamol          | 500  | mg       | an amount per two tablets, a space after",
-        // Review: a count is the pack only right after the strength or the form. Any word between is not.
         "Paracetamol 1000 mg per 2 tablets | Paracétamol        | 500  | mg       | per, in English",
         "Paracetamol 1000 mg each 2 tablets | Paracétamol       | 500  | mg       | each",
         "Paracetamol 1000 mg every 2 tablets | Paracétamol      | 500  | mg       | every",
@@ -172,6 +169,20 @@ class OrderedStrengthAgreementRuleTest {
         "Paracétamol 1 g pro 2 cp        | Paracétamol          | 500  | mg       | pro",
         "Paracétamol 1 g soit 2 cp       | Paracétamol          | 500  | mg       | a word on no list",
         "Paracétamol 1 g - 2 cp          | Paracétamol          | 500  | mg       | a dash is not on the list",
+        // Review: a bare count of tablets is not interpreted, whatever stands before it and whatever its size.
+        "Paracétamol 1 g 8 cp            | Paracétamol          | 500  | mg       | a bare count after the strength",
+        "Paracétamol 1 g comprimé, 16 comprimés | Paracétamol   | 500  | mg       | a bare count after the form",
+        "Paracétamol 500 mg 16 cp        | Paracétamol          | 1    | g        | a bare count, the other way",
+        "Paracétamol 1 g (2 cp)          | Paracétamol          | 500  | mg       | a count between brackets",
+        "Paracétamol 1 g (8 cp)          | Paracétamol          | 500  | mg       | a larger count between brackets",
+        "Paracétamol 1 g = 2 cp          | Paracétamol          | 500  | mg       | equals",
+        "Paracétamol 1 g pour 2 cp       | Paracétamol          | 500  | mg       | pour, short form",
+        "Paracétamol 1000 mg pour 2 comprimés | Paracétamol     | 500  | mg       | pour, in milligrams",
+        "Paracetamol 1 g tablets; 2 tablets | Paracétamol       | 500  | mg       | a semicolon",
+        "Paracétamol 1 g 2 cp            | Paracétamol          | 500  | mg       | two tablets may be the take",
+        "Paracétamol 1 g, 2 cp           | Paracétamol          | 500  | mg       | two tablets after a comma",
+        "Paracétamol 1 g 4 cp            | Paracétamol          | 500  | mg       | four tablets may be the take",
+        "Paracétamol 1 g comprimé, 2 comprimés | Paracétamol    | 500  | mg       | two tablets after the form",
         "Paracétamol 2 cp 1 g            | Paracétamol          | 500  | mg       | a count after the name alone",
         "Amoxicilline/acide clavulanique 16 cp 125/500 mg | Amoxicilline/acide clavulanique | 500/125 | mg | a count before the strength",
         "Paracétamol 1.000 mg            | Paracétamol          | 500  | mg       | a number read two ways",
@@ -307,31 +318,81 @@ class OrderedStrengthAgreementRuleTest {
         });
     }
 
+    /**
+     * Review: a bare count of tablets beside the strength is the pack (« 500 mg 16 cp »), the take, or what the
+     * amount is per (« 1000 mg / 2 tablets »), and the name does not say which. It is not interpreted: the name
+     * is not understood, as on the base branch, so no item is refused for it, a linked order's tablets count
+     * with the item's strength, and an order with no item is not converted. Row by row:
+     * {@link StrengthReadingGoldenTest}.
+     */
     @Test
-    void anAmountPerSeveralTabletsIsNeverReadAsOneTablets() {
+    void aBareCountOfTabletsIsNotInterpreted() {
         MedicationCatalogItem tablet = item("Paracétamol", "500", "mg");
-
-        for (String name : List.of("Paracetamol 1000 mg / 2 tablets", "Paracetamol 1000 mg/2 tablets",
-                "Paracétamol 1 g / 2 cp", "Paracétamol 1 g /2 comprimés", "Paracetamol 1000 mg per 2 tablets",
-                "Paracétamol 1 g par 2 comprimés", "Paracétamol 1 g pour 2 cp", "Paracetamol 1 g por 2 tabs",
-                "Paracetamol 1000 mg each 2 tablets", "Paracétamol 1 g chaque 2 cp")) {
-            assertThat(ProductStrength.milligramsInName(name)).as(name).isEmpty();
-            assertThat(ProductStrength.statesAStrengthNotRead(name)).as(name).isTrue();
-            // Neither the name's 1000 mg nor the item's 500 mg per tablet: the dose is not read.
-            assertThat(CdsRuleEngine.parseDoseMg("3 cp", 70d, tablet, name)).as(name).isNull();
-        }
-        // The same amount on the 1 g item: not read either, so the item is not refused for it.
         MedicationCatalogItem oneGram = item("Paracétamol", "1", "g");
-        assertThat(ProductStrength.disagreement("Paracetamol 1000 mg per 2 tablets", item("Paracétamol", "500", "mg"),
-            Locale.ROOT)).isEmpty();
-        assertThat(ProductStrength.disagreement("Paracetamol 1000 mg per 2 tablets", oneGram, Locale.ROOT)).isEmpty();
-        // The pack forms: right after the strength, or after the form word, with at most a comma between.
-        for (String pack : List.of("Paracétamol 1 g 8 cp", "Paracétamol 1g 8 cp", "Paracétamol 1 g, 8 cp",
-                "Paracétamol 1 g (8 cp)", "Paracétamol 1 g comprimé, 16 comprimés", "Paracétamol 1 g comprimé 16 cp",
-                "Paracetamol 1 g tablets; 20 tablets", "Paracétamol 1 g boîte de 16", "Paracétamol 1 g B/16",
-                "Paracetamol 1 g box of 20 tablets")) {
+
+        for (String name : List.of("Paracétamol 500 mg 16 cp", "Paracétamol 500 mg 3 cp", "Paracétamol 500 mg (16 cp)",
+                "Paracétamol 500 mg comprimé effervescent 16 cp", "Paracétamol 500 mg x 16 cp",
+                "Paracétamol 16 cp 500 mg", "Paracétamol 1 g 8 cp", "Paracétamol 1 g 2 cp", "Paracétamol 1 g (2 cp)",
+                "Paracétamol 1 g / 2 cp", "Paracétamol 1 g pour 2 cp", "Paracetamol 1000 mg per 2 tablets",
+                "Paracétamol 1 g soit 2 cp", "Paracétamol 1 g = 2 cp", "Paracétamol 1 g - 2 cp")) {
+            assertThat(ProductStrength.milligramsInName(name)).as(name).isEmpty();
+            assertThat(ProductStrength.disagreement(name, tablet, Locale.ROOT)).as(name).isEmpty();
+            assertThat(ProductStrength.disagreement(name, oneGram, Locale.ROOT)).as(name).isEmpty();
+            assertThat(cards(name, tablet, OrderedRoute.NOT_STATED)).as(name).isEmpty();
+            assertThat(CdsRuleEngine.parseDoseMg("2 cp", 70d, tablet, name)).as(name).isEqualTo(1000.0);
+            assertThat(CdsRuleEngine.parseDoseMg("2 cp", 70d, null, name)).as(name).isNull();
+        }
+        // The pack its own word names is read past, also between brackets.
+        for (String pack : List.of("Paracétamol 1 g boîte de 16", "Paracétamol 1 g boîte de 16 cp",
+                "Paracétamol 1 g B/16", "Paracétamol 1 g (boîte de 16)", "Paracétamol 1 g (B/16)",
+                "Paracétamol 1 g boîte de 2", "Paracétamol 1 g B/4", "Paracetamol 1 g box of 20 tablets")) {
             assertThat(ProductStrength.milligramsInName(pack)).as(pack).contains(new java.math.BigDecimal("1000"));
         }
+    }
+
+    /**
+     * Review: an item's amounts follow the ingredients of the text they were read in. Read in its French name
+     * and matched to the order of its generic name, the swapped order was accepted and the right one refused.
+     */
+    @Test
+    void theItemsIngredientOrderIsTakenWhereItsAmountsWere() {
+        String amoxFirst = "Amoxicilline/acide clavulanique";
+        String clavFirst = "Acide clavulanique/amoxicilline";
+        // The strength only in the French name, which lists the ingredients the other way than the generic name.
+        MedicationCatalogItem inItsName = MedicationCatalogItem.builder().genericName(amoxFirst)
+            .nameFr(clavFirst + " 125/500 mg").build();
+        assertThat(ProductStrength.disagreement(amoxFirst + " 500/125 mg", inItsName, Locale.ROOT))
+            .as("the same product, written in the generic name's order").isEmpty();
+        assertThat(ProductStrength.disagreement(clavFirst + " 125/500 mg", inItsName, Locale.ROOT)).isEmpty();
+        assertThat(ProductStrength.disagreement(amoxFirst + " 125/500 mg", inItsName, Locale.ROOT))
+            .as("125 mg of amoxicilline is another product").isPresent();
+        assertThat(ProductStrength.disagreement(clavFirst + " 500/125 mg", inItsName, Locale.ROOT)).isPresent();
+
+        // Strength fields, and two names that list the ingredients in two orders: nothing says which the fields
+        // follow. No order is claimed: the same amounts in any order are no conflict, as on the base branch.
+        MedicationCatalogItem twoOrders = MedicationCatalogItem.builder().genericName(amoxFirst).nameFr(clavFirst)
+            .strength("500/125").strengthUnit("mg").build();
+        for (String order : List.of(amoxFirst + " 500/125 mg", amoxFirst + " 125/500 mg",
+                clavFirst + " 125/500 mg", clavFirst + " 500/125 mg")) {
+            assertThat(ProductStrength.disagreement(order, twoOrders, Locale.ROOT)).as(order).isEmpty();
+        }
+        assertThat(ProductStrength.disagreement(amoxFirst + " 1 g/125 mg", twoOrders, Locale.ROOT)).isPresent();
+
+        // A name in another language lists other words: no order is claimed either.
+        MedicationCatalogItem twoLanguages = MedicationCatalogItem.builder()
+            .genericName("Amoxicillin/clavulanic acid").nameFr(amoxFirst).strength("500/125").strengthUnit("mg").build();
+        assertThat(ProductStrength.disagreement(amoxFirst + " 125/500 mg", twoLanguages, Locale.ROOT)).isEmpty();
+
+        // The strength in a brand name that lists no ingredient: the generic name's order is not lent to it.
+        MedicationCatalogItem branded = MedicationCatalogItem.builder().genericName(amoxFirst)
+            .nameFr("Augmentin 500/125 mg").build();
+        assertThat(ProductStrength.disagreement(amoxFirst + " 125/500 mg", branded, Locale.ROOT)).isEmpty();
+        assertThat(ProductStrength.disagreement(amoxFirst + " 500/125 mg", branded, Locale.ROOT)).isEmpty();
+
+        // Every name agrees: the order is known, and swapped amounts are still a conflict.
+        MedicationCatalogItem agreed = item(amoxFirst, "500/125", "mg");
+        assertThat(ProductStrength.disagreement(amoxFirst + " 125/500 mg", agreed, Locale.ROOT)).isPresent();
+        assertThat(ProductStrength.disagreement(clavFirst + " 125/500 mg", agreed, Locale.ROOT)).isEmpty();
     }
 
     @Test
@@ -351,7 +412,6 @@ class OrderedStrengthAgreementRuleTest {
                 ProductStrength.disagreement("Amoxicilline" + text + "acide clavulanique 125/500 mg", combination,
                     Locale.ROOT);
                 ProductStrength.milligramsInName(text + " 500 mg");
-                ProductStrength.statesAStrengthNotRead(text);
                 DoseRange.highEnd(text);
             }
         });
