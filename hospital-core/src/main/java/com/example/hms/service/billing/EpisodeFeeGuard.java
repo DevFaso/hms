@@ -46,6 +46,8 @@ public class EpisodeFeeGuard {
     static final String EMERGENCY_RELIED_ON_ISSUED_KEY = "billing.invoice.emergencyVisitReliedOnIssued";
     static final String EMERGENCY_RELIED_ON_NO_INVOICE_KEY = "billing.invoice.emergencyVisitReliedOnNoInvoice";
 
+    private static final String MOVED = "The invoice was moved to another visit meanwhile";
+
     private final AdmissionRepository admissionRepository;
     private final EncounterRepository encounterRepository;
     private final BillingInvoiceRepository invoiceRepository;
@@ -56,17 +58,36 @@ public class EpisodeFeeGuard {
      * with the caller's hospital ({@code null} only for a super-admin in global view): the invoice of another hospital
      * locks nothing. An invoice moved to another visit while this waited is a conflict (409, nothing written): locking
      * the new visit as well would take the locks out of order. Once the visit is locked the invoice cannot leave it.
+     *
+     * @return the visit locked, empty for an invoice that bills none: the caller hands it to {@link #requireSameVisit}
+     *         once the invoice is locked
      */
-    public void lockVisitOf(UUID invoiceId, UUID actingHospitalId) {
+    public Optional<UUID> lockVisitOf(UUID invoiceId, UUID actingHospitalId) {
         Optional<UUID> visit = visitOf(invoiceId, actingHospitalId);
         if (visit.isEmpty()) {
-            return;
+            return visit;
         }
-        encounterRepository.findEpisodeAdmissionIdOf(visit.get()).ifPresent(admissionRepository::lockById);
+        Optional<UUID> admission = encounterRepository.findEpisodeAdmissionIdOf(visit.get());
+        admission.ifPresent(admissionRepository::lockById);
         encounterRepository.lockById(visit.get());
+        if (!admission.equals(encounterRepository.findEpisodeAdmissionIdOf(visit.get()))) {
+            throw new OptimisticLockingFailureException("The visit joined another stay meanwhile");
+        }
         encounterRepository.findConsultationFeeVisitIdOf(visit.get()).ifPresent(encounterRepository::lockById);
         if (!visit.equals(visitOf(invoiceId, actingHospitalId))) {
-            throw new OptimisticLockingFailureException("The invoice was moved to another visit meanwhile");
+            throw new OptimisticLockingFailureException(MOVED);
+        }
+        return visit;
+    }
+
+    /**
+     * The invoice, locked now, still bills the visit {@link #lockVisitOf} found. One that billed no visit had nothing
+     * to lock before it: a visit it was given while its own lock was awaited is a conflict too, as its episode was
+     * never locked.
+     */
+    public void requireSameVisit(Optional<UUID> visitLocked, BillingInvoice locked) {
+        if (!visitLocked.equals(Optional.ofNullable(locked.getEncounter()).map(Encounter::getId))) {
+            throw new OptimisticLockingFailureException(MOVED);
         }
     }
 
@@ -75,7 +96,7 @@ public class EpisodeFeeGuard {
             : invoiceRepository.findEncounterIdOf(invoiceId, actingHospitalId);
     }
 
-    /** Taken already by lockVisitOf, unless the invoice had no visit then and was given one since. */
+    /** Taken already by lockVisitOf; asked again for the visit an edit is giving the invoice. */
     private void lockJudgedVisit(BillingInvoice invoice) {
         if (invoice.getEncounter() != null && invoice.getEncounter().getId() != null) {
             encounterRepository.lockById(invoice.getEncounter().getId());

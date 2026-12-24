@@ -195,7 +195,7 @@ public class OrderChargeService {
         LocalDate today = LocalDate.now(ZoneId.systemDefault());
         for (UUID draftId : invoiceRepository.findOrderDraftIds(patientId, hospitalId, DRAFT_NOTE_CODE, today)) {
             // Read under its lock: a cashier issuing or paying it at the same moment is seen.
-            Optional<BillingInvoice> draft = invoiceRepository.findLockedById(draftId)
+            Optional<BillingInvoice> draft = invoiceRepository.findLockedAtHospital(draftId, hospitalId)
                 .filter(found -> found.getStatus() == InvoiceStatus.DRAFT
                     && (found.getAmountPaid() == null || found.getAmountPaid().signum() == 0)
                     && EpisodeInvoice.totalIsItsLines(found));

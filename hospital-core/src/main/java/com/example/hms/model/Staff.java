@@ -16,7 +16,6 @@ import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
-import jakarta.persistence.OneToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -39,8 +38,6 @@ import java.util.Set;
     name = "staff",
     schema = "hospital",
     uniqueConstraints = {
-        @UniqueConstraint(name = "uq_staff_user", columnNames = {"user_id"}),
-        @UniqueConstraint(name = "uq_staff_license_user", columnNames = {"license_number", "user_id"}),
         @UniqueConstraint(name = "uq_staff_user_hospital", columnNames = {"user_id", "hospital_id"})
     },
     indexes = {
@@ -59,8 +56,9 @@ import java.util.Set;
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
 public class Staff extends BaseEntity {
 
-    @OneToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "user_id", nullable = false, unique = true,
+    /** The person's account. One record per hospital they work at (V743), so an account can have several. */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false,
         foreignKey = @ForeignKey(name = "fk_staff_user"))
     private User user;
 

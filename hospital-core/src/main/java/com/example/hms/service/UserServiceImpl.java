@@ -1642,7 +1642,8 @@ public class UserServiceImpl implements UserService {
                 .orElseThrow(() -> userNotFound(id));
         Set<UserRoleHospitalAssignment> assignments = assignmentRepository.findByUser(user);
         UserResponseDTO dto = userMapper.toResponseDTO(user, assignments);
-        withStaffDetails(dto, user, user.getStaffProfile());
+        withStaffDetails(dto, user, com.example.hms.service.support.StaffRecords.pick(user.getStaffRecords(),
+            com.example.hms.security.tenant.ActingScopeResolver.pinnedHospitalIdOrNull()).orElse(null));
         return dto;
     }
 

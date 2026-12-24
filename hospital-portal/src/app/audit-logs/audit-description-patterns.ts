@@ -1960,6 +1960,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: ['bed', 'admission'],
   },
   {
+    // The answer to the strength alert (name against catalogue item); which one is in the details.
+    key: 'AUDIT.DESC.PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED',
+    re: /^Strength stated by the name and by the catalogue item reconciled$/,
+  },
+  {
     // QA D1096: the paediatric dose review an order needed before signing.
     key: 'AUDIT.DESC.PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED',
     re: /^Paediatric dose review recorded$/,

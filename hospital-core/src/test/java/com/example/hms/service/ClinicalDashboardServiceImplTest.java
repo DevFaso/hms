@@ -84,6 +84,42 @@ class ClinicalDashboardServiceImplTest {
         return staff;
     }
 
+    private static final UUID HOSPITAL = UUID.randomUUID();
+
+    private Staff staffAt(UUID staffId, UUID hospitalId) {
+        Staff staff = stubStaff(staffId);
+        com.example.hms.model.Hospital hospital = new com.example.hms.model.Hospital();
+        hospital.setId(hospitalId);
+        when(staff.getHospital()).thenReturn(hospital);
+        return staff;
+    }
+
+    @Test
+    void someoneWithNoRecordAtTheHospitalSeesNoPatientOfAnother() {
+        UUID userId = newUserId();
+        com.example.hms.security.tenant.ActingScopeTestSupport.superAdminAt(userId, HOSPITAL);
+        try {
+            when(staffRepository.findByUserIdAndHospitalId(userId, HOSPITAL)).thenReturn(Optional.empty());
+
+            assertTrue(service.getRecentPatients(userId).isEmpty());
+            assertTrue(service.getRoomedPatients(userId).isEmpty());
+            org.mockito.Mockito.verifyNoInteractions(encounterRepository);
+            org.mockito.Mockito.verify(staffRepository, org.mockito.Mockito.never()).findFirstByUserIdOrderByCreatedAtAsc(any());
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+    }
+
+    @Test
+    void getOnCallStatus_whenTheRecordCannotBeRead_isAnErrorAndNotOffCall() {
+        UUID userId = newUserId();
+        when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId))
+                .thenThrow(new org.springframework.dao.QueryTimeoutException("test"));
+
+        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.dao.QueryTimeoutException.class,
+                () -> service.getOnCallStatus(userId));
+    }
+
     /** Stubs staffRepository so the given userId resolves to the given staff. */
     private void givenStaffFor(UUID userId, Staff staff) {
         when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId))
@@ -524,8 +560,8 @@ class ClinicalDashboardServiceImplTest {
     void getRecentPatients_whenNoEncounters_returnsEmptyList() {
         UUID userId = newUserId();
         UUID staffId = UUID.randomUUID();
-        givenStaffFor(userId, stubStaff(staffId));
-        when(encounterRepository.findByStaff_Id(staffId)).thenReturn(Collections.emptyList());
+        givenStaffFor(userId, staffAt(staffId, HOSPITAL));
+        when(encounterRepository.findByStaff_IdAndHospital_Id(staffId, HOSPITAL)).thenReturn(Collections.emptyList());
 
         List<com.example.hms.patient.dto.PatientResponse> patients = service.getRecentPatients(userId);
 
@@ -536,7 +572,7 @@ class ClinicalDashboardServiceImplTest {
     void getRecentPatients_mapsEncounterToPatientResponse() {
         UUID userId = newUserId();
         UUID staffId = UUID.randomUUID();
-        givenStaffFor(userId, stubStaff(staffId));
+        givenStaffFor(userId, staffAt(staffId, HOSPITAL));
 
         Patient patient = mock(Patient.class);
         UUID patientId = UUID.randomUUID();
@@ -556,7 +592,7 @@ class ClinicalDashboardServiceImplTest {
         when(encounter.getEncounterDate()).thenReturn(LocalDateTime.now().minusHours(2));
         when(encounter.getDepartment()).thenReturn(dept);
 
-        when(encounterRepository.findByStaff_Id(staffId)).thenReturn(List.of(encounter));
+        when(encounterRepository.findByStaff_IdAndHospital_Id(staffId, HOSPITAL)).thenReturn(List.of(encounter));
 
         List<com.example.hms.patient.dto.PatientResponse> result = service.getRecentPatients(userId);
 
@@ -570,7 +606,7 @@ class ClinicalDashboardServiceImplTest {
     void getRecentPatients_deduplicatesAndLimitsToSix() {
         UUID userId = newUserId();
         UUID staffId = UUID.randomUUID();
-        givenStaffFor(userId, stubStaff(staffId));
+        givenStaffFor(userId, staffAt(staffId, HOSPITAL));
 
         // Create 8 encounters with same patient — should deduplicate to 1
         Patient p = mock(Patient.class);
@@ -587,7 +623,7 @@ class ClinicalDashboardServiceImplTest {
             when(enc.getEncounterDate()).thenReturn(LocalDateTime.now().minusDays(i));
             encounters.add(enc);
         }
-        when(encounterRepository.findByStaff_Id(staffId)).thenReturn(encounters);
+        when(encounterRepository.findByStaff_IdAndHospital_Id(staffId, HOSPITAL)).thenReturn(encounters);
 
         List<com.example.hms.patient.dto.PatientResponse> result = service.getRecentPatients(userId);
 
@@ -598,13 +634,13 @@ class ClinicalDashboardServiceImplTest {
     void getRecentPatients_skipsEncountersWithNullPatient() {
         UUID userId = newUserId();
         UUID staffId = UUID.randomUUID();
-        givenStaffFor(userId, stubStaff(staffId));
+        givenStaffFor(userId, staffAt(staffId, HOSPITAL));
 
         Encounter enc = mock(Encounter.class);
         when(enc.getPatient()).thenReturn(null);
         lenient().when(enc.getEncounterDate()).thenReturn(LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_Id(staffId)).thenReturn(List.of(enc));
+        when(encounterRepository.findByStaff_IdAndHospital_Id(staffId, HOSPITAL)).thenReturn(List.of(enc));
 
         List<com.example.hms.patient.dto.PatientResponse> result = service.getRecentPatients(userId);
 
@@ -615,7 +651,7 @@ class ClinicalDashboardServiceImplTest {
     void getRecentPatients_handlesNullDepartmentGracefully() {
         UUID userId = newUserId();
         UUID staffId = UUID.randomUUID();
-        givenStaffFor(userId, stubStaff(staffId));
+        givenStaffFor(userId, staffAt(staffId, HOSPITAL));
 
         Patient patient = mock(Patient.class);
         when(patient.getId()).thenReturn(UUID.randomUUID());
@@ -628,7 +664,7 @@ class ClinicalDashboardServiceImplTest {
         when(encounter.getEncounterDate()).thenReturn(LocalDateTime.now());
         when(encounter.getDepartment()).thenReturn(null);
 
-        when(encounterRepository.findByStaff_Id(staffId)).thenReturn(List.of(encounter));
+        when(encounterRepository.findByStaff_IdAndHospital_Id(staffId, HOSPITAL)).thenReturn(List.of(encounter));
 
         List<com.example.hms.patient.dto.PatientResponse> result = service.getRecentPatients(userId);
 

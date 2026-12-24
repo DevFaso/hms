@@ -39,7 +39,6 @@ public interface StaffAvailabilityRepository extends JpaRepository<StaffAvailabi
            "LEFT JOIN FETCH sa.staff s " +
            "LEFT JOIN FETCH s.user su " +
            "LEFT JOIN FETCH su.patientProfile " +
-           "LEFT JOIN FETCH su.staffProfile " +
            "LEFT JOIN FETCH s.department d " +
            "LEFT JOIN FETCH d.departmentTranslations " +
            "LEFT JOIN FETCH sa.hospital h " +

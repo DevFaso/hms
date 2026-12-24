@@ -53,11 +53,11 @@ import { expandRoleEquivalents, roleSatisfies } from '../core/role-equivalence';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { CdsCardListComponent } from '../shared/cds-card/cds-card.component';
-import { CdsCard } from '../shared/cds-card/cds-card.model';
+import { CdsCard, CdsSuggestion } from '../shared/cds-card/cds-card.model';
 import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospital-scope-chip.component';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { PrescriptionClarificationComponent } from '../shared/prescription-clarification/prescription-clarification.component';
-import { AuthService } from '../auth/auth.service';
+import { AuthService, isOwnStaffRecord } from '../auth/auth.service';
 import { actionRoles } from '../core/action-permissions';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { serverInstant } from '../shared/date-utils';
@@ -510,6 +510,60 @@ export class PrescriptionsComponent implements OnInit {
   cdsCriticalBlocked = signal(false);
   /** Round 18 (QA D935): a hard stop among the cards: no override is offered, the dose must change. */
   readonly cdsHardStop = computed(() => this.cdsAdvisories().some((c) => !!c.hardStop));
+  /**
+   * The strength alert among the cards: the name states one strength, the catalogue item another.
+   * A hard stop too, but its fix is in the card: the ways out it carries, one step each.
+   */
+  readonly strengthConflictCard = computed(
+    () =>
+      this.cdsAdvisories().find(
+        (c) => !!c.hardStop && (c.uuid ?? '').startsWith('ordered-strength-agreement:'),
+      ) ?? null,
+  );
+  readonly strengthWaysOut = computed(() => this.strengthConflictCard()?.suggestions ?? []);
+
+  /**
+   * One of the three answers to the strength alert, one press each. The alert is gone at once;
+   * the save that follows runs the dose checks again and tells the server which answer it was,
+   * for the audit.
+   */
+  resolveStrengthConflict(way: CdsSuggestion): void {
+    const card = this.strengthConflictCard();
+    if (!card || this.saving()) return;
+    const item = (card.suggestions ?? []).find((s) => s.uuid === 'use-item-strength')?.actions?.[0]
+      ?.resource;
+    const resource = way.actions?.[0]?.resource ?? {};
+    this.form.strengthConflictName = this.form.medicationName;
+    this.form.strengthConflictItemId = item?.['medicationCatalogItemId'] ?? null;
+    this.cdsAdvisories.set([]);
+    this.cdsCriticalBlocked.set(false);
+    if (way.uuid === 'use-item-strength' && resource['medicationName']) {
+      // The name becomes the item's: a dose written as a count now means the item's strength, so
+      // the prescriber reads the dose again before saving.
+      this.form.medicationName = resource['medicationName'];
+      this.form.medicationCatalogItemId = resource['medicationCatalogItemId'] ?? null;
+      this.form.strengthConflictResolution = 'USE_ITEM_STRENGTH';
+      this.toast.info(this.translate.instant('PRESCRIPTIONS.STRENGTH_CONFLICT_USED_ITEM'));
+    } else if (way.uuid === 'choose-other-item') {
+      // The catalogue list opens on the same medicine; picking one links it.
+      this.onMedicationNameChange(resource['search'] ?? this.form.medicationName ?? '');
+      this.form.strengthConflictResolution = 'CHOOSE_OTHER_ITEM';
+      this.host.nativeElement.querySelector<HTMLElement>('#rx-medName')?.focus();
+    } else if (way.uuid === 'without-catalogue-item') {
+      // The typed name is kept and the order is written with no catalogue item. Saved by the
+      // form's own button, which refuses what any save refuses.
+      this.form.medicationCatalogItemId = null;
+      this.form.strengthConflictResolution = 'WITHOUT_CATALOGUE_ITEM';
+      this.toast.info(this.translate.instant('PRESCRIPTIONS.STRENGTH_CONFLICT_NO_ITEM'));
+    }
+  }
+
+  /** The answer to the strength alert is said once, on the save that follows it. */
+  private clearStrengthConflictAnswer(): void {
+    this.form.strengthConflictResolution = undefined;
+    this.form.strengthConflictName = undefined;
+    this.form.strengthConflictItemId = undefined;
+  }
 
   ngOnInit(): void {
     this.destroyRef.onDestroy(() => clearTimeout(this.searchDelay));
@@ -631,7 +685,7 @@ export class PrescriptionsComponent implements OnInit {
    */
   private isOtherPrescriber(p: PrescriptionResponse): boolean {
     const own = this.ownPrescriberStaffId();
-    return !!own && !!p.staffId && p.staffId !== own;
+    return !!own && !!p.staffId && !this.isMine(p.staffId);
   }
 
   /**
@@ -667,7 +721,7 @@ export class PrescriptionsComponent implements OnInit {
       this.canPrintOrdonnanceRole() &&
       !this.isForeign(p) &&
       !!own &&
-      p.staffId === own &&
+      this.isMine(p.staffId) &&
       !!p.status &&
       PrescriptionsComponent.ORDONNANCE_STATUSES.includes(p.status)
     );
@@ -708,9 +762,9 @@ export class PrescriptionsComponent implements OnInit {
       // included, so a nurse or midwife offered Edit on a doctor's draft
       // failed every save. An order with no prescriber on file stays open.
       if (!this.canWrite()) return false;
-      return !p.staffId || (!!own && p.staffId === own);
+      return !p.staffId || (!!own && this.isMine(p.staffId));
     }
-    if (own && p.staffId === own) return true;
+    if (own && this.isMine(p.staffId)) return true;
     return expandRoleEquivalents(this.roleContext.activeRoles).some((r) =>
       PrescriptionsComponent.SIGNED_WITHDRAW_ROLES.includes(r),
     );
@@ -1037,6 +1091,10 @@ export class PrescriptionsComponent implements OnInit {
     this.productForm.set(null);
     this.productRoute.set(null);
     this.form.medicationCatalogItemId = null;
+    // A name typed again is a new order: only « choose another item » survives its own typing.
+    if (this.form.strengthConflictResolution !== 'CHOOSE_OTHER_ITEM') {
+      this.form.strengthConflictResolution = undefined;
+    }
     this.catalogActiveIndex.set(-1);
     this.catalogDismissed.set(false);
     this.catalogOptions.set([]);
@@ -1170,6 +1228,14 @@ export class PrescriptionsComponent implements OnInit {
     const userId = this.auth.getUserProfile()?.id;
     if (!userId) return '';
     return this.staffMembers().find((s) => s.userId === userId)?.id ?? '';
+  }
+
+  /** Written or signed under any of the caller's staff records: theirs may have moved to another hospital since. */
+  private isMine(staffId: string | null | undefined): boolean {
+    return (
+      (!!staffId && staffId === this.ownPrescriberStaffId()) ||
+      isOwnStaffRecord(this.auth.getUserProfile(), staffId)
+    );
   }
 
   openCreate(): void {
@@ -1544,6 +1610,7 @@ export class PrescriptionsComponent implements OnInit {
         const advisories = saved?.cdsAdvisories ?? [];
         this.cdsAdvisories.set(advisories);
         this.cdsCriticalBlocked.set(false);
+        this.clearStrengthConflictAnswer();
         this.toast.success(
           this.translate.instant(
             this.editing() ? 'PRESCRIPTIONS.TOAST.UPDATED' : 'PRESCRIPTIONS.TOAST.CREATED',
@@ -1601,6 +1668,7 @@ export class PrescriptionsComponent implements OnInit {
     this.cdsCriticalBlocked.set(false);
     this.form.forceOverride = undefined;
     this.form.overrideReason = undefined;
+    this.clearStrengthConflictAnswer();
   }
 
   /** Allow the clinician to dismiss non-blocking advisories without re-submitting. */
@@ -1720,7 +1788,7 @@ export class PrescriptionsComponent implements OnInit {
   canCosign(p: PrescriptionResponse): boolean {
     if (!this.canCosignRole()) return false;
     const own = this.ownPrescriberStaffId();
-    if (own && p.staffId === own) return false;
+    if (own && this.isMine(p.staffId)) return false;
     return (
       !!p.requiresCosign &&
       !p.cosignedAt &&
@@ -1810,9 +1878,9 @@ export class PrescriptionsComponent implements OnInit {
     if (!this.capabilities.canWrite('clinicalWrite')) return false;
     if (!this.awaitsDoseReview(p)) return false;
     const own = this.ownPrescriberStaffId();
-    if (own && p.staffId === own) return false;
+    if (own && this.isMine(p.staffId)) return false;
     // CR-01: the signer of an urgent exception is not its second pair of eyes.
-    if (own && p.pediatricDoseUrgentExceptionAt && p.signedByStaffId === own) return false;
+    if (own && p.pediatricDoseUrgentExceptionAt && this.isMine(p.signedByStaffId)) return false;
     return this.roleContext.hasAnyActiveRole(PrescriptionsComponent.DOSE_REVIEWER_ROLES);
   }
 
@@ -3198,8 +3266,7 @@ export class PrescriptionsComponent implements OnInit {
     return (
       !p.smsSensitive &&
       this.canSignRole() &&
-      (!this.isOtherPrescriber(p) ||
-        (!!p.signedByStaffId && p.signedByStaffId === this.ownPrescriberStaffId())) &&
+      (!this.isOtherPrescriber(p) || this.isMine(p.signedByStaffId)) &&
       (this.canDispatchSms(p) || p.status === 'PARTNER_ACCEPTED')
     );
   }

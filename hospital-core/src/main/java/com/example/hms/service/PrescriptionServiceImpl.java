@@ -231,6 +231,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             applyCatalogPick(request, hospitalId, false);
         // QA D1223: the typed name and the item behind the order name one drug.
         refuseNameItemMismatch(request.getMedicationName(), catalogItem);
+        StrengthReconciliation reconciliation = strengthReconciliationOf(request, catalogItem, hospitalId);
 
         // DECISION SUPPORT: Check allergies before prescribing. QA D1149: after
         // the catalogue pick, so the item's ATC class is known to the check.
@@ -257,6 +258,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         controlledSubstanceGuard.requireSafeguardsFor(entity, entity.getStatus());
 
         Prescription saved = prescriptionRepository.save(entity);
+        auditStrengthReconciliationAfterCommit(saved, currentUserId, reconciliation);
         if (allergyOverride != null) {
             auditAllergyOverrideAfterCommit(saved, currentUserId, allergyOverride, "Allergy override recorded at creation");
         }
@@ -939,12 +941,22 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         List<CdsCard> cards = evaluateSavedOrder(prescription);
         for (CdsCard card : cards) {
             if (card.blocksOverride()) {
-                throw new CdsCriticalBlockException(
-                    com.example.hms.utility.MessageUtil.resolveOrRaw("prescription.cds.hardStop", card.summary()),
-                    cards);
+                String refusal = hardStopRefusal(card);
+                throw new CdsCriticalBlockException(refusal, cards);
             }
         }
         return cards;
+    }
+
+    /**
+     * What a hard stop is refused with. A dose above an absolute maximum and a name whose strength contradicts
+     * the catalogue item are both hard stops ({@code CdsCard.hardStop}), refused the same way; each says its own
+     * reason.
+     */
+    private static String hardStopRefusal(CdsCard card) {
+        return com.example.hms.utility.MessageUtil.resolveOrRaw(
+            com.example.hms.cdshooks.rules.OrderedStrengthAgreementRule.isCard(card)
+                ? "prescription.cds.strengthConflict" : "prescription.cds.hardStop", card.summary());
     }
 
     /**
@@ -1094,8 +1106,13 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         if (named.isEmpty()) {
             return SavedOrderItem.NONE;
         }
-        return named.size() == 1 ? new SavedOrderItem(named.get(0), false)
-            : new SavedOrderItem(strictestPediatricCeiling(named), true);
+        if (named.size() > 1) {
+            return new SavedOrderItem(strictestPediatricCeiling(named), true);
+        }
+        // An unlinked order whose name states another strength than the one item it names was written without
+        // a catalogue item (applyCatalogPick): that item is kept for the dose limits, it is not the product.
+        return new SavedOrderItem(named.get(0),
+            com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(prescription.getMedicationName(), named.get(0)));
     }
 
     /** The item a saved order is judged against; {@code ambiguous} when it stands for several the name matches. */
@@ -1615,8 +1632,9 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         }
 
         Staff prescriber = prescription.getStaff();
-        if (prescriber != null && prescriber.getId() != null
-                && prescriber.getId().equals(cosigner.getId())) {
+        // The person, not the record: they may have several (V743), and a record can move to another hospital.
+        if (prescriber != null && ((prescriber.getId() != null && prescriber.getId().equals(cosigner.getId()))
+                || com.example.hms.security.CallerIdentity.sameUser(prescriber, cosigner))) {
             throw new BusinessException("prescription.cosign.ownPrescriber");
         }
 
@@ -1637,16 +1655,14 @@ public class PrescriptionServiceImpl implements PrescriptionService {
      * row somewhere was enough to put a co-signature on an order at a hospital
      * the caller has no active assignment at.
      *
-     * <p>Where the credential lives matters here. {@code staff.user_id} is
-     * UNIQUE (entity {@code uq_staff_user}, and V8 de-duplicated and indexed
-     * it), so a clinician has exactly ONE staff row no matter how many
-     * hospitals they work at; multi-hospital membership is modelled by
-     * {@link UserRoleHospitalAssignment}. Anchoring the CREDENTIAL check on a
-     * staff row at the prescription's hospital would therefore refuse the
-     * legitimate cross-hospital co-signer — one staff row filed at hospital A,
-     * an active doctor assignment at hospital B — which is exactly the person
-     * this is meant to admit. So: the assignment answers "are you a prescriber
-     * here", the staff row is only the FK {@code cosignedBy} records.
+     * <p>Where the credential lives matters here. A clinician has one staff row
+     * per hospital since V743, but someone granted a role at a second hospital
+     * before it may still have only their first; multi-hospital membership is
+     * modelled by {@link UserRoleHospitalAssignment}. Anchoring the CREDENTIAL
+     * check on a staff row at the prescription's hospital would refuse that
+     * legitimate co-signer. So: the assignment answers "are you a prescriber
+     * here", and the staff row is only the FK {@code cosignedBy} records: the
+     * one at the prescription's hospital when there is one.
      *
      * <p>The anchor is the prescription's own hospital, not the acting scope.
      * The co-signature attests to an order that belongs to that hospital and
@@ -1687,7 +1703,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             throw new com.example.hms.exception.ClientSafeAccessDeniedException(
                 com.example.hms.utility.MessageUtil.resolveOrRaw("prescription.cosign.prescriberOnly"));
         }
-        return staffRepository.findFirstByUserIdOrderByCreatedAtAsc(currentUserId)
+        return com.example.hms.service.support.StaffRecords.at(staffRepository, currentUserId, rxHospitalId)
             .orElseThrow(() -> new com.example.hms.exception.ClientSafeAccessDeniedException(
                 com.example.hms.utility.MessageUtil.resolveOrRaw("prescription.cosign.staffProfileRequired")));
     }
@@ -2173,7 +2189,9 @@ public class PrescriptionServiceImpl implements PrescriptionService {
      */
     private static boolean keepCatalogLinkBeforeResolution(Prescription existing, PrescriptionRequestDTO request) {
         boolean sameDrugEdit = !textDiffers(request.getMedicationName(), existing.getMedicationName());
-        if (existing.getMedicationCatalogItemId() != null && sameDrugEdit
+        // An order being written without a catalogue item is not given its old link back here: the pick decides
+        // (it unlinks only while the name contradicts the item's strength), and the link returns after it if not.
+        if (existing.getMedicationCatalogItemId() != null && sameDrugEdit && !asksNoCatalogItem(request)
                 && request.getMedicationCatalogItemId() == null && isBlank(request.getMedicationCode())) {
             request.setMedicationCatalogItemId(existing.getMedicationCatalogItemId());
         }
@@ -2193,10 +2211,13 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         if (linkedItemId == null || !sameDrugEdit || request.getMedicationCatalogItemId() != null) {
             return resolved;
         }
+        com.example.hms.model.medication.MedicationCatalogItem linked = medicationCatalogItemRepository == null
+            ? null : medicationCatalogItemRepository.findByIdAndHospital_Id(linkedItemId, hospitalId).orElse(null);
+        if (declinesLinkTo(request, linked)) {
+            return resolved;
+        }
         request.setMedicationCatalogItemId(linkedItemId);
-        return medicationCatalogItemRepository == null ? resolved : medicationCatalogItemRepository
-            .findByIdAndHospital_Id(linkedItemId, hospitalId)
-            .orElse(resolved);
+        return linked == null ? resolved : linked;
     }
 
     /**
@@ -2350,6 +2371,10 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         // QA D1223: a stale catalogue id (or the order's old link) must name
         // the drug the edit types, or the edit is refused.
         refuseNameItemMismatch(request.getMedicationName(), catalogItem);
+        // Written once the checks below have let the edit through (after commit).
+        auditStrengthReconciliationAfterCommit(existing, currentUserId,
+            strengthReconciliationOf(request, catalogItem, hospitalId));
+        dropCodeOfDeclinedItem(existing, request, hospitalId);
 
         // DECISION SUPPORT: Check allergies before updating prescription
         // (QA D1149: after the catalogue pick, with the item's ATC class).
@@ -2996,7 +3021,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
     @Override
     @Transactional
     public java.util.List<PrescriptionResponseDTO> getPrescriptionsByStaffId(UUID staffId, Locale locale) {
-        return prescriptionRepository.findByStaff_Id(staffId, Pageable.unpaged())
+        return staffRows(staffId, roleValidator.requireActiveHospitalId(), List.of(), Pageable.unpaged())
             .getContent().stream()
             .map(prescriptionMapper::toResponseDTO)
             .toList();
@@ -3090,7 +3115,8 @@ public class PrescriptionServiceImpl implements PrescriptionService {
 
     private static boolean isPrescribersEncounter(Encounter encounter, Staff staff) {
         return encounter.getStaff() != null && staff != null
-            && encounter.getStaff().getId() != null && encounter.getStaff().getId().equals(staff.getId());
+            && encounter.getStaff().getId() != null && (encounter.getStaff().getId().equals(staff.getId())
+                || com.example.hms.security.CallerIdentity.sameUser(encounter.getStaff(), staff));
     }
 
     /**
@@ -3125,13 +3151,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         if (currentUserId == null) {
             throw new BusinessException("prescription.staff.context.missing");
         }
-        if (actingHospitalId != null) {
-            Optional<Staff> here = staffRepository.findByUserIdAndHospitalId(currentUserId, actingHospitalId);
-            if (here.isPresent()) {
-                return here.get();
-            }
-        }
-        return staffRepository.findFirstByUserIdOrderByCreatedAtAsc(currentUserId)
+        return com.example.hms.service.support.StaffRecords.at(staffRepository, currentUserId, actingHospitalId)
             .orElseThrow(() -> new BusinessException("prescription.staff.context.missing"));
     }
 
@@ -3759,9 +3779,8 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                 if (logger.isWarnEnabled()) {
                     logger.warn("CDS hard stop refused prescription: {}", sanitizeLog(card.summary()));
                 }
-                throw new CdsCriticalBlockException(
-                    com.example.hms.utility.MessageUtil.resolveOrRaw("prescription.cds.hardStop", card.summary()),
-                    advisories);
+                String refusal = hardStopRefusal(card);
+                throw new CdsCriticalBlockException(refusal, advisories);
             }
         }
     }
@@ -3837,11 +3856,19 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             com.example.hms.model.medication.MedicationCatalogItem item = medicationCatalogItemRepository
                 .findByIdAndHospital_Id(itemId, hospitalId)
                 .orElseThrow(() -> new ResourceNotFoundException("medication.catalog.notfound"));
-            if ((request.getMedicationCode() == null || request.getMedicationCode().isBlank())
-                && item.getCode() != null && !item.getCode().isBlank()) {
-                request.setMedicationCode(item.getCode());
+            if (!declinesLinkTo(request, item)) {
+                if ((request.getMedicationCode() == null || request.getMedicationCode().isBlank())
+                    && item.getCode() != null && !item.getCode().isBlank()) {
+                    request.setMedicationCode(item.getCode());
+                }
+                return item;
             }
-            return item;
+            // Written without this item: neither its id nor its code stays on the order.
+            request.setMedicationCatalogItemId(null);
+            if (item.getCode() != null && request.getMedicationCode() != null
+                    && item.getCode().trim().equalsIgnoreCase(request.getMedicationCode().trim())) {
+                request.setMedicationCode(null);
+            }
         }
         if (request.getMedicationCode() != null && !request.getMedicationCode().isBlank()) {
             // Review of #975: a code names this hospital's item as well as an
@@ -3850,7 +3877,9 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             com.example.hms.model.medication.MedicationCatalogItem coded = medicationCatalogItemRepository
                 .findByHospitalIdAndCode(hospitalId, request.getMedicationCode().trim())
                 .orElse(null);
-            if (coded != null) {
+            if (coded != null && declinesLinkTo(request, coded)) {
+                request.setMedicationCode(null);
+            } else if (coded != null) {
                 request.setMedicationCatalogItemId(coded.getId());
                 return coded;
             }
@@ -3861,7 +3890,10 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             return null;
         }
         if (named.size() == 1) {
-            request.setMedicationCatalogItemId(named.get(0).getId());
+            if (!declinesLinkTo(request, named.get(0))) {
+                request.setMedicationCatalogItemId(named.get(0).getId());
+            }
+            // Unlinked, the item is kept for the dose limits only, as the strictest of several is below.
             return named.get(0);
         }
         if (!lenientAmbiguity
@@ -3869,6 +3901,125 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             throw new BusinessException("prescription.catalog.ambiguousControlled");
         }
         return strictestPediatricCeiling(named);
+    }
+
+    /** The answer to the strength alert that writes the order without a catalogue item. */
+    static final String WITHOUT_CATALOGUE_ITEM = "WITHOUT_CATALOGUE_ITEM";
+    private static final java.util.Set<String> STRENGTH_RESOLUTIONS =
+        java.util.Set.of("USE_ITEM_STRENGTH", "CHOOSE_OTHER_ITEM", WITHOUT_CATALOGUE_ITEM);
+
+    private static boolean asksNoCatalogItem(PrescriptionRequestDTO request) {
+        return WITHOUT_CATALOGUE_ITEM.equals(request.getStrengthConflictResolution());
+    }
+
+    /**
+     * Owner decision 2026-12-24, the way out of the strength alert: the prescriber asked to write the order
+     * without a catalogue item, and {@code item} is one its name contradicts the strength of. Only then: the
+     * request never unlinks an order whose name and item agree. A controlled item is never left this way: the
+     * link carries its safeguards, so the prescriber corrects the name or picks the right item.
+     */
+    private static boolean declinesLinkTo(PrescriptionRequestDTO request,
+                                          com.example.hms.model.medication.MedicationCatalogItem item) {
+        return asksNoCatalogItem(request) && item != null && !item.isControlled()
+            && com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(request.getMedicationName(), item);
+    }
+
+    /**
+     * The way out on an edit that keeps the name: the mapper keeps the stored formulary code when the request
+     * sends none, and that code names the item as surely as the link did. It goes with the link.
+     */
+    private void dropCodeOfDeclinedItem(Prescription existing, PrescriptionRequestDTO request, UUID hospitalId) {
+        String stored = existing.getMedicationCode();
+        if (!asksNoCatalogItem(request) || request.getMedicationCatalogItemId() != null
+                || !isBlank(request.getMedicationCode()) || isBlank(stored) || medicationCatalogItemRepository == null) {
+            return;
+        }
+        medicationCatalogItemRepository.findByHospitalIdAndCode(hospitalId, stored.trim())
+            .filter(item -> declinesLinkTo(request, item))
+            .ifPresent(item -> existing.setMedicationCode(null));
+    }
+
+    /** How a strength contradiction was answered, with both strengths as written for no particular reader. */
+    private record StrengthReconciliation(String action, String named, String ofItem, UUID itemId) {
+    }
+
+    /**
+     * What the audit records of the answer to the strength alert, or null when the save answers none. The two
+     * strengths are read again here from the name and the item the alert was raised on: a request that states
+     * an answer to a contradiction that did not exist, or that still stands on a linked order, records nothing.
+     */
+    private StrengthReconciliation strengthReconciliationOf(PrescriptionRequestDTO request,
+            com.example.hms.model.medication.MedicationCatalogItem catalogItem, UUID hospitalId) {
+        String action = request.getStrengthConflictResolution();
+        if (action == null || !STRENGTH_RESOLUTIONS.contains(action)) {
+            return null;
+        }
+        // The item the alert was raised on, as the prescriber saw it: read at the acting hospital, and an id
+        // this hospital's catalogue does not hold is refused, as for the order's own item. Never the item a
+        // later search by name returned: with several strengths of one medicine that is another product.
+        com.example.hms.model.medication.MedicationCatalogItem shown = null;
+        if (request.getStrengthConflictItemId() != null && medicationCatalogItemRepository != null) {
+            shown = medicationCatalogItemRepository
+                .findByIdAndHospital_Id(request.getStrengthConflictItemId(), hospitalId)
+                .orElseThrow(() -> new ResourceNotFoundException("medication.catalog.notfound"));
+        }
+        String name;
+        com.example.hms.model.medication.MedicationCatalogItem item;
+        if (WITHOUT_CATALOGUE_ITEM.equals(action)) {
+            if (request.getMedicationCatalogItemId() != null) {
+                return null;
+            }
+            name = request.getMedicationName();
+            // A client that names no item: the one the order resolved to, which is the alert's own when the
+            // name matches a single item.
+            item = shown != null ? shown : catalogItem;
+        } else {
+            if (com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(request.getMedicationName(), catalogItem)) {
+                return null;
+            }
+            name = request.getStrengthConflictName();
+            item = shown;
+        }
+        if (item == null) {
+            return null;
+        }
+        return com.example.hms.service.pharmacy.ProductStrength.disagreement(name, item, Locale.ROOT)
+            .map(conflict -> new StrengthReconciliation(action, conflict.named(), conflict.ofItem(), item.getId()))
+            .orElse(null);
+    }
+
+    /**
+     * After commit: who answered the strength alert, which way, and both strengths. Ids and strengths only, as
+     * the other prescription audits: no drug name, the audit row is not encrypted.
+     */
+    private void auditStrengthReconciliationAfterCommit(Prescription prescription, UUID actorId,
+                                                        StrengthReconciliation reconciliation) {
+        if (reconciliation == null) {
+            return;
+        }
+        UUID prescriptionId = prescription.getId();
+        UUID patientId = prescription.getPatient() != null ? prescription.getPatient().getId() : null;
+        UUID assignmentId = prescription.getAssignment() != null ? prescription.getAssignment().getId() : null;
+        String details = "{\"action\":\"" + reconciliation.action() + "\",\"strengthInName\":\""
+            + reconciliation.named() + "\",\"strengthOfCatalogItem\":\"" + reconciliation.ofItem()
+            + "\",\"catalogItemId\":\"" + reconciliation.itemId() + "\"}";
+        com.example.hms.utility.TransactionCallbacks.afterCommit(() -> {
+            try {
+                auditEventLogService.logEvent(com.example.hms.payload.dto.AuditEventRequestDTO.builder()
+                    .eventType(com.example.hms.enums.AuditEventType.PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED)
+                    .status(com.example.hms.enums.AuditStatus.SUCCESS)
+                    .userId(actorId)
+                    .assignmentId(assignmentId)
+                    .patientId(patientId)
+                    .eventDescription("Strength stated by the name and by the catalogue item reconciled")
+                    .details(details)
+                    .entityType(AUDIT_ENTITY_PRESCRIPTION)
+                    .resourceId(prescriptionId != null ? prescriptionId.toString() : null)
+                    .build());
+            } catch (RuntimeException ex) {
+                logger.warn("Strength reconciliation audit not written for prescription {}: {}", prescriptionId, ex.getClass().getSimpleName());
+            }
+        });
     }
 
     /**

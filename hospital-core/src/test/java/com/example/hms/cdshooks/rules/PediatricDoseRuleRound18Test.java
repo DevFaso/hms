@@ -78,7 +78,7 @@ class PediatricDoseRuleRound18Test {
     private static CdsRuleContext ctx(Patient patient, MedicationCatalogItem item, String dosage, String frequency,
                                       Double weightKg, LocalDateTime weighedAt) {
         return new CdsRuleContext(patient, UUID.randomUUID(), item == null ? "x" : item.getNameFr(), null, null,
-            CdsRuleEngine.parseDoseMg(dosage, weightKg, item), item, weightKg, List.of(), List.of(),
+            CdsRuleEngine.parseDoseMg(dosage, weightKg, item, null), item, weightKg, List.of(), List.of(),
             frequency, CdsRuleEngine.parseDoseUnits(dosage), weighedAt).withRoute("PO", null);
     }
 
@@ -153,7 +153,7 @@ class PediatricDoseRuleRound18Test {
         double weightKg = 19.0;
         MedicationCatalogItem item = paracetamol();
         return new CdsRuleContext(childAged(6, 0, 0), UUID.randomUUID(), item.getNameFr(), null, null,
-            CdsRuleEngine.parseDoseMg(dosage, weightKg, item), item, weightKg, List.of(), List.of(),
+            CdsRuleEngine.parseDoseMg(dosage, weightKg, item, null), item, weightKg, List.of(), List.of(),
             frequency, CdsRuleEngine.parseDoseUnits(dosage), LocalDateTime.now(),
             com.example.hms.service.impl.PrnMinInterval.highestDosesPerDay(intervalHours != null, intervalHours)).withRoute("PO", null);
     }
@@ -388,12 +388,12 @@ class PediatricDoseRuleRound18Test {
 
     @Test
     void doseParsingNoLongerReadsOtherUnitsAsMilligrams() {
-        assertThat(CdsRuleEngine.parseDoseMg("5 ml", 19.0, paracetamol())).isNull();
-        assertThat(CdsRuleEngine.parseDoseMg("2 cp", 19.0, artemetherLumefantrine())).isNull();
-        assertThat(CdsRuleEngine.parseDoseMg("2 cp", 19.0, paracetamol())).isEqualTo(1000.0);
-        assertThat(CdsRuleEngine.parseDoseMg("500 mcg", 19.0, null)).isEqualTo(0.5);
-        assertThat(CdsRuleEngine.parseDoseMg("0,5 g", 19.0, null)).isEqualTo(500.0);
-        assertThat(CdsRuleEngine.parseDoseMg("500 mg", 19.0, null)).isEqualTo(500.0);
+        assertThat(CdsRuleEngine.parseDoseMg("5 ml", 19.0, paracetamol(), null)).isNull();
+        assertThat(CdsRuleEngine.parseDoseMg("2 cp", 19.0, artemetherLumefantrine(), null)).isNull();
+        assertThat(CdsRuleEngine.parseDoseMg("2 cp", 19.0, paracetamol(), null)).isEqualTo(1000.0);
+        assertThat(CdsRuleEngine.parseDoseMg("500 mcg", 19.0, null, null)).isEqualTo(0.5);
+        assertThat(CdsRuleEngine.parseDoseMg("0,5 g", 19.0, null, null)).isEqualTo(500.0);
+        assertThat(CdsRuleEngine.parseDoseMg("500 mg", 19.0, null, null)).isEqualTo(500.0);
         assertThat(CdsRuleEngine.parseDoseUnits("2 comprimés")).isEqualTo(2.0);
         assertThat(CdsRuleEngine.parseDoseUnits("2")).isEqualTo(2.0);
         assertThat(CdsRuleEngine.parseDoseUnits("500 mg")).isNull();

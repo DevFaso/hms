@@ -346,7 +346,7 @@ public class InvoiceCoverageService {
         if (userId == null || !roleValidator.canSettleInsurerClaims(userId, hospitalId)) {
             throw new ClientSafeAccessDeniedException(MessageUtil.resolve("billing.claim.financeOnly"));
         }
-        BillingInvoice invoice = invoiceRepository.findLockedById(invoiceId)
+        BillingInvoice invoice = invoiceRepository.findLockedAtHospital(invoiceId, hospitalId)
             .filter(found -> found.getHospital() != null && hospitalId.equals(found.getHospital().getId()))
             .orElseThrow(() -> new ResourceNotFoundException(INVOICE_NOT_FOUND, invoiceId));
         InvoicePayerShare share = shareRepository.findByIdAndInvoiceIdAndHospitalId(shareId, invoiceId, hospitalId)

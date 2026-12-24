@@ -355,6 +355,34 @@ class EpisodeFeeGuardTest {
     }
 
     @Test
+    @DisplayName("an invoice that billed no visit and was given one while its lock was awaited is a conflict; the same visit is not")
+    void anInvoiceGivenAVisitMeanwhileIsAConflict() {
+        when(invoices.findEncounterIdOf(invoice.getId(), hospital.getId())).thenReturn(Optional.empty());
+        Optional<UUID> none = guard.lockVisitOf(invoice.getId(), hospital.getId());
+        assertThat(none).isEmpty();
+
+        assertThatThrownBy(() -> guard.requireSameVisit(none, invoice))
+            .isInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class);
+
+        guard.requireSameVisit(Optional.of(visit.getId()), invoice);
+        invoice.setEncounter(null);
+        guard.requireSameVisit(none, invoice);
+    }
+
+    @Test
+    @DisplayName("a visit that joined another stay while the lock was awaited is a conflict")
+    void aVisitThatJoinedAnotherStayIsAConflict() {
+        when(invoices.findEncounterIdOf(invoice.getId(), hospital.getId())).thenReturn(Optional.of(visit.getId()));
+        when(encounters.findEpisodeAdmissionIdOf(visit.getId()))
+            .thenReturn(Optional.empty(), Optional.of(UUID.randomUUID()));
+        UUID id = invoice.getId();
+        UUID here = hospital.getId();
+
+        assertThatThrownBy(() -> guard.lockVisitOf(id, here))
+            .isInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class);
+    }
+
+    @Test
     @DisplayName("not the last consultation while another visit of the stay bills one")
     void anotherVisitOfTheStayBillsOne() {
         InvoiceItem replacement = line(PriceListCategory.CONSULTATION, null);
@@ -378,5 +406,41 @@ class EpisodeFeeGuardTest {
 
         bill(third, line(PriceListCategory.CONSULTATION, null));
         assertThat(guard.isLastOfTheEpisode(replacement, stay)).isFalse();
+    }
+
+    @Test
+    @DisplayName("an emergency visit invoiced without a consultation does not hide the warning")
+    void anEmergencyInvoiceIsNoConsultation() {
+        InvoiceItem replacement = line(PriceListCategory.CONSULTATION, null);
+        BillingInvoice stay = bill(relying, replacement);
+        com.example.hms.model.Patient patient = new com.example.hms.model.Patient();
+        patient.setId(UUID.randomUUID());
+        UUID admission = UUID.randomUUID();
+        java.time.LocalDateTime admittedAt = java.time.LocalDateTime.of(2026, 12, 10, 11, 0);
+        for (Encounter ofThePatient : List.of(relying, visit)) {
+            ofThePatient.setPatient(patient);
+            ofThePatient.setHospital(hospital);
+        }
+        relying.setAdmissionId(admission);
+        relying.setConsultationFeeVisitId(visit.getId());
+        visit.setEncounterType(com.example.hms.enums.EncounterType.EMERGENCY);
+        visit.setEncounterDate(admittedAt.minusHours(2));
+        visit.setCheckoutTimestamp(admittedAt.minusMinutes(10));
+        invoice.setInvoiceItems(new LinkedHashSet<>(List.of(line(PriceListCategory.LAB_TEST, null))));
+        AdmissionEpisodeRow episode = new AdmissionEpisodeRow(admission, hospital.getId(), patient.getId(),
+            com.example.hms.enums.AdmissionType.EMERGENCY, admittedAt, null, null);
+        when(admissions.findEpisodeRow(admission)).thenReturn(Optional.of(episode));
+        when(encounters.findByAdmissionIdAndHospital_Id(admission, hospital.getId())).thenReturn(List.of(relying));
+        when(encounters.findByPatient_IdAndHospital_Id(patient.getId(), hospital.getId()))
+            .thenReturn(List.of(relying, visit));
+        EmergencyEpisodeConsultation emergency = new EmergencyEpisodeConsultation(encounters, invoices);
+        ConsultationFeeDecision decision = new ConsultationFeeDecision(admissions, encounters, invoices, null, emergency,
+            null);
+        assertThat(decision.episodeMembers(episode)).as("the emergency visit is of the episode")
+            .extracting(member -> member.visit().getId()).contains(visit.getId());
+        assertThat(emergency.billed(visit)).as("and it is invoiced").isTrue();
+
+        assertThat(new EpisodeFeeGuard(admissions, encounters, invoices, decision)
+            .isLastOfTheEpisode(replacement, stay)).isTrue();
     }
 }

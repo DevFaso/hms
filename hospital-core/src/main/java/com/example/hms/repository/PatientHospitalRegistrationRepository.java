@@ -50,7 +50,7 @@ public interface PatientHospitalRegistrationRepository
      *
      * <p>Projecting also drops the fetch from ~6 statements per row to one. The
      * entity path pulled {@code Patient} → {@code User} → ({@code userRoles} →
-     * {@code Role}, {@code patientProfile}, {@code staffProfile}) for every row,
+     * {@code Role}, {@code patientProfile}) for every row,
      * the last two forced EAGER by {@code @NotFound}.
      *
      * <p>Filtered on {@code r.hospital.id} rather than the joined {@code h.id}:
@@ -268,7 +268,6 @@ public interface PatientHospitalRegistrationRepository
                 JOIN FETCH r.patient p
                 LEFT JOIN FETCH p.user u
                 LEFT JOIN FETCH u.patientProfile
-                LEFT JOIN FETCH u.staffProfile
                 WHERE r.hospital.id = :hospitalId
                     AND r.active = true
         """)

@@ -268,4 +268,79 @@ class CdsRuleEngineTest {
             assertThat(held.exceptionKey()).isEqualTo("checkFailed:adult-paracetamol");
         });
     }
+
+    /** QA R117-D-16: the context reads a dose in mL through the concentration the order's name states. */
+    @Test
+    void buildContextReadsMillilitresThroughTheConcentrationInTheName() {
+        UUID hospitalId = UUID.randomUUID();
+        when(prescriptionRepository.findByPatient_IdAndHospital_Id(any(), eq(hospitalId))).thenReturn(List.of());
+        Patient p = Patient.builder().build();
+        p.setId(UUID.randomUUID());
+        p.setDateOfBirth(LocalDate.now().minusYears(40));
+
+        CdsRuleEngine engine = engineWith(List.of());
+
+        assertThat(engine.buildContext(p, hospitalId, "Amoxicilline sirop 250 mg/5 ml", null, "10 ml", null)
+            .proposedDoseMg()).isEqualTo(500.0);
+        assertThat(engine.buildContext(p, hospitalId, "Amoxicilline sirop", null, "10 ml", null)
+            .proposedDoseMg()).isNull();
+    }
+
+    private static com.example.hms.model.medication.MedicationCatalogItem product(String name, String strength,
+                                                                                  String unit, String form) {
+        com.example.hms.model.medication.MedicationCatalogItem item =
+            new com.example.hms.model.medication.MedicationCatalogItem();
+        item.setId(UUID.randomUUID());
+        item.setNameFr(name);
+        item.setGenericName(name);
+        item.setStrength(strength);
+        item.setStrengthUnit(unit);
+        item.setForm(form);
+        return item;
+    }
+
+    private Double doseOf(String name, String dose, com.example.hms.model.medication.MedicationCatalogItem item,
+                          boolean oneOfSeveral) {
+        UUID hospitalId = UUID.randomUUID();
+        when(prescriptionRepository.findByPatient_IdAndHospital_Id(any(), eq(hospitalId))).thenReturn(List.of());
+        Patient p = Patient.builder().build();
+        p.setId(UUID.randomUUID());
+        p.setDateOfBirth(LocalDate.now().minusYears(40));
+        return engineWith(List.of()).buildContext(p, hospitalId, new CdsRuleEngine.ProposedOrder(name, null, dose,
+            null, item, null, null, null, null, false, oneOfSeveral)).proposedDoseMg();
+    }
+
+    /**
+     * Review of R117-D-16: a name that matches several syrups links none, and the item kept for the dose limits
+     * is one of them. Its concentration is not the ordered product's: 10 mL is 240 mg of one and 500 mg of the
+     * other, so the dose is not read, whichever of the two the catalogue handed over.
+     */
+    @Test
+    void theStrengthOfAnItemThatStandsForSeveralProductsIsNeverTheOrdersStrength() {
+        var weak = product("Paracétamol sirop", "120", "mg/5 mL", "SYRUP");
+        var strong = product("Paracétamol sirop", "250", "mg/5 mL", "SYRUP");
+        // Either ordering of the catalogue: whichever item was kept, the volume is not converted.
+        assertThat(doseOf("Paracétamol sirop", "10 mL", weak, true)).isNull();
+        assertThat(doseOf("Paracétamol sirop", "10 mL", strong, true)).isNull();
+        // The same for a count of tablets.
+        assertThat(doseOf("Paracétamol", "2 cp", product("Paracétamol", "500", "mg", "TABLET"), true)).isNull();
+        assertThat(doseOf("Paracétamol", "2 cp", product("Paracétamol", "1", "g", "TABLET"), true)).isNull();
+        // Review: a count is read from the strength the name itself states, whatever the kept item says.
+        assertThat(doseOf("Paracétamol 500 mg", "2 cp", product("Paracétamol", "500", "mg", "TABLET"), true))
+            .isEqualTo(1000.0);
+        assertThat(doseOf("Paracétamol 500 mg cp", "2 cp", product("Paracétamol", "1", "g", "TABLET"), true))
+            .isEqualTo(1000.0);
+        assertThat(doseOf("Paracétamol 1 g", "2 comprimés", product("Paracétamol", "500", "mg", "TABLET"), true))
+            .isEqualTo(2000.0);
+        // A name whose strength is not one mass leaves the count unread.
+        assertThat(doseOf("Paracétamol 500 mg/5 mL", "2 cp", product("Paracétamol", "500", "mg", "TABLET"), true))
+            .isNull();
+        assertThat(doseOf("Paracétamol 500", "2 cp", product("Paracétamol", "500", "mg", "TABLET"), true)).isNull();
+        // The strength the name itself states is the order's own.
+        assertThat(doseOf("Paracétamol sirop 250 mg/5 mL", "10 mL", weak, true)).isEqualTo(500.0);
+        // A dose written in mg needs no strength; an order linked to its item reads the item's.
+        assertThat(doseOf("Paracétamol sirop", "500 mg", weak, true)).isEqualTo(500.0);
+        assertThat(doseOf("Paracétamol sirop", "10 mL", weak, false)).isEqualTo(240.0);
+        assertThat(doseOf("Paracétamol sirop", "10 mL", strong, false)).isEqualTo(500.0);
+    }
 }

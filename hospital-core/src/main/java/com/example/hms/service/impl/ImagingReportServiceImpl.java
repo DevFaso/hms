@@ -403,6 +403,9 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         // on a draft that was never separately saved still calls someone the
         // moment it is signed.
         criticalNotificationService.notifyIfCritical(saved);
+        // QA R117-D-14: and a read with no critical finding is told to the clinician who ordered the study, in
+        // their In-Basket and their bell, after the commit. An addendum is a report of its own: told again.
+        criticalNotificationService.tellOrdererOfSignedReport(saved, roleValidator.getCurrentUserId());
         // V312: the signature releases the read to the patient: tell them a
         // result is available (SMS / email, after commit, once per order: an
         // addendum signed later is not a second notice). Never its content.

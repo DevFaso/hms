@@ -461,6 +461,21 @@ describe('InBasketPanelComponent', () => {
     });
   });
 
+  it('QA R117-D-14: a signed imaging report opens from its notice, as a critical finding does', () => {
+    const signed = mockItem({ referenceType: 'IMAGING_REPORT_SIGNED', referenceId: 'rep-12' });
+    expect(component.workLink(signed)).toEqual({
+      path: ['/imaging'],
+      query: { report: 'rep-12' },
+      labelKey: 'inBasket.openImagingReport',
+    });
+    // With no report to open there is no link.
+    expect(
+      component.workLink(
+        mockItem({ referenceType: 'IMAGING_REPORT_SIGNED', referenceId: undefined }),
+      ),
+    ).toBeNull();
+  });
+
   it('QA R117-D-03, I-08: a critical imaging finding opens its report; a handover opens the nurse station for a nurse', () => {
     const critical = mockItem({ referenceType: 'IMAGING_CRITICAL_RESULT', referenceId: 'rep-9' });
     expect(component.workLink(critical)).toEqual({

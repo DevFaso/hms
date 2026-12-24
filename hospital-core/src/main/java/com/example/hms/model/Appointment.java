@@ -97,6 +97,19 @@ public class Appointment extends BaseEntity {
         this.status = status;
     }
 
+    /**
+     * The time a booking takes on {@code day} and nothing else of it: no patient, place, clinician or id. For a caller
+     * who may know the time is taken but not by whom (review of #1788). Never saved: it has no row of its own.
+     */
+    public static Appointment timeTaken(LocalDate day, LocalTime start, LocalTime end, AppointmentStatus status) {
+        Appointment time = new Appointment();
+        time.appointmentDate = day;
+        time.startTime = start;
+        time.endTime = end;
+        time.status = status;
+        return time;
+    }
+
     private static java.util.UUID entityId(BaseEntity entity) {
         return entity == null ? null : entity.getId();
     }

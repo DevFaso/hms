@@ -2454,6 +2454,188 @@ describe('PrescriptionsComponent — signing', () => {
     );
   });
 
+  describe('the strength alert: the name states one strength, the catalogue item another', () => {
+    const strengthCard = {
+      summary: 'Le nom indique 1 000 mg, l’article du catalogue 500 mg',
+      detail: 'Le nom du médicament et son article du catalogue indiquent deux dosages différents.',
+      indicator: 'critical',
+      hardStop: true,
+      uuid: 'ordered-strength-agreement:1',
+      source: { label: 'Contrôle du dosage e-Keneya' },
+      suggestions: [
+        {
+          label: 'Utiliser le dosage de l’article du catalogue (500 mg)',
+          uuid: 'use-item-strength',
+          actions: [
+            {
+              type: 'update',
+              resource: {
+                medicationCatalogItemId: 'cat-500',
+                medicationName: 'Paracétamol 500 mg',
+              },
+            },
+          ],
+        },
+        {
+          label: 'Choisir un autre article',
+          uuid: 'choose-other-item',
+          actions: [{ type: 'update', resource: { search: 'Paracétamol' } }],
+        },
+        {
+          label: 'Prescrire sans article du catalogue',
+          uuid: 'without-catalogue-item',
+          actions: [],
+        },
+      ],
+    };
+    let sent: Record<string, unknown>[];
+
+    /** The first save is refused with the strength alert; the next ones pass. */
+    function blockedOnce(): HTMLElement {
+      sent = [];
+      prescriptionService.create.and.callFake((req) => {
+        sent.push({ ...req });
+        return sent.length === 1
+          ? throwError(
+              () =>
+                new HttpErrorResponse({
+                  status: 400,
+                  error: { message: strengthCard.summary, cdsAdvisories: [strengthCard] },
+                }),
+            )
+          : of(rx('rx-9', 'DRAFT'));
+      });
+      component.openCreate();
+      component.form = {
+        ...component.form,
+        medicationName: 'Paracétamol 1 g',
+        frequency: 'q6h',
+        quantity: 10,
+      } as never;
+      component.submitForm();
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    it('shows both strengths and the three ways out, and offers no override', () => {
+      const host = blockedOnce();
+
+      expect(host.querySelector('[data-testid="cds-advisories"]')?.textContent).toContain(
+        '1 000 mg',
+      );
+      expect(host.querySelector('[data-testid="cds-strength-conflict"]')).not.toBeNull();
+      expect(host.querySelectorAll('[data-testid="cds-strength-ways-out"] button').length).toBe(3);
+      // Not the absolute-maximum sentence, and no override box: no reason passes this alert.
+      expect(host.querySelector('[data-testid="cds-hard-stop"]')).toBeNull();
+      expect(host.querySelector('[data-testid="cds-force-override"]')).toBeNull();
+    });
+
+    it('« use the item’s strength » rewrites the name to the item and clears the alert; the save says so', () => {
+      const host = blockedOnce();
+
+      host
+        .querySelector<HTMLButtonElement>('[data-testid="cds-strength-use-item-strength"]')
+        ?.click();
+      fixture.detectChanges();
+
+      expect(component.form.medicationName).toBe('Paracétamol 500 mg');
+      expect(component.form.medicationCatalogItemId).toBe('cat-500');
+      expect(component.cdsCriticalBlocked()).toBeFalse();
+      expect(host.querySelector('[data-testid="cds-strength-conflict"]')).toBeNull();
+      // Not saved yet: a dose written as a count now means the item's strength.
+      expect(sent.length).toBe(1);
+      expect(toast.info).toHaveBeenCalled();
+
+      component.submitForm();
+      expect(sent[1]).toEqual(
+        jasmine.objectContaining({
+          medicationName: 'Paracétamol 500 mg',
+          medicationCatalogItemId: 'cat-500',
+          strengthConflictResolution: 'USE_ITEM_STRENGTH',
+          strengthConflictName: 'Paracétamol 1 g',
+          strengthConflictItemId: 'cat-500',
+        }),
+      );
+    });
+
+    it('« choose another item » opens the catalogue on the same medicine', () => {
+      const host = blockedOnce();
+
+      host
+        .querySelector<HTMLButtonElement>('[data-testid="cds-strength-choose-other-item"]')
+        ?.click();
+
+      expect(component.form.medicationName).toBe('Paracétamol');
+      expect(component.form.medicationCatalogItemId).toBeNull();
+      expect(component.form.strengthConflictResolution).toBe('CHOOSE_OTHER_ITEM');
+      expect(component.form.strengthConflictName).toBe('Paracétamol 1 g');
+      expect(component.cdsCriticalBlocked()).toBeFalse();
+      expect(sent.length).toBe(1);
+    });
+
+    it('« prescribe without a catalogue item » keeps the typed name; the save says so', () => {
+      const host = blockedOnce();
+      component.form.medicationCatalogItemId = 'cat-500';
+
+      host
+        .querySelector<HTMLButtonElement>('[data-testid="cds-strength-without-catalogue-item"]')
+        ?.click();
+      fixture.detectChanges();
+
+      expect(component.cdsCriticalBlocked()).toBeFalse();
+      expect(host.querySelector('[data-testid="cds-strength-conflict"]')).toBeNull();
+      expect(toast.info).toHaveBeenCalled();
+      expect(sent.length).toBe(1);
+
+      component.submitForm();
+      expect(sent.length).toBe(2);
+      expect(sent[1]).toEqual(
+        jasmine.objectContaining({
+          medicationName: 'Paracétamol 1 g',
+          medicationCatalogItemId: null,
+          strengthConflictResolution: 'WITHOUT_CATALOGUE_ITEM',
+        }),
+      );
+      // Said once: the form no longer carries the answer after the save.
+      expect(component.form.strengthConflictResolution).toBeUndefined();
+    });
+
+    it('a name typed again drops the answer, except while choosing another item', () => {
+      blockedOnce();
+      component.resolveStrengthConflict(strengthCard.suggestions[0] as never);
+      component.onMedicationNameChange('Ibuprofène');
+      expect(component.form.strengthConflictResolution).toBeUndefined();
+    });
+
+    it('the absolute-maximum hard stop keeps its own sentence and no way out', () => {
+      const stop = {
+        summary: 'Above',
+        indicator: 'critical',
+        hardStop: true,
+        source: { label: 'x' },
+      };
+      prescriptionService.create.and.returnValue(
+        throwError(
+          () =>
+            new HttpErrorResponse({ status: 400, error: { message: 'x', cdsAdvisories: [stop] } }),
+        ),
+      );
+      component.openCreate();
+      component.form = {
+        ...component.form,
+        medicationName: 'X',
+        frequency: 'q6h',
+        quantity: 1,
+      } as never;
+      component.submitForm();
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+
+      expect(host.querySelector('[data-testid="cds-hard-stop"]')).not.toBeNull();
+      expect(host.querySelector('[data-testid="cds-strength-ways-out"]')).toBeNull();
+    });
+  });
+
   // QA D1345 (round 30): a create the server accepted with an advisory
   // ("Doublon possible") left the dialog in create mode, so a second press of
   // Créer posted a duplicate order. The dialog now stays to show the cards,
@@ -3252,6 +3434,41 @@ describe('PrescriptionsComponent — pharmacist verification', () => {
     fixture.detectChanges();
     expect(host.querySelector('[data-testid="rx-verify-route"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="rx-verify-route-mismatch"]')).toBeNull();
+  });
+
+  it('the verification dialog says when the strength was not confirmed', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    // A name and a catalogue item that state two strengths.
+    component.openVerifyModal(
+      rx('rx-conflict', 'SIGNED', {
+        requiresPharmacistVerification: true,
+        medicationCatalogItemId: 'cat-500',
+        strengthInName: '1 000 mg',
+        strengthOfCatalogItem: '500 mg',
+      }),
+    );
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="rx-verify-strength-conflict"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="rx-verify-no-catalogue-item"]')).toBeNull();
+
+    // An order written without a catalogue item.
+    component.closeVerifyModal();
+    component.openVerifyModal(rx('rx-free', 'SIGNED', { requiresPharmacistVerification: true }));
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="rx-verify-no-catalogue-item"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="rx-verify-strength-conflict"]')).toBeNull();
+
+    // An order linked to its item, name and item in agreement: neither.
+    component.closeVerifyModal();
+    component.openVerifyModal(
+      rx('rx-ok', 'SIGNED', {
+        requiresPharmacistVerification: true,
+        medicationCatalogItemId: 'cat-500',
+      }),
+    );
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="rx-verify-no-catalogue-item"]')).toBeNull();
+    expect(host.querySelector('[data-testid="rx-verify-strength-conflict"]')).toBeNull();
   });
 
   it('renders the verification state in the detail panel, pending included', () => {
@@ -5771,6 +5988,29 @@ describe('PrescriptionsComponent — row actions per role and status (QA D611/D6
     out.fixture.detectChanges();
     return out;
   }
+
+  it('treats an order written under a record since moved as the prescriber own (review of #1788)', async () => {
+    const out = await render('ROLE_DOCTOR');
+    spyOn(TestBed.inject(AuthService), 'getUserProfile').and.returnValue({
+      id: 'u-me',
+      staffRecords: [
+        { hospitalId: 'h1', staffId: 'staff-here' },
+        { hospitalId: 'h2', staffId: 'staff-moved' },
+      ],
+    } as LoginUserProfile);
+    const c = out.fixture.componentInstance;
+    c.staffMembers.set([{ id: 'staff-here', userId: 'u-me', name: 'Moi' } as StaffResponse]);
+    const row = (staffId: string): PrescriptionResponse =>
+      ({ id: 'rx', status: 'DRAFT', staffId, requiresCosign: true }) as PrescriptionResponse;
+
+    expect(c.canEditRow(row('staff-moved'))).toBeTrue();
+    expect(c.canSign(row('staff-moved'))).toBeTrue();
+    expect(c.canCosign(row('staff-moved')))
+      .withContext('never its own co-signer')
+      .toBeFalse();
+    expect(c.canEditRow(row('staff-other'))).toBeFalse();
+    expect(c.canSign(row('staff-other'))).toBeFalse();
+  });
 
   for (const persona of PERSONAS) {
     it(`QA D677: ${persona.name} ${persona.edits ? 'keeps' : 'is offered no'} Edit on DOCTOR_A's draft and pending rows`, async () => {

@@ -1117,6 +1117,7 @@ export class EnumLabelService implements OnDestroy {
       MEWS_ESCALATION: 'Maternal early warning (MEWS)',
       NURSE_HANDOFF: 'Nursing handover',
       TRANSFUSION_EMERGENCY_REQUEST: 'Emergency blood request',
+      IMAGING_REPORT_SIGNED: 'Imaging report signed',
       TRANSFUSION_REACTION_NOTICE: 'Transfusion reaction',
     },
 

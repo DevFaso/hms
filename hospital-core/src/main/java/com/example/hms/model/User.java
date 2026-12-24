@@ -44,7 +44,7 @@ import java.util.UUID;
         @UniqueConstraint(name = "uq_user_phone_e164_bidx", columnNames = { "phone_e164_bidx" })
 })
 @EntityListeners(UserIdentifierIndexListener.class)
-@ToString(exclude = { "userRoles", "createdAppointments", "auditEvents", "patientProfile", "staffProfile",
+@ToString(exclude = { "userRoles", "createdAppointments", "auditEvents", "patientProfile", "staffRecords",
         "loginVerifiedEmail", "loginVerifiedPhone", "mfaEnrollments", "recoveryContacts", "emailBidx", "phoneE164Bidx", "nameBidx", "searchIndexKeyId" })
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
 public class User extends BaseEntity {
@@ -230,17 +230,17 @@ public class User extends BaseEntity {
     @OneToMany(mappedBy = "createdBy", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     private Set<Appointment> createdAppointments = new HashSet<>();
 
-    /** Patient/Staff 1:1 profiles */
+    /** Patient 1:1 profile */
     // @NotFound(IGNORE) prevents Hibernate from throwing "More than one row with the given
-    // identifier" when the staff/patient table has duplicate user_id rows (DB data issue).
+    // identifier" when the patient table has duplicate user_id rows (DB data issue).
     // It forces an outer-join load instead of a secondary unique-key SELECT, so Hibernate
     // returns the first matched row (or null) rather than exploding.
     // NOTE: @NotFound is incompatible with orphanRemoval; orphan deletion is handled by
-    // the owning side (Staff.user / Patient.user). ALL cascade operations except orphanRemoval
-    // are kept so test fixtures that build User → Patient/Staff graphs still work.
+    // the owning side (Patient.user). ALL cascade operations except orphanRemoval
+    // are kept so test fixtures that build User → Patient graphs still work.
     // FETCH: LAZY is declared for parity with the rest of the model even though
     // @NotFound forces EAGER at runtime (Hibernate logs HHH000491 on boot). Do NOT change
-    // to EAGER: Patient.user and Staff.user are @ManyToOne EAGER on the owning side, so
+    // to EAGER: Patient.user is @ManyToOne EAGER on the owning side, so
     // switching this side to EAGER creates a bidirectional EAGER cycle that prevents the
     // EntityManagerFactory from building (prod boot failure — see commit history).
     @OneToOne(mappedBy = "user", fetch = FetchType.LAZY,
@@ -248,10 +248,14 @@ public class User extends BaseEntity {
     @NotFound(action = NotFoundAction.IGNORE)
     private Patient patientProfile;
 
-    @OneToOne(mappedBy = "user", fetch = FetchType.LAZY,
-              cascade = {CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REFRESH, CascadeType.DETACH, CascadeType.REMOVE})
-    @NotFound(action = NotFoundAction.IGNORE)
-    private Staff staffProfile;
+    /**
+     * The person's staff records, one per hospital they work at (V743). Read through
+     * {@code StaffRecords.pick}, which says at which hospital; loaded for a page of accounts together.
+     */
+    @Builder.Default
+    @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
+    @org.hibernate.annotations.BatchSize(size = 100)
+    private Set<Staff> staffRecords = new HashSet<>();
 
     /**
      * Read-only view of the user's audit rows (V382: append-only). No orphan removal and no persist/merge

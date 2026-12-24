@@ -1,0 +1,304 @@
+package com.example.hms.cdshooks.rules;
+
+import com.example.hms.cdshooks.CdsCardText;
+import com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard;
+import com.example.hms.cdshooks.dto.CdsHookDtos.CdsSuggestion;
+import com.example.hms.model.Patient;
+import com.example.hms.model.medication.MedicationCatalogItem;
+import com.example.hms.service.pharmacy.ProductStrength;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.context.i18n.LocaleContextHolder;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Owner decision 2026-12-24: an order whose name states one strength and whose catalogue item states another is
+ * a hard stop that names both, with its three ways out. A false contradiction would block real prescribing, so
+ * the tables below hold every way a name and an item differ in writing without differing in strength: each must
+ * stay silent.
+ */
+@DisplayName("The strength in the order's name against its catalogue item")
+class OrderedStrengthAgreementRuleTest {
+
+    private static MedicationCatalogItem item(String name, String strength, String unit) {
+        MedicationCatalogItem item = MedicationCatalogItem.builder().nameFr(name).genericName(name)
+            .strength(strength).strengthUnit(unit).build();
+        item.setId(UUID.randomUUID());
+        return item;
+    }
+
+    @AfterEach
+    void resetLocale() {
+        LocaleContextHolder.resetLocaleContext();
+    }
+
+    // ── What is a contradiction: both strengths read in full, and nothing reconciles them ──
+
+    @ParameterizedTest(name = "\"{0}\" on \"{1}\" [{2} {3}]: name {4}, item {5}")
+    @CsvSource(nullValues = "-", delimiter = '|', value = {
+        // Solid forms.
+        "Paracétamol 1 g                 | Paracétamol comprimé | 500  | mg       | 1000 mg      | 500 mg",
+        "Paracétamol 1 g comprimé        | Paracétamol 500 mg   | -    | -        | 1000 mg      | 500 mg",
+        "Amoxicilline 250 mg gélule      | Amoxicilline         | 500  | mg       | 250 mg       | 500 mg",
+        "Amoxicilline 0,25 g             | Amoxicilline         | 500  | mg       | 250 mg       | 500 mg",
+        "Lévothyroxine 100 µg            | Lévothyroxine        | 50   | mcg      | 0.1 mg       | 0.05 mg",
+        "Paracétamol 500 mg (boîte)      | Paracétamol          | 1    | g        | 500 mg       | 1000 mg",
+        // Liquids.
+        "Paracétamol sirop 250 mg/5 mL   | Paracétamol sirop    | 120  | mg/5 mL  | 250 mg/5 ml  | 120 mg/5 ml",
+        "Paracetamol 250 mg/5 mL (100 mL) | Paracétamol sirop   | 120  | mg/5 mL  | 250 mg/5 ml  | 120 mg/5 ml",
+        "Paracétamol 50 mg/mL            | Paracétamol sirop    | 120  | mg/5 mL  | 50 mg/ml     | 120 mg/5 ml",
+        "Amoxicilline 125 mg/5 ml        | Amoxicilline 250 mg/5 ml sirop | - | -  | 125 mg/5 ml  | 250 mg/5 ml",
+        "Gentamicine 80 mg/2 ml          | Gentamicine          | 10   | mg/ml    | 80 mg/2 ml   | 10 mg/ml",
+        // Combinations with as many amounts on both sides.
+        "Amoxicilline/acide clavulanique 1 g/125 mg | Amoxicilline/acide clavulanique | 500/62,5 | mg | 1000/125 mg | 500/62.5 mg",
+        "Artéméther/luméfantrine 20/120 mg | Artéméther/luméfantrine | 80/480 | mg | 20/120 mg  | 80/480 mg",
+        // A combination named by one figure that is neither one of its amounts nor their total.
+        "Cotrimoxazole 960 mg            | Cotrimoxazole        | 400/80 | mg     | 960 mg       | 400/80 mg",
+    })
+    void aStrengthReadOnBothSidesThatNothingReconcilesIsAContradiction(String name, String itemName, String strength,
+                                                                      String unit, String named, String ofItem) {
+        assertThat(ProductStrength.disagreement(name, item(itemName, strength, unit), Locale.ROOT))
+            .get().satisfies(conflict -> {
+                assertThat(conflict.named()).isEqualTo(named);
+                assertThat(conflict.ofItem()).isEqualTo(ofItem);
+            });
+        assertThat(ProductStrength.nameContradictsItem(name, item(itemName, strength, unit))).isTrue();
+    }
+
+    @ParameterizedTest(name = "\"{0}\" on \"{1}\" [{2} {3}] blocks nothing ({4})")
+    @CsvSource(nullValues = "-", delimiter = '|', value = {
+        // The same strength written another way.
+        "Paracétamol 1 g                 | Paracétamol          | 1000 | mg       | g and mg",
+        "Paracétamol 1000 mg             | Paracétamol          | 1    | g        | mg and g",
+        "Paracétamol 0,5 g               | Paracétamol          | 500  | mg       | decimal comma",
+        "Paracétamol 0.5 g               | Paracétamol          | 500  | mg       | decimal point",
+        "Paracétamol 500mg               | Paracétamol          | 500  | mg       | no space",
+        "Paracétamol 500 MG comprimé     | Paracétamol          | 500  | mg       | upper case",
+        "Lévothyroxine 50 µg             | Lévothyroxine        | 0,05 | mg       | micrograms and mg",
+        "Lévothyroxine 50 mcg            | Lévothyroxine        | 50   | µg       | two spellings of micrograms",
+        "Paracétamol 24 mg/mL            | Paracétamol sirop    | 120  | mg/5 mL  | the same concentration per 1 mL",
+        "Paracétamol 120 mg/5 mL         | Paracétamol sirop    | 24   | mg/ml    | the same concentration per 5 mL",
+        "Paracétamol 10 mg/ml            | Paracétamol perfusion | 1   | g/100 ml | g per 100 mL and mg per mL",
+        "Amoxicilline 1 g/l              | Amoxicilline         | 1    | mg/ml    | per litre and per mL",
+        "Furosémide 33,3 mg/ml           | Furosémide           | 100  | mg/3 ml  | a rounded concentration",
+        "Amoxicilline/acide clavulanique 125 mg/500 mg | Amoxicilline/acide clavulanique | 500/125 | mg | amounts in another order",
+        "Augmentin 1 g/125 mg            | Amoxicilline/acide clavulanique | 1000/125 | mg | a combination, g and mg",
+        "Paracétamol 120 mg/5 mL (100 mL) | Paracétamol sirop   | 120  | mg/5 mL  | the pack size in brackets",
+        "Paracétamol 120 mg/5 mL flacon de 100 ml | Paracétamol sirop | 120 | mg/5 mL | the pack size after its container",
+        // A combination named by one figure: one of its amounts, or their total.
+        "Augmentin 1 g                   | Amoxicilline/acide clavulanique | 1000/125 | mg | the first amount of a combination",
+        "Augmentin 1 g                   | Amoxicilline/acide clavulanique | 875/125  | mg | the total of a combination",
+        "Cotrimoxazole 480 mg            | Cotrimoxazole        | 400/80 | mg     | the total of a combination",
+        "Coartem 20 mg                   | Artéméther/luméfantrine | 20/120 | mg  | one amount of a combination",
+        "Augmentin 1 g/125 mg            | Amoxicilline/acide clavulanique | 1 | g | the item states one amount only",
+        // The name states no strength.
+        "Paracétamol                     | Paracétamol          | 500  | mg       | no strength in the name",
+        "Paracétamol comprimé            | Paracétamol          | 500  | mg       | no strength in the name",
+        "Vitamine B12                    | Vitamine B12         | 1000 | µg       | a number that is part of the name",
+        "Vitamine B12 1000 µg            | Vitamine B12         | 1    | mg       | a number in the name, then the same strength",
+        "Vitamine D3                     | Vitamine D3          | 100000 | UI     | a number that is part of the name",
+        // A number the reader is not sure of: never a block.
+        "Doliprane 1000                  | Paracétamol          | 500  | mg       | a bare number may be a strength, or not",
+        "Efferalgan 500                  | Paracétamol          | 1    | g        | a bare number may be a strength, or not",
+        "Oméga 3                         | Oméga 3              | 1000 | mg       | a number of the name",
+        "Coartem 20/120                  | Artéméther/luméfantrine | 80/480 | mg  | amounts without a unit",
+        "Paracétamol 500 mg boîte de 16  | Paracétamol          | 1    | g        | a pack count beside the strength",
+        "Paracétamol 500 mg x 2          | Paracétamol          | 1    | g        | a count beside the strength",
+        "Paracétamol 1.000 mg            | Paracétamol          | 500  | mg       | a number read two ways",
+        "Amoxicilline 500 mg + acide clavulanique 125 mg | Amoxicilline | 250 | mg | a strength not read in full",
+        "Paracétamol 250 mg/5 mL 100 mL  | Paracétamol sirop    | 120  | mg/5 mL  | a volume that may be the pack",
+        // Two readings that do not compare.
+        "Paracétamol 250 mg              | Paracétamol sirop    | 120  | mg/5 mL  | an amount against a concentration",
+        "Ceftriaxone 1 g/10 ml           | Ceftriaxone          | 500  | mg       | a concentration against an amount",
+        "Insuline 100 UI/ml              | Insuline             | 3    | mg/ml    | units against milligrams",
+        "Lidocaïne 2 %                   | Lidocaïne            | 10   | mg/ml    | a percentage against mg per mL",
+        "Diclofénac 10 mg/g              | Diclofénac           | 20   | mg/ml    | per gram against per mL",
+        // The item states nothing readable.
+        "Paracétamol 1 g                 | Paracétamol          | -    | -        | the item states no strength",
+        "Paracétamol 1 g                 | Paracétamol          | 500/x | mg      | the item's strength is not understood",
+    })
+    void whatIsNotSurelyAContradictionBlocksNothing(String name, String itemName, String strength, String unit,
+                                                    String why) {
+        MedicationCatalogItem item = item(itemName, strength, unit);
+        assertThat(ProductStrength.disagreement(name, item, Locale.ROOT)).as(why).isEmpty();
+        assertThat(cards(name, item, OrderedRoute.NOT_STATED)).as(why).isEmpty();
+    }
+
+    @Test
+    void noItemOrNoNameIsNoContradiction() {
+        assertThat(ProductStrength.disagreement("Paracétamol 1 g", null, Locale.ROOT)).isEmpty();
+        assertThat(ProductStrength.disagreement(null, item("Paracétamol", "500", "mg"), Locale.ROOT)).isEmpty();
+        assertThat(cards("Paracétamol 1 g", null, OrderedRoute.NOT_STATED)).isEmpty();
+    }
+
+    // ── The card ──
+
+    private final OrderedStrengthAgreementRule rule = new OrderedStrengthAgreementRule();
+
+    private static Patient adult() {
+        Patient patient = Patient.builder().build();
+        patient.setId(UUID.randomUUID());
+        patient.setDateOfBirth(LocalDate.now().minusYears(40));
+        return patient;
+    }
+
+    private static CdsRuleContext context(String name, MedicationCatalogItem item, OrderedRoute route) {
+        return new CdsRuleContext(adult(), UUID.randomUUID(), name, null, null, null, item, 70d, List.of(),
+            List.of(), "3 fois par jour", null, null, null, ParacetamolFacts.NONE, route);
+    }
+
+    private List<CdsCard> cards(String name, MedicationCatalogItem item, OrderedRoute route) {
+        return rule.evaluate(context(name, item, route));
+    }
+
+    @Test
+    void aTabletNamedAtAnotherStrengthIsAHardStopThatNamesBoth() {
+        List<CdsCard> cards = cards("Paracétamol 1 g", item("Paracétamol", "500", "mg"), OrderedRoute.NOT_STATED);
+
+        assertThat(cards).singleElement().satisfies(card -> {
+            assertThat(card.indicator()).isEqualTo(CdsCard.Indicator.CRITICAL);
+            assertThat(card.blocksOverride()).isTrue();
+            assertThat(OrderedStrengthAgreementRule.isCard(card)).isTrue();
+            assertThat(card.summary()).contains("1000 mg").contains("500 mg");
+            assertThat(card.needsReasonAtSignature()).isFalse();
+        });
+    }
+
+    @Test
+    void aSyrupNamedAtAnotherConcentrationIsAHardStopThatNamesBoth() {
+        List<CdsCard> cards = cards("Paracétamol sirop 250 mg/5 mL", item("Paracétamol sirop", "120", "mg/5 mL"),
+            OrderedRoute.of("PO", "SYRUP"));
+
+        assertThat(cards).singleElement().satisfies(card -> {
+            assertThat(card.blocksOverride()).isTrue();
+            assertThat(card.summary()).contains("250 mg/5 ml").contains("120 mg/5 ml");
+        });
+    }
+
+    @Test
+    void theCardCarriesItsThreeWaysOut() {
+        MedicationCatalogItem tablet = item("Paracétamol", "500", "mg");
+        CdsCard card = cards("Paracétamol 1 g", tablet, OrderedRoute.NOT_STATED).get(0);
+
+        assertThat(card.suggestions()).extracting(CdsSuggestion::uuid).containsExactly(
+            OrderedStrengthAgreementRule.USE_ITEM_STRENGTH, OrderedStrengthAgreementRule.CHOOSE_OTHER_ITEM,
+            OrderedStrengthAgreementRule.WITHOUT_CATALOGUE_ITEM);
+        // The first rewrites the order to the item: its id and a name that states the item's own strength.
+        Map<?, ?> theItem = (Map<?, ?>) card.suggestions().get(0).actions().get(0).resource();
+        assertThat(theItem.get("medicationCatalogItemId")).isEqualTo(tablet.getId().toString());
+        String rewritten = (String) theItem.get("medicationName");
+        assertThat(ProductStrength.disagreement(rewritten, tablet, Locale.ROOT)).isEmpty();
+        assertThat(ProductStrength.readsAStrength(rewritten)).isTrue();
+        assertThat(cards(rewritten, tablet, OrderedRoute.NOT_STATED)).isEmpty();
+        // The second searches the catalogue on the same medicine.
+        Map<?, ?> search = (Map<?, ?>) card.suggestions().get(1).actions().get(0).resource();
+        assertThat((String) search.get("search")).isEqualTo("Paracétamol");
+    }
+
+    @Test
+    void aControlledItemIsNotOfferedTheWayOutWithoutACatalogueItem() {
+        MedicationCatalogItem morphine = item("Morphine", "10", "mg");
+        morphine.setControlled(true);
+
+        CdsCard card = cards("Morphine 30 mg", morphine, OrderedRoute.NOT_STATED).get(0);
+
+        assertThat(card.blocksOverride()).isTrue();
+        assertThat(card.suggestions()).extracting(CdsSuggestion::uuid).containsExactly(
+            OrderedStrengthAgreementRule.USE_ITEM_STRENGTH, OrderedStrengthAgreementRule.CHOOSE_OTHER_ITEM);
+    }
+
+    @Test
+    void anItemThatIsNotTheOrderedProductIsLeftAlone() {
+        // Written without a catalogue item, or a name that matches several: the item is kept for the limits only.
+        OrderedRoute notTheProduct = OrderedRoute.of("PO", "TABLET").withFormOfAnUnidentifiedProduct();
+
+        assertThat(cards("Paracétamol 1 g", item("Paracétamol", "500", "mg"), notTheProduct)).isEmpty();
+    }
+
+    @Test
+    void anotherDrugAltogetherIsTheIdentityChecksCard() {
+        assertThat(cards("Ibuprofène 400 mg", item("Paracétamol", "500", "mg"), OrderedRoute.NOT_STATED)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "fr | Le nom indique 250 mg/5 ml, l’article du catalogue 120 mg/5 ml | Utilisez le dosage de l’article du catalogue | Prescrire sans article du catalogue",
+        "en | The name states 250 mg/5 ml, the catalogue item 120 mg/5 ml | Use the catalogue item’s strength | Prescribe without a catalogue item",
+        "es | El nombre indica 250 mg/5 ml, el artículo del catálogo 120 mg/5 ml | Use la concentración del artículo del catálogo | Prescribir sin artículo del catálogo",
+    })
+    void theCardIsWrittenInTheReadersLanguage(String language, String summary, String detail, String wayOut) {
+        LocaleContextHolder.setLocale(Locale.forLanguageTag(language));
+        rule.setCardText(new CdsCardText(com.example.hms.i18n.TestMessageSources.bundles()));
+
+        CdsCard card = cards("Paracétamol sirop 250 mg/5 mL", item("Paracétamol sirop", "120", "mg/5 mL"),
+            OrderedRoute.NOT_STATED).get(0);
+
+        assertThat(card.summary()).isEqualTo(summary);
+        assertThat(card.detail()).contains(detail);
+        assertThat(card.suggestions()).extracting(CdsSuggestion::label).contains(wayOut)
+            .allSatisfy(label -> assertThat(label).isNotBlank());
+        assertThat(card.suggestions().get(0).label()).contains("120 mg/5 ml");
+    }
+
+    // ── The dose checks: silent while the contradiction stands, back once it is gone ──
+
+    @Test
+    void aCountOfTabletsIsNotReadWhileTheNameContradictsTheItem() {
+        MedicationCatalogItem tablet = item("Paracétamol", "500", "mg");
+
+        // Nothing says whether a tablet is 500 mg or 1 g: read as the item's, the dose would be halved.
+        assertThat(CdsRuleEngine.parseDoseMg("3 cp", 70d, tablet, "Paracétamol 1 g")).isNull();
+        assertThat(CdsRuleEngine.parseDoseMg("3 cp", 70d, tablet, "Paracétamol 500 mg")).isEqualTo(1500d);
+        assertThat(CdsRuleEngine.parseDoseMg("3 cp", 70d, tablet, "Paracétamol")).isEqualTo(1500d);
+        // A bare number in the name is no contradiction: the item's strength is used, as before.
+        assertThat(CdsRuleEngine.parseDoseMg("3 cp", 70d, tablet, "Doliprane 1000")).isEqualTo(1500d);
+    }
+
+    private static List<CdsCard> paracetamol(String name, MedicationCatalogItem item, String dose, String frequency) {
+        Double doseMg = CdsRuleEngine.parseDoseMg(dose, 70d, item, name);
+        return new AdultParacetamolRule().evaluate(new CdsRuleContext(adult(), UUID.randomUUID(), name, null, null,
+            doseMg, item, 70d, List.of(), List.of(), frequency, CdsRuleEngine.parseDoseUnits(dose), null, null,
+            new ParacetamolFacts(true, List.of(), Set.of())).withRoute("PO", null));
+    }
+
+    private static String summaries(List<CdsCard> cards) {
+        return String.join(" || ", cards.stream().map(CdsCard::summary).toList());
+    }
+
+    @Test
+    void onceTheNameIsCorrectedThePerDoseAndDailyParacetamolAlertsCompute() {
+        MedicationCatalogItem tablet = item("Paracétamol", "500", "mg");
+
+        // The contradiction stands: the hard stop, and the paracetamol check reads no dose.
+        assertThat(cards("Paracétamol 1 g", tablet, OrderedRoute.NOT_STATED)).hasSize(1);
+        String unread = summaries(paracetamol("Paracétamol 1 g", tablet, "3 cp", "4 fois par jour"));
+        assertThat(unread).doesNotContain("per administration").doesNotContain("is above the adult maximum");
+
+        // The name is corrected to the item's strength: no hard stop, and 3 tablets are 1500 mg, 6000 mg a day.
+        assertThat(cards("Paracétamol 500 mg", tablet, OrderedRoute.NOT_STATED)).isEmpty();
+        String read = summaries(paracetamol("Paracétamol 500 mg", tablet, "3 cp", "4 fois par jour"));
+        assertThat(read).contains("per administration").contains("1500")
+            .contains("is above the adult maximum").contains("6000");
+    }
+
+    @Test
+    void onceTheSyrupNameIsCorrectedTheDoseInMillilitresIsRead() {
+        MedicationCatalogItem syrup = item("Paracétamol sirop", "120", "mg/5 mL");
+
+        assertThat(CdsRuleEngine.parseDoseMg("50 ml", 70d, syrup, "Paracétamol sirop 250 mg/5 mL")).isNull();
+        assertThat(CdsRuleEngine.parseDoseMg("50 ml", 70d, syrup, "Paracétamol sirop 120 mg/5 mL")).isEqualTo(1200d);
+        String read = summaries(paracetamol("Paracétamol sirop 120 mg/5 mL", syrup, "50 ml", "4 fois par jour"));
+        assertThat(read).contains("per administration").contains("1200").contains("is above the adult maximum");
+    }
+}

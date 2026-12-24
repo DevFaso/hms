@@ -105,6 +105,7 @@ public final class ActivePractitionerGuard {
         if (staffId == null || hospitalId == null) {
             return false;
         }
+        staffRepository.lockAllOfSamePerson(staffId);
         staffRepository.findLockedById(staffId);
         return staffRepository.isActivePractitionerNow(staffId)
             && staffRepository.belongsToHospitalNow(staffId, hospitalId);

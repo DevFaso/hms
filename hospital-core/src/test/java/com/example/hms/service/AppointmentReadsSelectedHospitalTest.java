@@ -112,6 +112,7 @@ class AppointmentReadsSelectedHospitalTest {
             call.<Set<UUID>>getArgument(0).contains(hospital.getId()) ? List.of(visit) : List.of());
         when(appointmentRepository.findByPatient_Id(patient.getId())).thenReturn(List.of(visit));
         when(appointmentRepository.findByStaff_Id(staff.getId())).thenReturn(List.of(visit));
+        when(appointmentRepository.findByHospital_IdAndStaff_Id(hospital.getId(), staff.getId())).thenReturn(List.of(visit));
         when(appointmentRepository.findByHospital_IdAndAppointmentDateBetween(any(), any(), any()))
             .thenReturn(List.of(visit));
         when(appointmentMapper.toAppointmentResponseDTO(visit))
