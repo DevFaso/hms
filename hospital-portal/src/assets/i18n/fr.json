@@ -14635,6 +14635,7 @@
     "SAVE_ERROR": "Échec de l’enregistrement de l’affectation",
     "REGENERATED": "Code régénéré",
     "CODE_IN_PERSON": "Aucun message d’activation n’est parti. Remettez le code en main propre : icône œil de la ligne, puis « Afficher le code d’activation ».",
+    "CODE_IN_PERSON_REGISTRAR": "Aucun message d’activation n’est parti. Seule la personne qui a créé cette affectation ({{name}}) peut afficher le code d’activation pour le remettre en main propre.",
     "HOLDER_HIDDEN": "Invitation en attente",
     "HOLDER_HIDDEN_HINT": "Nom affiché une fois l’invitation acceptée",
     "ACTION_ERROR": "L’action a échoué",

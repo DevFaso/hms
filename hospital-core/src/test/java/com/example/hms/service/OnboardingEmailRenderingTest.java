@@ -189,8 +189,40 @@ class OnboardingEmailRenderingTest {
         }
         assertThat(messages.getMessage("sms.activation.registrar.notSent",
             new Object[] {"Awa T.", "Médecin", "CHU Test", "+226*****56"}, Locale.FRENCH))
-            .contains("NON envoyé à +226*****56", "remettez-le en personne", "à CHU Test")
+            .contains("NON envoyé à +226*****56", "à remettre en personne", "à CHU Test")
             .doesNotContain("Code d'activation envoyé");
+    }
+
+    /** The GSM 03.38 basic alphabet (one septet each): an SMS written in it holds 160 characters. */
+    private static final String GSM7 = "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?"
+        + "¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà";
+
+    @Test
+    @DisplayName("QA r117: each outcome copy fits ONE SMS (160 GSM-7 characters) with typical long values")
+    void r117_theOutcomeCopiesFitOneSms() {
+        String person = "Aminata Ouedraogo";
+        String roleName = "Infirmier(ère)";
+        String place = "Centre Medical Sainte Camille";
+        for (Locale l : java.util.List.of(Locale.ENGLISH, Locale.FRENCH, Locale.of("es"))) {
+            for (String outcome : java.util.List.of(".notSent", ".unconfirmed", ".byEmail")) {
+                String contact = ".byEmail".equals(outcome) ? "a***@exemple.org" : "+226*****02";
+                java.util.Map<String, String> copies = new java.util.LinkedHashMap<>();
+                copies.put("sms.activation.registrar" + outcome, messages.getMessage(
+                    "sms.activation.registrar" + outcome, new Object[] {person, roleName, place, contact}, l));
+                copies.put("sms.activation.registrar.platform" + outcome, messages.getMessage(
+                    "sms.activation.registrar.platform" + outcome, new Object[] {person, roleName, contact}, l));
+                copies.put("sms.activation.hospital" + outcome, messages.getMessage(
+                    "sms.activation.hospital" + outcome, new Object[] {person, roleName, contact}, l));
+                copies.forEach((key, text) -> {
+                    assertThat(text.length()).as(l + " " + key + " is " + text.length() + " characters: " + text)
+                        .isLessThanOrEqualTo(160);
+                    assertThat(text.chars().filter(c -> GSM7.indexOf(c) < 0)
+                        .mapToObj(c -> String.valueOf((char) c)).toList())
+                        .as(l + " " + key + " leaves the GSM-7 alphabet (the SMS would hold 70 characters): " + text)
+                        .isEmpty();
+                });
+            }
+        }
     }
 
     @Test

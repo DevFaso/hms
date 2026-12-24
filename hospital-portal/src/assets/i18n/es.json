@@ -14635,6 +14635,7 @@
     "SAVE_ERROR": "Error al guardar la asignación",
     "REGENERATED": "Código regenerado",
     "CODE_IN_PERSON": "No salió ningún mensaje de activación. Entregue el código en persona: icono del ojo de la fila y luego «Mostrar el código de activación».",
+    "CODE_IN_PERSON_REGISTRAR": "No salió ningún mensaje de activación. Solo la persona que creó esta asignación ({{name}}) puede mostrar el código de activación para entregarlo en persona.",
     "HOLDER_HIDDEN": "Invitación pendiente",
     "HOLDER_HIDDEN_HINT": "El nombre se muestra una vez aceptada la invitación",
     "ACTION_ERROR": "La acción falló",

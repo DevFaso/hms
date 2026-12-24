@@ -592,7 +592,7 @@ export class AdminAssignmentsComponent implements OnInit {
         next: (created) => {
           this.saving.set(false);
           this.toast.success(this.translate.instant('ASSIGN_ADMIN.CREATED'));
-          this.reportInvitation(created.activationDelivery);
+          this.reportInvitation(created);
           this.rows.update((list) => [created, ...list]);
           // The invitation went out after the answer was written: re-read the row so its last
           // delivery outcome is the one of this send.
@@ -670,14 +670,28 @@ export class AdminAssignmentsComponent implements OnInit {
    * when nothing went out at all, where to read the code to hand it over in person. An empty report
    * (nothing was attempted) says nothing.
    */
-  private reportInvitation(report: AssignmentResponse['activationDelivery']): void {
+  private reportInvitation(row: AssignmentResponse): void {
+    const report = row.activationDelivery;
     if (!report?.length) return;
     const sent = hasActivationSent(report);
     if (sent) this.toast.success(this.translate.instant('ASSIGN_ADMIN.NOTIFICATION_SENT'));
     for (const key of deliveryWarningKeys(report)) {
       this.toast.warning(this.translate.instant(key));
     }
-    if (!sent) this.toast.info(this.translate.instant('ASSIGN_ADMIN.CODE_IN_PERSON'));
+    // An SMS the provider never answered about may have left: « nothing went out » would be false,
+    // and its own warning already says what to do.
+    const unconfirmed = report.some(
+      (r) => (r.purpose ?? 'ACTIVATION') === 'ACTIVATION' && r.outcome === 'UNKNOWN',
+    );
+    if (sent || unconfirmed) return;
+    // Only the person who created the assignment can show its code: anyone else is told who.
+    this.toast.info(
+      this.isRegistrar(row)
+        ? this.translate.instant('ASSIGN_ADMIN.CODE_IN_PERSON')
+        : this.translate.instant('ASSIGN_ADMIN.CODE_IN_PERSON_REGISTRAR', {
+            name: row.registeredByUserName || '—',
+          }),
+    );
   }
 
   submitRegen(): void {
@@ -688,7 +702,7 @@ export class AdminAssignmentsComponent implements OnInit {
       next: (updated) => {
         this.saving.set(false);
         this.toast.success(this.translate.instant('ASSIGN_ADMIN.REGENERATED'));
-        this.reportInvitation(updated.activationDelivery);
+        this.reportInvitation(updated);
         this.patchRow(updated);
         // R112-K3-02: the new code went out after the answer was written; re-read the row so its
         // last delivery outcome is the one of this send.

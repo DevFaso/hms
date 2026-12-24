@@ -14635,6 +14635,7 @@
     "SAVE_ERROR": "Failed to save the assignment",
     "REGENERATED": "Code regenerated",
     "CODE_IN_PERSON": "No activation message went out. Hand the code over in person: the eye icon on the row, then “Show the activation code”.",
+    "CODE_IN_PERSON_REGISTRAR": "No activation message went out. Only the person who created this assignment ({{name}}) can show the activation code to hand it over in person.",
     "HOLDER_HIDDEN": "Pending invitation",
     "HOLDER_HIDDEN_HINT": "Name shown once the invitation is accepted",
     "ACTION_ERROR": "The action failed",

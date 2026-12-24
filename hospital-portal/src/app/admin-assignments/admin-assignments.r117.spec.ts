@@ -160,6 +160,28 @@ describe('AdminAssignmentsComponent — QA r117: the invitation outcome shown is
 
     expect(said('success')).toEqual(['Affectation créée']);
     expect(said('warning').join(' ')).toContain('n’est pas confirmé');
+    // The SMS may have left: « aucun message n’est parti » would be false.
+    expect(toast.info).not.toHaveBeenCalled();
+  });
+
+  it('a colleague’s invitation: the hint names who can show the code, never « Afficher le code »', () => {
+    const { component } = render([row()]);
+    service.regenerateCode.and.returnValue(
+      of(
+        row({
+          registeredByUserId: 'someone-else',
+          registeredByUserName: 'Admin FICTIF',
+          activationDelivery: [noEmail, smsRefused],
+        }),
+      ),
+    );
+    component.selected.set(row());
+
+    component.submitRegen();
+
+    const info = said('info').join(' ');
+    expect(info).toContain('Seule la personne qui a créé cette affectation (Admin FICTIF)');
+    expect(info).not.toContain('icône œil');
   });
 
   it('no report (nothing was attempted): the creation alone is announced', () => {

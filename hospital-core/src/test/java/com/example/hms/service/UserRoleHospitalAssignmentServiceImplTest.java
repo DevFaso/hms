@@ -942,6 +942,72 @@ class UserRoleHospitalAssignmentServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: a desk re-send whose SMS goes out sends the copies once, as sent")
+    void r117_aDeskResendSendsTheCopiesWithTheRealOutcome() {
+        try {
+            deskCaller("ROLE_RECEPTIONIST");
+            assignee.setPhoneNumber("+22670123456");
+            registrarAndHospitalNumbers();
+            when(assignmentRepository.claimDeskActivationResend(any(), anyString(), any(), any(), any())).thenReturn(1);
+            when(smsService.deliversRealSms()).thenReturn(true);
+            when(smsService.sendTracked(anyString(), anyString()))
+                .thenReturn(new SmsService.SmsSendReceipt("test", null));
+
+            service.resendNotifications(assignment.getId());
+
+            verify(smsService, times(1)).send("+22699999999", "sms.activation.registrar");
+            verify(smsService, times(1)).send("+22625300000", "sms.activation.hospital");
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: a desk re-send the gateway refuses sends NO copy to the registrar or the hospital")
+    void r117_aRefusedDeskResendSendsNoCopy() {
+        try {
+            deskCaller("ROLE_RECEPTIONIST");
+            assignee.setPhoneNumber("+22670123456");
+            registrarAndHospitalNumbers();
+            when(assignmentRepository.claimDeskActivationResend(any(), anyString(), any(), any(), any())).thenReturn(1);
+            doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+                .when(smsService).sendTracked(eq("+22670123456"), anyString());
+            UUID id = assignment.getId();
+
+            assertThatThrownBy(() -> service.resendNotifications(id)).isInstanceOf(BusinessException.class);
+
+            verify(smsService, never()).send(anyString(), anyString());
+            // Refused before the e-mail: nothing is mailed either.
+            verify(emailService, never()).sendRoleAssignmentConfirmationEmail(any(), any(), any(), any(), any(),
+                any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: a desk re-send the provider never answered says so in the copies")
+    void r117_anUnconfirmedDeskResendSaysSoInTheCopies() {
+        try {
+            deskCaller("ROLE_RECEPTIONIST");
+            assignee.setPhoneNumber("+22670123456");
+            registrarAndHospitalNumbers();
+            when(assignmentRepository.claimDeskActivationResend(any(), anyString(), any(), any(), any())).thenReturn(1);
+            doThrow(new IllegalStateException(com.example.hms.service.integration.SmsFailureKeys.UNKNOWN_OUTCOME))
+                .when(smsService).sendTracked(eq("+22670123456"), anyString());
+            UUID id = assignment.getId();
+
+            assertThatThrownBy(() -> service.resendNotifications(id)).isInstanceOf(BusinessException.class)
+                .extracting("messageKey").isEqualTo("sms.provider.unknownOutcome");
+
+            verify(smsService).send("+22699999999", "sms.activation.registrar.unconfirmed");
+            verify(smsService).send("+22625300000", "sms.activation.hospital.unconfirmed");
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
     void qaD1840_aPlatformWideAssignmentIsWordedAsSuchNeverAsTheScopeCode() {
         // A super-admin's assignment has no hospital: the mail and both SMS name
         // the platform, and no message is composed with the scope code GLOBAL.

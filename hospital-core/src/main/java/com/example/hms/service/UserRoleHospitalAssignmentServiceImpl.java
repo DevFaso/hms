@@ -3499,8 +3499,9 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
      * activation message. They used to read « sent to +226*****02 » whatever the gateway had answered, so a
      * registrar was told a message had gone that the person never received.
      *
-     * @param smsFailure  what {@link #notifyAssigneeBySms} answered: null when the SMS went out (or the
-     *                    person has no number), else why it did not
+     * @param smsFailure  what {@link #notifyAssigneeBySms} answered: null when the provider took the SMS,
+     *                    on the mock channel (transport switched off: nothing leaves, the copies neither)
+     *                    and when the person has no number; else why it did not go out
      * @param emailQueued whether the person's activation e-mail is on its way
      */
     private void sendActivationCopies(UserRoleHospitalAssignment assignment, Locale locale, String smsFailure,
@@ -3652,6 +3653,14 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             assigneeDisplay, roleLabel, sentTo));
     }
 
+    /**
+     * The person's own activation SMS, the only one that carries the code.
+     *
+     * @return null when the provider accepted the SMS, and also when there was nothing to refuse: the
+     *         person has no number, or SMS is on the mock channel (the message is only logged). Else
+     *         the key of the reason it did not go out ({@code SmsFailureKeys.UNKNOWN_OUTCOME} when the
+     *         provider gave no usable answer and the SMS may have left).
+     */
     private String notifyAssigneeBySms(UserRoleHospitalAssignment assignment,
                                      User user,
                                      Locale locale,
@@ -3866,7 +3875,9 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                 ActivationDeliveryTracker.maskEmail(email), null);
             return true;
         } catch (RuntimeException ex) {
-            log.warn("⚠️ Failed to send assignment confirmation email for assignment '{}': {}", assignment.getId(), ex.getMessage());
+            // The class only: a mail exception's message can carry the recipient's address.
+            log.warn("⚠️ Failed to send assignment confirmation email for assignment '{}': {}", assignment.getId(),
+                ex.getClass().getSimpleName());
             User assignee = assignment.getUser();
             // Fixed detail — see the SMS catch above for why getMessage() is
             // banned from this DTO.

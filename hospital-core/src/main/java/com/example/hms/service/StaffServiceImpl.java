@@ -437,7 +437,7 @@ public class StaffServiceImpl implements StaffService {
      * QA r117 (RT-J): an edit that names another hospital moves the record, and the person stops working at
      * the hospital it leaves (their slots, templates and coming visits are handed over there). The form used
      * to do it on a plain « save ». It now takes the caller's explicit word; a second hospital is a role
-     * assignment, never a move. Checked once the caller is known to administer both hospitals, so the
+     * assignment, never a move. Checked once the caller is known to have access to both hospitals, so the
      * refusal names nothing they could not already read. An edit that keeps the hospital never comes here.
      */
     private static void requireConfirmedHospitalMove(Staff existingStaff, Hospital target, StaffRequestDTO dto) {
