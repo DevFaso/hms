@@ -151,12 +151,18 @@ public class OrdonnancePdfService {
         return rx.getStatus() != null && PRINTABLE_STATUSES.contains(rx.getStatus());
     }
 
-    /** The ordonnance is the prescriber's document: the caller's staff record here wrote the order. */
+    /**
+     * The ordonnance is the prescriber's document: the caller wrote the order, under whichever of their staff records,
+     * and still works here: a record at this hospital, or, when theirs moved to another one, a prescribing role.
+     */
     private void requireOwnPrescription(Prescription rx, UUID hospitalId) {
         UUID userId = roleValidator.getCurrentUserId();
         Staff callerHere = userId == null ? null
                 : staffRepository.findByUserIdAndHospitalId(userId, hospitalId).orElse(null);
-        if (!samePerson(callerHere, rx.getStaff())) {
+        boolean prescribesHere = callerHere == null && userId != null && rx.getStaff() != null
+                && rx.getStaff().getUser() != null && userId.equals(rx.getStaff().getUser().getId())
+                && roleValidator.canCreatePrescription(userId, hospitalId);
+        if (!prescribesHere && !samePerson(callerHere, rx.getStaff())) {
             throw new ClientSafeAccessDeniedException(MessageUtil.resolveOrRaw(NOT_PRESCRIBER));
         }
     }

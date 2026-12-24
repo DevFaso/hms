@@ -313,7 +313,8 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
             return null;
         }
         if (com.example.hms.service.AppointmentSlotRules.overlapsHeldSlot(
-                com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, provider.getId(), appointmentTime.toLocalDate()),
+                com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, provider.getId(), appointmentTime.toLocalDate(),
+                    null),
                 null, appointmentTime, end)) {
             log.info("Referral {} scheduled without an appointment: the provider is already booked then",
                 referral.getId());

@@ -53,17 +53,16 @@ public abstract class WatchAgent {
     /** The record rules of the area, read over a period. */
     abstract List<WatchSignal> readRecords(LocalDateTime from, LocalDateTime to);
 
-    /** Everything that looks wrong: requests finished after {@code requestsAfter}, records of the lookback period. */
+    /**
+     * What looks wrong beside the failures, which the main agent reads from where every server saved them: slow requests
+     * finished after {@code requestsAfter}, records of the lookback period.
+     */
     List<WatchSignal> observe(LocalDateTime requestsAfter, LocalDateTime now) {
         List<WatchSignal> signals = new ArrayList<>();
         for (WatchActivity activity : activityLog.between(requestsAfter, now)) {
-            if (activity.function().agent() != name()) {
-                continue;
-            }
-            if (activity.failed()) {
-                signals.add(ofRequest(activity.fault(), activity));
-            } else if (activity.succeeded() && slow(activity)) {
-                signals.add(ofRequest(WatchRule.SLOW_RESPONSE, activity));
+            if (activity.function().agent() == name() && activity.succeeded() && slow(activity)) {
+                signals.add(new WatchSignal(WatchRule.SLOW_RESPONSE, activity.function(), activity.method(),
+                    activity.readsOnly(), activity.route(), activity.status(), null, null, activity.at()));
             }
         }
         signals.addAll(readRecords(now.minus(properties.lookback()), now.minus(SETTLE)));
@@ -129,11 +128,6 @@ public abstract class WatchAgent {
 
     private boolean slow(WatchActivity activity) {
         return activity.durationMs() > properties.slowThreshold().toMillis();
-    }
-
-    private static WatchSignal ofRequest(WatchRule rule, WatchActivity activity) {
-        return new WatchSignal(rule, activity.function(), activity.method(), activity.readsOnly(), activity.route(),
-            activity.status() == WatchActivity.NO_ANSWER ? null : activity.status(), null, null, activity.at());
     }
 
     /**

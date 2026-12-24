@@ -10,32 +10,35 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayDeque;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
-import java.util.stream.Stream;
 
 /**
  * The recent requests on watched routes, in this instance's memory, and the successes a round has not added to the
  * day's count yet ({@code platform.watch_uses}, which every instance shares). Bounded, so a busy day cannot grow it.
- * Failures are kept apart until a round has read them, so requests that work never push one out. Empty after a restart:
- * each instance reports the failures it answered itself, and a finding remembers them.
+ * Failures and account locks wait apart until this instance has saved them to the tables every instance shares
+ * ({@code platform.watch_failures_waiting}, {@code platform.watch_account_locks}), where the round reads them: requests
+ * that work never push one out, and a server that stops loses none it had time to save.
  */
 @Component
 @ConditionalOnProperty(name = "app.watch.enabled", havingValue = "true")
 public class WatchActivityLog {
 
     static final int CAPACITY = 5000;
-    /** The unread failures kept of each rule, method and route, the first and the latest; the routes are a fixed list. */
+    /** The unsaved failures kept of each rule, method and route, the first and the latest; the routes are a fixed list. */
     static final int FAILURES_PER_ROUTE = 100;
     /** Where a request has its method, a medicine check has this. */
     static final String CHECK = "CHECK";
     /** And an account lock has this. */
     static final String LOCK = "LOCK";
-    /** The account locks remembered: their times only. */
+    /** The unsaved account locks kept: their times only. */
     static final int LOCKS_KEPT = 500;
 
     /** Held while the unsaved counts move to the saved ones, and while both are read: nothing is counted twice. */
@@ -43,9 +46,9 @@ public class WatchActivityLog {
     private final Clock clock;
     private final LocalDateTime startedAt;
     private final Deque<WatchActivity> recent = new ArrayDeque<>();
-    private final Map<String, Deque<WatchActivity>> unreadFailures = new HashMap<>();
+    private final Map<String, Deque<WatchActivity>> unsavedFailures = new HashMap<>();
     private final Map<Use, Integer> unsavedUses = new HashMap<>();
-    private final Deque<LocalDateTime> locks = new ArrayDeque<>();
+    private final Deque<LocalDateTime> unsavedLocks = new ArrayDeque<>();
 
     public WatchActivityLog(Clock clock) {
         this.clock = clock;
@@ -58,15 +61,20 @@ public class WatchActivityLog {
 
     /** An account was locked after wrong passwords: the time only, never whose. */
     synchronized void noteLock() {
-        if (locks.size() == LOCKS_KEPT) {
-            locks.removeFirst();
+        if (unsavedLocks.size() == LOCKS_KEPT) {
+            unsavedLocks.removeFirst();
         }
-        locks.addLast(now(clock));
+        unsavedLocks.addLast(now(clock));
     }
 
-    /** When accounts were locked after {@code after} and no later than {@code until}, oldest first. */
-    synchronized List<LocalDateTime> locksBetween(LocalDateTime after, LocalDateTime until) {
-        return locks.stream().filter(at -> at.isAfter(after) && !at.isAfter(until)).toList();
+    /** The account locks this instance has not saved yet, oldest first. */
+    synchronized List<LocalDateTime> unsavedLocks() {
+        return List.copyOf(unsavedLocks);
+    }
+
+    /** These are committed; a lock that came meanwhile waits for the next save. */
+    synchronized void locksSaved(List<LocalDateTime> saved) {
+        saved.forEach(unsavedLocks::removeFirstOccurrence);
     }
 
     /** A medicine check that broke inside a request: {@code check} is its fixed code, never what was prescribed. */
@@ -79,7 +87,7 @@ public class WatchActivityLog {
         LocalDateTime now = now(clock);
         WatchActivity activity = new WatchActivity(function, method, readsOnly, route, status, fault, durationMs, now);
         if (activity.failed()) {
-            keepFailure(unreadFailures.computeIfAbsent(fault + " " + method + " " + route, key -> new ArrayDeque<>()), activity);
+            keepFailure(unsavedFailures.computeIfAbsent(fault + " " + method + " " + route, key -> new ArrayDeque<>()), activity);
         } else {
             if (recent.size() == CAPACITY) {
                 recent.removeFirst();
@@ -101,9 +109,18 @@ public class WatchActivityLog {
         unread.addLast(failure);
     }
 
-    /** A round that read the failures up to {@code until} is committed: the findings remember them from here. */
-    synchronized void failuresRead(LocalDateTime until) {
-        unreadFailures.values().forEach(unread -> unread.removeIf(failure -> !failure.at().isAfter(until)));
+    /** The failures this instance has not saved yet, oldest first. */
+    synchronized List<WatchActivity> unsavedFailures() {
+        return unsavedFailures.values().stream().flatMap(Deque::stream)
+            .sorted(Comparator.comparing(WatchActivity::at)).toList();
+    }
+
+    /** These are committed: the round reads them from the table. What failed meanwhile waits for the next save. */
+    synchronized void failuresSaved(List<WatchActivity> saved) {
+        Set<WatchActivity> gone = Collections.newSetFromMap(new IdentityHashMap<>());
+        gone.addAll(saved);
+        unsavedFailures.values().forEach(waiting -> waiting.removeIf(gone::contains));
+        unsavedFailures.values().removeIf(Deque::isEmpty);
     }
 
     /** The time as the database keeps it, so a finding read back is never earlier than the request it came from. */
@@ -111,11 +128,13 @@ public class WatchActivityLog {
         return LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
     }
 
-    /** The requests finished after {@code after} and no later than {@code until}, oldest first; failures only unread. */
+    /**
+     * The requests that did not fail, finished after {@code after} and no later than {@code until}, oldest first. The
+     * failures are not here: they go through the table.
+     */
     public synchronized List<WatchActivity> between(LocalDateTime after, LocalDateTime until) {
-        return Stream.concat(recent.stream(), unreadFailures.values().stream().flatMap(Deque::stream))
-            .filter(activity -> activity.at().isAfter(after) && !activity.at().isAfter(until))
-            .sorted(Comparator.comparing(WatchActivity::at)).toList();
+        return recent.stream()
+            .filter(activity -> activity.at().isAfter(after) && !activity.at().isAfter(until)).toList();
     }
 
     /**

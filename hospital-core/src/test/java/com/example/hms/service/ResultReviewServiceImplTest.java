@@ -566,11 +566,11 @@ class ResultReviewServiceImplTest {
         givenStaffFor(userId, stubStaff(staffId));
 
         when(chatMessageRepository.countByRecipient_IdAndReadFalse(userId)).thenReturn(3L);
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
-        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, SignatureStatus.PENDING))
+        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(eq(staffId), any(), eq(SignatureStatus.PENDING)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -592,11 +592,11 @@ class ResultReviewServiceImplTest {
         givenStaffFor(userId, stubStaff(staffId));
 
         when(chatMessageRepository.countByRecipient_IdAndReadFalse(userId)).thenReturn(1L);
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
-        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, SignatureStatus.PENDING))
+        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(eq(staffId), any(), eq(SignatureStatus.PENDING)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -633,11 +633,11 @@ class ResultReviewServiceImplTest {
         when(consult.getRequestedAt()).thenReturn(LocalDateTime.now().minusHours(1));
 
         when(chatMessageRepository.countByRecipient_IdAndReadFalse(userId)).thenReturn(0L);
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(List.of(consult));
-        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, SignatureStatus.PENDING))
+        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(eq(staffId), any(), eq(SignatureStatus.PENDING)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -665,11 +665,11 @@ class ResultReviewServiceImplTest {
         when(sig.getCreatedAt()).thenReturn(LocalDateTime.now());
 
         when(chatMessageRepository.countByRecipient_IdAndReadFalse(userId)).thenReturn(0L);
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
-        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, SignatureStatus.PENDING))
+        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(eq(staffId), any(), eq(SignatureStatus.PENDING)))
                 .thenReturn(List.of(sig));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -700,11 +700,11 @@ class ResultReviewServiceImplTest {
         when(enc.getEncounterDate()).thenReturn(LocalDateTime.now());
 
         when(chatMessageRepository.countByRecipient_IdAndReadFalse(userId)).thenReturn(0L);
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
-        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, SignatureStatus.PENDING))
+        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(eq(staffId), any(), eq(SignatureStatus.PENDING)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -751,7 +751,7 @@ class ResultReviewServiceImplTest {
         // stubbing is what Mockito rejects as UnfinishedStubbingException.
         RefillRequest refill = stubRefill("Metformin 500mg", patient);
         when(refillRequestRepository
-                .findByPrescription_Staff_IdAndStatusOrderByCreatedAtDesc(staffId, RefillStatus.REQUESTED))
+                .findByPrescription_Staff_IdAndStatusOrderByCreatedAtDesc(eq(staffId), any(), eq(RefillStatus.REQUESTED)))
                 .thenReturn(List.of(refill));
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -775,7 +775,7 @@ class ResultReviewServiceImplTest {
 
         RefillRequest refill = stubRefill(null, null);
         when(refillRequestRepository
-                .findByPrescription_Staff_IdAndStatusOrderByCreatedAtDesc(staffId, RefillStatus.REQUESTED))
+                .findByPrescription_Staff_IdAndStatusOrderByCreatedAtDesc(eq(staffId), any(), eq(RefillStatus.REQUESTED)))
                 .thenReturn(List.of(refill));
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -796,7 +796,7 @@ class ResultReviewServiceImplTest {
         givenStaffFor(userId, stubStaff(staffId));
 
         when(refillRequestRepository
-                .findByPrescription_Staff_IdAndStatusOrderByCreatedAtDesc(staffId, RefillStatus.REQUESTED))
+                .findByPrescription_Staff_IdAndStatusOrderByCreatedAtDesc(eq(staffId), any(), eq(RefillStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -812,7 +812,7 @@ class ResultReviewServiceImplTest {
 
         when(chatMessageRepository.countByRecipient_IdAndReadFalse(userId)).thenReturn(3L);
         when(refillRequestRepository
-                .findByPrescription_Staff_IdAndStatusOrderByCreatedAtDesc(staffId, RefillStatus.REQUESTED))
+                .findByPrescription_Staff_IdAndStatusOrderByCreatedAtDesc(eq(staffId), any(), eq(RefillStatus.REQUESTED)))
                 .thenThrow(new RuntimeException("db down"));
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -829,11 +829,11 @@ class ResultReviewServiceImplTest {
 
         when(chatMessageRepository.countByRecipient_IdAndReadFalse(userId))
                 .thenThrow(new RuntimeException("DB error"));
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
-        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, SignatureStatus.PENDING))
+        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(eq(staffId), any(), eq(SignatureStatus.PENDING)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -848,11 +848,11 @@ class ResultReviewServiceImplTest {
         givenStaffFor(userId, stubStaff(staffId));
 
         when(chatMessageRepository.countByRecipient_IdAndReadFalse(userId)).thenReturn(0L);
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
-        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, SignatureStatus.PENDING))
+        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(eq(staffId), any(), eq(SignatureStatus.PENDING)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -875,11 +875,11 @@ class ResultReviewServiceImplTest {
         when(consult.getRequestedAt()).thenReturn(LocalDateTime.now());
 
         when(chatMessageRepository.countByRecipient_IdAndReadFalse(userId)).thenReturn(0L);
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(List.of(consult));
-        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, SignatureStatus.PENDING))
+        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(eq(staffId), any(), eq(SignatureStatus.PENDING)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -909,11 +909,11 @@ class ResultReviewServiceImplTest {
         when(consult.getRequestedAt()).thenReturn(LocalDateTime.now());
 
         when(chatMessageRepository.countByRecipient_IdAndReadFalse(userId)).thenReturn(0L);
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(List.of(consult));
-        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, SignatureStatus.PENDING))
+        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(eq(staffId), any(), eq(SignatureStatus.PENDING)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -955,11 +955,11 @@ class ResultReviewServiceImplTest {
         when(consult.getRequestedAt()).thenReturn(LocalDateTime.now());
 
         when(chatMessageRepository.countByRecipient_IdAndReadFalse(userId)).thenReturn(0L);
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(List.of(consult));
-        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, SignatureStatus.PENDING))
+        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(eq(staffId), any(), eq(SignatureStatus.PENDING)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -989,11 +989,11 @@ class ResultReviewServiceImplTest {
         when(consult.getRequestedAt()).thenReturn(LocalDateTime.now());
 
         when(chatMessageRepository.countByRecipient_IdAndReadFalse(userId)).thenReturn(0L);
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(List.of(consult));
-        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, SignatureStatus.PENDING))
+        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(eq(staffId), any(), eq(SignatureStatus.PENDING)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -1013,11 +1013,11 @@ class ResultReviewServiceImplTest {
         givenStaffFor(userId, stubStaff(staffId));
 
         when(chatMessageRepository.countByRecipient_IdAndReadFalse(userId)).thenReturn(0L);
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenThrow(new RuntimeException("DB error"));
-        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, SignatureStatus.PENDING))
+        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(eq(staffId), any(), eq(SignatureStatus.PENDING)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -1032,11 +1032,11 @@ class ResultReviewServiceImplTest {
         givenStaffFor(userId, stubStaff(staffId));
 
         when(chatMessageRepository.countByRecipient_IdAndReadFalse(userId)).thenReturn(0L);
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
-        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, SignatureStatus.PENDING))
+        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(eq(staffId), any(), eq(SignatureStatus.PENDING)))
                 .thenThrow(new RuntimeException("DB error"));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -1056,11 +1056,11 @@ class ResultReviewServiceImplTest {
         when(enc.getEncounterDate()).thenReturn(LocalDateTime.now());
 
         when(chatMessageRepository.countByRecipient_IdAndReadFalse(userId)).thenReturn(0L);
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
-        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, SignatureStatus.PENDING))
+        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(eq(staffId), any(), eq(SignatureStatus.PENDING)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -1123,7 +1123,7 @@ class ResultReviewServiceImplTest {
         UUID staffId = UUID.randomUUID();
         givenStaffFor(userId, stubStaff(staffId));
 
-        when(prescriptionRepository.countByStaff_IdAndStatus(staffId, PrescriptionStatus.PENDING_CLARIFICATION))
+        when(prescriptionRepository.countByStaff_IdAndStatus(eq(staffId), any(), eq(PrescriptionStatus.PENDING_CLARIFICATION)))
                 .thenReturn(2L);
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -1144,7 +1144,7 @@ class ResultReviewServiceImplTest {
         UUID staffId = UUID.randomUUID();
         givenStaffFor(userId, stubStaff(staffId));
 
-        when(prescriptionRepository.countByStaff_IdAndStatus(staffId, PrescriptionStatus.PENDING_CLARIFICATION))
+        when(prescriptionRepository.countByStaff_IdAndStatus(eq(staffId), any(), eq(PrescriptionStatus.PENDING_CLARIFICATION)))
                 .thenReturn(1L);
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -1236,7 +1236,7 @@ class ResultReviewServiceImplTest {
         UUID staffId = UUID.randomUUID();
         givenStaffFor(userId, stubStaff(staffId));
 
-        when(prescriptionRepository.countByStaff_IdAndStatus(staffId, PrescriptionStatus.PENDING_CLARIFICATION))
+        when(prescriptionRepository.countByStaff_IdAndStatus(eq(staffId), any(), eq(PrescriptionStatus.PENDING_CLARIFICATION)))
                 .thenReturn(0L);
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -1250,7 +1250,7 @@ class ResultReviewServiceImplTest {
         UUID staffId = UUID.randomUUID();
         givenStaffFor(userId, stubStaff(staffId));
 
-        when(prescriptionRepository.countByStaff_IdAndStatus(eq(staffId), any()))
+        when(prescriptionRepository.countByStaff_IdAndStatus(eq(staffId), any(), any()))
                 .thenThrow(new RuntimeException("pharmacy error"));
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -1269,7 +1269,7 @@ class ResultReviewServiceImplTest {
         when(sig.getReportType()).thenReturn(SignatureType.DISCHARGE_SUMMARY);
         when(sig.getCreatedAt()).thenReturn(LocalDateTime.now());
 
-        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, SignatureStatus.PENDING))
+        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(eq(staffId), any(), eq(SignatureStatus.PENDING)))
                 .thenReturn(List.of(sig));
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -1292,7 +1292,7 @@ class ResultReviewServiceImplTest {
         when(sig.getReportType()).thenReturn(SignatureType.LAB_RESULT);
         when(sig.getCreatedAt()).thenReturn(LocalDateTime.now());
 
-        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, SignatureStatus.PENDING))
+        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(eq(staffId), any(), eq(SignatureStatus.PENDING)))
                 .thenReturn(List.of(sig));
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
@@ -1315,7 +1315,7 @@ class ResultReviewServiceImplTest {
         when(sig.getReportType()).thenReturn(SignatureType.IMAGING_REPORT);
         when(sig.getCreatedAt()).thenReturn(LocalDateTime.now());
 
-        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(staffId, SignatureStatus.PENDING))
+        when(digitalSignatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(eq(staffId), any(), eq(SignatureStatus.PENDING)))
                 .thenReturn(List.of(sig));
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);

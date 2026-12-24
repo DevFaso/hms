@@ -1416,7 +1416,9 @@
       "CRITICAL": "Critical"
     },
     "HARD_STOP": "This dose is above an absolute maximum and cannot be overridden. Change the dose or the frequency.",
-    "STRENGTH_CONFLICT": "The name and the catalogue item do not state the same strength, and no reason passes this alert. Choose one of the actions below: the alert goes and the dose is checked again."
+    "STRENGTH_CONFLICT": "The name and the catalogue item do not state the same strength, and no reason passes this alert. Choose one of the actions below: the alert goes and the dose is checked again.",
+    "STRENGTH_CONFLICT_CHOOSING": "Pick an item in the list under the medicine’s name. The alert stays until an item is picked.",
+    "RECHECK_ON_SAVE": "The alerts left were raised before your answer. They are checked again when you save."
   },
   "BPA": {
     "ACK_FAILED": "Could not record advisory acknowledgement.",
