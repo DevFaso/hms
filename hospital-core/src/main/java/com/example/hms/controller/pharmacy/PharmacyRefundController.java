@@ -60,6 +60,14 @@ public class PharmacyRefundController {
         return ResponseEntity.ok(ApiResponseWrapper.success(refundService.list(statuses)));
     }
 
+    @GetMapping("/proposed")
+    @PreAuthorize(REQUESTERS)
+    @Operation(summary = "What the refund of a patient return would be asked for (computed by the server)")
+    public ResponseEntity<ApiResponseWrapper<java.math.BigDecimal>> proposed(
+            @RequestParam(name = "returnTransactionId") UUID returnTransactionId) {
+        return ResponseEntity.ok(ApiResponseWrapper.success(refundService.proposedFor(returnTransactionId)));
+    }
+
     @WriteAudited(skip = true, reason = "service emits PHARMACY_REFUND_REQUESTED")
     @PostMapping
     @PreAuthorize(REQUESTERS)

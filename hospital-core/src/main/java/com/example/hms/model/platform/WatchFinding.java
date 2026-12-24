@@ -108,7 +108,7 @@ public class WatchFinding extends BaseEntity {
     @Column(name = "resolved_at")
     private LocalDateTime resolvedAt;
 
-    /** The pull request that fixed it, when one did (V771). A number, so no name can be typed there. */
+    /** The pull request that fixed it, when one did (V772). A number, so no name can be typed there. */
     @Column(name = "fixed_in_pull_request")
     private Integer fixedInPullRequest;
 }

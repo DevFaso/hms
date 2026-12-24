@@ -1,4 +1,5 @@
 import { serverDateOrInstant } from '../shared/date-utils';
+import { exactDecimal, wholeContainers, wholeFrancs } from './decimal-quantity';
 import { MedicationLabelPipe } from './catalog-label';
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
@@ -996,8 +997,24 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
    * 30 tablets), as the server will count them; null for any other order.
    */
   unitsLeaving(): number | null {
-    const perPack = this.selectedLot()?.unitsPerOrderedPack;
-    return perPack ? (Number(this.form.quantityDispensed) || 0) * perPack : null;
+    const lot = this.selectedLot();
+    const quantity = Number(this.form.quantityDispensed) || 0;
+    const perPack = lot?.unitsPerOrderedPack;
+    if (perPack) return exactDecimal(quantity * perPack);
+    // R117-D-11: an order in mL of stock counted in bottles that state their volume leaves in whole
+    // bottles (150 mL from bottles of 100 mL is 2), as the server will count them.
+    const perContainer = Number(lot?.orderMeasurePerContainer) || 0;
+    // Review of #1798: counted as the server's decimals count it (2.1 from 0.3 is 7, not 8).
+    return perContainer > 0 ? wholeContainers(quantity, perContainer) : null;
+  }
+
+  /**
+   * R117-D-12: the box is ticked on a lot of the very product prescribed. A substitution names another
+   * product (the server refuses this one): the hint says to choose the lot of the product given instead.
+   */
+  substitutionNamesNoProduct(): boolean {
+    const lot = this.selectedLot();
+    return !!this.form.substitution && !!lot && lot.productMatch === 'PRESCRIBED';
   }
 
   /** R116-P5-03: who may set a pack size (InventoryController#setPackSize); a verifier dispenses and may not. */
@@ -1040,7 +1057,7 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
     if (!chosen || chosen.id !== this.fefoLot()?.id || qty <= chosen.remainingQuantity) return [];
     // R116-P5-03: whole packs of the order do not empty a lot counted in units, so its next lot would need a
     // reason: such a fill is given lot by lot.
-    if (chosen.unitsPerOrderedPack) return [];
+    if (chosen.unitsPerOrderedPack || chosen.orderMeasurePerContainer) return [];
     // An order with no stated quantity (or 0) counts one complete fill as the whole
     // order (the server's rule), so a first part would close it and refuse
     // the rest: such a fill is not split (the shortest lot, or a reason).
@@ -1100,7 +1117,7 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
         );
     const price = Number(item?.unitPrice ?? 0);
     const quantity = this.unitsLeaving() ?? Number(this.form.quantityDispensed ?? 0);
-    return price > 0 && quantity > 0 ? Math.round(price * quantity) : 0;
+    return price > 0 && quantity > 0 ? wholeFrancs(price, quantity) : 0;
   }
 
   /** The server refused a one-step fill as unpaid (a price it knows and this page does not). */

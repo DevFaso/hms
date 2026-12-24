@@ -1231,6 +1231,56 @@ describe('DispensingComponent', () => {
     expect(byTestId('ready-substitution')?.textContent).toContain('Rupture du 400 mg');
   });
 
+  it('R117-D-12: the hand-over card says which product is given in place of which', () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation(
+      'fr',
+      { PHARMACY: { READY_SUBSTITUTED_FOR: '{{given}} à la place de {{prescribed}}' } },
+      true,
+    );
+    translate.use('fr');
+    const substituted = {
+      ...preparedRow,
+      medicationName: 'P77 Amoxicilline 500 mg gélule',
+      readyForCollection: {
+        ...preparedRow.readyForCollection,
+        medicationName: 'P77 Amoxicilline 500 mg comprimé',
+        substitution: true,
+        substitutionReason: 'Gélules en rupture',
+      },
+    };
+    showQueue([substituted]);
+    component.openHandOver(substituted as any);
+    fixture.detectChanges();
+    expect(byTestId('ready-substitution')?.textContent).toContain(
+      'P77 Amoxicilline 500 mg comprimé à la place de P77 Amoxicilline 500 mg gélule',
+    );
+  });
+
+  it('R117-D-12: the list of fills marks a substituted one, with its reason', () => {
+    component.recentDispenses.set([
+      {
+        id: 'd-sub',
+        status: 'COMPLETED',
+        medicationName: 'Amoxicilline 500 mg comprimé',
+        substitution: true,
+        substitutionReason: 'Gélules en rupture',
+      } as any,
+      {
+        id: 'd-plain',
+        status: 'COMPLETED',
+        medicationName: 'Paracétamol',
+        substitution: false,
+      } as any,
+    ]);
+    fixture.detectChanges();
+    const marks = fixture.nativeElement.querySelectorAll(
+      '[data-testid="recent-dispense-substitution"]',
+    );
+    expect(marks.length).toBe(1);
+    expect(marks[0].closest('td')?.textContent).toContain('Gélules en rupture');
+  });
+
   it('QA D6103: a prepared, uncollected fill reads as one state, not « partly given, 0 left »', () => {
     showQueue([
       {
@@ -3451,6 +3501,73 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       component.inventoryItems.set([{ id: itemId, unitPrice: 25 } as never]);
       component.form.quantityDispensed = 3;
       expect(component.oneStepCharge()).toBe(750);
+    });
+
+    it('R117-D-11: an order in mL says the bottles that leave, prices them and is not split', async () => {
+      await openWithLots();
+      component.orderUnit.set('mL');
+      component.stockLots.set([
+        {
+          ...lot('a', '2099-01-31', 1),
+          unit: 'flacon de 100 mL',
+          unitFits: true,
+          orderMeasurePerContainer: 100,
+        },
+        {
+          ...lot('b', '2099-03-31', 18),
+          unit: 'flacon de 100 mL',
+          unitFits: true,
+          orderMeasurePerContainer: 100,
+        },
+      ]);
+      component.form.stockLotId = 'a';
+      component.onLotChange();
+      component.form.quantityDispensed = 150;
+      fixture.detectChanges();
+      // 150 mL from bottles of 100 mL: 2 whole bottles, never 150.
+      expect(component.unitsLeaving()).toBe(2);
+      expect(exists('pack-order-units')).toBeTrue();
+      // Review of #1798: decimal containers are counted as the server counts them (floating point gave 8).
+      component.stockLots.update((lots) =>
+        lots.map((l) => ({ ...l, orderMeasurePerContainer: 0.3 })),
+      );
+      component.form.quantityDispensed = 2.1;
+      expect(component.unitsLeaving()).toBe(7);
+      component.stockLots.update((lots) =>
+        lots.map((l) => ({ ...l, orderMeasurePerContainer: 100 })),
+      );
+      component.form.quantityDispensed = 150;
+      // Review of #1798: the bottle leaves whole and counts whole on the order; said before it leaves.
+      expect(exists('container-counts-whole')).toBeTrue();
+      expect(component.fefoSplit()).toEqual([]);
+      const itemId = component.selectedLot()!.inventoryItemId;
+      component.inventoryItems.set([{ id: itemId, unitPrice: 900 } as never]);
+      expect(component.oneStepCharge()).toBe(1800);
+      component.form.quantityDispensed = 100;
+      expect(component.unitsLeaving()).toBe(1);
+      expect(component.oneStepCharge()).toBe(900);
+    });
+
+    it('R117-D-12: « Substitution » ticked on a lot of the prescribed product says to choose the product given', async () => {
+      await openWithLots();
+      component.stockLots.set([
+        { ...lot('own', '2099-01-31', 20), unitFits: true, productMatch: 'PRESCRIBED' },
+        { ...lot('generic', '2099-03-31', 20), unitFits: true, productMatch: 'EQUIVALENT' },
+      ]);
+      component.form.stockLotId = 'own';
+      component.onLotChange();
+      fixture.detectChanges();
+      expect(exists('substitution-same-product')).toBeFalse();
+      component.form.substitution = true;
+      fixture.detectChanges();
+      expect(component.substitutionNamesNoProduct()).toBeTrue();
+      expect(exists('substitution-same-product')).toBeTrue();
+      // Another product of the same molecule, strength and form is one.
+      component.form.stockLotId = 'generic';
+      component.onLotChange();
+      fixture.detectChanges();
+      expect(component.substitutionNamesNoProduct()).toBeFalse();
+      expect(exists('substitution-same-product')).toBeFalse();
     });
 
     it('R116-P5-03: a verifier dispenses and does not set a pack size', async () => {

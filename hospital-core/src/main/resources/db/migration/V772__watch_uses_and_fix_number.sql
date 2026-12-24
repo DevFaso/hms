@@ -1,4 +1,4 @@
--- V771: the watch agents keep their counts, and a fixed issue can name its pull request (docs/watch-agents.md).
+-- V772: the watch agents keep their counts, and a fixed issue can name its pull request (docs/watch-agents.md).
 -- watch_uses: how many requests of a watched function succeeded on a day, added up by every server, so a restart no
 -- longer shows every function as unused. A day, a function and a number: no hospital, no user, no patient.
 -- fixed_in_pull_request: the number of the pull request that fixed the issue, when one did. A number only, so no name

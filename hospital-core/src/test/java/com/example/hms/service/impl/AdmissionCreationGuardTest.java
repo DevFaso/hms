@@ -24,7 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * QA D304 / D800: a patient holds at most one open stay. The rule is a check
- * ({@code AdmissionRepository.existsOpenAdmissionBlocking}) in each code path
+ * ({@code OpenStayRule.refusalUnderPatientLock}: the patient row lock, then
+ * the patient's open stays, {@code AdmissionRepository.findOpenStayRowsOfPatient}) in each code path
  * that opens a stay, so this guard finds those paths in the bytecode and
  * fails when one appears without the check:
  * <ul>
@@ -35,8 +36,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  *       caller, and {@code setStatus} with an open status (PENDING, ACTIVE,
  *       ON_LEAVE, AWAITING_DISCHARGE) happens only in a creator, on the stay
  *       it is building;</li>
- *   <li>the in-app admission serialises on the patient row before it checks,
- *       so two concurrent admissions cannot both pass.</li>
+ *   <li>every creator serialises on the patient row before it checks, so two
+ *       concurrent admissions cannot both pass. Since V771 the database only
+ *       refuses two open stays at ONE hospital (QA R117-I-01); two at
+ *       different hospitals are stopped by that lock alone.</li>
  * </ul>
  * A transfer moves the stay (bed, ward, department); it never builds a second
  * one, which is why no transfer class is here. The sets only shrink.
@@ -47,6 +50,8 @@ class AdmissionCreationGuardTest {
     private static final String ADMISSION_STATUS = "com/example/hms/enums/AdmissionStatus";
     private static final String ADMISSION_REPOSITORY = "com/example/hms/repository/AdmissionRepository";
     private static final String PATIENT_REPOSITORY = "com/example/hms/repository/PatientRepository";
+    private static final String OPEN_STAY_RULE = "com/example/hms/service/support/OpenStayRule";
+    private static final String OPEN_STAYS_READ = "#findOpenStayRowsOfPatient";
     private static final Set<String> OPEN_STATUSES = Set.of("PENDING", "ACTIVE", "ON_LEAVE", "AWAITING_DISCHARGE");
 
     /** The classes that open a stay, each with the one-open-stay check. */
@@ -79,8 +84,11 @@ class AdmissionCreationGuardTest {
         for (String creator : CREATORS) {
             assertThat(usage.get(creator).calls())
                 .as(creator + " opens a stay, so it refuses a second open one")
-                .contains(ADMISSION_REPOSITORY + "#existsOpenAdmissionBlocking");
+                .contains(OPEN_STAY_RULE + "#refusalUnderPatientLock");
         }
+        assertThat(usage.get("OpenStayRule").calls())
+            .as("the shared rule locks the patient row and runs the open-stay check")
+            .contains(PATIENT_REPOSITORY + "#lockByIdUnscoped", ADMISSION_REPOSITORY + OPEN_STAYS_READ);
     }
 
     @Test
@@ -102,10 +110,17 @@ class AdmissionCreationGuardTest {
     }
 
     @Test
-    @DisplayName("QA D304: the in-app admission locks the patient row before the open-stay check")
-    void inAppAdmissionSerialisesOnThePatient() throws IOException {
-        assertThat(scan().get("AdmissionServiceImpl").calls())
-            .contains(PATIENT_REPOSITORY + "#lockByIdUnscoped");
+    @DisplayName("QA D304 / R117-I-01: no creator runs the open-stay check on its own, without the patient row lock")
+    void noCreatorChecksWithoutThePatientLock() throws IOException {
+        Map<String, Usage> usage = scan();
+        for (String creator : CREATORS) {
+            Set<String> calls = usage.get(creator).calls();
+            // A creator that was not scanned would pass the next line with nothing in it.
+            assertThat(calls).as(creator + " was scanned").isNotEmpty();
+            assertThat(calls)
+                .as(creator + " goes through OpenStayRule, which takes the lock first")
+                .doesNotContain(ADMISSION_REPOSITORY + OPEN_STAYS_READ, OPEN_STAY_RULE + "#refusal");
+        }
     }
 
     @Test

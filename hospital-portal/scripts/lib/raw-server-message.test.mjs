@@ -36,7 +36,6 @@ const PINS = new Map([
   ['admissions/admissions.ts', 2],
   ['announcements/announcement-list.ts', 1],
   ['bed-board/bed-board.ts', 1],
-  ['billing/billing.ts', 10],
   ['break-glass-review/break-glass-review.ts', 1],
   ['chat/chat.ts', 2],
   ['dashboard/dashboard.ts', 1],

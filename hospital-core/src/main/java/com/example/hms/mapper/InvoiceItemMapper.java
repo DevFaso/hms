@@ -104,6 +104,8 @@ public class InvoiceItemMapper {
             line.setOverrideReason(null);
             line.setTariffUnitPrice(null);
             line.setPriceSource(null);
+            // Who performed the service is named (staffDisplay); the role assignment behind it is the hospital's key.
+            line.setAssignmentId(null);
         }
         return line;
     }

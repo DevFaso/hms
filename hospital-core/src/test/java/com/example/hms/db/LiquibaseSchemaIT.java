@@ -631,9 +631,9 @@ class LiquibaseSchemaIT {
         }
     }
 
-    /** V772: the prescribing watch agent reads the prescriptions signed in the last minutes every 15 seconds. */
+    /** V773: the prescribing watch agent reads the prescriptions signed in the last minutes every 15 seconds. */
     @Test
-    void v772RecentSignaturesAreReadThroughAnIndex() throws Exception {
+    void v773RecentSignaturesAreReadThroughAnIndex() throws Exception {
         runLiquibaseUpdate();
 
         try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
@@ -643,9 +643,9 @@ class LiquibaseSchemaIT {
         }
     }
 
-    /** V773: the lab watch agent reads the released critical results without an alert stamp every 15 seconds. */
+    /** V774: the lab watch agent reads the released critical results without an alert stamp every 15 seconds. */
     @Test
-    void v773UnalertedCriticalResultsAreReadThroughAnIndex() throws Exception {
+    void v774UnalertedCriticalResultsAreReadThroughAnIndex() throws Exception {
         runLiquibaseUpdate();
 
         try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
@@ -661,9 +661,9 @@ class LiquibaseSchemaIT {
         }
     }
 
-    /** V774: the blood bank watch agent reads the transfusions started in the last minutes every 15 seconds. */
+    /** V775: the blood bank watch agent reads the transfusions started in the last minutes every 15 seconds. */
     @Test
-    void v774RecentTransfusionsAreReadThroughAnIndex() throws Exception {
+    void v775RecentTransfusionsAreReadThroughAnIndex() throws Exception {
         runLiquibaseUpdate();
 
         try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
