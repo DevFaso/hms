@@ -15,6 +15,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 /**
@@ -28,11 +29,13 @@ import java.util.stream.Stream;
 public class WatchActivityLog {
 
     static final int CAPACITY = 5000;
-    /** The unread failures kept of each method and route, the first and the latest; the routes are a fixed list. */
+    /** The unread failures kept of each rule, method and route, the first and the latest; the routes are a fixed list. */
     static final int FAILURES_PER_ROUTE = 100;
     /** Where a request has its method, a medicine check has this. */
     static final String CHECK = "CHECK";
 
+    /** Held while the unsaved counts move to the saved ones, and while both are read: nothing is counted twice. */
+    private final Object usesMoving = new Object();
     private final Clock clock;
     private final LocalDateTime startedAt;
     private final Deque<WatchActivity> recent = new ArrayDeque<>();
@@ -58,7 +61,7 @@ public class WatchActivityLog {
         LocalDateTime now = now(clock);
         WatchActivity activity = new WatchActivity(function, method, readsOnly, route, status, fault, durationMs, now);
         if (activity.failed()) {
-            keepFailure(unreadFailures.computeIfAbsent(method + " " + route, key -> new ArrayDeque<>()), activity);
+            keepFailure(unreadFailures.computeIfAbsent(fault + " " + method + " " + route, key -> new ArrayDeque<>()), activity);
         } else {
             if (recent.size() == CAPACITY) {
                 recent.removeFirst();
@@ -95,6 +98,16 @@ public class WatchActivityLog {
         return Stream.concat(recent.stream(), unreadFailures.values().stream().flatMap(Deque::stream))
             .filter(activity -> activity.at().isAfter(after) && !activity.at().isAfter(until))
             .sorted(Comparator.comparing(WatchActivity::at)).toList();
+    }
+
+    /**
+     * Runs {@code work} while no count moves from unsaved to saved. Apart from the lock of the requests: a request being
+     * noted never waits for the database.
+     */
+    public <T> T whileUsesStand(Supplier<T> work) {
+        synchronized (usesMoving) {
+            return work.get();
+        }
     }
 
     /** The successes no round has added to their day's count yet. */

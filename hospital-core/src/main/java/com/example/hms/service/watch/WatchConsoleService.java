@@ -73,8 +73,12 @@ public class WatchConsoleService {
         return new WatchOverviewDTO(true, activityLog.startedAt(), functions, List.copyOf(shown.values()));
     }
 
-    /** The day's saved count, with what this instance has not added to it yet. */
+    /** The day's saved count, with what this instance has not added to it yet; read between two saves, never across one. */
     private Map<WatchFunction, Long> usesToday(WatchActivityLog activityLog) {
+        return activityLog.whileUsesStand(() -> usesBetweenSaves(activityLog));
+    }
+
+    private Map<WatchFunction, Long> usesBetweenSaves(WatchActivityLog activityLog) {
         LocalDate today = LocalDate.now(clock);
         Map<WatchFunction, Long> uses = new EnumMap<>(WatchFunction.class);
         activityLog.unsavedUses().forEach((use, count) -> {

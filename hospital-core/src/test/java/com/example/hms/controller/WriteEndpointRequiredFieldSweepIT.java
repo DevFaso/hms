@@ -151,6 +151,8 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
         Map.entry("POST /users/search", SEARCH_FILTER),
         Map.entry("POST /super-admin/audit-search", SEARCH_FILTER),
         Map.entry("POST /super-admin/audit-search/csv", SEARCH_FILTER),
+        Map.entry("POST /super-admin/watch/findings/{id}/resolve",
+            "the pull request that fixed the issue is optional; marking an issue as fixed needs nothing else"),
         Map.entry("POST /cash-sessions/{id}/review",
             "billing plan PR 10: a supervisor's review note is optional; marking a closed till reviewed needs nothing else"),
         Map.entry("POST /billing-invoices/{invoiceId}/refunds/{refundId}/pay",
