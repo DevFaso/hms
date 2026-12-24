@@ -3,7 +3,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject, takeUntil } from 'rxjs';
 
 import { PharmacyReconciliationComponent } from './pharmacy-reconciliation';
-import { PharmacyMoneyService } from '../services/pharmacy-money.service';
+import { PharmacyMoneyService, PharmacyRefund } from '../services/pharmacy-money.service';
 import { ToastService } from '../core/toast.service';
 import { DocumentContextService } from '../core/document-context.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
@@ -13,6 +13,7 @@ import { crossMidnight } from '../testing/local-day-clock';
 /** QA R101-18 / r101 follow-up: the reconciliation's day picker always holds a day. */
 describe('PharmacyReconciliationComponent (QA R101-18)', () => {
   let money: jasmine.SpyObj<PharmacyMoneyService>;
+  const confirm = { ask: jasmine.createSpy('ask') };
   let fixture: ComponentFixture<PharmacyReconciliationComponent>;
 
   beforeEach(async () => {
@@ -21,6 +22,7 @@ describe('PharmacyReconciliationComponent (QA R101-18)', () => {
       'reconciliation',
       'reconciliationExport',
       'refunds',
+      'payRefund',
     ]);
     money.reconciliationPharmacies.and.returnValue(
       of({
@@ -40,7 +42,7 @@ describe('PharmacyReconciliationComponent (QA R101-18)', () => {
           provide: ToastService,
           useValue: jasmine.createSpyObj('ToastService', ['error', 'success']),
         },
-        { provide: ConfirmService, useValue: {} },
+        { provide: ConfirmService, useValue: confirm },
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(PharmacyReconciliationComponent);
@@ -58,6 +60,22 @@ describe('PharmacyReconciliationComponent (QA R101-18)', () => {
     } finally {
       jasmine.clock().uninstall();
     }
+  });
+
+  it('QA r117 M-08: a refund leaves the till only after a question naming the amount', async () => {
+    const refund = {
+      id: 'rf-1',
+      amount: 1500,
+      medicationName: 'Médicament test',
+    } as PharmacyRefund;
+    money.payRefund.and.returnValue(of({ data: refund }) as never);
+    confirm.ask.and.resolveTo(false);
+    await fixture.componentInstance.pay(refund);
+    expect(confirm.ask.calls.mostRecent().args[0].params.amount).toContain('500');
+    expect(money.payRefund).not.toHaveBeenCalled();
+    confirm.ask.and.resolveTo(true);
+    await fixture.componentInstance.pay(refund);
+    expect(money.payRefund).toHaveBeenCalledOnceWith('rf-1');
   });
 
   it('emptied, the day reads nothing; another day typed reads once; emptied and left, today reads once', async () => {

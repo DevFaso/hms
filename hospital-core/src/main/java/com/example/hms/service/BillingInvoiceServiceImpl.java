@@ -146,6 +146,22 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         this.coverageService = coverageService;
     }
 
+    /** QA r117 M-04: the insurer's part of each draft of the list; null in a hand-built unit test. */
+    private com.example.hms.service.billing.DraftInsurerEstimates draftEstimates;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setDraftEstimates(com.example.hms.service.billing.DraftInsurerEstimates draftEstimates) {
+        this.draftEstimates = draftEstimates;
+    }
+
+    /** QA r117 M-09: says why an insured patient pays everything; null in a hand-built unit test. */
+    private com.example.hms.service.billing.CoverageWithoutPlan coverageWithoutPlan;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCoverageWithoutPlan(com.example.hms.service.billing.CoverageWithoutPlan coverageWithoutPlan) {
+        this.coverageWithoutPlan = coverageWithoutPlan;
+    }
+
     /** QA R116-P2-01: refuses issuing a draft that still bills a withdrawn order; null in a hand-built unit test. */
     private com.example.hms.service.billing.CancelledOrderBilling cancelledOrderBilling;
 
@@ -647,6 +663,9 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         if (coverageService != null) {
             coverageService.previewForDraft(invoice)
                 .ifPresent(preview -> dto.setEstimatedInsuranceCoverageAmount(preview.total()));
+        }
+        if (coverageWithoutPlan != null && (dto.getPayerShares() == null || dto.getPayerShares().isEmpty())) {
+            coverageWithoutPlan.insurerOf(invoice).ifPresent(dto::setInsurerWithoutPlan);
         }
         return dto;
     }
@@ -1752,7 +1771,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
                 .toList();
         }
         String typed = searchRequest != null ? searchRequest.getQuery() : null;
-        return invoiceRepository.findAllWithFilters(
+        Page<BillingInvoice> page = invoiceRepository.findAllWithFilters(
             searchRequest != null ? searchRequest.getPatientId() : null,
             effectiveHospitalId,
             statuses,
@@ -1763,7 +1782,17 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             typedBirthDate(typed),
             typedPhonePattern(typed),
             stableOrder(pageable)
-        ).map(invoiceMapper.listMapping());
+        );
+        java.util.Map<UUID, BigDecimal> estimates = draftEstimates == null ? java.util.Map.of()
+            : draftEstimates.of(page.getContent());
+        java.util.function.Function<BillingInvoice, BillingInvoiceResponseDTO> toRow = invoiceMapper.listMapping();
+        return page.map(invoice -> {
+            BillingInvoiceResponseDTO row = toRow.apply(invoice);
+            if (row != null) {
+                row.setEstimatedInsuranceCoverageAmount(estimates.get(invoice.getId()));
+            }
+            return row;
+        });
     }
 
     /**
