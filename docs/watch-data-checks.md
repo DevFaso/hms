@@ -59,6 +59,7 @@ works ».
 
 ## Adding a check
 
-Add a constant to `WatchDataCheck`, its sentence in `fr.json`, `en.json` and `es.json` under `WATCH.DATA_CHECK`, the
-name in `watch.model.ts`, one sound and one broken record in `WatchDataChecksIT`, and a row above.
+Add a constant to `WatchDataCheck` (its agent and its query), its sentence in `fr.json`, `en.json` and `es.json` under
+`WATCH.DATA_CHECK`, one sound and one broken record in `WatchDataChecksIT`, and a row above. The runner, the API and
+the page need no change.
 `WatchDataCheckGuardTest` refuses a check that writes, selects anything but two ids, has no bound, or has no sentence.

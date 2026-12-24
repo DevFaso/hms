@@ -66,16 +66,11 @@ export interface WatchFinding {
   fixedInPullRequest: number | null;
 }
 
-/** Mirrors the WatchDataCheck enum: a rule the saved records must always keep. */
-export type WatchDataCheckName =
-  | 'INVOICE_TOTAL_NOT_ITS_LINES'
-  | 'INVOICE_REFUNDED_ABOVE_RECEIVED'
-  | 'TRANSFUSED_ABOVE_THE_BAG'
-  | 'QC_ACCEPTED_WITHOUT_TARGET'
-  | 'DISCHARGED_BEFORE_ADMITTED'
-  | 'TWO_OPEN_STAYS'
-  | 'STOCK_BELOW_ZERO'
-  | 'MESSAGE_NOT_SENT';
+/**
+ * The name of a WatchDataCheck on the server: a rule the saved records must always keep. Any name, so a check added on
+ * the server needs no change here: only its sentence under WATCH.DATA_CHECK, which the server's guard test requires.
+ */
+export type WatchDataCheckName = string;
 /** NOT_RUN and FAILED both mean that nothing is known of the records: never shown as « nothing found ». */
 export type WatchDataCheckStateName = 'NOT_RUN' | 'FAILED' | 'CLEAN' | 'FOUND';
 

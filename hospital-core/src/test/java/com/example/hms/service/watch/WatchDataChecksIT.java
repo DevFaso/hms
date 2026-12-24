@@ -18,6 +18,9 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -170,13 +173,14 @@ class WatchDataChecksIT {
     void aMessageStillWaitingLongAfterItWasDueIsFound() {
         UUID wrong = UUID.randomUUID();
         UUID retried = UUID.randomUUID();
+        LocalDateTime now = LocalDateTime.now();
         withoutParents(jdbc -> {
-            message(jdbc, UUID.randomUUID(), "PENDING", "now() - interval '5 minutes'");
-            message(jdbc, UUID.randomUUID(), "RETRYING", "now() + interval '1 hour'");
-            message(jdbc, UUID.randomUUID(), "SENT", "now() - interval '2 hours'");
-            message(jdbc, UUID.randomUUID(), "FAILED", "now() - interval '2 hours'");
-            message(jdbc, wrong, "PENDING", "now() - interval '20 minutes'");
-            message(jdbc, retried, "RETRYING", "now() - interval '2 hours'");
+            message(jdbc, UUID.randomUUID(), "PENDING", now.minusMinutes(5));
+            message(jdbc, UUID.randomUUID(), "RETRYING", now.plusHours(1));
+            message(jdbc, UUID.randomUUID(), "SENT", now.minusHours(2));
+            message(jdbc, UUID.randomUUID(), "FAILED", now.minusHours(2));
+            message(jdbc, wrong, "PENDING", now.minusMinutes(20));
+            message(jdbc, retried, "RETRYING", now.minusHours(2));
 
             assertThat(found(WatchDataCheck.MESSAGE_NOT_SENT)).containsExactlyInAnyOrder(wrong, retried);
         });
@@ -267,11 +271,16 @@ class WatchDataChecksIT {
             + "VALUES (?, ?, ?, ?)", id, pharmacy, UUID.randomUUID(), onHand);
     }
 
-    private static void message(JdbcTemplate jdbc, UUID id, String status, String dueAt) {
+    private static void message(JdbcTemplate jdbc, UUID id, String status, LocalDateTime dueAt) {
         jdbc.update("INSERT INTO clinical.patient_notification_deliveries (id, hospital_id, patient_id, event_type, "
             + "subject_id, channel, idempotency_key, status, next_attempt_at, created_at, updated_at) "
-            + "VALUES (?, ?, ?, 'APPOINTMENT_REMINDER', ?, 'SMS', ?, ?, " + dueAt + ", now(), now())", id, HOSPITAL,
-            PATIENT, UUID.randomUUID(), id.toString(), status);
+            + "VALUES (?, ?, ?, 'APPOINTMENT_REMINDER', ?, 'SMS', ?, ?, ?, now(), now())", id, HOSPITAL,
+            PATIENT, UUID.randomUUID(), id.toString(), status, stored(dueAt));
+    }
+
+    /** Hibernate keeps times in UTC (hibernate.jdbc.time_zone); a plain insert has to do the same. */
+    private static LocalDateTime stored(LocalDateTime at) {
+        return at.atZone(ZoneId.systemDefault()).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
     }
 
     /** Rows without the patients, hospitals and people they name, gone again at the end. */
