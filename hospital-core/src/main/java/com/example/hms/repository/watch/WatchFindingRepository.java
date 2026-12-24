@@ -35,6 +35,10 @@ public interface WatchFindingRepository extends JpaRepository<WatchFinding, UUID
                       LocalDateTime createdAt) {
     }
 
+    /** A record and when it was written: all a rule about one record needs. */
+    record RecordRow(UUID id, LocalDateTime at) {
+    }
+
     List<WatchFinding> findByStatusInOrderByFirstSeenAtAsc(Collection<WatchFindingStatus> statuses);
 
     List<WatchFinding> findByLastSeenAtAfterOrderByLastSeenAtDescIdAsc(LocalDateTime after);
@@ -114,4 +118,10 @@ public interface WatchFindingRepository extends JpaRepository<WatchFinding, UUID
         + "FROM PharmacySale s WHERE s.createdAt >= :from AND s.createdAt < :to "
         + "AND s.status = com.example.hms.enums.PharmacySaleStatus.COMPLETED")
     List<PaymentRow> counterSales(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    /** Prescriptions signed in the period that lack the signer or the digest the signature writes with its time. */
+    @Query("SELECT new com.example.hms.repository.watch.WatchFindingRepository$RecordRow(p.id, p.signedAt) "
+        + "FROM Prescription p WHERE p.signedAt >= :from AND p.signedAt < :to "
+        + "AND (p.signedBy IS NULL OR p.signatureValue IS NULL)")
+    List<RecordRow> signedWithoutSignature(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 }

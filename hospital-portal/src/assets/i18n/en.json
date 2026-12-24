@@ -1161,7 +1161,8 @@
     "AGENT": {
       "MAIN": "Main agent",
       "PHARMACY": "Pharmacy",
-      "BILLING": "Billing"
+      "BILLING": "Billing",
+      "PRESCRIBING": "Prescribing"
     },
     "FUNCTION": {
       "DISPENSING": "Dispensing",
@@ -1169,7 +1170,10 @@
       "PHARMACY_SALES": "Pharmacy sales",
       "INVOICES": "Invoices",
       "CASH_DESK": "Cash desk",
-      "INSURER_CLAIMS": "Insurer claims"
+      "INSURER_CLAIMS": "Insurer claims",
+      "PRESCRIPTIONS": "Prescriptions",
+      "REFILLS": "Refills",
+      "MEDICINE_CHECKS": "Medicine checks"
     },
     "STATE": {
       "WORKING": "Working",
@@ -1189,7 +1193,9 @@
       "DATABASE_REFUSAL": "The database refused what the server tried to save.",
       "SLOW_RESPONSE": "An action succeeded, but too slowly.",
       "DISPENSE_WITHOUT_STOCK_MOVEMENT": "A dispense was saved, but no stock movement was recorded with it.",
-      "DUPLICATE_PAYMENT": "The same payment was recorded twice within seconds."
+      "DUPLICATE_PAYMENT": "The same payment was recorded twice within seconds.",
+      "CHECK_FAILED": "A medicine check broke while an order was being checked.",
+      "SIGNED_WITHOUT_SIGNATURE": "A prescription has a signing time, but the signer or the proof of signature is missing."
     },
     "SPEAKER": {
       "WATCH": "Watch agent",
@@ -1207,7 +1213,9 @@
       "RESOLVED_IN": "Marked as fixed in PR {{ number }}.",
       "ALL_GOOD": "Everything I follow is working.",
       "NOTHING_SEEN": "Nobody has used my functions today.",
-      "NOTED": "Noted."
+      "PART_USED": "What was used today is working; nobody has used the rest.",
+      "NOTED": "Noted.",
+      "BROKE_ONCE": "Checked: it broke once, and once is enough to record it."
     },
     "COLUMN": {
       "NUMBER": "No.",

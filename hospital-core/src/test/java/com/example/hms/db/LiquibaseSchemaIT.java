@@ -631,6 +631,18 @@ class LiquibaseSchemaIT {
         }
     }
 
+    /** V773: the prescribing watch agent reads the prescriptions signed in the last minutes every 15 seconds. */
+    @Test
+    void v773RecentSignaturesAreReadThroughAnIndex() throws Exception {
+        runLiquibaseUpdate();
+
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute("SET enable_seqscan = off");
+            assertThat(plan(stmt, "clinical.prescriptions WHERE signed_at >= now() - interval '30 minutes' "
+                + "AND signed_at < now()")).contains("idx_rx_signed_at");
+        }
+    }
+
     private static String plan(Statement stmt, String fromAndWhere) throws Exception {
         StringBuilder plan = new StringBuilder();
         try (ResultSet rs = stmt.executeQuery("EXPLAIN SELECT * FROM " + fromAndWhere)) {

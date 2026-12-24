@@ -11,7 +11,11 @@ public enum WatchRule {
     /** A fill saved from a stock lot with no stock movement beside it. */
     DISPENSE_WITHOUT_STOCK_MOVEMENT,
     /** Two identical payments by the same person within seconds. */
-    DUPLICATE_PAYMENT;
+    DUPLICATE_PAYMENT,
+    /** A medicine check that broke while an order was checked; whether that order was held or went on is not known. */
+    CHECK_FAILED,
+    /** A prescription with a signing time but no signer or no digest of what was signed. */
+    SIGNED_WITHOUT_SIGNATURE;
 
     /** What a failure of an action gets, and so how one is told from a failed read afterwards. */
     public static final WatchSeverity FAILED_ACTION = WatchSeverity.HIGH;
@@ -20,7 +24,9 @@ public enum WatchRule {
     public WatchSeverity severity(boolean readsOnly) {
         return switch (this) {
             case DUPLICATE_PAYMENT -> WatchSeverity.CRITICAL;
-            case DISPENSE_WITHOUT_STOCK_MOVEMENT -> WatchSeverity.HIGH;
+            case DISPENSE_WITHOUT_STOCK_MOVEMENT, SIGNED_WITHOUT_SIGNATURE -> WatchSeverity.HIGH;
+            // Nobody has to meet it twice: one order its check could not read is enough.
+            case CHECK_FAILED -> FAILED_ACTION;
             case SERVER_ERROR, DATABASE_REFUSAL -> readsOnly ? WatchSeverity.MEDIUM : FAILED_ACTION;
             case SLOW_RESPONSE -> WatchSeverity.LOW;
         };

@@ -99,7 +99,7 @@ class WatchAgentsIT {
 
     /** The roots listed under Limits in docs/watch-agents.md. */
     private static final List<String> NOT_WATCHED = List.of("/billing", "/patient-insurances", "/me/patient", "/reception",
-        "/prescriptions", "/refills", "/medication-history", "/pharmacies", "/pharmacy-registry");
+        "/pharmacies", "/pharmacy-registry");
 
     @TempDir
     private Path folder;
@@ -121,6 +121,10 @@ class WatchAgentsIT {
     private BillingWatchAgent billingAgent;
     @Autowired
     private PharmacyWatchAgent pharmacyAgent;
+    @Autowired
+    private PrescribingWatchAgent prescribingAgent;
+    @Autowired
+    private com.example.hms.cdshooks.rules.CdsRuleEngine medicineChecks;
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
     private RequestMappingHandlerMapping handlerMapping;
@@ -275,6 +279,7 @@ class WatchAgentsIT {
             findings.dispenseMovements(List.of(UUID.randomUUID()), from, to);
             findings.invoicePayments(from, to);
             findings.pharmacyPayments(from, to);
+            findings.signedWithoutSignature(from, to);
             findings.closedAfter(WatchRule.SERVER_ERROR, "GET", "/pharmacy-sales", from);
         }).doesNotThrowAnyException();
     }
@@ -350,6 +355,47 @@ class WatchAgentsIT {
 
             jdbc.update("UPDATE billing.pharmacy_payments SET currency = 'EUR' WHERE id = ?", repeated);
             assertThat(pharmacyAgent.readRecords(now.minusMinutes(30), now)).as("another currency").isEmpty();
+        });
+    }
+
+    @Test
+    void aPrescriptionSignedWithoutItsProofIsFoundAndAWholeSignatureIsNot() {
+        LocalDateTime now = LocalDateTime.now();
+        UUID noProof = UUID.randomUUID();
+        UUID noSigner = UUID.randomUUID();
+        withoutParents(jdbc -> {
+            UUID signer = UUID.randomUUID();
+            prescription(jdbc, UUID.randomUUID(), now.minusMinutes(5), signer, "digest");
+            prescription(jdbc, UUID.randomUUID(), null, null, null);
+            prescription(jdbc, noProof, now.minusMinutes(4), signer, null);
+            prescription(jdbc, noSigner, now.minusMinutes(3), null, "digest");
+            prescription(jdbc, UUID.randomUUID(), now.minusHours(2), signer, null);
+
+            assertThat(prescribingAgent.readRecords(now.minusMinutes(30), now))
+                .allSatisfy(signal -> assertThat(signal.rule()).isEqualTo(WatchRule.SIGNED_WITHOUT_SIGNATURE))
+                .extracting(WatchSignal::referenceId).containsExactlyInAnyOrder(noProof, noSigner);
+        });
+    }
+
+    private static void prescription(JdbcTemplate jdbc, UUID id, LocalDateTime signedAt, UUID signer, String digest) {
+        jdbc.update("INSERT INTO clinical.prescriptions (id, patient_id, hospital_id, staff_id, assignment_id, encounter_id, "
+            + "medication_name, status, take_home, allergies_reviewed, contraindications_reviewed, controlled_substance, "
+            + "inpatient_order, interactions_reviewed, requires_cosign, signed_at, signed_by_staff_id, signature_value, "
+            + "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'Test', 'SIGNED', false, false, false, false, false, false, "
+            + "false, ?, ?, ?, now(), now())", id, PATIENT, HOSPITAL, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+            signedAt == null ? null : stored(signedAt), signer, digest);
+    }
+
+    /** The engine the application runs is wired to the agents: a check that breaks there reaches the page. */
+    @Test
+    void theMedicineChecksTellTheAgentsOfACheckThatBroke() {
+        LocalDateTime before = LocalDateTime.now().minusSeconds(1);
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(medicineChecks, "tellCheckFailed", "watch-it-check");
+
+        assertThat(activityLog.between(before, LocalDateTime.now().plusSeconds(1))).anySatisfy(activity -> {
+            assertThat(activity.function()).isEqualTo(WatchFunction.MEDICINE_CHECKS);
+            assertThat(activity.route()).isEqualTo("watch-it-check");
+            assertThat(activity.fault()).isEqualTo(WatchRule.CHECK_FAILED);
         });
     }
 

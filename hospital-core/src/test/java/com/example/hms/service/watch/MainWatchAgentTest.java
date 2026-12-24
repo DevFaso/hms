@@ -10,6 +10,7 @@ import com.example.hms.repository.watch.WatchFindingRepository;
 import com.example.hms.repository.watch.WatchFindingRepository.FillRow;
 import com.example.hms.repository.watch.WatchFindingRepository.MovementRow;
 import com.example.hms.repository.watch.WatchFindingRepository.PaymentRow;
+import com.example.hms.repository.watch.WatchFindingRepository.RecordRow;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -65,6 +66,7 @@ class MainWatchAgentTest {
     private final List<MovementRow> movements = new ArrayList<>();
     private final List<PaymentRow> payments = new ArrayList<>();
     private final List<PaymentRow> sales = new ArrayList<>();
+    private final List<RecordRow> signedWithoutProof = new ArrayList<>();
     private final MovingClock clock = new MovingClock();
     private WatchActivityLog activityLog;
     private MainWatchAgent mainAgent;
@@ -107,8 +109,11 @@ class MainWatchAgentTest {
         when(repository.pharmacyPayments(any(), any())).thenReturn(List.of());
         when(repository.counterSales(any(), any())).thenAnswer(call -> sales.stream()
             .filter(sale -> within(sale.createdAt(), call.getArgument(0), call.getArgument(1))).toList());
+        when(repository.signedWithoutSignature(any(), any())).thenAnswer(call -> signedWithoutProof.stream()
+            .filter(order -> within(order.at(), call.getArgument(0), call.getArgument(1))).toList());
         mainAgent = new MainWatchAgent(List.of(new PharmacyWatchAgent(repository, activityLog, properties),
-            new BillingWatchAgent(repository, activityLog, properties)), repository, activityLog, properties, clock, transactions);
+            new BillingWatchAgent(repository, activityLog, properties),
+            new PrescribingWatchAgent(repository, activityLog, properties)), repository, activityLog, properties, clock, transactions);
     }
 
     private WatchFinding keep(WatchFinding finding) {
@@ -649,6 +654,51 @@ class MainWatchAgentTest {
         assertThat(only().getReferenceId()).isEqualTo(sales.get(2).id());
         roundAfter(31);
         assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
+    }
+
+    @Test
+    void aSignatureWithoutItsProofIsConfirmedAndOneRepairedMeanwhileIsDismissed() {
+        UUID order = UUID.randomUUID();
+        signedWithoutProof.add(new RecordRow(order, LocalDateTime.now(clock)));
+        roundAfter(20);
+        assertThat(only().getRule()).isEqualTo(WatchRule.SIGNED_WITHOUT_SIGNATURE);
+        assertThat(only().getFunction()).isEqualTo(WatchFunction.PRESCRIPTIONS);
+        assertThat(only().getReferenceId()).isEqualTo(order);
+        roundAfter(31);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
+        assertThat(only().getSeverity()).isEqualTo(WatchSeverity.HIGH);
+
+        UUID repaired = UUID.randomUUID();
+        signedWithoutProof.add(new RecordRow(repaired, LocalDateTime.now(clock)));
+        roundAfter(20);
+        signedWithoutProof.removeIf(row -> row.id().equals(repaired));
+        roundAfter(31);
+        assertThat(saved).hasSize(2);
+        assertThat(saved.get(1).getStatus()).isEqualTo(WatchFindingStatus.DISMISSED);
+    }
+
+    @Test
+    void aMedicineCheckThatBrokeOnceIsConfirmedByItsCodeAndCountsAsNoUse() {
+        clock.move(Duration.ofSeconds(1));
+        activityLog.noteCheckFailed("adult-paracetamol");
+        roundAfter(5);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.REPORTED);
+        roundAfter(31);
+
+        WatchFinding finding = only();
+        assertThat(finding.getStatus()).as("one order written without its check is enough").isEqualTo(WatchFindingStatus.CONFIRMED);
+        assertThat(finding.getRule()).isEqualTo(WatchRule.CHECK_FAILED);
+        assertThat(finding.getFunction()).isEqualTo(WatchFunction.MEDICINE_CHECKS);
+        assertThat(finding.getSeverity()).isEqualTo(WatchSeverity.HIGH);
+        assertThat(finding.getHttpMethod()).isEqualTo("CHECK");
+        assertThat(finding.getRoute()).isEqualTo("adult-paracetamol");
+        assertThat(finding.getResponseCode()).as("no request was answered").isNull();
+        assertThat(activityLog.unsavedUses()).isEmpty();
+
+        clock.move(Duration.ofSeconds(1));
+        activityLog.noteCheckFailed("adult-paracetamol");
+        roundAfter(5);
+        assertThat(only().getOccurrences()).as("the same check again is the same issue").isEqualTo(2);
     }
 
     private static final class MovingClock extends Clock {

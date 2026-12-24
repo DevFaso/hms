@@ -97,6 +97,26 @@ public class CdsRuleEngine {
         this.otherHospitalOrders = otherHospitalOrders;
     }
 
+    /** Who is told of a check that broke; nobody when built outside Spring or where nobody listens. */
+    private CdsCheckFailureListener failureListener;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setFailureListener(CdsCheckFailureListener failureListener) {
+        this.failureListener = failureListener;
+    }
+
+    /** Telling never costs the order: a listener that throws is logged and the checks go on. */
+    private void tellCheckFailed(String check) {
+        if (failureListener == null) {
+            return;
+        }
+        try {
+            failureListener.checkFailed(check);
+        } catch (RuntimeException ex) {
+            logger.warn("CDS failure listener threw {}", ex.getClass().getSimpleName());
+        }
+    }
+
     @org.springframework.beans.factory.annotation.Value("${hms.cds.rules.fail-fast:false}")
     public void setFailFast(boolean failFast) {
         this.failFast = failFast;
@@ -299,6 +319,7 @@ public class CdsRuleEngine {
             }
             logger.error("CDS read of the other hospitals' orders threw {}: {}",
                 ex.getClass().getSimpleName(), ex.getMessage(), ex);
+            tellCheckFailed("other-hospital-orders");
             return List.of();
         }
     }
@@ -328,6 +349,7 @@ public class CdsRuleEngine {
                 throw ex;
             }
             logger.error("CDS paracetamol facts threw {}: {}", ex.getClass().getSimpleName(), ex.getMessage(), ex);
+            tellCheckFailed("paracetamol-facts");
             return ParacetamolFacts.READ_FAILED;
         }
     }
@@ -352,6 +374,7 @@ public class CdsRuleEngine {
                 }
                 logger.error("CDS rule {} threw {}: {}", rule.id(),
                     ex.getClass().getSimpleName(), ex.getMessage(), ex);
+                tellCheckFailed(rule.id());
                 // CR-02: a dose check that did not run is no clean check: the signature stays held.
                 if (DOSE_RULES.contains(rule.id())) {
                     cards.add(doseCheckFailed(cardText, context.proposedMedicationName(), rule.id()));

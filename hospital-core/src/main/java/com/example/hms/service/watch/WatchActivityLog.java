@@ -31,6 +31,8 @@ public class WatchActivityLog {
     static final int CAPACITY = 5000;
     /** The unread failures kept of each rule, method and route, the first and the latest; the routes are a fixed list. */
     static final int FAILURES_PER_ROUTE = 100;
+    /** Where a request has its method, a medicine check has this. */
+    static final String CHECK = "CHECK";
 
     /** Held while the unsaved counts move to the saved ones, and while both are read: nothing is counted twice. */
     private final Object usesMoving = new Object();
@@ -47,6 +49,11 @@ public class WatchActivityLog {
 
     public void note(WatchFunction function, String method, boolean readsOnly, String route, int status, long durationMs) {
         note(function, method, readsOnly, route, status, status >= 500 ? WatchRule.SERVER_ERROR : null, durationMs);
+    }
+
+    /** A medicine check that broke inside a request: {@code check} is its fixed code, never what was prescribed. */
+    void noteCheckFailed(String check) {
+        note(WatchFunction.MEDICINE_CHECKS, CHECK, false, check, WatchActivity.NO_ANSWER, WatchRule.CHECK_FAILED, 0);
     }
 
     synchronized void note(WatchFunction function, String method, boolean readsOnly, String route, int status,

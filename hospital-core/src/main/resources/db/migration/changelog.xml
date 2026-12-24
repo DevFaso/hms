@@ -4766,4 +4766,9 @@
         <sqlFile path="V772__watch_uses_and_fix_number.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V773: the prescribing watch agent reads the prescriptions signed in the last minutes every 15 seconds. Additive. -->
+    <changeSet id="V773-prescription-signed-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V773__prescription_signed_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

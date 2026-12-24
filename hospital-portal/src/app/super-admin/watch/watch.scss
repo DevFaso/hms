@@ -70,12 +70,14 @@
 .graph-box {
   position: sticky;
   top: 16px;
-  container-type: inline-size;
+  overflow-x: auto;
 }
 
+/* As tall as its fullest side needs, and never so narrow that two names meet: a small screen scrolls it sideways. */
 .graph {
   position: relative;
-  height: 440px;
+  min-width: 600px;
+  height: max(440px, calc(var(--rows, 3) * 76px));
 
   svg {
     position: absolute;
@@ -137,13 +139,13 @@ path {
   }
 }
 
-/* A place on the graph: along the line of agents, and across it. */
+/* A place on the graph; the main agent stands in the middle. */
 .knot,
 .agent,
 .main-agent {
   position: absolute;
-  top: var(--across, 50%);
-  left: var(--along, 50%);
+  top: var(--y, 50%);
+  left: var(--x, 50%);
   transform: translate(-50%, -50%);
 }
 
@@ -172,12 +174,6 @@ path {
     text-align: center;
     background: var(--surface);
     transform: translateX(-50%);
-  }
-
-  /* Above the knot, clear of its line. */
-  &.first .name {
-    top: auto;
-    bottom: 100%;
   }
 
   &.on {
@@ -263,8 +259,8 @@ path {
 }
 
 .packet {
-  top: 50%;
-  left: var(--from);
+  top: var(--y);
+  left: var(--x);
   width: 16px;
   height: 16px;
   animation: say 1.4s ease-in-out forwards;
@@ -272,8 +268,8 @@ path {
 
 .bubble {
   position: absolute;
-  top: 50%;
-  left: var(--along);
+  top: var(--y);
+  left: var(--x);
   z-index: 1;
   width: max-content;
   max-width: 210px;
@@ -298,6 +294,11 @@ path {
     color: #fff;
     transform: translate(-50%, calc(-100% - 64px));
   }
+
+  /* Under a speaker too near the top to have it above. */
+  &.below {
+    transform: translate(-50%, 40px);
+  }
 }
 
 @keyframes read {
@@ -313,34 +314,16 @@ path {
   }
 
   100% {
-    top: 50%;
-    left: var(--to);
-    opacity: 0;
-  }
-}
-
-@keyframes read-down {
-  0% {
-    top: var(--x);
-    left: var(--y);
-    opacity: 0;
-  }
-
-  15%,
-  85% {
-    opacity: 1;
-  }
-
-  100% {
-    top: var(--to);
-    left: 50%;
+    top: var(--to-y);
+    left: var(--to-x);
     opacity: 0;
   }
 }
 
 @keyframes say {
   from {
-    left: var(--from);
+    top: var(--y);
+    left: var(--x);
   }
 
   85% {
@@ -348,22 +331,8 @@ path {
   }
 
   to {
-    left: var(--to);
-    opacity: 0;
-  }
-}
-
-@keyframes say-down {
-  from {
-    top: var(--from);
-  }
-
-  85% {
-    opacity: 1;
-  }
-
-  to {
-    top: var(--to);
+    top: var(--to-y);
+    left: var(--to-x);
     opacity: 0;
   }
 }
@@ -377,57 +346,6 @@ path {
 @media (prefers-reduced-motion: reduce) {
   .bubble {
     animation: none;
-  }
-}
-
-/* Too narrow for a line of agents: the same graph, top to bottom. */
-@container (width < 620px) {
-  .graph {
-    height: 600px;
-  }
-
-  path {
-    transform: matrix(0, 1, 1, 0, 0, 0);
-  }
-
-  .knot,
-  .agent,
-  .main-agent {
-    top: var(--along, 50%);
-    left: var(--across, 50%);
-  }
-
-  .knot .name {
-    max-width: 88px;
-    padding: 0 2px;
-    font-size: 14px;
-  }
-
-  .reading {
-    animation-name: read-down;
-  }
-
-  .packet {
-    top: var(--from);
-    left: 50%;
-    animation-name: say-down;
-  }
-
-  .bubble {
-    top: var(--along);
-    left: 50%;
-    max-width: 150px;
-  }
-
-  .knot .name,
-  .knot.first .name {
-    top: 100%;
-    bottom: auto;
-  }
-
-  .knot.left .name {
-    top: auto;
-    bottom: 100%;
   }
 }
 
