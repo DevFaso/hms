@@ -1431,18 +1431,26 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
       });
     });
 
-    it('a controlled medicine shows the warning and no way to give it', () => {
-      open({ ...conflicting, controlledSubstance: true });
+    it('a controlled medicine is asked the same under a stronger warning, then given', () => {
+      const controlled = { ...conflicting, controlledSubstance: true };
+      open(controlled);
       component['witnessUserId'].set('u-witness');
       component['witnessConfirmed'].set(true);
       fixture.detectChanges();
 
       expect(root().querySelector('[data-testid="strength-conflict-controlled"]')).not.toBeNull();
-      expect(root().querySelector('[data-testid="strength-conflict-given"]')).toBeNull();
       expect(component['canAdminister']()).toBeFalse();
-      expect(component['administerBlockReason']()).toContain('SUBMIT_GUARD.STRENGTH_CONTROLLED');
+      expect(component['administerBlockReason']()).toContain('SUBMIT_GUARD.STRENGTH_GIVEN');
+
+      type('strength-conflict-given', '10 mg');
+      type('strength-conflict-reason', 'Seules des ampoules de 10 mg disponibles');
+      expect(component['canAdminister']()).toBeTrue();
       component['administer']('GIVEN');
-      expect(nurseSpy.administerMedication).not.toHaveBeenCalled();
+      expect(nurseSpy.administerMedication).toHaveBeenCalledTimes(1);
+      const sent = nurseSpy.administerMedication.calls.mostRecent().args[1];
+      expect(sent.strengthGiven).toBe('10 mg');
+      expect(sent.strengthConflictReason).toBe('Seules des ampoules de 10 mg disponibles');
+      expect(sent.witnessUserId).toBe('u-witness');
     });
 
     it('a conflict the bedside check answers, on a row listed without one, is asked the same', () => {

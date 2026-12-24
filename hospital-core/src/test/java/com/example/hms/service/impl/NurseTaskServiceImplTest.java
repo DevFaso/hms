@@ -6405,7 +6405,9 @@ class NurseTaskServiceImplTest {
         assertThat(event.getValue().getUserId()).isEqualTo(nurseId);
         assertThat(String.valueOf(event.getValue().getDetails()))
             .contains(mar.getPrescription().getId().toString()).contains(tablet.getId().toString())
-            .contains(STRENGTH_REASON);
+            .contains("\"strengthGiven\":\"500 mg\"")
+            // The nurse's free text is on the dose's notes line only.
+            .doesNotContain(STRENGTH_REASON).doesNotContain("reason");
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -6465,22 +6467,83 @@ class NurseTaskServiceImplTest {
     }
 
     @Test
-    void strengthConflict_aControlledMedicineIsNotGivenEvenWithAReason() {
+    void strengthConflict_aControlledMedicineIsAskedTheSameInStrongerWordsAndNeverHardBlocked() {
         UUID marId = UUID.randomUUID();
         UUID hospitalId = UUID.randomUUID();
-        MedicationAdministrationRecord mar = conflictingMar(UUID.randomUUID(), hospitalId,
-            strengthRuleWithA500MgTablet(hospitalId).getId());
-        mar.getPrescription().setControlledSubstance(true);
+        com.example.hms.model.medication.MedicationCatalogItem controlledTablet = strengthRuleWithA500MgTablet(hospitalId);
+        // Controlled by its catalogue item, as the pharmacy's register reads it.
+        controlledTablet.setControlled(true);
+        MedicationAdministrationRecord mar = conflictingMar(UUID.randomUUID(), hospitalId, controlledTablet.getId());
         when(marRepository.findById(marId)).thenReturn(Optional.of(mar));
         NurseMedicationAdministrationRequestDTO request = strengthRequest("GIVEN");
         request.setStrengthConflictReason(STRENGTH_REASON);
         request.setStrengthGiven("500 mg");
 
-        assertThatThrownBy(() -> service.recordMedicationAdministration(marId, UUID.randomUUID(), hospitalId, request))
-            .isInstanceOf(BusinessException.class);
+        com.example.hms.utility.MessageUtil.setMessageSource(com.example.hms.i18n.TestMessageSources.bundles());
+        try {
+            // Without the reason: the strength question, in the words for a controlled medicine.
+            assertThatThrownBy(() -> service.recordMedicationAdministration(marId, UUID.randomUUID(), hospitalId,
+                strengthRequest("GIVEN")))
+                .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class, refusal -> {
+                    assertThat(refusal.getField()).isEqualTo("strengthConflictReason");
+                    assertThat(refusal.getMessage()).contains("controlled medicine");
+                });
+            // With it, the dose is recorded, with the line on the dose and the audit: no hard block.
+            service.recordMedicationAdministration(marId, UUID.randomUUID(), hospitalId, request);
+        } finally {
+            com.example.hms.utility.MessageUtil.setMessageSource(null);
+        }
+        assertThat(mar.getStatus()).isEqualTo(MedicationAdministrationStatus.GIVEN);
+        assertThat(mar.getNotes()).contains(STRENGTH_REASON);
+        ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> event =
+            ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(strengthAudit).logEvent(event.capture());
+        assertThat(String.valueOf(event.getValue().getDetails())).contains("\"controlled\":true")
+            .doesNotContain(STRENGTH_REASON);
+    }
 
+    @Test
+    void strengthConflict_aDoseOnARowTheBedsideCheckVerifiedIsRefusedThenRecordedOnThatRow() {
+        UUID hospitalId = UUID.randomUUID();
+        com.example.hms.model.medication.MedicationCatalogItem tablet = strengthRuleWithA500MgTablet(hospitalId);
+        Prescription rx = scheduledRx(hospitalId, "q12h");
+        rx.setCreatedAt(LocalDateTime.now());
+        rx.setMedicationName("Paracétamol 1 g");
+        rx.setMedicationCatalogItemId(tablet.getId());
+        MedicationAdministrationRecord verified =
+            closedDose(rx, rx.getCreatedAt(), MedicationAdministrationStatus.PENDING);
+        verified.setFiveRightsStatus(FiveRightsStatus.VERIFIED);
+        verified.setPatientScanValue(rx.getPatient().getId().toString());
+        verified.setMedicationScanValue("CEF-1G");
+        verified.setDoseScanValue("1 g");
+        verified.setRouteScanValue("IV");
+        when(prescriptionRepository.findByIdForUpdate(rx.getId())).thenReturn(Optional.of(rx));
+        when(marRepository.findByPrescription_IdOrderByScheduledTimeDesc(rx.getId())).thenReturn(List.of(verified));
+        lenient().when(marRepository.save(any(MedicationAdministrationRecord.class))).thenAnswer(i -> i.getArgument(0));
+
+        // The order's id reaches the row the bedside check left pending: the same question is asked there.
+        assertThatThrownBy(() -> service.recordMedicationAdministration(rx.getId(), UUID.randomUUID(), hospitalId,
+            statusRequest("GIVEN")))
+            .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class, refusal ->
+                assertThat(refusal.getField()).isEqualTo("strengthConflictReason"));
         verify(marRepository, never()).save(any(MedicationAdministrationRecord.class));
-        verify(strengthAudit, never()).logEvent(any());
+        assertThat(verified.getStatus()).isEqualTo(MedicationAdministrationStatus.PENDING);
+
+        NurseMedicationAdministrationRequestDTO request = statusRequest("GIVEN");
+        request.setStrengthConflictReason(STRENGTH_REASON);
+        request.setStrengthGiven("500 mg");
+        NurseMedicationTaskResponseDTO out;
+        com.example.hms.utility.MessageUtil.setMessageSource(com.example.hms.i18n.TestMessageSources.bundles());
+        try {
+            out = service.recordMedicationAdministration(rx.getId(), UUID.randomUUID(), hospitalId, request);
+        } finally {
+            com.example.hms.utility.MessageUtil.setMessageSource(null);
+        }
+
+        assertThat(out.getId()).isEqualTo(verified.getId());
+        assertThat(verified.getStatus()).isEqualTo(MedicationAdministrationStatus.GIVEN);
+        assertThat(verified.getNotes()).contains("1000 mg").contains("500 mg").contains(STRENGTH_REASON);
+        verify(strengthAudit).logEvent(any());
     }
 
     @Test

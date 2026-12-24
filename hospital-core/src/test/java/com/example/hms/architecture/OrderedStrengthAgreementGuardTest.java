@@ -344,9 +344,13 @@ class OrderedStrengthAgreementGuardTest {
         assertThat(rule).contains("status != MedicationAdministrationStatus.GIVEN")
             .contains("productCheck.strengthConflictDetailOf(rx)")
             .contains("ClinicalOverrideReason.isSufficient(reason)");
-        // A controlled medicine is refused before any reason is read.
-        assertThat(rule.indexOf("conflict.controlled()")).isPositive()
-            .isLessThan(rule.indexOf("reason == null"));
+        // Owner decision 2026-12-24: a controlled medicine is not blocked; it only words the missing reason's
+        // refusal, so the flag is read after the reason is found missing and throws nothing of its own.
+        assertThat(rule.indexOf("conflict.controlled()")).isGreaterThan(rule.indexOf("reason == null"));
+        assertThat(rule).doesNotContain("if (conflict.controlled())");
+        // The audit keeps ids and strengths: never the nurse's free text.
+        assertThat(body(bedside, "public void recordAfterCommit(")).doesNotContain("ack.reason()")
+            .contains("noticeFor(rx, ack, plain, hospitalId)");
         // No second comparison: the bedside never reads a strength itself to decide.
         assertThat(rule).doesNotContain("ProductStrength.");
         assertThat(bedside).doesNotContain("OrderedDrugIdentity").doesNotContain("nameContradictsItem");

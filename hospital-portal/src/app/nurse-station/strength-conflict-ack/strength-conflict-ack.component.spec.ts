@@ -52,28 +52,31 @@ describe('strength conflict at the bedside', () => {
     });
   });
 
-  it('a controlled medicine gets the warning alone: nothing to type that would give it', () => {
+  it('a controlled medicine gets one more line of warning, and the same two fields', () => {
     const host = shown(true).nativeElement as HTMLElement;
 
     expect(host.querySelector('[data-testid="strength-conflict-controlled"]')).not.toBeNull();
-    expect(host.querySelector('[data-testid="strength-conflict-given"]')).toBeNull();
-    expect(host.querySelector('[data-testid="strength-conflict-reason"]')).toBeNull();
+    expect(host.querySelector('[data-testid="strength-conflict-given"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="strength-conflict-reason"]')).not.toBeNull();
+    expect(
+      shown(false).nativeElement.querySelector('[data-testid="strength-conflict-controlled"]'),
+    ).toBeNull();
   });
 
   it('says what holds a given dose, in the order the server refuses it', () => {
     const order = { strengthConflict: true };
     expect(strengthConflictGap({ strengthConflict: false }, null)).toBeNull();
     expect(strengthConflictGap(null, null)).toBeNull();
+    // Owner decision 2026-12-24: a controlled medicine is asked the same, never held outright.
     expect(strengthConflictGap({ ...order, controlledSubstance: true }, null)).toBe(
-      'STRENGTH_CONTROLLED',
+      'STRENGTH_GIVEN',
     );
-    // A controlled medicine is held whatever is typed.
     expect(
       strengthConflictGap(
         { ...order, controlledSubstance: true },
         { strengthGiven: '10 mg', reason: 'Une raison assez longue' },
       ),
-    ).toBe('STRENGTH_CONTROLLED');
+    ).toBeNull();
     expect(strengthConflictGap(order, null)).toBe('STRENGTH_GIVEN');
     expect(
       strengthConflictGap(order, { strengthGiven: '  ', reason: 'Une raison assez longue' }),

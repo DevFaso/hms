@@ -6733,7 +6733,7 @@
     "STRENGTH_CONFLICT": {
       "TITLE": "Dosage à confirmer",
       "BODY": "Le nom de cette prescription indique {{named}}, son article du catalogue {{item}}. Contactez le prescripteur ou le pharmacien.",
-      "CONTROLLED": "Un médicament contrôlé n’est pas administré tant que son dosage n’est pas établi. Vous pouvez enregistrer la dose comme suspendue, avec le motif.",
+      "CONTROLLED": "C’est un médicament contrôlé : contactez le prescripteur ou le pharmacien avant de l’administrer.",
       "TO_GIVE": "Pour enregistrer cette dose comme administrée maintenant, indiquez le dosage réellement administré et le motif. Le prescripteur est informé.",
       "GIVEN_LABEL": "Dosage réellement administré",
       "REASON_LABEL": "Motif",
@@ -16985,8 +16985,7 @@
     "REASON": "Indiquez le motif.",
     "WITNESS": "Choisissez le témoin (un second soignant de cet établissement).",
     "STRENGTH_GIVEN": "Indiquez le dosage réellement administré.",
-    "STRENGTH_REASON": "Indiquez le motif de l’administration malgré l’écart de dosage (au moins 10 caractères).",
-    "STRENGTH_CONTROLLED": "Le dosage de ce médicament contrôlé n’est pas établi : contactez le prescripteur ou le pharmacien."
+    "STRENGTH_REASON": "Indiquez le motif de l’administration malgré l’écart de dosage (au moins 10 caractères)."
   },
   "INLINE_FORM": {
     "DISCARD_ASK": "Abandonner le texte saisi ?",

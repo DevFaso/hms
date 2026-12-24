@@ -46,9 +46,8 @@ import java.util.UUID;
  *       (the minimum of {@link ClinicalOverrideReason}); it is then recorded with both on the dose, audited
  *       ({@link AuditEventType#MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT}) and the order's prescriber,
  *       signer and encounter clinician are told by an urgent in-basket notice;</li>
- *   <li>a controlled medicine has no such acknowledgement: its strength is settled by the prescriber or the
- *       pharmacist first (its register counts units of one strength, and the prescriber is given no way to write
- *       it without its catalogue item either);</li>
+ *   <li>a controlled medicine takes the same path (owner decision 2026-12-24: an acknowledgement with a written
+ *       reason, not a hard block), under a refusal worded more strongly;</li>
  *   <li>HELD and REFUSED are never asked anything.</li>
  * </ul>
  */
@@ -115,11 +114,10 @@ public class StrengthConflictAtBedside {
         }
         String named = conflict.strengths().named();
         String ofItem = conflict.strengths().ofItem();
-        if (conflict.controlled()) {
-            throw new FieldBusinessException(REASON_FIELD, "nurse.mar.strengthConflict.controlled", named, ofItem);
-        }
         if (reason == null || reason.isBlank()) {
-            throw new FieldBusinessException(REASON_FIELD, "nurse.mar.strengthConflict.reasonRequired", named, ofItem);
+            // A controlled medicine is asked the same, in stronger words.
+            throw new FieldBusinessException(REASON_FIELD, conflict.controlled()
+                ? "nurse.mar.strengthConflict.controlled" : "nurse.mar.strengthConflict.reasonRequired", named, ofItem);
         }
         if (!ClinicalOverrideReason.isSufficient(reason)) {
             throw new FieldBusinessException(REASON_FIELD, "clinical.override.reasonMin");
@@ -151,7 +149,8 @@ public class StrengthConflictAtBedside {
 
     /**
      * After commit: the audit row and the prescriber's notice. The audit carries ids, both strengths as written
-     * for no particular reader, the strength given and the nurse's reason; never a name of the patient.
+     * for no particular reader, the strength given and whether the medicine is controlled; never the nurse's
+     * free-text reason (it stays on the dose's notes line) and never a name of the patient.
      */
     public void recordAfterCommit(Acknowledgement ack, Prescription rx, UUID actorUserId, UUID hospitalId,
                                   UUID administrationId) {
@@ -164,7 +163,8 @@ public class StrengthConflictAtBedside {
             .orElse(ack.conflict().strengths());
         String details = "{\"prescriptionId\":\"" + rx.getId() + "\",\"catalogItemId\":\"" + ack.conflict().item().getId()
             + "\",\"strengthInName\":\"" + json(plain.named()) + "\",\"strengthOfCatalogItem\":\"" + json(plain.ofItem())
-            + "\",\"strengthGiven\":\"" + json(ack.strengthGiven()) + "\",\"reason\":\"" + json(ack.reason()) + "\"}";
+            + "\",\"strengthGiven\":\"" + json(ack.strengthGiven()) + "\",\"controlled\":" + ack.conflict().controlled()
+            + "}";
         Set<UUID> recipients = recipientsOf(rx);
         CreateInBasketItemRequest template = noticeFor(rx, ack, plain, hospitalId);
         TransactionCallbacks.afterCommit(() -> {

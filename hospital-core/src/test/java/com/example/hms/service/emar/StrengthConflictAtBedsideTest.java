@@ -168,7 +168,7 @@ class StrengthConflictAtBedsideTest {
     }
 
     @Test
-    void aControlledMedicineIsNeverGivenOnAnAcknowledgement() {
+    void aControlledMedicineTakesTheSamePathUnderAStrongerRefusal() {
         Prescription ticked = order("Paracétamol 1 g", tablet.getId());
         ticked.setControlledSubstance(true);
         MedicationCatalogItem morphine = item("Morphine", "10", "mg");
@@ -177,12 +177,30 @@ class StrengthConflictAtBedsideTest {
         Prescription byItsItem = order("Morphine 30 mg", morphine.getId());
 
         for (Prescription rx : List.of(ticked, byItsItem)) {
-            assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "10 mg"))
+            // Owner decision 2026-12-24: an acknowledgement with a written reason, not a hard block.
+            assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, " ", "10 mg"))
+                .isInstanceOfSatisfying(FieldBusinessException.class, refusal -> {
+                    assertThat(refusal.getField()).isEqualTo(StrengthConflictAtBedside.REASON_FIELD);
+                    assertThat(refusal.getMessage()).contains("controlled medicine").contains("state the strength");
+                });
+            assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, "court", "10 mg"))
+                .isInstanceOf(FieldBusinessException.class);
+            assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, " "))
                 .isInstanceOfSatisfying(FieldBusinessException.class, refusal ->
-                    assertThat(refusal.getMessage()).contains("controlled medicine"));
-            // Recording that it was not given is still possible.
+                    assertThat(refusal.getField()).isEqualTo(StrengthConflictAtBedside.GIVEN_FIELD));
+
+            StrengthConflictAtBedside.Acknowledgement ack =
+                bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "10 mg");
+            assertThat(ack.conflict().controlled()).isTrue();
+            assertThat(ack.reason()).isEqualTo(REASON);
+            assertThat(ack.strengthGiven()).isEqualTo("10 mg");
             assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.HELD, null, null)).isNull();
         }
+        // An order that is not controlled is asked in the plain words.
+        assertThatThrownBy(() -> bedside.requireAcknowledged(order("Paracétamol 1 g", tablet.getId()),
+            MedicationAdministrationStatus.GIVEN, null, null))
+            .isInstanceOfSatisfying(FieldBusinessException.class, refusal ->
+                assertThat(refusal.getMessage()).doesNotContain("controlled medicine"));
     }
 
     @Test
@@ -224,9 +242,9 @@ class StrengthConflictAtBedsideTest {
         assertThat(details).contains("\"prescriptionId\":\"" + rx.getId() + "\"")
             .contains("\"catalogItemId\":\"" + tablet.getId() + "\"")
             .contains("\"strengthInName\":\"1000 mg\"").contains("\"strengthOfCatalogItem\":\"500 mg\"")
-            .contains("\"strengthGiven\":\"500 mg\"")
-            // The reason, as valid JSON: its quotes and its line break escaped.
-            .contains("\"reason\":\"Seuls des \\\"500 mg\\\" en stock,\\u000adeux donnés\"")
+            .contains("\"strengthGiven\":\"500 mg\"").contains("\"controlled\":false")
+            // The nurse's free text stays on the dose's notes line: the audit keeps ids and strengths only.
+            .doesNotContain("reason").doesNotContain("en stock").doesNotContain("deux donnés")
             .doesNotContain("Awa").doesNotContain("Fictive");
         // The prescriber, who is also the signer, is told once.
         ArgumentCaptor<CreateInBasketItemRequest> notice = ArgumentCaptor.forClass(CreateInBasketItemRequest.class);

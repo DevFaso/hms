@@ -6733,7 +6733,7 @@
     "STRENGTH_CONFLICT": {
       "TITLE": "Strength to confirm",
       "BODY": "The name of this order states {{named}}, its catalogue item {{item}}. Contact the prescriber or the pharmacist.",
-      "CONTROLLED": "A controlled medicine is not given until its strength is settled. You can record the dose as held, with the reason.",
+      "CONTROLLED": "This is a controlled medicine: contact the prescriber or the pharmacist before giving it.",
       "TO_GIVE": "To record this dose as given now, state the strength actually given and the reason. The prescriber is told.",
       "GIVEN_LABEL": "Strength actually given",
       "REASON_LABEL": "Reason",
@@ -16985,8 +16985,7 @@
     "REASON": "Give the reason.",
     "WITNESS": "Choose the witness (a second clinician of this hospital).",
     "STRENGTH_GIVEN": "State the strength actually given.",
-    "STRENGTH_REASON": "Give the reason for giving the dose despite the strength conflict (at least 10 characters).",
-    "STRENGTH_CONTROLLED": "The strength of this controlled medicine is not settled: contact the prescriber or the pharmacist."
+    "STRENGTH_REASON": "Give the reason for giving the dose despite the strength conflict (at least 10 characters)."
   },
   "INLINE_FORM": {
     "DISCARD_ASK": "Discard what you have typed?",

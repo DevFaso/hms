@@ -6733,7 +6733,7 @@
     "STRENGTH_CONFLICT": {
       "TITLE": "Concentración por confirmar",
       "BODY": "El nombre de esta prescripción indica {{named}}, su artículo del catálogo {{item}}. Contacte con el prescriptor o el farmacéutico.",
-      "CONTROLLED": "Un medicamento controlado no se administra mientras su concentración no esté establecida. Puede registrar la dosis como suspendida, con el motivo.",
+      "CONTROLLED": "Es un medicamento controlado: contacte con el prescriptor o el farmacéutico antes de administrarlo.",
       "TO_GIVE": "Para registrar esta dosis como administrada ahora, indique la concentración realmente administrada y el motivo. Se informa al prescriptor.",
       "GIVEN_LABEL": "Concentración realmente administrada",
       "REASON_LABEL": "Motivo",
@@ -16985,8 +16985,7 @@
     "REASON": "Indique el motivo.",
     "WITNESS": "Elija el testigo (un segundo profesional de este establecimiento).",
     "STRENGTH_GIVEN": "Indique la concentración realmente administrada.",
-    "STRENGTH_REASON": "Indique el motivo de la administración a pesar de la discrepancia (al menos 10 caracteres).",
-    "STRENGTH_CONTROLLED": "La concentración de este medicamento controlado no está establecida: contacte con el prescriptor o el farmacéutico."
+    "STRENGTH_REASON": "Indique el motivo de la administración a pesar de la discrepancia (al menos 10 caracteres)."
   },
   "INLINE_FORM": {
     "DISCARD_ASK": "¿Descartar el texto escrito?",

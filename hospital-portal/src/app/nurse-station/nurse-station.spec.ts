@@ -1876,7 +1876,7 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(component.promptStrengthConflict()).toBeNull();
     });
 
-    it('a strength conflict: holding the dose is never held up, and a controlled one is not given', () => {
+    it('a strength conflict: a controlled dose is given on the same statement, and holding asks nothing', () => {
       nurseServiceSpy.administerMedication.and.returnValue(of({} as any));
       component.medications.set([
         {
@@ -1890,10 +1890,18 @@ describe('NurseStationComponent — two-tier polling', () => {
       component.reasonText.set('Pas de scanner au chevet');
       component.witnessUserId.set('u-witness');
       component.witnessConfirmed.set(true);
-      component.strengthAnswer.set({ strengthGiven: '10 mg', reason: 'Une raison assez longue' });
       component.confirmHoldRefuse();
       expect(nurseServiceSpy.administerMedication).not.toHaveBeenCalled();
-      expect(toastSpy.error).toHaveBeenCalledWith('SUBMIT_GUARD.STRENGTH_CONTROLLED');
+      expect(toastSpy.error).toHaveBeenCalledWith('SUBMIT_GUARD.STRENGTH_GIVEN');
+
+      component.strengthAnswer.set({ strengthGiven: '10 mg', reason: 'Une raison assez longue' });
+      component.confirmHoldRefuse();
+      expect(nurseServiceSpy.administerMedication).toHaveBeenCalledTimes(1);
+      const sent = nurseServiceSpy.administerMedication.calls.mostRecent().args[1];
+      expect(sent.status).toBe('GIVEN');
+      expect(sent.strengthGiven).toBe('10 mg');
+      expect(sent.strengthConflictReason).toBe('Une raison assez longue');
+      expect(sent.witnessUserId).toBe('u-witness');
 
       component.reasonPrompt.set({ taskId: 'rx-mor', action: 'HELD' });
       component.reasonText.set('Dosage à confirmer');

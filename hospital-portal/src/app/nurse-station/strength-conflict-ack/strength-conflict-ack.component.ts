@@ -25,9 +25,8 @@ export interface StrengthConflictSubject {
 export function strengthConflictGap(
   subject: StrengthConflictSubject | null | undefined,
   answer: StrengthConflictAnswer | null,
-): 'STRENGTH_CONTROLLED' | 'STRENGTH_GIVEN' | 'STRENGTH_REASON' | null {
+): 'STRENGTH_GIVEN' | 'STRENGTH_REASON' | null {
   if (!subject?.strengthConflict) return null;
-  if (subject.controlledSubstance) return 'STRENGTH_CONTROLLED';
   if (!answer?.strengthGiven.trim()) return 'STRENGTH_GIVEN';
   if ((answer.reason.match(/\S/gu) ?? []).length < REASON_MINIMUM) return 'STRENGTH_REASON';
   return null;
@@ -49,7 +48,7 @@ export function strengthConflictFields(
  * Owner decision 2026-12-24: the order's name states one strength, its catalogue item another. The one
  * warning the station MAR and the eMAR both show before a dose is given: both strengths, who to contact,
  * and what the nurse states to record the dose as given all the same (the strength actually given and a
- * reason). A controlled medicine is not given on it: only the warning is shown, and the dose can be held.
+ * reason). A controlled medicine is asked the same (owner decision 2026-12-24), under a stronger warning.
  */
 @Component({
   selector: 'app-strength-conflict-ack',
@@ -71,41 +70,40 @@ export function strengthConflictFields(
         <p class="strength-conflict__body" data-testid="strength-conflict-controlled">
           {{ 'NURSE.STRENGTH_CONFLICT.CONTROLLED' | translate }}
         </p>
-      } @else {
-        <p class="strength-conflict__body">{{ 'NURSE.STRENGTH_CONFLICT.TO_GIVE' | translate }}</p>
-        <label [for]="inputId() + '-given'">
-          {{ 'NURSE.STRENGTH_CONFLICT.GIVEN_LABEL' | translate }} *
-        </label>
-        <input
-          appFormControl
-          type="text"
-          maxlength="60"
-          required
-          aria-required="true"
-          autocomplete="off"
-          [id]="inputId() + '-given'"
-          data-server-field="strengthGiven"
-          data-testid="strength-conflict-given"
-          [value]="given()"
-          (input)="setGiven($any($event.target).value)"
-        />
-        <label [for]="inputId() + '-reason'">
-          {{ 'NURSE.STRENGTH_CONFLICT.REASON_LABEL' | translate }} *
-          <small>{{ 'CLINICAL_OVERRIDE.MIN_REASON_HINT' | translate }}</small>
-        </label>
-        <textarea
-          appFormControl
-          rows="2"
-          maxlength="500"
-          required
-          aria-required="true"
-          [id]="inputId() + '-reason'"
-          data-server-field="strengthConflictReason"
-          data-testid="strength-conflict-reason"
-          [value]="reason()"
-          (input)="setReason($any($event.target).value)"
-        ></textarea>
       }
+      <p class="strength-conflict__body">{{ 'NURSE.STRENGTH_CONFLICT.TO_GIVE' | translate }}</p>
+      <label [for]="inputId() + '-given'">
+        {{ 'NURSE.STRENGTH_CONFLICT.GIVEN_LABEL' | translate }} *
+      </label>
+      <input
+        appFormControl
+        type="text"
+        maxlength="60"
+        required
+        aria-required="true"
+        autocomplete="off"
+        [id]="inputId() + '-given'"
+        data-server-field="strengthGiven"
+        data-testid="strength-conflict-given"
+        [value]="given()"
+        (input)="setGiven($any($event.target).value)"
+      />
+      <label [for]="inputId() + '-reason'">
+        {{ 'NURSE.STRENGTH_CONFLICT.REASON_LABEL' | translate }} *
+        <small>{{ 'CLINICAL_OVERRIDE.MIN_REASON_HINT' | translate }}</small>
+      </label>
+      <textarea
+        appFormControl
+        rows="2"
+        maxlength="500"
+        required
+        aria-required="true"
+        [id]="inputId() + '-reason'"
+        data-server-field="strengthConflictReason"
+        data-testid="strength-conflict-reason"
+        [value]="reason()"
+        (input)="setReason($any($event.target).value)"
+      ></textarea>
     </div>
   `,
   styles: [
@@ -143,7 +141,7 @@ export class StrengthConflictAckComponent {
   readonly inputId = input.required<string>();
   readonly strengthInName = input<string | null | undefined>(null);
   readonly strengthOfCatalogItem = input<string | null | undefined>(null);
-  /** A controlled medicine: the warning alone, no way to give the dose on a reason. */
+  /** A controlled medicine: one more line of warning above the two fields. */
   readonly controlled = input(false);
   /** What the nurse has typed so far, on every keystroke. */
   readonly answerChange = output<StrengthConflictAnswer>();
