@@ -363,7 +363,7 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
             return false;
         }
         List<Appointment> sameDay = cache.computeIfAbsent(staff.getId() + "|" + slot.getSlotDate(),
-            k -> com.example.hms.service.support.ClinicianBookings.onDay(appointmentRepository, staff.getId(), slot.getSlotDate()));
+            k -> com.example.hms.service.support.ClinicianBookings.onDay(appointmentRepository, staff.getId(), slot.getSlotDate(), null));
         return bookedOver(slot, sameDay);
     }
 
@@ -376,7 +376,7 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
     private void requireClinicianFree(AppointmentSlot slot) {
         Staff staff = slot.getStaff();
         if (staff != null && staff.getId() != null && bookedOver(slot, com.example.hms.service.support.ClinicianBookings
-                .toBook(staffRepository, appointmentRepository, staff.getId(), slot.getSlotDate()))) {
+                .toBook(staffRepository, appointmentRepository, staff.getId(), slot.getSlotDate(), null))) {
             // QA D1367 class (round 31): the slot is named, as every other slot refusal is about it.
             throw new com.example.hms.exception.FieldBusinessException("slotId", "appointment.staff.unavailable",
                 slot.getStaff().getId(),

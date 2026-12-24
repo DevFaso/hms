@@ -49,7 +49,7 @@ import java.util.Objects;
 @Builder
 @ToString(exclude = {"patient", "staff", "hospital", "createdBy", "assignment"})
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
-public class Appointment extends BaseEntity {
+public class Appointment extends WorkOfStaff {
     public Department getDepartment() {
         return department;
     }
@@ -254,8 +254,7 @@ public class Appointment extends BaseEntity {
             throw new IllegalStateException("Appointment end_time must be after start_time");
         }
         // Staff must belong to the selected hospital
-        if (staff == null || staff.getHospital() == null || hospital == null
-            || !Objects.equals(staff.getHospital().getId(), hospital.getId())) {
+        if (!doneByStaffOf(hospital)) {
             throw new IllegalStateException("Staff does not belong to selected hospital");
         }
         // Assignment must be hospital-scoped and match appointment hospital
@@ -264,5 +263,15 @@ public class Appointment extends BaseEntity {
             throw new IllegalStateException("Appointment assignment.hospital must match hospital");
         }
         if (status == null) status = AppointmentStatus.SCHEDULED;
+    }
+
+    @Override
+    protected Staff whoDidIt() {
+        return staff;
+    }
+
+    @Override
+    protected BaseEntity whereItWasDone() {
+        return hospital;
     }
 }

@@ -209,6 +209,7 @@ public class PrescriptionMapper {
 
             .staffId(staff != null ? staff.getId() : null)
             .staffFullName(resolveStaffFullName(staff))
+            .writtenByCaller(com.example.hms.security.CallerIdentity.isCaller(staff))
 
             .encounterId(enc != null ? enc.getId() : null)
             .hospitalId(resolveHospitalId(hospital, enc))
@@ -265,6 +266,7 @@ public class PrescriptionMapper {
             .signatureAlgorithm(p.getSignatureAlgorithm())
             .signedAt(p.getSignedAt())
             .signedByStaffId(p.getSignedBy() != null ? p.getSignedBy().getId() : null)
+            .signedByCaller(com.example.hms.security.CallerIdentity.isCaller(p.getSignedBy()))
 
             .pharmacyId(p.getPharmacyId())
             .pharmacyName(p.getPharmacyName())

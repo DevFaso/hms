@@ -174,6 +174,8 @@ export interface DischargeSummary {
   isFinalized: boolean;
   /** Review of #971 (D930): whether the signed-in user may update or delete this draft, as the server decides. */
   editableByCaller?: boolean | null;
+  /** The signed-in user is its discharging provider, under any of their staff records. */
+  writtenByCaller?: boolean | null;
   finalizedAt?: string;
   additionalNotes?: string;
   createdAt?: string;
@@ -268,14 +270,9 @@ export class DischargeService {
     return this.http.put<DischargeSummary>(`${this.summariesUrl}/${id}`, req);
   }
 
-  finalizeSummary(
-    id: string,
-    providerSignature: string,
-    providerId: string,
-  ): Observable<DischargeSummary> {
-    const params = new HttpParams()
-      .set('providerSignature', providerSignature)
-      .set('providerId', providerId);
+  /** The server knows who signs: the signed-in user, under whichever of their staff records. */
+  finalizeSummary(id: string, providerSignature: string): Observable<DischargeSummary> {
+    const params = new HttpParams().set('providerSignature', providerSignature);
     return this.http.post<DischargeSummary>(`${this.summariesUrl}/${id}/finalize`, null, {
       params,
     });

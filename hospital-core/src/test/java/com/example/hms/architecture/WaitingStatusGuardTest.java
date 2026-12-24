@@ -32,6 +32,12 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   statuses fails: ask {@code isWaitingForCare()}.</li>
  *   <li>A wait threshold applied to the visits read as IN_PROGRESS fails.</li>
  * </ul>
+ *
+ * <p><b>What this scan does not see.</b> It reads only the classes that call {@code EncounterWait.minutes(}, and in
+ * them only a status compared with {@code ==}, {@code !=} or {@code .equals(} to a qualified
+ * {@code EncounterStatus.X}. A hand-made {@code EnumSet.of(ARRIVED, …)} or {@code List.of(…)}, a {@code switch} on
+ * the status, a statically imported constant, and a wait gated in another class than the one that measures it all
+ * pass. Those are for review; the behaviour tests of the tile and of the reception board are the proof.
  */
 @DisplayName("Who is waiting is one set: arrived, in triage, waiting for the doctor")
 class WaitingStatusGuardTest {
@@ -101,8 +107,7 @@ class WaitingStatusGuardTest {
         String fixed = """
             class X {
                 long a() {
-                    return EncounterStatus.WAITING_FOR_CARE.stream()
-                        .flatMap(s -> repo.findByStaff_IdAndStatus(staffId, s).stream())
+                    return repo.findByStaff_IdAndStatusIn(staffId, hospitalId, EncounterStatus.WAITING_FOR_CARE).stream()
                         .filter(e -> EncounterWait.minutes(e, now) > LONG_WAIT_THRESHOLD_MINUTES).count();
                 }
                 int b(Encounter e) {

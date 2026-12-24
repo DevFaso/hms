@@ -180,7 +180,7 @@ class StaffRecordPerHospitalPostgresIT {
 
     private java.util.List<Appointment> bookedOn(UUID staffId, LocalDate day) {
         return new TransactionTemplate(transactions).execute(status ->
-            ClinicianBookings.onDay(appointments, staffId, day));
+            ClinicianBookings.onDay(appointments, staffId, day, null));
     }
 
     @Test
@@ -208,6 +208,20 @@ class StaffRecordPerHospitalPostgresIT {
     }
 
     @Test
+    @DisplayName("review of #1788: an edit of a weekly template takes every record of the person, so a booking elsewhere never holds the one it needs")
+    void aTemplateEditTakesEveryRecord() {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            assertThat(staff.lockAllOfSamePeople(java.util.List.of(atB))).extracting(Staff::getId)
+                .containsExactlyInAnyOrder(atA, atB);
+            // Another transaction cannot take the record of the other hospital, not only the one named.
+            var elsewhere = new TransactionTemplate(transactions);
+            elsewhere.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            assertThat(elsewhere.<java.util.List<UUID>>execute(other -> jdbc.queryForList(
+                "SELECT id FROM hospital.staff WHERE id IN (?, ?) FOR UPDATE SKIP LOCKED", UUID.class, atA, atB))).isEmpty();
+        });
+    }
+
+    @Test
     @DisplayName("review of #1788: two hospitals booking the same person at once: the second waits, then sees the first")
     void bothRecordsAreLocked() throws Exception {
         LocalDate day = LocalDate.of(2026, 7, 17);
@@ -215,7 +229,7 @@ class StaffRecordPerHospitalPostgresIT {
         java.util.concurrent.CountDownLatch mayCommit = new java.util.concurrent.CountDownLatch(1);
         var one = java.util.concurrent.CompletableFuture.runAsync(() ->
             new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                assertThat(ClinicianBookings.toBook(staff, appointments, atA, day)).isEmpty();
+                assertThat(ClinicianBookings.toBook(staff, appointments, atA, day, null)).isEmpty();
                 checked.countDown();
                 try {
                     mayCommit.await(30, java.util.concurrent.TimeUnit.SECONDS);
@@ -228,7 +242,7 @@ class StaffRecordPerHospitalPostgresIT {
         assertThat(checked.await(30, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
         var two = java.util.concurrent.CompletableFuture.supplyAsync(() ->
             new TransactionTemplate(transactions).execute(status ->
-                ClinicianBookings.toBook(staff, appointments, atB, day).size()));
+                ClinicianBookings.toBook(staff, appointments, atB, day, null).size()));
         try {
             assertThatThrownBy(() -> two.get(2, java.util.concurrent.TimeUnit.SECONDS)).as("it waits")
                 .isInstanceOf(java.util.concurrent.TimeoutException.class);
@@ -295,6 +309,10 @@ class StaffRecordPerHospitalPostgresIT {
         }
         row.putAll(given);
         row.put("id", id);
+        if (jdbc.queryForObject("SELECT count(*) FROM information_schema.columns WHERE table_schema = ? AND "
+                + "table_name = ? AND column_name = 'version'", Integer.class, schema, table) == 1) {
+            row.putIfAbsent("version", 0);
+        }
         seeded(() -> jdbc.update("INSERT INTO " + schema + "." + table + " (" + String.join(", ", row.keySet())
             + ") VALUES (" + String.join(", ", java.util.Collections.nCopies(row.size(), "?")) + ")",
             row.values().toArray()));
@@ -322,39 +340,165 @@ class StaffRecordPerHospitalPostgresIT {
 
         PageRequest page = PageRequest.of(0, 5);
         var requested = java.util.EnumSet.of(com.example.hms.enums.RefillStatus.REQUESTED);
-        java.util.Map<String, java.util.function.Function<UUID, Long>> reads = new java.util.LinkedHashMap<>();
-        reads.put("open visits", id -> (long) encounters.findByStaff_IdAndStatus(id,
+        java.util.Map<String, java.util.function.BiFunction<UUID, UUID, Long>> reads = new java.util.LinkedHashMap<>();
+        reads.put("open visits", (id, at) -> (long) encounters.findByStaff_IdAndStatus(id, at,
             com.example.hms.enums.EncounterStatus.IN_PROGRESS).size());
-        reads.put("prescriptions to clarify", id -> prescriptions.countByStaff_IdAndStatus(id,
+        // QA r117: several statuses in one read, by the same person-and-hospital rule; the visit once.
+        reads.put("open visits, several statuses in one read", (id, at) -> (long) encounters.findByStaff_IdAndStatusIn(id, at,
+            java.util.EnumSet.of(com.example.hms.enums.EncounterStatus.ARRIVED,
+                com.example.hms.enums.EncounterStatus.IN_PROGRESS)).size());
+        reads.put("prescriptions to clarify", (id, at) -> prescriptions.countByStaff_IdAndStatus(id, at,
             com.example.hms.enums.PrescriptionStatus.PENDING_CLARIFICATION));
-        reads.put("renewals counted", id -> refills.countByPrescription_Staff_IdAndStatus(id,
+        reads.put("renewals counted", (id, at) -> refills.countByPrescription_Staff_IdAndStatus(id, at,
             com.example.hms.enums.RefillStatus.REQUESTED));
-        reads.put("renewals listed", id -> refills.findByPrescription_Staff_Id(id, page).getTotalElements());
-        reads.put("renewals by status", id -> refills.findByPrescription_Staff_IdAndStatus(id,
+        reads.put("renewals listed", (id, at) -> refills.findByPrescription_Staff_Id(id, at, page).getTotalElements());
+        reads.put("renewals by status", (id, at) -> refills.findByPrescription_Staff_IdAndStatus(id, at,
             com.example.hms.enums.RefillStatus.REQUESTED, page).getTotalElements());
-        reads.put("renewals in the inbox", id -> (long) refills.findByPrescription_Staff_IdAndStatusOrderByCreatedAtDesc(
-            id, com.example.hms.enums.RefillStatus.REQUESTED).size());
-        reads.put("renewals with a cover", id -> refills.countAnsweredBy(java.util.Set.of(id),
-            id.equals(atA) ? hospitalA : hospitalB, requested));
-        reads.put("consultations asked of them", id -> (long) consultations
-            .findByConsultant_IdAndStatusOrderByRequestedAtDesc(id, com.example.hms.enums.ConsultationStatus.REQUESTED).size());
-        reads.put("their consultations", id -> (long) consultations.findByConsultant_IdOrderByRequestedAtDesc(id).size());
-        reads.put("consultations they asked", id -> (long) consultations
-            .findByRequestingProvider_IdOrderByRequestedAtDesc(id).size());
-        reads.put("signatures", id -> signatures.countBySignedBy_IdAndStatus(id,
+        reads.put("renewals in the inbox", (id, at) -> (long) refills.findByPrescription_Staff_IdAndStatusOrderByCreatedAtDesc(
+            id, at, com.example.hms.enums.RefillStatus.REQUESTED).size());
+        reads.put("renewals with a cover", (id, at) -> refills.countAnsweredBy(java.util.Set.of(id),
+            at, requested));
+        reads.put("consultations asked of them", (id, at) -> (long) consultations
+            .findByConsultant_IdAndStatusOrderByRequestedAtDesc(id, at, com.example.hms.enums.ConsultationStatus.REQUESTED).size());
+        reads.put("their consultations", (id, at) -> (long) consultations.findByConsultant_IdOrderByRequestedAtDesc(id, at).size());
+        reads.put("consultations they asked", (id, at) -> (long) consultations
+            .findByRequestingProvider_IdOrderByRequestedAtDesc(id, at).size());
+        reads.put("signatures", (id, at) -> signatures.countBySignedBy_IdAndStatus(id, at,
             com.example.hms.enums.SignatureStatus.PENDING));
-        reads.put("appointments of the day", id -> (long) appointments.findByStaff_IdAndAppointmentDate(id,
+        reads.put("appointments of the day", (id, at) -> (long) appointments.findOfPersonAtHospitalOn(id, at,
             LocalDate.of(2026, 7, 16)).size());
-        reads.put("prescriptions", id -> prescriptions.findByStaff_IdAndHospital_Id(id,
-            id.equals(atA) ? hospitalA : hospitalB, page).getTotalElements());
+        reads.put("prescriptions", (id, at) -> prescriptions.findByStaff_IdAndHospital_Id(id,
+            at, page).getTotalElements());
 
+        reads.put("current stays", (id, at) -> (long) admissions.findActiveByAdmittingProvider(id, at).size());
+        reads.put("stays", (id, at) -> (long) admissions.findByAdmittingProviderIdOrderByAdmissionDateTimeDesc(id, at).size());
+
+        // Either record says who they are; the hospital given says where, whatever the record's own is now.
         new TransactionTemplate(transactions).executeWithoutResult(status -> reads.forEach((what, read) -> {
-            assertThat(read.apply(atA)).as(what + ", where it was done").isEqualTo(1);
-            assertThat(read.apply(atB)).as(what + ", at the hospital the record moved to").isZero();
+            for (UUID record : java.util.List.of(atA, atB)) {
+                assertThat(read.apply(record, hospitalA)).as(what + ", where it was done").isEqualTo(1);
+                assertThat(read.apply(record, hospitalB)).as(what + ", at the hospital the record moved to").isZero();
+            }
         }));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM public.admissions WHERE admitting_provider_id = ?",
             Integer.class, atB)).isEqualTo(1);
-        assertThat(ClinicianBookings.onDay(appointments, atB, LocalDate.of(2026, 7, 16))).singleElement()
+        assertThat(ClinicianBookings.onDay(appointments, atB, LocalDate.of(2026, 7, 16), null)).singleElement()
             .satisfies(time -> assertThat(time.getPatient()).as("a taken time, no patient").isNull());
+    }
+
+    @Autowired private jakarta.persistence.EntityManager entities;
+
+    /** What was done at hospital A under the record that is now of hospital B, each saved with one of its own changes. */
+    private java.util.Map<Class<? extends com.example.hms.model.WorkOfStaff>, UUID> workOfTheMovedRecord() {
+        UUID patient = plant("clinical", "patients", java.util.Map.of("first_name", "Awa", "last_name", "Fixture",
+            "is_active", true, "user_id", person));
+        UUID assignment = plant("security", "user_role_hospital_assignment", java.util.Map.of("user_id", person,
+            "hospital_id", hospitalA, "is_active", true, "role_id", jdbc.queryForObject(
+                "SELECT id FROM security.roles WHERE code = 'ROLE_DOCTOR'", UUID.class)));
+        UUID test = plant("lab", "lab_test_definitions", java.util.Map.of("hospital_id", hospitalA, "is_active", true));
+        UUID treatment = plant("clinical", "treatments", java.util.Map.of(
+            "hospital_id", hospitalA, "assignment_id", assignment,
+            "active", true));
+        java.util.Map<String, Object> theirs = java.util.Map.of("patient_id", patient, "staff_id", atB, "hospital_id",
+            hospitalA, "assignment_id", assignment);
+        UUID visit = plant("clinical", "encounters", with(theirs, "encounter_type", "OUTPATIENT", "status", "IN_PROGRESS"));
+        java.util.Map<Class<? extends com.example.hms.model.WorkOfStaff>, UUID> work = new java.util.LinkedHashMap<>();
+        work.put(com.example.hms.model.Encounter.class, visit);
+        work.put(com.example.hms.model.Prescription.class, plant("clinical", "prescriptions",
+            with(theirs, "encounter_id", visit, "status", "SIGNED")));
+        work.put(com.example.hms.model.Appointment.class, plant("clinical", "appointments", with(theirs, "status",
+            "SCHEDULED", "start_time", java.time.LocalTime.of(9, 0), "end_time", java.time.LocalTime.of(9, 30))));
+        work.put(LabOrder.class, plant("lab", "lab_orders", java.util.Map.ofEntries(
+            java.util.Map.entry("patient_id", patient), java.util.Map.entry("ordering_staff_id", atB),
+            java.util.Map.entry("hospital_id", hospitalA), java.util.Map.entry("assignment_id", assignment),
+            java.util.Map.entry("lab_test_definition_id", test), java.util.Map.entry("encounter_id", visit),
+            java.util.Map.entry("status", "ORDERED"), java.util.Map.entry("order_channel", "PORTAL"),
+            java.util.Map.entry("priority", "ROUTINE"), java.util.Map.entry("primary_diagnosis_code", "R73"))));
+        work.put(com.example.hms.model.EncounterTreatment.class, plant("clinical", "encounter_treatments",
+            java.util.Map.of("encounter_id", visit, "staff_id", atB, "treatment_id", treatment)));
+        return work;
+    }
+
+    private static java.util.Map<String, Object> with(java.util.Map<String, Object> row, Object... more) {
+        java.util.Map<String, Object> all = new java.util.HashMap<>(row);
+        for (int i = 0; i < more.length; i += 2) {
+            all.put((String) more[i], more[i + 1]);
+        }
+        return all;
+    }
+
+    private static void change(Object work) {
+        switch (work) {
+            case com.example.hms.model.Encounter visit -> visit.setNotes("Relu");
+            case com.example.hms.model.Prescription order -> order.setNotes("Relu");
+            case com.example.hms.model.Appointment booking -> booking.setNotes("Relu");
+            case LabOrder order -> order.setNotes("Relu");
+            case com.example.hms.model.EncounterTreatment act -> act.setNotes("Relu");
+            default -> throw new IllegalStateException(work.getClass().getName());
+        }
+    }
+
+    private static void giveTo(Object work, com.example.hms.model.Staff record) {
+        switch (work) {
+            case com.example.hms.model.Encounter visit -> visit.setStaff(record);
+            case com.example.hms.model.Prescription order -> order.setStaff(record);
+            case com.example.hms.model.Appointment booking -> booking.setStaff(record);
+            case LabOrder order -> order.setOrderingStaff(record);
+            case com.example.hms.model.EncounterTreatment act -> act.setStaff(record);
+            default -> throw new IllegalStateException(work.getClass().getName());
+        }
+    }
+
+    @Test
+    @DisplayName("review of #1807: the work of a record since moved is still updated at its hospital; no other record of "
+        + "another hospital is written on it")
+    void theWorkOfAMovedRecordIsStillUpdated() {
+        UUID stranger = record(account(), hospitalB, "LIC-X" + tag(UUID.randomUUID()), 1);
+        TransactionTemplate transaction = new TransactionTemplate(transactions);
+
+        workOfTheMovedRecord().forEach((type, id) -> {
+            transaction.executeWithoutResult(status -> {
+                Object work = entities.find(type, id);
+                change(work);
+                entities.flush();
+                entities.clear();
+                assertThat(entities.createQuery("SELECT w.notes FROM " + type.getSimpleName() + " w WHERE w.id = :id",
+                    String.class).setParameter("id", id).getSingleResult()).as(type.getSimpleName()).isEqualTo("Relu");
+            });
+            assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+                giveTo(entities.find(type, id), staff.findById(stranger).orElseThrow());
+                entities.flush();
+            })).as("%s given to a record of another hospital", type.getSimpleName())
+                .hasStackTraceContaining("IllegalStateException");
+        });
+    }
+
+    @Test
+    @DisplayName("review of #1807: a new row is still written by a record of its hospital only")
+    void newWorkIsWrittenByARecordOfItsHospital() {
+        UUID visit = workOfTheMovedRecord().get(com.example.hms.model.Encounter.class);
+        TransactionTemplate transaction = new TransactionTemplate(transactions);
+
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+            var read = entities.find(com.example.hms.model.Encounter.class, visit);
+            entities.persist(com.example.hms.model.Prescription.builder().patient(read.getPatient()).staff(read.getStaff())
+                .encounter(read).hospital(read.getHospital()).assignment(read.getAssignment())
+                .medicationName("Paracetamol").build());
+            entities.flush();
+        })).hasStackTraceContaining("Staff.hospital must match Prescription.hospital");
+    }
+
+    @Test
+    @DisplayName("review of #1807: a record of theirs at another hospital is theirs; another person's, or an unknown one, is not")
+    void aRecordIsTheirsByItsAccount() {
+        UUID stranger = record(account(), hospitalA, "LIC-Y" + tag(UUID.randomUUID()), 1);
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            var author = staff.findById(atA).orElseThrow();
+            assertThat(com.example.hms.service.support.StaffRecords.isTheirs(staff, author, atB)).isTrue();
+            for (UUID other : new UUID[] {stranger, UUID.randomUUID(), null}) {
+                assertThat(com.example.hms.service.support.StaffRecords.isTheirs(staff, author, other)).isFalse();
+            }
+            assertThat(com.example.hms.service.support.StaffRecords.isTheirs(staff, null, atB)).isFalse();
+        });
     }
 }

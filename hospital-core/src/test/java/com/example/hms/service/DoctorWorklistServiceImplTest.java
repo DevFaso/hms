@@ -140,19 +140,18 @@ class DoctorWorklistServiceImplTest {
         // Critical labs (B15): CRITICAL, unacknowledged, filed inside the
         // window — the all-time count is gone from the repository, so the stub
         // IS the proof.
-        when(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(
-                eq(staffId), any(LocalDateTime.class))).thenReturn(5L);
+        when(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(eq(staffId), any(), any(LocalDateTime.class))).thenReturn(5L);
 
         // Waiting long: 2 encounters, 1 > 30 min
         Encounter longWait = mock(Encounter.class);
         when(longWait.getEncounterDate()).thenReturn(LocalDateTime.now().minusMinutes(45));
         Encounter shortWait = mock(Encounter.class);
         when(shortWait.getEncounterDate()).thenReturn(LocalDateTime.now().minusMinutes(10));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatusIn(eq(staffId), any(), eq(EncounterStatus.WAITING_FOR_CARE)))
                 .thenReturn(List.of(longWait, shortWait));
 
         // Pending consults
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(List.of(mock(com.example.hms.model.Consultation.class), mock(com.example.hms.model.Consultation.class)));
 
         // QA D2261: unsigned notes are the doctor's own visit notes awaiting signature; a blank
@@ -169,7 +168,7 @@ class DoctorWorklistServiceImplTest {
 
         // Orders still with the lab: one count over every state the lifecycle
         // produces, not PENDING + IN_PROGRESS (which it barely sets any more).
-        when(labOrderRepository.countByOrderingStaff_IdAndStatusIn(eq(staffId), any())).thenReturn(3L);
+        when(labOrderRepository.countByOrderingStaff_IdAndStatusIn(eq(staffId), any(), any())).thenReturn(3L);
 
         CriticalStripDTO result = service.getCriticalStrip(userId);
 
@@ -197,7 +196,20 @@ class DoctorWorklistServiceImplTest {
 
         assertEquals(2, strip.getCriticalLabsCount());
         assertEquals(2, strip.getActiveSafetyAlertsCount());
-        verify(labResultRepository, never()).countUnacknowledgedCriticalForOrderingStaff(any(), any());
+        verify(labResultRepository, never()).countUnacknowledgedCriticalForOrderingStaff(any(), any(), any());
+    }
+
+    /** Review of #1807: a note is written by account; with no staff record anywhere it still waits for its author. */
+    @Test
+    void getCriticalStrip_withNoRecordAnywhere_stillCountsTheirUnsignedNotes() {
+        UUID userId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        givenNoStaffFor(userId);
+        com.example.hms.model.encounter.EncounterNote written = new com.example.hms.model.encounter.EncounterNote();
+        written.setAssessment("Paludisme");
+        when(encounterNoteRepository.findUnsignedByAuthorAtHospital(userId, hospitalId)).thenReturn(List.of(written));
+
+        assertEquals(1, service.getCriticalStrip(userId, hospitalId).getUnsignedNotesCount());
     }
 
     /** Review of #1788: their record moved to another hospital; what they ordered and wrote here still waits on them. */
@@ -207,6 +219,8 @@ class DoctorWorklistServiceImplTest {
         UUID hospitalId = UUID.randomUUID();
         com.example.hms.model.encounter.EncounterNote written = new com.example.hms.model.encounter.EncounterNote();
         written.setAssessment("Paludisme");
+        UUID recordElsewhere = UUID.randomUUID();
+        givenStaffFor(userId, stubStaff(recordElsewhere));
         when(staffRepository.findByUserIdAndHospitalId(userId, hospitalId)).thenReturn(Optional.empty());
         when(resultReviewService.countCriticalAwaitingReview(userId, hospitalId)).thenReturn(2L);
         when(encounterNoteRepository.findUnsignedByAuthorAtHospital(userId, hospitalId)).thenReturn(List.of(written));
@@ -217,8 +231,7 @@ class DoctorWorklistServiceImplTest {
             assertEquals(2, strip.getCriticalLabsCount());
             assertEquals(2, strip.getActiveSafetyAlertsCount());
             assertEquals(1, strip.getUnsignedNotesCount());
-            assertEquals(0, strip.getWaitingLongCount());
-            verify(encounterRepository, never()).findByStaff_IdAndStatus(any(), any());
+            verify(encounterRepository).findByStaff_IdAndStatus(recordElsewhere, hospitalId, EncounterStatus.IN_PROGRESS);
         } finally {
             com.example.hms.security.tenant.ActingScopeTestSupport.clear();
         }
@@ -246,10 +259,9 @@ class DoctorWorklistServiceImplTest {
         UUID staffId = UUID.randomUUID();
         givenStaffFor(userId, stubStaff(staffId));
         org.mockito.ArgumentCaptor<LocalDateTime> floor = org.mockito.ArgumentCaptor.forClass(LocalDateTime.class);
-        when(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(
-                eq(staffId), floor.capture())).thenReturn(2L);
-        when(labOrderRepository.countByOrderingStaff_IdAndStatusIn(eq(staffId), any())).thenReturn(0L);
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(eq(staffId), any(), floor.capture())).thenReturn(2L);
+        when(labOrderRepository.countByOrderingStaff_IdAndStatusIn(eq(staffId), any(), any())).thenReturn(0L);
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         // Bracket the call rather than measuring a duration between two
@@ -282,10 +294,9 @@ class DoctorWorklistServiceImplTest {
         @SuppressWarnings("unchecked")
         org.mockito.ArgumentCaptor<java.util.Collection<LabOrderStatus>> statuses =
                 org.mockito.ArgumentCaptor.forClass(java.util.Collection.class);
-        when(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(
-                eq(staffId), any(LocalDateTime.class))).thenReturn(0L);
-        when(labOrderRepository.countByOrderingStaff_IdAndStatusIn(eq(staffId), statuses.capture())).thenReturn(4L);
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(eq(staffId), any(), any(LocalDateTime.class))).thenReturn(0L);
+        when(labOrderRepository.countByOrderingStaff_IdAndStatusIn(eq(staffId), any(), statuses.capture())).thenReturn(4L);
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         CriticalStripDTO result = service.getCriticalStrip(userId);
@@ -301,7 +312,7 @@ class DoctorWorklistServiceImplTest {
         // laboratory never collected is outstanding work however old, and the
         // oldest are the ones most needing a look. The finder the service
         // calls takes statuses only — there is no date argument to pass.
-        verify(labOrderRepository).countByOrderingStaff_IdAndStatusIn(eq(staffId), any());
+        verify(labOrderRepository).countByOrderingStaff_IdAndStatusIn(eq(staffId), any(), any());
     }
 
     @Test
@@ -311,10 +322,9 @@ class DoctorWorklistServiceImplTest {
         Staff staff = stubStaff(staffId);
         givenStaffFor(userId, staff);
 
-        when(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(
-                eq(staffId), any(LocalDateTime.class))).thenReturn(0L);
-        when(labOrderRepository.countByOrderingStaff_IdAndStatusIn(eq(staffId), any())).thenReturn(0L);
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(eq(staffId), any(), any(LocalDateTime.class))).thenReturn(0L);
+        when(labOrderRepository.countByOrderingStaff_IdAndStatusIn(eq(staffId), any(), any())).thenReturn(0L);
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenThrow(new RuntimeException("DB error"));
 
         CriticalStripDTO result = service.getCriticalStrip(userId);
@@ -334,49 +344,64 @@ class DoctorWorklistServiceImplTest {
         UUID staffId = UUID.randomUUID();
         givenStaffFor(userId, stubStaff(staffId));
         LocalDateTime now = LocalDateTime.now();
-        // Waiting, each status the reception board shows as « Arrivé »: 6 h, 45 min, and a visit left open 7 days ago.
+        // The doctor's waiting visits (arrived, in triage, waiting for the doctor), in one read: 6 h, 45 min and a
+        // visit left open 7 days ago are long waits; 10 and 29 minutes are under the threshold.
         // (Built before the stubbing: a mock stubbed inside another stubbing's arguments is an unfinished one.)
-        List<Encounter> arrived = List.of(waitingSince(now.minusHours(6)), waitingSince(now.minusMinutes(10)));
-        List<Encounter> inTriage = List.of(waitingSince(now.minusMinutes(45)), waitingSince(now.minusMinutes(29)));
-        List<Encounter> forTheDoctor = List.of(waitingSince(now.minusDays(7)));
-        List<Encounter> notWaitingAnyMore = List.of(waitingSince(now.minusHours(3)));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED)).thenReturn(arrived);
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.TRIAGE)).thenReturn(inTriage);
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.WAITING_FOR_PHYSICIAN))
-                .thenReturn(forTheDoctor);
-        // Being seen, results awaited, ready to leave, not arrived yet: nobody is waiting for the doctor.
-        for (EncounterStatus notWaiting : List.of(EncounterStatus.IN_PROGRESS, EncounterStatus.AWAITING_RESULTS,
-                EncounterStatus.READY_FOR_DISCHARGE, EncounterStatus.SCHEDULED)) {
-            lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, notWaiting))
-                    .thenReturn(notWaitingAnyMore);
-        }
+        List<Encounter> waiting = List.of(waitingSince(now.minusHours(6)), waitingSince(now.minusMinutes(10)),
+                waitingSince(now.minusMinutes(45)), waitingSince(now.minusMinutes(29)), waitingSince(now.minusDays(7)));
+        List<Encounter> beingSeen = List.of(waitingSince(now.minusHours(3)));
+        when(encounterRepository.findByStaff_IdAndStatusIn(eq(staffId), any(), eq(EncounterStatus.WAITING_FOR_CARE)))
+                .thenReturn(waiting);
+        // Being seen: nobody is waiting for the doctor any more.
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
+                .thenReturn(beingSeen);
 
         CriticalStripDTO strip = service.getCriticalStrip(userId);
 
-        assertEquals(3, strip.getWaitingLongCount(),
-                "6 h arrived + 45 min in triage + 7 days waiting for the doctor; 10 and 29 minutes are under the threshold");
-        verify(encounterRepository, never()).findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS);
+        assertEquals(3, strip.getWaitingLongCount());
+        verify(encounterRepository, never()).findByStaff_IdAndStatus(any(), any(), any());
     }
 
     @Test
-    void getCriticalStrip_longWaitReadsTheStaffRecordsOwnVisitsOnly_r117() {
-        // Tenancy: the one read is the query scoped to the person at the hospital of their staff record
-        // (StaffRecordPerHospitalPostgresIT proves the query); another record's waiting visits are never asked for.
+    void getCriticalStrip_longWaitIsOneReadOfTheWaitingStatuses_soAVisitChangingStatusCountsOnce_r117() {
+        // Read status by status, a visit moved from ARRIVED to TRIAGE between two reads was met twice. One read of
+        // the three statuses meets each visit once; the per-status read is never used for this count.
         UUID userId = UUID.randomUUID();
         UUID staffId = UUID.randomUUID();
-        UUID recordAtAnotherHospital = UUID.randomUUID();
         givenStaffFor(userId, stubStaff(staffId));
-        List<Encounter> waitingElsewhere = List.of(waitingSince(LocalDateTime.now().minusHours(2)));
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(recordAtAnotherHospital), any()))
-                .thenReturn(waitingElsewhere);
-
-        CriticalStripDTO strip = service.getCriticalStrip(userId, UUID.randomUUID());
-
-        assertEquals(0, strip.getWaitingLongCount());
-        for (EncounterStatus waiting : EncounterStatus.WAITING_FOR_CARE) {
-            verify(encounterRepository).findByStaff_IdAndStatus(staffId, waiting);
+        Encounter movedMeanwhile = waitingSince(LocalDateTime.now().minusHours(2));
+        List<Encounter> once = List.of(movedMeanwhile);
+        when(encounterRepository.findByStaff_IdAndStatusIn(eq(staffId), any(), eq(EncounterStatus.WAITING_FOR_CARE)))
+                .thenReturn(once);
+        // What the old shape read: the same visit under two statuses.
+        for (EncounterStatus status : EncounterStatus.WAITING_FOR_CARE) {
+            lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(status))).thenReturn(once);
         }
-        verify(encounterRepository, never()).findByStaff_IdAndStatus(eq(recordAtAnotherHospital), any());
+
+        assertEquals(1, service.getCriticalStrip(userId).getWaitingLongCount());
+        verify(encounterRepository, org.mockito.Mockito.times(1)).findByStaff_IdAndStatusIn(any(), any(), any());
+        verify(encounterRepository, never()).findByStaff_IdAndStatus(any(), any(), any());
+    }
+
+    @Test
+    void getCriticalStrip_longWaitIsReadAtTheWorkHospital_likeTheWorklistRows_r117() {
+        // Tenancy: the read names the person's record AND the hospital they work at (StaffRecords.work), the pair
+        // the worklist rows are read with; StaffRecordPerHospitalPostgresIT proves the query keeps to that hospital.
+        UUID userId = UUID.randomUUID();
+        UUID staffId = UUID.randomUUID();
+        UUID workHospital = UUID.randomUUID();
+        Staff staff = stubStaff(staffId);
+        com.example.hms.model.Hospital hospital = mock(com.example.hms.model.Hospital.class);
+        when(hospital.getId()).thenReturn(workHospital);
+        when(staff.getHospital()).thenReturn(hospital);
+        givenStaffFor(userId, staff);
+        List<Encounter> here = List.of(waitingSince(LocalDateTime.now().minusHours(2)));
+        when(encounterRepository.findByStaff_IdAndStatusIn(staffId, workHospital, EncounterStatus.WAITING_FOR_CARE))
+                .thenReturn(here);
+
+        assertEquals(1, service.getCriticalStrip(userId).getWaitingLongCount());
+        verify(encounterRepository).findByStaff_IdAndStatusIn(staffId, workHospital, EncounterStatus.WAITING_FOR_CARE);
+        verify(encounterRepository, org.mockito.Mockito.times(1)).findByStaff_IdAndStatusIn(any(), any(), any());
     }
 
     // ========== getWorklist() ==========
@@ -403,15 +428,15 @@ class DoctorWorklistServiceImplTest {
         Patient patient = stubPatient(patientId, "Alice", "Wong");
         Encounter enc = stubEncounter(UUID.randomUUID(), patient, EncounterStatus.IN_PROGRESS, LocalDateTime.now().minusMinutes(20));
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -436,8 +461,8 @@ class DoctorWorklistServiceImplTest {
         Encounter enc = stubEncounter(UUID.randomUUID(), patient, EncounterStatus.WAITING_FOR_PHYSICIAN,
                 LocalDateTime.now().minusMinutes(5));
         when(enc.getRoomAssignment()).thenReturn(" Box 3 ");
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(EncounterStatus.class)))
-                .thenAnswer(inv -> inv.getArgument(1) == EncounterStatus.WAITING_FOR_PHYSICIAN
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any(EncounterStatus.class)))
+                .thenAnswer(inv -> inv.getArgument(2) == EncounterStatus.WAITING_FOR_PHYSICIAN
                         ? List.of(enc) : Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -461,15 +486,15 @@ class DoctorWorklistServiceImplTest {
         UUID todayId = UUID.randomUUID();
         Encounter enc2 = stubEncounter(todayId, patient, EncounterStatus.ARRIVED, LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc1));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(List.of(enc2));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -491,11 +516,11 @@ class DoctorWorklistServiceImplTest {
         when(appt.getPatient()).thenReturn(patient);
         when(appt.getReason()).thenReturn("Visit today");
 
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any())).thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS)).thenReturn(List.of(old));
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any())).thenReturn(Collections.emptyList());
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS))).thenReturn(List.of(old));
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(List.of(appt));
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -517,15 +542,15 @@ class DoctorWorklistServiceImplTest {
         Encounter inProgress = stubEncounter(UUID.randomUUID(), p1, EncounterStatus.IN_PROGRESS, LocalDateTime.now());
         Encounter arrived = stubEncounter(UUID.randomUUID(), p2, EncounterStatus.ARRIVED, LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(inProgress));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(List.of(arrived));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, "IN_PROGRESS", null, null);
@@ -544,15 +569,15 @@ class DoctorWorklistServiceImplTest {
         Patient p1 = stubPatient(UUID.randomUUID(), "Urgent", "Patient");
         Encounter enc = stubEncounter(UUID.randomUUID(), p1, EncounterStatus.IN_PROGRESS, LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         // buildWorklistItem() assigns "ROUTINE" urgency â€” filter for EMERGENT should exclude it
@@ -574,11 +599,11 @@ class DoctorWorklistServiceImplTest {
         when(appt.getReason()).thenReturn("Annual checkup");
         when(appt.getStatus()).thenReturn(null);
 
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any()))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any()))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(List.of(appt));
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -597,15 +622,15 @@ class DoctorWorklistServiceImplTest {
         Encounter enc = mock(Encounter.class);
         when(enc.getPatient()).thenReturn(null);
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -627,15 +652,15 @@ class DoctorWorklistServiceImplTest {
         Encounter e1 = stubEncounter(UUID.randomUUID(), p1, EncounterStatus.IN_PROGRESS, LocalDateTime.now().minusMinutes(5));
         Encounter e2 = stubEncounter(UUID.randomUUID(), p2, EncounterStatus.IN_PROGRESS, LocalDateTime.now().minusMinutes(60));
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(e1, e2));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -655,15 +680,15 @@ class DoctorWorklistServiceImplTest {
         Patient p1 = stubPatient(UUID.randomUUID(), "Alice", "A");
         Encounter enc = stubEncounter(UUID.randomUUID(), p1, EncounterStatus.IN_PROGRESS, LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, "ALL", null, null);
@@ -683,15 +708,15 @@ class DoctorWorklistServiceImplTest {
         Patient p = stubPatient(UUID.randomUUID(), "Arrived", "Patient");
         Encounter enc = stubEncounter(UUID.randomUUID(), p, EncounterStatus.ARRIVED, LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(List.of(enc));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -710,15 +735,15 @@ class DoctorWorklistServiceImplTest {
         Patient p = stubPatient(UUID.randomUUID(), "Sched", "Patient");
         Encounter enc = stubEncounter(UUID.randomUUID(), p, EncounterStatus.SCHEDULED, LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(List.of(enc));
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -742,11 +767,11 @@ class DoctorWorklistServiceImplTest {
         lenient().when(appt.getUpdatedAt()).thenReturn(null);
         lenient().when(appt.getCreatedAt()).thenReturn(LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any()))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any()))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(List.of(appt));
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -770,11 +795,11 @@ class DoctorWorklistServiceImplTest {
         when(appt.getStatus()).thenReturn(AppointmentStatus.IN_PROGRESS);
         lenient().when(appt.getUpdatedAt()).thenReturn(LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any()))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any()))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(List.of(appt));
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -798,11 +823,11 @@ class DoctorWorklistServiceImplTest {
         lenient().when(appt.getUpdatedAt()).thenReturn(null);
         lenient().when(appt.getCreatedAt()).thenReturn(LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any()))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any()))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(List.of(appt));
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -825,11 +850,11 @@ class DoctorWorklistServiceImplTest {
         when(appt.getStatus()).thenReturn(AppointmentStatus.NO_SHOW);
         lenient().when(appt.getUpdatedAt()).thenReturn(LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any()))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any()))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(List.of(appt));
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -848,11 +873,11 @@ class DoctorWorklistServiceImplTest {
         Appointment appt = mock(Appointment.class);
         when(appt.getPatient()).thenReturn(null);
 
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any()))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any()))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(List.of(appt));
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -874,11 +899,11 @@ class DoctorWorklistServiceImplTest {
         when(appt.getStatus()).thenReturn(AppointmentStatus.CONFIRMED);
         lenient().when(appt.getUpdatedAt()).thenReturn(LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any()))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any()))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(List.of(appt));
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         // CHECKED_IN should match CONFIRMED appointment
@@ -905,11 +930,11 @@ class DoctorWorklistServiceImplTest {
         when(appt.getStatus()).thenReturn(AppointmentStatus.SCHEDULED);
         lenient().when(appt.getUpdatedAt()).thenReturn(LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any()))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any()))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(List.of(appt));
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -934,11 +959,11 @@ class DoctorWorklistServiceImplTest {
         lenient().when(consult.getUrgency()).thenReturn(ConsultationUrgency.URGENT);
         lenient().when(consult.getRequestedAt()).thenReturn(LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any()))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any()))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(List.of(consult));
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -963,11 +988,11 @@ class DoctorWorklistServiceImplTest {
         lenient().when(consult.getUrgency()).thenReturn(null);
         lenient().when(consult.getRequestedAt()).thenReturn(LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any()))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any()))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(List.of(consult));
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -986,11 +1011,11 @@ class DoctorWorklistServiceImplTest {
         Consultation consult = mock(Consultation.class);
         when(consult.getPatient()).thenReturn(null);
 
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any()))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any()))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(List.of(consult));
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -1008,15 +1033,15 @@ class DoctorWorklistServiceImplTest {
         Patient p = stubPatient(UUID.randomUUID(), "Alice", "Enc");
         Encounter enc = stubEncounter(UUID.randomUUID(), p, EncounterStatus.IN_PROGRESS, LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenThrow(new RuntimeException("DB error"));
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -1042,15 +1067,15 @@ class DoctorWorklistServiceImplTest {
         lenient().when(consult.getUrgency()).thenReturn(ConsultationUrgency.ROUTINE);
         lenient().when(consult.getRequestedAt()).thenReturn(LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(List.of(consult));
 
         // Filter for CONSULTS only — encounter should be excluded, consult included
@@ -1070,13 +1095,13 @@ class DoctorWorklistServiceImplTest {
         Patient p = stubPatient(UUID.randomUUID(), "Triage", "Patient");
         Encounter enc = stubEncounter(UUID.randomUUID(), p, EncounterStatus.TRIAGE, LocalDateTime.now());
 
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any()))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any()))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.TRIAGE))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.TRIAGE)))
                 .thenReturn(List.of(enc));
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -1095,14 +1120,14 @@ class DoctorWorklistServiceImplTest {
         Patient p = stubPatient(UUID.randomUUID(), "Waiting", "Patient");
         Encounter enc = stubEncounter(UUID.randomUUID(), p, EncounterStatus.WAITING_FOR_PHYSICIAN, LocalDateTime.now());
 
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any()))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any()))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(EncounterStatus.class)))
-                .thenAnswer(inv -> inv.getArgument(1) == EncounterStatus.WAITING_FOR_PHYSICIAN
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any(EncounterStatus.class)))
+                .thenAnswer(inv -> inv.getArgument(2) == EncounterStatus.WAITING_FOR_PHYSICIAN
                         ? List.of(enc) : Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -1122,15 +1147,15 @@ class DoctorWorklistServiceImplTest {
         lenient().when(p.getDateOfBirth()).thenReturn(null);
         Encounter enc = stubEncounter(UUID.randomUUID(), p, EncounterStatus.IN_PROGRESS, LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -1149,15 +1174,15 @@ class DoctorWorklistServiceImplTest {
         Encounter enc = stubEncounter(UUID.randomUUID(), p, EncounterStatus.IN_PROGRESS, null);
         lenient().when(enc.getEncounterDate()).thenReturn(null);
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -1178,15 +1203,15 @@ class DoctorWorklistServiceImplTest {
         lenient().when(enc.getUpdatedAt()).thenReturn(null);
         lenient().when(enc.getCreatedAt()).thenReturn(createdAt);
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -1202,14 +1227,14 @@ class DoctorWorklistServiceImplTest {
         Staff staff = stubStaff(staffId);
         givenStaffFor(userId, staff);
 
-        when(labOrderRepository.countByOrderingStaff_IdAndStatusIn(eq(staffId), any())).thenReturn(0L);
+        when(labOrderRepository.countByOrderingStaff_IdAndStatusIn(eq(staffId), any(), any())).thenReturn(0L);
 
         Encounter nullDateEnc = mock(Encounter.class);
         when(nullDateEnc.getEncounterDate()).thenReturn(null);
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatusIn(eq(staffId), any(), eq(EncounterStatus.WAITING_FOR_CARE)))
                 .thenReturn(List.of(nullDateEnc));
 
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         CriticalStripDTO result = service.getCriticalStrip(userId);
@@ -1232,11 +1257,11 @@ class DoctorWorklistServiceImplTest {
         lenient().when(consult.getUrgency()).thenReturn(ConsultationUrgency.EMERGENCY);
         lenient().when(consult.getRequestedAt()).thenReturn(LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any()))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any()))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(List.of(consult));
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -1261,7 +1286,7 @@ class DoctorWorklistServiceImplTest {
         when(adm.getStatus()).thenReturn(AdmissionStatus.ACTIVE);
         when(adm.getPatient()).thenReturn(p);
         when(adm.getRoomBed()).thenReturn("Room3/BedA");
-        when(admissionRepository.findByAdmittingProviderIdOrderByAdmissionDateTimeDesc(staffId))
+        when(admissionRepository.findByAdmittingProviderIdOrderByAdmissionDateTimeDesc(eq(staffId), any()))
                 .thenReturn(List.of(adm));
 
         Department dept = mock(Department.class);
@@ -1271,15 +1296,15 @@ class DoctorWorklistServiceImplTest {
         lenient().when(enc.getDepartment()).thenReturn(dept);
         lenient().when(enc.getUrgency()).thenReturn(null);
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        lenient().when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        lenient().when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -1304,19 +1329,19 @@ class DoctorWorklistServiceImplTest {
         when(adm.getStatus()).thenReturn(AdmissionStatus.ACTIVE);
         when(adm.getPatient()).thenReturn(p);
         when(adm.getRoomBed()).thenReturn("Room7");
-        when(admissionRepository.findByAdmittingProviderIdOrderByAdmissionDateTimeDesc(staffId))
+        when(admissionRepository.findByAdmittingProviderIdOrderByAdmissionDateTimeDesc(eq(staffId), any()))
                 .thenReturn(List.of(adm));
 
         Encounter enc = stubEncounter(UUID.randomUUID(), p, EncounterStatus.IN_PROGRESS, LocalDateTime.now());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        lenient().when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        lenient().when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -1336,15 +1361,15 @@ class DoctorWorklistServiceImplTest {
         Patient p = stubPatient(patientId, "Vital", "Pat");
 
         Encounter enc = stubEncounter(UUID.randomUUID(), p, EncounterStatus.IN_PROGRESS, LocalDateTime.now().minusMinutes(5));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        lenient().when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        lenient().when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         PatientVitalSign vital = mock(PatientVitalSign.class);
@@ -1386,15 +1411,15 @@ class DoctorWorklistServiceImplTest {
 
         Patient p = stubPatient(UUID.randomUUID(), "VErr", "Pat");
         Encounter enc = stubEncounter(UUID.randomUUID(), p, EncounterStatus.IN_PROGRESS, LocalDateTime.now());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        lenient().when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        lenient().when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         com.example.hms.model.Hospital errorVisitHospital = new com.example.hms.model.Hospital();
@@ -1424,11 +1449,11 @@ class DoctorWorklistServiceImplTest {
         lenient().when(appt.getReason()).thenReturn("Follow-up");
         lenient().when(appt.getCreatedAt()).thenReturn(LocalDateTime.now());
 
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any()))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), any()))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(staffId, targetDate))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), eq(targetDate)))
                 .thenReturn(List.of(appt));
-        lenient().when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        lenient().when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, targetDate);
@@ -1448,15 +1473,15 @@ class DoctorWorklistServiceImplTest {
         Encounter enc = stubEncounter(UUID.randomUUID(), p, EncounterStatus.IN_PROGRESS, LocalDateTime.now());
         lenient().when(enc.getUrgency()).thenReturn(EncounterUrgency.EMERGENT);
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        lenient().when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        lenient().when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -1471,20 +1496,20 @@ class DoctorWorklistServiceImplTest {
         Staff staff = stubStaff(staffId);
         givenStaffFor(userId, staff);
 
-        when(admissionRepository.findByAdmittingProviderIdOrderByAdmissionDateTimeDesc(staffId))
+        when(admissionRepository.findByAdmittingProviderIdOrderByAdmissionDateTimeDesc(eq(staffId), any()))
                 .thenThrow(new RuntimeException("admission error"));
 
         Patient p = stubPatient(UUID.randomUUID(), "Adm", "Err");
         Encounter enc = stubEncounter(UUID.randomUUID(), p, EncounterStatus.IN_PROGRESS, LocalDateTime.now());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        lenient().when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        lenient().when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);
@@ -1528,15 +1553,15 @@ class DoctorWorklistServiceImplTest {
         // Provide hospital so encHospitalId is resolved
         when(enc.getHospital()).thenReturn(hospital);
 
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
                 .thenReturn(List.of(enc));
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.ARRIVED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.ARRIVED)))
                 .thenReturn(Collections.emptyList());
-        when(encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.SCHEDULED))
+        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.SCHEDULED)))
                 .thenReturn(Collections.emptyList());
-        when(appointmentRepository.findByStaff_IdAndAppointmentDate(eq(staffId), any(LocalDate.class)))
+        when(appointmentRepository.findOfPersonAtHospitalOn(eq(staffId), any(), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(staffId, ConsultationStatus.REQUESTED))
+        when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
         List<DoctorWorklistItemDTO> result = service.getWorklist(userId, null, null, null);

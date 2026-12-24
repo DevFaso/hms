@@ -33,4 +33,33 @@ class PrescriptionMapperRouteTest {
         mapper.updateEntity(rx, request("PO"), null, null, null);
         assertThat(rx.getRoute()).isEqualTo("PO");
     }
+
+    /** Review of #1788: by account, so a record of a hospital the session no longer reaches still counts. */
+    @Test
+    void saysWhetherTheCallerPrescribedOrSignedIt() {
+        com.example.hms.model.User caller = new com.example.hms.model.User();
+        caller.setId(java.util.UUID.randomUUID());
+        com.example.hms.model.Staff own = new com.example.hms.model.Staff();
+        own.setId(java.util.UUID.randomUUID());
+        own.setUser(caller);
+        com.example.hms.model.User colleague = new com.example.hms.model.User();
+        colleague.setId(java.util.UUID.randomUUID());
+        com.example.hms.model.Staff theirs = new com.example.hms.model.Staff();
+        theirs.setId(java.util.UUID.randomUUID());
+        theirs.setUser(colleague);
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+            new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(caller, null, java.util.List.of()));
+        try {
+            Prescription rx = mapper.toEntity(request("PO"), null, own, null);
+            rx.setSignedBy(theirs);
+            assertThat(mapper.toResponseDTO(rx).getWrittenByCaller()).isTrue();
+            assertThat(mapper.toResponseDTO(rx).getSignedByCaller()).isFalse();
+            rx.setStaff(theirs);
+            rx.setSignedBy(own);
+            assertThat(mapper.toResponseDTO(rx).getWrittenByCaller()).isFalse();
+            assertThat(mapper.toResponseDTO(rx).getSignedByCaller()).isTrue();
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
 }

@@ -54,7 +54,7 @@ import java.util.Set;
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 @ToString(exclude = {"patient", "staff", "hospital", "appointment", "department", "assignment", "encounterTreatments", "encounterNotes"})
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
-public class Encounter extends BaseEntity {
+public class Encounter extends WorkOfStaff {
 
     /**
      * Marks the completed consultation a prescription creates when it has no
@@ -373,8 +373,7 @@ public class Encounter extends BaseEntity {
         if (encounterDate == null) encounterDate = LocalDateTime.now();
 
         // Staff must belong to the encounter hospital
-        if (staff == null || staff.getHospital() == null || hospital == null
-            || !Objects.equals(staff.getHospital().getId(), hospital.getId())) {
+        if (!doneByStaffOf(hospital)) {
             throw new IllegalStateException("Encounter.staff must belong to encounter.hospital");
         }
 
@@ -412,4 +411,14 @@ public class Encounter extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "sensitivity_category", length = 32)
     private SensitivityCategory sensitivityCategory;
+
+    @Override
+    protected Staff whoDidIt() {
+        return staff;
+    }
+
+    @Override
+    protected BaseEntity whereItWasDone() {
+        return hospital;
+    }
 }
