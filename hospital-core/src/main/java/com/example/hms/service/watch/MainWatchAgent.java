@@ -70,9 +70,10 @@ public class MainWatchAgent {
 
     /** One round: take the new reports, then have the reports that are due checked again. */
     public void round() {
+        // The time first: every failure this server met up to it is saved before the round decides anything at that time.
+        LocalDateTime now = WatchActivityLog.now(clock);
         // What this server met itself is read in this very round, with what the others saved.
         saveFailures();
-        LocalDateTime now = WatchActivityLog.now(clock);
         transaction.executeWithoutResult(status -> readAndDecide(now));
         // Only once committed: after a round that failed, the next one reads the same requests again.
         requestsReadUntil = now;
@@ -180,10 +181,9 @@ public class MainWatchAgent {
             }
             return;
         }
-        if (findings.existsByRuleAndHttpMethodAndRouteAndResolvedAtGreaterThanEqual(signal.rule(), signal.method(),
-            signal.route(), signal.at())) {
-            // What happened before « Mark as fixed » and is only read now belongs to the issue that was fixed: it opens
-            // none, and adds nothing to one that came back since.
+        if (findings.closedSince(signal.rule(), signal.method(), signal.route(), signal.at())) {
+            // What happened before « Mark as fixed », or before the issue was dismissed, and is only read now belongs to
+            // the issue that was closed: it opens none, and adds nothing to one that came back since.
             return;
         }
         Optional<WatchFinding> standing = findings.findFirstByRuleAndHttpMethodAndRouteAndStatusInOrderByFirstSeenAtDesc(

@@ -105,9 +105,10 @@ class MainWatchAgentTest {
             .filter(finding -> finding.getRule() == call.getArgument(0))
             .map(finding -> finding.getStatus() == WatchFindingStatus.DISMISSED ? finding.getDecidedAt() : finding.getResolvedAt())
             .anyMatch(closed -> closed != null && closed.isAfter(call.getArgument(3))));
-        when(repository.existsByRuleAndHttpMethodAndRouteAndResolvedAtGreaterThanEqual(any(), any(), any(), any()))
-            .thenAnswer(call -> saved.stream().anyMatch(finding -> finding.getRule() == call.getArgument(0)
-                && finding.getResolvedAt() != null && !finding.getResolvedAt().isBefore(call.getArgument(3))));
+        when(repository.closedSince(any(), any(), any(), any())).thenAnswer(call -> saved.stream()
+            .filter(finding -> finding.getRule() == call.getArgument(0))
+            .map(finding -> finding.getStatus() == WatchFindingStatus.DISMISSED ? finding.getDecidedAt() : finding.getResolvedAt())
+            .anyMatch(closed -> closed != null && !closed.isBefore(call.getArgument(3))));
         when(repository.findByRuleAndReferenceId(any(), any())).thenAnswer(call -> saved.stream()
             .filter(finding -> finding.getRule() == call.getArgument(0)
                 && Objects.equals(finding.getReferenceId(), call.getArgument(1))).toList());
@@ -988,6 +989,28 @@ class MainWatchAgentTest {
         when(repository.forgetFailures(any())).thenReturn(0);
 
         assertThatThrownBy(() -> roundAfter(1)).isInstanceOf(java.util.ConcurrentModificationException.class);
+    }
+
+    /** Two servers met the failure at one moment. One's was dismissed before the other saved its own: it is no return. */
+    @Test
+    void aFailureFromBeforeADismissalSavedLateDoesNotBringTheIssueBack() {
+        WatchActivityLog other = new WatchActivityLog(clock);
+        request(500, 50);
+        other.note(WatchFunction.INVOICES, "GET", true, ROUTE, 500, 40);
+        roundAfter(1);
+        for (int worked = 0; worked < WatchAgent.CLEAN_REQUESTS; worked++) {
+            request(200, 50);
+        }
+        roundAfter(31);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.DISMISSED);
+
+        serverWith(other).saveFailures();
+        roundAfter(1);
+
+        assertThat(saved).as("it belongs to the issue that was dismissed").hasSize(1);
+        request(500, 50);
+        roundAfter(1);
+        assertThat(saved).as("one that fails after the dismissal is a return").hasSize(2);
     }
 
     /** One place left: one failure and one lock are saved, and only those leave memory. */
