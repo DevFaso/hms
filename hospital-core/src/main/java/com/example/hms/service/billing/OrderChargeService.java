@@ -196,14 +196,26 @@ public class OrderChargeService {
         for (UUID draftId : invoiceRepository.findOrderDraftIds(patientId, hospitalId, DRAFT_NOTE_CODE, today)) {
             // Read under its lock: a cashier issuing or paying it at the same moment is seen.
             Optional<BillingInvoice> draft = invoiceRepository.findLockedAtHospital(draftId, hospitalId)
-                .filter(found -> found.getStatus() == InvoiceStatus.DRAFT
-                    && (found.getAmountPaid() == null || found.getAmountPaid().signum() == 0)
-                    && EpisodeInvoice.totalIsItsLines(found));
+                .filter(found -> takesOrdersOf(found, patientId, today));
             if (draft.isPresent()) {
                 return draft;
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Every condition the draft was picked by, asked again under its lock: a cashier may have given it another patient,
+     * a visit or another day since, and this order would be charged to whoever it bills now.
+     */
+    private static boolean takesOrdersOf(BillingInvoice draft, UUID patientId, LocalDate today) {
+        return draft.getStatus() == InvoiceStatus.DRAFT
+            && (draft.getAmountPaid() == null || draft.getAmountPaid().signum() == 0)
+            && draft.getPatient() != null && patientId.equals(draft.getPatient().getId())
+            && draft.getEncounter() == null
+            && DRAFT_NOTE_CODE.equals(draft.getNotesCode())
+            && today.equals(draft.getInvoiceDate())
+            && EpisodeInvoice.totalIsItsLines(draft);
     }
 
     /** Its own draft, opened with its line. */

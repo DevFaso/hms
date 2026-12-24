@@ -831,7 +831,7 @@
                                     | translate: { amount: formatCurrency(it.tariffUnitPrice ?? 0) }
                                 }}
                               </div>
-                            } @else {
+                            } @else if (isUnpricedLine(it)) {
                               <!-- QA D2703: an unpriced line priced by hand says why; the day report lists it. -->
                               <div
                                 class="cell-secondary"
@@ -841,7 +841,12 @@
                               </div>
                             }
                             <label class="line-edit-label" for="line-edit-override-reason"
-                              >{{ 'BILLING.OVERRIDE_REASON' | translate }}
+                              >{{
+                                (quantityReasonRequired(it)
+                                  ? 'BILLING.CHANGE_REASON'
+                                  : 'BILLING.OVERRIDE_REASON'
+                                ) | translate
+                              }}
                               @if (overrideReasonRequired(it)) {
                                 *
                               }
@@ -1073,6 +1078,9 @@
               </table>
             }
 
+            @if (linesLockedKey(inv); as locked) {
+              <p class="field-hint" data-testid="lines-locked">{{ locked | translate }}</p>
+            }
             @if (canEditLines(inv)) {
               <div class="line-form">
                 <!-- QA D3980 (r77): the act of the price list the line bills; without one it is never claimed. -->

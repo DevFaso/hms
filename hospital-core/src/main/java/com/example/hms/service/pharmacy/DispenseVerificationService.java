@@ -276,6 +276,19 @@ public class DispenseVerificationService {
         return ProductStrength.disagreement(rx.getMedicationName(), own);
     }
 
+    /**
+     * The one question asked before a product is handed over, a fill is prepared, an order is verified or sent to
+     * a partner pharmacy: an order whose name states another strength than its catalogue item is refused, whoever
+     * signed or verified it before, and the pharmacist asks the prescriber through the clarification request.
+     * {@code OrderedStrengthAgreementGuardTest} lists the paths that ask it.
+     */
+    public void refuseStrengthConflict(Prescription rx) {
+        strengthConflictOf(rx).ifPresent(conflict -> {
+            throw new com.example.hms.exception.BusinessException("pharmacy.r7.nameStrengthConflict",
+                conflict.named(), conflict.ofItem());
+        });
+    }
+
     /** The order's own item: linked, else the one its formulary code names at its hospital. */
     private MedicationCatalogItem ownItemOf(Prescription rx) {
         MedicationCatalogItem linked = prescribedItemOf(rx);

@@ -89,8 +89,9 @@ describe('BillingService', () => {
   });
 
   it('DELETEs with text response parsing (backend answers text/plain)', () => {
-    service.deleteInvoice('i1').subscribe((msg) => expect(msg).toBe('Invoice deleted'));
-    const req = httpMock.expectOne('/billing-invoices/i1');
+    service.deleteInvoice('i1', 'state-1').subscribe((msg) => expect(msg).toBe('Invoice deleted'));
+    const req = httpMock.expectOne((sent) => sent.url === '/billing-invoices/i1');
+    expect(req.request.params.get('seenState')).toBe('state-1');
     expect(req.request.method).toBe('DELETE');
     expect(req.request.responseType).toBe('text');
     req.flush('Invoice deleted');
