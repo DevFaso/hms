@@ -54,25 +54,39 @@ const MARKS: Readonly<Record<WatchState, string>> = {
   NOT_USED: '–',
 };
 
-interface Knot extends WatchFunctionState {
-  mark: string;
+/** A place on the graph, in hundredths of its width and height. */
+interface Point {
   x: number;
   y: number;
-  left: boolean;
-  first: boolean;
 }
 
-interface AgentNode {
+interface Knot extends WatchFunctionState, Point {
+  mark: string;
+  /** Its agent, where its line ends. */
+  to: Point;
+}
+
+interface AgentNode extends Point {
   name: WatchAgentName;
-  x: number;
   state: WatchState;
 }
+
+const MAIN: Point = { x: 50, y: 50 };
+/** The agents stand on both sides of the main agent, in turn, and their functions at the edges. */
+const AGENT_X = [31, 69] as const;
+const KNOT_X = [10, 90] as const;
+/** The graph from its first row to its last, leaving room for the name under the last function. */
+const FIRST_ROW = 6;
+const ROWS_SPAN = 88;
+/** A speaker this near the top has its sentence under it. */
+const BUBBLE_BELOW = 40;
 
 /** One sentence on the graph: who says it, and between which two places it travels. */
 interface Line {
   speaker: WatchAgentName | 'MAIN';
-  from: number;
-  to: number;
+  from: Point;
+  to: Point;
+  below: boolean;
   state: WatchState;
   function?: WatchFunctionName;
   textKey: string;
@@ -92,7 +106,7 @@ interface Step {
 }
 
 /**
- * The live watch: the main agent in the middle, a watch agent on each side with its functions, and the confirmed
+ * The live watch: the main agent in the middle, the watch agents on both sides with their functions, and the confirmed
  * findings by severity. Green is only said of a function somebody used today.
  */
 @Component({
@@ -137,32 +151,63 @@ export class WatchComponent {
     })),
   );
 
-  readonly knots = computed<Knot[]>(() => {
+  /** The agents that have a function, in the order the server lists them. */
+  private readonly names = computed<WatchAgentName[]>(() => [
+    ...new Set((this.overview()?.functions ?? []).map((entry) => entry.agent)),
+  ]);
+
+  /**
+   * Where everything stands: the agents on the two sides in turn, each side cut into one band per agent, and an
+   * agent's functions spread over its band.
+   */
+  private readonly layout = computed(() => {
     const functions = this.overview()?.functions ?? [];
-    return functions.map((entry) => {
-      const siblings = functions.filter((other) => other.agent === entry.agent);
-      const place = siblings.indexOf(entry);
-      const left = entry.agent === 'PHARMACY';
-      return {
-        ...entry,
-        mark: MARKS[entry.state],
-        left,
-        first: place === 0,
-        x: left ? 12 : 88,
-        y: 18 + place * 32,
+    const names = this.names();
+    const agents: AgentNode[] = [];
+    const knots: Knot[] = [];
+    names.forEach((name, index) => {
+      const side = index % 2;
+      const onSide = Math.ceil((names.length - side) / 2);
+      const band = ROWS_SPAN / onSide;
+      const start = FIRST_ROW + Math.floor(index / 2) * band;
+      const own = functions.filter((entry) => entry.agent === name);
+      const states = own.map((entry) => entry.state);
+      const agent: AgentNode = {
+        name,
+        x: AGENT_X[side],
+        y: start + band / 2,
+        state:
+          (['ISSUE', 'CHECKING', 'WORKING'] as const).find((s) => states.includes(s)) ?? 'NOT_USED',
       };
+      agents.push(agent);
+      own.forEach((entry, place) =>
+        knots.push({
+          ...entry,
+          mark: MARKS[entry.state],
+          x: KNOT_X[side],
+          y: start + (band * (place + 0.5)) / own.length,
+          to: agent,
+        }),
+      );
     });
+    return { agents, knots };
   });
 
-  readonly agents = computed<AgentNode[]>(() =>
-    (['PHARMACY', 'BILLING'] as const).map((name) => {
-      const states = this.knots()
-        .filter((knot) => knot.agent === name)
-        .map((knot) => knot.state);
-      const state =
-        (['ISSUE', 'CHECKING', 'WORKING'] as const).find((s) => states.includes(s)) ?? 'NOT_USED';
-      return { name, x: name === 'PHARMACY' ? 31 : 69, state };
-    }),
+  /** In the order the server lists the functions. */
+  readonly knots = computed<Knot[]>(() => {
+    const functions = (this.overview()?.functions ?? []).map((entry) => entry.function);
+    return [...this.layout().knots].sort(
+      (a, b) => functions.indexOf(a.function) - functions.indexOf(b.function),
+    );
+  });
+
+  readonly agents = computed<AgentNode[]>(() => this.layout().agents);
+
+  /** The most functions on one side: what the height of the graph has to hold. */
+  readonly graphRows = computed(() =>
+    Math.max(
+      ...[0, 1].map((side) => this.knots().filter((knot) => knot.x === KNOT_X[side]).length),
+    ),
   );
 
   /** One line per state, so each colour is drawn once: function to agent, agent to main agent. */
@@ -173,8 +218,10 @@ export class WatchComponent {
       path: [
         ...this.knots()
           .filter((knot) => knot.state === state)
-          .map((knot) => `M${knot.x} ${knot.y}L${knot.left ? 31 : 69} 50`),
-        ...agents.filter((agent) => agent.state === state).map((agent) => `M${agent.x} 50L50 50`),
+          .map((knot) => `M${knot.x} ${knot.y}L${knot.to.x} ${knot.to.y}`),
+        ...agents
+          .filter((agent) => agent.state === state)
+          .map((agent) => `M${agent.x} ${agent.y}L${MAIN.x} ${MAIN.y}`),
       ].join(''),
     }));
   });
@@ -232,8 +279,9 @@ export class WatchComponent {
     return this.agents().flatMap((agent) => {
       const line = (speaker: Line['speaker'], textKey: string, more: Partial<Line> = {}): Line => ({
         speaker,
-        from: speaker === 'MAIN' ? 50 : agent.x,
-        to: speaker === 'MAIN' ? agent.x : 50,
+        from: speaker === 'MAIN' ? MAIN : agent,
+        to: speaker === 'MAIN' ? agent : MAIN,
+        below: speaker !== 'MAIN' && agent.y < BUBBLE_BELOW,
         state: agent.state,
         textKey,
         ...more,
@@ -317,15 +365,19 @@ export class WatchComponent {
         { speaker: 'MAIN', textKey: 'WATCH.STEP.DISMISSED' },
       ];
     }
+    const once = finding.severity === 'HIGH' && finding.occurrences === 1;
     const failedOnce =
-      (finding.rule === 'SERVER_ERROR' || finding.rule === 'DATABASE_REFUSAL') &&
-      finding.severity === 'HIGH' &&
-      finding.occurrences === 1;
+      once && (finding.rule === 'SERVER_ERROR' || finding.rule === 'DATABASE_REFUSAL');
+    const brokeOnce = once && finding.rule === 'CHECK_FAILED';
     return [
       ...steps,
       {
         speaker: 'WATCH',
-        textKey: failedOnce ? 'WATCH.STEP.FAILED_ACTION' : 'WATCH.STEP.REPEATED',
+        textKey: failedOnce
+          ? 'WATCH.STEP.FAILED_ACTION'
+          : brokeOnce
+            ? 'WATCH.STEP.BROKE_ONCE'
+            : 'WATCH.STEP.REPEATED',
       },
       finding.fixedInPullRequest
         ? {

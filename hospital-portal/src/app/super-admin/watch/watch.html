@@ -38,7 +38,7 @@
             </li>
           </ul>
           <div class="graph-box">
-            <div class="graph">
+            <div class="graph" [style.--rows]="graphRows()">
               <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                 @for (edge of edges(); track edge.state) {
                   <path
@@ -52,11 +52,9 @@
                 <button
                   type="button"
                   class="knot"
-                  [class.left]="knot.left"
-                  [class.first]="knot.first"
                   [class.on]="selected()?.function === knot.function"
-                  [style.--along.%]="knot.x"
-                  [style.--across.%]="knot.y"
+                  [style.--x.%]="knot.x"
+                  [style.--y.%]="knot.y"
                   [attr.aria-pressed]="selected()?.function === knot.function"
                   [attr.data-testid]="'knot-' + knot.function"
                   (click)="pick(knot.function)"
@@ -69,7 +67,13 @@
                 </button>
               }
               @for (agent of agents(); track agent.name) {
-                <div class="agent" [style.--along.%]="agent.x" [attr.data-state]="agent.state">
+                <div
+                  class="agent"
+                  [style.--x.%]="agent.x"
+                  [style.--y.%]="agent.y"
+                  [attr.data-state]="agent.state"
+                  [attr.data-testid]="'agent-' + agent.name"
+                >
                   {{ agent.name | keyLabel: 'WATCH.AGENT.' }}
                 </div>
               }
@@ -83,7 +87,8 @@
                       [attr.data-state]="knot.state"
                       [style.--x.%]="knot.x"
                       [style.--y.%]="knot.y"
-                      [style.--to.%]="knot.left ? 31 : 69"
+                      [style.--to-x.%]="knot.to.x"
+                      [style.--to-y.%]="knot.to.y"
                       [style.animation-delay.ms]="$index * 450"
                       aria-hidden="true"
                     ></span>
@@ -96,15 +101,19 @@
                     <span
                       class="packet"
                       [attr.data-state]="turn.state"
-                      [style.--from.%]="turn.from"
-                      [style.--to.%]="turn.to"
+                      [style.--x.%]="turn.from.x"
+                      [style.--y.%]="turn.from.y"
+                      [style.--to-x.%]="turn.to.x"
+                      [style.--to-y.%]="turn.to.y"
                       aria-hidden="true"
                     ></span>
                   }
                   <p
                     class="bubble"
                     [class.main]="turn.speaker === 'MAIN'"
-                    [style.--along.%]="turn.from"
+                    [class.below]="turn.below"
+                    [style.--x.%]="turn.from.x"
+                    [style.--y.%]="turn.from.y"
                     aria-hidden="true"
                     data-testid="bubble"
                   >

@@ -1,13 +1,13 @@
 # Watch agents
 
-Agents that follow what people do in pharmacy and billing, and list the problems they confirm. On for the dev
+Agents that follow what people do in pharmacy, billing and prescribing, and list the problems they confirm. On for the dev
 environment only (`app.watch.enabled`, variable `WATCH_AGENTS_ENABLED`). Page: `/super-admin/watch`, super admin only.
 
 ## How it works
 
 1. `WatchActivityInterceptor` notes each finished request on a watched route: method, route pattern, response code, time
    taken. No patient, user, body or query string.
-2. Every 15 seconds the watch agents (`PharmacyWatchAgent`, `BillingWatchAgent`) report what looks wrong.
+2. Every 15 seconds the watch agents (`PharmacyWatchAgent`, `BillingWatchAgent`, `PrescribingWatchAgent`) report what looks wrong.
 3. The main agent (`MainWatchAgent`) asks the agent that reported it to check again after 30 seconds.
 4. Found again: confirmed, numbered, in the Excel file under its severity. Not found again: dismissed. Not used enough
    since: asked again later, and the function stays orange; after 24 hours it is dismissed. A refused request (4xx)
@@ -27,6 +27,8 @@ A second check only reads. It never repeats a person's action, so it cannot crea
 | Slow response | a success takes over 8 seconds | most of 3 or more later requests are slow too | Low |
 | Dispense without stock movement | a fill from a lot has no dispense movement of that lot within 30 seconds | still so when read again | High |
 | Duplicate payment | same invoice or fill, amount, method, reference and person within 15 seconds; for a counter sale, same pharmacy and buyer (or no buyer on either) within 5 seconds; a pharmacy payment or sale also has the same currency, whatever its case and spaces | still so when read again | Critical |
+| Medicine check broke | a check of the order being written throws: the order goes on without it (`CdsRuleEngine`) | at the second check, whether or not it breaks again | High |
+| Signed without signature | a prescription has a signing time but no signer or no digest | still so when read again | High |
 
 A payment a patient declared is compared with the ones declared beside it when it is confirmed, however late.
 A database refusal is an issue of its own, apart from a server error on the same route, and keeps the 400 people
@@ -37,6 +39,12 @@ so correct the record first; a dismissed payment is reported again only if it th
 How often each function worked today is kept in `platform.watch_uses` (V771): each server adds its own count at every
 round and when it stops, so a deployment no longer shows every function as unused.
 
+The prescribing agent follows prescriptions, refills and the medicine checks. A check that broke is named by its fixed
+code (for instance `adult-paracetamol`), shown where a request has its route; it has no response code, because no request
+was answered wrongly. Of a prescription the agent reads the signing time and whether the signer and the digest are
+there, never the medicine, the dose or the patient. Whether the prescriber reviewed the warnings is not recorded on the
+order, so no rule can read it.
+
 These are fixed rules. No AI model is called and nothing leaves the server. To find a duplicate, the payment rule compares
 who paid, who recorded it and the reference typed; a finding keeps none of them, only the ids of the two payments.
 
@@ -44,9 +52,8 @@ who paid, who recorded it and the reference typed; a finding keeps none of them,
 
 - Requests are seen, not clicks that send nothing or errors that stay in the browser.
 - Not watched: billing settings (`/billing`), patient insurance (`/patient-insurances`), the patient portal
-  (`/me/patient`), the reception desk (`/reception`), prescriptions (`/prescriptions`, `/refills`), medication history
-  (`/medication-history`), and the pharmacy directories (`/pharmacies`, `/pharmacy-registry`). A test fails when a new
-  pharmacy or billing route is neither watched nor listed here.
+  (`/me/patient`), the reception desk (`/reception`), and the pharmacy directories (`/pharmacies`,
+  `/pharmacy-registry`). A test fails when a new pharmacy or billing route is neither watched nor listed here.
 - A repeat the cashier confirmed on purpose within 15 seconds is listed too: the confirmation is not stored.
 - A stock movement has no link to its dispense, so two dispenses of one lot within 30 seconds can hide a missing one.
 - When rounds stop for a while, the log keeps the first and the last 99 unread failures of each route, and the last 5,000
@@ -57,8 +64,8 @@ who paid, who recorded it and the reference typed; a finding keeps none of them,
 
 ## Turning it on in production
 
-Install the version that brings V750 to V753 while the cash desk and the pharmacy are quiet: each builds an index, and
-waits for the payments or dispenses being saved while new ones wait behind it.
+Install the version that brings V750 to V753 and V772 while the cash desk, the pharmacy and prescribing are quiet: each
+builds an index, and waits for the payments, dispenses or prescriptions being saved while new ones wait behind it.
 
 Then set `WATCH_AGENTS_ENABLED=true` on the backend service. The tables (V745, V771) are already there; the page shows
 that the agents are off until then.

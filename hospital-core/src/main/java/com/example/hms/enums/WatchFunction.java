@@ -10,7 +10,10 @@ public enum WatchFunction {
     PHARMACY_SALES(WatchAgentName.PHARMACY),
     INVOICES(WatchAgentName.BILLING),
     CASH_DESK(WatchAgentName.BILLING),
-    INSURER_CLAIMS(WatchAgentName.BILLING);
+    INSURER_CLAIMS(WatchAgentName.BILLING),
+    PRESCRIPTIONS(WatchAgentName.PRESCRIBING),
+    REFILLS(WatchAgentName.PRESCRIBING),
+    MEDICINE_CHECKS(WatchAgentName.PRESCRIBING);
 
     private static final Map<String, WatchFunction> ROOTS = Map.ofEntries(
         Map.entry("/pharmacy/dispense", DISPENSING),
@@ -29,7 +32,12 @@ public enum WatchFunction {
         Map.entry("/pharmacy/claims", INSURER_CLAIMS),
         Map.entry("/cash-sessions", CASH_DESK),
         Map.entry("/invoices", INVOICES),
-        Map.entry("/invoice-items", INVOICES));
+        Map.entry("/invoice-items", INVOICES),
+        Map.entry("/prescriptions", PRESCRIPTIONS),
+        Map.entry("/medication-history", PRESCRIPTIONS),
+        Map.entry("/refills", REFILLS),
+        Map.entry("/cds-services", MEDICINE_CHECKS),
+        Map.entry("/cds-acknowledgements", MEDICINE_CHECKS));
 
     private final WatchAgentName agent;
 

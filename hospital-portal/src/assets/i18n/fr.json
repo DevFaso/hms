@@ -1154,7 +1154,8 @@
     "AGENT": {
       "MAIN": "Agent principal",
       "PHARMACY": "Pharmacie",
-      "BILLING": "Facturation"
+      "BILLING": "Facturation",
+      "PRESCRIBING": "Prescription"
     },
     "FUNCTION": {
       "DISPENSING": "Dispensation",
@@ -1162,7 +1163,10 @@
       "PHARMACY_SALES": "Ventes de pharmacie",
       "INVOICES": "Factures",
       "CASH_DESK": "Caisse",
-      "INSURER_CLAIMS": "Bordereaux assureurs"
+      "INSURER_CLAIMS": "Bordereaux assureurs",
+      "PRESCRIPTIONS": "Ordonnances",
+      "REFILLS": "Renouvellements",
+      "MEDICINE_CHECKS": "Contrôles des médicaments"
     },
     "STATE": {
       "WORKING": "Fonctionne",
@@ -1182,7 +1186,9 @@
       "DATABASE_REFUSAL": "La base de données a refusé ce que le serveur voulait enregistrer.",
       "SLOW_RESPONSE": "Une action a réussi, mais trop lentement.",
       "DISPENSE_WITHOUT_STOCK_MOVEMENT": "Une dispensation a été enregistrée, mais aucune sortie de stock ne l’accompagne.",
-      "DUPLICATE_PAYMENT": "Le même paiement a été enregistré deux fois en quelques secondes."
+      "DUPLICATE_PAYMENT": "Le même paiement a été enregistré deux fois en quelques secondes.",
+      "CHECK_FAILED": "Un contrôle de médicament est tombé en panne, et l’ordonnance a continué sans lui.",
+      "SIGNED_WITHOUT_SIGNATURE": "Une ordonnance porte une heure de signature, mais le signataire ou la preuve de signature manque."
     },
     "SPEAKER": {
       "WATCH": "Agent de surveillance",
@@ -1200,7 +1206,8 @@
       "RESOLVED_IN": "Marqué comme corrigé dans la PR {{ number }}.",
       "ALL_GOOD": "Tout ce que je suis fonctionne.",
       "NOTHING_SEEN": "Personne n’a utilisé mes fonctions aujourd’hui.",
-      "NOTED": "Bien noté."
+      "NOTED": "Bien noté.",
+      "BROKE_ONCE": "Vérifié : la panne a eu lieu une fois, et une fois suffit pour l’enregistrer."
     },
     "COLUMN": {
       "NUMBER": "N°",

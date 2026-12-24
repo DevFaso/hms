@@ -12,6 +12,9 @@ import java.time.LocalDateTime;
 public record WatchActivity(WatchFunction function, String method, boolean readsOnly, String route, int status,
                             WatchRule fault, long durationMs, LocalDateTime at) {
 
+    /** The status of what is no request, and so was answered nothing: a medicine check that broke. */
+    static final int NO_ANSWER = 0;
+
     boolean failed() {
         return fault != null;
     }

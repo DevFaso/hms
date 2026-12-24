@@ -94,6 +94,64 @@ describe('WatchComponent', () => {
     fixture.destroy();
   }));
 
+  it('gives a third agent its own place, with its functions around it', fakeAsync(() => {
+    service.overview.and.returnValue(
+      of(
+        overview({
+          functions: [
+            ...overview().functions,
+            { agent: 'PRESCRIBING', function: 'PRESCRIPTIONS', state: 'WORKING', usesToday: 5 },
+            { agent: 'PRESCRIBING', function: 'REFILLS', state: 'NOT_USED', usesToday: 0 },
+            { agent: 'PRESCRIBING', function: 'MEDICINE_CHECKS', state: 'ISSUE', usesToday: 2 },
+          ],
+          findings: [
+            finding({
+              id: 'f-9',
+              function: 'MEDICINE_CHECKS',
+              agent: 'PRESCRIBING',
+              rule: 'CHECK_FAILED',
+              severity: 'HIGH',
+              occurrences: 1,
+              httpMethod: 'CHECK',
+              route: 'adult-paracetamol',
+              responseCode: null,
+            }),
+          ],
+        }),
+      ),
+    );
+    const el = open();
+    const page = fixture.componentInstance;
+
+    expect(page.agents().map((agent) => [agent.name, agent.x])).toEqual([
+      ['PHARMACY', 31],
+      ['BILLING', 69],
+      ['PRESCRIBING', 31],
+    ]);
+    const places = [...page.knots(), ...page.agents()].map((place) => `${place.x}:${place.y}`);
+    expect(new Set(places).size).withContext('no two share a place').toBe(places.length);
+    for (const knot of page.knots()) {
+      const agent = page.agents().find((candidate) => candidate.name === knot.agent)!;
+      expect(knot.to).withContext(knot.function).toEqual(agent);
+      const nearest = page
+        .agents()
+        .filter((candidate) => candidate.x === agent.x)
+        .sort((one, other) => Math.abs(knot.y - one.y) - Math.abs(knot.y - other.y))[0];
+      expect(nearest.name).withContext('nearer its own agent than another').toBe(knot.agent);
+    }
+    expect(page.graphRows()).withContext('six functions on the fuller side').toBe(6);
+    expect(el.querySelector('[data-testid="agent-PRESCRIBING"]')!.getAttribute('data-state')).toBe(
+      'ISSUE',
+    );
+    expect(page.steps(page.overview()!.findings[0]).map((step) => step.textKey)).toEqual([
+      'WATCH.RULE.CHECK_FAILED',
+      'WATCH.STEP.ASK',
+      'WATCH.STEP.BROKE_ONCE',
+      'WATCH.STEP.CONFIRMED',
+    ]);
+    fixture.destroy();
+  }));
+
   it('shows the agents talking in turn, and stops moving when asked', fakeAsync(() => {
     service.overview.and.returnValue(
       of(
