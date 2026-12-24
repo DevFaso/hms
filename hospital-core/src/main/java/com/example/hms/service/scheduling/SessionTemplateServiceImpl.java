@@ -332,10 +332,12 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
             throw new ResourceNotFoundException("staff.notFound", requestedStaffId);
         }
         UUID owner = templateRepository.findStaffIdByIdAndHospitalId(id, hospitalId).orElse(null);
-        java.util.stream.Stream.of(owner, requestedStaffId)
-            .filter(java.util.Objects::nonNull)
-            .distinct().sorted(java.util.Comparator.comparing(UUID::toString))
-            .forEach(staffRepository::findLockedById);
+        List<UUID> practitioners = java.util.stream.Stream.of(owner, requestedStaffId)
+            .filter(java.util.Objects::nonNull).distinct().toList();
+        if (!practitioners.isEmpty()) {
+            // Every record of theirs, as a booking at another hospital takes them (review of #1788).
+            staffRepository.lockAllOfSamePeople(practitioners);
+        }
         if (!java.util.Objects.equals(templateRepository.findStaffIdByIdAndHospitalId(id, hospitalId).orElse(null), owner)) {
             // Moved to another practitioner while this edit waited: the edit is rolled back (409 concurrent
             // modification) and the caller reloads, in a fresh transaction that locks the new owner first.
