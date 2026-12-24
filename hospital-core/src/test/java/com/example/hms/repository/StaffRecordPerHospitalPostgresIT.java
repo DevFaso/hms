@@ -309,6 +309,10 @@ class StaffRecordPerHospitalPostgresIT {
         }
         row.putAll(given);
         row.put("id", id);
+        if (jdbc.queryForObject("SELECT count(*) FROM information_schema.columns WHERE table_schema = ? AND "
+                + "table_name = ? AND column_name = 'version'", Integer.class, schema, table) == 1) {
+            row.putIfAbsent("version", 0);
+        }
         seeded(() -> jdbc.update("INSERT INTO " + schema + "." + table + " (" + String.join(", ", row.keySet())
             + ") VALUES (" + String.join(", ", java.util.Collections.nCopies(row.size(), "?")) + ")",
             row.values().toArray()));
@@ -376,5 +380,107 @@ class StaffRecordPerHospitalPostgresIT {
             Integer.class, atB)).isEqualTo(1);
         assertThat(ClinicianBookings.onDay(appointments, atB, LocalDate.of(2026, 7, 16), null)).singleElement()
             .satisfies(time -> assertThat(time.getPatient()).as("a taken time, no patient").isNull());
+    }
+
+    @Autowired private jakarta.persistence.EntityManager entities;
+
+    /** What was done at hospital A under the record that is now of hospital B, each saved with one of its own changes. */
+    private java.util.Map<Class<? extends com.example.hms.model.WorkOfStaff>, UUID> workOfTheMovedRecord() {
+        UUID patient = plant("clinical", "patients", java.util.Map.of("first_name", "Awa", "last_name", "Fixture",
+            "is_active", true, "user_id", person));
+        UUID assignment = plant("security", "user_role_hospital_assignment", java.util.Map.of("user_id", person,
+            "hospital_id", hospitalA, "is_active", true, "role_id", jdbc.queryForObject(
+                "SELECT id FROM security.roles WHERE code = 'ROLE_DOCTOR'", UUID.class)));
+        UUID test = plant("lab", "lab_test_definitions", java.util.Map.of("hospital_id", hospitalA, "is_active", true));
+        UUID treatment = plant("clinical", "treatments", java.util.Map.of(
+            "hospital_id", hospitalA, "assignment_id", assignment,
+            "active", true));
+        java.util.Map<String, Object> theirs = java.util.Map.of("patient_id", patient, "staff_id", atB, "hospital_id",
+            hospitalA, "assignment_id", assignment);
+        UUID visit = plant("clinical", "encounters", with(theirs, "encounter_type", "OUTPATIENT", "status", "IN_PROGRESS"));
+        java.util.Map<Class<? extends com.example.hms.model.WorkOfStaff>, UUID> work = new java.util.LinkedHashMap<>();
+        work.put(com.example.hms.model.Encounter.class, visit);
+        work.put(com.example.hms.model.Prescription.class, plant("clinical", "prescriptions",
+            with(theirs, "encounter_id", visit, "status", "SIGNED")));
+        work.put(com.example.hms.model.Appointment.class, plant("clinical", "appointments", with(theirs, "status",
+            "SCHEDULED", "start_time", java.time.LocalTime.of(9, 0), "end_time", java.time.LocalTime.of(9, 30))));
+        work.put(LabOrder.class, plant("lab", "lab_orders", java.util.Map.ofEntries(
+            java.util.Map.entry("patient_id", patient), java.util.Map.entry("ordering_staff_id", atB),
+            java.util.Map.entry("hospital_id", hospitalA), java.util.Map.entry("assignment_id", assignment),
+            java.util.Map.entry("lab_test_definition_id", test), java.util.Map.entry("encounter_id", visit),
+            java.util.Map.entry("status", "ORDERED"), java.util.Map.entry("order_channel", "PORTAL"),
+            java.util.Map.entry("priority", "ROUTINE"), java.util.Map.entry("primary_diagnosis_code", "R73"))));
+        work.put(com.example.hms.model.EncounterTreatment.class, plant("clinical", "encounter_treatments",
+            java.util.Map.of("encounter_id", visit, "staff_id", atB, "treatment_id", treatment)));
+        return work;
+    }
+
+    private static java.util.Map<String, Object> with(java.util.Map<String, Object> row, Object... more) {
+        java.util.Map<String, Object> all = new java.util.HashMap<>(row);
+        for (int i = 0; i < more.length; i += 2) {
+            all.put((String) more[i], more[i + 1]);
+        }
+        return all;
+    }
+
+    private static void change(Object work) {
+        switch (work) {
+            case com.example.hms.model.Encounter visit -> visit.setNotes("Relu");
+            case com.example.hms.model.Prescription order -> order.setNotes("Relu");
+            case com.example.hms.model.Appointment booking -> booking.setNotes("Relu");
+            case LabOrder order -> order.setNotes("Relu");
+            case com.example.hms.model.EncounterTreatment act -> act.setNotes("Relu");
+            default -> throw new IllegalStateException(work.getClass().getName());
+        }
+    }
+
+    private static void giveTo(Object work, com.example.hms.model.Staff record) {
+        switch (work) {
+            case com.example.hms.model.Encounter visit -> visit.setStaff(record);
+            case com.example.hms.model.Prescription order -> order.setStaff(record);
+            case com.example.hms.model.Appointment booking -> booking.setStaff(record);
+            case LabOrder order -> order.setOrderingStaff(record);
+            case com.example.hms.model.EncounterTreatment act -> act.setStaff(record);
+            default -> throw new IllegalStateException(work.getClass().getName());
+        }
+    }
+
+    @Test
+    @DisplayName("review of #1807: the work of a record since moved is still updated at its hospital; no other record of "
+        + "another hospital is written on it")
+    void theWorkOfAMovedRecordIsStillUpdated() {
+        UUID stranger = record(account(), hospitalB, "LIC-X" + tag(UUID.randomUUID()), 1);
+        TransactionTemplate transaction = new TransactionTemplate(transactions);
+
+        workOfTheMovedRecord().forEach((type, id) -> {
+            transaction.executeWithoutResult(status -> {
+                Object work = entities.find(type, id);
+                change(work);
+                entities.flush();
+                entities.clear();
+                assertThat(entities.createQuery("SELECT w.notes FROM " + type.getSimpleName() + " w WHERE w.id = :id",
+                    String.class).setParameter("id", id).getSingleResult()).as(type.getSimpleName()).isEqualTo("Relu");
+            });
+            assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+                giveTo(entities.find(type, id), staff.findById(stranger).orElseThrow());
+                entities.flush();
+            })).as("%s given to a record of another hospital", type.getSimpleName())
+                .hasStackTraceContaining("IllegalStateException");
+        });
+    }
+
+    @Test
+    @DisplayName("review of #1807: a new row is still written by a record of its hospital only")
+    void newWorkIsWrittenByARecordOfItsHospital() {
+        UUID visit = workOfTheMovedRecord().get(com.example.hms.model.Encounter.class);
+        TransactionTemplate transaction = new TransactionTemplate(transactions);
+
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+            var read = entities.find(com.example.hms.model.Encounter.class, visit);
+            entities.persist(com.example.hms.model.Prescription.builder().patient(read.getPatient()).staff(read.getStaff())
+                .encounter(read).hospital(read.getHospital()).assignment(read.getAssignment())
+                .medicationName("Paracetamol").build());
+            entities.flush();
+        })).hasStackTraceContaining("Staff.hospital must match Prescription.hospital");
     }
 }
