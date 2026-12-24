@@ -22,20 +22,21 @@ public class WatchAgentScheduler {
     public void run() {
         try {
             mainAgent.round();
-            mainAgent.saveUses();
         } catch (RuntimeException ex) {
             // The agents watch the hospital's work; a round that fails must never get in its way.
             log.warn("[WATCH] Round failed: {}", ex.getMessage(), ex);
         }
+        // Whatever the round did: its failure must not cost the day's counts.
+        saveLastUses();
     }
 
-    /** A deployment stops the server between two rounds: what succeeded since the last one still counts. */
+    /** Also when a deployment stops the server between two rounds: what succeeded since the last one still counts. */
     @PreDestroy
     void saveLastUses() {
         try {
             mainAgent.saveUses();
         } catch (RuntimeException ex) {
-            log.warn("[WATCH] The last counts were not saved: {}", ex.getMessage());
+            log.warn("[WATCH] The counts were not saved: {}", ex.getMessage());
         }
     }
 }

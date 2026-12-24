@@ -1174,15 +1174,19 @@
       "LAB_ORDERS": "Demandes et prélèvements",
       "LAB_RESULTS": "Résultats de laboratoire",
       "LAB_BENCH": "Automates et contrôle qualité",
-      "ADMISSIONS": "Admissions",
+      "ADMISSIONS": "Admissions et protocoles de soins",
       "DISCHARGES": "Sorties",
       "TRANSFERS": "Transferts",
       "BLOOD_STOCK": "Stock et groupes sanguins",
       "BLOOD_REQUESTS": "Demandes de sang",
+<<<<<<< HEAD
       "TRANSFUSIONS": "Transfusions",
       "SIGNING_IN": "Connexion et déconnexion",
       "SECOND_STEP": "Deuxième étape de connexion",
       "ACCOUNT_ACCESS": "Mots de passe et accès au compte"
+=======
+      "TRANSFUSIONS": "Transfusions au lit du patient"
+>>>>>>> feat/watch-agent-blood-bank
     },
     "STATE": {
       "WORKING": "Fonctionne",

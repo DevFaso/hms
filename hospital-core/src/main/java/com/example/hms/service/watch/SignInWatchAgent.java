@@ -43,7 +43,9 @@ public class SignInWatchAgent extends WatchAgent {
 
     @Override
     List<WatchSignal> readRecords(LocalDateTime from, LocalDateTime to) {
-        List<LocalDateTime> locks = activityLog.locksBetween(to.minus(BURST_WINDOW), to);
+        // A lock is noted once it happened: unlike a record, it has no transaction still finishing to wait for.
+        LocalDateTime now = to.plus(SETTLE);
+        List<LocalDateTime> locks = activityLog.locksBetween(now.minus(BURST_WINDOW), now);
         if (locks.size() < BURST) {
             return List.of();
         }

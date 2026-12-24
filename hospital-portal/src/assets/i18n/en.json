@@ -1174,15 +1174,19 @@
       "LAB_ORDERS": "Lab orders and samples",
       "LAB_RESULTS": "Lab results",
       "LAB_BENCH": "Instruments and quality control",
-      "ADMISSIONS": "Admissions",
+      "ADMISSIONS": "Admissions and order sets",
       "DISCHARGES": "Discharges",
       "TRANSFERS": "Transfers",
       "BLOOD_STOCK": "Blood stock and groups",
       "BLOOD_REQUESTS": "Blood requests",
+<<<<<<< HEAD
       "TRANSFUSIONS": "Transfusions",
       "SIGNING_IN": "Signing in and out",
       "SECOND_STEP": "Second step of sign-in",
       "ACCOUNT_ACCESS": "Passwords and account access"
+=======
+      "TRANSFUSIONS": "Bedside transfusions"
+>>>>>>> feat/watch-agent-blood-bank
     },
     "STATE": {
       "WORKING": "Working",

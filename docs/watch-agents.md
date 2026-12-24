@@ -91,7 +91,8 @@ who paid, who recorded it and the reference typed; a finding keeps none of them,
   other requests: no failing route is lost, but an older slow response can be.
 - The day's counts and the findings are shared by every instance. The recent requests are not: each instance reports the
   failures it answered itself and checks again with its own requests, so a second check can take longer where several
-  instances run. A server that is killed loses the successes of its last round, 15 seconds at most.
+  instances run. An instance adds its count when it runs a round, also a round that failed, and when it stops; a server that
+  is killed loses what succeeded since then.
 
 ## Turning it on in production
 
