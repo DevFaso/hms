@@ -29,7 +29,7 @@ A second check only reads. It never repeats a person's action, so it cannot crea
 | Slow response | a success takes over 8 seconds | most of 3 or more later requests are slow too | Low |
 | Dispense without stock movement | a fill from a lot has no dispense movement of that lot within 30 seconds | still so when read again | High |
 | Duplicate payment | same invoice or fill, amount, method, reference and person within 15 seconds; for a counter sale, same pharmacy and buyer (or no buyer on either) within 5 seconds; a pharmacy payment or sale also has the same currency, whatever its case and spaces | still so when read again | Critical |
-| Medicine check broke | a check of the order being written throws: the order goes on without it (`CdsRuleEngine`) | at the second check, whether or not it breaks again | High |
+| Medicine check broke | a check of the order being written throws (`CdsRuleEngine`); whether that order was held or went on depends on the check, and the finding does not say | at the second check, whether or not it breaks again | High |
 | Signed without signature | a prescription has a signing time but no signer or no digest | still so when read again | High |
 | Critical result without alert | a released lab result is flagged critical and has no alert stamp | still so when read again | Critical |
 | Closed stay holds a bed | a stay that was discharged, cancelled, or closed by a death or in error still has an open bed stay | still so when read again | High |
@@ -41,8 +41,8 @@ got. "Mark as fixed" closes an issue and can name the pull request that fixed it
 there; it is in the Excel file. What failed before it opens no new one. A payment or a dispense is reported once only,
 so correct the record first; a dismissed payment is reported again only if it then repeats another one.
 
-How often each function worked today is kept in `platform.watch_uses` (V771): each server adds its own count at every
-round and when it stops, so a deployment no longer shows every function as unused.
+How often each function worked today is kept in `platform.watch_uses` (V771): each server adds its own count every
+15 seconds and when it stops, so a deployment no longer shows every function as unused.
 
 The prescribing agent follows prescriptions, refills and the medicine checks. A check that broke is named by its fixed
 code (for instance `adult-paracetamol`), shown where a request has its route; it has no response code, because no request
@@ -54,8 +54,11 @@ The laboratory agent follows lab orders and samples, lab results and cultures, a
 quality control, the analyser link). The release of a critical result writes its alert and the stamp
 `critical_notified_at` with the result; a released result flagged critical without that stamp reached the chart and
 nobody was told. The agent reads the release time, the flag and the stamp, never the test, the value or the patient. A
-result that is critical only by its test definition's limits, with no flag, is not read. The lab settings
-(`/lab-test-definitions`, `/lab-reflex-rules`) are not watched.
+result that is critical only by its test definition's limits, with no flag, is not read. The stamp says that the alert
+step ran with the release, not who was reached: where the prescriber has no account the step tells the nurse in charge
+and the cover and stamps all the same, and whether anybody answered is the escalation sweep's matter, not the agent's.
+The lab settings (`/lab-test-definitions`, `/lab-reflex-rules`), a patient's own results
+(`/patients/{patientId}/lab-results`) and the platform's list of lab orders (`/super-admin/lab-orders`) are not watched.
 
 The stays agent follows admissions and order sets, discharges and transfers. Closing a stay ends its bed stay in the
 same transaction; one left open keeps the bed from the next patient. This rule reads every open bed stay, whenever its
@@ -82,8 +85,8 @@ who paid, who recorded it and the reference typed; a finding keeps none of them,
   other requests: no failing route is lost, but an older slow response can be.
 - The day's counts and the findings are shared by every instance. The recent requests are not: each instance reports the
   failures it answered itself and checks again with its own requests, so a second check can take longer where several
-  instances run. An instance adds its count when it runs a round, also a round that failed, and when it stops; a server that
-  is killed loses what succeeded since then.
+  instances run. Every instance adds its own count on its own schedule, whichever instance runs the round and whatever
+  the round did, and once more when it stops; a server that is killed loses what succeeded since its last save.
 
 ## Turning it on in production
 
