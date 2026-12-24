@@ -511,7 +511,7 @@ export class AdmissionsComponent implements OnInit {
   takeHomeUnsigned = signal<PrescriptionResponse[]>([]);
   takeHomeLoading = signal(false);
   /** QA R117-I-04: the doctor confirmed the discharge with urgent alerts still open. */
-  readonly confirmOpenAlerts = signal(false);
+  readonly confirmedOpenAlerts = signal<readonly string[]>([]);
   /** Moves with each refused discharge: the open alerts are read again. */
   readonly dischargeRefusals = signal(0);
   /** The earliest follow-up date the dialog offers. */
@@ -1073,7 +1073,7 @@ export class AdmissionsComponent implements OnInit {
 
   /* ── Discharge ── */
   confirmDischarge(a: AdmissionResponse): void {
-    this.confirmOpenAlerts.set(false);
+    this.confirmedOpenAlerts.set([]);
     this.dischargeRefusals.set(0);
     this.dischargingAdm.set(a);
     this.loadStaffFor(a.hospitalId);
@@ -1156,7 +1156,9 @@ export class AdmissionsComponent implements OnInit {
             : this.dischargeForm.dischargeInstructions,
         dischargingProviderId: this.dischargeForm.dischargingProviderId,
         ...this.dischargeFollowUp(),
-        ...(this.confirmOpenAlerts() ? { confirmOpenAlerts: true } : {}),
+        ...(this.confirmedOpenAlerts().length
+          ? { confirmedOpenAlerts: this.confirmedOpenAlerts() }
+          : {}),
       })
       .subscribe({
         next: () => {

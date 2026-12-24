@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { AdmissionsComponent } from './admissions';
 import { AdmissionResponse, AdmissionService } from '../services/admission.service';
@@ -155,7 +155,7 @@ describe('AdmissionsComponent submit buttons say why they refuse (QA D1124)', ()
   it('QA R117-I-04: open urgent alerts are listed, confirmed once, and the confirmation is sent', async () => {
     const fixture = mount();
     const openAlerts = spyOn(TestBed.inject(DischargeService), 'openAlerts').and.returnValue(
-      of([{ id: 'al-1', label: 'Post-partum', message: 'TA 165/112', raisedAt: null }]),
+      of([{ key: 'al-1', label: 'Post-partum', message: 'TA 165/112', raisedAt: null }]),
     );
     const cmp = fixture.componentInstance;
     cmp.confirmDischarge(stay);
@@ -183,7 +183,32 @@ describe('AdmissionsComponent submit buttons say why they refuse (QA D1124)', ()
 
     box.click();
     fixture.detectChanges();
+    // Another alert is raised before the discharge is sent: the server refuses, the dialog lists it and asks again.
+    openAlerts.and.returnValue(
+      of([
+        { key: 'al-1', label: 'Post-partum', message: 'TA 165/112', raisedAt: null },
+        { key: 'al-2', label: 'NEWS2', message: 'NEWS2 9', raisedAt: null },
+      ]),
+    );
+    admissions.discharge.and.returnValue(throwError(() => new Error('refused')));
     discharge.click();
-    expect(admissions.discharge.calls.mostRecent().args[1]['confirmOpenAlerts']).toBeTrue();
+    expect(admissions.discharge.calls.mostRecent().args[1]['confirmedOpenAlerts']).toEqual([
+      'al-1',
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(dialog.textContent).toContain('NEWS2 9');
+    admissions.discharge.calls.reset();
+    discharge.click();
+    expect(admissions.discharge).withContext('the new alert').not.toHaveBeenCalled();
+
+    dialog.querySelector<HTMLInputElement>('#discharge-confirm-alerts')!.click();
+    fixture.detectChanges();
+    discharge.click();
+    expect(admissions.discharge.calls.mostRecent().args[1]['confirmedOpenAlerts']).toEqual([
+      'al-1',
+      'al-2',
+    ]);
   });
 });

@@ -30,14 +30,14 @@ public final class CommittedActivityAudit {
      * discharge is never counted twice. Ids only, no free text.
      */
     public static void discharged(AuditEventLogService audit, Admission stay) {
-        discharged(audit, stay, 0);
+        discharged(audit, stay, java.util.List.of());
     }
 
     /**
-     * As above; {@code openAlerts}: how many urgent alerts nobody had acknowledged when the clinician confirmed the
-     * discharge (QA R117). The same one row says so.
+     * As above; {@code confirmedOpenAlerts}: the urgent alerts nobody had acknowledged that the clinician was shown
+     * and confirmed with the discharge (QA R117). The same one row says how many, and names them by their ids.
      */
-    public static void discharged(AuditEventLogService audit, Admission stay, int openAlerts) {
+    public static void discharged(AuditEventLogService audit, Admission stay, java.util.List<String> confirmedOpenAlerts) {
         if (audit == null || stay == null) {
             return;
         }
@@ -50,9 +50,10 @@ public final class CommittedActivityAudit {
             .patientId(stay.getPatient() == null ? null : stay.getPatient().getId())
             .hospitalId(hospital == null ? null : hospital.getId())
             .hospitalName(hospital == null ? null : hospital.getName())
-            .eventDescription(openAlerts > 0
-                ? "Stay discharged with urgent alerts not acknowledged (" + openAlerts + "), confirmed by the discharging physician"
-                : "Stay discharged")
+            .eventDescription(confirmedOpenAlerts.isEmpty() ? "Stay discharged"
+                : "Stay discharged with urgent alerts not acknowledged (" + confirmedOpenAlerts.size()
+                    + "), confirmed by the discharging physician")
+            .details(confirmedOpenAlerts.isEmpty() ? null : java.util.Map.of("confirmedOpenAlerts", confirmedOpenAlerts))
             .build());
     }
 

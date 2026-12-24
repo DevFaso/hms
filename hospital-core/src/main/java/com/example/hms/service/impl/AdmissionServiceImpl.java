@@ -467,8 +467,8 @@ public class AdmissionServiceImpl implements AdmissionService {
         // source of its diagnosis, and the dialog's instructions go into it.
         String dischargeDiagnosis = stayEncounters.dischargeDiagnosisOfStay(admission,
             request.getDischargeDiagnosis(), request.getDischargeInstructions());
-        int alertsLeftOpen = openAlerts == null ? 0 : openAlerts.requireConfirmed(admission.getPatient().getId(),
-            admission.getHospital().getId(), request.getConfirmOpenAlerts());
+        List<String> alertsLeftOpen = openAlerts == null ? List.of() : openAlerts.requireConfirmed(admission.getPatient().getId(),
+            admission.getHospital().getId(), request.getConfirmedOpenAlerts());
 
         admission.discharge(
             request.getDischargeDisposition(),

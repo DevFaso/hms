@@ -189,8 +189,8 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
         // The stays were read before their locks were held: each is read again now, so what another
         // writer (an HL7 transfer) committed meanwhile is kept and not overwritten by an earlier copy.
         openStays.forEach(entityManager::refresh);
-        int alertsLeftOpen = openAlerts == null ? 0 : openAlerts.requireConfirmed(registration.getPatient().getId(),
-            registration.getHospital().getId(), decision.getConfirmOpenAlerts());
+        List<String> alertsLeftOpen = openAlerts == null ? List.of() : openAlerts.requireConfirmed(registration.getPatient().getId(),
+            registration.getHospital().getId(), decision.getConfirmedOpenAlerts());
 
         registration.markDischarged();
         registrationRepository.save(registration);
@@ -309,8 +309,13 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
     @Override
     @Transactional(readOnly = true)
     public List<DischargeApprovalResponseDTO> getActiveForPatient(UUID patientId) {
+        // As getApprovalOrThrow: the requests of the acting hospital only.
+        UUID acting = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobal();
         List<DischargeApproval> approvals = dischargeApprovalRepository.findActiveForPatient(patientId, ACTIVE_STATUSES);
-        return approvals.stream().map(mapper::toResponse).toList();
+        return approvals.stream()
+            .filter(approval -> acting == null
+                || (approval.getHospital() != null && acting.equals(approval.getHospital().getId())))
+            .map(mapper::toResponse).toList();
     }
 
     @Override

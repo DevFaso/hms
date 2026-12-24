@@ -20,13 +20,14 @@ export interface DischargeApprovalDecision {
   doctorNote?: string;
   rejectionReason?: string;
   dischargeDiagnosis?: string;
-  /** QA R117: the doctor read the patient's open urgent alerts and discharges all the same. */
-  confirmOpenAlerts?: boolean;
+  /** QA R117: the keys of the open urgent alerts the doctor was shown, and discharges with all the same. */
+  confirmedOpenAlerts?: readonly string[];
 }
 
 /** QA R117: an urgent alert of the patient nobody has acknowledged, worded by the server. */
 export interface DischargeOpenAlert {
-  id: string;
+  /** Names the alert as it reads now; a worse reading of the same alert has another key. */
+  key: string;
   /** The kind of alert, in the reader's language. */
   label: string | null;
   message: string | null;

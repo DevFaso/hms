@@ -22,12 +22,13 @@ import { ServerTimePipe } from '../pipes/server-time.pipe';
 
 /**
  * QA R117-I-04: the patient's urgent alerts nobody has acknowledged, listed in the dialog that discharges them, with
- * the confirmation the server asks for (`confirmOpenAlerts`). It warns and never blocks: with the box ticked the
- * discharge goes through. A list that cannot be read is said, and the box stays available: the server alone decides
- * whether the confirmation was needed.
+ * the confirmation the server asks for (`confirmedOpenAlerts`: the keys of the alerts listed when the box was ticked,
+ * so one raised later is never confirmed unseen). It warns and never blocks: with the box ticked the discharge goes
+ * through. A list that cannot be read is said and nothing can be confirmed; the discharge can still be sent, the
+ * server alone decides whether a confirmation was needed, and its refusal reads the list again.
  *
- * `refresh` moves when a discharge was refused: the list is read again (an alert raised meanwhile) and brought into
- * view.
+ * `refresh` moves when a discharge was refused: the list is read again (an alert raised or made worse meanwhile) and
+ * brought into view.
  */
 @Component({
   selector: 'app-discharge-open-alerts',
@@ -50,7 +51,7 @@ import { ServerTimePipe } from '../pipes/server-time.pipe';
         </p>
         @if (alerts().length) {
           <ul>
-            @for (alert of alerts(); track alert.id) {
+            @for (alert of alerts(); track alert.key) {
               <li data-testid="discharge-open-alert">
                 @if (alert.label) {
                   <strong>{{ alert.label }}</strong>
@@ -65,24 +66,21 @@ import { ServerTimePipe } from '../pipes/server-time.pipe';
             }
           </ul>
         }
-        <label class="open-alerts__confirm" for="discharge-confirm-alerts">
-          <input
-            type="checkbox"
-            name="confirmOpenAlerts"
-            data-server-field="confirmOpenAlerts"
-            data-testid="discharge-confirm-alerts"
-            id="discharge-confirm-alerts"
-            [required]="alerts().length > 0"
-            [ngModel]="confirmed()"
-            (ngModelChange)="confirmed.set($event)"
-          />
-          <span
-            >{{ 'DISCHARGE.OPEN_ALERTS_CONFIRM' | translate }}
-            @if (alerts().length) {
-              *
-            }
-          </span>
-        </label>
+        @if (!failed()) {
+          <label class="open-alerts__confirm" for="discharge-confirm-alerts">
+            <input
+              type="checkbox"
+              name="confirmedOpenAlerts"
+              data-server-field="confirmedOpenAlerts"
+              data-testid="discharge-confirm-alerts"
+              id="discharge-confirm-alerts"
+              required
+              [ngModel]="confirmed().length > 0"
+              (ngModelChange)="confirm($event)"
+            />
+            <span>{{ 'DISCHARGE.OPEN_ALERTS_CONFIRM' | translate }} *</span>
+          </label>
+        }
       </div>
     }
   `,
@@ -133,7 +131,8 @@ export class DischargeOpenAlertsComponent {
   readonly source = input.required<DischargeOpenAlertsSource>();
   readonly sourceId = input.required<string>();
   readonly refresh = input(0);
-  readonly confirmed = model(false);
+  /** The keys of the alerts shown and confirmed; none while the box is not ticked. */
+  readonly confirmed = model<readonly string[]>([]);
 
   protected readonly alerts = signal<DischargeOpenAlert[]>([]);
   protected readonly failed = signal(false);
@@ -150,19 +149,26 @@ export class DischargeOpenAlertsComponent {
           next: (rows) => {
             const open = rows ?? [];
             // What was confirmed is what was read: another alert asks again.
-            const read = new Set(this.alerts().map((alert) => alert.id));
-            if (open.some((alert) => !read.has(alert.id))) this.confirmed.set(false);
+            const confirmed = new Set(this.confirmed());
+            if (open.some((alert) => !confirmed.has(alert.key))) this.confirmed.set([]);
             this.failed.set(false);
-            this.answer.set(refused && open.length > 0 && !this.confirmed() ? open : null);
+            this.answer.set(
+              refused && open.length > 0 && this.confirmed().length === 0 ? open : null,
+            );
             this.alerts.set(open);
           },
           error: () => {
             this.alerts.set([]);
+            this.confirmed.set([]);
             this.failed.set(true);
           },
         }),
       );
       onCleanup(() => read.unsubscribe());
     });
+  }
+
+  protected confirm(ticked: boolean): void {
+    this.confirmed.set(ticked ? this.alerts().map((alert) => alert.key) : []);
   }
 }

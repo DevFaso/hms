@@ -839,11 +839,15 @@ class AdmissionServiceImplTest {
         service.setAuditEventLogService(audit);
         com.example.hms.repository.ObstetricAlertEscalationRepository alerts =
             mock(com.example.hms.repository.ObstetricAlertEscalationRepository.class);
-        when(alerts.findOpenOfPatient(hospitalId, patientId)).thenReturn(java.util.List.of(
-            new com.example.hms.model.labor.ObstetricAlertEscalation(),
-            new com.example.hms.model.labor.ObstetricAlertEscalation()));
-        service.setOpenAlerts(new com.example.hms.service.support.DischargeOpenAlerts(alerts,
-            mock(com.example.hms.service.i18n.NotificationLocalizer.class)));
+        com.example.hms.model.labor.ObstetricAlertEscalation first = new com.example.hms.model.labor.ObstetricAlertEscalation();
+        first.setId(UUID.randomUUID());
+        com.example.hms.model.labor.ObstetricAlertEscalation second = new com.example.hms.model.labor.ObstetricAlertEscalation();
+        second.setId(UUID.randomUUID());
+        when(alerts.findOpenOfPatient(hospitalId, patientId)).thenReturn(java.util.List.of(first));
+        com.example.hms.service.support.DischargeOpenAlerts openAlerts =
+            new com.example.hms.service.support.DischargeOpenAlerts(alerts,
+                mock(com.example.hms.service.i18n.NotificationLocalizer.class));
+        service.setOpenAlerts(openAlerts);
         Admission admission = new Admission();
         admission.setId(admissionId);
         admission.setStatus(AdmissionStatus.ACTIVE);
@@ -858,11 +862,17 @@ class AdmissionServiceImplTest {
 
         assertThatThrownBy(() -> service.dischargePatient(admissionId, request))
             .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
-                refused -> assertThat(refused.getField()).isEqualTo("confirmOpenAlerts"));
+                refused -> assertThat(refused.getField()).isEqualTo("confirmedOpenAlerts"));
+
+        // The first alert is confirmed, a second one is raised before the discharge is sent: it is asked for.
+        request.setConfirmedOpenAlerts(shownNow(openAlerts));
+        when(alerts.findOpenOfPatient(hospitalId, patientId)).thenReturn(java.util.List.of(first, second));
+        assertThatThrownBy(() -> service.dischargePatient(admissionId, request))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
         assertThat(admission.getStatus()).isEqualTo(AdmissionStatus.ACTIVE);
         verify(audit, never()).logEvent(any());
 
-        request.setConfirmOpenAlerts(true);
+        request.setConfirmedOpenAlerts(shownNow(openAlerts));
         when(admissionRepository.save(admission)).thenReturn(admission);
         service.dischargePatient(admissionId, request);
 
@@ -872,6 +882,14 @@ class AdmissionServiceImplTest {
         verify(audit, times(1)).logEvent(event.capture());
         assertThat(event.getValue().getEventDescription()).isEqualTo("Stay discharged with urgent alerts not "
             + "acknowledged (2), confirmed by the discharging physician");
+        assertThat(event.getValue().getDetails())
+            .isEqualTo(java.util.Map.of("confirmedOpenAlerts", shownNow(openAlerts)));
+    }
+
+    /** The keys of the alerts the discharge dialog lists now. */
+    private java.util.List<String> shownNow(com.example.hms.service.support.DischargeOpenAlerts openAlerts) {
+        return openAlerts.openAt(patientId, hospitalId).stream()
+            .map(com.example.hms.payload.dto.discharge.DischargeOpenAlertDTO::key).toList();
     }
 
     /** R115: a discharge made in the application is the audit event the cost estimate counts, once. */

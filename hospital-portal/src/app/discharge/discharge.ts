@@ -354,13 +354,13 @@ export class DischargeComponent implements OnInit {
   }
 
   /** QA R117-I-04: the doctor confirmed the discharge with urgent alerts still open. */
-  readonly confirmOpenAlerts = signal(false);
+  readonly confirmedOpenAlerts = signal<readonly string[]>([]);
   /** Moves with each refused approval: the open alerts are read again. */
   readonly decisionRefusals = signal(0);
 
   openDecision(approval: DischargeApproval, mode: 'approve' | 'reject'): void {
     if (!this.requireStaffContext(true)) return;
-    this.confirmOpenAlerts.set(false);
+    this.confirmedOpenAlerts.set([]);
     this.decisionRefusals.set(0);
     this.decisionTarget.set(approval);
     this.decisionMode.set(mode);
@@ -407,7 +407,10 @@ export class DischargeComponent implements OnInit {
       doctorNote: mode === 'approve' ? this.decisionNote.trim() || undefined : undefined,
       rejectionReason: mode === 'reject' ? this.decisionNote.trim() : undefined,
       dischargeDiagnosis: mode === 'approve' ? this.decisionDiagnosis.trim() : undefined,
-      confirmOpenAlerts: mode === 'approve' && this.confirmOpenAlerts() ? true : undefined,
+      confirmedOpenAlerts:
+        mode === 'approve' && this.confirmedOpenAlerts().length
+          ? this.confirmedOpenAlerts()
+          : undefined,
     };
     const op =
       mode === 'approve'

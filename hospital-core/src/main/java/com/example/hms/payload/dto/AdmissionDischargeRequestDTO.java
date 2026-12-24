@@ -56,8 +56,9 @@ public class AdmissionDischargeRequestDTO {
     private String followUpPurpose;
 
     /**
-     * QA R117: the clinician was shown the urgent alerts of the patient nobody has acknowledged and discharges all
-     * the same. Asked for only when there are some; recorded with the discharge in the audit trail.
+     * QA R117: the keys of the urgent alerts nobody has acknowledged that the clinician was shown, and with which
+     * the patient is discharged all the same. Asked for only when there are some; an alert open now and not named
+     * here is asked again. Recorded with the discharge in the audit trail.
      */
-    private Boolean confirmOpenAlerts;
+    private List<String> confirmedOpenAlerts;
 }

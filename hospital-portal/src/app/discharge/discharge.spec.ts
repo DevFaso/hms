@@ -208,7 +208,7 @@ describe('DischargeComponent — encounter picker label', () => {
     fixture.detectChanges();
     http
       .expectOne((r) => r.url.endsWith('/discharge-approvals/ap-1/open-alerts'))
-      .flush([{ id: 'al-1', label: null, message: 'TA 165/112', raisedAt: null }]);
+      .flush([{ key: 'al-1', label: null, message: 'TA 165/112', raisedAt: null }]);
     cmp.decisionDiagnosis = 'O14.9';
     fixture.detectChanges();
     await fixture.whenStable();
@@ -221,6 +221,27 @@ describe('DischargeComponent — encounter picker label', () => {
     fixture.detectChanges();
     approve.click();
     const sent = http.expectOne((r) => r.url.endsWith('/discharge-approvals/ap-1/approve'));
-    expect(sent.request.body.confirmOpenAlerts).toBeTrue();
+    expect(sent.request.body.confirmedOpenAlerts).toEqual(['al-1']);
+
+    // Another alert was raised meanwhile: refused, listed, and asked again before the approval can be sent.
+    sent.flush({ message: 'x' }, { status: 400, statusText: 'Bad Request' });
+    fixture.detectChanges();
+    http
+      .expectOne((r) => r.url.endsWith('/discharge-approvals/ap-1/open-alerts'))
+      .flush([
+        { key: 'al-1', label: null, message: 'TA 165/112', raisedAt: null },
+        { key: 'al-2', label: null, message: 'NEWS2 9', raisedAt: null },
+      ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(host.querySelectorAll('[data-testid="discharge-open-alert"]').length).toBe(2);
+    approve.click();
+    http.expectNone((r) => r.url.endsWith('/approve'));
+    host.querySelector<HTMLInputElement>('#discharge-confirm-alerts')!.click();
+    fixture.detectChanges();
+    approve.click();
+    const again = http.expectOne((r) => r.url.endsWith('/discharge-approvals/ap-1/approve'));
+    expect(again.request.body.confirmedOpenAlerts).toEqual(['al-1', 'al-2']);
   });
 });

@@ -49,7 +49,9 @@ class DischargeOpenAlertsGuardTest {
             String name = file.getFileName().toString();
             closers.add(name);
             int asks = code.indexOf(".requireConfirmed(");
-            boolean first = asks >= 0 && asks < closes.start();
+            // What was shown is named, never a bare "yes": an alert raised after the list was read is asked again.
+            boolean first = asks >= 0 && asks < closes.start() && code.substring(asks,
+                SourceScan.closingParen(code, code.indexOf('(', asks))).contains(".getConfirmedOpenAlerts()");
             boolean audited = code.contains("CommittedActivityAudit.discharged(")
                 && !Pattern.compile("CommittedActivityAudit\\.discharged\\([^,()]+,[^,()]+\\)").matcher(code).find();
             if (!NOBODY_TO_ASK.containsKey(name) && !(first && audited)) {

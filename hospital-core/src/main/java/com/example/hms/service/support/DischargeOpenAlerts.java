@@ -10,14 +10,15 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
 /**
  * QA R117: a patient is not discharged with urgent alerts nobody has acknowledged without somebody saying so. The
- * discharge screen lists them, and the discharge is made with an explicit confirmation. It warns and never blocks:
- * with the confirmation the discharge goes through, and the audit row of the discharge says it was given.
+ * discharge screen lists them, and the discharge names the ones it showed and the clinician confirmed. It warns and
+ * never blocks: once every alert open now is confirmed the discharge goes through, and its audit row says which.
  *
  * <p>Every way a clinician closes a stay asks {@link #requireConfirmed} ({@code DischargeOpenAlertsGuardTest}). The
  * alerts themselves stay open on the escalation ladder: a discharge acknowledges nothing.
@@ -26,8 +27,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class DischargeOpenAlerts {
 
-    public static final String FIELD_CONFIRM = "confirmOpenAlerts";
+    public static final String FIELD_CONFIRM = "confirmedOpenAlerts";
     static final String CONFIRM_KEY = "admission.discharge.openAlerts";
+    /** Some alerts were confirmed, and another one, or a worse reading of one, came after the list was read. */
+    static final String CHANGED_KEY = "admission.discharge.openAlertsChanged";
 
     private final ObstetricAlertEscalationRepository escalations;
     private final NotificationLocalizer localizer;
@@ -35,22 +38,34 @@ public class DischargeOpenAlerts {
     /** The urgent alerts of the patient at the hospital that wait for an acknowledgement, the oldest first. */
     public List<DischargeOpenAlertDTO> openAt(UUID patientId, UUID hospitalId) {
         Locale locale = LocaleContextHolder.getLocale();
-        return rows(patientId, hospitalId).stream().map(row -> new DischargeOpenAlertDTO(row.getId(),
+        return rows(patientId, hospitalId).stream().map(row -> new DischargeOpenAlertDTO(keyOf(row),
             typeOf(row, locale), messageOf(row, locale),
             row.getFirstNoticeFiledAt() != null ? row.getFirstNoticeFiledAt() : row.getCreatedAt())).toList();
     }
 
     /**
-     * Asks for the confirmation when alerts are open and it was not given.
+     * Asks for the confirmation of every alert open now. One the clinician was not shown refuses the discharge, on
+     * {@link #FIELD_CONFIRM}, and the screen reads the list again.
      *
-     * @return how many alerts are open: more than none only with the confirmation
+     * @param shown the keys ({@link DischargeOpenAlertDTO#key()}) of the alerts shown and confirmed
+     * @return the keys of the open alerts, every one of them shown and confirmed
      */
-    public int requireConfirmed(UUID patientId, UUID hospitalId, Boolean confirmed) {
-        int open = rows(patientId, hospitalId).size();
-        if (open > 0 && !Boolean.TRUE.equals(confirmed)) {
-            throw new FieldBusinessException(FIELD_CONFIRM, CONFIRM_KEY, open);
+    public List<String> requireConfirmed(UUID patientId, UUID hospitalId, Collection<String> shown) {
+        List<String> open = rows(patientId, hospitalId).stream().map(DischargeOpenAlerts::keyOf).toList();
+        long unseen = open.stream().filter(key -> shown == null || !shown.contains(key)).count();
+        if (unseen > 0) {
+            boolean noneShown = shown == null || shown.isEmpty();
+            throw new FieldBusinessException(FIELD_CONFIRM, noneShown ? CONFIRM_KEY : CHANGED_KEY, unseen);
         }
         return open;
+    }
+
+    /**
+     * The alert and the reading it rests on: a worse reading is written on the open row
+     * ({@code ObstetricAlertEscalationWorker.worsened}), so the row's id alone would confirm a value nobody saw.
+     */
+    private static String keyOf(ObstetricAlertEscalation row) {
+        return row.getId() + ":" + row.getSourceId();
     }
 
     private List<ObstetricAlertEscalation> rows(UUID patientId, UUID hospitalId) {

@@ -3,6 +3,7 @@ package com.example.hms.service.support;
 import com.example.hms.exception.FieldBusinessException;
 import com.example.hms.i18n.TestMessageSources;
 import com.example.hms.model.labor.ObstetricAlertEscalation;
+import com.example.hms.payload.dto.discharge.DischargeOpenAlertDTO;
 import com.example.hms.repository.ObstetricAlertEscalationRepository;
 import com.example.hms.service.i18n.NotificationLocalizer;
 import com.example.hms.service.maternity.ObstetricAlertEscalationService;
@@ -35,23 +36,76 @@ class DischargeOpenAlertsTest {
         LocaleContextHolder.resetLocaleContext();
     }
 
-    @Test
-    void openAlertsNeedTheConfirmation_andTheirNumberIsReported() {
-        when(rows.findOpenOfPatient(HOSPITAL, PATIENT)).thenReturn(List.of(new ObstetricAlertEscalation()));
+    private static ObstetricAlertEscalation row() {
+        ObstetricAlertEscalation row = ObstetricAlertEscalation.builder().hospitalId(HOSPITAL).patientId(PATIENT)
+            .sourceId(UUID.randomUUID()).alertMessage("NEWS2 7").build();
+        row.setId(UUID.randomUUID());
+        return row;
+    }
 
-        for (Boolean unconfirmed : new Boolean[] {null, false}) {
-            assertThatThrownBy(() -> alerts.requireConfirmed(PATIENT, HOSPITAL, unconfirmed))
-                .isInstanceOfSatisfying(FieldBusinessException.class,
-                    refused -> assertThat(refused.getField()).isEqualTo("confirmOpenAlerts"));
-        }
-        assertThat(alerts.requireConfirmed(PATIENT, HOSPITAL, true)).isEqualTo(1);
+    private List<String> shown() {
+        return alerts.openAt(PATIENT, HOSPITAL).stream().map(DischargeOpenAlertDTO::key).toList();
+    }
+
+    private void refused(List<String> confirmed, String messageKey) {
+        assertThatThrownBy(() -> alerts.requireConfirmed(PATIENT, HOSPITAL, confirmed))
+            .isInstanceOfSatisfying(FieldBusinessException.class, refused -> {
+                assertThat(refused.getField()).isEqualTo("confirmedOpenAlerts");
+                assertThat(refused.getMessageKey()).isEqualTo(messageKey);
+            });
+    }
+
+    @Test
+    void openAlertsNeedTheConfirmation_andTheConfirmedOnesAreReported() {
+        when(rows.findOpenOfPatient(HOSPITAL, PATIENT)).thenReturn(List.of(row(), row()));
+
+        refused(null, DischargeOpenAlerts.CONFIRM_KEY);
+        refused(List.of(), DischargeOpenAlerts.CONFIRM_KEY);
+        assertThat(alerts.requireConfirmed(PATIENT, HOSPITAL, shown())).hasSize(2).isEqualTo(shown());
+    }
+
+    /** Alert A is read and confirmed; B arrives before the discharge is sent: B is asked for, never taken as read. */
+    @Test
+    void anAlertRaisedAfterTheListWasReadIsAskedAgain() {
+        ObstetricAlertEscalation a = row();
+        when(rows.findOpenOfPatient(HOSPITAL, PATIENT)).thenReturn(List.of(a));
+        List<String> read = shown();
+        when(rows.findOpenOfPatient(HOSPITAL, PATIENT)).thenReturn(List.of(a, row()));
+
+        refused(read, DischargeOpenAlerts.CHANGED_KEY);
+        assertThat(alerts.requireConfirmed(PATIENT, HOSPITAL, shown())).hasSize(2);
+    }
+
+    /** A worse reading is written on the open row: the value confirmed is not the one that now stands. */
+    @Test
+    void anAlertThatGotWorseAfterTheListWasReadIsAskedAgain() {
+        ObstetricAlertEscalation a = row();
+        when(rows.findOpenOfPatient(HOSPITAL, PATIENT)).thenReturn(List.of(a));
+        List<String> read = shown();
+        a.setSourceId(UUID.randomUUID());
+        a.setAlertMessage("NEWS2 12");
+
+        refused(read, DischargeOpenAlerts.CHANGED_KEY);
+        assertThat(alerts.requireConfirmed(PATIENT, HOSPITAL, shown())).hasSize(1);
+    }
+
+    /** Acknowledged by a colleague meanwhile: it no longer waits, so the discharge neither asks nor reports it. */
+    @Test
+    void anAlertAcknowledgedSinceIsNotReported() {
+        ObstetricAlertEscalation a = row();
+        ObstetricAlertEscalation b = row();
+        when(rows.findOpenOfPatient(HOSPITAL, PATIENT)).thenReturn(List.of(a, b));
+        List<String> read = shown();
+        when(rows.findOpenOfPatient(HOSPITAL, PATIENT)).thenReturn(List.of(b));
+
+        assertThat(alerts.requireConfirmed(PATIENT, HOSPITAL, read)).containsExactly(read.get(1));
     }
 
     @Test
     void withNoOpenAlertNothingIsAsked() {
-        assertThat(alerts.requireConfirmed(PATIENT, HOSPITAL, null)).isZero();
+        assertThat(alerts.requireConfirmed(PATIENT, HOSPITAL, null)).isEmpty();
         assertThat(alerts.openAt(PATIENT, HOSPITAL)).isEmpty();
-        assertThat(alerts.requireConfirmed(null, HOSPITAL, null)).isZero();
+        assertThat(alerts.requireConfirmed(null, HOSPITAL, null)).isEmpty();
     }
 
     @Test

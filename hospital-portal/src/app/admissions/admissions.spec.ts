@@ -810,7 +810,7 @@ describe('AdmissionsComponent', () => {
       admissionService.discharge.and.returnValue(throwError(() => new Error('x')));
       component.executeDischarge();
       expect(component.dischargeRefusals()).toBe(1);
-      expect('confirmOpenAlerts' in admissionService.discharge.calls.mostRecent().args[1]).toBe(
+      expect('confirmedOpenAlerts' in admissionService.discharge.calls.mostRecent().args[1]).toBe(
         false,
       );
     });

@@ -35,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -408,19 +409,33 @@ class DischargeApprovalServiceImplTest {
         when(assignmentRepository.findById(doctorAssignmentId)).thenReturn(Optional.of(doctorAssignment));
         com.example.hms.repository.ObstetricAlertEscalationRepository alerts =
             mock(com.example.hms.repository.ObstetricAlertEscalationRepository.class);
-        when(alerts.findOpenOfPatient(hospitalId, patientId))
-            .thenReturn(List.of(new com.example.hms.model.labor.ObstetricAlertEscalation()));
-        service.setOpenAlerts(new com.example.hms.service.support.DischargeOpenAlerts(alerts,
-            mock(com.example.hms.service.i18n.NotificationLocalizer.class)));
+        com.example.hms.model.labor.ObstetricAlertEscalation first = new com.example.hms.model.labor.ObstetricAlertEscalation();
+        first.setId(UUID.randomUUID());
+        com.example.hms.model.labor.ObstetricAlertEscalation second = new com.example.hms.model.labor.ObstetricAlertEscalation();
+        second.setId(UUID.randomUUID());
+        when(alerts.findOpenOfPatient(hospitalId, patientId)).thenReturn(List.of(first));
+        com.example.hms.service.support.DischargeOpenAlerts openAlerts =
+            new com.example.hms.service.support.DischargeOpenAlerts(alerts,
+                mock(com.example.hms.service.i18n.NotificationLocalizer.class));
+        service.setOpenAlerts(openAlerts);
         DischargeApprovalDecisionDTO decision = buildDecision();
 
         assertThatThrownBy(() -> service.approve(approvalId, decision))
             .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
-                refused -> assertThat(refused.getField()).isEqualTo("confirmOpenAlerts"));
+                refused -> assertThat(refused.getField()).isEqualTo("confirmedOpenAlerts"));
+
+        // The first alert is confirmed, a second one is raised before the approval is sent: it is asked for.
+        approval.setStatus(DischargeStatus.PENDING);
+        decision.setConfirmedOpenAlerts(openAlerts.openAt(patientId, hospitalId).stream()
+            .map(com.example.hms.payload.dto.discharge.DischargeOpenAlertDTO::key).toList());
+        when(alerts.findOpenOfPatient(hospitalId, patientId)).thenReturn(List.of(first, second));
+        assertThatThrownBy(() -> service.approve(approvalId, decision))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
         verify(bedAssignmentService, never()).releaseBedsForPatient(any(), any());
 
         approval.setStatus(DischargeStatus.PENDING);
-        decision.setConfirmOpenAlerts(true);
+        decision.setConfirmedOpenAlerts(openAlerts.openAt(patientId, hospitalId).stream()
+            .map(com.example.hms.payload.dto.discharge.DischargeOpenAlertDTO::key).toList());
         service.approve(approvalId, decision);
         verify(bedAssignmentService).releaseBedsForPatient(patientId, hospitalId);
     }
@@ -756,6 +771,28 @@ class DischargeApprovalServiceImplTest {
         when(mapper.toResponse(a)).thenReturn(dto);
 
         assertThat(service.getActiveForPatient(patientId)).hasSize(1);
+    }
+
+    /** As {@code getById}: the request belongs to the hospital it was made at. */
+    @Test
+    void getActiveForPatient_listsTheActingHospitalsRequestsOnly() {
+        DischargeApproval a = buildApproval(DischargeStatus.PENDING);
+        when(dischargeApprovalRepository.findActiveForPatient(eq(patientId), any())).thenReturn(List.of(a));
+        lenient().when(mapper.toResponse(a)).thenReturn(DischargeApprovalResponseDTO.builder().build());
+        try {
+            actingAt(UUID.randomUUID());
+            assertThat(service.getActiveForPatient(patientId)).isEmpty();
+            actingAt(hospitalId);
+            assertThat(service.getActiveForPatient(patientId)).hasSize(1);
+        } finally {
+            com.example.hms.security.context.HospitalContextHolder.clear();
+        }
+    }
+
+    private static void actingAt(UUID hospital) {
+        com.example.hms.security.context.HospitalContextHolder.setContext(
+            com.example.hms.security.context.HospitalContext.builder()
+                .principalUserId(UUID.randomUUID()).activeHospitalId(hospital).build());
     }
 
     // ---- getPendingForHospital ----
