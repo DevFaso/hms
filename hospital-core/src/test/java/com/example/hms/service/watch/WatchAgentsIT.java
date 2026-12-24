@@ -128,6 +128,8 @@ class WatchAgentsIT {
     @Autowired
     private StayWatchAgent stayAgent;
     @Autowired
+    private BloodBankWatchAgent bloodBankAgent;
+    @Autowired
     private com.example.hms.cdshooks.rules.CdsRuleEngine medicineChecks;
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
@@ -284,6 +286,7 @@ class WatchAgentsIT {
             findings.signedWithoutSignature(from, to);
             findings.criticalResultsWithoutAlert(from, to);
             findings.closedStaysHoldingABed();
+            findings.transfusionsWithoutTheirSafeguards(from, to);
             findings.closedAfter(WatchRule.SERVER_ERROR, "GET", "/pharmacy-sales", from);
         }).doesNotThrowAnyException();
     }
@@ -463,6 +466,45 @@ class WatchAgentsIT {
         jdbc.update("INSERT INTO clinical.admission_bed_stays (id, hospital_id, admission_id, started_at, ended_at, "
             + "created_at, updated_at) VALUES (?, ?, ?, now() - interval '1 day', ?, now(), now())", UUID.randomUUID(),
             HOSPITAL, admission, endedAt == null ? null : stored(endedAt));
+    }
+
+    @Test
+    void aTransfusionCheckedByOnePersonOrWithAnotherRequestsBagIsFoundAndASafeOneIsNot() {
+        LocalDateTime now = LocalDateTime.now();
+        UUID alone = UUID.randomUUID();
+        UUID otherBag = UUID.randomUUID();
+        UUID otherPatient = UUID.randomUUID();
+        withoutParents(jdbc -> {
+            UUID request = UUID.randomUUID();
+            UUID nurse = UUID.randomUUID();
+            jdbc.update("INSERT INTO clinical.transfusion_requests (id, patient_id, hospital_id, product_type, "
+                + "units_requested, indication) VALUES (?, ?, ?, 'RED_CELLS', 1, 'test')", request, PATIENT, HOSPITAL);
+            transfusion(jdbc, UUID.randomUUID(), request, bag(jdbc, request), PATIENT, nurse, UUID.randomUUID(), now);
+            transfusion(jdbc, alone, request, bag(jdbc, request), PATIENT, nurse, nurse, now);
+            transfusion(jdbc, otherBag, request, bag(jdbc, UUID.randomUUID()), PATIENT, nurse, UUID.randomUUID(), now);
+            transfusion(jdbc, otherPatient, request, bag(jdbc, request), UUID.randomUUID(), nurse, UUID.randomUUID(), now);
+            transfusion(jdbc, UUID.randomUUID(), request, bag(jdbc, request), PATIENT, nurse, nurse, now.minusHours(2));
+
+            assertThat(bloodBankAgent.readRecords(now.minusMinutes(30), now.plusMinutes(1)))
+                .allSatisfy(signal -> assertThat(signal.rule()).isEqualTo(WatchRule.TRANSFUSION_WITHOUT_SAFEGUARD))
+                .extracting(WatchSignal::referenceId).containsExactlyInAnyOrder(alone, otherBag, otherPatient);
+        });
+    }
+
+    private static UUID bag(JdbcTemplate jdbc, UUID request) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO clinical.blood_units (id, hospital_id, request_id, unit_number, product_type, abo_group, "
+            + "rh_factor, expires_on, status) VALUES (?, ?, ?, ?, 'RED_CELLS', 'O', 'POSITIVE', current_date + 10, "
+            + "'TRANSFUSED')", id, HOSPITAL, request,
+            id.toString().substring(0, 20));
+        return id;
+    }
+
+    private static void transfusion(JdbcTemplate jdbc, UUID id, UUID request, UUID bag, UUID patient, UUID hungBy,
+                                    UUID checkedBy, LocalDateTime startedAt) {
+        jdbc.update("INSERT INTO clinical.transfusion_administrations (id, request_id, blood_unit_id, patient_id, hospital_id, "
+            + "status, started_at, administered_by_staff_id, verified_by_staff_id) VALUES (?, ?, ?, ?, ?, 'IN_PROGRESS', ?, ?, ?)",
+            id, request, bag, patient, HOSPITAL, stored(startedAt), hungBy, checkedBy);
     }
 
     /** Rows without the invoice, pharmacy and people they name, gone again at the end. */

@@ -4769,4 +4769,9 @@
         <sqlFile path="V773__lab_result_critical_unalerted_index.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V774: the blood bank watch agent reads the transfusions started in the last minutes every 15 seconds. Additive. -->
+    <changeSet id="V774-transfusion-started-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V774__transfusion_started_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

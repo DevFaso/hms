@@ -68,6 +68,7 @@ class MainWatchAgentTest {
     private final List<RecordRow> signedWithoutProof = new ArrayList<>();
     private final List<RecordRow> unalerted = new ArrayList<>();
     private final List<RecordRow> holdingABed = new ArrayList<>();
+    private final List<RecordRow> unsafeTransfusions = new ArrayList<>();
     private final MovingClock clock = new MovingClock();
     private WatchActivityLog activityLog;
     private MainWatchAgent mainAgent;
@@ -115,11 +116,14 @@ class MainWatchAgentTest {
         when(repository.criticalResultsWithoutAlert(any(), any())).thenAnswer(call -> unalerted.stream()
             .filter(result -> within(result.at(), call.getArgument(0), call.getArgument(1))).toList());
         when(repository.closedStaysHoldingABed()).thenAnswer(call -> List.copyOf(holdingABed));
+        when(repository.transfusionsWithoutTheirSafeguards(any(), any())).thenAnswer(call -> unsafeTransfusions.stream()
+            .filter(given -> within(given.at(), call.getArgument(0), call.getArgument(1))).toList());
         mainAgent = new MainWatchAgent(List.of(new PharmacyWatchAgent(repository, activityLog, properties),
             new BillingWatchAgent(repository, activityLog, properties),
             new PrescribingWatchAgent(repository, activityLog, properties),
             new LabWatchAgent(repository, activityLog, properties),
-            new StayWatchAgent(repository, activityLog, properties)), repository, activityLog, properties, clock, transactions);
+            new StayWatchAgent(repository, activityLog, properties),
+            new BloodBankWatchAgent(repository, activityLog, properties)), repository, activityLog, properties, clock, transactions);
     }
 
     private WatchFinding keep(WatchFinding finding) {
@@ -703,6 +707,21 @@ class MainWatchAgentTest {
         holdingABed.removeIf(row -> row.id().equals(released));
         roundAfter(31);
         assertThat(saved.get(1).getStatus()).as("its bed was released meanwhile").isEqualTo(WatchFindingStatus.DISMISSED);
+    }
+
+    @Test
+    void aTransfusionWithoutItsSafeguardIsCriticalAndIsOneFinding() {
+        UUID transfusion = UUID.randomUUID();
+        unsafeTransfusions.add(new RecordRow(transfusion, LocalDateTime.now(clock)));
+        roundAfter(20);
+        assertThat(only().getRule()).isEqualTo(WatchRule.TRANSFUSION_WITHOUT_SAFEGUARD);
+        assertThat(only().getFunction()).isEqualTo(WatchFunction.TRANSFUSIONS);
+        roundAfter(31);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
+        assertThat(only().getSeverity()).isEqualTo(WatchSeverity.CRITICAL);
+        assertThat(only().getReferenceId()).isEqualTo(transfusion);
+        roundAfter(31);
+        assertThat(saved).as("one transfusion is one finding").hasSize(1);
     }
 
     private static final class MovingClock extends Clock {

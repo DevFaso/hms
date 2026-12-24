@@ -2,6 +2,7 @@ package com.example.hms.enums;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /** A function a watch agent follows, and the routes that belong to it. */
 public enum WatchFunction {
@@ -19,7 +20,10 @@ public enum WatchFunction {
     LAB_BENCH(WatchAgentName.LAB),
     ADMISSIONS(WatchAgentName.STAYS),
     DISCHARGES(WatchAgentName.STAYS),
-    TRANSFERS(WatchAgentName.STAYS);
+    TRANSFERS(WatchAgentName.STAYS),
+    BLOOD_STOCK(WatchAgentName.BLOOD_BANK),
+    BLOOD_REQUESTS(WatchAgentName.BLOOD_BANK),
+    TRANSFUSIONS(WatchAgentName.BLOOD_BANK);
 
     private static final Map<String, WatchFunction> ROOTS = Map.ofEntries(
         Map.entry("/pharmacy/dispense", DISPENSING),
@@ -78,6 +82,9 @@ public enum WatchFunction {
         if (under(route, "/billing-invoices")) {
             return Optional.of(ofInvoiceRoute(route));
         }
+        if (under(route, "/transfusions")) {
+            return Optional.of(ofTransfusionRoute(route));
+        }
         return ROOTS.entrySet().stream().filter(root -> under(route, root.getKey())).map(Map.Entry::getValue).findFirst();
     }
 
@@ -88,6 +95,16 @@ public enum WatchFunction {
             return INSURER_CLAIMS;
         }
         return route.contains("/payments") || route.contains("/refunds") ? CASH_DESK : INVOICES;
+    }
+
+    /** The bags and the blood groups are the stock's, what is given at the bedside is a transfusion, the rest a request. */
+    private static WatchFunction ofTransfusionRoute(String route) {
+        if (Stream.of("/units", "/stock-levels", "/blood-groups", "/antibody-workups", "/antibody-status")
+            .anyMatch(part -> under(route, "/transfusions" + part))) {
+            return BLOOD_STOCK;
+        }
+        return Stream.of("/administrations", "/reactions", "/verifier-candidates")
+            .anyMatch(part -> under(route, "/transfusions" + part)) ? TRANSFUSIONS : BLOOD_REQUESTS;
     }
 
     private static boolean under(String route, String root) {

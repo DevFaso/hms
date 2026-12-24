@@ -19,7 +19,9 @@ public enum WatchRule {
     /** A released lab result flagged critical whose alert was never written. */
     CRITICAL_RESULT_WITHOUT_ALERT,
     /** A stay that was discharged, cancelled or closed by a death and still holds its bed. */
-    CLOSED_STAY_HOLDS_BED;
+    CLOSED_STAY_HOLDS_BED,
+    /** A transfusion one person checked alone, or whose bag or patient is not the request's. */
+    TRANSFUSION_WITHOUT_SAFEGUARD;
 
     /** What a failure of an action gets, and so how one is told from a failed read afterwards. */
     public static final WatchSeverity FAILED_ACTION = WatchSeverity.HIGH;
@@ -34,6 +36,7 @@ public enum WatchRule {
             case SERVER_ERROR, DATABASE_REFUSAL -> readsOnly ? WatchSeverity.MEDIUM : FAILED_ACTION;
             case CRITICAL_RESULT_WITHOUT_ALERT -> WatchSeverity.CRITICAL;
             case CLOSED_STAY_HOLDS_BED -> WatchSeverity.HIGH;
+            case TRANSFUSION_WITHOUT_SAFEGUARD -> WatchSeverity.CRITICAL;
             case SLOW_RESPONSE -> WatchSeverity.LOW;
         };
     }
