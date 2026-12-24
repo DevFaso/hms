@@ -497,6 +497,75 @@ class StockOutRoutingServiceImplTest {
         assertThat(result.getPartnerPharmacies()).isEmpty();
     }
 
+    @Test
+    @DisplayName("R117-D-11: 18 bottles of 100 mL cover an order of 100 mL; the shelf is read in the order's unit")
+    void bottlesAreComparedInTheOrdersMeasure() {
+        stubDispensaryStock(BigDecimal.valueOf(18));
+        prescription.setQuantity(BigDecimal.valueOf(100));
+        prescription.setQuantityUnit("mL");
+        InventoryItem bottles = inventoryItemRepository
+                .findByPharmacyHospitalIdAndMedicationCatalogItemIdAndActiveTrue(hospitalId, medicationId).get(0);
+        bottles.setUnit("flacon de 100 mL");
+
+        StockCheckResultDTO result = service.checkStock(prescriptionId);
+
+        assertThat(result.isSufficient()).isTrue();
+        assertThat(result.getQuantityOnHand()).isEqualByComparingTo("1800");
+        assertThat(result.getStores().get(0).quantityOnHand()).as("the store still says what it holds, in its unit")
+                .isEqualByComparingTo("18");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "order {0} mL, {1} bottle(s), controlled by {2}: sufficient {3}")
+    @org.junit.jupiter.params.provider.CsvSource({
+        "150, 2, nothing, true",
+        "150, 2, item,    false",   // the fill refuses 200 mL of a controlled liquid for 150 prescribed
+        "150, 2, order,   false",
+        "200, 2, item,    true",
+        "200, 2, order,   true",
+        "200, 1, order,   false",
+    })
+    @DisplayName("review of #1798: bottles of a controlled liquid cover an order only when whole bottles make it exactly")
+    void controlledBottlesCoverOnlyAnExactOrder(String order, String bottles, String controlledBy, boolean covered) {
+        stubDispensaryStock(new BigDecimal(bottles));
+        prescription.setQuantity(new BigDecimal(order));
+        prescription.setQuantityUnit("mL");
+        InventoryItem stock = inventoryItemRepository
+                .findByPharmacyHospitalIdAndMedicationCatalogItemIdAndActiveTrue(hospitalId, medicationId).get(0);
+        stock.setUnit("flacon de 100 mL");
+        com.example.hms.service.pharmacy.PrescriptionControlledResolver resolver =
+                mock(com.example.hms.service.pharmacy.PrescriptionControlledResolver.class);
+        service.setControlledResolver(resolver);
+        if ("order".equals(controlledBy)) {
+            when(resolver.isControlled(prescription)).thenReturn(true);
+        } else if ("item".equals(controlledBy)) {
+            catalogItem.setControlled(true);
+        }
+
+        StockCheckResultDTO result = service.checkStock(prescriptionId);
+
+        assertThat(result.isSufficient()).isEqualTo(covered);
+        assertThat(result.getQuantityOnHand()).as("what is on the shelf is still said")
+                .isEqualByComparingTo(new BigDecimal(bottles).multiply(BigDecimal.valueOf(100)));
+    }
+
+    @Test
+    @DisplayName("R117-D-11 class: 20 tablets do not cover an order of 3 blisters of 10")
+    void unitsAreComparedInTheOrdersPacks() {
+        stubDispensaryStock(BigDecimal.valueOf(20));
+        prescription.setQuantity(BigDecimal.valueOf(3));
+        prescription.setQuantityUnit("plaquette");
+        InventoryItem tablets = inventoryItemRepository
+                .findByPharmacyHospitalIdAndMedicationCatalogItemIdAndActiveTrue(hospitalId, medicationId).get(0);
+        tablets.setUnit("comprimé");
+        tablets.setPackUnit("plaquette");
+        tablets.setUnitsPerPack(10);
+
+        StockCheckResultDTO result = service.checkStock(prescriptionId);
+
+        assertThat(result.isSufficient()).isFalse();
+        assertThat(result.getQuantityOnHand()).isEqualByComparingTo("2");
+    }
+
     /** Stubs a dispensary holding {@code onHand} of the order's drug. */
     private void stubDispensaryStock(BigDecimal onHand) {
         InventoryItem dispensaryInventory = InventoryItem.builder()

@@ -3,6 +3,7 @@ package com.example.hms.service.pharmacy;
 import com.example.hms.mapper.pharmacy.DispenseMapper;
 import com.example.hms.model.Patient;
 import com.example.hms.model.pharmacy.Dispense;
+import com.example.hms.model.pharmacy.InventoryItem;
 import com.example.hms.model.pharmacy.Pharmacy;
 import com.example.hms.model.pharmacy.PharmacyPayment;
 import com.example.hms.payload.dto.pharmacy.PharmacyReceiptDetailsDTO;
@@ -10,6 +11,8 @@ import com.example.hms.repository.pharmacy.InventoryItemRepository;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.StringJoiner;
 import java.util.UUID;
@@ -65,14 +68,16 @@ public final class PharmacyReceiptDetails {
         if (dispense != null) {
             receipt.medicationName(dispense.getMedicationName())
                     .quantity(dispense.getQuantityDispensed())
-                    .unit(dispense.getUnit());
+                    .unit(dispense.getUnit())
+                    .substitutedFor(substitutedFor(dispense));
             pharmacyLines(receipt, dispense.getPharmacy());
         }
         BigDecimal before = previouslyPaid != null && previouslyPaid.signum() > 0 ? previouslyPaid : null;
         receipt.previouslyPaid(before);
         Charged charged = chargedOf(payment, inventoryItemRepository, withPrices);
         if (charged != null) {
-            receipt.unitPrice(charged.unitPrice()).lineTotal(charged.lineTotal());
+            receipt.unitPrice(priceOfOnePrinted(charged, dispense, inventoryItemRepository))
+                    .lineTotal(charged.lineTotal());
         }
         BigDecimal insurerShare = insurerShareOf(payment, charged, before);
         if (insurerShare != null && insurerShare.signum() > 0) {
@@ -105,29 +110,97 @@ public final class PharmacyReceiptDetails {
         return charged.lineTotal().subtract(payment.getAmount()).subtract(before != null ? before : BigDecimal.ZERO);
     }
 
-    /** The unit price and line total of a payment's fill. */
+    /**
+     * R117-D-12: the prescribed product a substituted fill was given in place of, so the receipt names both; null
+     * for any other fill, and when the fill is recorded under the order's own name.
+     */
+    private static String substitutedFor(Dispense dispense) {
+        if (!dispense.isSubstitution() || dispense.getPrescription() == null) {
+            return null;
+        }
+        String prescribed = dispense.getPrescription().getMedicationName();
+        return StringUtils.hasText(prescribed) && !prescribed.trim().equalsIgnoreCase(
+                dispense.getMedicationName() == null ? "" : dispense.getMedicationName().trim())
+                ? prescribed.trim() : null;
+    }
+
+    /**
+     * RT-B-02 (r117): the price of one of what the receipt prints. A fill handed over in packs before its stock was
+     * converted to units prints its packs (« 1 boîte de 12 »), and the price charged is per unit since: the receipt
+     * printed « 1 boîte de 12 » beside the price of one capsule. Its unit price is the line shared over the packs
+     * printed, so quantity × unit price is the line total. Any other fill prints the price charged.
+     */
+    private static BigDecimal priceOfOnePrinted(Charged charged, Dispense dispense,
+                                                InventoryItemRepository inventoryItemRepository) {
+        BigDecimal quantity = dispense != null ? dispense.getQuantityDispensed() : null;
+        if (quantity == null || quantity.signum() <= 0
+                || !PackCountedQuantity.countsPacks(itemOf(dispense, inventoryItemRepository), dispense.getCreatedAt())) {
+            return charged.unitPrice();
+        }
+        return charged.lineTotal().divide(quantity, 2, RoundingMode.HALF_UP);
+    }
+
+    /** The pharmacy's stock item of the fill's product, or null. */
+    private static InventoryItem itemOf(Dispense dispense, InventoryItemRepository inventoryItemRepository) {
+        if (dispense == null || dispense.getPharmacy() == null || dispense.getPharmacy().getId() == null
+                || dispense.getMedicationCatalogItem() == null || dispense.getMedicationCatalogItem().getId() == null) {
+            return null;
+        }
+        return inventoryItemRepository.findByPharmacyIdAndMedicationCatalogItemId(dispense.getPharmacy().getId(),
+                dispense.getMedicationCatalogItem().getId()).orElse(null);
+    }
+
+    /** The unit price (of one unit as the item is priced when the payment is taken) and line total of a fill. */
     public record Charged(BigDecimal unitPrice, BigDecimal lineTotal) {
     }
 
     /**
      * QA D4186: what the payment charged: the figures kept on it; else, only while it is being recorded
      * ({@code readListPrice}), the pharmacy's list price read now. Null when neither is known.
+     *
+     * <p>RT-B-02 (r117): the line is the price of one unit times the fill counted in the unit that price is for
+     * ({@link DispenseCharge#inUnitsOfToday}): a fill recorded in packs before the item's conversion is 12 capsules,
+     * not 1. A payment taken after the conversion kept 1 × the capsule's price as its total while the 12 were
+     * charged; that line is read again as 12 × the price, so a receipt reprinted and the gross of a return agree
+     * with what was paid ({@link #chargedThePack}).
      */
     public static Charged chargedOf(PharmacyPayment payment, InventoryItemRepository inventoryItemRepository,
                                     boolean readListPrice) {
-        if (payment.getChargedUnitPrice() != null && payment.getChargedLineTotal() != null) {
-            return new Charged(payment.getChargedUnitPrice(), payment.getChargedLineTotal());
-        }
         Dispense dispense = payment.getDispense();
+        if (payment.getChargedUnitPrice() != null && payment.getChargedLineTotal() != null) {
+            InventoryItem item = dispense == null || dispense.getQuantityDispensed() == null ? null
+                    : itemOf(dispense, inventoryItemRepository);
+            // Kept after the conversion on a fill that counts packs: the kept price is one unit's.
+            boolean perUnitOfPacks = item != null && PackCountedQuantity.countsPacks(item, dispense.getCreatedAt())
+                    && payment.getCreatedAt() != null && !PackCountedQuantity.countsPacks(item, payment.getCreatedAt())
+                    && chargedThePack(payment);
+            return new Charged(payment.getChargedUnitPrice(), perUnitOfPacks
+                    ? PharmacyListPrice.amount(payment.getChargedUnitPrice(), DispenseCharge.inUnitsOfToday(dispense, item))
+                    : payment.getChargedLineTotal());
+        }
         Pharmacy pharmacy = dispense != null ? dispense.getPharmacy() : null;
         if (!readListPrice || pharmacy == null || dispense.getMedicationCatalogItem() == null
                 || dispense.getQuantityDispensed() == null) {
             return null;
         }
-        Optional<BigDecimal> unitPrice = PharmacyListPrice.of(pharmacy.getId(),
-                dispense.getMedicationCatalogItem().getId(), inventoryItemRepository);
+        InventoryItem item = itemOf(dispense, inventoryItemRepository);
+        Optional<BigDecimal> unitPrice = PharmacyListPrice.of(item);
         return unitPrice.map(price -> new Charged(price,
-                PharmacyListPrice.amount(price, dispense.getQuantityDispensed()))).orElse(null);
+                PharmacyListPrice.amount(price, DispenseCharge.inUnitsOfToday(dispense, item)))).orElse(null);
+    }
+
+    /**
+     * Review of #1798: whether the money shows that the pack was charged, not one of its units: what was taken for
+     * the fill up to this payment (its amount, the insurer's share and what was paid before) is above the line
+     * kept. A fill paid on code that charged one unit for the pack kept that line AND took only it: nothing above
+     * the line was taken, the kept figures are what was charged, and its returns and its reprint are read on them.
+     * A payment of more than the kept line (whole or in part) can only be of the pack's price.
+     */
+    private static boolean chargedThePack(PharmacyPayment payment) {
+        BigDecimal taken = Objects.requireNonNullElse(payment.getAmount(), BigDecimal.ZERO)
+                .add(Objects.requireNonNullElse(payment.getInsurerShare(), BigDecimal.ZERO).max(BigDecimal.ZERO))
+                .add(Objects.requireNonNullElse(payment.getPreviouslyPaid(), BigDecimal.ZERO).max(BigDecimal.ZERO));
+        return taken.compareTo(payment.getChargedLineTotal()) > 0;
     }
 
     /** The record number at the paying hospital; never another hospital's. */
