@@ -29,13 +29,19 @@ public class WatchAgentScheduler {
     }
 
     /**
-     * Adds what succeeded on this instance to the day's counts. On every instance and under no lock: the counts wait in
-     * this instance's memory, so the instance that does not run the round must save its own, whatever the round did.
-     * Also when a deployment stops the server between two saves: what succeeded since the last one still counts.
+     * Saves what this instance holds in memory: the failures and account locks it noted, for the round whichever
+     * instance runs it, and what succeeded, added to the day's counts. On every instance and under no lock: the
+     * instance that does not run the round must save its own, whatever the round did. Also when a deployment stops the
+     * server between two saves: what happened since the last one is not lost.
      */
     @Scheduled(initialDelayString = "${app.watch.round:PT15S}", fixedDelayString = "${app.watch.round:PT15S}")
     @PreDestroy
-    public void saveUses() {
+    public void saveMemory() {
+        try {
+            mainAgent.saveFailures();
+        } catch (RuntimeException ex) {
+            log.warn("[WATCH] The failures were not saved: {}", ex.getMessage());
+        }
         try {
             mainAgent.saveUses();
         } catch (RuntimeException ex) {

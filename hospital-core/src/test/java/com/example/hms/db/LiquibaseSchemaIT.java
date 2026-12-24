@@ -673,6 +673,20 @@ class LiquibaseSchemaIT {
         }
     }
 
+    /** V776: the round reads the waiting failures oldest first, and the sign-in agent the locks of a period, every 15 seconds. */
+    @Test
+    void v776WaitingFailuresAndAccountLocksAreReadThroughTheirIndexes() throws Exception {
+        runLiquibaseUpdate();
+
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute("SET enable_seqscan = off");
+            assertThat(plan(stmt, "platform.watch_failures_waiting ORDER BY seen_at, id LIMIT 1000"))
+                .contains("idx_watch_failures_waiting_seen");
+            assertThat(plan(stmt, "platform.watch_account_locks WHERE locked_at > now() - interval '40 minutes' "
+                + "AND locked_at <= now()")).contains("idx_watch_account_locks_at");
+        }
+    }
+
     /** V778: the watch agents' data checks read the invoices written in the last days every 5 minutes. */
     @Test
     void v778RecentlyWrittenInvoicesAreReadThroughAnIndex() throws Exception {

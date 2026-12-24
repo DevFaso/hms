@@ -4792,6 +4792,11 @@
         <sqlFile path="V744__invoice_line_added_by_hand.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V776: the failures and account locks the watch agents noted wait in the database, not in one server's memory. Additive. -->
+    <changeSet id="V776-watch-failures-waiting" author="hms-team" runOnChange="false">
+        <sqlFile path="V776__watch_failures_waiting.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
     <!-- V778: the watch agents' data checks read the invoices written in the last days every 5 minutes. Additive. -->
     <changeSet id="V778-invoice-updated-index" author="hms-team" runOnChange="false">
         <sqlFile path="V778__invoice_updated_index.sql" relativeToChangelogFile="true"
