@@ -172,6 +172,28 @@ class OnboardingEmailRenderingTest {
     }
 
     @Test
+    @DisplayName("QA r117: the copies for a message that did not go out render in every language, with no code")
+    void r117_theOutcomeCopiesInEveryLanguage() {
+        for (Locale l : java.util.List.of(Locale.ENGLISH, Locale.FRENCH, Locale.of("es"))) {
+            for (String outcome : java.util.List.of(".notSent", ".unconfirmed", ".byEmail")) {
+                String registrarCopy = messages.getMessage("sms.activation.registrar" + outcome,
+                    new Object[] {"Awa T.", "Médecin", "CHU Test", "+226*****56"}, l);
+                String platformCopy = messages.getMessage("sms.activation.registrar.platform" + outcome,
+                    new Object[] {"Awa T.", "Médecin", "+226*****56"}, l);
+                String hospitalCopy = messages.getMessage("sms.activation.hospital" + outcome,
+                    new Object[] {"Awa T.", "Médecin", "+226*****56"}, l);
+                assertThat(registrarCopy).contains("Awa T.", "CHU Test", "+226*****56").doesNotContainPattern("\\d{6}");
+                assertThat(platformCopy).contains("Awa T.", "+226*****56").doesNotContain("{");
+                assertThat(hospitalCopy).contains("Awa T.", "+226*****56").doesNotContain("{");
+            }
+        }
+        assertThat(messages.getMessage("sms.activation.registrar.notSent",
+            new Object[] {"Awa T.", "Médecin", "CHU Test", "+226*****56"}, Locale.FRENCH))
+            .contains("NON envoyé à +226*****56", "remettez-le en personne", "à CHU Test")
+            .doesNotContain("Code d'activation envoyé");
+    }
+
+    @Test
     @DisplayName("role labels resolve in EN/FR/ES and an unknown role is humanised")
     void roleLabelsInEveryLanguage() {
         assertThat(service.roleLabel(Locale.FRENCH, "ROLE_DOCTOR")).isEqualTo("Médecin");

@@ -3450,11 +3450,13 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         return normalizedExpected.equalsIgnoreCase(normalizedActual);
     }
 
-    private void sendAssignmentSmsNotifications(UserRoleHospitalAssignment assignment) {
-        sendAssignmentSmsNotifications(assignment, true);
-    }
-
-    private String sendAssignmentSmsNotifications(UserRoleHospitalAssignment assignment, boolean withFyi) {
+    /**
+     * @param withFyi     also tell the registrar and the hospital what became of the person's message
+     * @param emailQueued whether the person's activation e-mail is on its way (the copies say so
+     *                    when the SMS is not)
+     */
+    private String sendAssignmentSmsNotifications(UserRoleHospitalAssignment assignment, boolean withFyi,
+                                                  boolean emailQueued) {
         try {
             Role role = assignment.getRole();
             Hospital hospital = assignment.getHospital();
@@ -3467,36 +3469,81 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             String confirmationCode = assignment.getConfirmationCode();
             String roleLabel = smsRoleLabel(role, locale);
             String hospitalDisplay = messageHospitalName(hospital);
-            // K4: the registrar's and the hospital's copies are SMS too: a patient is named by first name and
-            // initial, never the full name (the role label already says « Patient(e) » and the hospital).
-            String assigneeDisplay = isPatientRole(assignment)
-                ? com.example.hms.utility.SmsPatientLabel.firstNameAndInitial(
-                    user != null ? user.getFirstName() : null, user != null ? user.getLastName() : null)
-                : resolveDisplayName(user, user != null ? user.getEmail() : "user");
 
             // The assignee's activation SMS goes FIRST and each FYI send is
             // isolated: a throwing registrar/hospital notification used to
             // abort the whole method before the one SMS that matters was even
             // attempted — and before any SMS outcome could be recorded.
             String failure = notifyAssigneeBySms(assignment, user, locale, roleLabel, hospitalDisplay, confirmationCode);
-            if (!withFyi) {
-                return failure;
+            if (withFyi) {
+                sendActivationCopies(assignment, locale, failure, emailQueued);
             }
-            // The code is the assignee's alone: the registrar's and the hospital's copies say where it was
-            // sent (masked), never what it is. The desk reads a code through the audited « show the code » action.
-            String sentTo = maskedActivationContact(user);
-            if (!hasText(confirmationCode) || sentTo == null) {
-                return failure;
-            }
-            sendFyiSmsQuietly(assignment.getId(), "Registrar", () ->
-                notifyRegistrarBySms(assignment.getRegisteredBy(), locale, roleLabel, assigneeDisplay, hospitalDisplay, sentTo));
-            sendFyiSmsQuietly(assignment.getId(), "Hospital", () ->
-                notifyHospitalBySms(hospital, locale, assigneeDisplay, roleLabel, sentTo));
             return failure;
         } catch (RuntimeException e) {
             log.warn("⚠️ Failed to send SMS notifications for assignment '{}': {}", assignment.getId(), e.getClass().getSimpleName());
             return SMS_PROVIDER_REFUSED;
         }
+    }
+
+    /** The copy states that the person's message went out (the provider took the SMS, or the mail is queued). */
+    private static final String COPY_SENT = "";
+    /** The provider gave no answer: the SMS may or may not have left. */
+    private static final String COPY_UNCONFIRMED = ".unconfirmed";
+    /** Nothing went out: the registrar hands the activation over in person. */
+    private static final String COPY_NOT_SENT = ".notSent";
+    /** No SMS (refused, or no number), and the activation e-mail is queued: not yet sent, on its way. */
+    private static final String COPY_BY_EMAIL = ".byEmail";
+
+    /**
+     * QA r117 (RT-J): the registrar's and the hospital's copies say what REALLY became of the person's
+     * activation message. They used to read « sent to +226*****02 » whatever the gateway had answered, so a
+     * registrar was told a message had gone that the person never received.
+     *
+     * @param smsFailure  what {@link #notifyAssigneeBySms} answered: null when the SMS went out (or the
+     *                    person has no number), else why it did not
+     * @param emailQueued whether the person's activation e-mail is on its way
+     */
+    private void sendActivationCopies(UserRoleHospitalAssignment assignment, Locale locale, String smsFailure,
+                                      boolean emailQueued) {
+        User user = assignment.getUser();
+        // The secret is the assignee's alone: the copies say where it was sent (masked), never what it
+        // is. The desk reads it through the audited « show » action.
+        if (user == null || !hasText(assignment.getConfirmationCode())) {
+            return;
+        }
+        String phone = ActivationDeliveryTracker.maskPhone(user.getPhoneNumber());
+        String email = ActivationDeliveryTracker.maskEmail(user.getEmail());
+        String outcome;
+        String target;
+        if (phone != null && smsFailure == null) {
+            outcome = COPY_SENT;
+            target = phone;
+        } else if (phone != null && SmsFailureKeys.UNKNOWN_OUTCOME.equals(smsFailure)) {
+            outcome = COPY_UNCONFIRMED;
+            target = phone;
+        } else if (emailQueued && email != null) {
+            outcome = COPY_BY_EMAIL;
+            target = email;
+        } else {
+            outcome = COPY_NOT_SENT;
+            target = phone != null ? phone : email;
+        }
+        if (target == null) {
+            return;
+        }
+        Hospital hospital = assignment.getHospital();
+        String roleLabel = smsRoleLabel(assignment.getRole(), locale);
+        String hospitalDisplay = messageHospitalName(hospital);
+        // K4: the registrar's and the hospital's copies are SMS too: a patient is named by first name and
+        // initial, never the full name (the role label already says « Patient(e) » and the hospital).
+        String assigneeDisplay = isPatientRole(assignment)
+            ? com.example.hms.utility.SmsPatientLabel.firstNameAndInitial(user.getFirstName(), user.getLastName())
+            : resolveDisplayName(user, user.getEmail());
+        sendFyiSmsQuietly(assignment.getId(), "Registrar", () ->
+            notifyRegistrarBySms(assignment.getRegisteredBy(), locale, roleLabel, assigneeDisplay, hospitalDisplay,
+                outcome, target));
+        sendFyiSmsQuietly(assignment.getId(), "Hospital", () ->
+            notifyHospitalBySms(hospital, locale, assigneeDisplay, roleLabel, outcome, target));
     }
 
     private static final String SMS_PROVIDER_REFUSED = "phoneVerification.providerRefused";
@@ -3564,21 +3611,16 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         }
     }
 
-    /** Where the assignee's code went, masked: the phone when there is one, else the e-mail; null with neither. */
-    private static String maskedActivationContact(User user) {
-        if (user == null) {
-            return null;
-        }
-        String phone = ActivationDeliveryTracker.maskPhone(user.getPhoneNumber());
-        return phone != null ? phone : ActivationDeliveryTracker.maskEmail(user.getEmail());
-    }
-
-    /** The registrar's copy: who was registered and where the code went ({@code sentTo}, masked). No code. */
+    /**
+     * The registrar's copy: who was registered, and whether the activation went out ({@code outcome}, one of
+     * the COPY_* suffixes) and where ({@code sentTo}, masked). Never the activation secret itself.
+     */
     private void notifyRegistrarBySms(User registrar,
                                       Locale locale,
                                       String roleLabel,
                                       String assigneeDisplay,
                                       String hospitalDisplay,
+                                      String outcome,
                                       String sentTo) {
         if (registrar == null) {
             return;
@@ -3588,15 +3630,16 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             return;
         }
         sendSmsSilently(phone, hospitalDisplay == null
-            ? smsText("sms.activation.registrar.platform", locale, assigneeDisplay, roleLabel, sentTo)
-            : smsText("sms.activation.registrar", locale, assigneeDisplay, roleLabel, hospitalDisplay, sentTo));
+            ? smsText("sms.activation.registrar.platform" + outcome, locale, assigneeDisplay, roleLabel, sentTo)
+            : smsText("sms.activation.registrar" + outcome, locale, assigneeDisplay, roleLabel, hospitalDisplay, sentTo));
     }
 
-    /** The hospital's copy, on its main number: as the registrar's, no code. */
+    /** The hospital's copy, on its main number: as the registrar's, the same outcome, nothing secret. */
     private void notifyHospitalBySms(Hospital hospital,
                                      Locale locale,
                                      String assigneeDisplay,
                                      String roleLabel,
+                                     String outcome,
                                      String sentTo) {
         if (hospital == null) {
             return;
@@ -3605,7 +3648,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         if (phone == null || phone.isBlank()) {
             return;
         }
-        sendSmsSilently(phone, smsText("sms.activation.hospital", locale,
+        sendSmsSilently(phone, smsText("sms.activation.hospital" + outcome, locale,
             assigneeDisplay, roleLabel, sentTo));
     }
 
@@ -3771,11 +3814,12 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         }
     }
 
-    private void sendAssignmentEmailNotification(UserRoleHospitalAssignment assignment) {
+    /** @return true when the activation e-mail was queued for sending, false when none is on its way */
+    private boolean sendAssignmentEmailNotification(UserRoleHospitalAssignment assignment) {
         try {
             User user = assignment.getUser();
             if (user == null) {
-                return;
+                return false;
             }
 
             String email = user.getEmail();
@@ -3788,7 +3832,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                 recordActivationDelivery(assignment, NotificationDeliveryStatusDTO.CHANNEL_EMAIL,
                 NotificationDeliveryStatusDTO.OUTCOME_NO_CONTACT, null, null);
                 reportCredentialsRoute(user);
-                return;
+                return false;
             }
 
             String confirmationCode = assignment.getConfirmationCode();
@@ -3798,7 +3842,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                 NotificationDeliveryStatusDTO.OUTCOME_FAILED,
                     ActivationDeliveryTracker.maskEmail(email), "confirmation code missing",
                     ActivationDeliveryLedger.REASON_CODE_MISSING);
-                return;
+                return false;
             }
 
             String userDisplayName = resolveDisplayName(user, email);
@@ -3820,6 +3864,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             recordActivationDelivery(assignment, NotificationDeliveryStatusDTO.CHANNEL_EMAIL,
                 NotificationDeliveryStatusDTO.OUTCOME_QUEUED,
                 ActivationDeliveryTracker.maskEmail(email), null);
+            return true;
         } catch (RuntimeException ex) {
             log.warn("⚠️ Failed to send assignment confirmation email for assignment '{}': {}", assignment.getId(), ex.getMessage());
             User assignee = assignment.getUser();
@@ -3832,6 +3877,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                     : NotificationDeliveryStatusDTO.OUTCOME_NOT_CONFIGURED,
                 ActivationDeliveryTracker.maskEmail(assignee != null ? assignee.getEmail() : null),
                 configured ? DETAIL_SEE_SERVER_LOGS : DETAIL_MAIL_NOT_CONFIGURED);
+            return false;
         }
     }
 
@@ -4085,7 +4131,11 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             // (UserServiceImpl) already carries this code, link and sign-in
             // details and records its own delivery outcome.
             log.info("📧 Assignment '{}' e-mail covered by the welcome mail; SMS only", assignment.getId());
-            sendAssignmentSmsNotifications(assignment);
+            // The welcome mail is queued by its own after-commit step, whose outcome is not known
+            // here: it is on its way only where this deployment sends mail at all.
+            User holder = assignment.getUser();
+            boolean welcomeOnItsWay = holder != null && hasText(holder.getEmail()) && emailService.deliversRealEmail();
+            sendAssignmentSmsNotifications(assignment, true, welcomeOnItsWay);
             return;
         }
         notifyAssignee(assignment);
@@ -4129,12 +4179,22 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     }
 
     private void deliverActivationResend(UserRoleHospitalAssignment assignment, boolean withFyi) {
-        String reason = sendAssignmentSmsNotifications(assignment, withFyi);
+        // The copies wait for both outcomes. A refused re-send sends none: it is rolled back, and the
+        // caller reads the reason on screen.
+        String reason = sendAssignmentSmsNotifications(assignment, false, false);
         boolean uncertain = SmsFailureKeys.UNKNOWN_OUTCOME.equals(reason);
         if (reason != null && !uncertain) {
             throw new BusinessException(reason);
         }
-        sendAssignmentEmailNotification(assignment);
+        boolean emailQueued = sendAssignmentEmailNotification(assignment);
+        if (withFyi) {
+            try {
+                sendActivationCopies(assignment, smsLocaleFor(assignment, assignment.getUser()), reason, emailQueued);
+            } catch (RuntimeException e) {
+                log.warn("⚠️ Activation copies failed for assignment '{}': {}", assignment.getId(),
+                    e.getClass().getSimpleName());
+            }
+        }
         if (uncertain) {
             throw new UnconfirmedSmsDelivery();
         }
@@ -4196,8 +4256,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
 
     private void notifyAssignee(UserRoleHospitalAssignment assignment) {
         log.info("📧 Sending notifications for assignment '{}'", assignment.getId());
-        sendAssignmentEmailNotification(assignment);
-        sendAssignmentSmsNotifications(assignment);
+        boolean emailQueued = sendAssignmentEmailNotification(assignment);
+        sendAssignmentSmsNotifications(assignment, true, emailQueued);
     }
 
     @Override

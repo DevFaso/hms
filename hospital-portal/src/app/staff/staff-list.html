@@ -504,6 +504,32 @@
               </div>
             </div>
 
+            <!-- QA r117: another hospital MOVES the person; said plainly, and confirmed before saving. -->
+            @if (hospitalLeft; as left) {
+              <div class="move-warning" role="alert" data-test="staff-move-warning">
+                <p>
+                  <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+                  {{ 'STAFF.MOVE_WARNING' | translate: { from: left, to: form.hospitalName } }}
+                </p>
+                <p>
+                  {{ 'STAFF.MOVE_USE_ASSIGNMENTS' | translate }}
+                  <a routerLink="/admin-assignments" (click)="closeModal()">{{
+                    'STAFF.MOVE_ASSIGNMENTS_LINK' | translate
+                  }}</a>
+                </p>
+                <label class="move-confirm" for="sMoveConfirm">
+                  <input
+                    id="sMoveConfirm"
+                    type="checkbox"
+                    data-test="staff-move-confirm"
+                    [checked]="moveConfirmed()"
+                    (change)="onMoveConfirm($event)"
+                  />
+                  {{ 'STAFF.MOVE_CONFIRM' | translate: { from: left } }}
+                </label>
+              </div>
+            }
+
             <div class="form-row">
               <div class="field">
                 <label for="sJobTitle">{{ 'STAFF.JOB_TITLE' | translate }}</label>
@@ -603,6 +629,7 @@
               submitGuardRequired
               type="submit"
               class="btn-primary"
+              data-test="staff-save"
               [disabled]="saving()"
             >
               {{

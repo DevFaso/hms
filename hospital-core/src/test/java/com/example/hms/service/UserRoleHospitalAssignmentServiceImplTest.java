@@ -847,6 +847,100 @@ class UserRoleHospitalAssignmentServiceImplTest {
         verify(smsService).send("+22625300000", "sms.activation.hospital");
     }
 
+    private void registrarAndHospitalNumbers() {
+        hospital.setPhoneNumber("+22625300000");
+        User registrar = new User();
+        registrar.setId(UUID.randomUUID());
+        registrar.setPhoneNumber("+22699999999");
+        assignment.setRegisteredBy(registrar);
+        when(assignmentRepository.findById(assignment.getId())).thenReturn(Optional.of(assignment));
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: a refused SMS and no e-mail: the copies say NOT sent, never « sent »")
+    void r117_theCopiesSayNotSentWhenNothingWentOut() {
+        assignee.setPhoneNumber("+22670123456");
+        assignee.setEmail(null);
+        registrarAndHospitalNumbers();
+        doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+            .when(smsService).sendTracked(eq("+22670123456"), anyString());
+
+        service.sendNotifications(assignment.getId());
+
+        verify(smsService).send("+22699999999", "sms.activation.registrar.notSent");
+        verify(smsService).send("+22625300000", "sms.activation.hospital.notSent");
+        verify(smsService, never()).send("+22699999999", "sms.activation.registrar");
+        verify(smsService, never()).send("+22625300000", "sms.activation.hospital");
+        org.mockito.ArgumentCaptor<Object[]> args = org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(messageSource).getMessage(eq("sms.activation.registrar.notSent"), args.capture(), anyString(), any());
+        assertThat(args.getValue()).contains("+226*****56").doesNotContain(VALID_PIN, "+22670123456");
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: a refused SMS with a queued e-mail: the copies name the e-mail, masked, as on its way")
+    void r117_theCopiesNameTheQueuedEmailWhenTheSmsIsRefused() {
+        assignee.setPhoneNumber("+22670123456");
+        registrarAndHospitalNumbers();
+        doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+            .when(smsService).sendTracked(eq("+22670123456"), anyString());
+
+        service.sendNotifications(assignment.getId());
+
+        verify(smsService).send("+22699999999", "sms.activation.registrar.byEmail");
+        verify(smsService).send("+22625300000", "sms.activation.hospital.byEmail");
+        verify(smsService, never()).send("+22699999999", "sms.activation.registrar");
+        org.mockito.ArgumentCaptor<Object[]> args = org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(messageSource).getMessage(eq("sms.activation.registrar.byEmail"), args.capture(), anyString(), any());
+        assertThat(java.util.Arrays.toString(args.getValue()))
+            .doesNotContain(VALID_PIN, "jdoe@hospital.com", "+226*****56");
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: a refused SMS and a failed e-mail: the copies say NOT sent")
+    void r117_theCopiesSayNotSentWhenTheEmailFailsToo() {
+        assignee.setPhoneNumber("+22670123456");
+        registrarAndHospitalNumbers();
+        doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+            .when(smsService).sendTracked(eq("+22670123456"), anyString());
+        doThrow(new IllegalStateException("smtp")).when(emailService).sendRoleAssignmentConfirmationEmail(
+            anyString(), anyString(), anyString(), any(), anyString(), any(), any(),
+            org.mockito.ArgumentMatchers.anyBoolean());
+
+        service.sendNotifications(assignment.getId());
+
+        verify(smsService).send("+22699999999", "sms.activation.registrar.notSent");
+        verify(smsService).send("+22625300000", "sms.activation.hospital.notSent");
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: a provider that never answered: the copies say the send is not confirmed")
+    void r117_theCopiesSayUnconfirmedWhenTheProviderNeverAnswered() {
+        assignee.setPhoneNumber("+22670123456");
+        registrarAndHospitalNumbers();
+        doThrow(new IllegalStateException(com.example.hms.service.integration.SmsFailureKeys.UNKNOWN_OUTCOME))
+            .when(smsService).sendTracked(eq("+22670123456"), anyString());
+
+        service.sendNotifications(assignment.getId());
+
+        verify(smsService).send("+22699999999", "sms.activation.registrar.unconfirmed");
+        verify(smsService).send("+22625300000", "sms.activation.hospital.unconfirmed");
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: an accepted SMS: the copies still say sent, to the masked number")
+    void r117_theCopiesSaySentWhenTheProviderTookTheSms() {
+        assignee.setPhoneNumber("+22670123456");
+        registrarAndHospitalNumbers();
+        when(smsService.deliversRealSms()).thenReturn(true);
+        when(smsService.sendTracked(anyString(), anyString()))
+            .thenReturn(new SmsService.SmsSendReceipt("test", null));
+
+        service.sendNotifications(assignment.getId());
+
+        verify(smsService).send("+22699999999", "sms.activation.registrar");
+        verify(smsService).send("+22625300000", "sms.activation.hospital");
+    }
+
     @Test
     void qaD1840_aPlatformWideAssignmentIsWordedAsSuchNeverAsTheScopeCode() {
         // A super-admin's assignment has no hospital: the mail and both SMS name

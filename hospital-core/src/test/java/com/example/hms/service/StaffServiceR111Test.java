@@ -450,7 +450,71 @@ class StaffServiceR111Test {
         dto.setUserId(user.getId());
         dto.setHospitalName(hospitalName);
         dto.setJobTitle("NURSE");
+        // QA r117: a move takes the caller's explicit word.
+        dto.setConfirmHospitalMove(true);
         return dto;
+    }
+
+    @Test
+    void r117_aMoveToAnotherHospitalWithoutItsConfirmationIsRefusedAndMovesNothing() {
+        com.example.hms.model.Hospital oldHospital = new com.example.hms.model.Hospital();
+        oldHospital.setId(UUID.randomUUID());
+        oldHospital.setName("Clinique A FICTIF");
+        com.example.hms.model.Hospital newHospital = new com.example.hms.model.Hospital();
+        newHospital.setId(UUID.randomUUID());
+        newHospital.setName("Clinique B FICTIF");
+        User user = new User();
+        user.setId(UUID.randomUUID());
+        com.example.hms.model.Staff moved = movingRecord(user, oldHospital, newHospital);
+        // The stubs of movingRecord the refusal never reaches (it answers before any account is read).
+        org.mockito.Mockito.lenient().when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+
+        for (Boolean word : new Boolean[] {null, Boolean.FALSE}) {
+            com.example.hms.payload.dto.StaffRequestDTO dto = moveTo("Clinique B FICTIF", user);
+            dto.setConfirmHospitalMove(word);
+
+            Throwable thrown = org.assertj.core.api.Assertions.catchThrowable(
+                () -> service.updateStaff(moved.getId(), dto, Locale.FRENCH));
+
+            assertThat(thrown).isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
+            com.example.hms.exception.FieldBusinessException refusal =
+                (com.example.hms.exception.FieldBusinessException) thrown;
+            assertThat(refusal.getMessageKey()).isEqualTo("staff.hospital.moveNotConfirmed");
+            assertThat(refusal.getField()).isEqualTo("hospitalName");
+        }
+        assertThat(moved.getHospital()).isSameAs(oldHospital);
+        verify(deactivationEffects, org.mockito.Mockito.never()).handOverAt(any(), any());
+        verify(staffRepository, org.mockito.Mockito.never()).save(any());
+        verify(staffMapper, org.mockito.Mockito.never()).updateStaffFromDto(any(), any(), any(), any(), any(), any());
+        verify(userRepository, org.mockito.Mockito.never()).findById(any());
+    }
+
+    @Test
+    void r117_anEditThatKeepsTheHospitalNeedsNoConfirmation() {
+        com.example.hms.model.Hospital hospital = new com.example.hms.model.Hospital();
+        hospital.setId(UUID.randomUUID());
+        hospital.setName("Clinique A FICTIF");
+        User user = new User();
+        user.setId(UUID.randomUUID());
+        com.example.hms.model.Staff record = movingRecord(user, hospital, hospital);
+        when(staffRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        com.example.hms.payload.dto.StaffRequestDTO dto = moveTo("Clinique A FICTIF", user);
+        dto.setConfirmHospitalMove(null);
+
+        service.updateStaff(record.getId(), dto, Locale.FRENCH);
+
+        verify(staffRepository).save(record);
+        verify(deactivationEffects, org.mockito.Mockito.never()).handOverAt(any(), any());
+    }
+
+    @Test
+    void r117_theRefusalIsTranslatedAndNamesBothHospitals() {
+        for (Locale l : List.of(Locale.FRENCH, Locale.ENGLISH, Locale.of("es"))) {
+            java.util.ResourceBundle bundle = java.util.ResourceBundle.getBundle("i18n/messages-admin", l);
+            assertThat(bundle.getString("staff.hospital.moveNotConfirmed")).contains("{0}", "{1}");
+        }
+        assertThat(java.util.ResourceBundle.getBundle("i18n/messages-admin", Locale.FRENCH)
+            .getString("staff.hospital.moveNotConfirmed")).contains("ne travaillera plus", "affectations");
     }
 
     /** Admin at hospital A, a clinician at B, acting at B: a member of B who does not administer it. */

@@ -592,7 +592,11 @@ export class AdminAssignmentsComponent implements OnInit {
         next: (created) => {
           this.saving.set(false);
           this.toast.success(this.translate.instant('ASSIGN_ADMIN.CREATED'));
+          this.reportInvitation(created.activationDelivery);
           this.rows.update((list) => [created, ...list]);
+          // The invitation went out after the answer was written: re-read the row so its last
+          // delivery outcome is the one of this send.
+          if (created.activationDelivery?.length) this.refreshRow(created.id);
           this.closeModal();
         },
         error: (err: HttpErrorResponse) => {
@@ -660,6 +664,22 @@ export class AdminAssignmentsComponent implements OnInit {
       });
   }
 
+  /**
+   * QA r117 (RT-J): what REALLY became of the invitation the server just attempted, read from its
+   * per-channel report: « sent » only on a proven send, a warning for each channel that failed, and
+   * when nothing went out at all, where to read the code to hand it over in person. An empty report
+   * (nothing was attempted) says nothing.
+   */
+  private reportInvitation(report: AssignmentResponse['activationDelivery']): void {
+    if (!report?.length) return;
+    const sent = hasActivationSent(report);
+    if (sent) this.toast.success(this.translate.instant('ASSIGN_ADMIN.NOTIFICATION_SENT'));
+    for (const key of deliveryWarningKeys(report)) {
+      this.toast.warning(this.translate.instant(key));
+    }
+    if (!sent) this.toast.info(this.translate.instant('ASSIGN_ADMIN.CODE_IN_PERSON'));
+  }
+
   submitRegen(): void {
     const row = this.selected();
     if (!row) return;
@@ -668,9 +688,7 @@ export class AdminAssignmentsComponent implements OnInit {
       next: (updated) => {
         this.saving.set(false);
         this.toast.success(this.translate.instant('ASSIGN_ADMIN.REGENERATED'));
-        for (const key of deliveryWarningKeys(updated.activationDelivery)) {
-          this.toast.warning(this.translate.instant(key));
-        }
+        this.reportInvitation(updated.activationDelivery);
         this.patchRow(updated);
         // R112-K3-02: the new code went out after the answer was written; re-read the row so its
         // last delivery outcome is the one of this send.
