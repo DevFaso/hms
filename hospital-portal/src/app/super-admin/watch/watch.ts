@@ -25,18 +25,23 @@ import {
   WatchState,
 } from '../../services/watch.model';
 import { WatchService } from '../../services/watch.service';
-import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
+import { FocusOnRenderDirective } from '../../shared/a11y/focus-on-render.directive';
+import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { saveResponse } from '../../shared/download-file';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 
 export const WATCH_REFRESH_MS = 5000;
+/** How long one sentence of the agents stays on the graph. */
+export const WATCH_BEAT_MS = 2600;
 
 const SEVERITIES: readonly WatchSeverity[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 const STATES: readonly WatchState[] = ['WORKING', 'CHECKING', 'ISSUE', 'NOT_USED'];
 /** How many findings of a function its panel holds. */
 const SHOWN = 3;
+/** Nothing, or one whole number of seven digits at most, alone or after « PR » or « # ». */
+const PULL_REQUEST = /^\s*(?:PR)?\s*#?\s*(\d{0,7})\s*$/i;
 const PLACES: Readonly<Record<WatchFindingStatus, number>> = {
   CONFIRMED: 0,
   CHECKING: 1,
@@ -65,9 +70,27 @@ interface AgentNode {
   state: WatchState;
 }
 
+/** One sentence on the graph: who says it, and between which two places it travels. */
+interface Line {
+  speaker: WatchAgentName | 'MAIN';
+  from: number;
+  to: number;
+  state: WatchState;
+  function?: WatchFunctionName;
+  textKey: string;
+  params?: Record<string, unknown>;
+}
+
+/** Confirmed first, then the ones being checked; the most serious, then the latest. */
+const byUrgency = (a: WatchFinding, b: WatchFinding): number =>
+  PLACES[a.status] - PLACES[b.status] ||
+  SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) ||
+  b.lastSeenAt.localeCompare(a.lastSeenAt);
+
 interface Step {
   speaker: 'WATCH' | 'MAIN';
   textKey: string;
+  params?: Record<string, unknown>;
 }
 
 /**
@@ -77,7 +100,14 @@ interface Step {
 @Component({
   selector: 'app-super-admin-watch',
   standalone: true,
-  imports: [TranslateModule, DateTimePipe, KeyLabelPipe, ServerTimePipe],
+  imports: [
+    ConfirmDialogComponent,
+    FocusOnRenderDirective,
+    TranslateModule,
+    DateTimePipe,
+    KeyLabelPipe,
+    ServerTimePipe,
+  ],
   templateUrl: './watch.html',
   styleUrl: './watch.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -85,13 +115,18 @@ interface Step {
 export class WatchComponent {
   private readonly service = inject(WatchService);
   private readonly toast = inject(ToastService);
-  private readonly confirm = inject(ConfirmService);
   private readonly translate = inject(TranslateService);
 
   readonly overview = signal<WatchOverview | null>(null);
   readonly failed = signal(false);
   readonly busy = signal(false);
+  /** The issue about to be marked as fixed, and the pull request typed for it. */
+  readonly fixing = signal<WatchFinding | null>(null);
+  readonly pullRequest = signal('');
   readonly sheet = signal<WatchSeverity | 'ALL'>('ALL');
+  /** Whether the graph moves; someone who asked their device for less motion starts with it paused. */
+  readonly moving = signal(!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  private readonly beat = signal(0);
   /** Asks again at once and drops the answer still on its way, which may predate the change. */
   private readonly reload = new Subject<void>();
   private readonly picked = signal<WatchFunctionName | null>(null);
@@ -162,12 +197,7 @@ export class WatchComponent {
   private readonly reported = computed(() =>
     (this.overview()?.findings ?? [])
       .filter((finding) => finding.function === this.selected()?.function)
-      .sort(
-        (a, b) =>
-          PLACES[a.status] - PLACES[b.status] ||
-          SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) ||
-          b.lastSeenAt.localeCompare(a.lastSeenAt),
-      ),
+      .sort(byUrgency),
   );
 
   readonly selectedFindings = computed(() => this.reported().slice(0, SHOWN));
@@ -193,7 +223,55 @@ export class WatchComponent {
       .sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity)),
   );
 
+  /**
+   * What the agents say to each other, in turn: each watch agent about its most pressing issue, with the main
+   * agent's answers; an agent with no issue says so and the main agent takes note.
+   */
+  readonly script = computed<Line[]>(() => {
+    const findings = (this.overview()?.findings ?? []).filter(
+      (finding) => finding.status !== 'DISMISSED' && finding.status !== 'RESOLVED',
+    );
+    return this.agents().flatMap((agent) => {
+      const line = (speaker: Line['speaker'], textKey: string, more: Partial<Line> = {}): Line => ({
+        speaker,
+        from: speaker === 'MAIN' ? 50 : agent.x,
+        to: speaker === 'MAIN' ? agent.x : 50,
+        state: agent.state,
+        textKey,
+        ...more,
+      });
+      const top = findings.filter((finding) => finding.agent === agent.name).sort(byUrgency)[0];
+      if (!top) {
+        return [
+          line(
+            agent.name,
+            agent.state === 'WORKING' ? 'WATCH.STEP.ALL_GOOD' : 'WATCH.STEP.NOTHING_SEEN',
+          ),
+          line('MAIN', 'WATCH.STEP.NOTED'),
+        ];
+      }
+      return this.steps(top).map((step) =>
+        line(step.speaker === 'MAIN' ? 'MAIN' : agent.name, step.textKey, {
+          params: step.params,
+          function: top.function,
+        }),
+      );
+    });
+  });
+
+  /** The sentence on the graph now. */
+  readonly said = computed(() => {
+    const script = this.script();
+    return script.length ? { ...script[this.beat() % script.length], beat: this.beat() } : null;
+  });
+
   constructor() {
+    timer(WATCH_BEAT_MS, WATCH_BEAT_MS)
+      .pipe(
+        filter(() => this.moving() && !document.hidden),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.beat.update((beat) => beat + 1));
     this.reload
       .pipe(
         startWith(undefined),
@@ -242,14 +320,22 @@ export class WatchComponent {
       ];
     }
     const failedOnce =
-      finding.rule === 'SERVER_ERROR' && finding.severity === 'HIGH' && finding.occurrences === 1;
+      (finding.rule === 'SERVER_ERROR' || finding.rule === 'DATABASE_REFUSAL') &&
+      finding.severity === 'HIGH' &&
+      finding.occurrences === 1;
     return [
       ...steps,
       {
         speaker: 'WATCH',
         textKey: failedOnce ? 'WATCH.STEP.FAILED_ACTION' : 'WATCH.STEP.REPEATED',
       },
-      { speaker: 'MAIN', textKey: `WATCH.STEP.${finding.status}` },
+      finding.fixedInPullRequest
+        ? {
+            speaker: 'MAIN',
+            textKey: 'WATCH.STEP.RESOLVED_IN',
+            params: { number: finding.fixedInPullRequest },
+          }
+        : { speaker: 'MAIN', textKey: `WATCH.STEP.${finding.status}` },
     ];
   }
 
@@ -265,19 +351,36 @@ export class WatchComponent {
       });
   }
 
-  async resolve(finding: WatchFinding): Promise<void> {
-    const agreed = await this.confirm.ask({
-      titleKey: 'WATCH.RESOLVE_TITLE',
-      messageKey: finding.referenceId ? 'WATCH.RESOLVE_RECORD_MESSAGE' : 'WATCH.RESOLVE_MESSAGE',
-      params: { number: this.number(finding) },
-      confirmKey: 'WATCH.RESOLVE',
-      tone: 'primary',
-    });
-    if (!agreed || this.busy()) return;
+  askFixed(finding: WatchFinding): void {
+    this.pullRequest.set('');
+    this.fixing.set(finding);
+  }
+
+  /**
+   * A number only: nothing else can be typed there, so no name can. The field takes a whole number of seven digits at
+   * most, alone or written « PR #1790 » or « #1790 »; anything else is refused and the field keeps what it held, so no
+   * number is ever read out of a longer text, cut or rounded. No limit on the field itself: it would cut a pasted text
+   * before it was read.
+   */
+  keepDigits(typed: string): string {
+    const whole = PULL_REQUEST.exec(typed);
+    if (whole) {
+      this.pullRequest.set(whole[1]);
+    }
+    return this.pullRequest();
+  }
+
+  resolve(finding: WatchFinding): void {
+    if (this.busy()) return;
     this.busy.set(true);
     this.service
-      .resolve(finding.id)
-      .pipe(finalize(() => this.busy.set(false)))
+      .resolve(finding.id, Number(this.pullRequest()) || null)
+      .pipe(
+        finalize(() => {
+          this.busy.set(false);
+          this.fixing.set(null);
+        }),
+      )
       .subscribe({
         next: () => this.reload.next(),
         error: () => this.refused(),

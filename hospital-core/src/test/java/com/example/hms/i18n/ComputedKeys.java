@@ -187,7 +187,8 @@ final class ComputedKeys {
             values("watch.status.", List.of("CONFIRMED", "RESOLVED")));
         r.put("com/example/hms/service/watch/WatchConsoleService.java|\"watch.column.\" + COLUMNS.get(column)",
             values("watch.column.", List.of("number", "function", "issue", "route",
-                "responseCode", "reference", "occurrences", "checks", "firstSeen", "lastSeen", "status")));
+                "responseCode", "reference", "occurrences", "checks", "firstSeen", "lastSeen", "status",
+                "pullRequest")));
         // The size and type refusals of an upload path: one pair of keys per UploadKind.
         r.put("com/example/hms/upload/UploadAdmission.java|kind.tooLargeKey()",
             values("", java.util.Arrays.stream(com.example.hms.upload.UploadKind.values())

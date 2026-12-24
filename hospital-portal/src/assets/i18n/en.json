@@ -1155,6 +1155,9 @@
     "RESOLVE_TITLE": "Mark {{ number }} as fixed?",
     "RESOLVE_MESSAGE": "If the issue comes back, the agents will open a new one.",
     "RESOLVE_RECORD_MESSAGE": "Correct the record first: the agents will not report it again.",
+    "PULL_REQUEST": "Number of the pull request that fixed it (optional)",
+    "PAUSE": "Pause the movement",
+    "PLAY": "Resume the movement",
     "AGENT": {
       "MAIN": "Main agent",
       "PHARMACY": "Pharmacy",
@@ -1183,6 +1186,7 @@
     },
     "RULE": {
       "SERVER_ERROR": "An action failed because of a server error.",
+      "DATABASE_REFUSAL": "The database refused what the server tried to save.",
       "SLOW_RESPONSE": "An action succeeded, but too slowly.",
       "DISPENSE_WITHOUT_STOCK_MOVEMENT": "A dispense was saved, but no stock movement was recorded with it.",
       "DUPLICATE_PAYMENT": "The same payment was recorded twice within seconds."
@@ -1199,7 +1203,11 @@
       "GONE": "Checked: the issue did not come back.",
       "CONFIRMED": "Confirmed and saved.",
       "DISMISSED": "Closed. Nothing is saved to the Excel file.",
-      "RESOLVED": "Marked as fixed."
+      "RESOLVED": "Marked as fixed.",
+      "RESOLVED_IN": "Marked as fixed in PR {{ number }}.",
+      "ALL_GOOD": "Everything I follow is working.",
+      "NOTHING_SEEN": "Nobody has used my functions today.",
+      "NOTED": "Noted."
     },
     "COLUMN": {
       "NUMBER": "No.",

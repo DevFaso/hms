@@ -4761,4 +4761,9 @@
         <sqlFile path="V771__one_open_admission_per_patient_per_hospital.sql" relativeToChangelogFile="true"
                  splitStatements="false" stripComments="false"/>
     </changeSet>
+    <!-- V772: the watch agents' daily counts and the pull request that fixed an issue. Additive. -->
+    <changeSet id="V772-watch-uses-and-fix-number" author="hms-team" runOnChange="false">
+        <sqlFile path="V772__watch_uses_and_fix_number.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

@@ -39,7 +39,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -231,7 +234,90 @@ class MainWatchAgentTest {
         }
         roundAfter(31);
         assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CHECKING);
-        assertThat(activityLog.usesToday(WatchFunction.INVOICES)).isZero();
+        assertThat(activityLog.unsavedUses()).isEmpty();
+    }
+
+    @Test
+    void theSuccessesAreAddedToTheDaysCountOnce() {
+        request(200, 50);
+        request(200, 50);
+        request(403, 50);
+        mainAgent.saveUses();
+        verify(repository).addUses(LocalDateTime.now(clock).toLocalDate(), "INVOICES", 2);
+        assertThat(activityLog.unsavedUses()).isEmpty();
+
+        mainAgent.saveUses();
+        verify(repository, times(1)).addUses(any(), any(), anyInt());
+    }
+
+    @Test
+    void aBurstOfServerErrorsDoesNotPushOutTheOnlyDatabaseRefusal() {
+        clock.move(Duration.ofSeconds(1));
+        activityLog.note(WatchFunction.INVOICES, "POST", false, ROUTE, 500, WatchRule.SERVER_ERROR, 5);
+        activityLog.note(WatchFunction.INVOICES, "POST", false, ROUTE, 400, WatchRule.DATABASE_REFUSAL, 5);
+        for (int error = 0; error < WatchActivityLog.FAILURES_PER_ROUTE; error++) {
+            activityLog.note(WatchFunction.INVOICES, "POST", false, ROUTE, 500, WatchRule.SERVER_ERROR, 5);
+        }
+        roundAfter(5);
+
+        assertThat(saved).extracting(WatchFinding::getRule)
+            .containsExactlyInAnyOrder(WatchRule.SERVER_ERROR, WatchRule.DATABASE_REFUSAL);
+    }
+
+    /** The page reads the saved count and the unsaved one; a save that lands between the two reads is not counted twice. */
+    @Test
+    void theCountsAreNotSavedWhileTheyAreBeingRead() throws Exception {
+        request(200, 5);
+        java.util.concurrent.CountDownLatch reading = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        Thread reader = new Thread(() -> activityLog.whileUsesStand(() -> {
+            reading.countDown();
+            try {
+                release.await();
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+            return null;
+        }));
+        reader.start();
+        reading.await();
+        Thread saver = new Thread(mainAgent::saveUses);
+        saver.start();
+        saver.join(300);
+
+        assertThat(saver.isAlive()).as("the save waits for the read to end").isTrue();
+        verify(repository, never()).addUses(any(), any(), anyInt());
+        release.countDown();
+        saver.join(5000);
+        verify(repository).addUses(any(), eq("INVOICES"), eq(1));
+        assertThat(activityLog.unsavedUses()).isEmpty();
+    }
+
+    @Test
+    void successesThatCouldNotBeSavedWaitForTheNextRound() {
+        request(200, 50);
+        when(repository.addUses(any(), any(), anyInt())).thenThrow(new IllegalStateException("down")).thenReturn(1);
+        assertThatThrownBy(() -> mainAgent.saveUses()).isInstanceOf(IllegalStateException.class);
+
+        request(200, 50);
+        mainAgent.saveUses();
+        verify(repository).addUses(any(), eq("INVOICES"), eq(2));
+        assertThat(activityLog.unsavedUses()).isEmpty();
+    }
+
+    @Test
+    void aRecordTheDatabaseRefusesIsAnIssueOfItsOwnWithTheCodePeopleGot() {
+        clock.move(Duration.ofSeconds(1));
+        activityLog.note(WatchFunction.INVOICES, "POST", false, ROUTE, 400, WatchRule.DATABASE_REFUSAL, 50);
+        request("POST", false, 500, 50);
+        roundAfter(1);
+        roundAfter(31);
+
+        assertThat(saved).extracting(WatchFinding::getRule, WatchFinding::getResponseCode, WatchFinding::getSeverity,
+                WatchFinding::getStatus)
+            .containsExactlyInAnyOrder(
+                tuple(WatchRule.DATABASE_REFUSAL, 400, WatchSeverity.HIGH, WatchFindingStatus.CONFIRMED),
+                tuple(WatchRule.SERVER_ERROR, 500, WatchSeverity.HIGH, WatchFindingStatus.CONFIRMED));
     }
 
     @Test

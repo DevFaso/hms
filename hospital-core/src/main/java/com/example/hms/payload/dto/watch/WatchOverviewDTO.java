@@ -20,6 +20,6 @@ public record WatchOverviewDTO(boolean enabled, LocalDateTime since, List<Functi
     /** How a function stands. WORKING is only said of a function somebody used today. */
     public enum State { WORKING, CHECKING, ISSUE, NOT_USED }
 
-    public record FunctionState(WatchAgentName agent, WatchFunction function, State state, int usesToday) {
+    public record FunctionState(WatchAgentName agent, WatchFunction function, State state, long usesToday) {
     }
 }
