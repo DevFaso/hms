@@ -2410,14 +2410,14 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
     toastSpy.warning.calls.reset();
   };
 
-  it('fourth review of #1809: an entry saved after its form was dismissed with Escape, opened again and typed in keeps what was typed, is marked stale, and cannot be saved until opened again', () => {
+  it('fifth review of #1809: an entry saved after Escape, the form opened again and ONE field changed, empties and closes the form: opened once more it holds nothing of the entry saved, and Save posts no second one', () => {
     const pending = new Subject<never>();
     laborSpy.addEntry.and.returnValue(pending as never);
     admissionSpy.leftInLabour.and.returnValue(of([]));
     const fixture = render([episode('e1', 'ACTIVE')]);
     const cmp = fixture.componentInstance;
     cmp.openEntryForm();
-    cmp.entryForm = { fetalHeartRateBpm: 140, notes: 'first entry' };
+    cmp.entryForm = { fetalHeartRateBpm: 140, cervicalDilationCm: 6, notes: 'first entry' };
     cmp.submitEntry();
     fixture.detectChanges();
     expect(laborSpy.addEntry).toHaveBeenCalledTimes(1);
@@ -2432,8 +2432,14 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
     // The request is still on its way: it holds the buttons until its answer.
     expect(cmp.saving()).toBeTrue();
 
+    // The form again: it still holds the entry being saved. One field of it is changed.
     cmp.openEntryForm();
-    cmp.entryForm = { fetalHeartRateBpm: 120, notes: 'second entry, being typed' };
+    expect(cmp.entryForm).toEqual({
+      fetalHeartRateBpm: 140,
+      cervicalDilationCm: 6,
+      notes: 'first entry',
+    });
+    cmp.entryForm.fetalHeartRateBpm = 142;
     fixture.detectChanges();
     const readsBefore = laborSpy.episodes.calls.count();
     resetToasts();
@@ -2442,34 +2448,25 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
     pending.complete();
     fixture.detectChanges();
 
-    // Nothing typed is discarded, and the form opened on the entry just saved is not sent again.
-    expect(cmp.entryFormOpen()).toBeTrue();
-    expect(cmp.entryForm).toEqual({ fetalHeartRateBpm: 120, notes: 'second entry, being typed' });
-    expect(toastSpy.warning).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_FORM_STALE');
-    expect(toastSpy.success).not.toHaveBeenCalled();
-    // What the save changed is hers and still on screen: it is read again.
+    // As it always was: the entry is saved, its form emptied and closed.
+    expect(cmp.entryFormOpen()).toBeFalse();
+    expect(cmp.entryForm).toEqual({});
+    expect(toastSpy.success).toHaveBeenCalledWith('LABOR.ENTRY_SAVED');
+    expect(toastSpy.warning).not.toHaveBeenCalled();
     expect(laborSpy.episodes.calls.count()).toBe(readsBefore + 1);
     expect(cmp.saving()).toBeFalse();
-    const save = () =>
-      [...attached!.querySelectorAll<HTMLButtonElement>('.modal-actions .btn-primary')].find(
-        (button) => button.textContent?.includes('LABOR.SAVE_ENTRY'),
-      )!;
-    // Not silently disabled: the click is refused, and says why.
-    expect(save().disabled).toBeFalse();
-    save().click();
-    expect(laborSpy.addEntry).toHaveBeenCalledTimes(1);
-    expect(toastSpy.warning.calls.allArgs().flat()).toEqual([
-      'MATERNITY.LATE_SAVE_FORM_STALE',
-      'MATERNITY.LATE_SAVE_FORM_STALE',
-    ]);
 
-    // Closed and opened again, knowingly: it may be sent.
+    // Closed, opened once more: nothing of the entry saved is offered, and Save posts nothing.
     cmp.closeEntryForm();
     cmp.openEntryForm();
     fixture.detectChanges();
-    expect(cmp.entryScope.stale()).toBeFalse();
-    save().click();
-    expect(laborSpy.addEntry).toHaveBeenCalledTimes(2);
+    expect(cmp.entryForm).toEqual({});
+    const save = [
+      ...attached!.querySelectorAll<HTMLButtonElement>('.modal-actions .btn-primary'),
+    ].find((button) => button.textContent?.includes('LABOR.SAVE_ENTRY'))!;
+    save.click();
+    fixture.detectChanges();
+    expect(laborSpy.addEntry).toHaveBeenCalledTimes(1);
   });
 
   it('review of #1809: Save, Escape, reopen, Save again posts the partograph entry once: the form dismissed does not free its Save button', () => {

@@ -298,7 +298,7 @@ describe('LateAnswers', () => {
       expect(said()).toEqual(nothingSaid);
     });
 
-    it('a creation opened again and typed in is another entry being written: it is left, not stale, and said in one sentence', () => {
+    it('a creation opened again and typed in ends as it always did: its body runs (the form emptied and closed), nothing stale', () => {
       open(`${NEW_TARGET}:p1`);
       const body = jasmine.createSpy('body');
       const reread = jasmine.createSpy('reread');
@@ -308,10 +308,10 @@ describe('LateAnswers', () => {
 
       settle('saved', body);
 
-      expect(body).not.toHaveBeenCalled();
-      expect(reread).toHaveBeenCalledTimes(1);
+      expect(body).toHaveBeenCalledTimes(1);
+      expect(reread).not.toHaveBeenCalled();
       expect(form.stale()).toBeFalse();
-      expect(said()).toEqual({ ...nothingSaid, info: ['MATERNITY.LATE_SAVE_DONE'] });
+      expect(said()).toEqual(nothingSaid);
     });
 
     for (const [outcome, level, key] of sentences) {

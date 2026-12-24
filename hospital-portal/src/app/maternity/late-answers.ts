@@ -216,10 +216,10 @@ export class LateAnswers {
    *    dismissed stays dismissed; one opened again on the same target is closed with it. Except:
    *    a. the form is now open on ANOTHER target (another row, a creation for another patient): that
    *       dialog is not this save's. It is left alone; `onRecord` or `reread`, and one sentence;
-   *    b. the save succeeded and the form, opened again on the same target, was typed in since.
-   *       Closing it would discard that typing, so it stays; `onRecord` or `reread`. For a creation
-   *       that is another entry being written: one sentence. For a row, the form holds the values
-   *       from before the save: it is marked {@link FormScope.stale} and said so.
+   *    b. the save succeeded and the form that EDITS A ROW, opened again on that row, was typed in
+   *       since. Closing it would discard that typing, so it stays; `onRecord` or `reread`. It holds
+   *       the values from before the save: it is marked {@link FormScope.stale} and said so. A form
+   *       that CREATES is never in this case: its body always runs, the form emptied and closed.
    *
    * A save that succeeds is also said to the other views of the record it was sent for.
    */
@@ -254,6 +254,9 @@ export class LateAnswers {
           outcome !== 'failed' &&
           openOn !== null &&
           openOn === sentFrom &&
+          // A creation always ends as it did: its form emptied and closed. Left open with what
+          // was sent still in it, it posted the same entry a second time (fifth review of #1809).
+          !openOn.startsWith(NEW_TARGET) &&
           form.openings() !== sentAt &&
           form.typedIn();
         if (!elsewhere && !retyped) {
@@ -262,7 +265,7 @@ export class LateAnswers {
         } else {
           if (onRecord) onRecord();
           else reread?.(outcome);
-          if (retyped && !openOn.startsWith(NEW_TARGET)) {
+          if (retyped) {
             form.stale.set(true);
             this.say('stale');
           } else {

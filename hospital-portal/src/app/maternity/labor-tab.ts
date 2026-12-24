@@ -323,11 +323,10 @@ export class LaborTabComponent {
   );
   /**
    * The entry form keeps what was typed when it closes: opened again while its save is on its way it
-   * holds the entry being saved. It is therefore open on the labour, not on « a new entry »: typed in
-   * again before the answer, it is marked stale rather than left to save the same entry twice.
+   * holds the entry being saved. Like every creation its save always empties and closes it.
    */
-  readonly entryScope = this.late.form(
-    () => (this.entryFormOpen() ? `entry:${this.activeEpisode()?.id ?? ''}` : null),
+  private readonly entryScope = this.late.form(
+    () => (this.entryFormOpen() ? `${NEW_TARGET}:entry:${this.activeEpisode()?.id ?? ''}` : null),
     () => this.entryForm,
   );
   private readonly deliveryScope = this.late.form(
@@ -804,7 +803,6 @@ export class LaborTabComponent {
     const patient = this.patient();
     const episode = this.activeEpisode();
     if (!patient || !episode) return;
-    if (this.late.refuses(this.entryScope)) return;
     // An unreadable number (« 1e », « 140 bpm ») reads as missing: refused here, never
     // sent as an entry without that observation (number-entry.ts).
     const entryNumbers = Array.from(

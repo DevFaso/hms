@@ -1232,6 +1232,29 @@ describe('UltrasoundTabComponent', () => {
       return pending;
     }
 
+    it('fifth review of #1809: a new order saved after its form was closed, opened again for the same patient and typed in, ends as it always did: the form is closed, and nothing is marked stale', () => {
+      create(['ROLE_DOCTOR']);
+      const cmp = fixture.componentInstance;
+      const pending = sendOrder();
+
+      cmp.closeOrderModal();
+      cmp.openCreateOrder();
+      cmp.orderForm.patientId = 'p1';
+      cmp.orderForm.clinicalIndication = 'typed since';
+
+      pending.next(order());
+
+      expect(cmp.showOrderModal()).toBeFalse();
+      expect(cmp.orderScope.stale()).toBeFalse();
+      expect(toast.success).toHaveBeenCalledOnceWith('ULTRASOUND.ORDER_CREATED');
+      expect(toast.info).not.toHaveBeenCalled();
+      expect(toast.warning).not.toHaveBeenCalled();
+      // Opened once more it is a blank order.
+      cmp.openCreateOrder();
+      expect(cmp.orderForm.clinicalIndication).toBeUndefined();
+      expect(service.createOrder).toHaveBeenCalledTimes(1);
+    });
+
     for (const ending of ['saved', 'failed'] as const) {
       it(`an order that ends (${ending}) after its form was closed and another opened leaves that one as it is`, () => {
         create(['ROLE_DOCTOR']);
