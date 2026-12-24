@@ -122,7 +122,9 @@ public class ResultReviewServiceImpl implements ResultReviewService {
     public List<DoctorResultQueueItemDTO> getResultReviewQueue(UUID userId, UUID hospitalId) {
         log.info("Building result review queue for user: {}", userId);
 
-        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.here(staffRepository, userId);
+        // Any record of theirs names the person; the read itself is kept to hospitalId. Someone whose record moved away
+        // still answers for the results of what they ordered here (review of #1788).
+        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.acting(staffRepository, userId);
         if (staffOpt.isEmpty()) {
             return Collections.emptyList();
         }
@@ -242,7 +244,8 @@ public class ResultReviewServiceImpl implements ResultReviewService {
         if (hospitalId == null) {
             return 0;
         }
-        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.here(staffRepository, userId);
+        // Any record of theirs names the person; the read itself is kept to hospitalId. Someone whose record moved away
+        Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.acting(staffRepository, userId);
         if (staffOpt.isEmpty()) {
             return 0;
         }

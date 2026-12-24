@@ -148,6 +148,30 @@ describe('DischargeComponent — encounter picker label', () => {
     ).toBeTrue();
   });
 
+  it('offers Finalize on an own summary written under a record since moved (review of #1788)', () => {
+    const writable = component as unknown as {
+      canEditSummaries: boolean;
+      staffId: string | null;
+      auth: { getUserProfile: () => unknown };
+    };
+    writable.canEditSummaries = true;
+    writable.staffId = 'staff-here';
+    spyOn(writable.auth, 'getUserProfile').and.returnValue({
+      staffId: 'staff-here',
+      staffRecords: [
+        { hospitalId: 'h1', staffId: 'staff-here' },
+        { hospitalId: 'h2', staffId: 'staff-moved' },
+      ],
+    });
+    const draft = { id: 's1', editableByCaller: true } as DischargeSummary;
+    expect(
+      component.canFinalizeSummary({ ...draft, dischargingProviderId: 'staff-moved' }),
+    ).toBeTrue();
+    expect(
+      component.canFinalizeSummary({ ...draft, dischargingProviderId: 'staff-other' }),
+    ).toBeFalse();
+  });
+
   // QA D1065: a discharge was requested (200 PENDING) for a walk-in never admitted.
   describe('QA D1065: the request is for a patient with an open stay', () => {
     function pick(id: string): void {

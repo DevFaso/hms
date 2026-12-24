@@ -110,7 +110,7 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
         log.info("Building critical strip for user: {}", userId);
         Optional<Staff> staffOpt = com.example.hms.service.support.StaffRecords.here(staffRepository, userId);
         if (staffOpt.isEmpty()) {
-            return CriticalStripDTO.builder().build();
+            return stripWithoutARecordHere(userId, hospitalId);
         }
         Staff staff = staffOpt.get();
         UUID staffId = staff.getId();
@@ -153,11 +153,7 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
         // QA D2261 (r63): the doctor's own visit notes still waiting for their signature, as the
         // in-basket's "note to sign" items count them. The tile used to count digital-signature
         // requests, so it read 0 while eight closed visits had unsigned notes.
-        long unsignedNotes = (hospitalId != null
-                ? encounterNoteRepository.findUnsignedByAuthorAtHospital(userId, hospitalId)
-                : encounterNoteRepository.findUnsignedByAuthor(userId)).stream()
-                .filter(com.example.hms.model.encounter.EncounterNote::awaitsSignature)
-                .count();
+        long unsignedNotes = unsignedNotes(userId, hospitalId);
 
         // Orders still with the laboratory, in every state the lifecycle
         // actually produces (see AWAITING_LAB), with NO recency floor: the
@@ -176,6 +172,32 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
                 .pendingOrderReviewCount((int) Math.min(pendingOrderReview, Integer.MAX_VALUE))
                 .activeSafetyAlertsCount((int) Math.min(criticalLabs, Integer.MAX_VALUE)) // CRITICAL lab results = real safety alerts
                 .build();
+    }
+
+    /**
+     * Review of #1788: someone with no staff record at this hospital (theirs moved to another one) still answers here
+     * for the critical results of what they ordered and for the notes they wrote: both are read by the person, at this
+     * hospital. The other tiles count a staff record's work, and there is none here.
+     */
+    private CriticalStripDTO stripWithoutARecordHere(UUID userId, UUID hospitalId) {
+        if (hospitalId == null) {
+            return CriticalStripDTO.builder().build();
+        }
+        int criticalLabs = (int) Math.min(resultReviewService.countCriticalAwaitingReview(userId, hospitalId),
+                Integer.MAX_VALUE);
+        return CriticalStripDTO.builder()
+                .criticalLabsCount(criticalLabs)
+                .activeSafetyAlertsCount(criticalLabs)
+                .unsignedNotesCount((int) Math.min(unsignedNotes(userId, hospitalId), Integer.MAX_VALUE))
+                .build();
+    }
+
+    private long unsignedNotes(UUID userId, UUID hospitalId) {
+        return (hospitalId != null
+                ? encounterNoteRepository.findUnsignedByAuthorAtHospital(userId, hospitalId)
+                : encounterNoteRepository.findUnsignedByAuthor(userId)).stream()
+                .filter(com.example.hms.model.encounter.EncounterNote::awaitsSignature)
+                .count();
     }
 
     @Override

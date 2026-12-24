@@ -1437,6 +1437,35 @@ class ResultReviewServiceImplTest {
         verify(labOrderRepository, never()).findByOrderingStaff_IdAndHospital_Id(any(), any());
     }
 
+    /**
+     * Review of #1788: the clinician has a role here and no staff record (theirs is at another hospital). The orders
+     * they placed here before are still theirs to review; both reads are kept to this hospital.
+     */
+    @Test
+    void theResultsOfEarlierOrdersHereAreShownWithoutAStaffRecordHere() {
+        UUID userId = UUID.randomUUID();
+        UUID recordElsewhere = UUID.randomUUID();
+        givenStaffFor(userId, stubStaff(recordElsewhere));
+        when(staffRepository.findByUserIdAndHospitalId(userId, ACTING_HOSPITAL_ID)).thenReturn(Optional.empty());
+        Patient patient = mock(Patient.class);
+        lenient().when(patient.getId()).thenReturn(UUID.randomUUID());
+        LabOrder order = reviewableOrder(patient);
+        stubResults(order.getId(), releasedRow(AbnormalFlag.CRITICAL, false));
+        List<UUID> ids = List.of(order.getId());
+        when(labOrderRepository.findByOrderingStaff_IdAndHospital_Id(recordElsewhere, ACTING_HOSPITAL_ID))
+            .thenReturn(List.of(order));
+        when(labResultRepository.findOrderIdsAwaitingAcknowledgement(eq(recordElsewhere), eq(ACTING_HOSPITAL_ID), any()))
+            .thenReturn(ids);
+        when(labOrderRepository.findAllById(ids)).thenReturn(List.of(order));
+        com.example.hms.security.tenant.ActingScopeTestSupport.actingAt(userId, ACTING_HOSPITAL_ID);
+        try {
+            assertEquals(1, service.getResultReviewQueue(userId, ACTING_HOSPITAL_ID).size());
+            assertEquals(1, service.countCriticalAwaitingReview(userId, ACTING_HOSPITAL_ID));
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+    }
+
     @Test
     void theCriticalCountIsZeroWithoutAnOrderAwaitingAcknowledgement_D6001() {
         UUID userId = UUID.randomUUID();

@@ -57,7 +57,7 @@ import { CdsCard } from '../shared/cds-card/cds-card.model';
 import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospital-scope-chip.component';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { PrescriptionClarificationComponent } from '../shared/prescription-clarification/prescription-clarification.component';
-import { AuthService } from '../auth/auth.service';
+import { AuthService, isOwnStaffRecord } from '../auth/auth.service';
 import { actionRoles } from '../core/action-permissions';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { serverInstant } from '../shared/date-utils';
@@ -631,7 +631,7 @@ export class PrescriptionsComponent implements OnInit {
    */
   private isOtherPrescriber(p: PrescriptionResponse): boolean {
     const own = this.ownPrescriberStaffId();
-    return !!own && !!p.staffId && p.staffId !== own;
+    return !!own && !!p.staffId && !this.isMine(p.staffId);
   }
 
   /**
@@ -667,7 +667,7 @@ export class PrescriptionsComponent implements OnInit {
       this.canPrintOrdonnanceRole() &&
       !this.isForeign(p) &&
       !!own &&
-      p.staffId === own &&
+      this.isMine(p.staffId) &&
       !!p.status &&
       PrescriptionsComponent.ORDONNANCE_STATUSES.includes(p.status)
     );
@@ -708,9 +708,9 @@ export class PrescriptionsComponent implements OnInit {
       // included, so a nurse or midwife offered Edit on a doctor's draft
       // failed every save. An order with no prescriber on file stays open.
       if (!this.canWrite()) return false;
-      return !p.staffId || (!!own && p.staffId === own);
+      return !p.staffId || (!!own && this.isMine(p.staffId));
     }
-    if (own && p.staffId === own) return true;
+    if (own && this.isMine(p.staffId)) return true;
     return expandRoleEquivalents(this.roleContext.activeRoles).some((r) =>
       PrescriptionsComponent.SIGNED_WITHDRAW_ROLES.includes(r),
     );
@@ -1170,6 +1170,14 @@ export class PrescriptionsComponent implements OnInit {
     const userId = this.auth.getUserProfile()?.id;
     if (!userId) return '';
     return this.staffMembers().find((s) => s.userId === userId)?.id ?? '';
+  }
+
+  /** Written or signed under any of the caller's staff records: theirs may have moved to another hospital since. */
+  private isMine(staffId: string | null | undefined): boolean {
+    return (
+      (!!staffId && staffId === this.ownPrescriberStaffId()) ||
+      isOwnStaffRecord(this.auth.getUserProfile(), staffId)
+    );
   }
 
   openCreate(): void {
@@ -1720,7 +1728,7 @@ export class PrescriptionsComponent implements OnInit {
   canCosign(p: PrescriptionResponse): boolean {
     if (!this.canCosignRole()) return false;
     const own = this.ownPrescriberStaffId();
-    if (own && p.staffId === own) return false;
+    if (own && this.isMine(p.staffId)) return false;
     return (
       !!p.requiresCosign &&
       !p.cosignedAt &&
@@ -1810,9 +1818,9 @@ export class PrescriptionsComponent implements OnInit {
     if (!this.capabilities.canWrite('clinicalWrite')) return false;
     if (!this.awaitsDoseReview(p)) return false;
     const own = this.ownPrescriberStaffId();
-    if (own && p.staffId === own) return false;
+    if (own && this.isMine(p.staffId)) return false;
     // CR-01: the signer of an urgent exception is not its second pair of eyes.
-    if (own && p.pediatricDoseUrgentExceptionAt && p.signedByStaffId === own) return false;
+    if (own && p.pediatricDoseUrgentExceptionAt && this.isMine(p.signedByStaffId)) return false;
     return this.roleContext.hasAnyActiveRole(PrescriptionsComponent.DOSE_REVIEWER_ROLES);
   }
 
@@ -3198,8 +3206,7 @@ export class PrescriptionsComponent implements OnInit {
     return (
       !p.smsSensitive &&
       this.canSignRole() &&
-      (!this.isOtherPrescriber(p) ||
-        (!!p.signedByStaffId && p.signedByStaffId === this.ownPrescriberStaffId())) &&
+      (!this.isOtherPrescriber(p) || this.isMine(p.signedByStaffId)) &&
       (this.canDispatchSms(p) || p.status === 'PARTNER_ACCEPTED')
     );
   }

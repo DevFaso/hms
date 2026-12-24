@@ -200,6 +200,30 @@ class DoctorWorklistServiceImplTest {
         verify(labResultRepository, never()).countUnacknowledgedCriticalForOrderingStaff(any(), any());
     }
 
+    /** Review of #1788: their record moved to another hospital; what they ordered and wrote here still waits on them. */
+    @Test
+    void getCriticalStrip_withNoRecordHere_stillCountsTheirCriticalResultsAndNotes() {
+        UUID userId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        com.example.hms.model.encounter.EncounterNote written = new com.example.hms.model.encounter.EncounterNote();
+        written.setAssessment("Paludisme");
+        when(staffRepository.findByUserIdAndHospitalId(userId, hospitalId)).thenReturn(Optional.empty());
+        when(resultReviewService.countCriticalAwaitingReview(userId, hospitalId)).thenReturn(2L);
+        when(encounterNoteRepository.findUnsignedByAuthorAtHospital(userId, hospitalId)).thenReturn(List.of(written));
+        com.example.hms.security.tenant.ActingScopeTestSupport.actingAt(userId, hospitalId);
+        try {
+            CriticalStripDTO strip = service.getCriticalStrip(userId, hospitalId);
+
+            assertEquals(2, strip.getCriticalLabsCount());
+            assertEquals(2, strip.getActiveSafetyAlertsCount());
+            assertEquals(1, strip.getUnsignedNotesCount());
+            assertEquals(0, strip.getWaitingLongCount());
+            verify(encounterRepository, never()).findByStaff_IdAndStatus(any(), any());
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+    }
+
     @Test
     void getCriticalStrip_unsignedNotesAreCountedAtTheActingHospital_D2261() {
         UUID userId = UUID.randomUUID();

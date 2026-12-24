@@ -117,6 +117,22 @@ export interface JwtPayload {
   [claim: string]: unknown;
 }
 
+/**
+ * Whether a staff id is one of this person's records, at any hospital: a record can move to another hospital, and what
+ * they wrote under it stays theirs. For « is this mine » alone; the id a request names is `staffId`.
+ */
+export function isOwnStaffRecord(
+  profile: LoginUserProfile | null | undefined,
+  staffId: string | null | undefined,
+): boolean {
+  return (
+    !!profile &&
+    !!staffId &&
+    (profile.staffId === staffId ||
+      !!profile.staffRecords?.some((record) => record.staffId === staffId))
+  );
+}
+
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private static readonly ROLE_HIERARCHY = [
