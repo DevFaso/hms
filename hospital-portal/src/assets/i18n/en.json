@@ -1187,7 +1187,7 @@
       "SLOW_RESPONSE": "An action succeeded, but too slowly.",
       "DISPENSE_WITHOUT_STOCK_MOVEMENT": "A dispense was saved, but no stock movement was recorded with it.",
       "DUPLICATE_PAYMENT": "The same payment was recorded twice within seconds.",
-      "CHECK_FAILED": "A medicine check broke, and the order went on without it.",
+      "CHECK_FAILED": "A medicine check broke while an order was being checked.",
       "SIGNED_WITHOUT_SIGNATURE": "A prescription has a signing time, but the signer or the proof of signature is missing."
     },
     "SPEAKER": {
@@ -1206,6 +1206,7 @@
       "RESOLVED_IN": "Marked as fixed in PR {{ number }}.",
       "ALL_GOOD": "Everything I follow is working.",
       "NOTHING_SEEN": "Nobody has used my functions today.",
+      "PART_USED": "What was used today is working; nobody has used the rest.",
       "NOTED": "Noted.",
       "BROKE_ONCE": "Checked: it broke once, and once is enough to record it."
     },

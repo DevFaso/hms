@@ -27,7 +27,7 @@ A second check only reads. It never repeats a person's action, so it cannot crea
 | Slow response | a success takes over 8 seconds | most of 3 or more later requests are slow too | Low |
 | Dispense without stock movement | a fill from a lot has no dispense movement of that lot within 30 seconds | still so when read again | High |
 | Duplicate payment | same invoice or fill, amount, method, reference and person within 15 seconds; for a counter sale, same pharmacy and buyer (or no buyer on either) within 5 seconds; a pharmacy payment or sale also has the same currency, whatever its case and spaces | still so when read again | Critical |
-| Medicine check broke | a check of the order being written throws: the order goes on without it (`CdsRuleEngine`) | at the second check, whether or not it breaks again | High |
+| Medicine check broke | a check of the order being written throws (`CdsRuleEngine`); whether that order was held or went on depends on the check, and the finding does not say | at the second check, whether or not it breaks again | High |
 | Signed without signature | a prescription has a signing time but no signer or no digest | still so when read again | High |
 
 A payment a patient declared is compared with the ones declared beside it when it is confirmed, however late.

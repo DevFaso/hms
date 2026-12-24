@@ -1187,7 +1187,7 @@
       "SLOW_RESPONSE": "Una acción se completó, pero con demasiada lentitud.",
       "DISPENSE_WITHOUT_STOCK_MOVEMENT": "Se guardó una dispensación, pero no se registró ninguna salida de existencias.",
       "DUPLICATE_PAYMENT": "El mismo pago se registró dos veces en pocos segundos.",
-      "CHECK_FAILED": "Un control de medicamento falló, y la receta siguió sin él.",
+      "CHECK_FAILED": "Un control de medicamento falló mientras se comprobaba una receta.",
       "SIGNED_WITHOUT_SIGNATURE": "Una receta tiene hora de firma, pero falta el firmante o la prueba de firma."
     },
     "SPEAKER": {
@@ -1206,6 +1206,7 @@
       "RESOLVED_IN": "Marcado como corregido en la PR {{ number }}.",
       "ALL_GOOD": "Todo lo que sigo funciona.",
       "NOTHING_SEEN": "Nadie ha usado mis funciones hoy.",
+      "PART_USED": "Lo que se usó hoy funciona; nadie ha usado lo demás.",
       "NOTED": "Anotado.",
       "BROKE_ONCE": "Comprobado: falló una vez, y una vez basta para registrarlo."
     },

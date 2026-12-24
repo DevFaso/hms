@@ -1187,7 +1187,7 @@
       "SLOW_RESPONSE": "Une action a réussi, mais trop lentement.",
       "DISPENSE_WITHOUT_STOCK_MOVEMENT": "Une dispensation a été enregistrée, mais aucune sortie de stock ne l’accompagne.",
       "DUPLICATE_PAYMENT": "Le même paiement a été enregistré deux fois en quelques secondes.",
-      "CHECK_FAILED": "Un contrôle de médicament est tombé en panne, et l’ordonnance a continué sans lui.",
+      "CHECK_FAILED": "Un contrôle de médicament est tombé en panne pendant la vérification d’une ordonnance.",
       "SIGNED_WITHOUT_SIGNATURE": "Une ordonnance porte une heure de signature, mais le signataire ou la preuve de signature manque."
     },
     "SPEAKER": {
@@ -1206,6 +1206,7 @@
       "RESOLVED_IN": "Marqué comme corrigé dans la PR {{ number }}.",
       "ALL_GOOD": "Tout ce que je suis fonctionne.",
       "NOTHING_SEEN": "Personne n’a utilisé mes fonctions aujourd’hui.",
+      "PART_USED": "Ce qui a été utilisé aujourd’hui fonctionne ; personne n’a utilisé le reste.",
       "NOTED": "Bien noté.",
       "BROKE_ONCE": "Vérifié : la panne a eu lieu une fois, et une fois suffit pour l’enregistrer."
     },
