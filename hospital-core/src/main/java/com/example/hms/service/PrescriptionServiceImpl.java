@@ -3960,6 +3960,15 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         if (action == null || !STRENGTH_RESOLUTIONS.contains(action)) {
             return null;
         }
+        // The item the alert was raised on, as the prescriber saw it: read at the acting hospital, and an id
+        // this hospital's catalogue does not hold is refused, as for the order's own item. Never the item a
+        // later search by name returned: with several strengths of one medicine that is another product.
+        com.example.hms.model.medication.MedicationCatalogItem shown = null;
+        if (request.getStrengthConflictItemId() != null && medicationCatalogItemRepository != null) {
+            shown = medicationCatalogItemRepository
+                .findByIdAndHospital_Id(request.getStrengthConflictItemId(), hospitalId)
+                .orElseThrow(() -> new ResourceNotFoundException("medication.catalog.notfound"));
+        }
         String name;
         com.example.hms.model.medication.MedicationCatalogItem item;
         if (WITHOUT_CATALOGUE_ITEM.equals(action)) {
@@ -3967,15 +3976,15 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                 return null;
             }
             name = request.getMedicationName();
-            item = catalogItem;
+            // A client that names no item: the one the order resolved to, which is the alert's own when the
+            // name matches a single item.
+            item = shown != null ? shown : catalogItem;
         } else {
             if (com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(request.getMedicationName(), catalogItem)) {
                 return null;
             }
             name = request.getStrengthConflictName();
-            item = request.getStrengthConflictItemId() == null || medicationCatalogItemRepository == null ? null
-                : medicationCatalogItemRepository.findByIdAndHospital_Id(request.getStrengthConflictItemId(), hospitalId)
-                    .orElse(null);
+            item = shown;
         }
         if (item == null) {
             return null;

@@ -569,8 +569,17 @@ public class CdsRuleEngine {
             Double count = leadingNumber(dosage);
             // A count is so many times the product's strength. When the name states another strength than the
             // item, nothing says which tablet is meant: the dose is not read (OrderedStrengthAgreementRule).
-            Double strengthMg = com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(medicationName, item)
-                ? null : strengthMgOf(item);
+            // With no item to read (none, or one that only stands for several products), the strength the name
+            // itself states is the order's own, as the concentration is for a volume; a name that states none
+            // leaves the dose unread.
+            Double strengthMg;
+            if (item == null) {
+                strengthMg = com.example.hms.service.pharmacy.ProductStrength.milligramsInName(medicationName)
+                    .map(java.math.BigDecimal::doubleValue).orElse(null);
+            } else {
+                strengthMg = com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(medicationName, item)
+                    ? null : strengthMgOf(item);
+            }
             return count == null || strengthMg == null ? null : count * strengthMg;
         }
         if (MICROGRAM_UNITS.contains(unit)) {
@@ -709,6 +718,14 @@ public class CdsRuleEngine {
     private static final Pattern PER_SOMETHING = Pattern.compile("^\\s*+" + PER_WORD,
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     /**
+     * Review of R117-D-16: a rate written anywhere after the volume, behind a route or any other word ("10 mL IV
+     * par heure", "10 ml PO /h", "per minute", "por hora", "/m2"). A volume per hour is never one dose.
+     */
+    private static final Pattern A_RATE = Pattern.compile(
+        "(?:/\\s*+|(?<!\\p{L})(?:par|per|por)\\s++)"
+            + "(?:(?:h|hr|heure|hour|hora|min|mn|minute|minuto|sec|seconde|second|segundo)s?+|m2|m\u00b2)(?!\\p{L})",
+        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    /**
      * What makes the leading volume less than the dose: another number ("10 mL x 3", "2,5 mL + 2,5 mL", "5 mL
      * puis 10 mL"), a part ("2 mL et demi", "2 mL ½"), a sum or a product, a drop or a spoonful beside it, a
      * multiple in words.
@@ -741,7 +758,8 @@ public class CdsRuleEngine {
         if (per.find()) {
             after = after.substring(per.end());
         }
-        return !PER_SOMETHING.matcher(after).find() && !ANOTHER_QUANTITY.matcher(after).find()
+        return !PER_SOMETHING.matcher(after).find() && !A_RATE.matcher(rest).find()
+            && !ANOTHER_QUANTITY.matcher(after).find()
             && !ANOTHER_MEASURE.matcher(after).find() && !A_SPOONFUL.matcher(after).find();
     }
 

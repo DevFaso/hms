@@ -8802,6 +8802,54 @@ class PrescriptionServiceImplTest {
                 && !String.valueOf(e.getDetails()).contains("Parac")));
     }
 
+    /** Review: two strengths of one medicine match the name; the audit names the item the alert was raised on. */
+    @Test
+    void strengthConflict_theWayOutIsAuditedAgainstTheItemThePrescriberWasShown() {
+        PrescriptionRequestDTO request = buildRequest();
+        request.setMedicationName("Paracétamol 1 g");
+        request.setStrengthConflictResolution("WITHOUT_CATALOGUE_ITEM");
+        com.example.hms.model.medication.MedicationCatalogItem shown = paracetamol500(false);
+        com.example.hms.model.medication.MedicationCatalogItem other = catalogItem("Paracétamol", false);
+        other.setStrength("1");
+        other.setStrengthUnit("g");
+        request.setMedicationCatalogItemId(shown.getId());
+        request.setStrengthConflictItemId(shown.getId());
+        when(catalogRepo.findByIdAndHospital_Id(shown.getId(), hospitalId)).thenReturn(Optional.of(shown));
+        stubCreateContext(request, mappedOrder());
+        // The search by name returns the other strength first, then the one shown.
+        catalogueHolds(other, shown);
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isNull();
+        verify(auditEventLogService).logEvent(org.mockito.ArgumentMatchers.argThat(e ->
+            e.getEventType() == com.example.hms.enums.AuditEventType.PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED
+                && String.valueOf(e.getDetails()).contains("\"action\":\"WITHOUT_CATALOGUE_ITEM\"")
+                && String.valueOf(e.getDetails()).contains("\"strengthInName\":\"1000 mg\"")
+                && String.valueOf(e.getDetails()).contains("\"strengthOfCatalogItem\":\"500 mg\"")
+                && String.valueOf(e.getDetails()).contains(shown.getId().toString())
+                && !String.valueOf(e.getDetails()).contains(other.getId().toString())));
+    }
+
+    /** Review: the item the answer names is read at the acting hospital; another hospital's id is refused. */
+    @Test
+    void strengthConflict_anItemOfAnotherHospitalIsRefused() {
+        PrescriptionRequestDTO request = buildRequest();
+        request.setMedicationName("Paracétamol 1 g");
+        request.setStrengthConflictResolution("WITHOUT_CATALOGUE_ITEM");
+        UUID elsewhere = UUID.randomUUID();
+        request.setStrengthConflictItemId(elsewhere);
+        when(catalogRepo.findByIdAndHospital_Id(elsewhere, hospitalId)).thenReturn(Optional.empty());
+        stubCreateContext(request, mappedOrder());
+        catalogueHolds(paracetamol500(false));
+
+        assertThatThrownBy(() -> prescriptionService.createPrescription(request, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        verify(prescriptionRepository, never()).save(any());
+        verify(auditEventLogService, never()).logEvent(org.mockito.ArgumentMatchers.argThat(e ->
+            e.getEventType() == com.example.hms.enums.AuditEventType.PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED));
+    }
+
     @Test
     void strengthConflict_theWayOutUnlinksNothingWhenTheNameAndTheItemAgree() {
         PrescriptionRequestDTO request = buildRequest();

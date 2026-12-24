@@ -240,6 +240,8 @@ class LiquidDoseInMgTest {
         // Words that add nothing to the amount.
         "10 ml matin et soir | 120 | mg/5 mL | - | 240",
         "10 ml PO        | 120 | mg/5 mL | - | 240",
+        "10 ml PO par jour | 120 | mg/5 mL | - | 240",
+        "10 ml IV en une heure | 120 | mg/5 mL | - | 240",
         "10 ml en cas de fièvre | 120 | mg/5 mL | - | 240",
         // Per mL, per 5 mL, grams, a decimal comma.
         "10 ml           | 24  | mg/ml   | - | 240",
@@ -270,6 +272,17 @@ class LiquidDoseInMgTest {
     @ParameterizedTest(name = "{0} of [{1} {2}] named \"{3}\" is not read")
     @CsvSource(nullValues = "-", delimiter = '|', value = {
         // A rate is not a dose.
+        // Review: nor behind a route word or any other, in French, English or Spanish.
+        "10 mL IV par heure | 120 | mg/5 mL | -",
+        "10 mL IV /h     | 120 | mg/5 mL | -",
+        "10 ml IVL par minute | 120 | mg/5 mL | -",
+        "10 ml en perfusion /min | 120 | mg/5 mL | -",
+        "10 mL IV per hour | 120 | mg/5 mL | -",
+        "10 ml PO per minute | 120 | mg/5 mL | -",
+        "10 mL IV por hora | 120 | mg/5 mL | -",
+        "10 ml VO por minuto | 120 | mg/5 mL | -",
+        "10 ml SC /m2    | 120 | mg/5 mL | -",
+        "10 ml par jour IV par heure | 120 | mg/5 mL | -",
         "1 mL/kg/h       | 120 | mg/5 mL | -",
         "10 mL/h         | 120 | mg/5 mL | -",
         "10 ml/min       | 120 | mg/5 mL | -",
@@ -409,5 +422,44 @@ class LiquidDoseInMgTest {
         // A plain volume of the item's own syrup is judged: 15 mL is 360 mg, 18 mg/kg.
         assertThat(summaries(evaluateChild("Paracétamol sirop", paediatricSyrup(), "15 mL", "4 fois par jour", 20d)))
             .contains("18 mg/kg > 15 mg/kg");
+    }
+
+    // ── Review: an unlinked order that names its strength is still judged by the dose limits ──
+
+    /**
+     * A free-typed « Paracétamol 500 mg », in tablets, matches several items and links none: the engine reads the
+     * count with no item (CdsRuleEngineTest), from the 500 mg the name states, and the item kept for its limits
+     * is a 1 g tablet. The adult limits and the child's absolute maximum fire as they did.
+     */
+    @Test
+    void anUnlinkedOrderThatNamesItsStrengthIsStillJudgedByTheDoseLimits() {
+        MedicationCatalogItem kept = item("Paracétamol", "1", "g");
+        // 3 tablets of 500 mg is 1500 mg a dose, six times a day 9000 mg.
+        Double adultDose = CdsRuleEngine.parseDoseMg("3 cp", 70d, null, "Paracétamol 500 mg");
+        assertThat(adultDose).isEqualTo(1500.0);
+        List<CdsCard> adultCards = rule.evaluate(new CdsRuleContext(adult(), UUID.randomUUID(), "Paracétamol 500 mg",
+            null, null, adultDose, kept, 70d, List.of(), List.of(), "6 fois par jour",
+            CdsRuleEngine.parseDoseUnits("3 cp"), null, null, noOtherOrder()).withRoute("PO", null));
+        assertThat(summaries(adultCards)).contains("per administration").contains("1500")
+            .contains("is above the adult maximum").contains("9000").doesNotContain("could not be read");
+
+        MedicationCatalogItem limits = paediatricSyrup();
+        limits.setNameFr("Paracétamol");
+        limits.setStrength("1");
+        limits.setStrengthUnit("g");
+        limits.setPediatricMaxDailyMg(new java.math.BigDecimal("2000"));
+        Patient child = Patient.builder().build();
+        child.setId(UUID.randomUUID());
+        child.setDateOfBirth(LocalDate.now().minusYears(6));
+        // 2 tablets of 500 mg four times a day is 4000 mg, above the absolute 2000 mg a day.
+        Double childDose = CdsRuleEngine.parseDoseMg("2 cp", 20d, null, "Paracétamol 500 mg");
+        assertThat(childDose).isEqualTo(1000.0);
+        List<CdsCard> childCards = new PediatricDoseRule().evaluate(new CdsRuleContext(child, UUID.randomUUID(),
+            "Paracétamol 500 mg", null, null, childDose, limits, 20d, List.of(), List.of(), "4 fois par jour",
+            CdsRuleEngine.parseDoseUnits("2 cp"), LocalDateTime.now().minusDays(1)).withRoute("PO", null));
+        assertThat(childCards).anyMatch(c -> Boolean.TRUE.equals(c.hardStop())
+            && c.indicator() == CdsCard.Indicator.CRITICAL);
+        // A name that states no strength leaves the count unread: no limit is judged on a guess.
+        assertThat(CdsRuleEngine.parseDoseMg("2 cp", 20d, null, "Paracétamol")).isNull();
     }
 }

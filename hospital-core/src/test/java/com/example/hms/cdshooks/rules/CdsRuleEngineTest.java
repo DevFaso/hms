@@ -303,6 +303,17 @@ class CdsRuleEngineTest {
         // The same for a count of tablets.
         assertThat(doseOf("Paracétamol", "2 cp", product("Paracétamol", "500", "mg", "TABLET"), true)).isNull();
         assertThat(doseOf("Paracétamol", "2 cp", product("Paracétamol", "1", "g", "TABLET"), true)).isNull();
+        // Review: a count is read from the strength the name itself states, whatever the kept item says.
+        assertThat(doseOf("Paracétamol 500 mg", "2 cp", product("Paracétamol", "500", "mg", "TABLET"), true))
+            .isEqualTo(1000.0);
+        assertThat(doseOf("Paracétamol 500 mg cp", "2 cp", product("Paracétamol", "1", "g", "TABLET"), true))
+            .isEqualTo(1000.0);
+        assertThat(doseOf("Paracétamol 1 g", "2 comprimés", product("Paracétamol", "500", "mg", "TABLET"), true))
+            .isEqualTo(2000.0);
+        // A name whose strength is not one mass leaves the count unread.
+        assertThat(doseOf("Paracétamol 500 mg/5 mL", "2 cp", product("Paracétamol", "500", "mg", "TABLET"), true))
+            .isNull();
+        assertThat(doseOf("Paracétamol 500", "2 cp", product("Paracétamol", "500", "mg", "TABLET"), true)).isNull();
         // The strength the name itself states is the order's own.
         assertThat(doseOf("Paracétamol sirop 250 mg/5 mL", "10 mL", weak, true)).isEqualTo(500.0);
         // A dose written in mg needs no strength; an order linked to its item reads the item's.

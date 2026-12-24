@@ -227,6 +227,21 @@ public final class ProductStrength {
     public record Disagreement(String named, String ofItem) {
     }
 
+    /**
+     * The milligrams in one unit of the product an order's name states: « Paracétamol 500 mg » is 500, « 1 g »
+     * is 1000. Fail closed: empty when the name states no strength, one that is not understood, more than one
+     * ingredient, a concentration, or a unit that is not a mass.
+     */
+    public static Optional<BigDecimal> milligramsInName(String orderName) {
+        Reading named = read(withoutPackVolume(orderName));
+        Value value = named.value();
+        if (named.kind() != Kind.READ || value == null || value.amounts().size() != 1 || !"mg".equals(value.unit())
+                || value.perUnit() != null || value.amounts().get(0).signum() <= 0) {
+            return Optional.empty();
+        }
+        return Optional.of(value.amounts().get(0));
+    }
+
     /** {@link #disagreement(String, MedicationCatalogItem, Locale)} for a reader of the request's language. */
     public static Optional<Disagreement> disagreement(String orderName, MedicationCatalogItem item) {
         return disagreement(orderName, item, com.example.hms.utility.DisplayNumbers.requestLocale());
