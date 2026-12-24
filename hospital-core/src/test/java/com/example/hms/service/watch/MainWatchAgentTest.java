@@ -798,6 +798,37 @@ class MainWatchAgentTest {
         assertThat(only().getOccurrences()).as("the burst is over").isEqualTo(2);
     }
 
+    @Test
+    void aBurstThatWasOverBeforeTheRoundIsStillReported() {
+        for (int lock = 0; lock < SignInWatchAgent.BURST - 1; lock++) {
+            activityLog.noteLock();
+            clock.move(Duration.ofSeconds(30));
+        }
+        // The fifth lock just inside the ten minutes of the first; the round comes once the first has left them.
+        clock.move(SignInWatchAgent.BURST_WINDOW.minusSeconds(30L * (SignInWatchAgent.BURST - 1) + 5));
+        activityLog.noteLock();
+        roundAfter(10);
+
+        assertThat(only().getRule()).isEqualTo(WatchRule.LOCKOUT_BURST);
+    }
+
+    @Test
+    void everyLockThatGoesOnWithABurstBetweenTwoRoundsCounts() {
+        for (int lock = 0; lock < SignInWatchAgent.BURST; lock++) {
+            clock.move(Duration.ofSeconds(1));
+            activityLog.noteLock();
+        }
+        roundAfter(1);
+        assertThat(only().getOccurrences()).isEqualTo(1);
+
+        for (int lock = 0; lock < 3; lock++) {
+            clock.move(Duration.ofSeconds(1));
+            activityLog.noteLock();
+        }
+        roundAfter(1);
+        assertThat(only().getOccurrences()).as("three more accounts locked since the last round").isEqualTo(4);
+    }
+
     private static final class MovingClock extends Clock {
         private Instant now = Instant.parse("2026-12-22T10:00:00.000000700Z");
 

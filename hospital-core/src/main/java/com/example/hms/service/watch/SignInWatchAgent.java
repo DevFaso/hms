@@ -5,12 +5,14 @@ import com.example.hms.enums.WatchAgentName;
 import com.example.hms.enums.WatchFindingStatus;
 import com.example.hms.enums.WatchFunction;
 import com.example.hms.enums.WatchRule;
+import com.example.hms.model.platform.WatchFinding;
 import com.example.hms.repository.watch.WatchFindingRepository;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -45,16 +47,21 @@ public class SignInWatchAgent extends WatchAgent {
     List<WatchSignal> readRecords(LocalDateTime from, LocalDateTime to) {
         // A lock is noted once it happened: unlike a record, it has no transaction still finishing to wait for.
         LocalDateTime now = to.plus(SETTLE);
-        List<LocalDateTime> locks = activityLog.locksBetween(now.minus(BURST_WINDOW), now);
-        if (locks.size() < BURST) {
-            return List.of();
-        }
-        LocalDateTime latest = locks.get(locks.size() - 1);
-        // One burst is one report: the same locks read at the next round add nothing to it.
-        boolean known = findings.findFirstByRuleAndHttpMethodAndRouteAndStatusInOrderByFirstSeenAtDesc(
+        List<LocalDateTime> locks = activityLog.locksBetween(from.minus(BURST_WINDOW), now);
+        // The same locks read at the next round add nothing: only a lock later than the last one reported counts.
+        LocalDateTime reported = findings.findFirstByRuleAndHttpMethodAndRouteAndStatusInOrderByFirstSeenAtDesc(
                 WatchRule.LOCKOUT_BURST, WatchActivityLog.LOCK, LOCKS, STANDING)
-            .filter(standing -> !latest.isAfter(standing.getLastSeenAt())).isPresent();
-        return known ? List.of() : List.of(new WatchSignal(WatchRule.LOCKOUT_BURST, WatchFunction.SIGNING_IN,
-            WatchActivityLog.LOCK, false, LOCKS, null, null, null, latest));
+            .map(WatchFinding::getLastSeenAt).orElse(null);
+        List<WatchSignal> signals = new ArrayList<>();
+        for (int last = BURST - 1; last < locks.size(); last++) {
+            LocalDateTime lock = locks.get(last);
+            // The window that ends at this lock, not at the round: a burst that was over before the round still counts.
+            boolean burst = locks.get(last - BURST + 1).isAfter(lock.minus(BURST_WINDOW));
+            if (burst && lock.isAfter(from) && (reported == null || lock.isAfter(reported))) {
+                signals.add(new WatchSignal(WatchRule.LOCKOUT_BURST, WatchFunction.SIGNING_IN, WatchActivityLog.LOCK, false,
+                    LOCKS, null, null, null, lock));
+            }
+        }
+        return signals;
     }
 }

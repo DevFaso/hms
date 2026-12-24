@@ -74,7 +74,9 @@ round those checks shows. It does not judge compatibility: that needs the groups
 
 The sign-in agent follows signing in and out, the second step, and passwords and account access. The sign-in throttle
 tells it that an account was locked, and nothing else: no name, no account, no address. Five locks within ten minutes
-are reported once, as a count; more locks in the same burst add to it. A burst can be people guessing passwords or a
+are reported once, as a count; every further lock in the same burst adds one to it. The ten minutes end at each lock,
+not at the round that reads them. A colleague's confirmation at a bedside that locks is not counted: their sign-in stays
+open. A burst can be people guessing passwords or a
 sign-in that stopped working. The locks are counted on each server apart and forgotten at a restart. The routes asked all
 the time (`/auth/ping`, `/auth/token/refresh`, `/auth/csrf-token`) are not watched: they would push the other requests
 out of the log.

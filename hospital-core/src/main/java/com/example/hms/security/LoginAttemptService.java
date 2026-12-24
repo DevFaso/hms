@@ -178,7 +178,8 @@ public class LoginAttemptService {
             store.clear(key);
             return PasswordCheck.ACCEPTED;
         }
-        if (logIfLocked(key, failures)) {
+        // A colleague's confirmation that locks is no account lock: the colleague still signs in.
+        if (logIfLocked(key, failures) && !key.startsWith(COLLEAGUE_KEY_PREFIX)) {
             tellLocked();
         }
         return failures >= MAX_ATTEMPTS ? PasswordCheck.REJECTED_NOW_LOCKED : PasswordCheck.REJECTED;

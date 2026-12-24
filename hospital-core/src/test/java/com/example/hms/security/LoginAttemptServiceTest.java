@@ -286,4 +286,20 @@ class LoginAttemptServiceTest {
         fail("nurse2", LoginAttemptService.MAX_ATTEMPTS);
         assertThat(service.isLocked("nurse2")).isTrue();
     }
+
+    /** A colleague's confirmation that locks leaves their sign-in open: it is no account lock, and is not told as one. */
+    @Test
+    void aColleagueConfirmationThatLocksIsNotToldAsAnAccountLock() {
+        java.util.concurrent.atomic.AtomicInteger told = new java.util.concurrent.atomic.AtomicInteger();
+        service.setLockListener(told::incrementAndGet);
+        UUID colleague = UUID.randomUUID();
+
+        for (int guess = 0; guess < LoginAttemptService.MAX_ATTEMPTS; guess++) {
+            service.checkColleaguePassword(colleague, () -> false);
+        }
+
+        assertThat(service.checkColleaguePassword(colleague, () -> true))
+            .as("the confirmation is locked").isEqualTo(LoginAttemptService.PasswordCheck.LOCKED);
+        assertThat(told).hasValue(0);
+    }
 }
