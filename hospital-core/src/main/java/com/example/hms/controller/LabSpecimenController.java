@@ -153,18 +153,18 @@ public class LabSpecimenController {
     /** QA D429: the lab audit row names the event, the specimen and its patient. Ids only. */
     private static void auditSpecimen(LabSpecimenResponseDTO specimen, AuditEventType type) {
         if (specimen != null) {
-            com.example.hms.security.audit.WriteAuditDetail.describe(
-                type, specimen.getId(), specimen.getPatientId(), detailsOf(specimen, type));
+            String reason = reasonOf(specimen, type);
+            com.example.hms.security.audit.WriteAuditDetail.describe(type, specimen.getId(), specimen.getPatientId(),
+                reason != null ? java.util.Map.of("reason", reason) : null);
         }
     }
 
     /** The reason the write was given: of a rejection, or of a sample collected before its order was entered. */
-    private static java.util.Map<String, Object> detailsOf(LabSpecimenResponseDTO specimen, AuditEventType type) {
+    private static String reasonOf(LabSpecimenResponseDTO specimen, AuditEventType type) {
         if (specimen.getRejectionReason() != null) {
-            return java.util.Map.of("reason", specimen.getRejectionReason());
+            return specimen.getRejectionReason();
         }
         boolean collection = type == AuditEventType.LAB_SPECIMEN_COLLECTED || type == AuditEventType.LAB_SPECIMEN_RECOLLECTED;
-        return collection && specimen.getCollectedBeforeOrderReason() != null
-            ? java.util.Map.of("collectedBeforeOrder", true, "reason", specimen.getCollectedBeforeOrderReason()) : null;
+        return collection ? specimen.getCollectedBeforeOrderReason() : null;
     }
 }
