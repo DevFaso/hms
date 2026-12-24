@@ -1,8 +1,8 @@
 package com.example.hms.repository;
 
 import com.example.hms.enums.AdmissionType;
-import com.example.hms.enums.EncounterType;
 import com.example.hms.enums.ImagingModality;
+import com.example.hms.model.Encounter;
 import com.example.hms.model.LabTestDefinition;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.data.domain.Limit;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -70,6 +71,7 @@ class PriceLinkUsePostgresIT {
 
     private final UUID hospital = UUID.randomUUID();
     private final UUID other = UUID.randomUUID();
+    private UUID billed;
     private final UUID test = UUID.randomUUID();
 
     /** Each kind once within the period, and once each: before it, at another hospital, cancelled. */
@@ -93,10 +95,11 @@ class PriceLinkUsePostgresIT {
     void countsOnlyWhatWasUsedHere() {
         assertThat(uses.endedStays(hospital, SINCE)).as("ended, and not cancelled").singleElement()
             .isEqualTo(new Object[]{AdmissionType.OBSERVATION, WITHIN, WITHIN.plusHours(6), 0L});
-        assertThat(uses.countVisits(hospital, SINCE)).singleElement().satisfies(row -> {
-            assertThat(row[0]).isEqualTo(EncounterType.OUTPATIENT);
-            assertThat(row[4]).as("the visit that belongs to a stay is not a consultation").isEqualTo(1L);
-        });
+        assertThat(uses.visitsBilledAConsultation(hospital, SINCE, Limit.of(10))).as("billed its consultation here, "
+            + "with no service of its own, on an invoice that stands").singleElement().satisfies(row -> {
+                assertThat(((Encounter) row[0]).getId()).isEqualTo(billed);
+                assertThat(row[1]).isEqualTo("CS-CPN");
+            });
         assertThat(uses.countProcedures(hospital, SINCE)).singleElement()
             .isEqualTo(new Object[]{null, "Suture simple", 1L});
         assertThat(uses.countFreeTextImaging(hospital, SINCE)).singleElement()
@@ -111,8 +114,7 @@ class PriceLinkUsePostgresIT {
         stay(at, when, when.plusHours(6), "DISCHARGED");
         stay(at, when, null, "ACTIVE");
         stay(at, when, when.plusHours(1), "CANCELLED");
-        visit(at, when, "NULL");
-        visit(at, when, "gen_random_uuid()");
+        visit(at, when);
         order(at, when, orders, labs);
     }
 
@@ -123,12 +125,52 @@ class PriceLinkUsePostgresIT {
             UUID.randomUUID(), UUID.randomUUID(), at, UUID.randomUUID(), status, in, out == null ? null : out.toString());
     }
 
-    private void visit(UUID at, LocalDateTime when, String stay) {
+    /** A visit billed its consultation; the same with a service recorded, with a cancelled invoice, with no such line. */
+    private void visit(UUID at, LocalDateTime when) {
+        UUID visit = encounter(at, when, "SENT", "CONSULTATION");
+        if (at.equals(hospital) && when.equals(WITHIN)) {
+            billed = visit;
+        }
+        UUID type = UUID.randomUUID();
+        run("INSERT INTO clinical.visit_types (id, hospital_id, code, name, duration_minutes, patient_bookable, active, created_at,"
+            + " updated_at) VALUES (?1, ?2, ?3, 'Suivi', 15, false, true, now(), now())", type, at, when.equals(WITHIN) ? "CS-CPN" : "AVANT");
+        run("INSERT INTO clinical.appointment_slots (id, hospital_id, staff_id, department_id, visit_type_id, appointment_id, slot_date,"
+            + " start_at, end_at, status, version, created_at, updated_at)"
+            + " SELECT gen_random_uuid(), ?1, gen_random_uuid(), gen_random_uuid(), ?2, e.appointment_id, CAST(e.encounter_date AS date),"
+            + " e.encounter_date, e.encounter_date + interval '15 minutes', 'BOOKED', 0, now(), now()"
+            + " FROM clinical.encounters e WHERE e.id = ?3", at, type, visit);
+        UUID treated = encounter(at, when, "SENT", "CONSULTATION");
+        run("INSERT INTO clinical.encounter_treatments (id, encounter_id, treatment_id, performed_at, created_at,"
+            + " updated_at) VALUES (?1, ?2, ?3, ?4, now(), now())", UUID.randomUUID(), treated, UUID.randomUUID(), when);
+        encounter(at, when, "CANCELLED", "CONSULTATION");
+        encounter(at, when, "SENT", "OTHER_SERVICE");
+    }
+
+    private UUID encounter(UUID at, LocalDateTime when, String invoiceStatus, String category) {
         UUID id = UUID.randomUUID();
+        UUID booking = UUID.randomUUID();
+        UUID clinician = UUID.randomUUID();
+        run("INSERT INTO hospital.staff (id, user_id, hospital_id, assignment_id, active, employment_type, job_title,"
+            + " created_at, updated_at) VALUES (?1, ?2, ?3, ?4, true, 'FULL_TIME', 'DOCTOR', now(), now())",
+            clinician, UUID.randomUUID(), at, UUID.randomUUID());
+        run("INSERT INTO clinical.appointments (id, patient_id, staff_id, hospital_id, department_id, assignment_id,"
+            + " appointment_date, start_time, end_time, status, pre_checked_in, created_at, updated_at)"
+            + " VALUES (?1, ?2, ?3, ?4, ?5, ?6, CAST(?7 AS date), '09:00', '09:15', 'COMPLETED', false, now(), now())",
+            booking, UUID.randomUUID(), clinician, at, UUID.randomUUID(), UUID.randomUUID(), when);
         run("INSERT INTO clinical.encounters (id, patient_id, staff_id, hospital_id, assignment_id, encounter_type,"
-            + " encounter_date, status, admission_id, code, version, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5,"
-            + " 'OUTPATIENT', ?6, 'COMPLETED', " + stay + ", ?7, 0, now(), now())",
-            id, UUID.randomUUID(), UUID.randomUUID(), at, UUID.randomUUID(), when, "ENC-" + id.toString().substring(0, 8));
+            + " encounter_date, status, appointment_id, code, version, created_at, updated_at) VALUES (?1, ?2, ?3, ?4,"
+            + " ?5, 'OUTPATIENT', ?6, 'COMPLETED', ?7, ?8, 0, now(), now())",
+            id, UUID.randomUUID(), clinician, at, UUID.randomUUID(), when, booking, "ENC-" + id.toString().substring(0, 8));
+        UUID invoice = UUID.randomUUID();
+        run("INSERT INTO billing.billing_invoices (id, patient_id, hospital_id, encounter_id, invoice_number, invoice_date,"
+            + " due_date, total_amount, amount_paid, status, check_in_copay, created_at, updated_at)"
+            + " VALUES (?1, ?2, ?3, ?4, ?5, current_date, current_date, 0, 0, ?6, false, now(), now())",
+            invoice, UUID.randomUUID(), at, id, "T-" + invoice.toString().substring(0, 8), invoiceStatus);
+        run("INSERT INTO billing.invoice_items (id, billing_invoice_id, item_description, quantity, item_category,"
+            + " unit_price, total_price, assignment_id, price_source, coverage_category, created_at, updated_at)"
+            + " VALUES (?1, ?2, 'Consultation', 1, 'SERVICE', 0, 0, ?3, 'UNPRICED', ?4, now(), now())",
+            UUID.randomUUID(), invoice, UUID.randomUUID(), category);
+        return id;
     }
 
     private void order(UUID at, LocalDateTime when, String status, String labStatus) {

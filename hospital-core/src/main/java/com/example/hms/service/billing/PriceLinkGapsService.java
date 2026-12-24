@@ -1,18 +1,17 @@
 package com.example.hms.service.billing;
 
 import com.example.hms.enums.AdmissionType;
-import com.example.hms.enums.EncounterType;
 import com.example.hms.enums.ImagingModality;
 import com.example.hms.enums.PriceListLinkType;
 import com.example.hms.enums.PriceListSystemKey;
+import com.example.hms.model.Encounter;
 import com.example.hms.model.LabTestDefinition;
-import com.example.hms.model.Staff;
 import com.example.hms.payload.dto.billing.PriceLinkGapDTO;
 import com.example.hms.repository.LabTestDefinitionRepository;
 import com.example.hms.repository.PriceLinkUseRepository;
-import com.example.hms.repository.StaffRepository;
 import com.example.hms.repository.TreatmentRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,15 +19,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
  * QA r117 M-02: a stay in observation was billed a full ward day, and a specialist's visit the general consultation,
@@ -36,21 +31,20 @@ import java.util.stream.Collectors;
  * accountant, what the hospital did in the last {@link #PERIOD_DAYS} days that its price list does not price.
  *
  * <p>Each lookup is the one the checkout makes ({@link TariffResolver#peek}, {@link ConsultationTariffContext},
- * {@link VisitPriceList}), without its locks: a price found there is not a gap. Counts only: no patient is read.
- * The emergency night tariff is not judged (the hour of a visit is not part of the count), nor is a consultation
- * chosen by the words of a visit's reason.
+ * {@link VisitPriceList}), without its locks: a price found there is not a gap. Counts only leave this class, never a visit or a patient.
  */
 @Service
 @RequiredArgsConstructor
 public class PriceLinkGapsService {
 
     static final int PERIOD_DAYS = 90;
+    /** The latest visits judged: enough to find what a hospital does, without reading a whole quarter of a large one. */
+    static final int VISITS_READ = 3000;
 
     private final PriceListService priceListService;
     private final PriceLinkUseRepository uses;
     private final TariffResolver tariffResolver;
     private final TreatmentRepository treatmentRepository;
-    private final StaffRepository staffRepository;
     private final LabTestDefinitionRepository labTestDefinitionRepository;
 
     /** The gaps of the acting hospital, the most used first. Its admin and its accountant only. */
@@ -96,24 +90,24 @@ public class PriceLinkGapsService {
     }
 
     private void consultations(Lookup lookup, LocalDateTime since, List<PriceLinkGapDTO> gaps) {
-        List<Object[]> visits = uses.countVisits(lookup.hospitalId, since);
-        Map<UUID, Staff> clinicians = staffRepository.findAllById(visits.stream().map(row -> (UUID) row[3])
-            .filter(Objects::nonNull).distinct().toList()).stream()
-            .collect(Collectors.toMap(Staff::getId, Function.identity()));
-        Map<PriceListSystemKey, Long> byKey = new EnumMap<>(PriceListSystemKey.class);
-        for (Object[] row : visits) {
-            PriceListSystemKey key = ConsultationTariffContext.usualKey((EncounterType) row[0], (String) row[1],
-                (String) row[2], clinicians.get((UUID) row[3]));
-            byKey.merge(key, ((Number) row[4]).longValue(), Long::sum);
+        Map<List<PriceListSystemKey>, Long> byKeys = new LinkedHashMap<>();
+        for (Object[] row : uses.visitsBilledAConsultation(lookup.hospitalId, since, Limit.of(VISITS_READ))) {
+            // The checkout's own choice, over the same visit: its schedule, department, reason, clinician and hour.
+            Encounter visit = (Encounter) row[0];
+            byKeys.merge(ConsultationChargeSource.tariffKeys(visit, tariffResolver::businessTimeOf, row[1] == null && row[2] == null
+                ? null : ConsultationTariffContext.bookingLabel((String) row[1], (String) row[2])), 1L, Long::sum);
         }
-        boolean general = lookup.prices(PriceListSystemKey.CONSULTATION_DEFAULT)
-            || lookup.services.naming(ConsultationChargeSource.CONSULTATION_WORDS).isPresent();
-        byKey.forEach((key, count) -> {
-            boolean priced = key == PriceListSystemKey.CONSULTATION_DEFAULT ? general : lookup.prices(key);
-            if (!priced) {
-                gaps.add(system(key, count, general ? PriceListSystemKey.CONSULTATION_DEFAULT : null));
+        boolean named = lookup.services.naming(ConsultationChargeSource.CONSULTATION_WORDS).isPresent();
+        Map<PriceLinkGapDTO, Long> found = new LinkedHashMap<>();
+        byKeys.forEach((keys, count) -> {
+            PriceListSystemKey billed = keys.stream().filter(key -> lookup.prices(key)
+                || (named && key == PriceListSystemKey.CONSULTATION_DEFAULT)).findFirst().orElse(null);
+            if (billed != keys.get(0)) {
+                found.merge(system(keys.get(0), 0, billed), count, Long::sum);
             }
         });
+        found.forEach((gap, count) ->
+            gaps.add(new PriceLinkGapDTO(gap.linkType(), gap.linkKey(), gap.name(), count, gap.billedAs())));
     }
 
     private void acts(Lookup lookup, LocalDateTime since, List<PriceLinkGapDTO> gaps) {

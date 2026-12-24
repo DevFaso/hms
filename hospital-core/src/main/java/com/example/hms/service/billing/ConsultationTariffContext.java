@@ -245,17 +245,6 @@ public final class ConsultationTariffContext {
         return List.copyOf(keys);
     }
 
-    /**
-     * QA r117 M-02: the tariff a visit of this kind usually takes, for a count of visits: its type, its department,
-     * else its clinician. The hour and the words of the visit's reason are not known here.
-     */
-    static PriceListSystemKey usualKey(EncounterType type, String departmentName, String departmentCode, Staff clinician) {
-        List<PriceListSystemKey> keys = keysFor(type, departmentName, departmentCode, null);
-        if (keys.size() > 1) return keys.get(0);
-        PriceListSystemKey own = clinicianKey(clinician);
-        return own == null ? PriceListSystemKey.CONSULTATION_DEFAULT : own;
-    }
-
     /** The fallback's label says so: on the line, on the invoice and to the cashier. */
     static TariffResolver.Tariff asFallback(TariffResolver.Tariff tariff) {
         return new TariffResolver.Tariff(tariff.itemId(), tariff.priceId(), asFallback(tariff.label()),

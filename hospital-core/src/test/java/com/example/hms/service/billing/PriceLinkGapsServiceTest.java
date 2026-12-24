@@ -6,13 +6,14 @@ import com.example.hms.enums.ImagingModality;
 import com.example.hms.enums.JobTitle;
 import com.example.hms.enums.PriceListLinkType;
 import com.example.hms.enums.PriceListSystemKey;
+import com.example.hms.model.Department;
+import com.example.hms.model.Encounter;
 import com.example.hms.model.LabTestDefinition;
 import com.example.hms.model.Staff;
 import com.example.hms.model.Treatment;
 import com.example.hms.payload.dto.billing.PriceLinkGapDTO;
 import com.example.hms.repository.LabTestDefinitionRepository;
 import com.example.hms.repository.PriceLinkUseRepository;
-import com.example.hms.repository.StaffRepository;
 import com.example.hms.repository.TreatmentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -41,8 +42,7 @@ class PriceLinkGapsServiceTest {
     private final PriceLinkUseRepository uses = mock(PriceLinkUseRepository.class);
     private final TariffResolver tariffs = mock(TariffResolver.class);
     private final TreatmentRepository treatments = mock(TreatmentRepository.class);
-    private final StaffRepository staff = mock(StaffRepository.class);
-    private final PriceLinkGapsService service = new PriceLinkGapsService(priceList, uses, tariffs, treatments, staff,
+    private final PriceLinkGapsService service = new PriceLinkGapsService(priceList, uses, tariffs, treatments,
         mock(LabTestDefinitionRepository.class));
 
     @BeforeEach
@@ -109,24 +109,44 @@ class PriceLinkGapsServiceTest {
         assertThat(service.gaps()).isEmpty();
     }
 
-    @Test
-    @DisplayName("consultations are counted by the price they usually take: visit type, department, else clinician")
-    void consultations() {
-        Staff specialist = new Staff();
-        specialist.setId(UUID.randomUUID());
-        specialist.setJobTitle(JobTitle.DOCTOR);
-        specialist.setSpecialization("CARDIOLOGY");
-        when(staff.findAllById(any())).thenReturn(List.of(specialist));
-        when(uses.countVisits(any(), any())).thenReturn(List.of(
-            new Object[]{EncounterType.CONSULTATION, "Médecine", null, null, 10L},
-            new Object[]{EncounterType.CONSULTATION, "Médecine", null, specialist.getId(), 4L},
-            new Object[]{EncounterType.EMERGENCY, null, null, specialist.getId(), 2L},
-            new Object[]{EncounterType.CONSULTATION, "Service des urgences", null, null, 1L}));
-        linked(PriceListLinkType.SYSTEM, "CONSULTATION_DEFAULT");
+    private static Encounter visit(EncounterType type, String department, JobTitle title, int hour) {
+        Department at = new Department();
+        at.setName(department);
+        Staff clinician = new Staff();
+        clinician.setJobTitle(title);
+        clinician.setSpecialization("CARDIOLOGY");
+        Encounter visit = new Encounter();
+        visit.setEncounterType(type);
+        visit.setDepartment(at);
+        visit.setStaff(clinician);
+        visit.setEncounterDate(LocalDate.of(2026, 12, 18).atTime(hour, 0));
+        return visit;
+    }
 
-        assertThat(service.gaps()).containsExactly(
-            system(PriceListSystemKey.CONSULTATION_SPECIALIST, 4, PriceListSystemKey.CONSULTATION_DEFAULT),
-            system(PriceListSystemKey.CONSULTATION_EMERGENCY, 3, PriceListSystemKey.CONSULTATION_DEFAULT));
+    private void visits(Object[]... visits) {
+        when(tariffs.businessTimeOf(any())).thenAnswer(asked -> asked.getArgument(0));
+        when(uses.visitsBilledAConsultation(eq(HOSPITAL), any(), any())).thenReturn(List.of(visits));
+    }
+
+    @Test
+    @DisplayName("consultations take the checkout's own choice: the schedule first, then type, department, clinician and hour")
+    void consultations() {
+        visits(new Object[]{visit(EncounterType.CONSULTATION, "Consultations", JobTitle.DOCTOR, 10), null, null},
+            new Object[]{visit(EncounterType.CONSULTATION, "Consultations", JobTitle.MIDWIFE, 10), "CS-CPN", "Suivi"},
+            new Object[]{visit(EncounterType.EMERGENCY, "Consultations", JobTitle.DOCTOR, 10), null, null},
+            new Object[]{visit(EncounterType.CONSULTATION, "Service des urgences", JobTitle.DOCTOR, 23), null, null});
+        linked(PriceListLinkType.SYSTEM, "CONSULTATION_DEFAULT");
+        linked(PriceListLinkType.SYSTEM, "CONSULTATION_MIDWIFE");
+        assertThat(service.gaps()).containsExactlyInAnyOrder(
+            system(PriceListSystemKey.CONSULTATION_SPECIALIST, 1, PriceListSystemKey.CONSULTATION_DEFAULT),
+            system(PriceListSystemKey.CONSULTATION_PRENATAL, 1, PriceListSystemKey.CONSULTATION_DEFAULT),
+            system(PriceListSystemKey.CONSULTATION_EMERGENCY, 1, PriceListSystemKey.CONSULTATION_DEFAULT),
+            system(PriceListSystemKey.CONSULTATION_EMERGENCY_NIGHT, 1, PriceListSystemKey.CONSULTATION_DEFAULT));
+
+        linked(PriceListLinkType.SYSTEM, "CONSULTATION_EMERGENCY");
+        assertThat(service.gaps()).as("the night one is billed the emergency price")
+            .contains(system(PriceListSystemKey.CONSULTATION_EMERGENCY_NIGHT, 1, PriceListSystemKey.CONSULTATION_EMERGENCY))
+            .hasSize(3);
     }
 
     @Test
