@@ -113,6 +113,7 @@ class PatientPortalFieldSetGuardTest {
         Map.entry("status", "where the prescription stands"),
         Map.entry("stoppedAfterAllergyReview", "why it shows as stopped: every patient screen reads it"),
         Map.entry("controlledSubstance", "a fact about the medicine; left out it would read as not controlled (D1080)"),
+        Map.entry("takeHome", "whether the medicine goes home with the patient; never a default false (review of #1789)"),
         Map.entry("signedAt", "when it was issued, on the printable prescription"),
         Map.entry("signatureValue", "the prescriber's attestation on the patient's own prescription (D1960 decision); " + UNSURE),
         Map.entry("signatureAlgorithm", "goes with the attestation; " + UNSURE),
@@ -173,27 +174,29 @@ class PatientPortalFieldSetGuardTest {
             (AppointmentResponseDTO) PatientReachableStaffFieldGuardTest.filled(AppointmentResponseDTO.class, 0);
         staff.setStartTime(java.time.LocalTime.of(9, 0));
         staff.setEndTime(java.time.LocalTime.of(9, 30));
-        assertThat(carried(JSON.valueToTree(PatientSafeView.appointment(staff))))
-            .as("PatientSafeView.appointment copies every field the patient's type declares")
-            .containsExactlyInAnyOrderElementsOf(APPOINTMENT.keySet());
+        JsonNode before = JSON.valueToTree(staff);
+        assertFaithful(before, JSON.valueToTree(PatientSafeView.appointment(staff)), APPOINTMENT.keySet(),
+            "PatientSafeView.appointment copies every field the patient's type declares");
     }
 
     @Test
     @DisplayName("the patient's prescription carries exactly the pinned fields of the staff type")
     void thePatientPrescriptionIsExactlyThePinnedFields() throws Exception {
         Object staff = PatientReachableStaffFieldGuardTest.filled(PrescriptionResponseDTO.class, 0);
-        assertThat(carried(JSON.valueToTree(PatientSafeView.prescription((PrescriptionResponseDTO) staff))))
-            .as("a field PatientSafeView.prescription copies reaches every patient: add it to PRESCRIPTION with why")
-            .containsExactlyInAnyOrderElementsOf(PRESCRIPTION.keySet());
+        JsonNode before = JSON.valueToTree(staff);
+        assertFaithful(before, JSON.valueToTree(PatientSafeView.prescription((PrescriptionResponseDTO) staff)),
+            PRESCRIPTION.keySet(),
+            "a field PatientSafeView.prescription copies reaches every patient: add it to PRESCRIPTION with why");
     }
 
     @Test
     @DisplayName("the patient's invoice header carries exactly the pinned fields of the staff type")
     void thePatientInvoiceIsExactlyThePinnedFields() throws Exception {
         Object staff = PatientReachableStaffFieldGuardTest.filled(BillingInvoiceResponseDTO.class, 0);
-        assertThat(carried(JSON.valueToTree(PatientSafeView.invoice((BillingInvoiceResponseDTO) staff))))
-            .as("a field PatientSafeView.invoice copies reaches every patient and proxy: add it to INVOICE with why")
-            .containsExactlyInAnyOrderElementsOf(INVOICE.keySet());
+        JsonNode before = JSON.valueToTree(staff);
+        assertFaithful(before, JSON.valueToTree(PatientSafeView.invoice((BillingInvoiceResponseDTO) staff)),
+            INVOICE.keySet(),
+            "a field PatientSafeView.invoice copies reaches every patient and proxy: add it to INVOICE with why");
     }
 
     @Test
@@ -215,12 +218,28 @@ class PatientPortalFieldSetGuardTest {
     }
 
     @Test
-    @DisplayName("a patient on the /appointments reads is left with the fields the patient's appointment type declares")
+    @DisplayName("a patient on the /appointments reads gets the patient's appointment type, alone, listed or paged")
     void theShapedStaffAppointmentCarriesThePatientFieldsOnly() throws Exception {
         AppointmentResponseDTO staff =
             (AppointmentResponseDTO) PatientReachableStaffFieldGuardTest.filled(AppointmentResponseDTO.class, 0);
         staff.setStartTime(java.time.LocalTime.of(9, 0));
         staff.setEndTime(java.time.LocalTime.of(9, 30));
+        JsonNode before = JSON.valueToTree(staff);
+        Object alone = asAPatientReads(staff);
+        Object listed = ((java.util.List<?>) asAPatientReads(java.util.List.of(staff))).get(0);
+        Object paged = ((org.springframework.data.domain.Page<?>) asAPatientReads(
+            new org.springframework.data.domain.PageImpl<>(java.util.List.of(staff)))).getContent().get(0);
+        Object wrapped = ((com.example.hms.payload.dto.ApiResponseWrapper<?>) asAPatientReads(
+            com.example.hms.payload.dto.ApiResponseWrapper.success(staff))).getData();
+        for (Object shown : java.util.List.of(alone, listed, paged, wrapped)) {
+            assertFaithful(before, JSON.valueToTree(shown), APPOINTMENT.keySet(),
+                "PatientResponseShaping hands a patient what PortalAppointmentDTO carries: a field the patient does"
+                    + " not get is absent from the JSON, never blanked to a default");
+        }
+        assertThat(JSON.valueToTree(staff).equals(before)).as("the staff DTO is not blanked in place").isTrue();
+    }
+
+    private static Object asAPatientReads(Object body) {
         org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
             new org.springframework.security.authentication.UsernamePasswordAuthenticationToken("someone", "n/a",
                 java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_PATIENT"))));
@@ -229,7 +248,7 @@ class PatientPortalFieldSetGuardTest {
             Class<? extends org.springframework.http.converter.HttpMessageConverter<?>> converter =
                 (Class<? extends org.springframework.http.converter.HttpMessageConverter<?>>) (Class<?>)
                     org.springframework.http.converter.HttpMessageConverter.class;
-            new com.example.hms.controller.support.PatientResponseShaping().beforeBodyWrite(staff,
+            return new com.example.hms.controller.support.PatientResponseShaping().beforeBodyWrite(body,
                 org.mockito.Mockito.mock(org.springframework.core.MethodParameter.class),
                 org.springframework.http.MediaType.APPLICATION_JSON, converter,
                 new org.springframework.http.server.ServletServerHttpRequest(
@@ -238,10 +257,62 @@ class PatientPortalFieldSetGuardTest {
         } finally {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
         }
-        assertThat(carried(JSON.valueToTree(staff)))
-            .as("PatientResponseShaping#withholdStaffFields leaves what PortalAppointmentDTO carries: a field added"
-                + " to the staff appointment is withheld there, or added to the patient's type on purpose")
-            .containsExactlyInAnyOrderElementsOf(APPOINTMENT.keySet());
+    }
+
+    /**
+     * Pre-existing views that still send a default in place of a value they withhold, by view and JSON path.
+     * Each is a follow-up; an entry that no longer happens comes off (the test fails while it is listed).
+     */
+    private static final Map<String, String> DEFAULTS_PENDING = new TreeMap<>(Map.ofEntries(
+    ));
+
+    @Test
+    @DisplayName("no patient view sends false, 0 or an empty value in place of a value it withholds")
+    void noViewSendsADefaultInPlaceOfAWithheldValue() throws Exception {
+        Set<String> found = new TreeSet<>();
+        for (Method view : PatientSafeView.class.getDeclaredMethods()) {
+            if (Modifier.isPublic(view.getModifiers()) && Modifier.isStatic(view.getModifiers())) {
+                Object staff = PatientReachableStaffFieldGuardTest.filled(view.getParameterTypes()[0], 0);
+                // Read before the view runs: some views clear the staff fields in place.
+                JsonNode before = JSON.valueToTree(staff);
+                wrongDefaults(before, JSON.valueToTree(view.invoke(null, staff)), view.getName(), found);
+            }
+        }
+        Object line = PatientReachableStaffFieldGuardTest.filled(com.example.hms.payload.dto.InvoiceItemResponseDTO.class, 0);
+        JsonNode lineBefore = JSON.valueToTree(line);
+        wrongDefaults(lineBefore, JSON.valueToTree(com.example.hms.mapper.InvoiceItemMapper.forPatient(
+            (com.example.hms.payload.dto.InvoiceItemResponseDTO) line)), "invoiceLine", found);
+        assertThat(found).as("a field the patient does not get must be ABSENT (or null) in the JSON. A primitive left"
+                + " unset still serialises, as a wrong false or 0: copy the real value, or keep the key out of the"
+                + " patient's JSON (a patient type, @JsonIncludeProperties)" + SourceScan.MANDATE)
+            .containsExactlyInAnyOrderElementsOf(DEFAULTS_PENDING.keySet());
+    }
+
+    /** JSON paths where the patient's copy holds a default (false, 0, "", []) and the staff value was something else. */
+    private static void wrongDefaults(JsonNode before, JsonNode after, String path, Set<String> out) {
+        if (before == null || after == null) {
+            return;
+        }
+        if (after.isObject()) {
+            after.fieldNames().forEachRemaining(name -> {
+                JsonNode was = before.get(name);
+                JsonNode is = after.get(name);
+                if (was == null || was.isNull() || is.isNull()) {
+                    return;
+                }
+                boolean isDefault = (is.isBoolean() && !is.asBoolean()) || (is.isNumber() && is.asDouble() == 0.0)
+                    || (is.isTextual() && is.asText().isEmpty()) || (is.isArray() && is.isEmpty());
+                if (isDefault && !is.equals(was)) {
+                    out.add(path + "." + name);
+                } else {
+                    wrongDefaults(was, is, path + "." + name, out);
+                }
+            });
+        } else if (after.isArray() && before.isArray()) {
+            for (int i = 0; i < Math.min(after.size(), before.size()); i++) {
+                wrongDefaults(before.get(i), after.get(i), path + "[" + i + "]", out);
+            }
+        }
     }
 
     /** Where a portal read hands its rows to the view that takes the staff record ids off: file#method, token. */
@@ -363,7 +434,10 @@ class PatientPortalFieldSetGuardTest {
                 || !seen.add(System.identityHashCode(row))) {
             return;
         }
-        viewed.add(row.getClass());
+        // A patient type extends the staff type it stands for: the staff type is viewed with it.
+        for (Class<?> c = row.getClass(); c != null && c.getName().startsWith("com.example.hms."); c = c.getSuperclass()) {
+            viewed.add(c);
+        }
         for (Class<?> c = row.getClass(); c != null && c.getName().startsWith("com.example.hms."); c = c.getSuperclass()) {
             for (Field field : c.getDeclaredFields()) {
                 if (Modifier.isStatic(field.getModifiers())) {
@@ -391,14 +465,25 @@ class PatientPortalFieldSetGuardTest {
         return patterns.stream().anyMatch(p -> p.startsWith("/me/patient/") || "/me/patient".equals(p));
     }
 
-    /** The JSON keys that carry a value: not null, not {@code false}, not an empty list. */
+    /**
+     * The serialised patient copy holds exactly the pinned keys, each with the staff value. A key counts as
+     * soon as it is in the JSON with anything but {@code null}: a {@code false}, a {@code 0} or an empty list
+     * is a value the patient receives, so a primitive left at its default is caught here.
+     */
+    private static void assertFaithful(JsonNode staffBefore, JsonNode patient, Set<String> pinned, String why) {
+        assertThat(carried(patient)).as(why).containsExactlyInAnyOrderElementsOf(pinned);
+        for (String key : pinned) {
+            assertThat(String.valueOf(patient.get(key)))
+                .as("%s: the patient's copy sends the real value, not a default", key)
+                .isEqualTo(String.valueOf(staffBefore.get(key)));
+        }
+    }
+
+    /** The JSON keys that are sent with a value: every key whose value is not {@code null}. */
     private static Set<String> carried(JsonNode row) {
         Set<String> keys = new TreeSet<>();
         row.fieldNames().forEachRemaining(name -> {
-            JsonNode value = row.get(name);
-            boolean empty = value.isNull() || (value.isBoolean() && !value.asBoolean())
-                || (value.isArray() && value.isEmpty());
-            if (!empty) {
+            if (!row.get(name).isNull()) {
                 keys.add(name);
             }
         });

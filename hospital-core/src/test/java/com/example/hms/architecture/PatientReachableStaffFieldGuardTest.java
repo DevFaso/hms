@@ -153,11 +153,9 @@ class PatientReachableStaffFieldGuardTest {
         Map.entry("MedicationReconciliationDTO", Rule.projected("the summary's medicines, without the prescriber's notes",
             site("service/support/PatientSafeView.java#dischargeSummary", "PatientSafeView::dischargeMedication"))),
         Map.entry("AppointmentResponseDTO", Rule.projected(
-            "D1429 + R117: the desk's working fields come off on the way out of the /appointments reads",
-            site("controller/support/PatientResponseShaping.java#shape", "withholdStaffFields(appointment)"),
-            site("controller/support/PatientResponseShaping.java#withholdStaffFields", "setOverbookReason(null)"),
-            site("controller/support/PatientResponseShaping.java#withholdStaffFields", "setNotes(null)"),
-            site("controller/support/PatientResponseShaping.java#withholdStaffFields", "setStatusReason(null)"))),
+            "D1429 + R117: on the /appointments reads a patient gets the patient's type in its place",
+            site("controller/support/PatientResponseShaping.java#shape", "PatientSafeView.appointment(appointment)"),
+            site("controller/support/PatientResponseShaping.java#beforeBodyWrite", "return shape(body)"))),
         // R117: the portal's own appointment reads answer with the patient's type.
         Map.entry("PortalAppointmentDTO", Rule.patients("why the patient is coming, as given at booking")),
         // ── The patient's by design ──

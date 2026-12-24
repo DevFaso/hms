@@ -159,6 +159,45 @@ class PatientPortalControllerPhase2Test {
                     org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(prescriptionId.toString())))));
     }
 
+    /**
+     * Review of #1789: a take-home prescription reaches its patient as takeHome: true, and the workflow flags
+     * the patient does not get are absent from the JSON, never sent as a default false.
+     */
+    @Test
+    @DisplayName("GET /me/patient/prescriptions sends the real takeHome and no defaulted workflow flag")
+    void myPrescriptions_sendTheRealFlagsAndNoDefaults() throws Exception {
+        com.example.hms.payload.dto.PrescriptionResponseDTO staff = com.example.hms.payload.dto.PrescriptionResponseDTO
+                .builder()
+                .id(UUID.randomUUID())
+                .medicationName("Amoxicilline")
+                .takeHome(true)
+                .controlledSubstance(true)
+                .asNeeded(true)
+                .requiresCosign(true)
+                .awaitingPhysicianSignature(true)
+                .requiresPharmacistVerification(true)
+                .smsSensitive(true)
+                .frequencyUnread(true)
+                .routeFormMismatch(true)
+                .patientPhone("+10000000000")
+                .build();
+        when(portalService.getMyPrescriptions(any(Authentication.class), any(Locale.class)))
+                .thenReturn(List.of(com.example.hms.service.support.PatientSafeView.prescription(staff)));
+
+        org.springframework.test.web.servlet.ResultActions answer = mockMvc
+                .perform(get("/me/patient/prescriptions").principal(auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].medicationName").value("Amoxicilline"))
+                .andExpect(jsonPath("$.data[0].takeHome").value(true))
+                .andExpect(jsonPath("$.data[0].controlledSubstance").value(true))
+                .andExpect(jsonPath("$.data[0].asNeeded").value(true));
+        for (String withheld : List.of("requiresCosign", "awaitingPhysicianSignature",
+                "requiresPharmacistVerification", "smsSensitive", "frequencyUnread", "routeFormMismatch",
+                "patientPhone", "patientEmail", "staffId")) {
+            answer.andExpect(jsonPath("$.data[0]." + withheld).doesNotExist());
+        }
+    }
+
     // ══════════════════════════════════════════════════════════════════════
     // QA R117-R-02: the appointment answers carry only what the patient screens show
     // ══════════════════════════════════════════════════════════════════════

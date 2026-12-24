@@ -112,7 +112,8 @@ public final class PatientSafeView {
         if (staff == null) {
             return null;
         }
-        return ProcedureOrderResponseDTO.builder()
+        // Through the patient type: the staff type's primitive flags would go out as a wrong "false".
+        return com.example.hms.payload.dto.portal.PatientProcedureOrderDTO.of(ProcedureOrderResponseDTO.builder()
             .id(staff.getId())
             .patientId(staff.getPatientId())
             .patientName(staff.getPatientName())
@@ -133,7 +134,7 @@ public final class PatientSafeView {
             .completedAt(staff.getCompletedAt())
             .createdAt(staff.getCreatedAt())
             .updatedAt(staff.getUpdatedAt())
-            .build();
+            .build());
     }
 
     /**
@@ -144,7 +145,8 @@ public final class PatientSafeView {
         if (staff == null) {
             return null;
         }
-        return UltrasoundOrderResponseDTO.builder()
+        // Through the patient type: the staff type's primitive flags would go out as a wrong "false".
+        return com.example.hms.payload.dto.portal.PatientUltrasoundOrderDTO.of(UltrasoundOrderResponseDTO.builder()
             .id(staff.getId())
             .patientId(staff.getPatientId())
             .patientDisplayName(staff.getPatientDisplayName())
@@ -162,7 +164,7 @@ public final class PatientSafeView {
             .cancelledAt(staff.getCancelledAt())
             .createdAt(staff.getCreatedAt())
             .updatedAt(staff.getUpdatedAt())
-            .build();
+            .build());
     }
 
     /** A released ultrasound report as its patient reads it: the provider's review notes come off. */
@@ -525,7 +527,7 @@ public final class PatientSafeView {
      * it stands and where to collect it. Rebuilt from the fields the patient screens show, after the
      * clarification exchange has come off ({@code withoutClarificationExchange}); the prescriber's and
      * pharmacist's verification workflow, staff record ids, the decision-support advisories and the
-     * patient's contact details stay on the staff read.
+     * patient's contact details stay on the staff read: their keys are absent from the patient's JSON.
      */
     public static com.example.hms.payload.dto.PrescriptionResponseDTO prescription(
             com.example.hms.payload.dto.PrescriptionResponseDTO staff) {
@@ -533,7 +535,10 @@ public final class PatientSafeView {
             return null;
         }
         com.example.hms.payload.dto.PrescriptionResponseDTO source = staff.withoutClarificationExchange();
-        return com.example.hms.payload.dto.PrescriptionResponseDTO.builder()
+        // The values the patient gets. The staff type's other flags are primitives, which would go out as a
+        // wrong "false": PatientPrescriptionDTO writes only the patient's keys to the JSON.
+        return com.example.hms.payload.dto.portal.PatientPrescriptionDTO.of(
+            com.example.hms.payload.dto.PrescriptionResponseDTO.builder()
             .id(source.getId())
             .patientId(source.getPatientId())
             .patientFullName(source.getPatientFullName())
@@ -561,6 +566,8 @@ public final class PatientSafeView {
             .stoppedAfterAllergyReview(source.isStoppedAfterAllergyReview())
             // A fact about the medicine, not about the workflow: left out, it would read as "not controlled" (D1080).
             .controlledSubstance(source.isControlledSubstance())
+            // Whether the medicine goes home with the patient: theirs to know, and never a default "false".
+            .takeHome(source.isTakeHome())
             .signatureValue(source.getSignatureValue())
             .signatureAlgorithm(source.getSignatureAlgorithm())
             .signedAt(source.getSignedAt())
@@ -577,7 +584,7 @@ public final class PatientSafeView {
             .withdrawalReason(source.getWithdrawalReason())
             .createdAt(source.getCreatedAt())
             .updatedAt(source.getUpdatedAt())
-            .build();
+            .build());
     }
 
     /**
