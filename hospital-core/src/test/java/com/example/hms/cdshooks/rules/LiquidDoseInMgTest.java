@@ -198,4 +198,200 @@ class LiquidDoseInMgTest {
         String all = summaries(cards) + " " + String.join(" ", cards.stream().map(CdsCard::detail).toList());
         assertThat(all).contains("1080").doesNotContain("Paracétamol sirop: ");
     }
+
+    // ── Review of R117-D-16: an under-read dose is worse than an unread one ──────────────────────────────────
+
+    /** Every shape is read for a patient of 20 kg; "-" is no item, or no name. */
+    @ParameterizedTest(name = "{0} of [{1} {2}] named \"{3}\": {4} mg")
+    @CsvSource(nullValues = "-", delimiter = '|', value = {
+        // A volume per kilogram is the volume times the weight, however "per" is written.
+        "1 mL/kg         | 120 | mg/5 mL | - | 480",
+        "1 ml / kg       | 120 | mg/5 mL | - | 480",
+        "0,5 ml/kg       | 120 | mg/5 mL | - | 240",
+        "1 mL par kg     | 120 | mg/5 mL | - | 480",
+        "1 ml per kg     | 120 | mg/5 mL | - | 480",
+        "1 ml por kilo   | 120 | mg/5 mL | - | 480",
+        "1 cc/kg         | 120 | mg/5 mL | - | 480",
+        "0,5-1 mL/kg     | 120 | mg/5 mL | - | 480",
+        // Per kilogram per day, or per dose: read as the dose, as a mass per kilogram is. Never smaller.
+        "1 mL/kg/j       | 120 | mg/5 mL | - | 480",
+        "1 ml/kg/dose    | 120 | mg/5 mL | - | 480",
+        "1 ml/kg par jour | 120 | mg/5 mL | - | 480",
+        // A volume per day or per dose: read as the dose.
+        "10 mL/j         | 120 | mg/5 mL | - | 240",
+        "10 ml par jour  | 120 | mg/5 mL | - | 240",
+        "10 ml/dose      | 120 | mg/5 mL | - | 240",
+        "10 mL par prise | 120 | mg/5 mL | - | 240",
+        // A range at its high end; a mixed number exactly.
+        "5-10 mL         | 120 | mg/5 mL | - | 240",
+        "5 ml - 10 ml    | 120 | mg/5 mL | - | 240",
+        "5 à 10 ml       | 120 | mg/5 mL | - | 240",
+        "2 1/2 ml        | 120 | mg/5 mL | - | 60",
+        // Words that add nothing to the amount.
+        "10 ml matin et soir | 120 | mg/5 mL | - | 240",
+        "10 ml PO        | 120 | mg/5 mL | - | 240",
+        "10 ml en cas de fièvre | 120 | mg/5 mL | - | 240",
+        // Per mL, per 5 mL, grams, a decimal comma.
+        "10 ml           | 24  | mg/ml   | - | 240",
+        "10 ml           | 2,4 | g/100 ml | - | 240",
+        "10 ml           | 0,024 | g/ml  | - | 240",
+        // The size of the pack is no second strength.
+        "30 mL           | -   | -       | Paracetamol 250 mg/5 mL (100 mL) | 1500",
+        "30 mL           | -   | -       | Paracétamol 250 mg/5 ml (flacon de 60 ml) | 1500",
+        "30 mL           | -   | -       | Paracétamol 250 mg/5 ml flacon de 100 ml | 1500",
+        "30 mL           | 250 | mg/5 mL | Paracetamol 250 mg/5 mL (100 mL) | 1500",
+        // The same concentration written another way agrees with the item.
+        "10 ml           | 120 | mg/5 mL | Paracétamol 24 mg/ml | 240",
+        // A mass per kilogram, in every unit and wording.
+        "15 mg par kg    | -   | -       | - | 300",
+        "15 mg per kg    | -   | -       | - | 300",
+        "15 /kg          | -   | -       | - | 300",
+        "15 par kg       | -   | -       | - | 300",
+        "5 mcg/kg        | -   | -       | - | 0.1",
+        "0,5 g/kg        | -   | -       | - | 10000",
+    })
+    void everyShapeThatIsReadIsReadInFull(String dose, String strength, String unit, String orderName,
+                                          double expectedMg) {
+        MedicationCatalogItem item = strength == null ? null : item("Paracétamol sirop", strength, unit);
+        assertThat(CdsRuleEngine.parseDoseMg(dose, 20d, item, orderName)).isCloseTo(expectedMg, offset(0.0001));
+    }
+
+    /** Shapes whose leading volume is less than the dose, or whose concentration is in doubt: unknown, never smaller. */
+    @ParameterizedTest(name = "{0} of [{1} {2}] named \"{3}\" is not read")
+    @CsvSource(nullValues = "-", delimiter = '|', value = {
+        // A rate is not a dose.
+        "1 mL/kg/h       | 120 | mg/5 mL | -",
+        "10 mL/h         | 120 | mg/5 mL | -",
+        "10 ml/min       | 120 | mg/5 mL | -",
+        "10 ml par heure | 120 | mg/5 mL | -",
+        "2 ml/m2         | 120 | mg/5 mL | -",
+        // A second number: a product, a sum, a second dose, a frequency written in the dose.
+        "10 mL x 3       | 120 | mg/5 mL | -",
+        "10 mL × 3       | 120 | mg/5 mL | -",
+        "10 ml*3         | 120 | mg/5 mL | -",
+        "10 ml x trois   | 120 | mg/5 mL | -",
+        "2,5 mL + 2,5 mL | 120 | mg/5 mL | -",
+        "5 mL puis 10 mL | 120 | mg/5 mL | -",
+        "10 ml 3 fois par jour | 120 | mg/5 mL | -",
+        "10 ml le double le soir | 120 | mg/5 mL | -",
+        // A part after the unit.
+        "2 ml et demi    | 120 | mg/5 mL | -",
+        "2 ml ½          | 120 | mg/5 mL | -",
+        "2 ml 1/2        | 120 | mg/5 mL | -",
+        // Drops and spoonfuls, alone or beside the volume.
+        "10 ml et 5 gouttes | 120 | mg/5 mL | -",
+        "10 ml + une cuillère | 120 | mg/5 mL | -",
+        "10 ml et une cuillère à café | 120 | mg/5 mL | -",
+        "5 ml et une c.à.c | 120 | mg/5 mL | -",
+        "5 ml à 1 cuillère | 120 | mg/5 mL | -",
+        "20 gouttes      | 120 | mg/5 mL | -",
+        "2 cuillères     | 120 | mg/5 mL | -",
+        // Another volume unit is not converted.
+        "5 cl            | 120 | mg/5 mL | -",
+        "0,1 l           | 120 | mg/5 mL | -",
+        // The order names a strength that is not the item's: never the item's in its place.
+        "30 mL           | 120 | mg/5 mL | Paracetamol 250 mg/5 mL (100 mL)",
+        "30 mL           | 120 | mg/5 mL | Paracétamol 250 mg/5 ml",
+        // The order names a strength that cannot be read: nothing is read, with or without an item.
+        "30 mL           | 120 | mg/5 mL | Paracetamol 250 mg/5 mL 100 mL",
+        "30 mL           | -   | -       | Paracetamol 250 mg/5 mL 100 mL",
+        "30 mL           | 120 | mg/5 mL | Paracétamol 120 mg/5 ml ou 250 mg/5 ml",
+        "30 mL           | 120 | mg/5 mL | Paracétamol 1.000 mg/5 ml",
+        "30 mL           | 120 | mg/5 mL | Paracétamol 250 mg/5 ml (2 flacons)",
+        // More than one ingredient, on the item or in the name.
+        "10 ml           | 20/120 | mg/5 ml | -",
+        "10 ml           | -   | -       | Produit 250 mg/62,5 mg/5 ml",
+        // The item's strength is not understood: the name does not stand in for it.
+        "10 ml           | 1.000 | mg/5 ml | Paracétamol 120 mg/5 ml",
+    })
+    void aShapeThatCouldBeReadTooSmallIsNotRead(String dose, String strength, String unit, String orderName) {
+        MedicationCatalogItem item = strength == null ? null : item("Paracétamol sirop", strength, unit);
+        assertThat(CdsRuleEngine.parseDoseMg(dose, 20d, item, orderName)).isNull();
+        assertThat(CdsRuleEngine.parseLabelledDoseMg(dose, 20d, item, orderName)).isNull();
+    }
+
+    @Test
+    void aDosePerKilogramWithNoWeightOnFileIsNotRead() {
+        assertThat(CdsRuleEngine.parseDoseMg("1 mL/kg", null, SYRUP, null)).isNull();
+        assertThat(CdsRuleEngine.parseDoseMg("1 mL par kg", null, SYRUP, null)).isNull();
+        assertThat(CdsRuleEngine.parseDoseMg("15 mg par kg", null, null, null)).isNull();
+        assertThat(CdsRuleEngine.parseDoseMg("5 mcg/kg", 0d, null, null)).isNull();
+    }
+
+    /** Review case 1 at the adult rule: 1 mL/kg for 70 kg is 70 mL, 1680 mg, not 1 mL. */
+    @Test
+    void anAdultDosePerKilogramIsJudgedOnTheWholeVolume() {
+        List<CdsCard> cards = evaluate("Paracétamol sirop", SYRUP, "1 mL/kg", "4 fois par jour", noOtherOrder());
+        assertThat(summaries(cards)).contains("per administration").contains("1680")
+            .contains("is above the adult maximum").contains("6720");
+    }
+
+    /** Review case 2 at the adult rule: the name's own strength is read; the item's never stands in for it. */
+    @Test
+    void theStrengthTheOrderNamesIsTheOneCountedOrTheDoseIsCalledUnread() {
+        // No item: 30 mL of 250 mg/5 mL is 1500 mg, three times a day 4500 mg. Both limits speak.
+        List<CdsCard> read = evaluate("Paracetamol 250 mg/5 mL (100 mL)", null, "30 mL", "3 fois par jour",
+            noOtherOrder());
+        assertThat(summaries(read)).contains("per administration").contains("1500")
+            .contains("is above the adult maximum").contains("4500");
+        // Linked to the 120 mg/5 mL item: 720 mg would pass both limits in silence. It is said to be unread.
+        List<CdsCard> inDoubt = evaluate("Paracetamol 250 mg/5 mL (100 mL)", SYRUP, "30 mL", "3 fois par jour",
+            noOtherOrder());
+        assertThat(inDoubt).singleElement().satisfies(card -> {
+            assertThat(card.indicator()).isEqualTo(CdsCard.Indicator.INFO);
+            assertThat(card.summary()).contains("could not be read in mg");
+        });
+        // A pack volume with nothing to say it is one: the same.
+        List<CdsCard> unreadable = evaluate("Paracetamol 250 mg/5 mL 100 mL", SYRUP, "30 mL", "3 fois par jour",
+            noOtherOrder());
+        assertThat(unreadable).singleElement()
+            .satisfies(card -> assertThat(card.summary()).contains("could not be read in mg"));
+    }
+
+    // ── The paediatric rule, with a weight ──
+
+    private static MedicationCatalogItem paediatricSyrup() {
+        MedicationCatalogItem item = MedicationCatalogItem.builder()
+            .nameFr("Paracétamol sirop").genericName("Paracetamol").strength("120").strengthUnit("mg/5 mL")
+            .route("PO")
+            .pediatricMaxDoseMgPerKg(new java.math.BigDecimal("15"))
+            .pediatricMaxDailyMgPerKg(new java.math.BigDecimal("60"))
+            .pediatricDoseSource("WHO Pocket Book of Hospital Care for Children 2013")
+            .pediatricDoseStatus(com.example.hms.enums.PediatricDoseLimitStatus.APPROVED)
+            .build();
+        item.setId(UUID.randomUUID());
+        return item;
+    }
+
+    private static List<CdsCard> evaluateChild(String orderName, MedicationCatalogItem item, String dose,
+                                               String frequency, double weightKg) {
+        Patient child = Patient.builder().build();
+        child.setId(UUID.randomUUID());
+        child.setDateOfBirth(LocalDate.now().minusYears(6));
+        return new PediatricDoseRule().evaluate(new CdsRuleContext(child, UUID.randomUUID(), orderName, null, null,
+            CdsRuleEngine.parseDoseMg(dose, weightKg, item, orderName), item, weightKg, List.of(), List.of(),
+            frequency, CdsRuleEngine.parseDoseUnits(dose), LocalDateTime.now().minusDays(1)).withRoute("PO", null));
+    }
+
+    /** Review case 1: 1 mL/kg for 20 kg of 120 mg/5 mL is 480 mg, 24 mg/kg, above 15. Read as 1 mL it was 1.2 mg/kg. */
+    @Test
+    void aChildsVolumePerKilogramIsJudgedAgainstTheMgPerKgLimits() {
+        List<CdsCard> cards = evaluateChild("Paracétamol sirop", paediatricSyrup(), "1 mL/kg", "4 fois par jour", 20d);
+        assertThat(summaries(cards)).contains("24 mg/kg > 15 mg/kg").contains("96 mg/kg per day");
+        // 0.5 mL/kg is 12 mg/kg, 48 mg/kg per day: under both limits, and no ceiling card.
+        assertThat(summaries(evaluateChild("Paracétamol sirop", paediatricSyrup(), "0,5 mL/kg", "4 fois par jour", 20d)))
+            .doesNotContain("exceeds ceiling").doesNotContain("could not be read");
+    }
+
+    /** Review case 2 for a child: the order names 250 mg/5 mL on the 120 mg/5 mL item: unread, never the smaller one. */
+    @Test
+    void aChildsOrderNamingAnotherStrengthThanItsItemIsCalledUnread() {
+        // 10 mL of 250 mg/5 mL is 500 mg, 25 mg/kg; as the item's 120 mg/5 mL it would read 12 mg/kg and pass.
+        List<CdsCard> cards = evaluateChild("Paracetamol 250 mg/5 mL (100 mL)", paediatricSyrup(), "10 mL",
+            "4 fois par jour", 20d);
+        assertThat(summaries(cards)).contains("could not be read in mg").doesNotContain("exceeds ceiling");
+        // A plain volume of the item's own syrup is judged: 15 mL is 360 mg, 18 mg/kg.
+        assertThat(summaries(evaluateChild("Paracétamol sirop", paediatricSyrup(), "15 mL", "4 fois par jour", 20d)))
+            .contains("18 mg/kg > 15 mg/kg");
+    }
 }

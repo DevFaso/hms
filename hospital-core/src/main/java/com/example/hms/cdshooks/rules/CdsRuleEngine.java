@@ -515,19 +515,32 @@ public class CdsRuleEngine {
      */
     static Double parseDoseMg(String dosage, Double weightKg, MedicationCatalogItem item, String medicationName) {
         String read = DoseRange.highEnd(dosage);
-        if (read != null && PER_KG.matcher(read).find()) {
-            Double perKg = parseDoseMg(read);
-            return perKg == null || weightKg == null || weightKg <= 0d ? null : perKg * weightKg;
+        Matcher perKg = read == null ? null : PER_KG.matcher(read);
+        if (perKg != null && perKg.find()) {
+            // The amount per kilogram, in whatever unit it is written, then the weight.
+            String unit = perKg.group(1) == null ? null : perKg.group(1).toLowerCase(Locale.ROOT);
+            Double each = unit == null ? parseDoseMg(read)
+                : doseMgInUnit(read, unit, item, medicationName, read.substring(perKg.end()));
+            return each == null || weightKg == null || weightKg <= 0d ? null : each * weightKg;
         }
         String unit = leadingUnit(read);
-        return unit == null ? parseDoseMg(read) : doseMgInUnit(read, unit, item, medicationName);
+        return unit == null ? parseDoseMg(read)
+            : doseMgInUnit(read, unit, item, medicationName, afterLeadingQuantity(read));
     }
 
-    /** The dose in mg when it is written with a unit word: a count, micrograms, mg or g; null otherwise. */
-    private static Double doseMgInUnit(String dosage, String unit, MedicationCatalogItem item, String medicationName) {
+    /**
+     * The dose in mg when it is written with a unit word: a volume of a liquid, a count, micrograms, mg or g; null
+     * otherwise.
+     *
+     * @param rest what the dose says after its amount and unit (and after "per kg")
+     */
+    private static Double doseMgInUnit(String dosage, String unit, MedicationCatalogItem item, String medicationName,
+                                       String rest) {
         if (VOLUME_UNITS.contains(unit)) {
             Double millilitres = leadingNumber(dosage);
-            if (millilitres == null) {
+            // Review of R117-D-16: a volume read below what was written passes every limit, which is worse than
+            // a volume not read. Only a volume that is all of the dose is converted.
+            if (millilitres == null || !isAllOfTheVolume(rest)) {
                 return null;
             }
             return com.example.hms.service.pharmacy.ProductStrength.milligramsPerMillilitre(item, medicationName)
@@ -636,14 +649,63 @@ public class CdsRuleEngine {
         };
     }
 
-    /** "mg/kg", "mg / kg", "g/kg" right after the leading number. */
+    private static final String KILOGRAM =
+        "(?:kg|kilo|kilos|kilogramme|kilogrammes|kilogram|kilograms|kilogramo|kilogramos)(?!\\p{L})";
+    private static final String PER_WORD = "(?:/|(?:par|per|por)(?!\\p{L}))";
+
+    /**
+     * An amount per kilogram, right after the leading number: "15 mg/kg", "mg / kg", "g/kg", "15 /kg", and (review
+     * of R117-D-16) "5 mcg/kg", "1 mL/kg", "15 mg par kg", "1 ml per kg". Group 1 is the unit, when one is written.
+     * A unit per kilogram this did not see was read as a fixed amount: "1 mL/kg" as 1 mL for a child of 20 kg.
+     * Possessive throughout: no two quantifiers can share a typed run (CodeQL ReDoS).
+     */
     private static final Pattern PER_KG = Pattern.compile(
-        // Decimals only after their separator, and the unit, when present,
-        // owning the spaces after it: no two adjacent quantifiers can share
-        // a typed run of digits or spaces (CodeQL polynomial ReDoS).
-        "^\\s*\\d+(?:[.,]\\d*)?\\s*(?:(?:mg|g)\\s*)?/\\s*kg\\b",
-        Pattern.CASE_INSENSITIVE
+        "^\\s*+\\d++(?:[.,]\\d*+)?+\\s*+(?:(?!" + PER_WORD + ")([\\p{L}\\u00b5\\u03bc]++)\\s*+)?+"
+            + PER_WORD + "\\s*+" + KILOGRAM,
+        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
     );
+
+    /** What follows the leading amount and its unit. */
+    private static String afterLeadingQuantity(String dosage) {
+        Matcher m = LEADING_QUANTITY.matcher(dosage);
+        return m.find() ? dosage.substring(m.end()) : "";
+    }
+
+    /** "/j", "par jour", "per day", "/dose", "par prise": read as the dose, the larger reading for a limit. */
+    private static final Pattern PER_DAY_OR_DOSE = Pattern.compile(
+        "^\\s*+" + PER_WORD + "\\s*+(?:j|jr|jour|jours|day|d|dia|d\u00eda|dose|dosis|prise|toma)(?!\\p{L})",
+        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    /** A volume per anything else: per hour, per minute, per square metre. Never one dose. */
+    private static final Pattern PER_SOMETHING = Pattern.compile("^\\s*+" + PER_WORD,
+        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    /**
+     * What makes the leading volume less than the dose: another number ("10 mL x 3", "2,5 mL + 2,5 mL", "5 mL
+     * puis 10 mL"), a part ("2 mL et demi", "2 mL ½"), a sum or a product, a drop or a spoonful beside it, a
+     * multiple in words.
+     */
+    private static final Pattern MORE_THAN_THE_VOLUME = Pattern.compile(
+        "\\d|[\u00bd\u00bc\u00be+*\u00d7]|(?<!\\p{L})(?:x|demie?|half|medi[oa]|quarts?|cuart[oa]s?"
+            + "|double|doble|triple|gouttes?|gtt|gttes?|drops?|gotas?|cuill\\p{L}*|c\\.?\\s?\u00e0\\.?\\s?[cs]\\.?"
+            + "|spoon\\p{L}*|tsp|tbsp|cuchar\\p{L}*|mesures?|measures?|medidas?|pipettes?|seringues?"
+            + "|bouchons?|flacons?|ampoules?)(?!\\p{L})",
+        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /**
+     * Review of R117-D-16: whether the volume read is all the dose says. A per-day or per-dose amount is read as
+     * the dose (never smaller); a rate, a second quantity, a part or another measure beside it leaves the dose
+     * unknown, and the card says it was not read.
+     */
+    static boolean isAllOfTheVolume(String rest) {
+        if (rest == null || rest.isBlank()) {
+            return true;
+        }
+        String after = rest;
+        Matcher per = PER_DAY_OR_DOSE.matcher(after);
+        if (per.find()) {
+            after = after.substring(per.end());
+        }
+        return !PER_SOMETHING.matcher(after).find() && !MORE_THAN_THE_VOLUME.matcher(after).find();
+    }
 
     /**
      * Parse leading number from a dosage string into mg. Accepts "500 mg",

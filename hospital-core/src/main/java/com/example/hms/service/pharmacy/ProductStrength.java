@@ -191,23 +191,50 @@ public final class ProductStrength {
      * from the name the order was written with.
      *
      * <p>Fail closed, as every reading here: empty when neither states a concentration of one ingredient in a mass
-     * unit per volume, when the strength stated is not understood, when the item states a strength that is not a
-     * concentration (a tablet), and when the order's name states a strength its item does not have: the order was
-     * written for another product, and nothing says which.
+     * unit per volume, when a strength stated by either is not understood, when the item states a strength that is
+     * not a concentration (a tablet), and when the order's name states a strength its item does not have: the order
+     * was written for another product, and nothing says which. The size of the pack (« (100 mL) ») is no strength.
      */
     public static Optional<BigDecimal> milligramsPerMillilitre(MedicationCatalogItem item, String orderName) {
-        Reading named = read(orderName);
-        if (item == null) {
-            return perMillilitre(named);
+        Reading named = read(withoutPackVolume(orderName));
+        // Review of R117-D-16: a name that states a strength is read, or nothing is. It never falls back to the
+        // item: « 250 mg/5 mL » not understood and counted as the item's 120 mg/5 mL halves the dose.
+        if (named.kind() == Kind.UNREADABLE) {
+            return Optional.empty();
         }
         Reading ofItem = readItem(item);
         if (ofItem.kind() == Kind.NONE) {
             return perMillilitre(named);
         }
-        if (named.kind() == Kind.READ && ofItem.kind() == Kind.READ && !named.value().sameAs(ofItem.value())) {
+        if (ofItem.kind() == Kind.UNREADABLE) {
             return Optional.empty();
         }
-        return perMillilitre(ofItem);
+        Optional<BigDecimal> stated = perMillilitre(ofItem);
+        if (named.kind() == Kind.NONE) {
+            return stated;
+        }
+        // Both state a strength: the same one, or the same concentration written another way (24 mg/ml).
+        Optional<BigDecimal> written = perMillilitre(named);
+        boolean same = named.value().sameAs(ofItem.value())
+            || (stated.isPresent() && written.isPresent() && stated.get().compareTo(written.get()) == 0);
+        return same ? stated : Optional.empty();
+    }
+
+    private static final String CONTAINER =
+        "(?:flacons?|fl\\.?|bouteilles?|bottles?|frascos?|botellas?|sachets?|sobres?|ampoules?|amp\\.?|poches?)";
+    /**
+     * The size of the pack, which is no strength: a volume alone between brackets, « (100 mL) », « (flacon de
+     * 100 ml) », or after the word for its container, « flacon de 100 ml ». A volume with neither stays in the
+     * text, and the strength is then not understood.
+     */
+    private static final Pattern PACK_VOLUME = Pattern.compile(
+        "\\(\\s{0,3}+(?:" + CONTAINER + "\\s{0,3}+)?+(?:(?:de|of)\\s{1,3}+)?+" + NUMBER + "\\s{0,3}+(?:ml|cl|l)\\s{0,3}+\\)"
+            + "|(?<!\\p{L})" + CONTAINER + "\\s{0,3}+(?:(?:de|of)\\s{1,3}+)?+" + NUMBER + "\\s{0,3}+(?:ml|cl|l)(?!\\p{L})",
+        FLAGS);
+
+    /** The text less the size of its pack; unchanged when it states none. */
+    static String withoutPackVolume(String text) {
+        return text == null ? null : PACK_VOLUME.matcher(normalize(text)).replaceAll(" ");
     }
 
     private static Optional<BigDecimal> perMillilitre(Reading reading) {
