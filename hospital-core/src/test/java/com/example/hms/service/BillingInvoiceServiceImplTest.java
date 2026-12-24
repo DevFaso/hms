@@ -536,7 +536,7 @@ class BillingInvoiceServiceImplTest {
         UUID invoiceId = UUID.randomUUID();
         when(invoiceRepository.existsById(invoiceId)).thenReturn(false);
 
-        assertThrows(ResourceNotFoundException.class, () -> billingInvoiceService.deleteInvoice(invoiceId, Locale.ENGLISH));
+        assertThrows(ResourceNotFoundException.class, () -> billingInvoiceService.deleteInvoice(invoiceId, null, Locale.ENGLISH));
     }
 
     @Test
@@ -891,7 +891,7 @@ class BillingInvoiceServiceImplTest {
 
         com.example.hms.exception.BusinessException refused = assertThrows(
             com.example.hms.exception.BusinessException.class,
-            () -> billingInvoiceService.deleteInvoice(invoice.getId(), Locale.ENGLISH));
+            () -> billingInvoiceService.deleteInvoice(invoice.getId(), null, Locale.ENGLISH));
 
         assertEquals("billing.invoice.hasPayments", refused.getMessageKey());
         verify(invoiceRepository, never()).deleteById(any());
@@ -904,7 +904,7 @@ class BillingInvoiceServiceImplTest {
         when(invoiceRepository.findById(invoice.getId())).thenReturn(Optional.of(invoice));
         when(paymentTransactionRepository.existsByInvoice_Id(invoice.getId())).thenReturn(false);
 
-        billingInvoiceService.deleteInvoice(invoice.getId(), Locale.ENGLISH);
+        billingInvoiceService.deleteInvoice(invoice.getId(), null, Locale.ENGLISH);
 
         verify(invoiceRepository).deleteById(invoice.getId());
     }
@@ -928,7 +928,7 @@ class BillingInvoiceServiceImplTest {
         for (org.junit.jupiter.api.function.Executable act : List.<org.junit.jupiter.api.function.Executable>of(
                 () -> billingInvoiceService.updateInvoice(id, cancel, Locale.FRENCH),
                 () -> billingInvoiceService.updateInvoice(id, unlink, Locale.FRENCH),
-                () -> billingInvoiceService.deleteInvoice(id, Locale.FRENCH))) {
+                () -> billingInvoiceService.deleteInvoice(id, null, Locale.FRENCH))) {
             assertEquals("billing.invoice.episodeFeeReliedOn",
                 assertThrows(com.example.hms.exception.BusinessException.class, act).getMessageKey());
         }
@@ -937,7 +937,7 @@ class BillingInvoiceServiceImplTest {
         verify(invoiceRepository, never()).deleteById(any());
         // The visit before the invoice, the order a checkout locks them in.
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(episodeFee, invoiceRepository);
-        order.verify(episodeFee).lockVisitOf(id, HOSPITAL_ID);
+        order.verify(episodeFee).lockVisitOf(id, HOSPITAL_ID, null);
         order.verify(invoiceRepository).findLockedForStaff(id, HOSPITAL_ID);
     }
 
@@ -964,14 +964,14 @@ class BillingInvoiceServiceImplTest {
         verify(episodeFee).requireInvoiceNotReliedOn(cancelled);
 
         BillingInvoice deleted = existingInvoice(InvoiceStatus.DRAFT, "0");
-        billingInvoiceService.deleteInvoice(deleted.getId(), Locale.FRENCH);
+        billingInvoiceService.deleteInvoice(deleted.getId(), null, Locale.FRENCH);
         verify(episodeFee).requireInvoiceNotReliedOn(deleted);
         verify(invoiceRepository).deleteById(deleted.getId());
 
         // An edit that neither cancels nor moves it asks nothing and locks no visit.
         BillingInvoice edited = existingInvoice(InvoiceStatus.DRAFT, "0");
         billingInvoiceService.updateInvoice(edited.getId(), editOf().status(InvoiceStatus.DRAFT).build(), Locale.FRENCH);
-        verify(episodeFee, never()).lockVisitOf(org.mockito.ArgumentMatchers.eq(edited.getId()), any());
+        verify(episodeFee, never()).lockVisitOf(org.mockito.ArgumentMatchers.eq(edited.getId()), any(), any());
         verify(episodeFee, never()).requireInvoiceNotReliedOn(edited);
     }
 
@@ -987,7 +987,7 @@ class BillingInvoiceServiceImplTest {
 
             com.example.hms.exception.BusinessException refused = assertThrows(
                 com.example.hms.exception.BusinessException.class,
-                () -> billingInvoiceService.deleteInvoice(id, Locale.ENGLISH));
+                () -> billingInvoiceService.deleteInvoice(id, null, Locale.ENGLISH));
 
             assertEquals("billing.invoice.deleteOnlyDraft", refused.getMessageKey(), issued.name());
         }
@@ -1009,7 +1009,7 @@ class BillingInvoiceServiceImplTest {
             assertEquals(issued, invoice.getStatus());
 
             assertThrows(com.example.hms.exception.BusinessException.class,
-                () -> billingInvoiceService.deleteInvoice(invoiceId, Locale.ENGLISH));
+                () -> billingInvoiceService.deleteInvoice(invoiceId, null, Locale.ENGLISH));
         }
         verify(invoiceRepository, never()).deleteById(any());
         verify(invoiceRepository, never()).save(any());

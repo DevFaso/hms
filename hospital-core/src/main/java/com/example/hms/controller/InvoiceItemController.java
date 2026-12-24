@@ -42,6 +42,7 @@ public class InvoiceItemController {
         @org.springframework.validation.annotation.Validated({jakarta.validation.groups.Default.class,
             com.example.hms.validation.OnCreate.class}) @RequestBody InvoiceItemRequestDTO dto,
         @RequestHeader(name = "Accept-Language", required = false) Locale locale) {
+        com.example.hms.service.billing.InvoiceState.requireSent(dto.getSeenState());
         return new ResponseEntity<>(invoiceItemService.createInvoiceItem(dto, locale), HttpStatus.CREATED);
     }
 
@@ -83,6 +84,7 @@ public class InvoiceItemController {
         @PathVariable UUID id,
         @Valid @RequestBody InvoiceItemRequestDTO dto,
         @RequestHeader(name = "Accept-Language", required = false) Locale locale) {
+        com.example.hms.service.billing.InvoiceState.requireSent(dto.getSeenState());
         return ResponseEntity.ok(invoiceItemService.updateInvoiceItem(id, dto, locale));
     }
 
@@ -94,8 +96,11 @@ public class InvoiceItemController {
         @PathVariable UUID id,
         // Billing-money plan PR 3 (review #1197 M2): required to delete a line priced from the price list.
         @org.springframework.web.bind.annotation.RequestParam(name = "reason", required = false) String reason,
+        // RT-H: the state the line was shown with; a removal with none, or an older one, is refused (409).
+        @org.springframework.web.bind.annotation.RequestParam(name = "seenState", required = false) String seenState,
         @RequestHeader(name = "Accept-Language", required = false) Locale locale) {
-        invoiceItemService.deleteInvoiceItem(id, reason, locale);
+        com.example.hms.service.billing.InvoiceState.requireSent(seenState);
+        invoiceItemService.deleteInvoiceItem(id, reason, seenState, locale);
         return ResponseEntity.ok()
                 .contentType(org.springframework.http.MediaType.parseMediaType(org.springframework.http.MediaType.TEXT_PLAIN_VALUE + ";charset=UTF-8"))
                 .body(org.springframework.web.util.HtmlUtils.htmlEscape(

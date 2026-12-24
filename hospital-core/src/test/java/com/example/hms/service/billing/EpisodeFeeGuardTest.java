@@ -443,4 +443,37 @@ class EpisodeFeeGuardTest {
         assertThat(new EpisodeFeeGuard(admissions, encounters, invoices, decision)
             .isLastOfTheEpisode(replacement, stay)).isTrue();
     }
+
+    @Test
+    @DisplayName("a move locks the visit it leaves and the one it joins in one order, whichever way it goes")
+    void aMoveLocksBothVisitsInOneOrder() {
+        UUID one = UUID.randomUUID();
+        UUID two = UUID.randomUUID();
+        UUID first = one.compareTo(two) < 0 ? one : two;
+        UUID second = first.equals(one) ? two : one;
+        for (UUID from : List.of(first, second)) {
+            UUID to = from.equals(first) ? second : first;
+            org.mockito.Mockito.clearInvocations(encounters);
+            when(invoices.findEncounterIdOf(invoice.getId(), hospital.getId())).thenReturn(Optional.of(from));
+
+            assertThat(guard.lockVisitOf(invoice.getId(), hospital.getId(), to)).contains(from);
+
+            var order = inOrder(encounters);
+            order.verify(encounters).lockById(first);
+            order.verify(encounters).lockById(second);
+        }
+    }
+
+    @Test
+    @DisplayName("an invoice of no visit given one locks that one; moved to its own visit, it is locked once")
+    void aMoveFromNoVisit() {
+        when(invoices.findEncounterIdOf(invoice.getId(), hospital.getId())).thenReturn(Optional.empty());
+        assertThat(guard.lockVisitOf(invoice.getId(), hospital.getId(), visit.getId())).isEmpty();
+        verify(encounters).lockById(visit.getId());
+
+        org.mockito.Mockito.clearInvocations(encounters);
+        when(invoices.findEncounterIdOf(invoice.getId(), hospital.getId())).thenReturn(Optional.of(visit.getId()));
+        guard.lockVisitOf(invoice.getId(), hospital.getId(), visit.getId());
+        verify(encounters).lockById(visit.getId());
+    }
 }
