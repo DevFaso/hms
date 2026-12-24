@@ -1162,7 +1162,8 @@
       "MAIN": "Agente principal",
       "PHARMACY": "Farmacia",
       "BILLING": "Facturación",
-      "PRESCRIBING": "Prescripción"
+      "PRESCRIBING": "Prescripción",
+      "LAB": "Laboratorio"
     },
     "FUNCTION": {
       "DISPENSING": "Dispensación",
@@ -1173,7 +1174,10 @@
       "INSURER_CLAIMS": "Reclamaciones a aseguradoras",
       "PRESCRIPTIONS": "Recetas",
       "REFILLS": "Renovaciones",
-      "MEDICINE_CHECKS": "Controles de medicamentos"
+      "MEDICINE_CHECKS": "Controles de medicamentos",
+      "LAB_ORDERS": "Solicitudes y muestras",
+      "LAB_RESULTS": "Resultados de laboratorio y cultivos",
+      "LAB_BENCH": "Equipos y control de calidad"
     },
     "STATE": {
       "WORKING": "Funciona",
@@ -1195,7 +1199,8 @@
       "DISPENSE_WITHOUT_STOCK_MOVEMENT": "Se guardó una dispensación, pero no se registró ninguna salida de existencias.",
       "DUPLICATE_PAYMENT": "El mismo pago se registró dos veces en pocos segundos.",
       "CHECK_FAILED": "Un control de medicamento falló mientras se comprobaba una receta.",
-      "SIGNED_WITHOUT_SIGNATURE": "Una receta tiene hora de firma, pero falta el firmante o la prueba de firma."
+      "SIGNED_WITHOUT_SIGNATURE": "Una receta tiene hora de firma, pero falta el firmante o la prueba de firma.",
+      "CRITICAL_RESULT_WITHOUT_ALERT": "Se validó un resultado crítico, pero su alerta nunca se registró."
     },
     "SPEAKER": {
       "WATCH": "Agente de vigilancia",

@@ -124,6 +124,8 @@ class WatchAgentsIT {
     @Autowired
     private PrescribingWatchAgent prescribingAgent;
     @Autowired
+    private LabWatchAgent labAgent;
+    @Autowired
     private com.example.hms.cdshooks.rules.CdsRuleEngine medicineChecks;
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
@@ -280,6 +282,7 @@ class WatchAgentsIT {
             findings.invoicePayments(from, to);
             findings.pharmacyPayments(from, to);
             findings.signedWithoutSignature(from, to);
+            findings.criticalResultsWithoutAlert(from, to);
             findings.closedAfter(WatchRule.SERVER_ERROR, "GET", "/pharmacy-sales", from);
         }).doesNotThrowAnyException();
     }
@@ -397,6 +400,34 @@ class WatchAgentsIT {
             assertThat(activity.route()).isEqualTo("watch-it-check");
             assertThat(activity.fault()).isEqualTo(WatchRule.CHECK_FAILED);
         });
+    }
+
+    @Test
+    void aCriticalResultReleasedWithoutItsAlertIsFoundAndTheOthersAreNot() {
+        LocalDateTime now = LocalDateTime.now();
+        UUID unalerted = UUID.randomUUID();
+        withoutParents(jdbc -> {
+            UUID order = UUID.randomUUID();
+            labResult(jdbc, unalerted, order, "CRITICAL", true, now.minusMinutes(5), null);
+            labResult(jdbc, UUID.randomUUID(), order, "CRITICAL", true, now.minusMinutes(5), now.minusMinutes(5));
+            labResult(jdbc, UUID.randomUUID(), order, "CRITICAL", false, null, null);
+            labResult(jdbc, UUID.randomUUID(), order, "HIGH", true, now.minusMinutes(5), null);
+            labResult(jdbc, UUID.randomUUID(), order, "CRITICAL", true, now.minusHours(2), null);
+
+            assertThat(labAgent.readRecords(now.minusMinutes(30), now)).singleElement().satisfies(signal -> {
+                assertThat(signal.rule()).isEqualTo(WatchRule.CRITICAL_RESULT_WITHOUT_ALERT);
+                assertThat(signal.referenceId()).isEqualTo(unalerted);
+            });
+        });
+    }
+
+    private static void labResult(JdbcTemplate jdbc, UUID id, UUID order, String flag, boolean released,
+                                  LocalDateTime releasedAt, LocalDateTime alertedAt) {
+        jdbc.update("INSERT INTO lab.lab_results (id, lab_order_id, result_value, result_date, actor_type, acknowledged, "
+            + "critical_escalation_level, critical_backlog, abnormal_flag, released, released_at, critical_notified_at, "
+            + "created_at, updated_at) VALUES (?, ?, '1', now(), 'SYSTEM', false, 0, false, ?, ?, ?, ?, now(), now())",
+            id, order, flag, released, releasedAt == null ? null : stored(releasedAt),
+            alertedAt == null ? null : stored(alertedAt));
     }
 
     /** Rows without the invoice, pharmacy and people they name, gone again at the end. */

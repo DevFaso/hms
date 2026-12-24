@@ -1,5 +1,5 @@
 /** Mirrors WatchOverviewDTO / WatchFindingDTO (GET /super-admin/watch). */
-export type WatchAgentName = 'PHARMACY' | 'BILLING' | 'PRESCRIBING';
+export type WatchAgentName = 'PHARMACY' | 'BILLING' | 'PRESCRIBING' | 'LAB';
 export type WatchFunctionName =
   | 'DISPENSING'
   | 'STOCK'
@@ -9,7 +9,10 @@ export type WatchFunctionName =
   | 'INSURER_CLAIMS'
   | 'PRESCRIPTIONS'
   | 'REFILLS'
-  | 'MEDICINE_CHECKS';
+  | 'MEDICINE_CHECKS'
+  | 'LAB_ORDERS'
+  | 'LAB_RESULTS'
+  | 'LAB_BENCH';
 export type WatchState = 'WORKING' | 'CHECKING' | 'ISSUE' | 'NOT_USED';
 export type WatchSeverity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 export type WatchFindingStatus = 'REPORTED' | 'CHECKING' | 'CONFIRMED' | 'DISMISSED' | 'RESOLVED';
@@ -20,7 +23,8 @@ export type WatchRule =
   | 'DISPENSE_WITHOUT_STOCK_MOVEMENT'
   | 'DUPLICATE_PAYMENT'
   | 'CHECK_FAILED'
-  | 'SIGNED_WITHOUT_SIGNATURE';
+  | 'SIGNED_WITHOUT_SIGNATURE'
+  | 'CRITICAL_RESULT_WITHOUT_ALERT';
 
 export interface WatchFunctionState {
   agent: WatchAgentName;

@@ -4771,4 +4771,9 @@
         <sqlFile path="V773__prescription_signed_index.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V774: the lab watch agent reads, every 15 seconds, the released critical results that carry no alert stamp. Additive. -->
+    <changeSet id="V774-lab-result-critical-unalerted-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V774__lab_result_critical_unalerted_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

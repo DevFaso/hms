@@ -124,4 +124,13 @@ public interface WatchFindingRepository extends JpaRepository<WatchFinding, UUID
         + "FROM Prescription p WHERE p.signedAt >= :from AND p.signedAt < :to "
         + "AND (p.signedBy IS NULL OR p.signatureValue IS NULL)")
     List<RecordRow> signedWithoutSignature(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    /**
+     * Results released in the period and flagged critical that carry no alert stamp: the release writes the alert and its
+     * stamp with the result, so one without it reached the chart and nobody was told.
+     */
+    @Query("SELECT new com.example.hms.repository.watch.WatchFindingRepository$RecordRow(r.id, r.releasedAt) "
+        + "FROM LabResult r WHERE r.released = true AND r.releasedAt >= :from AND r.releasedAt < :to "
+        + "AND r.abnormalFlag = com.example.hms.enums.AbnormalFlag.CRITICAL AND r.criticalNotifiedAt IS NULL")
+    List<RecordRow> criticalResultsWithoutAlert(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 }

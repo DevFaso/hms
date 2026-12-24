@@ -643,6 +643,24 @@ class LiquibaseSchemaIT {
         }
     }
 
+    /** V774: the lab watch agent reads the released critical results without an alert stamp every 15 seconds. */
+    @Test
+    void v774UnalertedCriticalResultsAreReadThroughAnIndex() throws Exception {
+        runLiquibaseUpdate();
+
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            // The escalation sweep's indexes (V109, V116) also start with the alert stamp, and on an empty table the planner
+            // takes either. They hold every result that is not critical, though; this read is given its own. Rolled back.
+            conn.setAutoCommit(false);
+            stmt.execute("DROP INDEX lab.idx_lab_results_critical_sweep, lab.idx_lab_results_critical_pending");
+            stmt.execute("SET LOCAL enable_seqscan = off");
+            assertThat(plan(stmt, "lab.lab_results WHERE released AND abnormal_flag = 'CRITICAL' "
+                + "AND critical_notified_at IS NULL AND released_at >= now() - interval '30 minutes' AND released_at < now()"))
+                .contains("idx_lab_results_critical_unalerted");
+            conn.rollback();
+        }
+    }
+
     private static String plan(Statement stmt, String fromAndWhere) throws Exception {
         StringBuilder plan = new StringBuilder();
         try (ResultSet rs = stmt.executeQuery("EXPLAIN SELECT * FROM " + fromAndWhere)) {
