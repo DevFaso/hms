@@ -3,10 +3,13 @@ package com.example.hms.service.pharmacy;
 import com.example.hms.exception.FieldBusinessException;
 import com.example.hms.exception.RequiredFields;
 import com.example.hms.payload.dto.pharmacy.PharmacySaleRequestDTO;
+import com.example.hms.model.pharmacy.PharmacySale;
+import com.example.hms.service.clinicalrules.ClinicalOverrideReason;
 import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
 import com.example.hms.service.clinicalrules.ProvisionalRule;
 
 import java.time.LocalDate;
+import java.util.Objects;
 
 /**
  * QA r117 (V779, provisional rule): the paper prescription a counter sale is sold against, as the seller reads it.
@@ -61,7 +64,23 @@ record CounterSalePaperPrescription(String prescriberName, LocalDate prescriptio
         return new CounterSalePaperPrescription(name, date, reference);
     }
 
+    /**
+     * Whether the request states the paper prescription {@code prior} recorded: the same prescriber, date and
+     * reference, each read as {@link #of} reads it. A retried sale that states another prescription is not the
+     * same sale, so its key must not be answered with the first receipt.
+     */
+    static boolean sameAsRecorded(PharmacySale prior, PharmacySaleRequestDTO dto) {
+        return Objects.equals(text(prior.getPaperPrescriberName()), text(dto.getPaperPrescriberName()))
+            && Objects.equals(prior.getPaperPrescriptionDate(), dto.getPaperPrescriptionDate())
+            && Objects.equals(text(prior.getPaperPrescriberReference()), text(dto.getPaperPrescriberReference()));
+    }
+
+    /**
+     * The text as written, without the spaces around it; null when nothing visible is left. Every Unicode space
+     * counts (a non-breaking or narrow space pasted from a document is still no prescriber).
+     */
     private static String text(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
+        String trimmed = ClinicalOverrideReason.trim(value);
+        return trimmed == null || trimmed.isEmpty() ? null : trimmed;
     }
 }

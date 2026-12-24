@@ -56,7 +56,7 @@ import { earlierLotWithStock, fefoFirstLot } from './fefo-lots';
 import { textMatches } from '../shared/person-search';
 import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
-import { LocalDayService } from '../shared/local-day.service';
+import { HospitalDayService } from '../shared/hospital-day.service';
 
 /** How many matching items the picker lists at once (the search narrows the rest). */
 const PICKER_LIMIT = 12;
@@ -198,10 +198,13 @@ export class CounterSaleComponent implements OnInit {
    * class changed since the list was read): the fields are shown and required until the list is re-read.
    */
   private readonly paperPrescriptionAsked = signal(false);
-  private readonly localDay = inject(LocalDayService);
-  /** The latest date a paper prescription can carry: today, read at each check (it follows midnight). */
+  private readonly hospitalDay = inject(HospitalDayService);
+  /**
+   * The latest date a paper prescription can carry: today on the hospital's calendar, as the server judges
+   * it (never the reader's own day), read at each check (it follows the hospital's midnight).
+   */
   get today(): string {
-    return this.localDay.today();
+    return this.hospitalDay.today();
   }
 
   saving = signal(false);

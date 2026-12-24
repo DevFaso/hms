@@ -11,6 +11,8 @@ import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { expectEmptySubmitRefusal, expectFieldsMarked } from '../testing/form-refusal-behaviour';
 import { closeScreens, openScreen } from '../testing/screen-frame';
+import { displayTimeZone } from '../shared/hospital-clock';
+import { HospitalDayService } from '../shared/hospital-day.service';
 import { TranslateService } from '@ngx-translate/core';
 import fr from '../../assets/i18n/fr.json';
 
@@ -605,6 +607,56 @@ describe('CounterSaleComponent', () => {
       expect(component.paperPrescriberName).toBe('');
       expect(component.paperPrescriptionDate).toBe('');
       expect(component.paperPrescriberReference).toBe('');
+    });
+
+    // Review of #1812 (Rex): the date is judged on the hospital's day, as the server judges it.
+    describe('the prescription date follows the hospital calendar, not the browser clock', () => {
+      let zone: string;
+      beforeEach(() => {
+        zone = displayTimeZone();
+        jasmine.clock().install();
+      });
+      afterEach(() => {
+        displayTimeZone.set(zone);
+        jasmine.clock().uninstall();
+        TestBed.inject(HospitalDayService).refresh();
+      });
+
+      const at = (instant: string, hospitalZone: string) => {
+        jasmine.clock().mockDate(new Date(instant));
+        displayTimeZone.set(hospitalZone);
+        TestBed.inject(HospitalDayService).refresh();
+        fixture.detectChanges();
+      };
+
+      it('accepts a prescription issued today at the hospital when the browser is still on the day before', () => {
+        // 21 December at the hospital (UTC+14); the reader's clock still says 20 December.
+        at('2026-12-20T11:30:00Z', 'Pacific/Kiritimati');
+        expect(component.today).toBe('2026-12-21');
+        add('inv-war');
+        component.paperPrescriberName = 'Dr Exemple';
+        component.paperPrescriptionDate = '2026-12-21';
+
+        component.submit();
+
+        expect(sentRequest().paperPrescriptionDate).toBe('2026-12-21');
+      });
+
+      it('refuses a date that is tomorrow at the hospital when the browser is already on the next day', () => {
+        // Still 19 December at the hospital (UTC-11); the reader's clock already says 20 December.
+        at('2026-12-20T10:30:00Z', 'Pacific/Pago_Pago');
+        expect(component.today).toBe('2026-12-19');
+        add('inv-war');
+        component.paperPrescriberName = 'Dr Exemple';
+        component.paperPrescriptionDate = '2026-12-20';
+
+        component.submit();
+        expect(sales.createSale).not.toHaveBeenCalled();
+
+        component.paperPrescriptionDate = '2026-12-19';
+        component.submit();
+        expect(sentRequest().paperPrescriptionDate).toBe('2026-12-19');
+      });
     });
 
     // Review of #1812: a prescription belongs to the basket it was shown for.

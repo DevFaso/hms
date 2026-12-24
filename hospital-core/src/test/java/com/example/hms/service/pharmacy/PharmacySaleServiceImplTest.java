@@ -599,6 +599,69 @@ class PharmacySaleServiceImplTest {
         verify(support, never()).logPaymentPostedAfterCommit(any(), any(), any(), any());
     }
 
+    /** A sale already recorded under {@code key} against a paper prescription, one line of the item. */
+    private PharmacySale keyedSaleWithPaperPrescription(UUID key) {
+        PharmacySale first = PharmacySale.builder().pharmacy(pharmacy).hospital(hospital)
+                .paymentMethod(PharmacyPaymentMethod.CASH).clientRequestId(key).totalAmount(BigDecimal.TEN)
+                .paperPrescriberName("Dr Exemple").paperPrescriptionDate(RX_DATE)
+                .paperPrescriberReference("CSPS Secteur 12").build();
+        first.addLine(com.example.hms.model.pharmacy.SaleLine.builder().medicationCatalogItem(item)
+                .quantity(BigDecimal.ONE).build());
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(hospitalRepository.findById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(pharmacyRepository.findLockedByIdAndHospitalId(pharmacyId, hospitalId)).thenReturn(Optional.of(pharmacy));
+        when(saleRepository.findByHospital_IdAndClientRequestId(hospitalId, key)).thenReturn(Optional.of(first));
+        return first;
+    }
+
+    @Test
+    @DisplayName("Review of #1812: a retry stating the same paper prescription (spaces aside) answers with the first receipt")
+    void r117_aRetryWithTheSamePaperPrescriptionIsAnsweredAgain() {
+        UUID key = UUID.randomUUID();
+        PharmacySale first = keyedSaleWithPaperPrescription(key);
+        PharmacySaleResponseDTO answer = PharmacySaleResponseDTO.builder().build();
+        when(mapper.toResponseDTO(first)).thenReturn(answer);
+        PharmacySaleRequestDTO dto = request(List.of(line(BigDecimal.ONE, BigDecimal.TEN)));
+        dto.setClientRequestId(key);
+        dto.setPaperPrescriberName(" Dr Exemple\u00A0");
+        dto.setPaperPrescriptionDate(RX_DATE);
+        dto.setPaperPrescriberReference("CSPS Secteur 12 ");
+
+        assertThat(service.createSale(dto)).isSameAs(answer);
+        verify(saleRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Review of #1812: the same key and basket with another prescriber, date or reference is refused 409, never answered")
+    void r117_aRetryWithAnotherPaperPrescriptionIsRefused() {
+        UUID key = UUID.randomUUID();
+        keyedSaleWithPaperPrescription(key);
+
+        PharmacySaleRequestDTO otherPrescriber = request(List.of(line(BigDecimal.ONE, BigDecimal.TEN)));
+        otherPrescriber.setClientRequestId(key);
+        otherPrescriber.setPaperPrescriberName("Dr Autre");
+        otherPrescriber.setPaperPrescriptionDate(RX_DATE);
+        otherPrescriber.setPaperPrescriberReference("CSPS Secteur 12");
+        assertThatThrownBy(() -> service.createSale(otherPrescriber))
+                .isInstanceOf(com.example.hms.exception.ConflictException.class);
+
+        PharmacySaleRequestDTO otherDate = request(List.of(line(BigDecimal.ONE, BigDecimal.TEN)));
+        otherDate.setClientRequestId(key);
+        otherDate.setPaperPrescriberName("Dr Exemple");
+        otherDate.setPaperPrescriptionDate(RX_DATE.minusDays(1));
+        otherDate.setPaperPrescriberReference("CSPS Secteur 12");
+        assertThatThrownBy(() -> service.createSale(otherDate))
+                .isInstanceOf(com.example.hms.exception.ConflictException.class);
+
+        PharmacySaleRequestDTO noPrescription = request(List.of(line(BigDecimal.ONE, BigDecimal.TEN)));
+        noPrescription.setClientRequestId(key);
+        assertThatThrownBy(() -> service.createSale(noPrescription))
+                .isInstanceOf(com.example.hms.exception.ConflictException.class);
+
+        verify(mapper, never()).toResponseDTO(any(PharmacySale.class));
+        verify(saleRepository, never()).save(any());
+    }
+
     @Test
     @DisplayName("QA D3402 (r70): the same key with a different basket (3 instead of 1) is refused 409, never answered")
     void d3402_theSameKeyWithAnotherBasketIsRefused() {
@@ -1010,8 +1073,8 @@ class PharmacySaleServiceImplTest {
                             .isEqualTo("pharmacy.sale.prescriptionOnlyNeedsPaper");
                     assertThat(refused).extracting("field").isEqualTo("paperPrescriberName");
                 });
-        org.mockito.Mockito.verify(saleRepository, org.mockito.Mockito.never()).save(any(PharmacySale.class));
-        org.mockito.Mockito.verify(inventoryItemRepository, org.mockito.Mockito.never())
+        verify(saleRepository, never()).save(any(PharmacySale.class));
+        verify(inventoryItemRepository, never())
                 .decrementOnHand(any(), any(), any());
     }
 
@@ -1057,7 +1120,7 @@ class PharmacySaleServiceImplTest {
         assertThatThrownBy(() -> service.createSale(future))
                 .extracting("messageKey").isEqualTo("pharmacy.sale.paperPrescription.dateInFuture");
 
-        org.mockito.Mockito.verify(saleRepository, org.mockito.Mockito.never()).save(any(PharmacySale.class));
+        verify(saleRepository, never()).save(any(PharmacySale.class));
     }
 
     @Test
@@ -1070,7 +1133,7 @@ class PharmacySaleServiceImplTest {
 
         PharmacySale unclassified = savedSale();
         assertThat(unclassified.getPaperPrescriberName()).isNull();
-        org.mockito.Mockito.verify(support, org.mockito.Mockito.never())
+        verify(support, never())
                 .logCounterSalePaperPrescriptionAfterCommit(any(), org.mockito.ArgumentMatchers.anyLong(),
                         org.mockito.ArgumentMatchers.anyInt(), any());
 

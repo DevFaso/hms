@@ -412,6 +412,35 @@ class MedicationCatalogItemServiceImplTest {
         assertThat(result.getTotalElements()).isEqualTo(1);
     }
 
+    // ── listByDispensingClass (QA r117) ──
+
+    @Test
+    void listByDispensingClass_narrowsWithinTheOwnerAndTheSearch() {
+        Pageable pageable = PageRequest.of(0, 10);
+        var unclassified = com.example.hms.enums.MedicationDispensingClass.UNCLASSIFIED;
+        when(catalogRepository.searchActiveByDispensingClass(hospitalId, unclassified, "NATIONAL", "Para", pageable))
+            .thenReturn(new PageImpl<>(List.of(item)));
+        when(mapper.toResponseDTO(item)).thenReturn(responseDTO);
+
+        Page<MedicationCatalogItemResponseDTO> result = service.listByDispensingClass(hospitalId, unclassified,
+            com.example.hms.enums.MedicationCatalogScope.NATIONAL, "Para", pageable);
+
+        assertThat(result.getContent()).containsExactly(responseDTO);
+    }
+
+    @Test
+    void listByDispensingClass_withNoOwnerAndNoSearchListsTheWholeScope() {
+        Pageable pageable = PageRequest.of(0, 10);
+        var unclassified = com.example.hms.enums.MedicationDispensingClass.UNCLASSIFIED;
+        // No owner is passed on as none (the repository reads it as « any »), never as a made-up one.
+        when(catalogRepository.searchActiveByDispensingClass(hospitalId, unclassified, null, null, pageable))
+            .thenReturn(new PageImpl<>(List.of(item)));
+        when(mapper.toResponseDTO(item)).thenReturn(responseDTO);
+
+        assertThat(service.listByDispensingClass(hospitalId, unclassified, null, null, pageable).getContent())
+            .containsExactly(responseDTO);
+    }
+
     // ── listByCategory ──
 
     @Test

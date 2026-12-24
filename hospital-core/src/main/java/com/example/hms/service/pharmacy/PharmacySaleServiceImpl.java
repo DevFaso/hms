@@ -326,7 +326,7 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
 
     /**
      * Billing plan PR 11 (QA D2430): the sale this request's key already recorded at this hospital, when it is
-     * the same sale (same pharmacy, payment method, patient and number of lines). The key on another sale is
+     * the same sale (same pharmacy, payment method, patient, lines and paper prescription). The key on another sale is
      * refused, never answered with the sale it first named.
      */
     private PharmacySale findKeyedSale(UUID hospitalId, Pharmacy pharmacy, PharmacySaleRequestDTO dto) {
@@ -343,7 +343,8 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
                 && prior.getPaymentMethod() == dto.getPaymentMethod()
                 && java.util.Objects.equals(priorPatient, dto.getPatientId())
                 && prior.getLines().size() == dto.getLines().size()
-                && sameBasket(prior, dto, pharmacy);
+                && sameBasket(prior, dto, pharmacy)
+                && CounterSalePaperPrescription.sameAsRecorded(prior, dto);
         if (!same) {
             throw new com.example.hms.exception.ConflictException(
                     com.example.hms.utility.MessageUtil.resolve("billing.payment.clientRequestReused"));
