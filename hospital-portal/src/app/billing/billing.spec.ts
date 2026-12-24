@@ -404,6 +404,35 @@ describe('BillingComponent', () => {
       expect(billingSpy.deleteInvoiceItem.calls.mostRecent().args[1]).toBe('seen-line');
     });
 
+    it('an edit row and a removal row open on two lines each keep their own line', () => {
+      const other = { ...posted, id: 'line-2', state: 'seen-other' };
+      billingSpy.updateInvoiceItem.and.returnValue(refused(400));
+      component.startEditLine(posted);
+      component.editLineUnitPrice.set(700);
+      component.removeItem(other);
+      component.saveLine(posted);
+      expect(billingSpy.updateInvoiceItem.calls.mostRecent().args[1].seenState).toBe('seen-line');
+      billingSpy.deleteInvoiceItem.and.returnValue(refused(400));
+      component.removeLineReason.set('Doublon');
+      component.confirmRemoveTariffLine(other);
+      expect(billingSpy.deleteInvoiceItem.calls.mostRecent().args[1]).toBe('seen-other');
+    });
+
+    it('a payment recorded reads the invoice and its adjustments again, by itself', () => {
+      const issued = { ...draft, status: 'SENT' as const };
+      const paid = { ...issued, status: 'PARTIALLY_PAID' as const, state: undefined };
+      billingSpy.getInvoice.and.returnValue(of(issued));
+      component.viewInvoice(issued);
+      component.openPayment(issued);
+      component.paymentAmount.set(400);
+      billingSpy.recordPayment.and.returnValue(of(paid));
+      billingSpy.getInvoice.and.returnValue(of({ ...paid, state: 'after-payment' }));
+      billingSpy.listAdjustments.calls.reset();
+      component.recordPayment();
+      expect(component.selectedInvoice()?.state).toBe('after-payment');
+      expect(billingSpy.listAdjustments).toHaveBeenCalledWith('inv-1');
+    });
+
     it('nothing is added or discounted while the invoice has not been read again after a payment', () => {
       const late = new Subject<BillingInvoiceResponse>();
       billingSpy.getInvoice.and.returnValue(late);

@@ -666,8 +666,12 @@ export class BillingComponent implements OnInit {
     });
   }
 
+  /** The reading of the ledger; a later one replaces it, so an older answer never comes back over a newer one. */
+  private adjustmentsRead?: Subscription;
+
   private loadAdjustments(invoiceId: string): void {
-    this.billingService.listAdjustments(invoiceId).subscribe({
+    this.adjustmentsRead?.unsubscribe();
+    this.adjustmentsRead = this.billingService.listAdjustments(invoiceId).subscribe({
       next: (rows) => {
         if (this.selectedInvoice()?.id === invoiceId) this.adjustments.set(rows ?? []);
       },
@@ -863,6 +867,7 @@ export class BillingComponent implements OnInit {
         if (this.selectedInvoice()?.id === current.id) {
           this.selectedInvoice.set(current);
           this.loadItems(current.id);
+          this.loadAdjustments(current.id);
         }
         this.invoices.update((list) => list.map((i) => (i.id === current.id ? current : i)));
         this.refreshStats();
@@ -1341,6 +1346,8 @@ export class BillingComponent implements OnInit {
         this.selectedInvoice.set(updated);
         this.invoices.update((list) => list.map((i) => (i.id === updated.id ? updated : i)));
         this.applyFilter();
+        // Again after it: a discount is decided on a list at least as recent as the state it is sent with.
+        this.loadAdjustments(updated.id);
       },
       error: (err: unknown) =>
         this.toast.error(refusalReason(err) ?? this.translate.instant('BILLING.LOAD_FAILED')),
@@ -1666,14 +1673,15 @@ export class BillingComponent implements OnInit {
   }
 
   /**
-   * RT-H: the state of the line whose row is open (edit or removal), as it was when it was opened: the lines may be read
-   * again under it, and what was typed was typed over the earlier one.
+   * RT-H: the state of the line each open row (edit, removal) was opened on: the lines may be read again under it, and
+   * what was typed was typed over the earlier one. One each: both rows can be open, on two lines.
    */
-  private openedLineState: string | null = null;
+  private editedLineState: string | null = null;
+  private removedLineState: string | null = null;
 
   startEditLine(item: InvoiceItemResponse): void {
     this.editingLineId.set(item.id);
-    this.openedLineState = item.state ?? null;
+    this.editedLineState = item.state ?? null;
     this.editLineQuantity.set(item.quantity ?? 1);
     this.editLineUnitPrice.set(Number(item.unitPrice) > 0 ? Number(item.unitPrice) : null);
     // Review #1197 L1: a new override asks a fresh reason; the old one is shown under the line, never re-sent.
@@ -1754,7 +1762,7 @@ export class BillingComponent implements OnInit {
         ...(this.lineNeedsReason(item)
           ? { overrideReason: this.editLineOverrideReason().trim() || undefined }
           : {}),
-        seenState: this.openedLineState ?? undefined,
+        seenState: this.editedLineState ?? undefined,
       })
       .subscribe({
         next: () => {
@@ -1787,7 +1795,7 @@ export class BillingComponent implements OnInit {
     if (!inv || this.itemSaving()) return;
     // QA D147: a line deletion is not silent: its reason is asked in the line's own row.
     this.removingLineId.set(item.id);
-    this.openedLineState = item.state ?? null;
+    this.removedLineState = item.state ?? null;
     this.removeLineReason.set('');
   }
 
@@ -1814,7 +1822,7 @@ export class BillingComponent implements OnInit {
     const inv = this.selectedInvoice();
     if (!inv || this.itemSaving()) return;
     this.itemSaving.set(true);
-    this.billingService.deleteInvoiceItem(item.id, this.openedLineState ?? '', reason).subscribe({
+    this.billingService.deleteInvoiceItem(item.id, this.removedLineState ?? '', reason).subscribe({
       next: () => {
         this.cancelRemoveLine();
         this.toast.success(this.translate.instant('BILLING.ITEM_REMOVED'));
@@ -2263,6 +2271,7 @@ export class BillingComponent implements OnInit {
           if (this.selectedInvoice()?.id === updated.id) {
             this.selectedInvoice.set(updated);
             this.loadPayments(updated.id);
+            this.readDetail(updated.id);
           }
         },
         error: (err: HttpErrorResponse) => {
