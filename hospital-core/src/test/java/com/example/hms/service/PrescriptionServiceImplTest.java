@@ -9036,6 +9036,82 @@ class PrescriptionServiceImplTest {
                 && String.valueOf(e.getDetails()).contains("WITHOUT_CATALOGUE_ITEM")));
     }
 
+    /** Review: saved without a catalogue item, then only the frequency edited: the order stays without one. */
+    @Test
+    void strengthConflict_anOrderSavedWithoutAnItemStaysWithoutOneWhenOnlyItsFrequencyIsEdited() {
+        UUID prescriptionId = UUID.randomUUID();
+        com.example.hms.model.medication.MedicationCatalogItem tablet = paracetamol500(false);
+        PrescriptionRequestDTO request = buildRequest();
+        request.setMedicationName("Paracétamol 1 g");
+        request.setFrequency("q8h");
+        Prescription existing = strengthConflict_unlinkedOrderBeingEdited(prescriptionId, "Paracétamol 1 g");
+        catalogueHolds(tablet);
+
+        prescriptionService.updatePrescription(prescriptionId, request, Locale.ENGLISH);
+
+        // Not linked again, so no strength alert a second time: the item is kept for the dose limits only.
+        assertThat(request.getMedicationCatalogItemId()).isNull();
+        verify(cdsRuleEngine).evaluateProposedPrescription(eq(patient), eq(hospitalId),
+            org.mockito.ArgumentMatchers.argThat(o -> o.catalogItem() == tablet && o.productAmbiguous()));
+        // Nothing was answered on this edit: no second audit row.
+        verify(auditEventLogService, never()).logEvent(org.mockito.ArgumentMatchers.argThat(e ->
+            e.getEventType() == com.example.hms.enums.AuditEventType.PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED));
+        assertThat(existing.getMedicationCatalogItemId()).isNull();
+    }
+
+    /** The exception is the contradiction only: an unlinked order whose name agrees with its one item is linked, as before. */
+    @Test
+    void strengthConflict_anUnlinkedOrderWhoseNameAgreesIsStillLinkedByAnEdit() {
+        UUID prescriptionId = UUID.randomUUID();
+        com.example.hms.model.medication.MedicationCatalogItem tablet = paracetamol500(false);
+        PrescriptionRequestDTO request = buildRequest();
+        request.setMedicationName("Paracétamol 500 mg");
+        strengthConflict_unlinkedOrderBeingEdited(prescriptionId, "Paracétamol 500 mg");
+        catalogueHolds(tablet);
+
+        prescriptionService.updatePrescription(prescriptionId, request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(tablet.getId());
+    }
+
+    /** Selecting an item on the edit is a new choice: it is linked, and the alert is the engine's to raise. */
+    @Test
+    void strengthConflict_anItemSelectedOnTheEditOfAnOrderSavedWithoutOneIsLinked() {
+        UUID prescriptionId = UUID.randomUUID();
+        com.example.hms.model.medication.MedicationCatalogItem tablet = paracetamol500(false);
+        PrescriptionRequestDTO request = buildRequest();
+        request.setMedicationName("Paracétamol 1 g");
+        request.setMedicationCatalogItemId(tablet.getId());
+        strengthConflict_unlinkedOrderBeingEdited(prescriptionId, "Paracétamol 1 g");
+        when(catalogRepo.findByIdAndHospital_Id(tablet.getId(), hospitalId)).thenReturn(Optional.of(tablet));
+
+        prescriptionService.updatePrescription(prescriptionId, request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(tablet.getId());
+        verify(cdsRuleEngine).evaluateProposedPrescription(eq(patient), eq(hospitalId),
+            org.mockito.ArgumentMatchers.argThat(o -> o.catalogItem() == tablet && !o.productAmbiguous()));
+    }
+
+    private Prescription strengthConflict_unlinkedOrderBeingEdited(UUID prescriptionId, String name) {
+        Prescription existing = new Prescription();
+        existing.setId(prescriptionId);
+        existing.setMedicationName(name);
+        UserRoleHospitalAssignment staffAssignment = new UserRoleHospitalAssignment();
+        staffAssignment.setId(UUID.randomUUID());
+        staffAssignment.setHospital(encounter.getHospital());
+        staff.setAssignment(staffAssignment);
+        UUID currentUser = staff.getUser().getId();
+        when(prescriptionRepository.findByIdForUpdate(prescriptionId)).thenReturn(Optional.of(existing));
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(encounterRepository.findById(encounterId)).thenReturn(Optional.of(encounter));
+        when(authService.getCurrentUserId()).thenReturn(currentUser);
+        when(roleValidator.canCreatePrescription(currentUser, hospitalId)).thenReturn(true);
+        when(prescriptionRepository.save(existing)).thenReturn(existing);
+        when(prescriptionMapper.toResponseDTO(existing)).thenReturn(PrescriptionResponseDTO.builder().build());
+        return existing;
+    }
+
     @Test
     void strengthConflict_anEditThatKeepsTheNameKeepsItsLinkWithoutTheWayOut() {
         UUID prescriptionId = UUID.randomUUID();

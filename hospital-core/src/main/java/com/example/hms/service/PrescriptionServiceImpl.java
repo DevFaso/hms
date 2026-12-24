@@ -228,7 +228,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             resolvePrescriberAssignmentOrThrow(staff, encounter, hospitalId);
 
         com.example.hms.model.medication.MedicationCatalogItem catalogItem =
-            applyCatalogPick(request, hospitalId, false);
+            applyCatalogPick(request, hospitalId, false, false);
         // QA D1223: the typed name and the item behind the order name one drug.
         refuseNameItemMismatch(request.getMedicationName(), catalogItem);
         StrengthReconciliation reconciliation = strengthReconciliationOf(request, catalogItem, hospitalId);
@@ -2200,6 +2200,16 @@ public class PrescriptionServiceImpl implements PrescriptionService {
     }
 
     /**
+     * Whether the edit leaves alone an order stored with no catalogue item: the same name, and neither an item
+     * nor a code sent. Selecting an item, or typing another name, is a new choice and is resolved as one.
+     */
+    private static boolean writtenWithoutItem(Prescription existing, PrescriptionRequestDTO request,
+                                              boolean sameDrugEdit) {
+        return sameDrugEdit && existing.getMedicationCatalogItemId() == null
+            && request.getMedicationCatalogItemId() == null && isBlank(request.getMedicationCode());
+    }
+
+    /**
      * Review of #975: a code that resolves to nothing, then several name
      * matches, must not unlink a same-drug edit either: whatever path left
      * the request without an id after {@code applyCatalogPick}, the order
@@ -2368,7 +2378,8 @@ public class PrescriptionServiceImpl implements PrescriptionService {
 
         boolean sameDrugEdit = keepCatalogLinkBeforeResolution(existing, request);
         com.example.hms.model.medication.MedicationCatalogItem catalogItem = keepCatalogLinkAfterResolution(
-            existing, request, hospitalId, sameDrugEdit, applyCatalogPick(request, hospitalId, sameDrugEdit));
+            existing, request, hospitalId, sameDrugEdit,
+            applyCatalogPick(request, hospitalId, sameDrugEdit, writtenWithoutItem(existing, request, sameDrugEdit)));
         // QA D1223: a stale catalogue id (or the order's old link) must name
         // the drug the edit types, or the edit is refused.
         refuseNameItemMismatch(request.getMedicationName(), catalogItem);
@@ -3853,7 +3864,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
      *         the engine resolve one from the code (or none)
      */
     private com.example.hms.model.medication.MedicationCatalogItem applyCatalogPick(
-            PrescriptionRequestDTO request, UUID hospitalId, boolean lenientAmbiguity) {
+            PrescriptionRequestDTO request, UUID hospitalId, boolean lenientAmbiguity, boolean writtenWithoutItem) {
         if (medicationCatalogItemRepository == null) {
             return null;
         }
@@ -3896,7 +3907,14 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             return null;
         }
         if (named.size() == 1) {
-            if (!declinesLinkTo(request, named.get(0))) {
+            // Review: an order saved without a catalogue item stays without one when an edit keeps its name and
+            // picks nothing (a frequency changed): the one item its name names is the one the prescriber wrote
+            // it without, and linking it again raised the strength alert a second time. The same reading as
+            // savedOrderItem makes of the stored order; a controlled item is linked, as it always is.
+            boolean keptWithoutItem = writtenWithoutItem && !named.get(0).isControlled()
+                && com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(
+                    request.getMedicationName(), named.get(0));
+            if (!declinesLinkTo(request, named.get(0)) && !keptWithoutItem) {
                 request.setMedicationCatalogItemId(named.get(0).getId());
             }
             // Unlinked, the item is kept for the dose limits only, as the strictest of several is below.
