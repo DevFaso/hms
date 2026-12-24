@@ -70,19 +70,6 @@ public class EpisodeFeeGuard {
         }
     }
 
-    /**
-     * The same for an invoice the caller has already loaded, at its own hospital. One that was moved since it was
-     * loaded, or while this waited, is the same conflict: the caller would judge, and save, the visit it had before.
-     */
-    public void lockVisitOf(BillingInvoice loaded) {
-        UUID hospitalId = loaded.getHospital().getId();
-        lockVisitOf(loaded.getId(), hospitalId);
-        Optional<UUID> judged = Optional.ofNullable(loaded.getEncounter()).map(Encounter::getId);
-        if (!judged.equals(visitOf(loaded.getId(), hospitalId))) {
-            throw new OptimisticLockingFailureException("The invoice was moved to another visit meanwhile");
-        }
-    }
-
     private Optional<UUID> visitOf(UUID invoiceId, UUID actingHospitalId) {
         return actingHospitalId == null ? invoiceRepository.findEncounterIdOf(invoiceId)
             : invoiceRepository.findEncounterIdOf(invoiceId, actingHospitalId);

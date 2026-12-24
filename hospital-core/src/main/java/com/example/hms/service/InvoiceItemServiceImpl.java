@@ -104,7 +104,8 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         }
         requireWholePrice(dto.getUnitPrice());
         requireLineTotalInRange(dto.getUnitPrice(), dto.getQuantity());
-        BillingInvoice invoice = writableInvoice(dto.getBillingInvoiceId());
+        BillingInvoice invoice = invoiceToWrite(dto.getBillingInvoiceId(), BILLING_INVOICE_NOT_FOUND_KEY,
+            dto.getBillingInvoiceId());
         UserRoleHospitalAssignment assignment = resolveAssignment(dto.getAssignmentId(), invoice);
         Treatment related = resolveRelatedService(dto.getRelatedServiceId(), invoice);
 
@@ -294,7 +295,7 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         if (dto.getBillingInvoiceId() != null && !dto.getBillingInvoiceId().equals(invoiceId)) {
             throw new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY, id);
         }
-        BillingInvoice invoice = writableInvoice(invoiceId, INVOICE_ITEM_NOT_FOUND_KEY, id);
+        BillingInvoice invoice = invoiceToWrite(invoiceId, INVOICE_ITEM_NOT_FOUND_KEY, id);
         UserRoleHospitalAssignment assignment = dto.getAssignmentId() == null && item.getAssignment() != null
             ? item.getAssignment()
             : resolveAssignment(dto.getAssignmentId(), invoice);
@@ -305,9 +306,6 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
             ? item.getRelatedService()
             : resolveRelatedService(dto.getRelatedServiceId(), invoice);
 
-        if (episodeFee != null) {
-            episodeFee.lockVisitOf(invoice);
-        }
         boolean wasConsultation = episodeFee != null && episodeFee.isConsultation(item, invoice);
 
         // QA D4857 (r82): an unpriced line given its price-list item is linked as a line typed with one is: at the
@@ -536,7 +534,7 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         InvoiceItem item = invoiceItemRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException(INVOICE_ITEM_NOT_FOUND_KEY, id));
         UUID invoiceId = item.getBillingInvoice().getId();
-        BillingInvoice invoice = writableInvoice(invoiceId, INVOICE_ITEM_NOT_FOUND_KEY, id);
+        BillingInvoice invoice = invoiceToWrite(invoiceId, INVOICE_ITEM_NOT_FOUND_KEY, id);
         boolean tariffLine = com.example.hms.mapper.InvoiceItemMapper.tariffUnitPriceOf(item) != null;
         String reason = rawReason == null ? "" : rawReason.trim();
         if (reason.isEmpty()) {
@@ -554,12 +552,9 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         }
         com.example.hms.utility.CardNumbers.requireNone(reason, FIELD_DELETE_REASON);
         boolean lastOfTheEpisode = false;
-        if (episodeFee != null) {
-            episodeFee.lockVisitOf(invoice);
-            if (episodeFee.isConsultation(item, invoice)) {
-                episodeFee.requireLineNotReliedOn(item, invoice);
-                lastOfTheEpisode = episodeFee.isLastOfTheEpisode(item, invoice);
-            }
+        if (episodeFee != null && episodeFee.isConsultation(item, invoice)) {
+            episodeFee.requireLineNotReliedOn(item, invoice);
+            lastOfTheEpisode = episodeFee.isLastOfTheEpisode(item, invoice);
         }
         UUID priceVersion = item.getPriceListPriceId();
         recordRemoval(item, invoice, reason);
@@ -596,22 +591,32 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
             .build());
     }
 
+    /** The draft a price is asked for: read, not written, so nothing is locked. */
     private BillingInvoice writableInvoice(UUID invoiceId) {
-        return writableInvoice(invoiceId, BILLING_INVOICE_NOT_FOUND_KEY, invoiceId);
+        UUID hospitalId = actingScopeResolver.requirePinned();
+        return requireTakesLines(billingInvoiceRepository.findById(invoiceId)
+            .filter(found -> found.getHospital() != null && hospitalId.equals(found.getHospital().getId()))
+            .orElseThrow(() -> new ResourceNotFoundException(BILLING_INVOICE_NOT_FOUND_KEY, invoiceId)));
     }
 
     /**
-     * The invoice a line write targets, at the caller's acting hospital: an
-     * invoice of another hospital is answered as not found (no probe), and a
-     * cancelled or fully paid invoice takes no line changes.
+     * The draft whose lines are about to change. Review of #1783: locked before it is read (its visit first, the
+     * order a checkout uses), so a cancellation, an issue, a payment or a move made at the same moment is seen
+     * here, and saving the totals never writes back what the invoice was before it. An invoice of another hospital is
+     * answered as not found (no probe).
      */
-    private BillingInvoice writableInvoice(UUID invoiceId, String missKey, Object missArg) {
-        UUID hospitalId = actingScopeResolver.requirePinned();
-        BillingInvoice invoice = billingInvoiceRepository.findById(invoiceId)
-            .orElseThrow(() -> new ResourceNotFoundException(missKey, missArg));
-        if (invoice.getHospital() == null || !hospitalId.equals(invoice.getHospital().getId())) {
-            throw new ResourceNotFoundException(missKey, missArg);
+    private BillingInvoice invoiceToWrite(UUID invoiceId, String missKey, Object missArg) {
+        if (episodeFee != null) {
+            episodeFee.lockVisitOf(invoiceId, actingScopeResolver.requirePinned());
         }
+        UUID hospitalId = actingScopeResolver.requirePinned();
+        return requireTakesLines(billingInvoiceRepository.findLockedById(invoiceId)
+            .filter(found -> found.getHospital() != null && hospitalId.equals(found.getHospital().getId()))
+            .orElseThrow(() -> new ResourceNotFoundException(missKey, missArg)));
+    }
+
+    /** A cancelled, issued or fully paid invoice takes no line changes. */
+    private static BillingInvoice requireTakesLines(BillingInvoice invoice) {
         if (invoice.getStatus() == InvoiceStatus.CANCELLED) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_BILLING_INVOICE_ID, "billing.invoice.cancelledLocked");
         }

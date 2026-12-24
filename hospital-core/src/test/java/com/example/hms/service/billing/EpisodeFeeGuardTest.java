@@ -355,22 +355,6 @@ class EpisodeFeeGuardTest {
     }
 
     @Test
-    @DisplayName("an invoice already loaded is judged on the visit it is on now, or not at all")
-    void aLoadedInvoiceMovedSinceIsAConflict() {
-        when(invoices.findEncounterIdOf(invoice.getId(), hospital.getId())).thenReturn(Optional.of(visit.getId()));
-        assertThatCode(() -> guard.lockVisitOf(invoice)).doesNotThrowAnyException();
-        verify(encounters).lockById(visit.getId());
-
-        for (Optional<UUID> now : List.of(Optional.of(relying.getId()), Optional.<UUID>empty())) {
-            when(invoices.findEncounterIdOf(invoice.getId(), hospital.getId())).thenReturn(now);
-            assertThatThrownBy(() -> guard.lockVisitOf(invoice)).as("moved to " + now)
-                .isInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class);
-        }
-        invoice.setEncounter(null);
-        assertThatCode(() -> guard.lockVisitOf(invoice)).as("no visit, then and now").doesNotThrowAnyException();
-    }
-
-    @Test
     @DisplayName("not the last consultation while another visit of the stay bills one")
     void anotherVisitOfTheStayBillsOne() {
         InvoiceItem replacement = line(PriceListCategory.CONSULTATION, null);

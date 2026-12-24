@@ -75,6 +75,7 @@ class EpisodeFeePostgresIT {
     @Autowired private EpisodeFeeGuard guard;
     @Autowired private EncounterRepository encounters;
     @Autowired private BillingInvoiceRepository invoices;
+    @Autowired private InvoiceItemRepository items;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactions;
 
@@ -328,8 +329,8 @@ class EpisodeFeePostgresIT {
 
     /** What the line service does on a removal: the locks, the question, the line; answers whether it was the last. */
     private boolean removeConsultation(UUID invoiceId) {
-        BillingInvoice invoice = invoices.findById(invoiceId).orElseThrow();
-        guard.lockVisitOf(invoice);
+        guard.lockVisitOf(invoiceId, hospital);
+        BillingInvoice invoice = invoices.findLockedById(invoiceId).orElseThrow();
         var line = invoice.getInvoiceItems().iterator().next();
         guard.requireLineNotReliedOn(line, invoice);
         boolean last = guard.isLastOfTheEpisode(line, invoice);
@@ -395,17 +396,23 @@ class EpisodeFeePostgresIT {
     }
 
     @Test
-    @DisplayName("race: an invoice moved after a line edit loaded it, before the locks: a conflict")
-    void anInvoiceMovedAfterItWasLoadedIsAConflict() {
+    @DisplayName("race: an invoice cancelled and moved after a line of it was read: once locked, it is read as it is now")
+    void anInvoiceIsReadAsItIsOnceLocked() {
         UUID id = bill(visit(null, today.plusHours(8), today.plusHours(9)));
         UUID other = visit(null, today.plusHours(8), today.plusHours(9));
+        UUID lineId = jdbc.queryForObject("SELECT id FROM billing.invoice_items WHERE billing_invoice_id = ?",
+            UUID.class, id);
 
-        assertThatThrownBy(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            BillingInvoice loaded = invoices.findById(id).orElseThrow();
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            UUID invoiceId = items.findById(lineId).orElseThrow().getBillingInvoice().getId();
             CompletableFuture.runAsync(() -> jdbc.update(
-                "UPDATE billing.billing_invoices SET encounter_id = ? WHERE id = ?", other, id)).join();
-            guard.lockVisitOf(loaded);
-        })).isInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class);
+                "UPDATE billing.billing_invoices SET encounter_id = ?, status = 'CANCELLED' WHERE id = ?", other, id))
+                .join();
+            guard.lockVisitOf(invoiceId, hospital);
+            BillingInvoice invoice = invoices.findLockedById(invoiceId).orElseThrow();
+            assertThat(invoice.getStatus()).isEqualTo(com.example.hms.enums.InvoiceStatus.CANCELLED);
+            assertThat(invoice.getEncounter().getId()).isEqualTo(other);
+        });
     }
 
     @Test

@@ -88,6 +88,7 @@ class TariffOverrideTest {
         when(itemRepository.findById(line.getId())).thenReturn(Optional.of(line));
         when(itemRepository.save(any(InvoiceItem.class))).thenAnswer(inv -> inv.getArgument(0));
         when(invoiceRepository.findById(invoice.getId())).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findLockedById(invoice.getId())).thenReturn(Optional.of(invoice));
         when(actingScopeResolver.requirePinned()).thenReturn(HOSPITAL_ID);
         when(roleValidator.getCurrentUserId()).thenReturn(cashier);
         when(roleValidator.canOverrideTariff(cashier, HOSPITAL_ID)).thenReturn(true);

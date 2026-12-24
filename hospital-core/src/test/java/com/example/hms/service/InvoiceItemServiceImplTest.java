@@ -72,6 +72,7 @@ class InvoiceItemServiceImplTest {
         callerAssignment.setId(UUID.randomUUID());
         callerAssignment.setHospital(hospital);
         when(invoiceRepository.findById(invoice.getId())).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findLockedById(invoice.getId())).thenReturn(Optional.of(invoice));
         when(actingScopeResolver.requirePinned()).thenReturn(HOSPITAL_ID);
         when(roleValidator.getCurrentUserId()).thenReturn(callerId);
         when(assignmentRepository.findAllByUser_IdAndHospital_IdAndActiveTrue(callerId, HOSPITAL_ID))
@@ -218,7 +219,7 @@ class InvoiceItemServiceImplTest {
             .isInstanceOf(BusinessException.class).extracting("messageKey")
             .isEqualTo("billing.invoice.episodeFeeReliedOn");
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(episodeFee);
-        order.verify(episodeFee).lockVisitOf(invoice);
+        order.verify(episodeFee).lockVisitOf(invoice.getId(), HOSPITAL_ID);
         order.verify(episodeFee).requireLineNotReliedOn(item, invoice);
     }
 
