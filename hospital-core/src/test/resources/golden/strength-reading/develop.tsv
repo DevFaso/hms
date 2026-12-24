@@ -1,4 +1,4 @@
-# What origin/develop at 3a8a9f9ec reads, written by StrengthReadingGoldenTest run on it. Never edited by hand.
+# What origin/develop at e9e96a100 reads, written by StrengthReadingGoldenTest run on it. Never edited by hand.
 N	Paracétamol	mg=-; cp on 500 mg=500.0,1000.0,1500.0; cp on 1 g=1000.0,2000.0,3000.0; cp on no item=-,-,-; conflict 500 mg=-; conflict 1 g=-; conflict 500/125 mg=-; conflict 120 mg/5 mL=-; conflict no item=-; mg per mL on syrup=24; 5 ml on syrup=120.0; 5 ml on no item=-
 N	Paracétamol comprimé	mg=-; cp on 500 mg=500.0,1000.0,1500.0; cp on 1 g=1000.0,2000.0,3000.0; cp on no item=-,-,-; conflict 500 mg=-; conflict 1 g=-; conflict 500/125 mg=-; conflict 120 mg/5 mL=-; conflict no item=-; mg per mL on syrup=24; 5 ml on syrup=120.0; 5 ml on no item=-
 N	Paracétamol 500 mg	mg=500; cp on 500 mg=500.0,1000.0,1500.0; cp on 1 g=-,-,-; cp on no item=500.0,1000.0,1500.0; conflict 500 mg=-; conflict 1 g=500 mg against 1000 mg; conflict 500/125 mg=-; conflict 120 mg/5 mL=-; conflict no item=-; mg per mL on syrup=-; 5 ml on syrup=-; 5 ml on no item=-
@@ -268,3 +268,79 @@ D	10 ml PO (par jour)	tablet 20 kg=-; tablet 70 kg=-; syrup 20 kg=240.0; no item
 D	10 mL IV par heure	tablet 20 kg=-; tablet 70 kg=-; syrup 20 kg=-; no item 20 kg=-; no weight=-
 D	10 ml IV en une heure	tablet 20 kg=-; tablet 70 kg=-; syrup 20 kg=-; no item 20 kg=-; no weight=-
 D	1 cuillère 5 ml	tablet 20 kg=-; tablet 70 kg=-; syrup 20 kg=-; no item 20 kg=-; no weight=-
+I	Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique | 500/125 | mg | - | Amoxicilline/acide clavulanique 500/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique | 500/125 | mg | - | Amoxicilline/acide clavulanique 125/500 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique | 500/125 | mg | - | Acide clavulanique/amoxicilline 125/500 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique | 500/125 | mg | - | Acide clavulanique/amoxicilline 500/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique | 500/125 | mg | - | Amoxicilline/acide clavulanique 500 mg/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique | 500/125 | mg | - | Augmentin 500/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique | 500/125 | mg | - | Augmentin 125/500 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique | 500/125 | mg | - | Amoxicilline/acide clavulanique 1 g/125 mg	item reads=500/125 mg; conflict=1000/125 mg against 500/125 mg
+I	Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Amoxicilline/acide clavulanique 500/125 mg	item reads=125/500 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Amoxicilline/acide clavulanique 125/500 mg	item reads=125/500 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Acide clavulanique/amoxicilline 125/500 mg	item reads=125/500 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Acide clavulanique/amoxicilline 500/125 mg	item reads=125/500 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Amoxicilline/acide clavulanique 500 mg/125 mg	item reads=125/500 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Augmentin 500/125 mg	item reads=125/500 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Augmentin 125/500 mg	item reads=125/500 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Amoxicilline/acide clavulanique 1 g/125 mg	item reads=125/500 mg; conflict=1000/125 mg against 125/500 mg
+I	Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline | 500/125 | mg | - | Amoxicilline/acide clavulanique 500/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline | 500/125 | mg | - | Amoxicilline/acide clavulanique 125/500 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline | 500/125 | mg | - | Acide clavulanique/amoxicilline 125/500 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline | 500/125 | mg | - | Acide clavulanique/amoxicilline 500/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline | 500/125 | mg | - | Amoxicilline/acide clavulanique 500 mg/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline | 500/125 | mg | - | Augmentin 500/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline | 500/125 | mg | - | Augmentin 125/500 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline | 500/125 | mg | - | Amoxicilline/acide clavulanique 1 g/125 mg	item reads=500/125 mg; conflict=1000/125 mg against 500/125 mg
+I	Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique 500/125 mg | - | - | - | Amoxicilline/acide clavulanique 500/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique 500/125 mg | - | - | - | Amoxicilline/acide clavulanique 125/500 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique 500/125 mg | - | - | - | Acide clavulanique/amoxicilline 125/500 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique 500/125 mg | - | - | - | Acide clavulanique/amoxicilline 500/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique 500/125 mg | - | - | - | Amoxicilline/acide clavulanique 500 mg/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique 500/125 mg | - | - | - | Augmentin 500/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique 500/125 mg | - | - | - | Augmentin 125/500 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique 500/125 mg | - | - | - | Amoxicilline/acide clavulanique 1 g/125 mg	item reads=500/125 mg; conflict=1000/125 mg against 500/125 mg
+I	- | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Amoxicilline/acide clavulanique 500/125 mg	item reads=125/500 mg; conflict=-
+I	- | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Amoxicilline/acide clavulanique 125/500 mg	item reads=125/500 mg; conflict=-
+I	- | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Acide clavulanique/amoxicilline 125/500 mg	item reads=125/500 mg; conflict=-
+I	- | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Acide clavulanique/amoxicilline 500/125 mg	item reads=125/500 mg; conflict=-
+I	- | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Amoxicilline/acide clavulanique 500 mg/125 mg	item reads=125/500 mg; conflict=-
+I	- | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Augmentin 500/125 mg	item reads=125/500 mg; conflict=-
+I	- | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Augmentin 125/500 mg	item reads=125/500 mg; conflict=-
+I	- | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Amoxicilline/acide clavulanique 1 g/125 mg	item reads=125/500 mg; conflict=1000/125 mg against 125/500 mg
+I	Amoxicillin/clavulanic acid | Amoxicilline/acide clavulanique | 500/125 | mg | - | Amoxicilline/acide clavulanique 500/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicillin/clavulanic acid | Amoxicilline/acide clavulanique | 500/125 | mg | - | Amoxicilline/acide clavulanique 125/500 mg	item reads=500/125 mg; conflict=-
+I	Amoxicillin/clavulanic acid | Amoxicilline/acide clavulanique | 500/125 | mg | - | Acide clavulanique/amoxicilline 125/500 mg	item reads=500/125 mg; conflict=-
+I	Amoxicillin/clavulanic acid | Amoxicilline/acide clavulanique | 500/125 | mg | - | Acide clavulanique/amoxicilline 500/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicillin/clavulanic acid | Amoxicilline/acide clavulanique | 500/125 | mg | - | Amoxicilline/acide clavulanique 500 mg/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicillin/clavulanic acid | Amoxicilline/acide clavulanique | 500/125 | mg | - | Augmentin 500/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicillin/clavulanic acid | Amoxicilline/acide clavulanique | 500/125 | mg | - | Augmentin 125/500 mg	item reads=500/125 mg; conflict=-
+I	Amoxicillin/clavulanic acid | Amoxicilline/acide clavulanique | 500/125 | mg | - | Amoxicilline/acide clavulanique 1 g/125 mg	item reads=500/125 mg; conflict=1000/125 mg against 500/125 mg
+I	Amoxicilline/acide clavulanique | Augmentin | - | - | Augmentin 500/125 mg | Amoxicilline/acide clavulanique 500/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Augmentin | - | - | Augmentin 500/125 mg | Amoxicilline/acide clavulanique 125/500 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Augmentin | - | - | Augmentin 500/125 mg | Acide clavulanique/amoxicilline 125/500 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Augmentin | - | - | Augmentin 500/125 mg | Acide clavulanique/amoxicilline 500/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Augmentin | - | - | Augmentin 500/125 mg | Amoxicilline/acide clavulanique 500 mg/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Augmentin | - | - | Augmentin 500/125 mg | Augmentin 500/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Augmentin | - | - | Augmentin 500/125 mg | Augmentin 125/500 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Augmentin | - | - | Augmentin 500/125 mg | Amoxicilline/acide clavulanique 1 g/125 mg	item reads=500/125 mg; conflict=1000/125 mg against 500/125 mg
+I	Amoxicilline/acide clavulanique | Augmentin 500/125 mg | - | - | - | Amoxicilline/acide clavulanique 500/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Augmentin 500/125 mg | - | - | - | Amoxicilline/acide clavulanique 125/500 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Augmentin 500/125 mg | - | - | - | Acide clavulanique/amoxicilline 125/500 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Augmentin 500/125 mg | - | - | - | Acide clavulanique/amoxicilline 500/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Augmentin 500/125 mg | - | - | - | Amoxicilline/acide clavulanique 500 mg/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Augmentin 500/125 mg | - | - | - | Augmentin 500/125 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Augmentin 500/125 mg | - | - | - | Augmentin 125/500 mg	item reads=500/125 mg; conflict=-
+I	Amoxicilline/acide clavulanique | Augmentin 500/125 mg | - | - | - | Amoxicilline/acide clavulanique 1 g/125 mg	item reads=500/125 mg; conflict=1000/125 mg against 500/125 mg
+I	Acide clavulanique/amoxicilline | Acide clavulanique/amoxicilline | 125/500 | mg | - | Amoxicilline/acide clavulanique 500/125 mg	item reads=125/500 mg; conflict=-
+I	Acide clavulanique/amoxicilline | Acide clavulanique/amoxicilline | 125/500 | mg | - | Amoxicilline/acide clavulanique 125/500 mg	item reads=125/500 mg; conflict=-
+I	Acide clavulanique/amoxicilline | Acide clavulanique/amoxicilline | 125/500 | mg | - | Acide clavulanique/amoxicilline 125/500 mg	item reads=125/500 mg; conflict=-
+I	Acide clavulanique/amoxicilline | Acide clavulanique/amoxicilline | 125/500 | mg | - | Acide clavulanique/amoxicilline 500/125 mg	item reads=125/500 mg; conflict=-
+I	Acide clavulanique/amoxicilline | Acide clavulanique/amoxicilline | 125/500 | mg | - | Amoxicilline/acide clavulanique 500 mg/125 mg	item reads=125/500 mg; conflict=-
+I	Acide clavulanique/amoxicilline | Acide clavulanique/amoxicilline | 125/500 | mg | - | Augmentin 500/125 mg	item reads=125/500 mg; conflict=-
+I	Acide clavulanique/amoxicilline | Acide clavulanique/amoxicilline | 125/500 | mg | - | Augmentin 125/500 mg	item reads=125/500 mg; conflict=-
+I	Acide clavulanique/amoxicilline | Acide clavulanique/amoxicilline | 125/500 | mg | - | Amoxicilline/acide clavulanique 1 g/125 mg	item reads=125/500 mg; conflict=1000/125 mg against 125/500 mg
+I	Sulfaméthoxazole/triméthoprime | Triméthoprime/sulfaméthoxazole 40/200 mg/5 ml | - | - | - | Sulfaméthoxazole/triméthoprime 200/40 mg/5 ml	item reads=40/200 mg/5 ml; conflict=-
+I	Sulfaméthoxazole/triméthoprime | Triméthoprime/sulfaméthoxazole 40/200 mg/5 ml | - | - | - | Sulfaméthoxazole/triméthoprime 40/200 mg/5 ml	item reads=40/200 mg/5 ml; conflict=-
+I	Sulfaméthoxazole/triméthoprime | Triméthoprime/sulfaméthoxazole 40/200 mg/5 ml | - | - | - | Triméthoprime/sulfaméthoxazole 40/200 mg/5 ml	item reads=40/200 mg/5 ml; conflict=-
+I	Sulfaméthoxazole/triméthoprime | Triméthoprime/sulfaméthoxazole 40/200 mg/5 ml | - | - | - | Triméthoprime/sulfaméthoxazole 200/40 mg/5 ml	item reads=40/200 mg/5 ml; conflict=-

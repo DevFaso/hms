@@ -237,6 +237,51 @@ class OrderedStrengthAgreementRuleTest {
         }
     }
 
+    /**
+     * Review: an item's amounts follow the ingredients of the text they were read in. Read in its French name
+     * and matched to the order of its generic name, the swapped order was accepted and the right one refused.
+     */
+    @Test
+    void theItemsIngredientOrderIsTakenWhereItsAmountsWere() {
+        String amoxFirst = "Amoxicilline/acide clavulanique";
+        String clavFirst = "Acide clavulanique/amoxicilline";
+        // The strength only in the French name, which lists the ingredients the other way than the generic name.
+        MedicationCatalogItem inItsName = MedicationCatalogItem.builder().genericName(amoxFirst)
+            .nameFr(clavFirst + " 125/500 mg").build();
+        assertThat(ProductStrength.disagreement(amoxFirst + " 500/125 mg", inItsName, Locale.ROOT))
+            .as("the same product, written in the generic name's order").isEmpty();
+        assertThat(ProductStrength.disagreement(clavFirst + " 125/500 mg", inItsName, Locale.ROOT)).isEmpty();
+        assertThat(ProductStrength.disagreement(amoxFirst + " 125/500 mg", inItsName, Locale.ROOT))
+            .as("125 mg of amoxicilline is another product").isPresent();
+        assertThat(ProductStrength.disagreement(clavFirst + " 500/125 mg", inItsName, Locale.ROOT)).isPresent();
+
+        // Strength fields, and two names that list the ingredients in two orders: nothing says which the fields
+        // follow. No order is claimed: the same amounts in any order are no conflict, as on the base branch.
+        MedicationCatalogItem twoOrders = MedicationCatalogItem.builder().genericName(amoxFirst).nameFr(clavFirst)
+            .strength("500/125").strengthUnit("mg").build();
+        for (String order : List.of(amoxFirst + " 500/125 mg", amoxFirst + " 125/500 mg",
+                clavFirst + " 125/500 mg", clavFirst + " 500/125 mg")) {
+            assertThat(ProductStrength.disagreement(order, twoOrders, Locale.ROOT)).as(order).isEmpty();
+        }
+        assertThat(ProductStrength.disagreement(amoxFirst + " 1 g/125 mg", twoOrders, Locale.ROOT)).isPresent();
+
+        // A name in another language lists other words: no order is claimed either.
+        MedicationCatalogItem twoLanguages = MedicationCatalogItem.builder()
+            .genericName("Amoxicillin/clavulanic acid").nameFr(amoxFirst).strength("500/125").strengthUnit("mg").build();
+        assertThat(ProductStrength.disagreement(amoxFirst + " 125/500 mg", twoLanguages, Locale.ROOT)).isEmpty();
+
+        // The strength in a brand name that lists no ingredient: the generic name's order is not lent to it.
+        MedicationCatalogItem branded = MedicationCatalogItem.builder().genericName(amoxFirst)
+            .nameFr("Augmentin 500/125 mg").build();
+        assertThat(ProductStrength.disagreement(amoxFirst + " 125/500 mg", branded, Locale.ROOT)).isEmpty();
+        assertThat(ProductStrength.disagreement(amoxFirst + " 500/125 mg", branded, Locale.ROOT)).isEmpty();
+
+        // Every name agrees: the order is known, and swapped amounts are still a conflict.
+        MedicationCatalogItem agreed = item(amoxFirst, "500/125", "mg");
+        assertThat(ProductStrength.disagreement(amoxFirst + " 125/500 mg", agreed, Locale.ROOT)).isPresent();
+        assertThat(ProductStrength.disagreement(clavFirst + " 125/500 mg", agreed, Locale.ROOT)).isEmpty();
+    }
+
     @Test
     void aVeryLongNameOrDoseIsReadInLinearTime() {
         MedicationCatalogItem combination = item("Amoxicilline/acide clavulanique", "500/125", "mg");

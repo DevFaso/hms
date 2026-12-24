@@ -104,6 +104,29 @@ class StrengthReadingGoldenTest {
             + "; no weight=" + written(CdsRuleEngine.parseDoseMg(dose, null, tablet500, "Paracétamol 500 mg"));
     }
 
+    /**
+     * One order on one item whose names and strength fields are given: the conflict, and the item's strength as
+     * read. For the items that name their ingredients in two orders, or state their strength in a name only.
+     */
+    private String ofItemAndOrder(String line) {
+        String[] cells = line.split(" \\| ", -1);
+        assertThat(cells).as(line).hasSize(6);
+        MedicationCatalogItem item = new MedicationCatalogItem();
+        item.setId(UUID.nameUUIDFromBytes(line.getBytes(StandardCharsets.UTF_8)));
+        item.setGenericName(field(cells[0]));
+        item.setNameFr(field(cells[1]));
+        item.setStrength(field(cells[2]));
+        item.setStrengthUnit(field(cells[3]));
+        item.setBrandName(field(cells[4]));
+        item.setForm("TABLET");
+        return "item reads=" + written(ProductStrength.labelOf(item, Locale.ROOT))
+            + "; conflict=" + conflict(cells[5], item);
+    }
+
+    private static String field(String cell) {
+        return "-".equals(cell.trim()) ? null : cell.trim();
+    }
+
     private static List<String> lines(String file) throws IOException {
         try (InputStream in = StrengthReadingGoldenTest.class.getResourceAsStream(FOLDER + file)) {
             assertThat(in).as(file).isNotNull();
@@ -118,7 +141,7 @@ class StrengthReadingGoldenTest {
         }
     }
 
-    /** Every row as this code reads it, keyed « N », tab, the name, or « D », tab, the dose. */
+    /** Every row as this code reads it, keyed « N » and the name, « D » and the dose, « I » and the item and order. */
     private Map<String, String> read() throws IOException {
         Map<String, String> rows = new LinkedHashMap<>();
         for (String name : lines("names.txt")) {
@@ -126,6 +149,9 @@ class StrengthReadingGoldenTest {
         }
         for (String dose : lines("doses.txt")) {
             rows.put("D\t" + dose, ofDose(dose));
+        }
+        for (String itemAndOrder : lines("items.txt")) {
+            rows.put("I\t" + itemAndOrder, ofItemAndOrder(itemAndOrder));
         }
         return rows;
     }
