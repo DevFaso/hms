@@ -657,14 +657,62 @@ class PatientPortalServiceImplPhase1Test {
         @DisplayName("should delegate to prescriptionService with correct patientId and locale")
         void getMyPrescriptions_delegates() {
             stubPatientResolution();
-            List<PrescriptionResponseDTO> expected = List.of(new PrescriptionResponseDTO());
+            PrescriptionResponseDTO staff = new PrescriptionResponseDTO();
+            staff.setId(UUID.randomUUID());
+            staff.setMedicationName("Amoxicilline");
             when(prescriptionService.getPrescriptionsForPortalPatient(patientId, Locale.ENGLISH))
-                    .thenReturn(expected);
+                    .thenReturn(List.of(staff));
 
             List<PrescriptionResponseDTO> result = service.getMyPrescriptions(auth, Locale.ENGLISH);
 
-            assertThat(result).isEqualTo(expected);
+            assertThat(result).hasSize(1);
+            assertThat(result.get(0).getId()).isEqualTo(staff.getId());
+            assertThat(result.get(0).getMedicationName()).isEqualTo("Amoxicilline");
             verify(prescriptionService).getPrescriptionsForPortalPatient(patientId, Locale.ENGLISH);
+        }
+
+        @Test
+        @DisplayName("QA R117-R-02: the patient's copy carries no contact detail, staff record id or verification workflow")
+        void getMyPrescriptions_carriesThePatientFieldsOnly() {
+            stubPatientResolution();
+            PrescriptionResponseDTO staff = new PrescriptionResponseDTO();
+            staff.setId(UUID.randomUUID());
+            staff.setMedicationName("Amoxicilline");
+            staff.setStaffFullName("Dr Exemple");
+            staff.setNotes("Après le repas");
+            staff.setPatientEmail("patient@example.org");
+            staff.setPatientPhone("+10000000000");
+            staff.setStaffId(UUID.randomUUID());
+            staff.setSignedByStaffId(UUID.randomUUID());
+            staff.setCosignedByStaffId(UUID.randomUUID());
+            staff.setPharmacistVerifiedByUserId(UUID.randomUUID());
+            staff.setPharmacistVerifiedByName("Pharmacien Exemple");
+            staff.setPharmacistVerificationNote("note pour le prescripteur");
+            staff.setOverrideReason("motif interne");
+            staff.setPediatricDoseReviewedByName("Dr Exemple");
+            staff.setCdsAdvisories(List.of());
+            staff.setRequiresCosign(true);
+            when(prescriptionService.getPrescriptionsForPortalPatient(patientId, Locale.ENGLISH))
+                    .thenReturn(List.of(staff));
+
+            PrescriptionResponseDTO shown = service.getMyPrescriptions(auth, Locale.ENGLISH).get(0);
+
+            assertThat(shown.getPatientEmail()).isNull();
+            assertThat(shown.getPatientPhone()).isNull();
+            assertThat(shown.getStaffId()).isNull();
+            assertThat(shown.getSignedByStaffId()).isNull();
+            assertThat(shown.getCosignedByStaffId()).isNull();
+            assertThat(shown.getPharmacistVerifiedByUserId()).isNull();
+            assertThat(shown.getPharmacistVerifiedByName()).isNull();
+            assertThat(shown.getPharmacistVerificationNote()).isNull();
+            assertThat(shown.getOverrideReason()).isNull();
+            assertThat(shown.getPediatricDoseReviewedByName()).isNull();
+            assertThat(shown.getCdsAdvisories()).isNull();
+            assertThat(shown.isRequiresCosign()).isFalse();
+            // What the patient screens read stays.
+            assertThat(shown.getMedicationName()).isEqualTo("Amoxicilline");
+            assertThat(shown.getStaffFullName()).isEqualTo("Dr Exemple");
+            assertThat(shown.getNotes()).isEqualTo("Après le repas");
         }
     }
 
