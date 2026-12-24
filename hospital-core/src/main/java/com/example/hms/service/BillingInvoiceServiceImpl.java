@@ -660,15 +660,33 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         // Billing-money plan PR 7: the payers' shares with their history (a rejected one with the payer's reason).
         dto.setPayerShares(payerSharesOf(invoice));
         // QA D2437: a draft's estimated payer part, so the cashier can tell the patient their share before issuing.
-        if (coverageService != null) {
-            coverageService.previewForDraft(invoice)
-                .ifPresent(preview -> dto.setEstimatedInsuranceCoverageAmount(preview.total()));
+        BigDecimal insurerPart = insurerPartOf(invoice);
+        if (insurerPart != null) {
+            dto.setEstimatedInsuranceCoverageAmount(insurerPart);
         }
         if (coverageWithoutPlan != null && (dto.getPayerShares() == null || dto.getPayerShares().isEmpty())) {
             coverageWithoutPlan.insurerOf(invoice).ifPresent(dto::setInsurerWithoutPlan);
         }
-        dto.setState(com.example.hms.service.billing.InvoiceState.of(invoice, coverageService));
+        // From the estimate shown, not one read again: another invoice may use the yearly ceiling in between.
+        dto.setState(com.example.hms.service.billing.InvoiceState.of(invoice, insurerPart, standingAdjustmentsOf(invoice)));
         return dto;
+    }
+
+    /** RT-H: the invoice's state now ({@code InvoiceState}), compared under its lock with the one a screen showed. */
+    private String stateOf(BillingInvoice invoice) {
+        return com.example.hms.service.billing.InvoiceState.of(invoice, insurerPartOf(invoice), standingAdjustmentsOf(invoice));
+    }
+
+    /** What the insurer would pay of a draft issued now; null where there is none. */
+    private BigDecimal insurerPartOf(BillingInvoice invoice) {
+        return coverageService == null ? null
+            : coverageService.previewForDraft(invoice).map(preview -> preview.total()).orElse(null);
+    }
+
+    /** The discounts and credits that stand; a draft takes none. */
+    private List<com.example.hms.model.InvoiceAdjustment> standingAdjustmentsOf(BillingInvoice invoice) {
+        return adjustmentRepository == null || invoice.getStatus() == InvoiceStatus.DRAFT ? List.of()
+            : adjustmentRepository.findByInvoice_IdAndReversedAtIsNullOrderByCreatedAtAsc(invoice.getId());
     }
 
     /** Billing-money plan PR 7: the invoice's payer shares, oldest first; none when coverage is not wired. */
@@ -773,7 +791,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
                                                    UUID staffId, Locale locale) {
         requireAdjustmentLedger();
         BillingInvoice invoice = loadInScopeForUpdate(invoiceId);
-        com.example.hms.service.billing.InvoiceState.requireSeen(request.getSeenState(), invoice, coverageService);
+        com.example.hms.service.billing.InvoiceState.requireSeen(request.getSeenState(), () -> stateOf(invoice));
         requireAdjustable(invoice.getStatus());
         String reason = request.getReason() != null ? request.getReason().trim() : "";
         if (reason.isEmpty()) {
@@ -1210,7 +1228,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             throw new BusinessException("billing.invoice.cancelledLocked");
         }
         // RT-H: issued, cancelled or edited as the cashier saw it, or not at all.
-        com.example.hms.service.billing.InvoiceState.requireSeen(dto.getSeenState(), invoice, coverageService);
+        com.example.hms.service.billing.InvoiceState.requireSeen(dto.getSeenState(), () -> stateOf(invoice));
         UUID hospitalId = invoice.getHospital().getId();
         BigDecimal paid = invoice.getAmountPaid() != null ? invoice.getAmountPaid() : BigDecimal.ZERO;
         // Reversed, rejected or pending rows no longer lock the invoice
@@ -1501,7 +1519,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         if (invoice.getStatus() != InvoiceStatus.DRAFT) {
             throw new BusinessException("billing.invoice.deleteOnlyDraft");
         }
-        com.example.hms.service.billing.InvoiceState.requireSeen(seenState, invoice, coverageService);
+        com.example.hms.service.billing.InvoiceState.requireSeen(seenState, () -> stateOf(invoice));
         if (episodeFee != null) {
             episodeFee.requireInvoiceNotReliedOn(invoice);
         }

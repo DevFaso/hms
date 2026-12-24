@@ -685,7 +685,7 @@ export class BillingComponent implements OnInit {
 
   submitAdjustment(): void {
     const inv = this.selectedInvoice();
-    if (!inv || this.adjustmentSaving()) return;
+    if (!inv?.state || this.adjustmentSaving()) return;
     const reason = this.adjustmentReason().trim();
     const type = this.adjustmentType();
     const amount = this.adjustmentAmount();
@@ -1342,7 +1342,8 @@ export class BillingComponent implements OnInit {
         this.invoices.update((list) => list.map((i) => (i.id === updated.id ? updated : i)));
         this.applyFilter();
       },
-      error: () => undefined,
+      error: (err: unknown) =>
+        this.toast.error(refusalReason(err) ?? this.translate.instant('BILLING.LOAD_FAILED')),
     });
   }
 
@@ -1351,6 +1352,7 @@ export class BillingComponent implements OnInit {
     // invoice's receipt or PDF still on its way is cancelled.
     if (this.documentSubjectId !== inv.id) this.documentContext.subjectChanged();
     this.documentSubjectId = inv.id;
+    this.closeLineRows();
     this.selectedInvoice.set(inv);
     this.readDetail(inv.id);
     this.resetNewItem();
@@ -1362,8 +1364,15 @@ export class BillingComponent implements OnInit {
     this.loadAdjustments(inv.id);
   }
 
+  /** An open line row belongs to the panel it was opened in: what was typed there never waits for another opening. */
+  private closeLineRows(): void {
+    this.cancelEditLine();
+    this.cancelRemoveLine();
+  }
+
   closeDetail(): void {
     this.formRead?.unsubscribe();
+    this.closeLineRows();
     this.selectedInvoice.set(null);
     this.items.set([]);
     this.payments.set([]);
@@ -1530,7 +1539,7 @@ export class BillingComponent implements OnInit {
 
   addItem(): void {
     const inv = this.selectedInvoice();
-    if (!inv || this.itemSaving()) return;
+    if (!inv?.state || this.itemSaving()) return;
     // QA D1089: the button is never dead; the field that is missing or wrong says so.
     const qty = this.newItemQuantity();
     const priceProblem = cfaPriceProblem(this.newItemUnitPrice());
@@ -1645,8 +1654,15 @@ export class BillingComponent implements OnInit {
     );
   }
 
+  /**
+   * RT-H: the state of the line whose row is open (edit or removal), as it was when it was opened: the lines may be read
+   * again under it, and what was typed was typed over the earlier one.
+   */
+  private openedLineState: string | null = null;
+
   startEditLine(item: InvoiceItemResponse): void {
     this.editingLineId.set(item.id);
+    this.openedLineState = item.state ?? null;
     this.editLineQuantity.set(item.quantity ?? 1);
     this.editLineUnitPrice.set(Number(item.unitPrice) > 0 ? Number(item.unitPrice) : null);
     // Review #1197 L1: a new override asks a fresh reason; the old one is shown under the line, never re-sent.
@@ -1727,7 +1743,7 @@ export class BillingComponent implements OnInit {
         ...(this.lineNeedsReason(item)
           ? { overrideReason: this.editLineOverrideReason().trim() || undefined }
           : {}),
-        seenState: item.state ?? undefined,
+        seenState: this.openedLineState ?? undefined,
       })
       .subscribe({
         next: () => {
@@ -1760,6 +1776,7 @@ export class BillingComponent implements OnInit {
     if (!inv || this.itemSaving()) return;
     // QA D147: a line deletion is not silent: its reason is asked in the line's own row.
     this.removingLineId.set(item.id);
+    this.openedLineState = item.state ?? null;
     this.removeLineReason.set('');
   }
 
@@ -1786,7 +1803,7 @@ export class BillingComponent implements OnInit {
     const inv = this.selectedInvoice();
     if (!inv || this.itemSaving()) return;
     this.itemSaving.set(true);
-    this.billingService.deleteInvoiceItem(item.id, item.state ?? '', reason).subscribe({
+    this.billingService.deleteInvoiceItem(item.id, this.openedLineState ?? '', reason).subscribe({
       next: () => {
         this.cancelRemoveLine();
         this.toast.success(this.translate.instant('BILLING.ITEM_REMOVED'));

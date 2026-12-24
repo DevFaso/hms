@@ -377,6 +377,48 @@ describe('BillingComponent', () => {
       expect(component.showAdjustmentForm()).toBeFalse();
     });
 
+    it('a line row left open is not found again on the next opening, nor its typed values', () => {
+      component.startEditLine(posted);
+      component.editLineQuantity.set(9);
+      component.closeDetail();
+      component.viewInvoice(draft);
+      expect(component.editingLineId()).toBeNull();
+      component.removeItem(posted);
+      component.viewInvoice(mockInvoice({ id: 'inv-2', status: 'DRAFT' }));
+      expect(component.removingLineId()).toBeNull();
+    });
+
+    it('a line read again under an open row is saved, or removed, with the state it was opened on', () => {
+      const newer = { ...posted, quantity: 4, state: 'line-now' };
+      billingSpy.updateInvoiceItem.and.returnValue(refused(409));
+      component.startEditLine(posted);
+      component.editLineUnitPrice.set(700);
+      component.editLineOverrideReason.set('Tarif');
+      component.saveLine(newer);
+      expect(billingSpy.updateInvoiceItem.calls.mostRecent().args[1].seenState).toBe('seen-line');
+
+      billingSpy.deleteInvoiceItem.and.returnValue(refused(409));
+      component.removeItem(posted);
+      component.removeLineReason.set('Doublon');
+      component.confirmRemoveTariffLine(newer);
+      expect(billingSpy.deleteInvoiceItem.calls.mostRecent().args[1]).toBe('seen-line');
+    });
+
+    it('nothing is added or discounted while the invoice has not been read again after a payment', () => {
+      const late = new Subject<BillingInvoiceResponse>();
+      billingSpy.getInvoice.and.returnValue(late);
+      component.selectedInvoice.set({ ...draft, status: 'PARTIALLY_PAID', state: undefined });
+      component.adjustmentAmount.set(500);
+      component.adjustmentReason.set('Geste');
+      component.submitAdjustment();
+      component.newItemDescription.set('Bande');
+      component.newItemUnitPrice.set(300);
+      component.newItemReason.set('Oubli');
+      component.addItem();
+      expect(billingSpy.addAdjustment).not.toHaveBeenCalled();
+      expect(billingSpy.createInvoiceItem).not.toHaveBeenCalled();
+    });
+
     it('a line nothing marks says its reason, not that its quantity changed', () => {
       const old = { ...posted, priceSource: 'TARIFF' as const, tariffUnitPrice: 500 };
       expect(component.lineReasonKey(old)).toBe('BILLING.LINE_REASON_VALUE');
