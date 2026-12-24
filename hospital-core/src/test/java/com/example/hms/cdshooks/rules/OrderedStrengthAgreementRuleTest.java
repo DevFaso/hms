@@ -73,6 +73,16 @@ class OrderedStrengthAgreementRuleTest {
         // Combinations with as many amounts on both sides.
         "Amoxicilline/acide clavulanique 1 g/125 mg | Amoxicilline/acide clavulanique | 500/62,5 | mg | 1000/125 mg | 500/62.5 mg",
         "Artéméther/luméfantrine 20/120 mg | Artéméther/luméfantrine | 80/480 | mg | 20/120 mg  | 80/480 mg",
+        // The same ingredients in the same order, the amounts the other way round.
+        "Amoxicilline/acide clavulanique 125 mg/500 mg | Amoxicilline/acide clavulanique | 500/125 | mg | 125/500 mg | 500/125 mg",
+        "Amoxicilline + acide clavulanique 125 mg/500 mg | Amoxicilline/acide clavulanique | 500/125 | mg | 125/500 mg | 500/125 mg",
+        "Artéméther/luméfantrine 120/20 mg | Artéméther/luméfantrine | 20/120 | mg | 120/20 mg  | 20/120 mg",
+        // The ingredients permuted, the amounts not: shown in the item's order.
+        "Acide clavulanique/amoxicilline 500 mg/125 mg | Amoxicilline/acide clavulanique | 500/125 | mg | 125/500 mg | 500/125 mg",
+        // Stated per the same measure: no conversion, so no rounding.
+        "Paracétamol 99 mg/mL            | Paracétamol perfusion | 100 | mg/ml    | 99 mg/ml     | 100 mg/ml",
+        "Paracétamol 119 mg/5 mL         | Paracétamol sirop    | 120  | mg/5 mL  | 119 mg/5 ml  | 120 mg/5 ml",
+        "Amoxicilline 0,99 g/l           | Amoxicilline         | 1    | g/l      | 990 mg/l     | 1000 mg/l",
         // A combination named by one figure that is neither one of its amounts nor their total.
         "Cotrimoxazole 960 mg            | Cotrimoxazole        | 400/80 | mg     | 960 mg       | 400/80 mg",
     })
@@ -102,7 +112,14 @@ class OrderedStrengthAgreementRuleTest {
         "Paracétamol 10 mg/ml            | Paracétamol perfusion | 1   | g/100 ml | g per 100 mL and mg per mL",
         "Amoxicilline 1 g/l              | Amoxicilline         | 1    | mg/ml    | per litre and per mL",
         "Furosémide 33,3 mg/ml           | Furosémide           | 100  | mg/3 ml  | a rounded concentration",
-        "Amoxicilline/acide clavulanique 125 mg/500 mg | Amoxicilline/acide clavulanique | 500/125 | mg | amounts in another order",
+        "Acide clavulanique/amoxicilline 125 mg/500 mg | Amoxicilline/acide clavulanique | 500/125 | mg | ingredients permuted with their amounts",
+        "Acide clavulanique + amoxicilline 125 mg/500 mg | Amoxicilline/acide clavulanique | 500/125 | mg | permuted, written with a plus",
+        "ACIDE CLAVULANIQUE / AMOXICILLINE 125 mg/500 mg | Amoxicilline/acide clavulanique | 500/125 | mg | permuted, upper case",
+        "Luméfantrine/artéméther 120/20 mg | Artéméther/luméfantrine | 20/120 | mg | permuted, one unit for both",
+        // Which amount is which ingredient's cannot be known: any order of the same amounts is let through.
+        "Augmentin 125 mg/500 mg         | Amoxicilline/acide clavulanique | 500/125 | mg | a brand names no ingredient",
+        "Amoxicilline/clavulanate 125 mg/500 mg | Amoxicilline/acide clavulanique | 500/125 | mg | an ingredient written another way",
+        "Paracétamol 23,9 mg/mL          | Paracétamol sirop    | 120  | mg/5 mL  | within rounding of a conversion",
         "Augmentin 1 g/125 mg            | Amoxicilline/acide clavulanique | 1000/125 | mg | a combination, g and mg",
         "Paracétamol 120 mg/5 mL (100 mL) | Paracétamol sirop   | 120  | mg/5 mL  | the pack size in brackets",
         "Paracétamol 120 mg/5 mL flacon de 100 ml | Paracétamol sirop | 120 | mg/5 mL | the pack size after its container",
@@ -279,6 +296,33 @@ class OrderedStrengthAgreementRuleTest {
         assertThat(CdsRuleEngine.parseDoseMg("3 cp", 70d, tablet, "Paracétamol")).isEqualTo(1500d);
         // A bare number in the name is no contradiction: the item's strength is used, as before.
         assertThat(CdsRuleEngine.parseDoseMg("3 cp", 70d, tablet, "Doliprane 1000")).isEqualTo(1500d);
+    }
+
+    @ParameterizedTest(name = "\"{0}\" on [{1} {2}]: the card and the dose agree")
+    @CsvSource(nullValues = "-", delimiter = '|', value = {
+        // name                    | strength | unit    | 3 mL in mg (- when the card stops the order)
+        "Furosémide 33,3 mg/ml     | 100      | mg/3 ml | 100",
+        "Furosémide 33.33 mg/ml    | 100      | mg/3 ml | 100",
+        "Furosémide 100 mg/3 ml    | 33,3     | mg/ml   | 99.9",
+        "Furosémide 10 mg/ml       | 1        | g/100 ml | 30",
+        "Furosémide 100 mg/3 ml    | 100      | mg/3 ml | 100",
+        "Furosémide 99 mg/ml       | 100      | mg/ml   | -",
+        "Furosémide 32 mg/ml       | 100      | mg/3 ml | -",
+        "Furosémide 30 mg/ml       | 100      | mg/3 ml | -",
+    })
+    void theCardAndTheDoseConversionAreOneComparison(String name, String strength, String unit, Double threeMl) {
+        MedicationCatalogItem item = item("Furosémide", strength, unit);
+
+        // Review: an order the card lets through has its volume read at the item's concentration, and an order
+        // whose volume is not read is one the card stops. Never one without the other.
+        assertThat(ProductStrength.nameContradictsItem(name, item)).isEqualTo(threeMl == null);
+        assertThat(ProductStrength.milligramsPerMillilitre(item, name).isPresent()).isEqualTo(threeMl != null);
+        Double read = CdsRuleEngine.parseDoseMg("3 ml", 70d, item, name);
+        if (threeMl == null) {
+            assertThat(read).isNull();
+        } else {
+            assertThat(read).isCloseTo(threeMl, org.assertj.core.data.Offset.offset(0.0001));
+        }
     }
 
     private static List<CdsCard> paracetamol(String name, MedicationCatalogItem item, String dose, String frequency) {
