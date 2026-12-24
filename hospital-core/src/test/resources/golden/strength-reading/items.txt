@@ -1,0 +1,77 @@
+# generic name | French name | strength | unit | brand name | name of the order. A dash is an empty field.
+Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique | 500/125 | mg | - | Amoxicilline/acide clavulanique 500/125 mg
+Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique | 500/125 | mg | - | Amoxicilline/acide clavulanique 125/500 mg
+Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique | 500/125 | mg | - | Acide clavulanique/amoxicilline 125/500 mg
+Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique | 500/125 | mg | - | Acide clavulanique/amoxicilline 500/125 mg
+Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique | 500/125 | mg | - | Amoxicilline/acide clavulanique 500 mg/125 mg
+Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique | 500/125 | mg | - | Augmentin 500/125 mg
+Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique | 500/125 | mg | - | Augmentin 125/500 mg
+Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique | 500/125 | mg | - | Amoxicilline/acide clavulanique 1 g/125 mg
+Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Amoxicilline/acide clavulanique 500/125 mg
+Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Amoxicilline/acide clavulanique 125/500 mg
+Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Acide clavulanique/amoxicilline 125/500 mg
+Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Acide clavulanique/amoxicilline 500/125 mg
+Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Amoxicilline/acide clavulanique 500 mg/125 mg
+Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Augmentin 500/125 mg
+Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Augmentin 125/500 mg
+Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Amoxicilline/acide clavulanique 1 g/125 mg
+Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline | 500/125 | mg | - | Amoxicilline/acide clavulanique 500/125 mg
+Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline | 500/125 | mg | - | Amoxicilline/acide clavulanique 125/500 mg
+Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline | 500/125 | mg | - | Acide clavulanique/amoxicilline 125/500 mg
+Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline | 500/125 | mg | - | Acide clavulanique/amoxicilline 500/125 mg
+Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline | 500/125 | mg | - | Amoxicilline/acide clavulanique 500 mg/125 mg
+Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline | 500/125 | mg | - | Augmentin 500/125 mg
+Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline | 500/125 | mg | - | Augmentin 125/500 mg
+Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline | 500/125 | mg | - | Amoxicilline/acide clavulanique 1 g/125 mg
+Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique 500/125 mg | - | - | - | Amoxicilline/acide clavulanique 500/125 mg
+Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique 500/125 mg | - | - | - | Amoxicilline/acide clavulanique 125/500 mg
+Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique 500/125 mg | - | - | - | Acide clavulanique/amoxicilline 125/500 mg
+Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique 500/125 mg | - | - | - | Acide clavulanique/amoxicilline 500/125 mg
+Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique 500/125 mg | - | - | - | Amoxicilline/acide clavulanique 500 mg/125 mg
+Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique 500/125 mg | - | - | - | Augmentin 500/125 mg
+Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique 500/125 mg | - | - | - | Augmentin 125/500 mg
+Amoxicilline/acide clavulanique | Amoxicilline/acide clavulanique 500/125 mg | - | - | - | Amoxicilline/acide clavulanique 1 g/125 mg
+- | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Amoxicilline/acide clavulanique 500/125 mg
+- | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Amoxicilline/acide clavulanique 125/500 mg
+- | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Acide clavulanique/amoxicilline 125/500 mg
+- | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Acide clavulanique/amoxicilline 500/125 mg
+- | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Amoxicilline/acide clavulanique 500 mg/125 mg
+- | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Augmentin 500/125 mg
+- | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Augmentin 125/500 mg
+- | Acide clavulanique/amoxicilline 125/500 mg | - | - | - | Amoxicilline/acide clavulanique 1 g/125 mg
+Amoxicillin/clavulanic acid | Amoxicilline/acide clavulanique | 500/125 | mg | - | Amoxicilline/acide clavulanique 500/125 mg
+Amoxicillin/clavulanic acid | Amoxicilline/acide clavulanique | 500/125 | mg | - | Amoxicilline/acide clavulanique 125/500 mg
+Amoxicillin/clavulanic acid | Amoxicilline/acide clavulanique | 500/125 | mg | - | Acide clavulanique/amoxicilline 125/500 mg
+Amoxicillin/clavulanic acid | Amoxicilline/acide clavulanique | 500/125 | mg | - | Acide clavulanique/amoxicilline 500/125 mg
+Amoxicillin/clavulanic acid | Amoxicilline/acide clavulanique | 500/125 | mg | - | Amoxicilline/acide clavulanique 500 mg/125 mg
+Amoxicillin/clavulanic acid | Amoxicilline/acide clavulanique | 500/125 | mg | - | Augmentin 500/125 mg
+Amoxicillin/clavulanic acid | Amoxicilline/acide clavulanique | 500/125 | mg | - | Augmentin 125/500 mg
+Amoxicillin/clavulanic acid | Amoxicilline/acide clavulanique | 500/125 | mg | - | Amoxicilline/acide clavulanique 1 g/125 mg
+Amoxicilline/acide clavulanique | Augmentin | - | - | Augmentin 500/125 mg | Amoxicilline/acide clavulanique 500/125 mg
+Amoxicilline/acide clavulanique | Augmentin | - | - | Augmentin 500/125 mg | Amoxicilline/acide clavulanique 125/500 mg
+Amoxicilline/acide clavulanique | Augmentin | - | - | Augmentin 500/125 mg | Acide clavulanique/amoxicilline 125/500 mg
+Amoxicilline/acide clavulanique | Augmentin | - | - | Augmentin 500/125 mg | Acide clavulanique/amoxicilline 500/125 mg
+Amoxicilline/acide clavulanique | Augmentin | - | - | Augmentin 500/125 mg | Amoxicilline/acide clavulanique 500 mg/125 mg
+Amoxicilline/acide clavulanique | Augmentin | - | - | Augmentin 500/125 mg | Augmentin 500/125 mg
+Amoxicilline/acide clavulanique | Augmentin | - | - | Augmentin 500/125 mg | Augmentin 125/500 mg
+Amoxicilline/acide clavulanique | Augmentin | - | - | Augmentin 500/125 mg | Amoxicilline/acide clavulanique 1 g/125 mg
+Amoxicilline/acide clavulanique | Augmentin 500/125 mg | - | - | - | Amoxicilline/acide clavulanique 500/125 mg
+Amoxicilline/acide clavulanique | Augmentin 500/125 mg | - | - | - | Amoxicilline/acide clavulanique 125/500 mg
+Amoxicilline/acide clavulanique | Augmentin 500/125 mg | - | - | - | Acide clavulanique/amoxicilline 125/500 mg
+Amoxicilline/acide clavulanique | Augmentin 500/125 mg | - | - | - | Acide clavulanique/amoxicilline 500/125 mg
+Amoxicilline/acide clavulanique | Augmentin 500/125 mg | - | - | - | Amoxicilline/acide clavulanique 500 mg/125 mg
+Amoxicilline/acide clavulanique | Augmentin 500/125 mg | - | - | - | Augmentin 500/125 mg
+Amoxicilline/acide clavulanique | Augmentin 500/125 mg | - | - | - | Augmentin 125/500 mg
+Amoxicilline/acide clavulanique | Augmentin 500/125 mg | - | - | - | Amoxicilline/acide clavulanique 1 g/125 mg
+Acide clavulanique/amoxicilline | Acide clavulanique/amoxicilline | 125/500 | mg | - | Amoxicilline/acide clavulanique 500/125 mg
+Acide clavulanique/amoxicilline | Acide clavulanique/amoxicilline | 125/500 | mg | - | Amoxicilline/acide clavulanique 125/500 mg
+Acide clavulanique/amoxicilline | Acide clavulanique/amoxicilline | 125/500 | mg | - | Acide clavulanique/amoxicilline 125/500 mg
+Acide clavulanique/amoxicilline | Acide clavulanique/amoxicilline | 125/500 | mg | - | Acide clavulanique/amoxicilline 500/125 mg
+Acide clavulanique/amoxicilline | Acide clavulanique/amoxicilline | 125/500 | mg | - | Amoxicilline/acide clavulanique 500 mg/125 mg
+Acide clavulanique/amoxicilline | Acide clavulanique/amoxicilline | 125/500 | mg | - | Augmentin 500/125 mg
+Acide clavulanique/amoxicilline | Acide clavulanique/amoxicilline | 125/500 | mg | - | Augmentin 125/500 mg
+Acide clavulanique/amoxicilline | Acide clavulanique/amoxicilline | 125/500 | mg | - | Amoxicilline/acide clavulanique 1 g/125 mg
+Sulfaméthoxazole/triméthoprime | Triméthoprime/sulfaméthoxazole 40/200 mg/5 ml | - | - | - | Sulfaméthoxazole/triméthoprime 200/40 mg/5 ml
+Sulfaméthoxazole/triméthoprime | Triméthoprime/sulfaméthoxazole 40/200 mg/5 ml | - | - | - | Sulfaméthoxazole/triméthoprime 40/200 mg/5 ml
+Sulfaméthoxazole/triméthoprime | Triméthoprime/sulfaméthoxazole 40/200 mg/5 ml | - | - | - | Triméthoprime/sulfaméthoxazole 40/200 mg/5 ml
+Sulfaméthoxazole/triméthoprime | Triméthoprime/sulfaméthoxazole 40/200 mg/5 ml | - | - | - | Triméthoprime/sulfaméthoxazole 200/40 mg/5 ml

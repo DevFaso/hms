@@ -523,9 +523,18 @@ export class PrescriptionsComponent implements OnInit {
   readonly strengthWaysOut = computed(() => this.strengthConflictCard()?.suggestions ?? []);
 
   /**
-   * One of the three answers to the strength alert, one press each. The alert is gone at once;
-   * the save that follows runs the dose checks again and tells the server which answer it was,
-   * for the audit.
+   * « Choose another item » was pressed and no item is picked yet: the name the alert was raised
+   * on and the item it contradicts. The alert stays, and the order is as it was, until an item is
+   * picked from the list.
+   */
+  readonly choosingOtherItem = signal<{ name: string; itemId: string | null } | null>(null);
+  /** An answer to the strength alert is given and the save that checks the order again is not made yet. */
+  readonly strengthAnswerPending = signal(false);
+
+  /**
+   * One of the three answers to the strength alert, one press each. Only the strength alert goes:
+   * every other card stays, and blocks as it did, until the save that follows has run the checks
+   * again. That save tells the server which answer it was, for the audit.
    */
   resolveStrengthConflict(way: CdsSuggestion): void {
     const card = this.strengthConflictCard();
@@ -533,10 +542,20 @@ export class PrescriptionsComponent implements OnInit {
     const item = (card.suggestions ?? []).find((s) => s.uuid === 'use-item-strength')?.actions?.[0]
       ?.resource;
     const resource = way.actions?.[0]?.resource ?? {};
+    const conflictItemId: string | null = item?.['medicationCatalogItemId'] ?? null;
+    if (way.uuid === 'choose-other-item') {
+      // The catalogue list opens on the same medicine. The typed name, its item and the alert are
+      // left as they are: nothing is answered until an item is picked (selectCatalogItem), and a
+      // save before that sends the order the alert was raised on.
+      this.choosingOtherItem.set({ name: this.form.medicationName ?? '', itemId: conflictItemId });
+      this.searchCatalog(resource['search'] ?? this.form.medicationName ?? '');
+      this.host.nativeElement.querySelector<HTMLElement>('#rx-medName')?.focus();
+      return;
+    }
+    this.choosingOtherItem.set(null);
     this.form.strengthConflictName = this.form.medicationName;
-    this.form.strengthConflictItemId = item?.['medicationCatalogItemId'] ?? null;
-    this.cdsAdvisories.set([]);
-    this.cdsCriticalBlocked.set(false);
+    this.form.strengthConflictItemId = conflictItemId;
+    this.strengthConflictAnswered(card);
     if (way.uuid === 'use-item-strength' && resource['medicationName']) {
       // The name becomes the item's: a dose written as a count now means the item's strength, so
       // the prescriber reads the dose again before saving.
@@ -544,11 +563,6 @@ export class PrescriptionsComponent implements OnInit {
       this.form.medicationCatalogItemId = resource['medicationCatalogItemId'] ?? null;
       this.form.strengthConflictResolution = 'USE_ITEM_STRENGTH';
       this.toast.info(this.translate.instant('PRESCRIPTIONS.STRENGTH_CONFLICT_USED_ITEM'));
-    } else if (way.uuid === 'choose-other-item') {
-      // The catalogue list opens on the same medicine; picking one links it.
-      this.onMedicationNameChange(resource['search'] ?? this.form.medicationName ?? '');
-      this.form.strengthConflictResolution = 'CHOOSE_OTHER_ITEM';
-      this.host.nativeElement.querySelector<HTMLElement>('#rx-medName')?.focus();
     } else if (way.uuid === 'without-catalogue-item') {
       // The typed name is kept and the order is written with no catalogue item. Saved by the
       // form's own button, which refuses what any save refuses.
@@ -558,8 +572,24 @@ export class PrescriptionsComponent implements OnInit {
     }
   }
 
+  /**
+   * The strength alert is answered: its card goes, alone. The other cards were raised by the same
+   * refused save and nothing has checked the order since, so they stay and the form stays blocked
+   * while one of them blocks; the template says they are checked again on saving.
+   */
+  private strengthConflictAnswered(card: CdsCard): void {
+    const others = this.cdsAdvisories().filter((c) => c !== card);
+    this.cdsAdvisories.set(others);
+    this.strengthAnswerPending.set(true);
+    if (!others.some((c) => !!c.hardStop || c.indicator === 'critical')) {
+      this.cdsCriticalBlocked.set(false);
+    }
+  }
+
   /** The answer to the strength alert is said once, on the save that follows it. */
   private clearStrengthConflictAnswer(): void {
+    this.choosingOtherItem.set(null);
+    this.strengthAnswerPending.set(false);
     this.form.strengthConflictResolution = undefined;
     this.form.strengthConflictName = undefined;
     this.form.strengthConflictItemId = undefined;
@@ -963,7 +993,8 @@ export class PrescriptionsComponent implements OnInit {
   catalogListOpen(): boolean {
     return (
       !this.editingSigned() &&
-      !this.pickedCatalogItem() &&
+      // While another item is being chosen the list shows over the item still picked.
+      (!this.pickedCatalogItem() || !!this.choosingOtherItem()) &&
       !this.catalogDismissed() &&
       this.catalogOptions().length > 0
     );
@@ -1078,6 +1109,27 @@ export class PrescriptionsComponent implements OnInit {
     this.catalogActiveIndex.set(-1);
     this.catalogOptions.set([]);
     this.catalogSearch$.next('');
+    this.answerStrengthConflictWith(picked.id);
+  }
+
+  /**
+   * An item picked while « choose another item » is open answers the strength alert: another item
+   * is that answer; the item of the alert itself, whose own name is now the order's, is « use the
+   * item's strength ». Either way the server is told on the save, and judges the new pair itself.
+   */
+  private answerStrengthConflictWith(pickedId: string): void {
+    const choosing = this.choosingOtherItem();
+    if (!choosing) return;
+    this.choosingOtherItem.set(null);
+    this.form.strengthConflictName = choosing.name;
+    this.form.strengthConflictItemId = choosing.itemId;
+    const sameItem = pickedId === choosing.itemId;
+    this.form.strengthConflictResolution = sameItem ? 'USE_ITEM_STRENGTH' : 'CHOOSE_OTHER_ITEM';
+    const card = this.strengthConflictCard();
+    if (card) this.strengthConflictAnswered(card);
+    if (sameItem) {
+      this.toast.info(this.translate.instant('PRESCRIPTIONS.STRENGTH_CONFLICT_USED_ITEM'));
+    }
   }
 
   onMedicationNameChange(value: string): void {
@@ -1088,10 +1140,14 @@ export class PrescriptionsComponent implements OnInit {
     this.productForm.set(null);
     this.productRoute.set(null);
     this.form.medicationCatalogItemId = null;
-    // A name typed again is a new order: only « choose another item » survives its own typing.
-    if (this.form.strengthConflictResolution !== 'CHOOSE_OTHER_ITEM') {
-      this.form.strengthConflictResolution = undefined;
-    }
+    // A name typed again is a new order: no answer to the strength alert survives it.
+    this.form.strengthConflictResolution = undefined;
+    this.choosingOtherItem.set(null);
+    this.searchCatalog(value);
+  }
+
+  /** Opens the catalogue list on a text; the order's name and item are not touched. */
+  private searchCatalog(value: string): void {
     this.catalogActiveIndex.set(-1);
     this.catalogDismissed.set(false);
     this.catalogOptions.set([]);
@@ -1649,6 +1705,9 @@ export class PrescriptionsComponent implements OnInit {
           // the forceOverride checkbox for re-submission.
           this.cdsAdvisories.set(cards);
           this.cdsCriticalBlocked.set(true);
+          // Checked again and refused: whatever was answered or being chosen is behind us.
+          this.choosingOtherItem.set(null);
+          this.strengthAnswerPending.set(false);
           this.toast.error(
             this.extractErrorMessage(err) ||
               this.translate.instant('PRESCRIPTIONS.TOAST.SAVE_FAILED'),
