@@ -1659,8 +1659,18 @@
         </fieldset>
 
         @if (cdsAdvisories().length > 0 && !isWithdrawing()) {
-          <div class="field cds-advisories" data-testid="cds-advisories">
-            <h4 class="cds-advisories__heading">{{ 'CDS.SECTION_LABEL' | translate }}</h4>
+          <!-- QA R117-D-02: the answer to the save, out of sight in a long form: brought into view
+               and focused, again on each new answer. -->
+          <div
+            class="field cds-advisories"
+            role="group"
+            aria-labelledby="cds-advisories-heading"
+            data-testid="cds-advisories"
+            [appRevealOnShow]="cdsAdvisories()"
+          >
+            <h4 class="cds-advisories__heading" id="cds-advisories-heading">
+              {{ 'CDS.SECTION_LABEL' | translate }}
+            </h4>
             <app-cds-card-list [cards]="cdsAdvisories()" />
             @if (cdsCriticalBlocked() && cdsHardStop()) {
               <!-- Round 18 (QA D935): an absolute maximum is never overridden. -->
@@ -2168,7 +2178,11 @@
           <!-- QA D1183 (round 23): the allergy stop at the signature. Its cards
                (summary and detail, in the reader's language) and the reason. -->
           @if (signAllergyCards().length) {
-            <div role="alert" data-testid="rx-sign-allergy-cards">
+            <div
+              role="alert"
+              data-testid="rx-sign-allergy-cards"
+              [appRevealOnShow]="signAllergyCards()"
+            >
               <app-cds-card-list [cards]="signAllergyCards()" />
             </div>
             <div class="field">

@@ -7,6 +7,7 @@ import com.example.hms.model.Patient;
 import com.example.hms.model.PatientVitalSign;
 import com.example.hms.model.Prescription;
 import com.example.hms.model.medication.MedicationCatalogItem;
+import com.example.hms.service.pharmacy.InteractingDrug;
 import com.example.hms.repository.MedicationCatalogItemRepository;
 import com.example.hms.repository.PatientVitalSignRepository;
 import com.example.hms.repository.PrescriptionRepository;
@@ -17,8 +18,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -88,6 +87,14 @@ public class CdsRuleEngine {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setCardText(CdsCardText cardText) {
         this.cardText = cardText;
+    }
+
+    /** QA R117-J-09: absent when built outside Spring, and only this hospital's orders are then read. */
+    private OtherHospitalOrders otherHospitalOrders;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setOtherHospitalOrders(OtherHospitalOrders otherHospitalOrders) {
+        this.otherHospitalOrders = otherHospitalOrders;
     }
 
     @org.springframework.beans.factory.annotation.Value("${hms.cds.rules.fail-fast:false}")
@@ -228,7 +235,19 @@ public class CdsRuleEngine {
                 .filter(p -> !excludedPrescriptionId.equals(p.getId()))
                 .toList();
         }
-        List<String> activeRxnorms = mapRxnorms(active, hospitalId);
+        List<MedicationCatalogItem> activeItems = InteractingDrug.itemsOf(active, hospitalId, catalogRepository);
+        List<Prescription> elsewhere = patient == null ? List.of() : ordersOfOtherHospitals(patient.getId(), hospitalId);
+        if (!elsewhere.isEmpty()) {
+            // This hospital's first; a code is read in the catalogue of the hospital that wrote it.
+            active = new ArrayList<>(active);
+            activeItems = new ArrayList<>(activeItems);
+            for (Map.Entry<UUID, List<Prescription>> hospital : elsewhere.stream()
+                    .collect(java.util.stream.Collectors.groupingBy(p -> p.getHospital().getId(),
+                        java.util.LinkedHashMap::new, java.util.stream.Collectors.toList())).entrySet()) {
+                active.addAll(hospital.getValue());
+                activeItems.addAll(InteractingDrug.itemsOf(hospital.getValue(), hospital.getKey(), catalogRepository));
+            }
+        }
 
         Optional<PatientVitalSign> weighed = patient == null
             ? Optional.empty() : loadLatestWeighing(patient.getId(), hospitalId);
@@ -249,14 +268,15 @@ public class CdsRuleEngine {
             catalogItem,
             weight,
             active,
-            activeRxnorms,
+            rxnormsOf(activeItems),
             proposedFrequency,
             parseDoseUnits(proposedDosage),
             weighedAt,
             order.prnDosesPerDay(),
             factsRead != null ? factsRead
                 : readParacetamolFacts(patient, hospitalId, proposedMedicationName, catalogItem, excludedPrescriptionId, order.takeHome()),
-            orderedRoute(order, catalogItem)
+            orderedRoute(order, catalogItem),
+            activeItems
         );
     }
 
@@ -264,6 +284,35 @@ public class CdsRuleEngine {
         OrderedRoute route = OrderedRoute.of(order.route(),
             order.formulation() != null || catalogItem == null ? order.formulation() : catalogItem.getForm());
         return order.productAmbiguous() ? route.withFormOfAnUnidentifiedProduct() : route;
+    }
+
+    /** QA R117-J-09: the orders other hospitals wrote; a failed read costs its cards, never the order (QA D1121). */
+    private List<Prescription> ordersOfOtherHospitals(UUID patientId, UUID hospitalId) {
+        if (otherHospitalOrders == null) {
+            return List.of();
+        }
+        try {
+            return otherHospitalOrders.read(patientId, hospitalId);
+        } catch (RuntimeException ex) {
+            if (failFast) {
+                throw ex;
+            }
+            logger.error("CDS read of the other hospitals' orders threw {}: {}",
+                ex.getClass().getSimpleName(), ex.getMessage(), ex);
+            return List.of();
+        }
+    }
+
+    /** Accounts for the other hospitals' orders the rule's {@code cards} name. */
+    public void recordOtherHospitalOrdersNamed(CdsRule rule, CdsRuleContext context, List<CdsCard> cards) {
+        if (cards.isEmpty() || otherHospitalOrders == null || !context.holdsAnotherHospitalsOrder()) {
+            return;
+        }
+        List<Prescription> named = rule.ordersNamed(context).stream()
+            .filter(order -> context.otherHospitalOf(order) != null).toList();
+        if (!named.isEmpty()) {
+            otherHospitalOrders.recordShown(context.patient().getId(), context.hospitalId(), named);
+        }
     }
 
     /** QA D1121: as a rule that throws, a failed read costs its cards, never the order. */
@@ -290,7 +339,10 @@ public class CdsRuleEngine {
         for (CdsRule rule : rules) {
             try {
                 List<CdsCard> ruleCards = rule.evaluate(context);
-                if (ruleCards != null) cards.addAll(ruleCards);
+                if (ruleCards != null) {
+                    cards.addAll(ruleCards);
+                    recordOtherHospitalOrdersNamed(rule, context, ruleCards);
+                }
             } catch (RuntimeException ex) {
                 // Defensive: a buggy rule must not block a clinician from
                 // signing. Log and continue with the rest. QA D1121: ERROR
@@ -410,43 +462,13 @@ public class CdsRuleEngine {
             .toList();
     }
 
-    /**
-     * Batch-resolves the RxNorm code for each prescription against the
-     * medication catalog in a single query — avoids the per-row catalog
-     * lookup that would otherwise add N round-trips at order-sign time.
-     * Result list is parallel to {@code active}: nulls fill positions
-     * whose prescription had no medicationCode or no catalog match.
-     */
-    List<String> mapRxnorms(List<Prescription> active, UUID hospitalId) {
-        if (active.isEmpty()) return List.of();
-        if (hospitalId == null) return nullList(active.size());
-
-        Set<String> distinctCodes = new HashSet<>();
-        for (Prescription p : active) {
-            String code = p.getMedicationCode();
-            if (code != null && !code.isBlank()) distinctCodes.add(code);
-        }
-        if (distinctCodes.isEmpty()) return nullList(active.size());
-
-        Map<String, String> rxnormByCode = new HashMap<>();
-        for (MedicationCatalogItem item :
-                catalogRepository.findByHospitalIdAndCodeIn(hospitalId, distinctCodes)) {
-            if (item.getCode() != null && item.getRxnormCode() != null) {
-                rxnormByCode.put(item.getCode(), item.getRxnormCode());
-            }
-        }
-        List<String> rxnorms = new ArrayList<>(active.size());
-        for (Prescription p : active) {
-            String code = p.getMedicationCode();
-            rxnorms.add(code == null ? null : rxnormByCode.get(code));
+    /** The RxNorm of each item, in their order; null where there is no item or it states none. */
+    private static List<String> rxnormsOf(List<MedicationCatalogItem> items) {
+        List<String> rxnorms = new ArrayList<>(items.size());
+        for (MedicationCatalogItem item : items) {
+            rxnorms.add(item == null ? null : item.getRxnormCode());
         }
         return rxnorms;
-    }
-
-    private static List<String> nullList(int size) {
-        List<String> out = new ArrayList<>(size);
-        for (int i = 0; i < size; i++) out.add(null);
-        return out;
     }
 
     Double loadLatestWeight(UUID patientId, UUID hospitalId) {

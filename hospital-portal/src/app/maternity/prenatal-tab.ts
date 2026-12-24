@@ -7,10 +7,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   inject,
   OnInit,
   signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -31,7 +33,8 @@ import { isFrontDeskOnly } from '../patients/patient-chart/chart-access';
 import { ToastService } from '../core/toast.service';
 import { refusalReason } from '../shared/refusal-reason';
 import { localDateString, serverLocalDate } from '../shared/date-utils';
-import { earliestPlausibleLmp } from './pregnancy-dates';
+import { earliestPlausibleLmp, isDelivered } from './pregnancy-dates';
+import { MaternityService } from '../services/maternity.service';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
@@ -90,6 +93,8 @@ export class PrenatalTabComponent implements OnInit {
   /** Refuses a number field holding text the browser cannot read (shared/forms/number-entry.ts). */
   private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
   private readonly prenatalService = inject(PrenatalService);
+  private readonly maternalHistory = inject(MaternityService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly auth = inject(AuthService);
   private readonly roleContext = inject(RoleContextService);
   /**
@@ -170,6 +175,41 @@ export class PrenatalTabComponent implements OnInit {
   onPatientPicked(p: PatientResponse | null): void {
     this.patient.set(p);
     this.schedule.set(null);
+    this.takeLmpFromHistory(p);
+  }
+
+  /** QA R117: the date below came from the patient's maternal history, not from the keyboard. */
+  readonly lmpFromHistory = signal(false);
+
+  /** Typed over: the date is the midwife's now, and another patient's history no longer replaces it. */
+  onLmpTyped(value: string): void {
+    this.lmpDate = value;
+    this.lmpFromHistory.set(false);
+  }
+
+  /**
+   * QA R117: the last menstrual period already in the ongoing pregnancy's history is proposed, to check and change,
+   * instead of being typed a second time. One typed first is kept; one taken from a patient goes with that patient.
+   * The front desk does not read the history, so nothing is asked for it.
+   */
+  private takeLmpFromHistory(patient: PatientResponse | null): void {
+    if (this.lmpFromHistory()) this.onLmpTyped('');
+    if (!patient || this.lmpDate || this.frontDeskOnly()) return;
+    this.maternalHistory
+      .currentForPatient(patient.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (history) => {
+          const lmp = history?.menstrualHistory?.lastMenstrualPeriod;
+          if (!lmp || isDelivered(history) || this.patient()?.id !== patient.id || this.lmpDate)
+            return;
+          if (lmp < this.lmpEarliest || lmp > this.today) return;
+          this.lmpDate = lmp;
+          this.lmpFromHistory.set(true);
+        },
+        // The history is a help, never a condition: without it the date is typed, as before.
+        error: () => undefined,
+      });
   }
 
   generate(): void {

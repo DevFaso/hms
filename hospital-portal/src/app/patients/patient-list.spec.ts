@@ -224,17 +224,51 @@ describe('PatientListComponent directory', () => {
     expect(patients.list).toHaveBeenCalledWith();
   });
 
-  it('counts only the loaded hospital subset and preserves hospital selection on metric click', () => {
+  it('QA R117-P-01: asks the server who is registered at the hospital, and shows them all', () => {
+    // Registered at both hospitals: their row carries the first one only.
+    const shared = row({ id: 'shared', hospitalId: 'h1', active: false });
+    patients.list.and.callFake((hospitalId?: string) =>
+      of(hospitalId === 'h2' ? [shared, row({ id: 'cdx-2', hospitalId: 'h2' })] : [row(), shared]),
+    );
     const c = make().componentInstance;
     c.loadPatients();
     c.hospitalFilter = 'h2';
-    c.onFilterChange();
-    expect(c.directoryMetrics.find((m) => m.id === 'all')?.count).toBe(1);
+    c.onHospitalChange();
+    expect(patients.list.calls.mostRecent().args).toEqual(['h2']);
+    expect(c.directoryMetrics.find((m) => m.id === 'all')?.count).toBe(2);
     c.selectMetric('inactive');
     expect(c.hospitalFilter).toBe('h2');
-    expect(c.filtered().map((p) => p.id)).toEqual(['cdx-2']);
-    expect(c.patients().length).toBe(2);
-    expect(patients.list).toHaveBeenCalledTimes(1);
+    expect(c.filtered().map((p) => p.id)).toEqual(['shared']);
+    expect(patients.list).toHaveBeenCalledTimes(2);
+    c.removeFilter('hospital');
+    expect(patients.list.calls.mostRecent().args).toEqual([]);
+    c.hospitalFilter = 'h2';
+    c.onHospitalChange();
+    c.clearFilters();
+    expect(patients.list.calls.mostRecent().args).toEqual([]);
+    expect(c.filtered().map((p) => p.id)).toEqual(['cdx-1', 'shared']);
+  });
+
+  it('QA R117-P-02: names the one hospital listed instead of offering a filter that contradicts it', () => {
+    const effective = spyOn(
+      TestBed.inject(RoleContextService),
+      'effectiveHospitalIdForRequest',
+    ).and.returnValue('h2');
+    const fixture = make();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-testid="listed-hospital"]')?.textContent).toContain(
+      'Cdx Clinic',
+    );
+    expect(root.querySelector('#directoryHospital')).toBeNull();
+    fixture.destroy();
+
+    effective.and.returnValue(null);
+    const all = make();
+    all.detectChanges();
+    expect(all.nativeElement.querySelector('#directoryHospital')).not.toBeNull();
+    expect(all.nativeElement.querySelector('[data-testid="listed-hospital"]')).toBeNull();
+    all.destroy();
   });
 
   it('marks all loaded records selected only without extra facets and resets them on metric click', () => {
@@ -242,8 +276,9 @@ describe('PatientListComponent directory', () => {
     fixture.detectChanges();
     const c = fixture.componentInstance;
     const all = (): HTMLButtonElement => fixture.nativeElement.querySelector('[data-metric="all"]');
+    patients.list.and.returnValue(of([row()]));
     c.hospitalFilter = 'h1';
-    c.onFilterChange();
+    c.onHospitalChange();
     fixture.detectChanges();
     expect(all().getAttribute('aria-pressed')).toBe('true');
     for (const facet of ['searchTerm', 'genderFilter', 'bloodTypeFilter'] as const) {

@@ -395,4 +395,46 @@ class PatientBloodGroupStatusServiceTest {
             assertThat(status.getConfirmedElsewhere()).isNull();
         }
     }
+
+    @Test
+    @DisplayName("QA R117: every reaction of this hospital is said again; another hospital's, only the severe ones, named")
+    @SuppressWarnings("unchecked")
+    void r117_previousReactions() {
+        com.example.hms.service.recordaccess.CrossHospitalReachRecorder recorder =
+            mock(com.example.hms.service.recordaccess.CrossHospitalReachRecorder.class);
+        com.example.hms.repository.TransfusionReactionRepository reactions =
+            mock(com.example.hms.repository.TransfusionReactionRepository.class);
+        ObjectProvider<com.example.hms.service.recordaccess.CrossHospitalReachRecorder> recorders = mock(ObjectProvider.class);
+        when(recorders.getIfAvailable()).thenReturn(recorder);
+        SevereTransfusionReactionLookup lookup =
+            new SevereTransfusionReactionLookup(reactions, recorders, mock(ObjectProvider.class));
+        com.example.hms.model.Hospital here = new com.example.hms.model.Hospital();
+        here.setId(hospitalId);
+        here.setName("Centre Test A");
+        com.example.hms.model.Hospital elsewhere = new com.example.hms.model.Hospital();
+        elsewhere.setId(java.util.UUID.randomUUID());
+        elsewhere.setName("Centre Test B");
+        LocalDateTime day = LocalDateTime.of(2026, 11, 27, 5, 37);
+        com.example.hms.model.TransfusionReaction mild = haemolyticAt(here, day.minusDays(3));
+        mild.setSeverity(com.example.hms.enums.TransfusionReactionSeverity.MILD);
+        com.example.hms.model.TransfusionReaction severe = haemolyticAt(here, day.minusDays(9));
+        when(reactions.findByPatient_IdAndHospital_IdOrderByOnsetAtDesc(patient.getId(), hospitalId))
+            .thenReturn(List.of(mild, severe));
+        // The severe ones of every hospital: this hospital's own is not said twice.
+        when(reactions.findByPatient_IdAndSeverityInOrderByOnsetAtDesc(patient.getId(),
+            java.util.EnumSet.of(com.example.hms.enums.TransfusionReactionSeverity.SEVERE,
+                com.example.hms.enums.TransfusionReactionSeverity.LIFE_THREATENING)))
+            .thenReturn(List.of(haemolyticAt(elsewhere, day), severe));
+
+        var previous = lookup.previousAt(patient.getId(), hospitalId);
+
+        assertThat(previous).extracting(com.example.hms.payload.dto.transfusion.PreviousReactionDTO::onsetAt)
+            .containsExactly(day, day.minusDays(3), day.minusDays(9));
+        assertThat(previous).extracting(com.example.hms.payload.dto.transfusion.PreviousReactionDTO::hospitalName)
+            .containsExactly("Centre Test B", null, null);
+        // Reading another hospital's record is accounted once per hospital, and not again for one already accounted.
+        verify(recorder).recordReach(any(), any(), any(), any(), any(), any());
+        lookup.previousAt(patient.getId(), hospitalId, elsewhere.getId());
+        verify(recorder).recordReach(any(), any(), any(), any(), any(), any());
+    }
 }

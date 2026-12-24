@@ -1034,14 +1034,14 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
                 "Imaging orders can only be listed for your active hospital.");
         }
         // QA D2915: the worklist is read by the care team, a technician or an administrator of THIS hospital.
-        roles().readerAt(hospitalId);
+        com.example.hms.service.imaging.ImagingRoleScope.Reader reader = roles().readerAt(hospitalId);
         List<ImagingOrder> orders;
         if (status != null) {
             orders = imagingOrderRepository.findByHospital_IdAndStatusInOrderByOrderedAtDesc(hospitalId, List.of(status));
         } else {
             orders = imagingOrderRepository.findByHospital_IdOrderByOrderedAtDesc(hospitalId);
         }
-        return worklistResponses(orders);
+        return worklistResponses(orders, reader);
     }
 
     @Override
@@ -1064,13 +1064,46 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         return orders.stream().map(imagingOrderMapper::toResponseDTO).toList();
     }
 
+    /** QA R117: the critical findings of the worklist; null in a hand-built unit test. */
+    private com.example.hms.repository.ImagingReportRepository criticalReports;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCriticalReports(com.example.hms.repository.ImagingReportRepository criticalReports) {
+        this.criticalReports = criticalReports;
+    }
+
+    /**
+     * Per order with a critical finding, whether a clinician has acknowledged it (its newest critical version). Read
+     * for those who read the report itself: a technician does not, an administrator reads the released ones only.
+     */
+    private java.util.Map<UUID, Boolean> criticalFindings(List<ImagingOrder> orders,
+                                                          com.example.hms.service.imaging.ImagingRoleScope.Reader reader) {
+        if (criticalReports == null || reader == com.example.hms.service.imaging.ImagingRoleScope.Reader.TECHNICIAN) {
+            return java.util.Map.of();
+        }
+        java.util.Map<UUID, Boolean> acknowledged = new java.util.HashMap<>();
+        criticalReports.findByImagingOrder_IdInAndCriticalResultFlaggedAtIsNotNull(
+                orders.stream().map(ImagingOrder::getId).toList()).stream()
+            .filter(report -> !reader.administrator() || report.isReleasedToPatient())
+            .sorted(java.util.Comparator.comparing(com.example.hms.model.ImagingReport::getReportVersion,
+                java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())))
+            .forEach(report -> acknowledged.put(report.getImagingOrder().getId(), report.isCriticalAcknowledged()));
+        return acknowledged;
+    }
+
     /** The hospital worklist: every order it returns is rendered, so each gets its visible-image count. */
-    private List<ImagingOrderResponseDTO> worklistResponses(List<ImagingOrder> orders) {
+    private List<ImagingOrderResponseDTO> worklistResponses(List<ImagingOrder> orders,
+                                                            com.example.hms.service.imaging.ImagingRoleScope.Reader reader) {
         if (orders.isEmpty()) return List.of();
         var counts = imagingStudyImageService.visibleImageCounts(orders);
+        var critical = criticalFindings(orders, reader);
         return orders.stream().map(order -> {
             ImagingOrderResponseDTO response = imagingOrderMapper.toResponseDTO(order);
             response.setVisibleImageCount(counts.getOrDefault(order.getId(), 0L));
+            if (critical.containsKey(order.getId())) {
+                response.setCriticalFinding(true);
+                response.setCriticalAcknowledged(critical.get(order.getId()));
+            }
             return response;
         }).toList();
     }
@@ -1123,6 +1156,20 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         return matches.stream()
             .map(imagingOrderMapper::toDuplicateMatchDTO)
             .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public UUID examKeptByEdit(UUID editedOrderId, String studyType) {
+        if (editedOrderId == null) {
+            return null;
+        }
+        UUID activeHospitalId = roleValidator.requireActiveHospitalId();
+        return imagingOrderRepository.findById(editedOrderId)
+            .filter(order -> activeHospitalId == null
+                || (order.getHospital() != null && activeHospitalId.equals(order.getHospital().getId())))
+            .map(order -> keptCatalogueItem(order.getCatalogueItemId(), order.getStudyType(), studyType))
+            .orElse(null);
     }
 
     private ImagingOrder getOrderEntity(UUID orderId) {

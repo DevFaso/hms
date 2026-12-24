@@ -8,6 +8,7 @@ import com.example.hms.model.Hospital;
 import com.example.hms.model.Patient;
 import com.example.hms.model.Prescription;
 import com.example.hms.model.medication.DrugInteraction;
+import com.example.hms.model.medication.MedicationCatalogItem;
 import com.example.hms.model.medication.PharmacyFill;
 import com.example.hms.payload.dto.medication.DrugInteractionDTO;
 import com.example.hms.payload.dto.medication.MedicationTimelineEntryDTO;
@@ -16,6 +17,8 @@ import com.example.hms.payload.dto.medication.PharmacyFillRequestDTO;
 import com.example.hms.payload.dto.medication.PharmacyFillResponseDTO;
 import com.example.hms.repository.DrugInteractionRepository;
 import com.example.hms.repository.HospitalRepository;
+import com.example.hms.repository.MedicationCatalogItemRepository;
+import com.example.hms.service.pharmacy.InteractingDrug;
 import com.example.hms.repository.PatientRepository;
 import com.example.hms.service.support.PatientChartAccess;
 import com.example.hms.repository.PharmacyFillRepository;
@@ -32,6 +35,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -50,6 +54,8 @@ public class MedicationHistoryServiceImpl implements MedicationHistoryService {
 
     private static final String PHARMACY_FILL_NOT_FOUND_KEY = "pharmacyFill.notFound";
     private static final String HOSPITAL_NOT_FOUND_KEY = "hospital.notFound";
+    private static final String PRESCRIPTION_ENTRY = "RX-";
+    private static final String FILL_ENTRY = "FILL-";
 
 
     private final PharmacyFillRepository pharmacyFillRepository;
@@ -61,6 +67,7 @@ public class MedicationHistoryServiceImpl implements MedicationHistoryService {
     private final PharmacyFillMapper pharmacyFillMapper;
     private final RecordAccessPolicy recordAccessPolicy;
     private final CrossHospitalReachRecorder reachRecorder;
+    private final MedicationCatalogItemRepository medicationCatalogItemRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -115,12 +122,8 @@ public class MedicationHistoryServiceImpl implements MedicationHistoryService {
         // Run overlap detection
         detectOverlaps(timeline);
 
-        // Extract drug codes for interaction checking
-        List<String> drugCodes = extractDrugCodes(timeline);
-        
-        // Check interactions
-        List<DrugInteraction> interactions = drugInteractionRepository.findInteractionsAmongDrugs(drugCodes);
-        flagInteractions(timeline, interactions);
+        // Check interactions, each entry's drug by its code or its name (QA R117-D-01)
+        List<DrugInteraction> interactions = flagInteractions(timeline, drugsByEntry(prescriptions, pharmacyFills));
 
         // Convert interactions to DTOs
         List<DrugInteractionDTO> interactionDTOs = interactions.stream()
@@ -304,7 +307,7 @@ public class MedicationHistoryServiceImpl implements MedicationHistoryService {
         LocalDate endDate = calculateEndDate(startDate, rx.getDuration());
 
         return MedicationTimelineEntryDTO.builder()
-            .entryId("RX-" + rx.getId())
+            .entryId(PRESCRIPTION_ENTRY + rx.getId())
             .entryType("PRESCRIPTION")
             .medicationName(rx.getMedicationDisplayName() != null ? rx.getMedicationDisplayName() : rx.getMedicationName())
             .medicationCode(rx.getMedicationCode())
@@ -354,7 +357,7 @@ public class MedicationHistoryServiceImpl implements MedicationHistoryService {
         }
 
         return MedicationTimelineEntryDTO.builder()
-            .entryId("FILL-" + fill.getId())
+            .entryId(FILL_ENTRY + fill.getId())
             .entryType("PHARMACY_FILL")
             .medicationName(fill.getMedicationName())
             .medicationCode(fill.getNdcCode() != null ? fill.getNdcCode() : fill.getRxnormCode())
@@ -463,52 +466,58 @@ public class MedicationHistoryServiceImpl implements MedicationHistoryService {
         return (int) ChronoUnit.DAYS.between(overlapStart, overlapEnd) + 1;
     }
 
-    private List<String> extractDrugCodes(List<MedicationTimelineEntryDTO> timeline) {
-        return timeline.stream()
-            .map(MedicationTimelineEntryDTO::getMedicationCode)
-            .filter(code -> code != null && !code.isEmpty())
-            .distinct()
-            .toList();
-    }
-
-    private void flagInteractions(List<MedicationTimelineEntryDTO> timeline, List<DrugInteraction> interactions) {
-        if (interactions.isEmpty()) {
-            return;
+    /** What each timeline entry's drug is, by entry id; an order's item is read in the catalogue of the hospital that wrote it. */
+    private Map<String, InteractingDrug> drugsByEntry(List<Prescription> prescriptions, List<PharmacyFill> fills) {
+        Map<String, InteractingDrug> drugs = new HashMap<>();
+        Map<UUID, List<Prescription>> byHospital = new HashMap<>();
+        for (Prescription rx : prescriptions) {
+            byHospital.computeIfAbsent(CrossHospitalReachRecorder.hospitalIdOf(rx.getHospital()), k -> new ArrayList<>()).add(rx);
         }
-        
-        Map<String, Set<String>> codeToNames = new HashMap<>();
-        for (MedicationTimelineEntryDTO entry : timeline) {
-            if (entry.getMedicationCode() != null) {
-                codeToNames.computeIfAbsent(entry.getMedicationCode(), k -> new HashSet<>())
-                    .add(entry.getMedicationName());
+        byHospital.forEach((hospitalId, orders) -> {
+            List<MedicationCatalogItem> items = InteractingDrug.itemsOf(orders, hospitalId, medicationCatalogItemRepository);
+            for (int i = 0; i < orders.size(); i++) {
+                Prescription rx = orders.get(i);
+                drugs.put(PRESCRIPTION_ENTRY + rx.getId(),
+                    InteractingDrug.of(rx.getMedicationName(), rx.getMedicationCode(), items.get(i), null));
             }
+        });
+        for (PharmacyFill fill : fills) {
+            drugs.put(FILL_ENTRY + fill.getId(),
+                InteractingDrug.of(fill.getMedicationName(), fill.getNdcCode(), null, fill.getRxnormCode()));
         }
-        
-        for (DrugInteraction interaction : interactions) {
-            for (MedicationTimelineEntryDTO entry : timeline) {
-                flagEntryInteraction(entry, interaction, codeToNames);
+        return drugs;
+    }
+
+    /** Marks the entries of every known interaction between two of them, and gives each interaction once. */
+    private List<DrugInteraction> flagInteractions(List<MedicationTimelineEntryDTO> timeline,
+                                                   Map<String, InteractingDrug> drugs) {
+        Map<Set<Set<String>>, DrugInteraction> found = new LinkedHashMap<>();
+        if (timeline.size() < 2) {
+            return List.of();
+        }
+        for (DrugInteraction row : drugInteractionRepository.findByActiveTrue()) {
+            List<MedicationTimelineEntryDTO> first = entriesOf(timeline, drugs, row.getDrug1Code(), row.getDrug1Name());
+            List<MedicationTimelineEntryDTO> second = entriesOf(timeline, drugs, row.getDrug2Code(), row.getDrug2Name());
+            if (first.isEmpty() || second.isEmpty() || (first.size() == 1 && first.equals(second))) {
+                continue;
             }
+            found.merge(InteractingDrug.pairOf(row), row, InteractingDrug::moreSevere);
+            first.forEach(entry -> flagEntry(entry, second));
+            second.forEach(entry -> flagEntry(entry, first));
         }
+        return new ArrayList<>(found.values());
     }
 
-    private void flagEntryInteraction(MedicationTimelineEntryDTO entry, DrugInteraction interaction, Map<String, Set<String>> codeToNames) {
-        if (entry.getMedicationCode() == null) return;
-        
-        if (entry.getMedicationCode().equals(interaction.getDrug1Code())) {
-            entry.setHasInteraction(true);
-            addInteractingNames(entry, codeToNames.get(interaction.getDrug2Code()), interaction.getDrug2Name());
-        } else if (entry.getMedicationCode().equals(interaction.getDrug2Code())) {
-            entry.setHasInteraction(true);
-            addInteractingNames(entry, codeToNames.get(interaction.getDrug1Code()), interaction.getDrug1Name());
-        }
+    private static List<MedicationTimelineEntryDTO> entriesOf(List<MedicationTimelineEntryDTO> timeline,
+                                                              Map<String, InteractingDrug> drugs, String code, String name) {
+        return timeline.stream().filter(entry -> drugs.get(entry.getEntryId()).is(code, name)).toList();
     }
 
-    private void addInteractingNames(MedicationTimelineEntryDTO entry, Set<String> names, String fallbackName) {
-        if (names != null) {
-            entry.getInteractingWith().addAll(names);
-        } else {
-            entry.getInteractingWith().add(fallbackName);
-        }
+    private static void flagEntry(MedicationTimelineEntryDTO entry, List<MedicationTimelineEntryDTO> others) {
+        entry.setHasInteraction(true);
+        others.stream().map(MedicationTimelineEntryDTO::getMedicationName)
+            .filter(name -> name != null && !entry.getInteractingWith().contains(name))
+            .distinct().forEach(entry.getInteractingWith()::add);
     }
 
     private DrugInteractionDTO convertInteractionToDTO(DrugInteraction interaction) {

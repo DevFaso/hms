@@ -256,7 +256,7 @@ public class InvoiceCoverageService {
         LocalDateTime at = LocalDateTime.now(clock);
         claimed(shareRepository.decide(current.getId(), hospitalId, EnumSet.of(PayerShareStatus.OPEN),
             PayerShareStatus.CANCELLED, actorId, at, null));
-        current.setStatus(PayerShareStatus.CANCELLED);
+        cancelledInMemory(current, actorId, at);
         audit(AuditEventType.PAYER_SHARE_CANCELLED, actorId, invoice, current.getId(),
             "Payer share replaced after a credit note");
         InvoicePayerShare replacement = null;
@@ -297,7 +297,7 @@ public class InvoiceCoverageService {
         for (InvoicePayerShare share : live) {
             claimed(shareRepository.decide(share.getId(), hospitalId, EnumSet.of(PayerShareStatus.OPEN),
                 PayerShareStatus.CANCELLED, actorId, at, null));
-            share.setStatus(PayerShareStatus.CANCELLED);
+            cancelledInMemory(share, actorId, at);
             followOnDrafts(share.getId(), null, hospitalId);
             audit(AuditEventType.PAYER_SHARE_CANCELLED, actorId, invoice, share.getId(),
                 "Payer share cancelled with its invoice");
@@ -306,6 +306,17 @@ public class InvoiceCoverageService {
             linesOf(invoice).forEach(line -> line.setPayerShareAmount(BigDecimal.ZERO));
             invoice.setPayerShareTotal(BigDecimal.ZERO);
         }
+    }
+
+    /**
+     * QA R117-M-01: the row was just cancelled by the conditional UPDATE; the loaded copy says the same, decision
+     * included. With the status alone, the copy was written back at the end of the request with no decision, which the
+     * database refuses: no issued insured invoice could be credited or cancelled.
+     */
+    private static void cancelledInMemory(InvoicePayerShare share, UUID actorId, LocalDateTime at) {
+        share.setStatus(PayerShareStatus.CANCELLED);
+        share.setDecidedBy(actorId);
+        share.setDecidedAt(at);
     }
 
     /* ------------------------------------------------------- decisions */

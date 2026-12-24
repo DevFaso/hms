@@ -330,6 +330,8 @@ public class MedicationAllergyCdsService implements CdsHookService {
         );
         if (context == null) return List.of();
         List<CdsCard> cards = drugDrugInteractionRule.evaluate(context);
-        return cards == null ? List.of() : cards;
+        if (cards == null) return List.of();
+        ruleEngine.recordOtherHospitalOrdersNamed(drugDrugInteractionRule, context, cards);
+        return cards;
     }
 }

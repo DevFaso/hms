@@ -418,7 +418,10 @@ describe('ImagingComponent — r53 imaging', () => {
       expect(imaging.checkDuplicates.calls.mostRecent().args[3]).toEqual({
         studyType: sent.studyType,
         catalogueItemId: sent.catalogueItemId,
+        // S1776-1: the server compares with the exam this order keeps, as the edit does.
+        editedOrderId: 'o-edit',
       });
+      expect('editedOrderId' in sent).toBeFalse();
       expect(component.duplicateMatches()).toEqual([MATCH]);
     });
 

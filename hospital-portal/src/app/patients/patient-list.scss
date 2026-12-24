@@ -221,6 +221,12 @@
 .hospital-control {
   display: grid;
   gap: 6px;
+  margin: 0;
+  strong {
+    font-size: 0.875rem;
+    color: #1f2f3f;
+    overflow-wrap: anywhere;
+  }
   max-width: 100%;
   font-size: 0.75rem;
   color: #52667b;

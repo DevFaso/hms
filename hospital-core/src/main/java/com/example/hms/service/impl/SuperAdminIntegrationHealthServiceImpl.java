@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
 import com.example.hms.service.integration.eligibility.StubEligibilityProvider;
 import com.example.hms.service.integration.health.IntegrationDiagnosticText;
 import com.example.hms.service.integration.probe.Probe;
+import com.example.hms.service.integration.message.MllpRecordingContext;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -85,7 +86,7 @@ public class SuperAdminIntegrationHealthServiceImpl implements SuperAdminIntegra
         }
 
         byIntegration.forEach((id, history) -> {
-            if (com.example.hms.service.integration.message.MllpRecordingContext.isMllp(id) && listed.add(id)) {
+            if (MllpRecordingContext.isMllp(id) && listed.add(id)) {
                 rows.add(buildConnectorRow(id, history, locale));
             }
         });
@@ -103,7 +104,15 @@ public class SuperAdminIntegrationHealthServiceImpl implements SuperAdminIntegra
         if (descriptorOf(integrationId, LocaleContextHolder.getLocale()) != null) {
             return true;
         }
-        return actionService.isKnownIntegration(integrationId);
+        return actionService.isKnownIntegration(integrationId) || isRecordedMllpSender(integrationId);
+    }
+
+    /**
+     * QA R117-P-07: an HL7 sender has no bean of its own; the inventory lists it from its recorded
+     * messages, so it is known by them here too (its row was listed and its history refused).
+     */
+    private boolean isRecordedMllpSender(String integrationId) {
+        return MllpRecordingContext.isMllp(integrationId) && snapshotRepository.existsByIntegrationId(integrationId);
     }
 
     @Override
@@ -175,7 +184,7 @@ public class SuperAdminIntegrationHealthServiceImpl implements SuperAdminIntegra
                 return buildRow(descriptor, snapshots);
             }
         }
-        if (actionService.isKnownIntegration(integrationId)) {
+        if (actionService.isKnownIntegration(integrationId) || isRecordedMllpSender(integrationId)) {
             return buildConnectorRow(integrationId,
                 snapshotRepository.findByIntegrationIdOrderByLastStatusAscUpdatedAtDesc(integrationId), locale);
         }

@@ -204,10 +204,26 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     /**
      * QA D304: a patient holds at most one open stay. Every status that is not
      * closed counts (PENDING, ACTIVE, ON_LEAVE, AWAITING_DISCHARGE).
+     *
+     * <p>QA R117-I-01: except, for an admission at {@code hospitalId}, the stay of another hospital she has left in
+     * labour for {@code hospitalId}: its labour episode was handed over to this hospital, or closed by it on her
+     * arrival, since that stay began. That hospital still has its stay to close; the woman in labour is admitted
+     * where she is, and nowhere else.
      */
-    @Query("SELECT COUNT(a) > 0 FROM Admission a WHERE a.patient.id = :patientId "
+    @Query("""
+        SELECT COUNT(a) > 0 FROM Admission a WHERE a.patient.id = :patientId
+        AND a.status IN ('PENDING', 'ACTIVE', 'ON_LEAVE', 'AWAITING_DISCHARGE')
+        AND (a.hospital.id = :hospitalId OR NOT EXISTS (
+            SELECT e.id FROM LaborEpisode e WHERE e.patient.id = a.patient.id AND e.hospital.id = a.hospital.id
+            AND e.status IN ('TRANSFERRED_OUT', 'LEFT_WITHOUT_HANDOVER') AND e.transferHospital.id = :hospitalId
+            AND e.transferredAt >= a.admissionDateTime))
+    """)
+    boolean existsOpenAdmissionBlocking(@Param("patientId") UUID patientId, @Param("hospitalId") UUID hospitalId);
+
+    /** Whether the stay that refuses the admission is this hospital's own, which it can close itself. */
+    @Query("SELECT COUNT(a) > 0 FROM Admission a WHERE a.patient.id = :patientId AND a.hospital.id = :hospitalId "
         + "AND a.status IN ('PENDING', 'ACTIVE', 'ON_LEAVE', 'AWAITING_DISCHARGE')")
-    boolean existsOpenAdmissionForPatient(@Param("patientId") UUID patientId);
+    boolean existsOpenAdmissionAt(@Param("patientId") UUID patientId, @Param("hospitalId") UUID hospitalId);
 
     /**
      * Count active admissions by hospital

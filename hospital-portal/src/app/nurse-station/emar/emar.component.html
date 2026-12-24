@@ -292,6 +292,7 @@
                 role="alert"
                 [attr.aria-label]="'EMAR.CLINICAL_ADVISORY_TITLE' | translate"
                 data-testid="emar-allergy-advisory"
+                [appRevealOnShow]="verification()?.cdsAdvisories ?? null"
               >
                 <h3 class="emar__advisory-title">
                   {{ 'EMAR.CLINICAL_ADVISORY_TITLE' | translate }}

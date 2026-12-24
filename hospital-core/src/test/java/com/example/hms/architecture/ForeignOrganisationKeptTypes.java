@@ -210,6 +210,8 @@ final class ForeignOrganisationKeptTypes {
         Map.entry("PostpartumAlertDTO", SHARED_CLINICAL),
         Map.entry("PostpartumObservationResponseDTO", SHARED_CLINICAL),
         Map.entry("PostpartumScheduleDTO", SHARED_CLINICAL),
+        // A reaction's type, severity and time, and for a severe one of another hospital, that hospital's name.
+        Map.entry("PreviousReactionDTO", SHARED_CLINICAL),
         Map.entry("ProResponseDTO", SHARED_CLINICAL),
         Map.entry("ProScreeningSummaryDTO", SHARED_CLINICAL),
         Map.entry("ProcedureOrderResponseDTO", SHARED_CLINICAL),

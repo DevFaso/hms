@@ -8,15 +8,10 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class DrugDrugInteractionRuleTest {
@@ -43,8 +38,7 @@ class DrugDrugInteractionRuleTest {
             .recommendation("Switch macrolide.")
             .active(true)
             .build();
-        // Rule canonicalises (alphabetical) before lookup; repo is bidirectional.
-        when(repo.findInteractionBetween("2551", "36567")).thenReturn(Optional.of(di));
+        when(repo.findByActiveTrue()).thenReturn(List.of(di));
 
         List<CdsCard> cards = rule.evaluate(contextWith("36567", "2551"));
 
@@ -66,7 +60,7 @@ class DrugDrugInteractionRuleTest {
             .severity(InteractionSeverity.MODERATE)
             .active(true)
             .build();
-        when(repo.findInteractionBetween("29046", "9997")).thenReturn(Optional.of(di));
+        when(repo.findByActiveTrue()).thenReturn(List.of(di));
 
         List<CdsCard> cards = rule.evaluate(contextWith("29046", "9997"));
 
@@ -86,10 +80,11 @@ class DrugDrugInteractionRuleTest {
 
     @Test
     void skipsBlankAndIdenticalRxnorms() {
-        rule.evaluate(contextWith("11289", "", null, "11289"));
-        // Only meaningful pairs would query; identical proposed-vs-existing
-        // is filtered before the lookup.
-        verify(repo, times(0)).findInteractionBetween(eq("11289"), anyString());
+        when(repo.findByActiveTrue()).thenReturn(List.of(DrugInteraction.builder()
+            .drug1Code("11289").drug1Name("warfarin").drug2Code("1191").drug2Name("aspirin")
+            .severity(InteractionSeverity.MAJOR).active(true).build()));
+
+        assertThat(rule.evaluate(contextWith("11289", "", null, "11289"))).isEmpty();
     }
 
     @Test
@@ -100,14 +95,13 @@ class DrugDrugInteractionRuleTest {
             .severity(InteractionSeverity.MAJOR)
             .active(true)
             .build();
-        when(repo.findInteractionBetween("11289", "1191")).thenReturn(Optional.of(di));
+        when(repo.findByActiveTrue()).thenReturn(List.of(di));
 
         // Patient on aspirin twice (current + carry-over) — pair seen
         // once, only one card.
         List<CdsCard> cards = rule.evaluate(contextWith("11289", "1191", "1191"));
 
         assertThat(cards).hasSize(1);
-        verify(repo, times(1)).findInteractionBetween("11289", "1191");
     }
 
     @Test
@@ -118,7 +112,7 @@ class DrugDrugInteractionRuleTest {
             .severity(InteractionSeverity.MAJOR)
             .active(false)
             .build();
-        when(repo.findInteractionBetween("11289", "1191")).thenReturn(Optional.of(di));
+        when(repo.findByActiveTrue()).thenReturn(List.of(di));
 
         assertThat(rule.evaluate(contextWith("11289", "1191"))).isEmpty();
     }
@@ -132,7 +126,7 @@ class DrugDrugInteractionRuleTest {
             .severity(InteractionSeverity.MODERATE)
             .active(true)
             .build();
-        when(repo.findInteractionBetween("11289", "1191")).thenReturn(Optional.of(di));
+        when(repo.findByActiveTrue()).thenReturn(List.of(di));
         com.example.hms.model.Prescription draft = com.example.hms.model.Prescription.builder()
             .medicationName("Aspirin").status(com.example.hms.enums.PrescriptionStatus.DRAFT).build();
         com.example.hms.model.Prescription signed = com.example.hms.model.Prescription.builder()
@@ -176,7 +170,7 @@ class DrugDrugInteractionRuleTest {
             .recommendation("Switch macrolide (azithromycin) or hold statin during the antibiotic course.")
             .active(true)
             .build();
-        when(repo.findInteractionBetween("2551", "36567")).thenReturn(Optional.of(di));
+        when(repo.findByActiveTrue()).thenReturn(List.of(di));
         org.springframework.context.i18n.LocaleContextHolder.setLocale(java.util.Locale.FRENCH);
 
         List<CdsCard> cards = rule.evaluate(contextWith("36567", "2551"));
@@ -185,5 +179,65 @@ class DrugDrugInteractionRuleTest {
             .contains("l’inhibition du CYP3A4 augmente le risque de rhabdomyolyse")
             .contains("Changer de macrolide (azithromycine)")
             .doesNotContain("Switch macrolide");
+    }
+
+    private static DrugInteraction warfarinIbuprofen() {
+        return DrugInteraction.builder().drug1Code("11289").drug1Name("warfarin").drug2Code("5640").drug2Name("ibuprofen")
+            .severity(InteractionSeverity.MAJOR).active(true).build();
+    }
+
+    private static com.example.hms.model.Prescription dispensed(String name, int daysAgo, String duration) {
+        com.example.hms.model.Prescription order = com.example.hms.model.Prescription.builder().medicationName(name)
+            .status(com.example.hms.enums.PrescriptionStatus.DISPENSED).duration(duration).build();
+        order.setCreatedAt(java.time.LocalDateTime.now().minusDays(daysAgo));
+        return order;
+    }
+
+    private List<CdsCard> proposeWarfarineBeside(com.example.hms.model.Prescription other) {
+        return rule.evaluate(new CdsRuleContext(null, UUID.randomUUID(), "Warfarine 5 mg", null, null, null, null, null,
+            List.of(other), Arrays.asList((String) null)));
+    }
+
+    /** QA R117-D-01: neither medicine has a code, as none registered on the catalogue screen has. */
+    @Test
+    void medicinesWithNoCodeInteractByTheirNames() {
+        when(repo.findByActiveTrue()).thenReturn(List.of(warfarinIbuprofen()));
+
+        assertThat(proposeWarfarineBeside(dispensed("Ibuprofène 400 mg", 1, "5 jours"))).singleElement()
+            .satisfies(card -> assertThat(card.indicator()).isEqualTo(CdsCard.Indicator.CRITICAL));
+        assertThat(proposeWarfarineBeside(dispensed("Paracétamol 500 mg", 1, "5 jours"))).isEmpty();
+    }
+
+    @Test
+    void theItemOfTheOtherOrderNamesItsDrug() {
+        when(repo.findByActiveTrue()).thenReturn(List.of(warfarinIbuprofen()));
+        com.example.hms.model.medication.MedicationCatalogItem item = com.example.hms.model.medication.MedicationCatalogItem
+            .builder().nameFr("Marque X").genericName("Ibuprofène").build();
+
+        assertThat(rule.evaluate(new CdsRuleContext(null, UUID.randomUUID(), "Warfarine 5 mg", null, null, null, null, null,
+            List.of(dispensed("Marque X", 1, null)), Arrays.asList((String) null), null, null, null, null, null, null,
+            List.of(item)))).hasSize(1);
+    }
+
+    /** A dispensed course keeps its status for ever: one long over must not hold each later order. */
+    @Test
+    void aCourseLongOverIsNotNamed_butARecentOrOpenEndedOneIs() {
+        when(repo.findByActiveTrue()).thenReturn(List.of(warfarinIbuprofen()));
+
+        assertThat(proposeWarfarineBeside(dispensed("Ibuprofène 400 mg", 300, "5 jours"))).isEmpty();
+        assertThat(proposeWarfarineBeside(dispensed("Ibuprofène 400 mg", 20, "5 jours"))).hasSize(1);
+        assertThat(proposeWarfarineBeside(dispensed("Ibuprofène 400 mg", 300, null))).hasSize(1);
+        com.example.hms.model.Prescription refillable = dispensed("Ibuprofène 400 mg", 300, "5 jours");
+        refillable.setRefillsRemaining(1);
+        assertThat(proposeWarfarineBeside(refillable)).hasSize(1);
+        // The last refill, released on the same order: waiting at the pharmacy, then dispensed last week.
+        com.example.hms.model.Prescription released = dispensed("Ibuprofène 400 mg", 300, "5 jours");
+        released.setRefillsRemaining(0);
+        released.setStatus(com.example.hms.enums.PrescriptionStatus.SIGNED);
+        released.setUpdatedAt(java.time.LocalDateTime.now().minusDays(1));
+        assertThat(proposeWarfarineBeside(released)).hasSize(1);
+        released.setStatus(com.example.hms.enums.PrescriptionStatus.DISPENSED);
+        released.setUpdatedAt(java.time.LocalDateTime.now().minusDays(7));
+        assertThat(proposeWarfarineBeside(released)).hasSize(1);
     }
 }

@@ -1041,6 +1041,16 @@
           }
         </p>
 
+        <!-- QA R117-I-04: read and confirmed before the patient leaves; never a block. -->
+        @if (dischargingAdm(); as leaving) {
+          <app-discharge-open-alerts
+            source="stay"
+            [sourceId]="leaving.id"
+            [refresh]="dischargeRefusals()"
+            [(confirmed)]="confirmedOpenAlerts"
+          />
+        }
+
         <div class="form-row">
           <div class="field">
             <label for="discharge-disposition"
@@ -1233,6 +1243,7 @@
             !dischargeForm.dischargeDiagnosis.trim() ||
             !dischargeForm.dischargingProviderId
           "
+          submitGuardRequired
           [submitGuardFields]="[
             'discharge-disposition',
             'discharge-provider',

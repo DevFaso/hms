@@ -90,6 +90,16 @@ export interface AntibodyStatusResponse {
   severeTransfusionReactionAt?: string | null;
   /** QA D4151 review: the hospital that holds the reaction's record (it follows the patient). */
   severeTransfusionReactionHospitalName?: string | null;
+  /** QA R117: every earlier reaction the reader may know of, newest first. */
+  previousReactions?: PreviousReaction[];
+}
+
+/** QA R117: an earlier transfusion reaction; `hospitalName` only when another hospital recorded it. */
+export interface PreviousReaction {
+  type: TransfusionReactionType;
+  severity: TransfusionReactionSeverity;
+  onsetAt: string | null;
+  hospitalName?: string | null;
 }
 
 export interface AntibodyWorkupRequest {
@@ -650,6 +660,8 @@ export interface TransfusionRequestResponse {
   rhdPositiveExposedHospitalName?: string | null;
   /** The bag was given (true), or is out with no administration on record (false). */
   rhdPositiveExposureConfirmed?: boolean | null;
+  /** QA R117: the patient's earlier reactions, shown at issue and at the bedside check. Absent on a list row. */
+  previousReactions?: PreviousReaction[];
 }
 
 export interface TransfusionRequestRequest {

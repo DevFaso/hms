@@ -356,7 +356,7 @@ public class ParacetamolFactsReader {
     }
 
     /** The stated end: {@code MedicationCourseStatus}'s reading, else the same in French and Spanish. */
-    private static LocalDate endDate(Prescription rx, LocalDate start) {
+    static LocalDate endDate(Prescription rx, LocalDate start) {
         LocalDate end = MedicationCourseStatus.endDate(rx);
         if (end != null || rx.getDuration() == null) {
             return end;

@@ -4,6 +4,7 @@ import com.example.hms.enums.TransfusionReactionSeverity;
 import com.example.hms.enums.TransfusionReactionType;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.TransfusionReaction;
+import com.example.hms.payload.dto.transfusion.PreviousReactionDTO;
 import com.example.hms.repository.TransfusionReactionRepository;
 import com.example.hms.service.recordaccess.CrossHospitalReachRecorder;
 import com.example.hms.utility.RoleValidator;
@@ -12,7 +13,10 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -67,6 +71,45 @@ public class SevereTransfusionReactionLookup {
         return newest.map(reaction -> new SevereReaction(reaction.getReactionType(), reaction.getOnsetAt(),
             CrossHospitalReachRecorder.hospitalIdOf(reaction.getHospital()),
             reaction.getHospital() != null ? reaction.getHospital().getName() : null));
+    }
+
+    /**
+     * QA R117: every reaction the next transfusion is asked for, issued and hung against, the newest first: all of
+     * the acting hospital's own, and from the others the severe ones only, with the type, the date and the hospital.
+     * Shown as a warning; nothing is refused for it.
+     */
+    public List<PreviousReactionDTO> previousAt(UUID patientId, UUID actingHospitalId) {
+        return previousAt(patientId, actingHospitalId, null);
+    }
+
+    /** As above, after {@link #shownAt} in the same read: {@code accountedHospitalId} is not accounted a second time. */
+    public List<PreviousReactionDTO> previousAt(UUID patientId, UUID actingHospitalId, UUID accountedHospitalId) {
+        if (patientId == null || actingHospitalId == null) {
+            return List.of();
+        }
+        List<PreviousReactionDTO> previous = new ArrayList<>();
+        for (TransfusionReaction reaction : reactionRepository
+                .findByPatient_IdAndHospital_IdOrderByOnsetAtDesc(patientId, actingHospitalId)) {
+            previous.add(new PreviousReactionDTO(reaction.getReactionType(), reaction.getSeverity(),
+                reaction.getOnsetAt(), null));
+        }
+        Set<UUID> accounted = new HashSet<>();
+        accounted.add(accountedHospitalId);
+        for (TransfusionReaction reaction : reactionRepository
+                .findByPatient_IdAndSeverityInOrderByOnsetAtDesc(patientId, ON_RECORD)) {
+            Hospital holder = reaction.getHospital();
+            UUID holderId = CrossHospitalReachRecorder.hospitalIdOf(holder);
+            if (Objects.equals(holderId, actingHospitalId)) {
+                continue;
+            }
+            if (accounted.add(holderId)) {
+                accountReach(patientId, actingHospitalId, holder);
+            }
+            previous.add(new PreviousReactionDTO(reaction.getReactionType(), reaction.getSeverity(),
+                reaction.getOnsetAt(), holder != null ? holder.getName() : null));
+        }
+        previous.sort(Comparator.comparing(PreviousReactionDTO::onsetAt, Comparator.nullsLast(Comparator.reverseOrder())));
+        return previous;
     }
 
     private void accountReach(UUID patientId, UUID actingHospitalId, Hospital holder) {

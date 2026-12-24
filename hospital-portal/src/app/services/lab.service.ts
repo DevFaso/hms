@@ -182,6 +182,8 @@ export interface LabResultResponse {
   /** r44, single-result read only: the collected specimen's type and collection time. */
   specimenType?: string | null;
   specimenCollectedAt?: string | null;
+  /** Why it was collected before the order was entered; absent when it was not. */
+  specimenCollectedBeforeOrderReason?: string | null;
   /** r44, single-result read only: the laboratory an outsourced order was sent to. */
   performingLabName?: string | null;
   /** r63 (NFS panels): the result carries one value per panel component. */
@@ -579,6 +581,8 @@ export interface LabSpecimen {
   barcodeValue: string | null;
   specimenType: string | null;
   collectedAt: string | null;
+  /** Why it was collected before the order was entered; absent when it was not. */
+  collectedBeforeOrderReason?: string | null;
   /** Lab requests drawer timeline: who collected it. */
   collectedByName?: string | null;
   receivedAt: string | null;
@@ -598,6 +602,8 @@ export interface LabSpecimenRequest {
   specimenType?: string;
   currentLocation?: string;
   collectedAt?: string;
+  /** Sent only with a collection time before the order's. */
+  collectedBeforeOrderReason?: string;
   notes?: string;
 }
 

@@ -612,6 +612,40 @@ class ImagingOrderServiceImplTest {
     }
 
     @Test
+    void r117_theWorklistMarksAnOrderWhoseReportCarriesACriticalFinding() {
+        com.example.hms.repository.ImagingReportRepository reports =
+            mock(com.example.hms.repository.ImagingReportRepository.class);
+        imagingOrderService.setCriticalReports(reports);
+        ImagingOrder order = new ImagingOrder();
+        order.setId(orderId);
+        when(imagingOrderMapper.toResponseDTO(order))
+            .thenAnswer(call -> ImagingOrderResponseDTO.builder().id(orderId).build());
+        when(imagingOrderRepository.findByHospital_IdOrderByOrderedAtDesc(hospitalId)).thenReturn(List.of(order));
+        com.example.hms.model.ImagingReport first = new com.example.hms.model.ImagingReport();
+        first.setImagingOrder(order);
+        first.setReportVersion(1);
+        first.setCriticalResultFlaggedAt(java.time.LocalDateTime.now().minusHours(1));
+        first.setCriticalResultAcknowledgedAt(java.time.LocalDateTime.now());
+        when(reports.findByImagingOrder_IdInAndCriticalResultFlaggedAtIsNotNull(List.of(order.getId())))
+            .thenReturn(List.of(first));
+
+        assertThat(imagingOrderService.getOrdersByHospital(hospitalId, null)).singleElement().satisfies(row -> {
+            assertThat(row.getCriticalFinding()).isTrue();
+            assertThat(row.getCriticalAcknowledged()).isTrue();
+        });
+
+        // A newer version raised the finding again: the row waits again, whatever the first version says.
+        com.example.hms.model.ImagingReport second = new com.example.hms.model.ImagingReport();
+        second.setImagingOrder(order);
+        second.setReportVersion(2);
+        second.setCriticalResultFlaggedAt(java.time.LocalDateTime.now());
+        when(reports.findByImagingOrder_IdInAndCriticalResultFlaggedAtIsNotNull(List.of(order.getId())))
+            .thenReturn(List.of(second, first));
+        assertThat(imagingOrderService.getOrdersByHospital(hospitalId, null)).singleElement()
+            .satisfies(row -> assertThat(row.getCriticalAcknowledged()).isFalse());
+    }
+
+    @Test
     void getOrdersByHospitalReturnsAllWhenStatusNull() {
         when(imagingOrderRepository.findByHospital_IdOrderByOrderedAtDesc(hospitalId)).thenReturn(List.of());
 
@@ -955,6 +989,38 @@ class ImagingOrderServiceImplTest {
 
         verify(imagingOrderRepository).findPotentialDuplicates(eq(patientId), eq(hospitalId), eq(ImagingModality.XRAY),
             eq("Thorax"), any(LocalDateTime.class));
+    }
+
+    /** Rex #1776: an edit that names no exam keeps the one the order had, so its preview compares with it. */
+    @Test
+    void theExamAnEditKeepsIsTheOrdersOwnWhileItsNameStands() {
+        lenient().when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        UUID withdrawn = UUID.randomUUID();
+        ImagingOrder edited = new ImagingOrder();
+        edited.setId(UUID.randomUUID());
+        edited.setHospital(hospital);
+        edited.setStudyType("Radiographie du thorax");
+        edited.setCatalogueItemId(withdrawn);
+        when(imagingOrderRepository.findById(edited.getId())).thenReturn(Optional.of(edited));
+
+        assertThat(imagingOrderService.examKeptByEdit(edited.getId(), " radiographie du thorax ")).isEqualTo(withdrawn);
+        assertThat(imagingOrderService.examKeptByEdit(edited.getId(), "Radiographie du bassin")).isNull();
+        assertThat(imagingOrderService.examKeptByEdit(null, "Radiographie du thorax")).isNull();
+    }
+
+    @Test
+    void anotherHospitalsOrderTellsTheEditPreviewNothing() {
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        Hospital elsewhere = new Hospital();
+        elsewhere.setId(UUID.randomUUID());
+        ImagingOrder foreign = new ImagingOrder();
+        foreign.setId(UUID.randomUUID());
+        foreign.setHospital(elsewhere);
+        foreign.setStudyType("Radiographie du thorax");
+        foreign.setCatalogueItemId(UUID.randomUUID());
+        when(imagingOrderRepository.findById(foreign.getId())).thenReturn(Optional.of(foreign));
+
+        assertThat(imagingOrderService.examKeptByEdit(foreign.getId(), "Radiographie du thorax")).isNull();
     }
 
     // ── QA D1920: the duplicate preview is the caller's hospital, bounded ──
@@ -2725,7 +2791,15 @@ class ImagingOrderServiceImplTest {
 
         // What a technician of A does still goes through: the worklist, the order, the exam.
         imagingOrderService.getOrder(orderId);
+        lenient().when(imagingOrderRepository.findByHospital_IdOrderByOrderedAtDesc(hospitalId)).thenReturn(List.of(order));
+        lenient().when(imagingOrderMapper.toResponseDTO(order))
+            .thenReturn(ImagingOrderResponseDTO.builder().id(orderId).build());
+        com.example.hms.repository.ImagingReportRepository reports =
+            mock(com.example.hms.repository.ImagingReportRepository.class);
+        imagingOrderService.setCriticalReports(reports);
         imagingOrderService.getOrdersByHospital(hospitalId, null);
+        // R117: the finding is the report's, which a technician does not read.
+        org.mockito.Mockito.verifyNoInteractions(reports);
         imagingOrderService.updateOrderStatus(orderId, step(ImagingOrderStatus.IN_PROGRESS));
         assertThat(order.getStatus()).isEqualTo(ImagingOrderStatus.IN_PROGRESS);
         assertThat(order.getPerformedByUserId()).isEqualTo(caller);
