@@ -417,6 +417,11 @@ describe('BillingComponent', () => {
       component.addItem();
       expect(billingSpy.addAdjustment).not.toHaveBeenCalled();
       expect(billingSpy.createInvoiceItem).not.toHaveBeenCalled();
+      expect(toastSpy.info).toHaveBeenCalledTimes(2);
+      late.next({ ...draft, status: 'PARTIALLY_PAID', state: 'read-now' });
+      billingSpy.addAdjustment.and.returnValue(refused(400));
+      component.submitAdjustment();
+      expect(billingSpy.addAdjustment.calls.mostRecent().args[1].seenState).toBe('read-now');
     });
 
     it('a line nothing marks says its reason, not that its quantity changed', () => {

@@ -685,7 +685,7 @@ export class BillingComponent implements OnInit {
 
   submitAdjustment(): void {
     const inv = this.selectedInvoice();
-    if (!inv?.state || this.adjustmentSaving()) return;
+    if (!inv || this.adjustmentSaving() || !this.isRead(inv)) return;
     const reason = this.adjustmentReason().trim();
     const type = this.adjustmentType();
     const amount = this.adjustmentAmount();
@@ -1537,9 +1537,20 @@ export class BillingComponent implements OnInit {
       : 'BILLING.LINES_LOCKED_ISSUED';
   }
 
+  /**
+   * RT-H: a row of the list, or the answer to a payment, has no state: nothing is added to it or discounted until it has
+   * been read, which is asked again here in case the first reading failed.
+   */
+  private isRead(inv: BillingInvoiceResponse): boolean {
+    if (inv.state) return true;
+    this.toast.info(this.translate.instant('BILLING.STILL_READING'));
+    this.readDetail(inv.id);
+    return false;
+  }
+
   addItem(): void {
     const inv = this.selectedInvoice();
-    if (!inv?.state || this.itemSaving()) return;
+    if (!inv || this.itemSaving() || !this.isRead(inv)) return;
     // QA D1089: the button is never dead; the field that is missing or wrong says so.
     const qty = this.newItemQuantity();
     const priceProblem = cfaPriceProblem(this.newItemUnitPrice());

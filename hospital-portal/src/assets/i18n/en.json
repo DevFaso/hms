@@ -3420,6 +3420,7 @@
     "INSURER_WITHOUT_PLAN_DRAFT": "To share the invoice, choose a plan in the patient’s coverage before issuing it.",
     "ADDED_LINE_REASON_VALUE": "Line added by hand — reason: {{ reason }}",
     "LINE_REASON_VALUE": "Reason: {{ reason }}",
+    "STILL_READING": "The invoice is still being read. Try again in a moment.",
     "CHANGED_MEANWHILE": "This invoice changed since it was displayed. It is shown as it is now: check its lines and total, then try again.",
     "CHANGE_REASON": "Quantity changed — reason",
     "QUANTITY_REASON_REQUIRED": "Say why the quantity of this act is changed.",

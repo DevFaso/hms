@@ -1204,7 +1204,7 @@
                 <button
                   type="button"
                   class="btn-primary"
-                  [disabled]="itemSaving() || !inv.state"
+                  [disabled]="itemSaving()"
                   (click)="addItem()"
                 >
                   {{ 'BILLING.ADD_LINE' | translate }}
@@ -1342,7 +1342,7 @@
                     type="button"
                     class="btn-secondary"
                     data-testid="adjustment-submit"
-                    [disabled]="adjustmentSaving() || !inv.state"
+                    [disabled]="adjustmentSaving()"
                     appSubmitGuard
                     submitGuardRequired
                     (click)="submitAdjustment()"
