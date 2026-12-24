@@ -89,32 +89,68 @@ public class PrescriptionMapper {
 
     /**
      * Owner decision 2026-12-24: the orders whose name states another strength than their catalogue item, by
-     * order id. The catalogue is read once for the page, and only for the linked orders whose name reads as a
-     * strength; none in the usual case, where the name is the item's own.
+     * order id. Only the orders whose name reads as a strength are looked up; none in the usual case, where the
+     * name is the item's own.
+     *
+     * <p>Review: the item is the one the pharmacy's gate refuses on ({@code DispenseVerificationService}): the
+     * linked item, else the one the order's formulary code names, each at the order's own hospital. A legacy
+     * order identified by its code alone showed no warning here and was then refused at the hand-over. Two
+     * statements per hospital of the page at most (ids, codes), and never an item of another hospital.
      */
     private java.util.Map<java.util.UUID, com.example.hms.service.pharmacy.ProductStrength.Disagreement> strengthConflictsOf(
             java.util.List<Prescription> rows) {
         java.util.Map<java.util.UUID, com.example.hms.service.pharmacy.ProductStrength.Disagreement> conflicts =
             new java.util.HashMap<>();
-        java.util.Set<java.util.UUID> ids = new java.util.HashSet<>();
-        for (Prescription p : rows) {
-            if (p.getMedicationCatalogItemId() != null
-                    && com.example.hms.service.pharmacy.ProductStrength.statesStrength(p.getMedicationName())) {
-                ids.add(p.getMedicationCatalogItemId());
-            }
-        }
-        if (catalogRepository == null || ids.isEmpty()) {
+        if (catalogRepository == null) {
             return conflicts;
         }
-        java.util.Map<java.util.UUID, com.example.hms.model.medication.MedicationCatalogItem> items = new java.util.HashMap<>();
-        java.util.List<com.example.hms.model.medication.MedicationCatalogItem> read = catalogRepository.findAllById(ids);
-        if (read != null) {
-            for (com.example.hms.model.medication.MedicationCatalogItem item : read) {
-                items.put(item.getId(), item);
+        java.util.Map<java.util.UUID, java.util.Set<java.util.UUID>> idsAt = new java.util.HashMap<>();
+        java.util.Map<java.util.UUID, java.util.Set<String>> codesAt = new java.util.HashMap<>();
+        java.util.Map<java.util.UUID, java.util.UUID> hospitalOf = new java.util.HashMap<>();
+        for (Prescription p : rows) {
+            if (!com.example.hms.service.pharmacy.ProductStrength.statesStrength(p.getMedicationName())) {
+                continue;
+            }
+            java.util.UUID hospitalId = hospitalIdOf(p);
+            if (hospitalId == null) {
+                continue;
+            }
+            hospitalOf.put(p.getId(), hospitalId);
+            if (p.getMedicationCatalogItemId() != null) {
+                idsAt.computeIfAbsent(hospitalId, h -> new java.util.HashSet<>()).add(p.getMedicationCatalogItemId());
+            } else if (p.getMedicationCode() != null && !p.getMedicationCode().isBlank()) {
+                codesAt.computeIfAbsent(hospitalId, h -> new java.util.HashSet<>()).add(p.getMedicationCode().trim());
+            }
+        }
+        java.util.Map<String, com.example.hms.model.medication.MedicationCatalogItem> items = new java.util.HashMap<>();
+        for (java.util.Map.Entry<java.util.UUID, java.util.Set<java.util.UUID>> at : idsAt.entrySet()) {
+            java.util.List<com.example.hms.model.medication.MedicationCatalogItem> read =
+                catalogRepository.findByHospital_IdAndIdIn(at.getKey(), at.getValue());
+            if (read != null) {
+                for (com.example.hms.model.medication.MedicationCatalogItem item : read) {
+                    items.put(at.getKey() + "|id|" + item.getId(), item);
+                }
+            }
+        }
+        for (java.util.Map.Entry<java.util.UUID, java.util.Set<String>> at : codesAt.entrySet()) {
+            java.util.List<com.example.hms.model.medication.MedicationCatalogItem> read =
+                catalogRepository.findByHospitalIdAndCodeIn(at.getKey(), at.getValue());
+            if (read != null) {
+                for (com.example.hms.model.medication.MedicationCatalogItem item : read) {
+                    if (item.getCode() != null) {
+                        items.put(at.getKey() + "|code|" + item.getCode().trim(), item);
+                    }
+                }
             }
         }
         for (Prescription p : rows) {
-            com.example.hms.model.medication.MedicationCatalogItem item = items.get(p.getMedicationCatalogItemId());
+            java.util.UUID hospitalId = hospitalOf.get(p.getId());
+            if (hospitalId == null) {
+                continue;
+            }
+            com.example.hms.model.medication.MedicationCatalogItem item = p.getMedicationCatalogItemId() != null
+                ? items.get(hospitalId + "|id|" + p.getMedicationCatalogItemId())
+                : items.get(hospitalId + "|code|" + (p.getMedicationCode() == null ? "" : p.getMedicationCode().trim()));
             if (item != null && !com.example.hms.service.pharmacy.OrderedDrugIdentity.contradicts(p.getMedicationName(), item)) {
                 com.example.hms.service.pharmacy.ProductStrength.disagreement(p.getMedicationName(), item)
                     .ifPresent(conflict -> conflicts.put(p.getId(), conflict));

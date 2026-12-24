@@ -172,19 +172,31 @@ public final class ProductStrength {
      * field that states a strength not understood is unreadable; the names do not stand in for it.
      */
     static Reading readItem(MedicationCatalogItem item) {
+        return readItemAndItsSource(item).reading();
+    }
+
+    /**
+     * An item's strength with where it was read: {@code name} is the name that states it, null when its strength
+     * fields do (or when the item states none).
+     */
+    private record ItemReading(Reading reading, String name) {
+    }
+
+    private static ItemReading readItemAndItsSource(MedicationCatalogItem item) {
         if (item == null) {
-            return Reading.NONE;
+            return new ItemReading(Reading.NONE, null);
         }
         String strength = item.getStrength();
         if (strength != null && !strength.isBlank()) {
             String unit = item.getStrengthUnit() == null ? "" : item.getStrengthUnit().trim();
             Reading stated = read(strength.trim() + " " + unit);
             if (stated.kind() != Kind.NONE) {
-                return stated;
+                return new ItemReading(stated, null);
             }
         }
         Reading named = read(item.getNameFr());
-        return named.kind() != Kind.NONE ? named : read(item.getBrandName());
+        return named.kind() != Kind.NONE ? new ItemReading(named, item.getNameFr())
+            : new ItemReading(read(item.getBrandName()), item.getBrandName());
     }
 
     /**
@@ -198,7 +210,7 @@ public final class ProductStrength {
      * was written for another product, and nothing says which. The size of the pack (« (100 mL) ») is no strength.
      */
     public static Optional<BigDecimal> milligramsPerMillilitre(MedicationCatalogItem item, String orderName) {
-        Reading named = read(withoutPackVolume(orderName));
+        Reading named = read(withoutItsPack(orderName));
         // Review of R117-D-16: a name that states a strength is read, or nothing is. It never falls back to the
         // item: « 250 mg/5 mL » not understood and counted as the item's 120 mg/5 mL halves the dose.
         if (named.kind() == Kind.UNREADABLE) {
@@ -215,11 +227,10 @@ public final class ProductStrength {
         if (named.kind() == Kind.NONE) {
             return stated;
         }
-        // Both state a strength: the same one, or the same concentration written another way (24 mg/ml).
-        Optional<BigDecimal> written = perMillilitre(named);
-        boolean same = named.value().sameAs(ofItem.value())
-            || (stated.isPresent() && written.isPresent() && stated.get().compareTo(written.get()) == 0);
-        return same ? stated : Optional.empty();
+        // Both state a strength: the same one, or the same concentration written another way (24 mg/ml, or
+        // 33,3 mg/ml for 100 mg/3 ml). Review: the comparison is the one the strength alert makes, so an order the
+        // alert lets through is never one whose dose is then left unread, nor the reverse.
+        return agreementOf(named.value(), ofItem.value(), false) == Agreement.SAME ? stated : Optional.empty();
     }
 
     /**
@@ -235,7 +246,7 @@ public final class ProductStrength {
      * ingredient, a concentration, or a unit that is not a mass.
      */
     public static Optional<BigDecimal> milligramsInName(String orderName) {
-        Reading named = read(withoutPackVolume(orderName));
+        Reading named = read(withoutItsPack(orderName));
         Value value = named.value();
         if (named.kind() != Kind.READ || value == null || value.amounts().size() != 1 || !"mg".equals(value.unit())
                 || value.perUnit() != null || value.amounts().get(0).signum() <= 0) {
@@ -264,12 +275,19 @@ public final class ProductStrength {
      * total (« 480 mg » and « 400/80 mg »). The size of the pack (« (100 mL) ») is no strength.
      */
     public static Optional<Disagreement> disagreement(String orderName, MedicationCatalogItem item, Locale locale) {
-        Value named = read(withoutPackVolume(orderName)).value();
+        Value named = read(withoutItsPack(orderName)).value();
         Value ofItem = readItem(item).value();
-        if (named == null || ofItem == null || !contradict(named, ofItem)) {
+        if (named == null || ofItem == null) {
             return Optional.empty();
         }
-        return Optional.of(new Disagreement(named.label(locale), ofItem.label(locale)));
+        java.util.List<BigDecimal> inItemOrder = amountsInTheItemsOrder(named, orderName, item, ofItem);
+        Value compared = inItemOrder == null ? named
+            : new Value(inItemOrder, named.unit(), named.per(), named.perUnit());
+        if (agreementOf(compared, ofItem, inItemOrder != null) != Agreement.DIFFERENT) {
+            return Optional.empty();
+        }
+        // Shown in the item's ingredient order when that is known, so the two labels read amount against amount.
+        return Optional.of(new Disagreement(compared.label(locale), ofItem.label(locale)));
     }
 
     /** Whether {@link #disagreement} finds one. */
@@ -280,43 +298,148 @@ public final class ProductStrength {
     /** Two concentrations are the same within this share of the larger: « 33,3 mg/mL » is « 100 mg/3 mL ». */
     private static final BigDecimal ROUNDING = new BigDecimal("0.01");
 
-    private static boolean contradict(Value named, Value ofItem) {
-        if (named.sameAs(ofItem) || !named.unit().equals(ofItem.unit())
-                || (named.perUnit() == null) != (ofItem.perUnit() == null)) {
-            return false;
+    /** How two strengths read in full relate: the same, different, or not comparable (nothing is concluded). */
+    private enum Agreement { SAME, DIFFERENT, UNKNOWN }
+
+    /**
+     * The one comparison of two strengths, for the strength alert and for the conversion of a volume alike.
+     *
+     * @param byIngredient the amounts of a combination are in the same ingredient order on both sides, so each is
+     *                     compared with its own; false when nothing says which amount is which ingredient's, and
+     *                     the amounts then only have to be the same ones in any order
+     */
+    private static Agreement agreementOf(Value named, Value ofItem, boolean byIngredient) {
+        if (named.sameAs(ofItem)) {
+            return Agreement.SAME;
+        }
+        if (!named.unit().equals(ofItem.unit()) || (named.perUnit() == null) != (ofItem.perUnit() == null)) {
+            return Agreement.UNKNOWN;
         }
         java.util.List<BigDecimal> a = named.amounts();
         java.util.List<BigDecimal> b = ofItem.amounts();
+        // Review: a rounding tolerance belongs to a conversion only. Two strengths stated per the same measure
+        // (« 99 mg/ml » and « 100 mg/ml ») are compared exactly.
+        boolean converted = false;
         if (named.perUnit() != null) {
             BigDecimal perA = perInOneMeasure(named);
             BigDecimal perB = perInOneMeasure(ofItem);
             if (perA == null || perB == null || a.size() != b.size()
                     || volume(named.perUnit()) != volume(ofItem.perUnit())
                     || (!volume(named.perUnit()) && !named.perUnit().equals(ofItem.perUnit()))) {
-                return false;
+                return Agreement.UNKNOWN;
             }
+            converted = perA.compareTo(perB) != 0;
             a = a.stream().map(x -> x.divide(perA, java.math.MathContext.DECIMAL64)).toList();
             b = b.stream().map(x -> x.divide(perB, java.math.MathContext.DECIMAL64)).toList();
         }
         if (a.size() == b.size()) {
-            java.util.List<BigDecimal> sortedA = a.stream().sorted().toList();
-            java.util.List<BigDecimal> sortedB = b.stream().sorted().toList();
-            for (int i = 0; i < sortedA.size(); i++) {
-                if (!sameWithinRounding(sortedA.get(i), sortedB.get(i), named.perUnit() != null)) {
-                    return true;
+            java.util.List<BigDecimal> inOrderA = byIngredient ? a : a.stream().sorted().toList();
+            java.util.List<BigDecimal> inOrderB = byIngredient ? b : b.stream().sorted().toList();
+            for (int i = 0; i < inOrderA.size(); i++) {
+                if (!sameWithinRounding(inOrderA.get(i), inOrderB.get(i), converted)) {
+                    return Agreement.DIFFERENT;
                 }
             }
-            return false;
+            // The same amounts in another order, and nothing says which is which ingredient's: not known to
+            // agree. (Written in the same order, the two were found the same above or are the same here.)
+            return byIngredient || sameInTheOrderWritten(a, b, converted) ? Agreement.SAME : Agreement.UNKNOWN;
         }
         // A combination named by one figure: one of its amounts, or their total, is no contradiction.
         java.util.List<BigDecimal> one = a.size() == 1 ? a : b;
         java.util.List<BigDecimal> several = a.size() == 1 ? b : a;
         if (one.size() != 1) {
-            return false;
+            return Agreement.UNKNOWN;
         }
         BigDecimal figure = one.get(0);
         BigDecimal total = several.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
-        return total.compareTo(figure) != 0 && several.stream().noneMatch(x -> x.compareTo(figure) == 0);
+        return total.compareTo(figure) != 0 && several.stream().noneMatch(x -> x.compareTo(figure) == 0)
+            ? Agreement.DIFFERENT : Agreement.UNKNOWN;
+    }
+
+    /**
+     * What stands between two ingredients, in a text already {@link #normalize normalised} (one plain space at
+     * most between two words). A linear-time pattern: no repetition, so no run of spaces is read twice.
+     */
+    private static final Pattern BETWEEN_INGREDIENTS = Pattern.compile(" ?[/+] ?| (?:et|and|y) ", FLAGS);
+    private static final Pattern FIRST_DIGIT = Pattern.compile("\\d");
+
+    /**
+     * Review: the amounts of a combination the order's name states, put in the order the item lists its
+     * ingredients, when both name the same ingredients (« Acide clavulanique/amoxicilline 125 mg/500 mg » on an
+     * amoxicilline/acide clavulanique item is 500/125). Null when nothing says which amount is which
+     * ingredient's: a brand name, an ingredient written another way, a number of ingredients that is not the
+     * number of amounts. The amounts are then compared in any order, as they were: a tolerance, kept because a
+     * false stop on a real order is worse here than a permutation nobody can prove.
+     *
+     * <p>Review: the item's ingredient order is taken where its amounts were. Amounts read in one of its names
+     * follow that name's ingredients and no other's: an item called « Amoxicilline/acide clavulanique » whose
+     * French name is « Acide clavulanique/amoxicilline 125/500 mg » is 125 of acide clavulanique. Amounts in the
+     * strength fields follow the item's names only when every name that lists the ingredients lists the same
+     * ones in the same order; otherwise nothing says which the fields follow, and no order is claimed.</p>
+     */
+    private static java.util.List<BigDecimal> amountsInTheItemsOrder(Value named, String orderName,
+                                                                    MedicationCatalogItem item, Value ofItem) {
+        int count = named.amounts().size();
+        if (count < 2 || count != ofItem.amounts().size() || orderName == null || item == null) {
+            return null;
+        }
+        // Review: the ingredients are read from the same text the amounts were, the name less its pack: read
+        // from the name as written, « boîte de 16 » before the amounts was taken for part of an ingredient.
+        java.util.List<String> ofName = ingredientsOf(withoutItsPack(orderName));
+        java.util.List<String> ofTheItem = ingredientsWhereTheAmountsWere(item, count);
+        if (ofName.size() != count || ofTheItem.size() != count
+                || new java.util.HashSet<>(ofName).size() != count
+                || !new java.util.HashSet<>(ofName).equals(new java.util.HashSet<>(ofTheItem))) {
+            return null;
+        }
+        java.util.List<BigDecimal> ordered = new java.util.ArrayList<>();
+        for (String ingredient : ofTheItem) {
+            ordered.add(named.amounts().get(ofName.indexOf(ingredient)));
+        }
+        return ordered;
+    }
+
+    /**
+     * The item's ingredients in the order its amounts are stated: those of the name the amounts were read in,
+     * or, for amounts in the strength fields, those every name of the item agrees on. Empty when no order is
+     * established.
+     */
+    private static java.util.List<String> ingredientsWhereTheAmountsWere(MedicationCatalogItem item, int count) {
+        String source = readItemAndItsSource(item).name();
+        if (source != null) {
+            return ingredientsOf(withoutItsPack(source));
+        }
+        java.util.List<String> agreed = null;
+        for (String name : new String[] {item.getGenericName(), item.getNameFr(), item.getBrandName()}) {
+            java.util.List<String> listed = ingredientsOf(withoutItsPack(name));
+            if (listed.size() != count) {
+                // A name that does not list the ingredients (a brand, the first of them alone) says nothing.
+                continue;
+            }
+            if (agreed != null && !agreed.equals(listed)) {
+                return java.util.List.of();
+            }
+            agreed = listed;
+        }
+        return agreed == null ? java.util.List.of() : agreed;
+    }
+
+    /** The ingredients a text names before its first number, each in its spelling form; empty when it names none. */
+    private static java.util.List<String> ingredientsOf(String text) {
+        if (text == null) {
+            return java.util.List.of();
+        }
+        String normalized = normalize(text);
+        Matcher digit = FIRST_DIGIT.matcher(normalized);
+        String names = digit.find() ? normalized.substring(0, digit.start()) : normalized;
+        java.util.List<String> ingredients = new java.util.ArrayList<>();
+        for (String name : BETWEEN_INGREDIENTS.split(names)) {
+            String spelt = OrderedDrugIdentity.spellingForm(name);
+            if (!spelt.isEmpty()) {
+                ingredients.add(spelt);
+            }
+        }
+        return ingredients;
     }
 
     private static boolean volume(String perUnit) {
@@ -332,7 +455,18 @@ public final class ProductStrength {
         return per.signum() > 0 ? per : null;
     }
 
+    private static boolean sameInTheOrderWritten(java.util.List<BigDecimal> a, java.util.List<BigDecimal> b,
+                                                 boolean divided) {
+        for (int i = 0; i < a.size(); i++) {
+            if (!sameWithinRounding(a.get(i), b.get(i), divided)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static boolean sameWithinRounding(BigDecimal a, BigDecimal b, boolean divided) {
+        // divided: the two were stated per different measures, and one of them may have been rounded.
         if (a.compareTo(b) == 0) {
             return true;
         }
@@ -362,6 +496,48 @@ public final class ProductStrength {
         }
         String withoutBrackets = PACK_IN_BRACKETS.matcher(normalize(text)).replaceAll(" ");
         return PACK_AFTER_ITS_CONTAINER.matcher(withoutBrackets).replaceAll(" ");
+    }
+
+    /**
+     * The tablets a pack counts, after the word for the pack. The longer spelling first: inside a possessive
+     * group the first alternative that matches is kept, and « tab » kept for « tablets » left the count unread.
+     */
+    private static final String COUNTED = "(?:comprim\\p{L}{1,2}|cps|cpr|cp|tablets?|tabs?|g\\p{L}lules?|capsules?|caps|sachets?)";
+    /**
+     * The count of a pack after the word for the pack: « boîte de 16 », « boîte de 16 cp », « B/16 », « box of
+     * 20 ». Never a number with a unit after it, which is an amount.
+     */
+    private static final Pattern PACK_COUNT_AFTER_ITS_BOX = Pattern.compile(
+        "(?<![\\p{L}\\d])(?:(?:bo\\p{L}tes?|btes?|box|caja|pack)\\s{0,3}+(?:(?:de|of)\\s{1,3}+)?+|b\\s{0,3}+/\\s{0,3}+)"
+            + "\\d{1,4}+(?:\\s{0,3}+" + COUNTED + ")?+(?![\\p{L}\\d.,/%])(?!\\s{0,3}+(?:" + UNIT + "|ml|l(?!\\p{L})))",
+        FLAGS);
+    /** A thousand written with a space before its unit: « 1 000 mg », « 100 000 UI ». Only whole thousands. */
+    private static final Pattern SPACED_THOUSANDS = Pattern.compile(
+        "(?<![\\d.,])([1-9]\\d{0,2}+) (000)(?: (000))?+(?=\\s{0,3}+" + UNIT + ")", FLAGS);
+
+    /**
+     * An order's name less what says nothing of its strength, so the strength beside it is read: the size of the
+     * pack when the word for the pack says it (« (100 mL) », « boîte de 16 », « B/16 »), and the space in a whole
+     * thousand (« 1 000 mg »). A number that is none of these stays, and the strength is then not understood.
+     *
+     * <p>Review: a bare count of tablets (« 500 mg 16 cp », « 1 g 2 cp », « 1000 mg / 2 tablets ») is left as it
+     * is. Nothing in the name says whether it is the pack, the take, or what the amount is per, and every rule
+     * tried for it lost a dose that was read before. The name is then not understood, as it always was, and
+     * the dose of a linked order is counted with its item's strength.</p>
+     */
+    static String withoutItsPack(String orderName) {
+        if (orderName == null) {
+            return null;
+        }
+        String text = PACK_COUNT_AFTER_ITS_BOX.matcher(withoutPackVolume(orderName)).replaceAll(" ");
+        Matcher thousands = SPACED_THOUSANDS.matcher(text);
+        StringBuilder joined = new StringBuilder();
+        while (thousands.find()) {
+            thousands.appendReplacement(joined,
+                thousands.group(1) + thousands.group(2) + (thousands.group(3) == null ? "" : thousands.group(3)));
+        }
+        thousands.appendTail(joined);
+        return joined.toString();
     }
 
     private static Optional<BigDecimal> perMillilitre(Reading reading) {
