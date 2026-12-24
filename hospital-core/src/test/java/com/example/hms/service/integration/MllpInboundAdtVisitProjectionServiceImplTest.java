@@ -533,7 +533,7 @@ class MllpInboundAdtVisitProjectionServiceImplTest {
             .thenReturn(Optional.of(staff(config.getAdmittingProviderId())));
         when(departmentRepository.findById(config.getDepartmentId()))
             .thenReturn(Optional.of(department(config.getDepartmentId())));
-        when(admissionRepository.existsOpenAdmissionForPatient(patient.getId())).thenReturn(true);
+        when(admissionRepository.existsOpenAdmissionBlocking(patient.getId(), hospital.getId())).thenReturn(true);
 
         VisitProjectionResult result = service.projectVisit(
             adt("A01", "V-AC-9"), patient, hospital, "REG", "HOSP1", "MSG-AC-9");

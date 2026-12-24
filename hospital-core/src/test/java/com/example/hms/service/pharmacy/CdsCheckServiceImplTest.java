@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.when;
 
 /**
@@ -37,6 +36,7 @@ class CdsCheckServiceImplTest {
     @Mock private DrugInteractionRepository drugInteractionRepository;
     @Mock private PrescriptionRepository prescriptionRepository;
     @Mock private RoleValidator roleValidator;
+    @Mock private com.example.hms.repository.MedicationCatalogItemRepository catalogRepository;
 
     @InjectMocks private CdsCheckServiceImpl service;
 
@@ -100,7 +100,6 @@ class CdsCheckServiceImplTest {
         Prescription p = rx("DRUG-A", "Drug A");
         when(prescriptionRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId))
                 .thenReturn(List.of());
-        // codesToCheck.size() < 2 so the interaction repo is never called
 
         CdsAlertResult result = service.checkAtDispense(p, patientId);
 
@@ -115,8 +114,6 @@ class CdsCheckServiceImplTest {
         Prescription existing = rx("DRUG-A", "Drug A duplicate");
         when(prescriptionRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId))
                 .thenReturn(List.of(existing));
-        // Note: when prescribed drug code already appears in active codes, the dedup
-        // set has size 1 so findInteractionsAmongDrugs is not called — no stub needed.
 
         CdsAlertResult result = service.checkAtDispense(p, patientId);
 
@@ -132,7 +129,7 @@ class CdsCheckServiceImplTest {
         Prescription existing = rx("DRUG-B", "Drug B");
         when(prescriptionRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId))
                 .thenReturn(List.of(existing));
-        when(drugInteractionRepository.findInteractionsAmongDrugs(anyList()))
+        when(drugInteractionRepository.findByActiveTrue())
                 .thenReturn(List.of(interaction("DRUG-A", "Drug A", "DRUG-B", "Drug B",
                         InteractionSeverity.CONTRAINDICATED)));
 
@@ -149,7 +146,7 @@ class CdsCheckServiceImplTest {
         Prescription existing = rx("DRUG-B", "Drug B");
         when(prescriptionRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId))
                 .thenReturn(List.of(existing));
-        when(drugInteractionRepository.findInteractionsAmongDrugs(anyList()))
+        when(drugInteractionRepository.findByActiveTrue())
                 .thenReturn(List.of(interaction("DRUG-A", "Drug A", "DRUG-B", "Drug B",
                         InteractionSeverity.MAJOR)));
 
@@ -166,7 +163,7 @@ class CdsCheckServiceImplTest {
         Prescription existing = rx("DRUG-B", "Drug B");
         when(prescriptionRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId))
                 .thenReturn(List.of(existing));
-        when(drugInteractionRepository.findInteractionsAmongDrugs(anyList()))
+        when(drugInteractionRepository.findByActiveTrue())
                 .thenReturn(List.of(interaction("DRUG-A", "Drug A", "DRUG-B", "Drug B",
                         InteractionSeverity.MODERATE)));
 
@@ -184,7 +181,7 @@ class CdsCheckServiceImplTest {
         Prescription c = rx("DRUG-C", "Drug C");
         when(prescriptionRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId))
                 .thenReturn(List.of(b, c));
-        when(drugInteractionRepository.findInteractionsAmongDrugs(anyList()))
+        when(drugInteractionRepository.findByActiveTrue())
                 .thenReturn(List.of(
                         interaction("DRUG-A", "Drug A", "DRUG-B", "Drug B", InteractionSeverity.MODERATE),
                         interaction("DRUG-A", "Drug A", "DRUG-C", "Drug C", InteractionSeverity.MAJOR)
@@ -204,7 +201,7 @@ class CdsCheckServiceImplTest {
         when(prescriptionRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId))
                 .thenReturn(List.of(b));
         // Repo returns an interaction between B and C — but C isn't even in the picture for this dispense
-        when(drugInteractionRepository.findInteractionsAmongDrugs(anyList()))
+        when(drugInteractionRepository.findByActiveTrue())
                 .thenReturn(List.of(interaction("DRUG-B", "Drug B", "DRUG-C", "Drug C",
                         InteractionSeverity.CONTRAINDICATED)));
 
@@ -248,7 +245,7 @@ class CdsCheckServiceImplTest {
         Prescription existing = rx("DRUG-B", "Drug B");
         when(prescriptionRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId))
                 .thenReturn(List.of(existing));
-        when(drugInteractionRepository.findInteractionsAmongDrugs(anyList()))
+        when(drugInteractionRepository.findByActiveTrue())
                 .thenReturn(List.of(interaction("DRUG-A", "Drug A", "DRUG-B", "Drug B",
                         InteractionSeverity.MAJOR)));
 
@@ -261,6 +258,43 @@ class CdsCheckServiceImplTest {
 
         Prescription noCode = rx(null, "Drug X");
         assertThat(service.checkAtDispense(noCode, patientId).alerts()).singleElement()
-                .satisfies(a -> assertThat(a).contains("interaction check").doesNotContain("Aucun"));
+                .satisfies(a -> assertThat(a).contains("could not be checked").doesNotContain("Ce médicament"));
+    }
+
+    @Test
+    @DisplayName("QA R117-D-01: medicines with no code interact by their names")
+    void medicinesWithNoCodeInteractByTheirNames() {
+        Prescription other = rx(null, "Ibuprofène 400 mg");
+        when(prescriptionRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId)).thenReturn(List.of(other));
+        when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of(
+                interaction("11289", "warfarin", "5640", "ibuprofen", InteractionSeverity.MAJOR)));
+
+        CdsAlertResult result = service.checkAtDispense(rx(null, "Warfarine 5 mg"), patientId);
+
+        assertThat(result.requiresOverride()).isTrue();
+        assertThat(result.alerts()).hasSize(1);
+        assertThat(service.checkAtDispense(rx(null, "Marque inconnue"), patientId).alerts()).singleElement()
+                .satisfies(alert -> assertThat(alert).contains("n’ont pas pu être vérifiées"));
+    }
+
+    @Test
+    @DisplayName("QA R117-J-09: an order of another hospital the pharmacist may read is checked, named and accounted for")
+    void anotherHospitalsOrderIsChecked() {
+        com.example.hms.cdshooks.rules.OtherHospitalOrders elsewhere =
+                org.mockito.Mockito.mock(com.example.hms.cdshooks.rules.OtherHospitalOrders.class);
+        service.setOtherHospitalOrders(elsewhere);
+        Hospital otherHospital = new Hospital();
+        otherHospital.setId(UUID.randomUUID());
+        otherHospital.setName("Clinique Koulouba");
+        Prescription other = rx(null, "Ibuprofène 400 mg");
+        other.setHospital(otherHospital);
+        when(elsewhere.read(patientId, hospitalId)).thenReturn(List.of(other));
+        when(drugInteractionRepository.findByActiveTrue()).thenReturn(List.of(
+                interaction("11289", "warfarin", "5640", "ibuprofen", InteractionSeverity.MAJOR)));
+
+        CdsAlertResult result = service.checkAtDispense(rx(null, "Warfarine 5 mg"), patientId);
+
+        assertThat(result.alerts()).singleElement().satisfies(alert -> assertThat(alert).contains("Clinique Koulouba"));
+        org.mockito.Mockito.verify(elsewhere).recordShown(patientId, hospitalId, List.of(other));
     }
 }

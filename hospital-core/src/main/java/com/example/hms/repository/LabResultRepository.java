@@ -672,6 +672,7 @@ public interface LabResultRepository extends JpaRepository<LabResult, UUID> {
     @EntityGraph(attributePaths = {
         "labOrder",
         "labOrder.patient",
+        "labOrder.hospital",
         "labOrder.labTestDefinition"
     })
     @Query(value = """

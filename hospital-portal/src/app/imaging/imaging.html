@@ -295,6 +295,19 @@
                       >{{ o.status | enumLabel: 'imagingOrderStatus' }}</span
                     >
                   }
+                  @if (o.criticalFinding) {
+                    {{ ' '
+                    }}<span
+                      [class]="
+                        o.criticalAcknowledged ? 'status-badge status-completed' : 'critical-badge'
+                      "
+                      data-testid="imaging-row-critical"
+                      >{{
+                        (o.criticalAcknowledged ? 'IMAGING.CRITICAL_ACKED' : 'IMAGING.CRITICAL')
+                          | translate
+                      }}</span
+                    >
+                  }
                   @if (o.visibleImageCount !== undefined && o.visibleImageCount !== null) {
                     <span class="image-availability" data-testid="imaging-row-images">{{
                       'IMAGING.VISIBLE_IMAGES' | translate: { count: o.visibleImageCount }

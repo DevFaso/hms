@@ -65,7 +65,10 @@ describe('AdmissionsComponent "Libérer le lit" by mouse (QA D1122)', () => {
           useValue: { canWrite: () => true, refresh: () => undefined },
         },
         { provide: AdmissionService, useValue: admissions },
-        { provide: DischargeService, useValue: { summaryForEncounter: () => of(null) } },
+        {
+          provide: DischargeService,
+          useValue: { summaryForEncounter: () => of(null), openAlerts: () => of([]) },
+        },
         { provide: PrescriptionService, useValue: { list: () => of([]) } },
         { provide: HospitalService, useValue: hospitals },
         { provide: StaffService, useValue: staff },

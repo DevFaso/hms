@@ -45,6 +45,12 @@ import { PrintLabelService, printFileName } from '../services/print-label.servic
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { encounterOptionLabel, takeRequestedEncounter } from '../shared/encounter-option-label';
 import { shortOrderCode } from '../shared/lab/order-code';
+import {
+  BEFORE_ORDER_REASON_MAX,
+  beforeOrderReasonGiven,
+  collectedBeforeOrder,
+} from '../shared/lab/before-order';
+import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 import { actionRoles } from '../core/action-permissions';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { PatientSublinePipe } from '../shared/patient-picker/patient-subline';
@@ -63,7 +69,7 @@ import { reflexOrigin } from './shared/reflex-origin';
 import { LabValuePipe } from './shared/lab-value.pipe';
 import { ResultRangeComponent } from './shared/result-range.component';
 import { LabCorrectionBadgeComponent } from './shared/lab-correction-badge.component';
-import { serverDateOrInstant, serverInstant } from '../shared/date-utils';
+import { serverDateOrInstant, serverInstant, toServerDateTime } from '../shared/date-utils';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
@@ -78,6 +84,19 @@ export interface LabTimelineStep {
   key: string;
   at: string;
   by?: string | null;
+  /** Why the sample was collected before its order was entered. */
+  beforeOrderReason?: string | null;
+}
+
+/** A blank specimen form for a sample of `specimenType`. */
+function emptySpecimenForm(specimenType: string) {
+  return {
+    specimenType,
+    currentLocation: '',
+    collectedAt: '',
+    collectedBeforeOrderReason: '',
+    notes: '',
+  };
 }
 
 /**
@@ -108,6 +127,7 @@ const CANCELLABLE_BY_LAB = new Set(['ORDERED', 'PENDING', 'COLLECTED', 'RECEIVED
   standalone: true,
   imports: [
     RevealOnShowDirective,
+    DateTimeFieldComponent,
     RangePagerComponent,
     PatientSafetyHeaderComponent,
     DateTimePipe,
@@ -283,7 +303,8 @@ export class LabComponent implements OnInit {
   specimensOrder = signal<LabOrderResponse | null>(null);
   specimens = signal<LabSpecimen[]>([]);
   specimensLoading = signal(false);
-  specimenForm = { specimenType: '', currentLocation: '', notes: '' };
+  specimenForm = emptySpecimenForm('');
+  readonly beforeOrderReasonMax = BEFORE_ORDER_REASON_MAX;
   specimenSaving = signal(false);
   receivingSpecimenId = signal<string | null>(null);
   printingSpecimenId = signal<string | null>(null);
@@ -345,6 +366,7 @@ export class LabComponent implements OnInit {
         key: 'LAB.TIMELINE.COLLECTED',
         at: specimen.collectedAt,
         by: specimen.collectedByName,
+        beforeOrderReason: specimen.collectedBeforeOrderReason,
       });
     }
     if (specimen?.receivedAt) {
@@ -1577,11 +1599,7 @@ export class LabComponent implements OnInit {
     this.specimensOrder.set(order);
     // QA D177: the test's own sample type, so the collector confirms it
     // rather than retyping it (still editable for an unusual specimen).
-    this.specimenForm = {
-      specimenType: this.sampleTypeOf(order),
-      currentLocation: '',
-      notes: '',
-    };
+    this.specimenForm = emptySpecimenForm(this.sampleTypeOf(order));
     this.showSpecimensModal.set(true);
     this.loadSpecimens(order.id);
   }
@@ -1612,16 +1630,46 @@ export class LabComponent implements OnInit {
     });
   }
 
+  /** The collection time typed precedes the order: the reason is asked. */
+  specimenBeforeOrder(): boolean {
+    return collectedBeforeOrder(
+      this.specimenForm.collectedAt,
+      this.specimensOrder()?.orderDatetime,
+    );
+  }
+
+  specimenReasonMissing(): boolean {
+    return (
+      this.specimenBeforeOrder() &&
+      !beforeOrderReasonGiven(this.specimenForm.collectedBeforeOrderReason)
+    );
+  }
+
+  /** Why Collect is refused: the reason itself when one is typed and too short, else the blank fields. */
+  specimenRefusal(): boolean | string {
+    if (this.specimenReasonMissing() && this.specimenForm.collectedBeforeOrderReason.trim())
+      return this.translate.instant('LAB.BEFORE_ORDER.REQUIRED');
+    return !this.specimenForm.specimenType.trim() || this.specimenReasonMissing();
+  }
+
   collectSpecimen(): void {
     const order = this.specimensOrder();
     if (!order || !this.specimensOrderAcceptsSpecimens() || !this.specimenForm.specimenType.trim())
       return;
+    if (this.specimenReasonMissing()) return;
     this.specimenSaving.set(true);
     const session = this.specimensSession.capture();
     this.labService
       .createSpecimen(order.id, {
         specimenType: this.specimenForm.specimenType.trim(),
         currentLocation: this.specimenForm.currentLocation.trim() || undefined,
+        // Left blank, the server stamps the collection now.
+        collectedAt: this.specimenForm.collectedAt
+          ? toServerDateTime(this.specimenForm.collectedAt)
+          : undefined,
+        collectedBeforeOrderReason: this.specimenBeforeOrder()
+          ? this.specimenForm.collectedBeforeOrderReason.trim()
+          : undefined,
         notes: this.specimenForm.notes.trim() || undefined,
       })
       .subscribe({
@@ -1629,11 +1677,7 @@ export class LabComponent implements OnInit {
           this.specimenSaving.set(false);
           if (!this.specimensSession.isCurrent(session)) return;
           this.toast.success(this.translate.instant('LAB.TOAST.SPECIMEN_COLLECTED'));
-          this.specimenForm = {
-            specimenType: this.sampleTypeOf(order),
-            currentLocation: '',
-            notes: '',
-          };
+          this.specimenForm = emptySpecimenForm(this.sampleTypeOf(order));
           this.loadSpecimens(order.id);
         },
         error: (err: { error?: { errors?: Record<string, string>; message?: string } }) => {

@@ -22,8 +22,14 @@
         appDateField
         [min]="lmpEarliest"
         [max]="today"
-        [(ngModel)]="lmpDate"
+        [ngModel]="lmpDate"
+        (ngModelChange)="onLmpTyped($event)"
       />
+      @if (lmpFromHistory()) {
+        <p class="field-hint" data-testid="pn-lmp-from-history">
+          {{ 'PRENATAL.LMP_FROM_HISTORY' | translate }}
+        </p>
+      }
     </div>
   </div>
   <div class="form-row">

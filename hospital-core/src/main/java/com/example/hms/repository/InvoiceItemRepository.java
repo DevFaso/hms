@@ -65,6 +65,10 @@ public interface InvoiceItemRepository extends JpaRepository<InvoiceItem, UUID> 
 
     /* ---------------------------------------------- insurer claims plan PR 1 (V383) */
 
+    /** The invoice of a line, without loading either: the invoice is locked before its line is read. */
+    @org.springframework.data.jpa.repository.Query("SELECT i.billingInvoice.id FROM InvoiceItem i WHERE i.id = :id")
+    java.util.Optional<UUID> findInvoiceIdOf(@org.springframework.data.repository.query.Param("id") UUID id);
+
     /** One line of one invoice at one hospital (another hospital's line answers as a missing one). */
     java.util.Optional<InvoiceItem> findByIdAndBillingInvoice_IdAndBillingInvoice_Hospital_Id(UUID id, UUID invoiceId,
                                                                                             UUID hospitalId);

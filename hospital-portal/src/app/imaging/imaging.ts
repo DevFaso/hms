@@ -856,7 +856,14 @@ export class ImagingComponent implements OnInit {
     this.load();
     this.loadAssignedHospitals();
     this.openOrderFromLink();
+    this.openReportFromLink();
     this.openCreateFromLink();
+  }
+
+  /** QA R117-D-03: `?report=<id>`, from the in-basket: the critical finding is read and acknowledged there. */
+  private openReportFromLink(): void {
+    const reportId = this.route?.snapshot?.queryParamMap?.get('report');
+    if (reportId) this.openReportById(reportId);
   }
 
   /** QA r97 (R97-05): the visit `?encounterId=` asked for, until the patient's visits are read. */
@@ -1144,7 +1151,8 @@ export class ImagingComponent implements OnInit {
    * QA R116 RT1-L1: the exam being ordered, which tells two studies apart when no region is given.
    * The one source of the exam's identity for both the duplicate preview and the request (Rex #1776):
    * QA D3450 / D3254, only an exam the catalogue still offers is named, so an order whose exam was
-   * withdrawn since is previewed and sent without it, and the server keeps the exam it was placed with.
+   * withdrawn since is previewed and sent without it, and the server keeps the exam it was placed with
+   * (the preview names the edited order, so it compares with that exam too).
    */
   private examOrdered(): { studyType?: string; catalogueItemId?: string } {
     return { studyType: this.form.studyType, catalogueItemId: this.pickedExam()?.id };
@@ -1375,7 +1383,7 @@ export class ImagingComponent implements OnInit {
         this.form.patientId,
         this.form.modality,
         this.form.bodyRegion,
-        this.examOrdered(),
+        this.editId ? { ...this.examOrdered(), editedOrderId: this.editId } : this.examOrdered(),
       )
       .subscribe({
         next: (found) => {

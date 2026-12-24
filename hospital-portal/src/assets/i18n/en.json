@@ -519,6 +519,7 @@
       "CONTINUES": "Continues her labour episode at {{hospital}}",
       "PREVIOUS_PARTOGRAPH": "Partograph at {{hospital}} before the transfer, read only",
       "CLOSED_TRANSFERRED": "Labour transferred to {{hospital}}",
+      "STAY_TO_CLOSE": "If she was admitted here, her stay is still open: a doctor must discharge it.",
       "CLOSED_LEFT": "She arrived at {{hospital}} without a handover; that hospital took over her labour"
     },
     "ARRIVAL": {
@@ -2214,6 +2215,8 @@
       "INVOICE_EMAILED": "Invoice sent by e-mail",
       "IMAGING_CRITICAL_ACKNOWLEDGED": "Critical imaging finding acknowledged",
       "LAB_CRITICAL_READ_BACK": "Critical lab value read back",
+      "MICRO_CULTURE_CREATED": "Microbiology culture recorded",
+      "MICRO_CULTURE_UPDATED": "Microbiology culture edited",
       "FAMILY_ACCESS_GRANTED": "Family access granted",
       "FAMILY_ACCESS_REVOKED": "Family access withdrawn"
     },
@@ -2418,6 +2421,7 @@
       "CROSS_HOSPITAL_READ_LAB": "Lab order of another hospital read by the performing laboratory",
       "CROSS_HOSPITAL_READ_LAB_RESULT": "Lab result of another hospital read by the performing laboratory",
       "CROSS_HOSPITAL_READ_DISPENSE_ALLERGIES": "Allergies recorded at another hospital read while dispensing",
+      "CROSS_HOSPITAL_READ_MEDICINE_CHECK": "An order of another hospital was shown by the medicine check",
       "CROSS_HOSPITAL_READ_DISPENSE_WEIGHT": "Weight recorded at another hospital read while dispensing",
       "CROSS_HOSPITAL_ANTIBODY_FLAG": "Allo-immunisation flag of another hospital read (transfusion safety, shown whatever the record-sharing choice)",
       "CROSS_HOSPITAL_SEVERE_REACTION": "Severe transfusion reaction recorded at another hospital read (transfusion safety, shown whatever the record-sharing choice)",
@@ -2445,6 +2449,7 @@
       "IMPERSONATION_ENDED": "Support session as {{user}} ended",
       "IMPERSONATION_ENDED_BECAUSE": "Support session as {{user}} ended ({{why}})",
       "ADMISSION_DISCHARGED": "Stay discharged",
+      "ADMISSION_DISCHARGED_ALERTS_OPEN": "Stay discharged with urgent alerts not acknowledged ({{count}}), confirmed by the discharging physician",
       "USER_ACTION_REFUSED": "User {{action}} refused: the caller may not administer this account",
       "USER_REGISTRATION_REFUSED": "User registration refused: the caller may not grant these roles",
       "OWN_EMAIL_VERIFIED": "Own email address verified",
@@ -5284,6 +5289,13 @@
     "COLLECT": "Record collection",
     "COLLECTED": "Collected",
     "COLLECTED_AT": "Collected at",
+    "BEFORE_ORDER": {
+      "LABEL": "Reason (collected before the order)",
+      "HINT": "This time is before the order. Say in a few words why (3 to 500 characters).",
+      "REQUIRED": "The sample was collected before the order: enter the reason (3 to 500 characters).",
+      "SHOWN": "Collected before the order: {{reason}}",
+      "TIME_HINT": "Left blank, the current time is recorded."
+    },
     "COLLECTED_DATE": "Collected Date",
     "COLLECT_SPECIMEN": "Collect specimen",
     "COMPLETED": "Completed",
@@ -9130,7 +9142,10 @@
         "SEVERE_HYPERTENSION": "Severe hypertension",
         "PHARMACY_BILLING_DEFERRAL": "Deferred pharmacy billing",
         "PHARMACY_PRICE_NEEDED": "Selling price to set",
-        "MEWS_ESCALATION": "Maternal early warning (MEWS)"
+        "MEWS_ESCALATION": "Maternal early warning (MEWS)",
+        "NURSE_HANDOFF": "Nursing handover",
+        "TRANSFUSION_EMERGENCY_REQUEST": "Emergency blood request",
+        "TRANSFUSION_REACTION_NOTICE": "Transfusion reaction"
       },
       "ORGANIZATION_TYPE": {
         "ACADEMIC_CENTER": "Academic Center",
@@ -11999,6 +12014,8 @@
     "openPlatformItem": "Open",
     "openImagingRequest": "Open the request",
     "openBloodBank": "Open the blood bank",
+    "openImagingReport": "Open the imaging report",
+    "openNurseStation": "Open the nurse station",
     "openNewbornRegistration": "Register the newborn",
     "platformRequest": {
       "open": "Write to the platform",
@@ -12132,6 +12149,9 @@
     "NO_APPROVALS": "No discharge requests",
     "NO_APPROVALS_HINT": "Requests submitted by nursing staff will appear here.",
     "NO_NURSE_SUMMARY": "No nurse summary provided",
+    "OPEN_ALERTS_TITLE": "Urgent alerts of this patient that nobody has acknowledged",
+    "OPEN_ALERTS_FAILED": "The open urgent alerts of this patient could not be read. Check them before the discharge.",
+    "OPEN_ALERTS_CONFIRM": "I have read these alerts and discharge the patient all the same",
     "NO_REGISTRATION": "No active hospital registration found for this patient",
     "NO_STAFF_CONTEXT": "Your staff profile or hospital context could not be resolved",
     "NO_SUMMARIES": "No discharge summaries",
@@ -12197,6 +12217,7 @@
     "ADD_PROBLEM": "Add diagnosis",
     "ADD_SECTION": "Add section",
     "ALLERGEN": "Allergen",
+    "ALLERGEN_HINT": "For a medicine, write its name or its family (ibuprofen, NSAID, penicillin): the prescription check reads this text.",
     "ALLERGEN_REQUIRED": "Allergen name is required",
     "ALLERGIES": "Allergies",
     "ALLERGIES_LOAD_ERROR": "Failed to load allergies",
@@ -14191,6 +14212,7 @@
     "GENERATE": "Generate schedule",
     "GENERATE_ERROR": "Failed to generate the schedule",
     "REQUIRED_FIELDS": "Patient and LMP date are required",
+    "LMP_FROM_HISTORY": "Taken from the patient's maternal history: check it before creating the schedule.",
     "SUPPLEMENTAL_WEEKS": "Supplemental visit weeks",
     "SUPPLEMENTAL_HINT": "e.g. 22, 30 (max 8)",
     "RESULT_TITLE": "Visit schedule",
@@ -15018,8 +15040,8 @@
     "LATE_ENTRY": "late entry"
   },
   "MICRO": {
-    "ORDERS_NONE_OPEN": "No open culture order. Only open orders of a test configured as a culture can take a culture report.",
-    "ORDERS_CULTURE_ONLY": "Only open orders of a test configured as a culture are listed.",
+    "ORDERS_NONE_OPEN": "No open culture order with a collected specimen. A culture report needs an open order of a test configured as a culture, with its specimen recorded.",
+    "ORDERS_CULTURE_ONLY": "Only open orders of a test configured as a culture, with a collected specimen, are listed.",
     "OTHER_REPORTS_EARLIER_MANY": "This order also has earlier reports:",
     "OTHER_REPORTS_EARLIER": "This order also has an earlier report:",
     "OTHER_REPORTS_LATER": "A later report exists for this order: read it before relying on this one.",
@@ -15823,6 +15845,9 @@
     "HANG_ERROR": "The transfusion could not be started",
     "REACTION_RECORDED": "Reaction recorded and transfusion stopped",
     "REACTION_ERROR": "The reaction could not be recorded",
+    "PREVIOUS_REACTIONS": "Previous transfusion reactions on record: check before any transfusion",
+    "PREVIOUS_REACTION": "{{type}}, {{severity}}, {{date}}",
+    "PREVIOUS_REACTION_ELSEWHERE": "{{type}}, {{severity}}, {{date}}, {{hospital}}",
     "PLATELET_O_TO_B": "Pending confirmation",
     "PLATELET_O_TO_B_DETAIL": "Group O platelets to a group B recipient. Permitted by this facility's protocol — this transfusion is not blocked or in question. The protocol excludes O platelets for A and AB recipients but not for B, and whether that difference is intended has not yet been confirmed with haematology. Raise it at the next review.",
     "CANCEL_REQUEST_CONFIRM": "Cancel the request",
@@ -19017,6 +19042,8 @@
     "OLDEST": "The oldest has been waiting for {{age}}",
     "OPEN_IN_BASKET": "Open the in-basket",
     "ACKNOWLEDGE": "Acknowledge",
+    "READ_IMAGING_REPORT": "Read and acknowledge the report",
+    "OPEN_BLOOD_BANK": "Open the blood bank",
     "AGE_DAYS": "{{days}} d {{hours}} h ({{date}})",
     "AGE_MINUTES": "{{minutes}} min",
     "AGE_HOURS": "{{hours}} h {{minutes}} min",

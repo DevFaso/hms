@@ -926,8 +926,15 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
     @Query("SELECT p FROM Patient p WHERE LOWER(p.user.username) = LOWER(CAST(:identifier AS string))")
     Optional<Patient> indexedFindByUsername(@Param("identifier") String identifier);
 
-    /** QA CX-002: patients per hospital, by the database (no record is read or decrypted to count it). */
-    @org.springframework.data.jpa.repository.Query("SELECT p.hospitalId AS ownerId, COUNT(p) AS total FROM Patient p WHERE p.hospitalId IS NOT NULL GROUP BY p.hospitalId")
+    /**
+     * QA CX-002: patients per hospital, by the database (no record is read or decrypted to count it).
+     * QA R117-P-01: by active registration, the definition of {@link #findByHospitalId}: a patient of three
+     * hospitals counts in each. {@code Patient.hospitalId} is only the first one they were registered at.
+     */
+    @Query("""
+        SELECT r.hospital.id AS ownerId, COUNT(DISTINCT p.id) AS total FROM Patient p
+        JOIN p.hospitalRegistrations r WHERE r.active = true GROUP BY r.hospital.id
+    """)
     java.util.List<PlatformCountRows.IdCount> countPerHospital();
 
     /** QA CX-002: registrations per calendar day of a window, {@code from} included, {@code to} excluded. */

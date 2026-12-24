@@ -51,7 +51,10 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
         },
         { provide: DepartmentLookupService, useValue: departments },
         { provide: AdmissionService, useValue: admissions },
-        { provide: DischargeService, useValue: { summaryForEncounter: () => of(null) } },
+        {
+          provide: DischargeService,
+          useValue: { summaryForEncounter: () => of(null), openAlerts: () => of([]) },
+        },
         { provide: PrescriptionService, useValue: { list: () => of([]) } },
         { provide: HospitalService, useValue: hospitals },
         { provide: StaffService, useValue: staff },

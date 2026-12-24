@@ -323,7 +323,11 @@
     "src/app/pharmacy/dispensing.html::rx.route",
     "src/app/prescriptions/prescriptions.html::verifyTarget()?.route",
     "src/app/prescriptions/prescriptions.html::reauthRx.route",
-    "src/app/prescriptions/prescriptions.html::reauthRx.overrideReason"
+    "src/app/prescriptions/prescriptions.html::reauthRx.overrideReason",
+    "src/app/lab/lab-results/lab-results.html::r.specimenCollectedBeforeOrderReason",
+    "src/app/lab/lab.html::step.beforeOrderReason",
+    "src/app/lab/lab.html::s.collectedBeforeOrderReason",
+    "src/app/patients/micro/micro-tab.component.html::culture.collectedBeforeOrderReason"
   ],
   "reasons": {
     "src/app/maternity/labor-tab.html::episode.incomingTransferReason": "R107-10: LaborMapper reads the linked episode’s transferReason, the free text entered by the clinician at transfer or arrival.",
@@ -381,6 +385,10 @@
     "src/app/pharmacy/dispensing.html::rx.route": "QA R101-02: WorkQueuePrescriptionDTO.route is rendered through | medicationRoute (MedicationRoutePipe, the portal’s shared route vocabulary, QA D950), which the scan does not read as a label pipe. Not a raw render.",
     "src/app/prescriptions/prescriptions.html::verifyTarget()?.route": "QA R101-02: PrescriptionResponseDTO.route is rendered through | medicationRoute (MedicationRoutePipe, the portal’s shared route vocabulary, QA D950), which the scan does not read as a label pipe; as on the prescription detail row. Not a raw render.",
     "src/app/prescriptions/prescriptions.html::reauthRx.route": "QA R101-02: PrescriptionResponseDTO.route is rendered through | medicationRoute (MedicationRoutePipe, the portal’s shared route vocabulary, QA D950), which the scan does not read as a label pipe; as on the prescription detail row. Not a raw render.",
-    "src/app/prescriptions/prescriptions.html::reauthRx.overrideReason": "QA R101-02: PrescriptionResponseDTO.overrideReason is the free-text clinical reason the prescriber typed in prescriptions.html (form.overrideReason, at least 10 characters) when overriding a critical alert; the signature dialog shows it as typed, as the detail row (rx.overrideReason) and the verification dialog already do. Not a wire token."
+    "src/app/prescriptions/prescriptions.html::reauthRx.overrideReason": "QA R101-02: PrescriptionResponseDTO.overrideReason is the free-text clinical reason the prescriber typed in prescriptions.html (form.overrideReason, at least 10 characters) when overriding a critical alert; the signature dialog shows it as typed, as the detail row (rx.overrideReason) and the verification dialog already do. Not a wire token.",
+    "src/app/lab/lab-results/lab-results.html::r.specimenCollectedBeforeOrderReason": "Free text: why a sample was collected before its order was entered, 3 to 500 characters typed in the specimen or culture form and stored as typed (LabResultResponseDTO). Not a wire token.",
+    "src/app/lab/lab.html::step.beforeOrderReason": "Free text: why a sample was collected before its order was entered, 3 to 500 characters typed in the specimen or culture form and stored as typed (LabSpecimenResponseDTO, through the timeline step). Not a wire token.",
+    "src/app/lab/lab.html::s.collectedBeforeOrderReason": "Free text: why a sample was collected before its order was entered, 3 to 500 characters typed in the specimen or culture form and stored as typed (LabSpecimenResponseDTO). Not a wire token.",
+    "src/app/patients/micro/micro-tab.component.html::culture.collectedBeforeOrderReason": "Free text: why a sample was collected before its order was entered, 3 to 500 characters typed in the specimen or culture form and stored as typed (MicroCultureResponseDTO). Not a wire token."
   }
 }

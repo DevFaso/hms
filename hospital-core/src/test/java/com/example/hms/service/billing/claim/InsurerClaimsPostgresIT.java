@@ -850,6 +850,40 @@ class InsurerClaimsPostgresIT {
             .as("the refused credit note changed nothing").isEqualByComparingTo("5000");
     }
 
+    @Test
+    @DisplayName("QA R117-M-01: a credit note that moves the insurer's share, and a cancellation, close the open share "
+        + "with who decided it; the database refused both")
+    void anOpenShareIsReplacedOrCancelledWithItsDecision() {
+        UUID payerM = payer(hospitalA, "Mutuelle M01");
+        UUID planM = plan(hospitalA, payerM);
+        Issued credited = issued("Avoir", planM, NOVEMBER, "5000", "20000");
+        BigDecimal before = money("SELECT amount FROM billing.invoice_payer_shares WHERE id = ?", credited.share());
+        tx.executeWithoutResult(status -> {
+            BillingInvoice entity = invoices.findLockedById(credited.invoice()).orElseThrow();
+            jdbc.update("UPDATE billing.invoice_items SET unit_price = 1000, total_price = 1000 "
+                + "WHERE billing_invoice_id = ? AND total_price = 20000", credited.invoice());
+            coverage.recomputeAfterLineChange(entity, accountant);
+            invoices.save(entity);
+        });
+        assertThat(text("SELECT status FROM billing.invoice_payer_shares WHERE id = ?", credited.share()))
+            .isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForObject("SELECT decided_by FROM billing.invoice_payer_shares WHERE id = ?",
+            UUID.class, credited.share())).isEqualTo(accountant);
+        assertThat(money("SELECT amount FROM billing.invoice_payer_shares WHERE invoice_id = ? AND status = 'OPEN'",
+            credited.invoice())).isLessThan(before);
+
+        Issued cancelled = issued("Annulee", planM, NOVEMBER, "5000");
+        tx.executeWithoutResult(status -> {
+            BillingInvoice entity = invoices.findLockedById(cancelled.invoice()).orElseThrow();
+            coverage.cancelWithInvoice(entity, accountant);
+            invoices.save(entity);
+        });
+        assertThat(text("SELECT status FROM billing.invoice_payer_shares WHERE id = ?", cancelled.share()))
+            .isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForObject("SELECT decided_by FROM billing.invoice_payer_shares WHERE id = ?",
+            UUID.class, cancelled.share())).isEqualTo(accountant);
+    }
+
     private static void awaitQuietly(CountDownLatch latch) {
         try {
             if (!latch.await(30, TimeUnit.SECONDS)) {

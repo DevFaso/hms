@@ -72,4 +72,11 @@ public interface ImagingOrderService {
     List<ImagingOrderDuplicateMatchDTO> previewDuplicatesOfExam(UUID patientId, UUID hospitalId, ImagingModality modality,
                                                                 String bodyRegion, String studyType, UUID catalogueItemId,
                                                                 Integer lookbackDays);
+
+    /**
+     * Rex #1776: the catalogue exam an edit of this order keeps when it names none and leaves the study's name
+     * as it was (an exam withdrawn since included), so the preview compares what the edit will store. Null when
+     * no order is named, when it is not at the caller's hospital, or when the study was renamed.
+     */
+    UUID examKeptByEdit(UUID editedOrderId, String studyType);
 }

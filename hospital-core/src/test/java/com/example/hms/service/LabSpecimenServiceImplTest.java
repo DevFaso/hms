@@ -128,6 +128,29 @@ class LabSpecimenServiceImplTest {
         verify(labSpecimenRepository, never()).save(any());
     }
 
+    /** Owner decision: a sample drawn before its order was entered is accepted with the reason, which is kept. */
+    @Test
+    void createSpecimen_collectedBeforeOrder_isAcceptedWithItsReason() {
+        labOrder.setOrderDatetime(java.time.LocalDateTime.now());
+        java.time.LocalDateTime collectedAt = java.time.LocalDateTime.now().minusHours(2);
+        LabSpecimenRequestDTO request = LabSpecimenRequestDTO.builder()
+            .labOrderId(labOrderId)
+            .specimenType("BLOOD")
+            .collectedAt(collectedAt)
+            .collectedBeforeOrderReason("  Drawn on arrival  ")
+            .build();
+        when(labOrderRepository.findById(labOrderId)).thenReturn(Optional.of(labOrder));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(labSpecimenRepository.save(any(LabSpecimen.class))).thenAnswer(call -> call.getArgument(0));
+
+        service.createSpecimen(request, Locale.ENGLISH);
+
+        org.mockito.ArgumentCaptor<LabSpecimen> saved = org.mockito.ArgumentCaptor.forClass(LabSpecimen.class);
+        verify(labSpecimenRepository).save(saved.capture());
+        assertThat(saved.getValue().getCollectedAt()).isEqualTo(collectedAt);
+        assertThat(saved.getValue().getCollectedBeforeOrderReason()).isEqualTo("Drawn on arrival");
+    }
+
     /**
      * R116 RT2-L5: a collection one minute before the order (09:09 on an order placed at 09:10) is refused too;
      * the five minutes of tolerance once allowed here let it stand.

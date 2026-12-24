@@ -36,6 +36,10 @@ public class LabSpecimenRequestDTO {
     /** Timestamp when the specimen was collected. Defaults to now if absent. */
     private LocalDateTime collectedAt;
 
+    /** Why the sample was collected before the order was entered (3 to 500 characters); asked for only then. */
+    @jakarta.validation.constraints.Size(max = 500, message = "{lab.specimen.beforeOrderReasonLength}")
+    private String collectedBeforeOrderReason;
+
     /** Additional free-text notes (VARCHAR(2048)). */
     @jakarta.validation.constraints.Size(max = 2048, message = "{lab.specimen.notesTooLong}")
     private String notes;

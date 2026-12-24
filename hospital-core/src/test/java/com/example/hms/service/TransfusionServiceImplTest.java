@@ -3246,4 +3246,70 @@ class TransfusionServiceImplTest {
             .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
         verify(requestRepository, never()).save(any());
     }
+
+    // ── QA R117: who is told, and the earlier reactions ─────────────────
+
+    private com.example.hms.service.transfusion.BloodBankNotices bloodBankNotices() {
+        com.example.hms.service.transfusion.BloodBankNotices notices =
+            mock(com.example.hms.service.transfusion.BloodBankNotices.class);
+        service.setBloodBankNotices(notices);
+        return notices;
+    }
+
+    @Test
+    void r117_anEmergencyRequestTellsTheBloodBank_aRoutineOneDoesNot() {
+        com.example.hms.service.transfusion.BloodBankNotices notices = bloodBankNotices();
+
+        service.createRequest(anEmergencyRequest().build());
+
+        verify(notices).emergencyRequested(any(TransfusionRequest.class));
+
+        TransfusionRequestRequestDTO routine = anEmergencyRequest().urgency(TransfusionUrgency.ROUTINE).build();
+        when(bloodGroupRepository.findByPatient_IdAndHospital_IdAndSupersededFalse(patientId, hospitalId))
+            .thenReturn(Optional.of(group(AboGroup.A, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE)));
+        service.createRequest(routine);
+
+        verify(notices).emergencyRequested(any(TransfusionRequest.class));
+    }
+
+    @Test
+    void r117_aBagOutOrACancellationAnswersTheEmergencyNotice() {
+        com.example.hms.service.transfusion.BloodBankNotices notices = bloodBankNotices();
+        TransfusionRequest req = request(group(AboGroup.O, RhFactor.NEGATIVE, AntibodyScreenResult.NEGATIVE),
+            TransfusionUrgency.EMERGENCY);
+        req.setId(UUID.randomUUID());
+        when(requestRepository.findById(req.getId())).thenReturn(Optional.of(req));
+
+        service.cancelRequest(req.getId(), "Patient stabilised");
+
+        verify(notices).emergencyAnswered(req.getId());
+    }
+
+    @Test
+    void r117_aReactionTellsTheBloodBankAndTheDoctors_andItsFailureKeepsTheReaction() {
+        com.example.hms.service.transfusion.BloodBankNotices notices = bloodBankNotices();
+        org.mockito.Mockito.doThrow(new IllegalStateException("down")).when(notices).reactionRecorded(any());
+        TransfusionAdministration running = running();
+
+        assertThat(service.recordReaction(running.getId(), reactionNow())).isNotNull();
+
+        verify(notices).reactionRecorded(any(TransfusionReaction.class));
+    }
+
+    @Test
+    void r117_theEarlierReactionsAreOnTheRequestTheBagIsIssuedFrom() {
+        com.example.hms.service.transfusion.SevereTransfusionReactionLookup lookup =
+            mock(com.example.hms.service.transfusion.SevereTransfusionReactionLookup.class);
+        var earlier = List.of(new com.example.hms.payload.dto.transfusion.PreviousReactionDTO(
+            com.example.hms.enums.TransfusionReactionType.ALLERGIC,
+            com.example.hms.enums.TransfusionReactionSeverity.MILD, LocalDateTime.now().minusDays(1), null));
+        when(lookup.previousAt(patientId, hospitalId)).thenReturn(earlier);
+        service.setSevereReactions(lookup);
+        TransfusionRequest req = request(group(AboGroup.O, RhFactor.NEGATIVE, AntibodyScreenResult.NEGATIVE),
+            TransfusionUrgency.ROUTINE);
+        req.setId(UUID.randomUUID());
+        when(requestRepository.findById(req.getId())).thenReturn(Optional.of(req));
+
+        assertThat(service.getRequest(req.getId()).getPreviousReactions()).isEqualTo(earlier);
+    }
 }

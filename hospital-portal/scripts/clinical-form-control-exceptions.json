@@ -753,6 +753,11 @@
     "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "create-notes"
   },
+  "src/app/micro/microbiology.html::textarea::bce1f2dd0e954ead4d91::0": {
+    "reason": "Existing module-specific control styling supplies padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve this established field layout rather than applying a second visual skin.",
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
+    "control": "create-before-order"
+  },
   "src/app/micro/microbiology.html::input::a8570f71a90a5224afd2::0": {
     "reason": "Existing module-specific control styling supplies padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
@@ -1356,7 +1361,7 @@
     "evidence": [".restriction-card input"],
     "control": "restriction-reason"
   },
-  "src/app/patients/patient-list.html::select::428fcd1f1a0012080aed::0": {
+  "src/app/patients/patient-list.html::select::6ee67e55df226c35f89f::0": {
     "reason": "Existing module-specific control styling supplies padding via select. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": ["select"],
     "control": "directoryHospital"

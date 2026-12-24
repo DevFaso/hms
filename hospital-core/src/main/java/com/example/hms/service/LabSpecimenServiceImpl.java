@@ -86,11 +86,11 @@ public class LabSpecimenServiceImpl implements LabSpecimenService {
         }
 
         // QA D637 / R116 RT2-L5: a specimen cannot be collected before the test was ordered. The
-        // five minutes once tolerated here let « Prélevée 09:09 » stand under « Demandée 09:10 »; a
-        // collection the portal records is stamped by the server, so it never predates its order.
+        // five minutes once tolerated here let « Prélevée 09:09 » stand under « Demandée 09:10 ».
+        // Owner decision: one drawn first is accepted with the reason, kept and shown beside the time.
         LocalDateTime collectedAt = request.getCollectedAt() != null ? request.getCollectedAt() : LocalDateTime.now(ZoneId.systemDefault());
-        com.example.hms.service.support.OrderTimeline.refuseBeforeOrder(collectedAt, labOrder.getOrderDatetime(),
-            "collectedAt", "lab.specimen.collectedBeforeOrder");
+        String beforeOrderReason = com.example.hms.service.support.OrderTimeline.reasonBeforeOrder(collectedAt,
+            labOrder.getOrderDatetime(), request.getCollectedBeforeOrderReason());
         // QA D649: nor in the future - a collection 48 h ahead was accepted and
         // then blocked every result on the order (a result cannot predate it).
         if (collectedAt.isAfter(LocalDateTime.now(ZoneId.systemDefault()).plus(COLLECTION_SKEW))) {
@@ -108,6 +108,7 @@ public class LabSpecimenServiceImpl implements LabSpecimenService {
             .specimenType(request.getSpecimenType())
             .currentLocation(request.getCurrentLocation())
             .collectedAt(collectedAt)
+            .collectedBeforeOrderReason(beforeOrderReason)
             .collectedById(roleValidator.getCurrentUserId())
             .status(LabSpecimenStatus.COLLECTED)
             .notes(request.getNotes())

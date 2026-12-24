@@ -77,6 +77,8 @@ public class TransfusionRequestResponseDTO {
     private com.example.hms.enums.VitalUrgencyLevel vitalUrgencyLevel;
     private String vitalUrgencyReason;
     private Boolean preTransfusionSampleDrawn;
+    /** QA R117: the patient's earlier transfusion reactions, the newest first; null on a list row. */
+    private List<PreviousReactionDTO> previousReactions;
 
     private List<BloodUnitResponseDTO> units;
     private List<CrossmatchResponseDTO> crossmatches;

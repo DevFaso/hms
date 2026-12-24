@@ -122,6 +122,7 @@
           [placeholder]="'RECEPTION.FILTER_PROVIDER' | translate"
           [ngModel]="staffQuery()"
           (ngModelChange)="onStaffQueryChange($event)"
+          (focus)="staffListDismissed.set(false)"
           [appListEscape]="staffListShown()"
           (listEscape)="staffListDismissed.set(true)"
           autocomplete="off"

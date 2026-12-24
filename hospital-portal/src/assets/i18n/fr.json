@@ -519,6 +519,7 @@
       "CONTINUES": "Suite de son épisode de travail à {{hospital}}",
       "PREVIOUS_PARTOGRAPH": "Partogramme à {{hospital}} avant le transfert, lecture seule",
       "CLOSED_TRANSFERRED": "Travail transféré vers {{hospital}}",
+      "STAY_TO_CLOSE": "Si elle était hospitalisée ici, son séjour reste ouvert : un médecin doit le clôturer.",
       "CLOSED_LEFT": "Elle est arrivée à {{hospital}} sans transmission ; cet hôpital a repris son travail"
     },
     "ARRIVAL": {
@@ -2212,6 +2213,8 @@
       "INVOICE_EMAILED": "Envoi de la facture par e-mail",
       "IMAGING_CRITICAL_ACKNOWLEDGED": "Résultat d’imagerie critique pris en compte",
       "LAB_CRITICAL_READ_BACK": "Valeur critique de laboratoire relue",
+      "MICRO_CULTURE_CREATED": "Culture microbiologique enregistrée",
+      "MICRO_CULTURE_UPDATED": "Culture microbiologique modifiée",
       "FAMILY_ACCESS_GRANTED": "Accès famille accordé",
       "FAMILY_ACCESS_REVOKED": "Accès famille retiré"
     },
@@ -2416,6 +2419,7 @@
       "CROSS_HOSPITAL_READ_LAB": "Demande d’analyses d’un autre hôpital consultée par le laboratoire exécutant",
       "CROSS_HOSPITAL_READ_LAB_RESULT": "Résultat d’analyses d’un autre hôpital consulté par le laboratoire exécutant",
       "CROSS_HOSPITAL_READ_DISPENSE_ALLERGIES": "Allergies d’un autre hôpital consultées lors d’une dispensation",
+      "CROSS_HOSPITAL_READ_MEDICINE_CHECK": "Prescription d’un autre hôpital signalée par le contrôle des médicaments",
       "CROSS_HOSPITAL_READ_DISPENSE_WEIGHT": "Poids d’un autre hôpital consulté lors d’une dispensation",
       "CROSS_HOSPITAL_ANTIBODY_FLAG": "Alerte d’allo-immunisation d’un autre hôpital consultée (sécurité transfusionnelle, affichée quel que soit le choix de partage du dossier)",
       "CROSS_HOSPITAL_SEVERE_REACTION": "Réaction transfusionnelle grave d’un autre hôpital consultée (sécurité transfusionnelle, affichée quel que soit le choix de partage du dossier)",
@@ -2443,6 +2447,7 @@
       "IMPERSONATION_ENDED": "Session de support en tant que {{user}} terminée",
       "IMPERSONATION_ENDED_BECAUSE": "Session de support en tant que {{user}} terminée ({{why}})",
       "ADMISSION_DISCHARGED": "Sortie d’hospitalisation enregistrée",
+      "ADMISSION_DISCHARGED_ALERTS_OPEN": "Sortie d’hospitalisation enregistrée avec des alertes urgentes non acquittées ({{count}}), confirmée par le médecin",
       "USER_ACTION_REFUSED": "Refus de {{action}} de l’utilisateur : l’auteur ne peut pas administrer ce compte",
       "USER_REGISTRATION_REFUSED": "Création d’utilisateur refusée : l’auteur ne peut pas attribuer ces rôles",
       "OWN_EMAIL_VERIFIED": "Adresse e-mail personnelle vérifiée",
@@ -5284,6 +5289,13 @@
     "COLLECT": "Enregistrer le prélèvement",
     "COLLECTED": "Prélevé",
     "COLLECTED_AT": "Prélevé le",
+    "BEFORE_ORDER": {
+      "LABEL": "Motif (prélevé avant la demande)",
+      "HINT": "Cette heure précède la demande. Indiquez pourquoi en quelques mots (3 à 500 caractères).",
+      "REQUIRED": "L’échantillon a été prélevé avant la demande : indiquez le motif (3 à 500 caractères).",
+      "SHOWN": "Prélevé avant la demande : {{reason}}",
+      "TIME_HINT": "Laissée vide, l’heure actuelle est enregistrée."
+    },
     "COLLECTED_DATE": "Date de prélèvement",
     "COLLECT_SPECIMEN": "Prélever un échantillon",
     "COMPLETED": "Terminé",
@@ -9096,7 +9108,10 @@
         "SEVERE_HYPERTENSION": "Hypertension sévère",
         "PHARMACY_BILLING_DEFERRAL": "Paiement différé en pharmacie",
         "PHARMACY_PRICE_NEEDED": "Prix de vente à fixer",
-        "MEWS_ESCALATION": "Alerte précoce maternelle (MEWS)"
+        "MEWS_ESCALATION": "Alerte précoce maternelle (MEWS)",
+        "NURSE_HANDOFF": "Transmission infirmière",
+        "TRANSFUSION_EMERGENCY_REQUEST": "Demande de sang en urgence",
+        "TRANSFUSION_REACTION_NOTICE": "Réaction transfusionnelle"
       },
       "ORGANIZATION_TYPE": {
         "ACADEMIC_CENTER": "Centre universitaire",
@@ -11999,6 +12014,8 @@
     "openPlatformItem": "Ouvrir",
     "openImagingRequest": "Ouvrir la demande",
     "openBloodBank": "Ouvrir la banque de sang",
+    "openImagingReport": "Ouvrir le compte rendu d’imagerie",
+    "openNurseStation": "Ouvrir le poste infirmier",
     "openNewbornRegistration": "Enregistrer le nouveau-né",
     "platformRequest": {
       "open": "Écrire à la plateforme",
@@ -12132,6 +12149,9 @@
     "NO_APPROVALS": "Aucune demande de sortie",
     "NO_APPROVALS_HINT": "Les demandes soumises par le personnel infirmier apparaîtront ici.",
     "NO_NURSE_SUMMARY": "Aucun résumé infirmier fourni",
+    "OPEN_ALERTS_TITLE": "Alertes urgentes de ce patient que personne n’a acquittées",
+    "OPEN_ALERTS_FAILED": "Les alertes urgentes en cours de ce patient n’ont pas pu être lues. Vérifiez-les avant la sortie.",
+    "OPEN_ALERTS_CONFIRM": "J’ai lu ces alertes et je prononce la sortie malgré tout",
     "NO_REGISTRATION": "Aucune inscription hospitalière active trouvée pour ce patient",
     "NO_STAFF_CONTEXT": "Votre profil personnel ou contexte hospitalier n’a pas pu être résolu",
     "NO_SUMMARIES": "Aucun compte rendu de sortie",
@@ -12197,6 +12217,7 @@
     "ADD_PROBLEM": "Ajouter un diagnostic",
     "ADD_SECTION": "Ajouter une section",
     "ALLERGEN": "Allergène",
+    "ALLERGEN_HINT": "Pour un médicament, écrivez son nom ou sa famille (ibuprofène, anti-inflammatoire, pénicilline) : le contrôle des prescriptions lit ce texte.",
     "ALLERGEN_REQUIRED": "Le nom de l’allergène est requis",
     "ALLERGIES": "Allergies",
     "ALLERGIES_LOAD_ERROR": "Échec du chargement des allergies",
@@ -14191,6 +14212,7 @@
     "GENERATE": "Générer le calendrier",
     "GENERATE_ERROR": "Échec de la génération du calendrier",
     "REQUIRED_FIELDS": "La patiente et la date des dernières règles sont requises",
+    "LMP_FROM_HISTORY": "Reprise de l’historique maternel de la patiente : à vérifier avant de créer le calendrier.",
     "SUPPLEMENTAL_WEEKS": "Semaines de consultations supplémentaires",
     "SUPPLEMENTAL_HINT": "ex. 22, 30 (max 8)",
     "RESULT_TITLE": "Calendrier des consultations",
@@ -15018,8 +15040,8 @@
     "LATE_ENTRY": "saisie tardive"
   },
   "MICRO": {
-    "ORDERS_NONE_OPEN": "Aucune demande de culture ouverte. Seule une demande ouverte d’un examen configuré en culture peut recevoir un rapport de culture.",
-    "ORDERS_CULTURE_ONLY": "Seules les demandes ouvertes d’un examen configuré en culture sont proposées.",
+    "ORDERS_NONE_OPEN": "Aucune demande de culture ouverte et prélevée. Un rapport de culture demande une demande ouverte d’un examen configuré en culture, dont le prélèvement est enregistré.",
+    "ORDERS_CULTURE_ONLY": "Seules les demandes ouvertes et prélevées d’un examen configuré en culture sont proposées.",
     "OTHER_REPORTS_EARLIER_MANY": "Cette demande a aussi des comptes rendus plus anciens :",
     "OTHER_REPORTS_EARLIER": "Cette demande a aussi un compte rendu plus ancien :",
     "OTHER_REPORTS_LATER": "Un compte rendu plus récent existe pour cette demande : lisez-le avant de vous fier à celui-ci.",
@@ -15823,6 +15845,9 @@
     "HANG_ERROR": "La transfusion n’a pas pu être démarrée",
     "REACTION_RECORDED": "Réaction enregistrée, transfusion arrêtée",
     "REACTION_ERROR": "La réaction n’a pas pu être enregistrée",
+    "PREVIOUS_REACTIONS": "Réactions transfusionnelles antérieures au dossier : à vérifier avant toute transfusion",
+    "PREVIOUS_REACTION": "{{type}}, {{severity}}, {{date}}",
+    "PREVIOUS_REACTION_ELSEWHERE": "{{type}}, {{severity}}, {{date}}, {{hospital}}",
     "PLATELET_O_TO_B": "Confirmation attendue",
     "PLATELET_O_TO_B_DETAIL": "Plaquettes de groupe O pour un receveur de groupe B. Autorisé par le protocole de cet établissement — cette transfusion n’est ni bloquée ni remise en cause. Le protocole exclut les plaquettes O pour les receveurs A et AB mais pas pour les receveurs B ; le caractère intentionnel de cette différence n’a pas encore été confirmé avec l’hématologie. À soulever lors de la prochaine revue.",
     "CANCEL_REQUEST_CONFIRM": "Annuler la demande",
@@ -19017,6 +19042,8 @@
     "OLDEST": "La plus ancienne attend depuis {{age}}",
     "OPEN_IN_BASKET": "Ouvrir la boîte de réception",
     "ACKNOWLEDGE": "Acquitter",
+    "READ_IMAGING_REPORT": "Lire et acquitter le compte rendu",
+    "OPEN_BLOOD_BANK": "Ouvrir la banque de sang",
     "AGE_MINUTES": "{{minutes}} min",
     "AGE_HOURS": "{{hours}} h {{minutes}} min",
     "MARK_ONE": "{{count}} alerte urgente non acquittée, en attente depuis {{age}}",

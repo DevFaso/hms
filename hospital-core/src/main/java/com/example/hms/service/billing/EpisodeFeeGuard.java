@@ -6,12 +6,15 @@ import com.example.hms.exception.BusinessException;
 import com.example.hms.model.BillingInvoice;
 import com.example.hms.model.Encounter;
 import com.example.hms.model.InvoiceItem;
+import com.example.hms.repository.AdmissionRepository;
 import com.example.hms.repository.BillingInvoiceRepository;
 import com.example.hms.repository.EncounterRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
 
@@ -21,9 +24,10 @@ import java.util.function.Predicate;
  * not cancelled, deleted or moved to another visit, and its consultation line is not removed or rewritten, until the
  * one that relied on it bills a consultation itself: else nobody pays the fee.
  *
- * <p><b>Locking.</b> {@link #lockVisitOf} takes the row lock of the visit the fee is on, the one the decision takes
- * before it reads that visit's invoices. It comes before the invoice's own lock, the order a checkout uses. Whichever
- * runs second sees what the first one wrote.
+ * <p><b>Locking.</b> {@link #lockVisitOf} takes the row locks a checkout takes, in its order: the admission of the
+ * episode, the visit the invoice bills, then the visit whose fee that one relied on. They come before the invoice's
+ * own lock. Whichever runs second sees what the first one wrote: an invoice cancelled on one visit and a consultation
+ * removed on the other at the same moment meet on the visit they share.
  *
  * <p>{@code EpisodeFeeGuardCoverageTest} fails when an invoice is cancelled, or a line taken off, without asking here.
  */
@@ -42,6 +46,7 @@ public class EpisodeFeeGuard {
     static final String EMERGENCY_RELIED_ON_ISSUED_KEY = "billing.invoice.emergencyVisitReliedOnIssued";
     static final String EMERGENCY_RELIED_ON_NO_INVOICE_KEY = "billing.invoice.emergencyVisitReliedOnNoInvoice";
 
+    private final AdmissionRepository admissionRepository;
     private final EncounterRepository encounterRepository;
     private final BillingInvoiceRepository invoiceRepository;
     private final ConsultationFeeDecision consultationFee;
@@ -49,15 +54,38 @@ public class EpisodeFeeGuard {
     /**
      * Locks the visit this invoice bills, until the caller's transaction ends. Called before the invoice is read, so
      * with the caller's hospital ({@code null} only for a super-admin in global view): the invoice of another hospital
-     * locks nothing.
+     * locks nothing. An invoice moved to another visit while this waited is a conflict (409, nothing written): locking
+     * the new visit as well would take the locks out of order. Once the visit is locked the invoice cannot leave it.
      */
     public void lockVisitOf(UUID invoiceId, UUID actingHospitalId) {
-        (actingHospitalId == null ? invoiceRepository.findEncounterIdOf(invoiceId)
-            : invoiceRepository.findEncounterIdOf(invoiceId, actingHospitalId)).ifPresent(encounterRepository::lockById);
+        Optional<UUID> visit = visitOf(invoiceId, actingHospitalId);
+        if (visit.isEmpty()) {
+            return;
+        }
+        encounterRepository.findEpisodeAdmissionIdOf(visit.get()).ifPresent(admissionRepository::lockById);
+        encounterRepository.lockById(visit.get());
+        encounterRepository.findConsultationFeeVisitIdOf(visit.get()).ifPresent(encounterRepository::lockById);
+        if (!visit.equals(visitOf(invoiceId, actingHospitalId))) {
+            throw new OptimisticLockingFailureException("The invoice was moved to another visit meanwhile");
+        }
+    }
+
+    private Optional<UUID> visitOf(UUID invoiceId, UUID actingHospitalId) {
+        return actingHospitalId == null ? invoiceRepository.findEncounterIdOf(invoiceId)
+            : invoiceRepository.findEncounterIdOf(invoiceId, actingHospitalId);
+    }
+
+    /** Taken already by lockVisitOf, unless the invoice had no visit then and was given one since. */
+    private void lockJudgedVisit(BillingInvoice invoice) {
+        if (invoice.getEncounter() != null && invoice.getEncounter().getId() != null) {
+            encounterRepository.lockById(invoice.getEncounter().getId());
+        }
     }
 
     /** The invoice is about to be cancelled, deleted, or moved off its visit. */
     public void requireInvoiceNotReliedOn(BillingInvoice invoice) {
+        // Before any invoice of the visit is read.
+        lockJudgedVisit(invoice);
         if (!isConsultationOn(invoice) && anotherInvoiceStands(invoice)) {
             // An emergency visit is the reason by being invoiced (rule 6): one live invoice of it is enough.
             return;
@@ -87,21 +115,24 @@ public class EpisodeFeeGuard {
 
     /** The consultation line is about to be removed, or no longer bills a consultation. */
     public void requireLineNotReliedOn(InvoiceItem removed, BillingInvoice invoice) {
+        lockJudgedVisit(invoice);
         // A line being rewritten no longer reads as one: the caller says it was.
         requireNotReliedOn(invoice, true, line -> line.getId() != null && line.getId().equals(removed.getId()));
     }
 
     /**
      * Whether removing the line leaves the episode with no consultation billed at all: this visit replaced the fee of
-     * another one (V742), whose invoice no longer has it, and no other line here is one. Allowed, with a warning to the
-     * cashier and a mark in the audit (review of #1775): refusing it would leave a wrong invoice with no way out.
+     * another one (V742), whose invoice no longer has it, and no other line here or on another visit of the episode is
+     * one. Allowed, with a warning to the cashier and a mark in the audit (review of #1775): refusing it would leave a
+     * wrong invoice with no way out.
      */
     public boolean isLastOfTheEpisode(InvoiceItem line, BillingInvoice invoice) {
         Encounter visit = invoice.getEncounter();
         return visit != null && visit.getConsultationFeeVisitId() != null && isConsultation(line, invoice)
             && !consultationFee.carriesALine(visit.getConsultationFeeVisitId(), other -> isConsultation(other, invoice))
             && !consultationFee.carriesALine(visit.getId(), other -> !java.util.Objects.equals(other.getId(), line.getId())
-                && isConsultation(other, invoice));
+                && isConsultation(other, invoice))
+            && !consultationFee.anotherMemberCarriesTheFee(visit);
     }
 
     private void requireNotReliedOn(BillingInvoice invoice, boolean consultation, Predicate<InvoiceItem> goes) {
@@ -109,8 +140,6 @@ public class EpisodeFeeGuard {
         if (visit == null || visit.getId() == null || invoice.getHospital() == null || invoice.isCheckInCopay()) {
             return;
         }
-        // Taken already by lockVisitOf, unless the invoice was moved to this visit while that call waited.
-        encounterRepository.lockById(visit.getId());
         UUID hospitalId = invoice.getHospital().getId();
         List<Encounter> waiting = encounterRepository
             .findByConsultationFeeVisitIdAndHospital_Id(visit.getId(), hospitalId).stream()

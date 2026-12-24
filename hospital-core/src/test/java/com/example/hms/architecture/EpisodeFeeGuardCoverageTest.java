@@ -74,9 +74,35 @@ class EpisodeFeeGuardCoverageTest {
             "episodeFee.lockVisitOf(", "episodeFee.requireInvoiceNotReliedOn(", "invoiceRepository.deleteById(");
         String lines = code("service/InvoiceItemServiceImpl.java");
         assertThat(SourceScan.methodBody(lines, "updateInvoiceItem")).containsSubsequence(
-            "episodeFee.lockVisitOf(", "episodeFee.requireLineNotReliedOn(", "invoiceItemRepository.save(");
-        assertThat(lines).containsSubsequence("episodeFee.requireLineNotReliedOn(", "recordRemoval(item, invoice, reason)",
+            "invoiceToWrite(", "episodeFee.requireLineNotReliedOn(", "invoiceItemRepository.save(");
+        assertThat(SourceScan.methodBody(lines, "createInvoiceItem")).containsSubsequence(
+            "invoiceToWrite(", "invoiceItemRepository.save(");
+        assertThat(SourceScan.methodBody(lines, "invoiceToWrite")).as("locked, then read").containsSubsequence(
+            "episodeFee.lockVisitOf(", "findLockedAtHospital(");
+        String removal = lines.substring(lines.indexOf("deleteInvoiceItem(UUID id, String"));
+        for (String write : java.util.List.of(SourceScan.methodBody(lines, "updateInvoiceItem"),
+                removal.substring(0, removal.indexOf("recordRemoval(item")))) {
+            assertThat(write).as("a line is read once its invoice is locked")
+                .containsSubsequence("invoiceOf(id)", "invoiceToWrite(", "lineOnceLocked(id)");
+        }
+        assertThat(lines.split("invoiceItemRepository[.]findById\\(", -1)).as("a line is read for a write in one place")
+            .hasSize(3);
+        assertThat(lines.split("billingInvoiceRepository[.]findById\\(", -1)).as("every line write goes through it: only "
+            + "the reads (the lines, the grid price) load an invoice without its lock").hasSize(3);
+        assertThat(lines).containsSubsequence("invoiceToWrite(invoiceId, INVOICE_ITEM_NOT_FOUND_KEY, id)", "episodeFee.requireLineNotReliedOn(", "recordRemoval(item, invoice, reason)",
             "invoiceItemRepository.delete(item)");
+    }
+
+    @Test
+    @DisplayName("every question locks the visit before it reads an invoice of it")
+    void theLockComesFirst() throws IOException {
+        String guard = code("service/billing/EpisodeFeeGuard.java");
+        assertThat(SourceScan.methodBody(guard, "requireInvoiceNotReliedOn")).containsSubsequence(
+            "lockJudgedVisit(", "isConsultationOn(", "anotherInvoiceStands(", "requireNotReliedOn(");
+        assertThat(SourceScan.methodBody(guard, "requireLineNotReliedOn")).containsSubsequence(
+            "lockJudgedVisit(", "requireNotReliedOn(");
+        assertThat(SourceScan.methodBody(guard, "lockVisitOf")).containsSubsequence(
+            "admissionRepository::lockById", "encounterRepository.lockById(", "findConsultationFeeVisitIdOf(");
     }
 
     private static String code(String file) throws IOException {

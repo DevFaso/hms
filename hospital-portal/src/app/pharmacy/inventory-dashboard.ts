@@ -417,8 +417,12 @@ export class InventoryDashboardComponent implements OnInit {
     this.saving.set(true);
     // QA D3407: a price is sent only by those who may set it; an inventory clerk can still create an unpriced item.
     const request = this.canSetPrice()
-      ? this.createForm
-      : { ...this.createForm, unitPrice: undefined };
+      ? { ...this.createForm, unit: this.createForm.unit?.trim() || undefined }
+      : {
+          ...this.createForm,
+          unit: this.createForm.unit?.trim() || undefined,
+          unitPrice: undefined,
+        };
     this.svc.createInventoryItem(request).subscribe({
       next: () => {
         this.toast.success(this.translate.instant('PHARMACY.ITEM_CREATED'));
@@ -665,7 +669,8 @@ export class InventoryDashboardComponent implements OnInit {
       quantityOnHand: 0,
       reorderThreshold: 10,
       reorderQuantity: 50,
-      unit: 'UNIT',
+      // QA R117: left to the pharmacist; the raw word « UNIT » stood here, and was saved with the item.
+      unit: '',
       active: true,
     };
   }

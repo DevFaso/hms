@@ -21,7 +21,7 @@ A second check only reads. It never repeats a person's action, so it cannot crea
 | Failed read | a read (GET, or a search the endpoint declares `@ReadsOnly`) answers 5xx | it fails again more than 10 seconds later, or was dismissed or marked as fixed in the last 24 hours | Medium |
 | Slow response | a success takes over 8 seconds | most of 3 or more later requests are slow too | Low |
 | Dispense without stock movement | a fill from a lot has no dispense movement of that lot within 30 seconds | still so when read again | High |
-| Duplicate payment | same invoice or fill, amount, method, reference and person within 15 seconds; for a counter sale, same buyer or pharmacy within 5 seconds | still so when read again | Critical |
+| Duplicate payment | same invoice or fill, amount, method, reference and person within 15 seconds; for a counter sale, same pharmacy and buyer (or no buyer on either) within 5 seconds; a pharmacy payment or sale also has the same currency, whatever its case and spaces | still so when read again | Critical |
 
 A payment a patient declared is compared with the ones declared beside it when it is confirmed, however late.
 A record the database refuses counts as a server error although it is answered 400, except a duplicate; the finding
