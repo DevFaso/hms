@@ -65,6 +65,7 @@ class DischargeSummaryServiceImplTest {
     @Mock private com.example.hms.service.recordaccess.RecordAccessPolicy recordAccessPolicy;
     @Mock private com.example.hms.repository.EncounterNoteRepository encounterNoteRepository;
     @Mock private com.example.hms.service.recordaccess.CrossHospitalReachRecorder reachRecorder;
+    @Mock private com.example.hms.repository.AdmissionRepository admissionRepository;
     /** Real registry so the portal-fetch tests can assert counter values. */
     @Spy private MeterRegistry meterRegistry = new SimpleMeterRegistry();
 
@@ -292,6 +293,98 @@ class DischargeSummaryServiceImplTest {
         when(dischargeSummaryMapper.toResponseDTO(any())).thenReturn(responseDTO);
         DischargeSummaryResponseDTO result = service.updateDischargeSummary(summaryId, req, Locale.ENGLISH);
         assertThat(result.getId()).isEqualTo(summaryId);
+    }
+
+    /** The summarised encounter becomes the stay of an admission that began {@code admittedAt}. */
+    private void stayAdmittedAt(java.time.LocalDateTime admittedAt) {
+        UUID admissionId = UUID.randomUUID();
+        com.example.hms.model.Admission stay = new com.example.hms.model.Admission();
+        stay.setId(admissionId);
+        stay.setAdmissionDateTime(admittedAt);
+        encounter.setAdmissionId(admissionId);
+        encounter.setEncounterDate(admittedAt);
+        when(admissionRepository.findById(admissionId)).thenReturn(Optional.of(stay));
+    }
+
+    /** QA R117 RT-K: « Résumé mis à jour » for a discharge day before the stay's admission. */
+    @Test void rtk_anEditToADayBeforeTheAdmissionIsRefusedOnTheDateField() {
+        stayAdmittedAt(java.time.LocalDateTime.now().minusDays(3));
+        DischargeSummaryRequestDTO req = buildRequest();
+        req.setDischargeDate(LocalDate.now().minusDays(4));
+        when(dischargeSummaryRepository.findById(summaryId)).thenReturn(Optional.of(summary));
+
+        assertThatThrownBy(() -> service.updateDischargeSummary(summaryId, req, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .satisfies(e -> assertThat(((com.example.hms.exception.FieldBusinessException) e).getField())
+                .isEqualTo("dischargeDate"));
+        assertThat(summary.getDischargeDate()).as("the stored day is untouched").isEqualTo(LocalDate.now());
+        verify(dischargeSummaryRepository, never()).save(any());
+    }
+
+    @Test void rtk_theAdmissionDayItselfAndLaterDaysAreAccepted() {
+        stayAdmittedAt(java.time.LocalDateTime.now().minusDays(3));
+        when(dischargeSummaryRepository.findById(summaryId)).thenReturn(Optional.of(summary));
+        when(dischargeSummaryRepository.save(any())).thenReturn(summary);
+        when(dischargeSummaryMapper.toResponseDTO(any())).thenReturn(responseDTO);
+        for (int daysAgo : new int[] {3, 1, 0}) {
+            DischargeSummaryRequestDTO req = buildRequest();
+            req.setDischargeDate(LocalDate.now().minusDays(daysAgo));
+            assertThat(service.updateDischargeSummary(summaryId, req, Locale.ENGLISH).getId()).isEqualTo(summaryId);
+        }
+    }
+
+    @Test void rtk_aStaysDischargeTimeBeforeItsAdmissionTimeIsRefusedOnTheSameDay() {
+        java.time.LocalDateTime admittedAt = LocalDate.now().atTime(10, 0);
+        stayAdmittedAt(admittedAt);
+        DischargeSummaryRequestDTO req = buildRequest();
+        req.setDischargeDate(LocalDate.now());
+        req.setDischargeTime(admittedAt.minusHours(2));
+        when(dischargeSummaryRepository.findById(summaryId)).thenReturn(Optional.of(summary));
+
+        assertThatThrownBy(() -> service.updateDischargeSummary(summaryId, req, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .satisfies(e -> assertThat(((com.example.hms.exception.FieldBusinessException) e).getField())
+                .isEqualTo("dischargeTime"));
+        verify(dischargeSummaryRepository, never()).save(any());
+    }
+
+    @Test void rtk_aNewSummaryDatedBeforeTheAdmissionIsRefused() {
+        stayAdmittedAt(java.time.LocalDateTime.now().minusDays(2));
+        createPathStubs();
+        DischargeSummaryRequestDTO req = buildRequest();
+        req.setDischargeDate(LocalDate.now().minusDays(5));
+
+        assertThatThrownBy(() -> service.createDischargeSummary(req, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .satisfies(e -> assertThat(((com.example.hms.exception.FieldBusinessException) e).getField())
+                .isEqualTo("dischargeDate"));
+        verify(dischargeSummaryRepository, never()).save(any());
+    }
+
+    @Test void rtk_aVisitsSummaryIsNotDatedBeforeTheVisit() {
+        encounter.setEncounterDate(java.time.LocalDateTime.now().minusDays(1));
+        DischargeSummaryRequestDTO req = buildRequest();
+        req.setDischargeDate(LocalDate.now().minusDays(2));
+        when(dischargeSummaryRepository.findById(summaryId)).thenReturn(Optional.of(summary));
+
+        assertThatThrownBy(() -> service.updateDischargeSummary(summaryId, req, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
+        verify(dischargeSummaryRepository, never()).save(any());
+    }
+
+    @Test void rtk_aDraftDatedBeforeTheAdmissionOrInTheFutureIsNotSigned() {
+        stayAdmittedAt(java.time.LocalDateTime.now().minusDays(3));
+        when(dischargeSummaryRepository.findById(summaryId)).thenReturn(Optional.of(summary));
+
+        summary.setDischargeDate(LocalDate.now().minusDays(10));
+        assertThatThrownBy(() -> service.finalizeDischargeSummary(summaryId, "Dr. Sig", staffId, Locale.ENGLISH))
+            .isInstanceOf(BusinessException.class).extracting("messageKey").isEqualTo("stay.end.beforeStart");
+        summary.setDischargeDate(LocalDate.now().plusDays(2));
+        assertThatThrownBy(() -> service.finalizeDischargeSummary(summaryId, "Dr. Sig", staffId, Locale.ENGLISH))
+            .isInstanceOf(BusinessException.class).extracting("messageKey").isEqualTo("dischargeSummary.dischargeDate.future");
+
+        assertThat(summary.getIsFinalized()).isFalse();
+        verify(dischargeSummaryRepository, never()).save(any());
     }
 
     @Test void updateDischargeSummary_notFound() {

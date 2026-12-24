@@ -79,6 +79,8 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
     private final CrossHospitalReachRecorder reachRecorder;
     /** QA D2553: a stay's summary lists its take-home orders, whoever writes it first. */
     private final DischargeTakeHomeMedicines takeHomeMedicines;
+    /** QA R117 RT-K: when the stay a summary closes began; a typed discharge day is never before it. */
+    private final com.example.hms.repository.AdmissionRepository admissionRepository;
 
     /**
      * Optional Micrometer registry. Auto-configured by spring-boot-starter-actuator in
@@ -146,6 +148,8 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
         UserRoleHospitalAssignment assignment = assignmentRepository.findById(request.getAssignmentId())
             .orElseThrow(() -> new ResourceNotFoundException("roleAssignment.notFound", request.getAssignmentId()));
 
+        requireDischargeNotBeforeStart(encounter, request);
+
         DischargeApproval approvalRecord = null;
         if (request.getApprovalRecordId() != null) {
             approvalRecord = dischargeApprovalRepository.findById(request.getApprovalRecordId())
@@ -197,6 +201,50 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
         return toDto(saved);
     }
 
+    /**
+     * QA R117 RT-K: a summary edited to a discharge day before the stay's admission was saved (« Résumé mis à
+     * jour »). The day somebody types is never before the day the stay began (the admission of an inpatient
+     * stay, else the visit's own start); for a stay, a stated discharge time is not before the admission time
+     * either. A visit's time of day is not compared: it is seen when the patient arrives, not at the booked hour.
+     */
+    private void requireDischargeNotBeforeStart(Encounter encounter, DischargeSummaryRequestDTO request) {
+        com.example.hms.service.support.StayTimeRule.requireEndNotBeforeStart(
+            "dischargeDate", request.getDischargeDate(), startOf(encounter));
+        if (encounter != null && encounter.getAdmissionId() != null) {
+            com.example.hms.service.support.StayTimeRule.requireEndNotBeforeStart(
+                "dischargeTime", request.getDischargeTime(), startOf(encounter));
+        }
+    }
+
+    /** When the summarised stay began: its admission, else the visit's own start; null when neither is known. */
+    private LocalDateTime startOf(Encounter encounter) {
+        if (encounter == null) {
+            return null;
+        }
+        LocalDateTime admittedAt = encounter.getAdmissionId() == null ? null
+            : admissionRepository.findById(encounter.getAdmissionId())
+                .map(com.example.hms.model.Admission::getAdmissionDateTime).orElse(null);
+        return admittedAt != null ? admittedAt : encounter.getEncounterDate();
+    }
+
+    /**
+     * A summary is signed with dates that can be true: a draft saved before the rule above, or one dated ahead
+     * for a planned discharge, is corrected before its signature. The day is read with the clock tolerance every
+     * clinical time has.
+     */
+    private void requireSignableDischargeDay(DischargeSummary summary) {
+        java.time.LocalDate day = summary.getDischargeDate();
+        if (com.example.hms.service.support.StayTimeRule.endsBeforeStart(day, startOf(summary.getEncounter()))) {
+            throw new BusinessException(com.example.hms.service.support.StayTimeRule.END_BEFORE_START,
+                com.example.hms.utility.DisplayDates.date(startOf(summary.getEncounter()).toLocalDate()));
+        }
+        java.time.LocalDate latest = LocalDateTime.now(java.time.Clock.systemDefaultZone())
+            .plus(com.example.hms.validation.NotInClinicalFutureValidator.CLOCK_SKEW).toLocalDate();
+        if (day != null && day.isAfter(latest)) {
+            throw new BusinessException("dischargeSummary.dischargeDate.future");
+        }
+    }
+
     private void addMedications(DischargeSummary summary, DischargeSummaryRequestDTO request) {
         if (request.getMedicationReconciliation() == null || request.getMedicationReconciliation().isEmpty()) return;
         for (MedicationReconciliationDTO dto : request.getMedicationReconciliation()) {
@@ -234,6 +282,7 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
             throw new BusinessException("dischargeSummary.finalized.noUpdate");
         }
         takeOverFromNonPhysician(existing);
+        requireDischargeNotBeforeStart(existing.getEncounter(), request);
 
         // Update fields
         existing.setDischargeDate(request.getDischargeDate());
@@ -311,6 +360,7 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
         if (Boolean.TRUE.equals(dischargeSummary.getIsFinalized())) {
             throw new BusinessException("dischargeSummary.alreadyFinalized");
         }
+        requireSignableDischargeDay(dischargeSummary);
 
         // Finalize
         dischargeSummary.finalizeSummary(providerSignature);

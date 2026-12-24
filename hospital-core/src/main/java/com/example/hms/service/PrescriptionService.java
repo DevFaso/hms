@@ -104,6 +104,14 @@ public interface PrescriptionService {
         com.example.hms.payload.dto.prescription.AllergyConflictReviewRequestDTO request);
 
     /**
+     * QA R117 RT-K: the decision-support cards of an order already saved, read now, exactly as its signature
+     * reads them (interactions, duplicates, dose and route checks against the patient's other orders). For a
+     * caller that already holds the order under its own tenant and authorship checks (a renewal's approval).
+     */
+    java.util.List<com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard> decisionSupportOfSavedOrder(
+        com.example.hms.model.Prescription prescription);
+
+    /**
      * The prescription list, hospital-scoped.
      *
      * @param statuses gap G12 — restrict the page to these {@code PrescriptionStatus}

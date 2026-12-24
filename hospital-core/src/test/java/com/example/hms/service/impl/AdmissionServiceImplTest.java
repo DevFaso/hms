@@ -489,6 +489,23 @@ class AdmissionServiceImplTest {
         assertThat(admission.getChiefComplaint()).isEqualTo("Complainte corrigée");
     }
 
+    /** QA R117 RT-K: an expected end before the admission is refused on its field, and nothing is saved. */
+    @Test
+    void rtk_anExpectedDischargeBeforeTheAdmissionIsRefusedOnEdit() {
+        Admission admission = new Admission();
+        admission.setId(admissionId);
+        admission.setAdmissionDateTime(java.time.LocalDateTime.of(2026, 12, 20, 9, 0));
+        AdmissionUpdateRequestDTO request = new AdmissionUpdateRequestDTO();
+        request.setExpectedDischargeDateTime(java.time.LocalDateTime.of(2026, 12, 19, 9, 0));
+        when(admissionRepository.findById(admissionId)).thenReturn(Optional.of(admission));
+
+        assertThatThrownBy(() -> service.updateAdmission(admissionId, request))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo("stay.end.beforeStart");
+        assertThat(admission.getExpectedDischargeDateTime()).isNull();
+        verify(admissionRepository, never()).save(any());
+    }
+
     @Test
     void updateAdmission_success() {
         Admission admission = new Admission();

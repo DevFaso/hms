@@ -1006,6 +1006,11 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             ? routeAcknowledgementKey(item, prescription.getRoute()) : null);
     }
 
+    @Override
+    public List<CdsCard> decisionSupportOfSavedOrder(Prescription prescription) {
+        return evaluateSavedOrder(prescription);
+    }
+
     /** The decision-support cards for an order already saved, against the catalogue item behind it. */
     private List<CdsCard> evaluateSavedOrder(Prescription prescription) {
         UUID hospitalId = prescription.getHospital() != null ? prescription.getHospital().getId() : null;

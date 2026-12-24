@@ -57,6 +57,8 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
     private final com.example.hms.service.EndedStayOrderGuard endedStayOrders;
     /** Policy rule 1: when a request was decided or reviewed. */
     private final java.time.Clock clock;
+    /** QA R117 RT-K: what the prescriber reads before deciding, and the checks an approval runs. */
+    private final com.example.hms.service.pharmacy.RenewalSafetyChecks renewalChecks;
 
     @Override
     @Transactional(readOnly = true)
@@ -226,6 +228,11 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
         if (newStatus == RefillStatus.APPROVED) {
             com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(prescription.getPatient());
             com.example.hms.service.support.OrderReviewHoldGuard.refusePrescriptionIfHeld(prescription.getId(), "prescriptionId");
+            // QA R117 RT-K: the order is read as its signature would read it now (interactions, duplicates, dose,
+            // the allergies recorded since): whatever is found is shown first, and approved only once acknowledged.
+            renewalChecks.requirePassed(prescription, deciderId,
+                decision == null ? null : decision.getChecksToken(),
+                decision == null ? null : decision.getChecksReason());
             releaseRefillToPharmacy(prescription);
         }
 
@@ -551,6 +558,18 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
         return r.getPatient().getMrnForHospital(prescription.getHospital().getId());
     }
 
+    /**
+     * QA R117 RT-K: the original order beside an open request, for the prescriber who decides it (the card showed
+     * the medicine, the patient and the date only). Never in the pharmacy's view of the queue, whose reader decides
+     * nothing here, and not on a request already decided.
+     */
+    private com.example.hms.payload.dto.prescription.RenewalOrderContextDTO orderContextFor(RefillRequest r) {
+        if (r.getPrescription() == null || !isOpen(r.getStatus()) || isDispensingRole()) {
+            return null;
+        }
+        return renewalChecks.contextOf(r.getPrescription());
+    }
+
     private MedicationRefillResponseDTO toResponseDTO(RefillRequest r) {
         String medName = null;
         if (r.getPrescription() != null && r.getPrescription().getMedicationName() != null) {
@@ -577,6 +596,7 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
                         // QA D2926 (r66): never offered for a controlled drug, which the release refuses.
                         && !controlledResolver.isControlled(r.getPrescription()))
                 .pharmacyView(isDispensingRole())
+                .order(orderContextFor(r))
                 .build();
     }
 }
