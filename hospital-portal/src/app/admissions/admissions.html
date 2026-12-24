@@ -266,9 +266,9 @@
                   }}</span>
                 </td>
                 <td class="complaint-cell" [title]="a.chiefComplaint">
-                  {{ a.chiefComplaint || '—' }}
+                  <span class="complaint-text">{{ a.chiefComplaint || '—' }}</span>
                 </td>
-                <td>
+                <td class="admitted-cell">
                   {{
                     a.admissionDateTime
                       ? (fromServerDateTime(a.admissionDateTime) | dateTime: 'date')

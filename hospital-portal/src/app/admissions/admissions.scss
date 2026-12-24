@@ -973,3 +973,49 @@ td:has(> .action-group) {
 .no-action {
   color: var(--color-text-muted, var(--text-secondary));
 }
+
+/* QA r117 RT-G defect 5: at 1280 px the list was wider than its box (1078 px in 899), so the
+   pinned « Actions » column sat over « Statut » (and over the date). At a desktop width a table
+   fits its box (styles.scss, r64): this one could not, held open by a 980 px floor, 16 px of
+   padding on each side of every cell, a reason kept on one line and five buttons in a row.
+   From 1024 px the floor goes, the reason takes the room that is left on two lines at most (the
+   whole of it stays in the cell's title), and the buttons wrap three to a line. Below 1024 px
+   the list scrolls under its pinned column as before, and is cards on a phone.
+   Guarded by admissions-list-layout.spec.ts. */
+@media (min-width: 1024px) {
+  .list-panel .data-table {
+    table {
+      min-width: 0;
+    }
+    thead th,
+    tbody td {
+      padding-left: 10px;
+      padding-right: 10px;
+    }
+    thead th:first-child,
+    tbody td:first-child {
+      padding-left: 16px;
+    }
+    .complaint-cell {
+      max-width: none;
+      white-space: normal;
+    }
+    .complaint-text {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      overflow: hidden;
+      overflow-wrap: break-word;
+    }
+    // A day (« 24 déc. 2026 ») is read in one piece; a long status wraps at its spaces.
+    .admitted-cell {
+      white-space: nowrap;
+    }
+    .action-group {
+      width: max-content;
+      max-width: 116px;
+      margin-left: auto;
+    }
+  }
+}
