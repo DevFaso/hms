@@ -193,9 +193,14 @@ public final class ProductStrength {
      * from the name the order was written with.
      *
      * <p>Fail closed, as every reading here: empty when neither states a concentration of one ingredient in a mass
-     * unit per volume, when a strength stated by either is not understood, when the item states a strength that is
-     * not a concentration (a tablet), and when the order's name states a strength its item does not have: the order
-     * was written for another product, and nothing says which. The size of the pack (« (100 mL) ») is no strength.
+     * unit per volume, when a strength stated by either is not understood, and when the order's name states a
+     * concentration its item does not have: the order was written for another product, and nothing says which. The
+     * size of the pack (« (100 mL) ») is no strength.
+     *
+     * <p>QA R117-RT-G-3: an item that states the plain amount of one ingredient (a 500 mg tablet, a 1 g vial) holds
+     * no concentration to contradict. A volume of « Paracétamol 120 mg/5 mL sirop » is then a volume of the liquid
+     * the name describes, read at the name's own concentration: left unread, 50 mL (1200 mg) passed every limit.
+     * With a name that states no concentration, such an item still gives none.
      */
     public static Optional<BigDecimal> milligramsPerMillilitre(MedicationCatalogItem item, String orderName) {
         Reading named = read(withoutItsPack(orderName));
@@ -214,6 +219,9 @@ public final class ProductStrength {
         Optional<BigDecimal> stated = perMillilitre(ofItem);
         if (named.kind() == Kind.NONE) {
             return stated;
+        }
+        if (ofItem.value().perUnit() == null && ofItem.value().amounts().size() == 1) {
+            return perMillilitre(named);
         }
         // Both state a strength: the same one, or the same concentration written another way (24 mg/ml, or
         // 33,3 mg/ml for 100 mg/3 ml). Review: the comparison is the one the strength alert makes, so an order the
@@ -261,21 +269,141 @@ public final class ProductStrength {
      * same unit, when one is an amount and the other a concentration (« 250 mg » of a syrup may be what one
      * spoonful holds), and when one names a combination by a single figure that is one of its amounts or their
      * total (« 480 mg » and « 400/80 mg »). The size of the pack (« (100 mL) ») is no strength.
+     *
+     * <p>QA R117-RT-G-3: one amount against one concentration IS a contradiction where the forms plainly differ
+     * ({@link NameRelation#OTHER_FORM}): « Paracétamol 120 mg/5 mL sirop » on the 500 mg tablet item. The name is
+     * never linked to such an item on its own (the prescription service leaves the order without an item); this
+     * is found only on an item the prescriber picked.
      */
     public static Optional<Disagreement> disagreement(String orderName, MedicationCatalogItem item, Locale locale) {
-        Value named = read(withoutItsPack(orderName)).value();
-        Value ofItem = readItem(item).value();
-        if (named == null || ofItem == null) {
-            return Optional.empty();
-        }
-        java.util.List<BigDecimal> inItemOrder = amountsInTheItemsOrder(named, orderName, item, ofItem);
-        Value compared = inItemOrder == null ? named
-            : new Value(inItemOrder, named.unit(), named.per(), named.perUnit());
-        if (agreementOf(compared, ofItem, inItemOrder != null) != Agreement.DIFFERENT) {
+        Compared compared = compared(orderName, item);
+        if (compared.relation() != NameRelation.OTHER_STRENGTH && compared.relation() != NameRelation.OTHER_FORM) {
             return Optional.empty();
         }
         // Shown in the item's ingredient order when that is known, so the two labels read amount against amount.
-        return Optional.of(new Disagreement(compared.label(locale), ofItem.label(locale)));
+        return Optional.of(new Disagreement(compared.named().label(locale), compared.ofItem().label(locale)));
+    }
+
+    /**
+     * QA R117-RT-G: what the strength in an order's name says of one catalogue item.
+     *
+     * <ul>
+     *   <li>{@code SAME}: both state a strength read in full, and it is the same one (written another way or
+     *       not).</li>
+     *   <li>{@code OTHER_STRENGTH}: both read in full, comparable, and nothing reconciles them.</li>
+     *   <li>{@code OTHER_FORM}: both read in full, one a concentration per volume and the other a plain amount,
+     *       and the side with the plain amount is plainly a tablet, a capsule or a suppository: a syrup named on
+     *       a tablet item, or a tablet named on a syrup item. Another product than the item.</li>
+     *   <li>{@code UNKNOWN}: anything else. A strength missing or not understood on either side, two readings
+     *       that do not compare, a combination named by one of its figures. Nothing is concluded.</li>
+     * </ul>
+     */
+    public enum NameRelation { SAME, OTHER_STRENGTH, OTHER_FORM, UNKNOWN }
+
+    /** {@link NameRelation} of an order's name and a catalogue item. */
+    public static NameRelation relationOf(String orderName, MedicationCatalogItem item) {
+        return compared(orderName, item).relation();
+    }
+
+    /** The two strengths as they were compared (the name's amounts in the item's order when known), and the verdict. */
+    private record Compared(Value named, Value ofItem, NameRelation relation) {
+    }
+
+    private static Compared compared(String orderName, MedicationCatalogItem item) {
+        Value named = read(withoutItsPack(orderName)).value();
+        Value ofItem = readItem(item).value();
+        if (named == null || ofItem == null) {
+            return new Compared(named, ofItem, NameRelation.UNKNOWN);
+        }
+        java.util.List<BigDecimal> inItemOrder = amountsInTheItemsOrder(named, orderName, item, ofItem);
+        Value inOrder = inItemOrder == null ? named
+            : new Value(inItemOrder, named.unit(), named.per(), named.perUnit());
+        NameRelation relation = switch (agreementOf(inOrder, ofItem, inItemOrder != null)) {
+            case SAME -> NameRelation.SAME;
+            case DIFFERENT -> NameRelation.OTHER_STRENGTH;
+            case UNKNOWN -> ofAnotherForm(inOrder, orderName, ofItem, item)
+                ? NameRelation.OTHER_FORM : NameRelation.UNKNOWN;
+        };
+        return new Compared(inOrder, ofItem, relation);
+    }
+
+    /**
+     * QA R117-RT-G-3: a liquid named on a solid item, or the reverse. Only where it is plain: one side states a
+     * concentration per volume, the other a plain amount, and the plain amount is a counted solid's - the item's
+     * recorded form (else, with none recorded, its name) says tablet, capsule or suppository, or the order's name
+     * does. « Ceftriaxone 1 g/10 ml » on a 500 mg item with no such form (a vial of powder), « 250 mg » on a syrup
+     * (what one spoonful may hold) and a form that also says a liquid (« comprimé pour suspension buvable ») are
+     * left as they were: not comparable, nothing concluded.
+     */
+    private static boolean ofAnotherForm(Value named, String orderName, Value ofItem, MedicationCatalogItem item) {
+        boolean liquidName = volume(named.perUnit());
+        boolean liquidItem = volume(ofItem.perUnit());
+        if (liquidName == liquidItem || item == null) {
+            return false;
+        }
+        String itemForm = item.getForm() == null || item.getForm().isBlank() ? item.getNameFr() : item.getForm();
+        if (liquidName) {
+            return ofItem.perUnit() == null && FormWords.of(itemForm) == FormWords.SOLID
+                && FormWords.of(orderName) != FormWords.SOLID;
+        }
+        return named.perUnit() == null && FormWords.of(orderName) == FormWords.SOLID
+            && FormWords.of(itemForm) != FormWords.SOLID;
+    }
+
+    /**
+     * What the words of a form, or of a name, plainly say: a solid counted one by one, or not. A closed list read
+     * word by word with no pattern (linear in the length of the text). A text that also holds a word for a liquid
+     * (« comprimé pour solution injectable », « capsule buvable ») says nothing.
+     */
+    private enum FormWords {
+        SOLID, NOT_SAID;
+
+        private static final java.util.List<String> SOLID_STEMS =
+            java.util.List.of("comprim", "tablet", "gelule", "capsul", "supposit", "suposit");
+        private static final java.util.Set<String> SOLID_WORDS = java.util.Set.of("cp", "cps", "cpr", "tab", "tabs", "caps");
+        private static final java.util.List<String> LIQUID_STEMS = java.util.List.of("sirop", "syrup", "jarabe",
+            "suspens", "solut", "soluc", "buvable", "inject", "inyect", "perfus", "infus", "goutte", "drop", "gota",
+            "elixir", "ampoul", "ampul", "liquid");
+
+        static FormWords of(String text) {
+            if (text == null) {
+                return NOT_SAID;
+            }
+            String folded = Normalizer.normalize(text, Normalizer.Form.NFD).toLowerCase(Locale.ROOT);
+            boolean solid = false;
+            int start = -1;
+            for (int i = 0; i <= folded.length(); i++) {
+                char c = i < folded.length() ? folded.charAt(i) : ' ';
+                if (Character.getType(c) == Character.NON_SPACING_MARK) {
+                    continue;
+                }
+                if (Character.isLetter(c)) {
+                    if (start < 0) {
+                        start = i;
+                    }
+                    continue;
+                }
+                if (start >= 0) {
+                    String word = withoutMarks(folded, start, i);
+                    start = -1;
+                    if (LIQUID_STEMS.stream().anyMatch(word::startsWith)) {
+                        return NOT_SAID;
+                    }
+                    solid = solid || SOLID_WORDS.contains(word) || SOLID_STEMS.stream().anyMatch(word::startsWith);
+                }
+            }
+            return solid ? SOLID : NOT_SAID;
+        }
+
+        private static String withoutMarks(String folded, int from, int to) {
+            StringBuilder word = new StringBuilder(to - from);
+            for (int i = from; i < to; i++) {
+                if (Character.getType(folded.charAt(i)) != Character.NON_SPACING_MARK) {
+                    word.append(folded.charAt(i));
+                }
+            }
+            return word.toString();
+        }
     }
 
     /** Whether {@link #disagreement} finds one. */

@@ -194,6 +194,119 @@ class OrderedStrengthAgreementRuleTest {
         assertThat(cards(name, item, OrderedRoute.NOT_STATED)).as(why).isEmpty();
     }
 
+    // ── QA R117-RT-G-3: a liquid named on a solid item, or the reverse ──
+
+    private static MedicationCatalogItem itemOfForm(String name, String form, String strength, String unit) {
+        MedicationCatalogItem item = item(name, strength, unit);
+        // The medicine alone, as a catalogue records it: the form is in the item's name or in its form, not here.
+        item.setGenericName(name.split(" ")[0]);
+        item.setForm(form);
+        return item;
+    }
+
+    @ParameterizedTest(name = "\"{0}\" on \"{1}\" ({2}) [{3} {4}] is another form")
+    @CsvSource(nullValues = "-", delimiter = '|', value = {
+        // A liquid named on a tablet, a capsule or a suppository item.
+        "Paracétamol 120 mg/5 mL sirop   | Paracétamol          | Comprimé           | 500 | mg      | 120 mg/5 ml | 500 mg",
+        "Paracétamol 120 mg/5 mL         | Paracétamol          | Comprimé pelliculé | 500 | mg      | 120 mg/5 ml | 500 mg",
+        "Paracetamol 24 mg/ml            | Paracétamol          | TABLET             | 1   | g       | 24 mg/ml    | 1000 mg",
+        "Amoxicilline 250 mg/5 ml        | Amoxicilline         | Gélule             | 500 | mg      | 250 mg/5 ml | 500 mg",
+        "Paracétamol 10 mg/ml            | Paracétamol          | Suppositoire       | 150 | mg      | 10 mg/ml    | 150 mg",
+        // No form recorded: the item's name says it.
+        "Paracétamol 120 mg/5 mL sirop   | Paracétamol comprimé | -                  | 500 | mg      | 120 mg/5 ml | 500 mg",
+        // A tablet or a capsule named on a liquid item.
+        "Paracétamol 500 mg comprimé     | Paracétamol          | Sirop              | 120 | mg/5 mL | 500 mg      | 120 mg/5 ml",
+        "Paracétamol 500 mg cp           | Paracétamol sirop    | -                  | 120 | mg/5 mL | 500 mg      | 120 mg/5 ml",
+        "Amoxicilline 500 mg gélules     | Amoxicilline         | Suspension buvable | 250 | mg/5 ml | 500 mg      | 250 mg/5 ml",
+        "Paracetamol 1 g tablets         | Paracétamol          | Solution injectable | 10 | mg/ml   | 1000 mg     | 10 mg/ml",
+    })
+    void aLiquidNamedOnASolidItemOrTheReverseIsAContradictionOfForm(String name, String itemName, String form,
+            String strength, String unit, String named, String ofItem) {
+        MedicationCatalogItem item = itemOfForm(itemName, form, strength, unit);
+
+        assertThat(ProductStrength.relationOf(name, item)).isEqualTo(ProductStrength.NameRelation.OTHER_FORM);
+        assertThat(ProductStrength.disagreement(name, item, Locale.ROOT)).get().satisfies(conflict -> {
+            assertThat(conflict.named()).isEqualTo(named);
+            assertThat(conflict.ofItem()).isEqualTo(ofItem);
+        });
+        // On an item the prescriber picked: the hard stop, with its ways out.
+        assertThat(cards(name, item, OrderedRoute.NOT_STATED)).singleElement()
+            .satisfies(card -> assertThat(card.blocksOverride()).isTrue());
+        // A count of tablets is not read at the item's strength either.
+        assertThat(CdsRuleEngine.parseDoseMg("2 cp", 70d, item, name)).isNull();
+    }
+
+    @ParameterizedTest(name = "\"{0}\" on \"{1}\" ({2}) [{3} {4}] is not said to be another form ({5})")
+    @CsvSource(nullValues = "-", delimiter = '|', value = {
+        "Ceftriaxone 1 g/10 ml           | Ceftriaxone  | -                               | 500 | mg      | no form says the item is a solid",
+        "Ceftriaxone 1 g/10 ml           | Ceftriaxone  | Poudre pour solution injectable | 500 | mg      | a powder made into a liquid",
+        "Amoxicilline 250 mg/5 ml        | Amoxicilline | Comprimé pour suspension buvable | 250 | mg     | a form that says both",
+        "Paracétamol 250 mg              | Paracétamol  | Sirop                           | 120 | mg/5 mL | what one spoonful may hold",
+        "Paracétamol 250 mg sachet       | Paracétamol  | Sirop                           | 120 | mg/5 mL | a sachet is not on the list",
+        "Paracétamol 500 mg comprimé pour suspension buvable | Paracétamol | Sirop        | 120 | mg/5 mL | the name says both",
+        "Paracétamol 500 mg comprimé     | Paracétamol  | Comprimé                        | 120 | mg/5 mL | the item's form says a solid too",
+        "Paracétamol 120 mg/5 mL comprimé | Paracétamol | Comprimé                        | 500 | mg      | the name says a solid too",
+        "Paracétamol sirop               | Paracétamol  | Comprimé                        | 500 | mg      | no strength in the name",
+        "Paracétamol 1.000 mg/5 ml sirop | Paracétamol  | Comprimé                        | 500 | mg      | a strength not understood",
+        "Diclofénac 10 mg/g              | Diclofénac   | Comprimé                        | 50  | mg      | per gram is no volume",
+    })
+    void whatIsNotPlainlyAnotherFormIsLeftAsItWas(String name, String itemName, String form, String strength,
+                                                  String unit, String why) {
+        MedicationCatalogItem item = itemOfForm(itemName, form, strength, unit);
+
+        assertThat(ProductStrength.relationOf(name, item)).as(why).isEqualTo(ProductStrength.NameRelation.UNKNOWN);
+        assertThat(ProductStrength.disagreement(name, item, Locale.ROOT)).as(why).isEmpty();
+        assertThat(cards(name, item, OrderedRoute.NOT_STATED)).as(why).isEmpty();
+    }
+
+    @Test
+    void theRelationOfANameAndAnItemIsTheOneTheAlertReads() {
+        MedicationCatalogItem tablet = itemOfForm("Paracétamol", "Comprimé", "500", "mg");
+
+        assertThat(ProductStrength.relationOf("Paracétamol 0,5 g", tablet)).isEqualTo(ProductStrength.NameRelation.SAME);
+        assertThat(ProductStrength.relationOf("Paracétamol 1 g", tablet))
+            .isEqualTo(ProductStrength.NameRelation.OTHER_STRENGTH);
+        assertThat(ProductStrength.relationOf("Paracétamol", tablet)).isEqualTo(ProductStrength.NameRelation.UNKNOWN);
+        assertThat(ProductStrength.relationOf("Paracétamol 1 g", null)).isEqualTo(ProductStrength.NameRelation.UNKNOWN);
+        assertThat(ProductStrength.relationOf(null, tablet)).isEqualTo(ProductStrength.NameRelation.UNKNOWN);
+    }
+
+    /** Defect 3 as reported: 50 mL of the typed syrup, three times a day, at a hospital that holds the tablet. */
+    @Test
+    void aVolumeOfATypedSyrupIsReadAtTheNamesConcentrationWhateverTheTabletItem() {
+        MedicationCatalogItem tablet = itemOfForm("Paracétamol", "Comprimé", "500", "mg");
+        String name = "Paracétamol 120 mg/5 mL sirop";
+
+        // The item kept for the limits only (the order is not linked to it), and the item itself.
+        assertThat(CdsRuleEngine.parseDoseMg("50 ml", 70d, null, name)).isEqualTo(1200d);
+        assertThat(CdsRuleEngine.parseDoseMg("50 ml", 70d, tablet, name)).isEqualTo(1200d);
+        String read = summaries(paracetamol(name, tablet, "50 ml", "3 fois par jour"));
+        assertThat(read).contains("per administration").contains("1200");
+        // A plain amount with no form recorded holds no concentration to contradict either.
+        assertThat(CdsRuleEngine.parseDoseMg("5 ml", 70d, item("Ceftriaxone", "500", "mg"), "Ceftriaxone 1 g/10 ml"))
+            .isEqualTo(500d);
+        // Never guessed: a name that states none, one not understood, and an item of several amounts.
+        assertThat(CdsRuleEngine.parseDoseMg("50 ml", 70d, tablet, "Paracétamol sirop")).isNull();
+        assertThat(CdsRuleEngine.parseDoseMg("50 ml", 70d, tablet, "Paracétamol 1.000 mg/5 ml")).isNull();
+        assertThat(CdsRuleEngine.parseDoseMg("5 ml", 70d, item("Amoxicilline/acide clavulanique", "500/125", "mg"),
+            "Amoxicilline 250 mg/5 ml")).isNull();
+        // A concentration the syrup item does not have is still not read (the alert stops that order).
+        assertThat(CdsRuleEngine.parseDoseMg("50 ml", 70d, itemOfForm("Paracétamol", "Sirop", "120", "mg/5 mL"),
+            "Paracétamol 250 mg/5 mL sirop")).isNull();
+    }
+
+    @Test
+    void aVeryLongFormOrNameIsReadInLinearTimeForItsForm() {
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> {
+            for (String text : List.of("comprim".repeat(20000), "é".repeat(100000), "a ".repeat(50000),
+                    "\u0301".repeat(100000), "cp-".repeat(30000))) {
+                MedicationCatalogItem item = itemOfForm("Paracétamol", text, "500", "mg");
+                ProductStrength.relationOf("Paracétamol 120 mg/5 mL", item);
+                ProductStrength.relationOf("Paracétamol 500 mg " + text, itemOfForm("Paracétamol", "Sirop", "120", "mg/5 mL"));
+            }
+        });
+    }
+
     @Test
     void anAmountPerSeveralTabletsIsNeverReadAsOneTablets() {
         MedicationCatalogItem tablet = item("Paracétamol", "500", "mg");

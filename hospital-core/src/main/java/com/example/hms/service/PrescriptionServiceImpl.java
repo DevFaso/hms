@@ -1106,13 +1106,19 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         if (named.isEmpty()) {
             return SavedOrderItem.NONE;
         }
-        if (named.size() > 1) {
+        // The one item the name means, read as applyCatalogPick read it when the order was saved.
+        com.example.hms.model.medication.MedicationCatalogItem one =
+            theOneItemTheNameMeans(named, prescription.getMedicationName());
+        if (one == null) {
             return new SavedOrderItem(strictestPediatricCeiling(named), true);
         }
-        // An unlinked order whose name states another strength than the one item it names was written without
-        // a catalogue item (applyCatalogPick): that item is kept for the dose limits, it is not the product.
-        return new SavedOrderItem(named.get(0),
-            com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(prescription.getMedicationName(), named.get(0)));
+        // An unlinked order whose name states another strength (or another form) than the one item it means was
+        // written without a catalogue item (applyCatalogPick): that item is kept for the dose limits, it is not
+        // the product.
+        boolean writtenWithoutIt = com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(
+            prescription.getMedicationName(), one);
+        return new SavedOrderItem(writtenWithoutIt && named.size() > 1 ? strictestPediatricCeiling(named) : one,
+            writtenWithoutIt);
     }
 
     /** The item a saved order is judged against; {@code ambiguous} when it stands for several the name matches. */
@@ -2194,6 +2200,13 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         if (existing.getMedicationCatalogItemId() != null && sameDrugEdit && !asksNoCatalogItem(request)
                 && request.getMedicationCatalogItemId() == null && isBlank(request.getMedicationCode())) {
             request.setMedicationCatalogItemId(existing.getMedicationCatalogItemId());
+        }
+        // QA R117-RT-G-4: an edit that changes the name and names no item does not drop the order's item either.
+        // It is the pick the name was edited after (applyCatalogPick): kept while the new name still names it,
+        // so a strength changed in the name raises the alert, whatever the client sent.
+        if (existing.getMedicationCatalogItemId() != null && !sameDrugEdit
+                && request.getMedicationCatalogItemId() == null && request.getPickedCatalogItemId() == null) {
+            request.setPickedCatalogItemId(existing.getMedicationCatalogItemId());
         }
         return sameDrugEdit;
     }
@@ -3868,10 +3881,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                 .findByIdAndHospital_Id(itemId, hospitalId)
                 .orElseThrow(() -> new ResourceNotFoundException("medication.catalog.notfound"));
             if (!declinesLinkTo(request, item)) {
-                if ((request.getMedicationCode() == null || request.getMedicationCode().isBlank())
-                    && item.getCode() != null && !item.getCode().isBlank()) {
-                    request.setMedicationCode(item.getCode());
-                }
+                lendItsCode(request, item);
                 return item;
             }
             // Written without this item: neither its id nor its code stays on the order.
@@ -3900,25 +3910,149 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         if (named.isEmpty()) {
             return null;
         }
-        if (named.size() == 1) {
-            // Review: an order saved without a catalogue item stays without one when an edit keeps its name and
-            // picks nothing (a frequency changed): the one item its name names is the one the prescriber wrote
-            // it without, and linking it again raised the strength alert a second time. The same reading as
-            // savedOrderItem makes of the stored order; a controlled item is linked, as it always is.
-            boolean keptWithoutItem = writtenWithoutItem && !named.get(0).isControlled()
-                && com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(
-                    request.getMedicationName(), named.get(0));
-            if (!declinesLinkTo(request, named.get(0)) && !keptWithoutItem) {
-                request.setMedicationCatalogItemId(named.get(0).getId());
-            }
-            // Unlinked, the item is kept for the dose limits only, as the strictest of several is below.
-            return named.get(0);
+        // QA R117-RT-G-4: the item the prescriber had picked before editing the name is not dropped by the edit.
+        com.example.hms.model.medication.MedicationCatalogItem kept = pickKeptThroughTheNameEdit(request, named);
+        if (kept != null) {
+            request.setMedicationCatalogItemId(kept.getId());
+            lendItsCode(request, kept);
+            return kept;
         }
-        if (!lenientAmbiguity
+        if (named.size() > 1 && !lenientAmbiguity
                 && named.stream().anyMatch(com.example.hms.model.medication.MedicationCatalogItem::isControlled)) {
             throw new BusinessException("prescription.catalog.ambiguousControlled");
         }
-        return strictestPediatricCeiling(named);
+        // The way out of the strength alert is an explicit answer: among several items none is then chosen by
+        // reading the name, the order stays without one (the one item a name names is judged as it always was).
+        com.example.hms.model.medication.MedicationCatalogItem one = named.size() > 1 && asksNoCatalogItem(request)
+            ? null : theOneItemTheNameMeans(named, request.getMedicationName());
+        if (one == null) {
+            return strictestPediatricCeiling(named);
+        }
+        // Review: an order saved without a catalogue item stays without one when an edit keeps its name and
+        // picks nothing (a frequency changed): the one item its name names is the one the prescriber wrote
+        // it without, and linking it again raised the strength alert a second time. The same reading as
+        // savedOrderItem makes of the stored order; a controlled item is linked, as it always is.
+        boolean keptWithoutItem = writtenWithoutItem && !one.isControlled()
+            && com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(request.getMedicationName(), one);
+        if (!declinesLinkTo(request, one) && !keptWithoutItem && !namedInAnotherForm(request.getMedicationName(), one)) {
+            request.setMedicationCatalogItemId(one.getId());
+            return one;
+        }
+        // Unlinked, the item is kept for the dose limits only: the strictest of those the name names.
+        return named.size() == 1 ? one : strictestPediatricCeiling(named);
+    }
+
+    /** A picked item lends its code to an order sent without one (D654). */
+    private static void lendItsCode(PrescriptionRequestDTO request,
+                                    com.example.hms.model.medication.MedicationCatalogItem item) {
+        if ((request.getMedicationCode() == null || request.getMedicationCode().isBlank())
+                && item.getCode() != null && !item.getCode().isBlank()) {
+            request.setMedicationCode(item.getCode());
+        }
+    }
+
+    /**
+     * QA R117-RT-G-4: the item an order is kept on when its name was edited after an item was picked
+     * ({@code pickedCatalogItemId}: the form's pick, or on an edit the item the stored order carries). The portal
+     * dropped the pick at the first keystroke in the name; « Paracétamol 500 mg comprimé » picked and then
+     * renamed « 1 g » reached the server as a name alone, which links nothing at a hospital with two items of the
+     * medicine, and was saved with no alert.
+     *
+     * <p>Only while the edited name still names the picked item, among this hospital's active items ({@code
+     * named}): another medicine typed over the pick is a new order, resolved by its name. Then, in this order:
+     * the pick when the name states its strength; the one item of the hospital whose strength the name does
+     * state (the name was edited to that item: nothing in the order contradicts it); else the pick, whether the
+     * name states no strength, one that cannot be compared, or one that contradicts it - the strength alert is
+     * then raised on it, with its ways out. Null when there is no such pick, and when the prescriber asked to
+     * write the order without the item ({@link #declinesLinkTo}): the name then decides, and no other item is
+     * chosen for it. With a controlled item among those named, the order stays on the pick: a controlled item is
+     * picked, never read from a name.
+     */
+    private static com.example.hms.model.medication.MedicationCatalogItem pickKeptThroughTheNameEdit(
+            PrescriptionRequestDTO request, List<com.example.hms.model.medication.MedicationCatalogItem> named) {
+        UUID pickedId = request.getPickedCatalogItemId();
+        if (pickedId == null) {
+            return null;
+        }
+        com.example.hms.model.medication.MedicationCatalogItem picked = named.stream()
+            .filter(item -> pickedId.equals(item.getId())).findFirst().orElse(null);
+        if (picked == null) {
+            return null;
+        }
+        String name = request.getMedicationName();
+        com.example.hms.model.medication.MedicationCatalogItem meant = picked;
+        // Another item is chosen by reading the name only among uncontrolled items, as for a name typed alone.
+        boolean mayReadAnother = !asksNoCatalogItem(request)
+            && named.stream().noneMatch(com.example.hms.model.medication.MedicationCatalogItem::isControlled);
+        if (mayReadAnother && com.example.hms.service.pharmacy.ProductStrength.relationOf(name, picked)
+                != com.example.hms.service.pharmacy.ProductStrength.NameRelation.SAME) {
+            List<com.example.hms.model.medication.MedicationCatalogItem> same = ofTheStrengthNamed(named, name);
+            if (same.size() == 1) {
+                meant = same.get(0);
+            }
+        }
+        return declinesLinkTo(request, meant) ? null : meant;
+    }
+
+    private static List<com.example.hms.model.medication.MedicationCatalogItem> ofTheStrengthNamed(
+            List<com.example.hms.model.medication.MedicationCatalogItem> named, String name) {
+        return named.stream()
+            .filter(item -> com.example.hms.service.pharmacy.ProductStrength.relationOf(name, item)
+                == com.example.hms.service.pharmacy.ProductStrength.NameRelation.SAME)
+            .toList();
+    }
+
+    /**
+     * The one catalogue item a typed name means among those it names, for {@code applyCatalogPick} and its mirror
+     * {@code savedOrderItem}; null when nothing says which.
+     *
+     * <p>One item named is that item. QA R117-RT-G-4, several uncontrolled items (a controlled one among them is
+     * never chosen by reading: the prescriber picks it): the name must state a strength read in full, and then
+     * exactly one item of that strength is the item; with none of that strength, the item is the single one of
+     * the name's own form that it contradicts, provided every other item is plainly of another form
+     * (« Paracétamol 1 g comprimé » at a hospital with the 500 mg tablet and a syrup): the order is linked to it
+     * and the strength alert is raised, as at a hospital that holds the tablet alone. An item whose strength is
+     * missing, not understood or not comparable may be the one meant: nothing is chosen then.
+     */
+    private static com.example.hms.model.medication.MedicationCatalogItem theOneItemTheNameMeans(
+            List<com.example.hms.model.medication.MedicationCatalogItem> named, String name) {
+        if (named.size() == 1) {
+            return named.get(0);
+        }
+        if (named.stream().anyMatch(com.example.hms.model.medication.MedicationCatalogItem::isControlled)) {
+            return null;
+        }
+        List<com.example.hms.model.medication.MedicationCatalogItem> same = ofTheStrengthNamed(named, name);
+        if (!same.isEmpty()) {
+            return same.size() == 1 ? same.get(0) : null;
+        }
+        com.example.hms.model.medication.MedicationCatalogItem contradicted = null;
+        for (com.example.hms.model.medication.MedicationCatalogItem item : named) {
+            switch (com.example.hms.service.pharmacy.ProductStrength.relationOf(name, item)) {
+                case OTHER_FORM -> { /* another product: it does not count */ }
+                case OTHER_STRENGTH -> {
+                    if (contradicted != null) {
+                        return null;
+                    }
+                    contradicted = item;
+                }
+                default -> {
+                    return null;
+                }
+            }
+        }
+        return contradicted;
+    }
+
+    /**
+     * QA R117-RT-G-3: a typed name is not linked on its own to an item of another form (« Paracétamol 120 mg/5 mL
+     * sirop » at a hospital whose one paracetamol item is the 500 mg tablet). The order is written without an
+     * item, the tablet kept for the dose limits only, and a volume is read at the name's own concentration. A
+     * controlled item is linked, as it always is: its link carries its safeguards.
+     */
+    private static boolean namedInAnotherForm(String name, com.example.hms.model.medication.MedicationCatalogItem item) {
+        return !item.isControlled() && com.example.hms.service.pharmacy.ProductStrength.relationOf(name, item)
+            == com.example.hms.service.pharmacy.ProductStrength.NameRelation.OTHER_FORM;
     }
 
     /** The answer to the strength alert that writes the order without a catalogue item. */

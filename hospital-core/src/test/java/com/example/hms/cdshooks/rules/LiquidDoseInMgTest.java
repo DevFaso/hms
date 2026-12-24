@@ -99,7 +99,11 @@ class LiquidDoseInMgTest {
         assertThat(ProductStrength.milligramsPerMillilitre(null, "Morphine 500 mcg/ml")).get()
             .satisfies(v -> assertThat(v.doubleValue()).isCloseTo(0.5d, offset(0.0001)));
         assertThat(ProductStrength.milligramsPerMillilitre(null, null)).isEmpty();
-        assertThat(ProductStrength.milligramsPerMillilitre(item("Comprimé", "500", "mg"), "Sirop 120 mg/5 ml"))
+        // QA R117-RT-G-3: a tablet item holds no concentration; the volume is of the liquid the name describes.
+        assertThat(ProductStrength.milligramsPerMillilitre(item("Comprimé", "500", "mg"), "Sirop 120 mg/5 ml")).get()
+            .satisfies(v -> assertThat(v.doubleValue()).isCloseTo(24d, offset(0.0001)));
+        assertThat(ProductStrength.milligramsPerMillilitre(item("Comprimé", "500", "mg"), "Sirop")).isEmpty();
+        assertThat(ProductStrength.milligramsPerMillilitre(item("Comprimé", "500", "mg"), "Sirop 1.000 mg/5 ml"))
             .isEmpty();
     }
 
