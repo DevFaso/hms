@@ -250,7 +250,9 @@ class WatchAgentsIT {
         try {
             HospitalContextHolder.clear();
             ActingScopeTestSupport.globalSuperAdmin(UUID.randomUUID());
-            for (String refused : List.of("{\"pullRequest\":\"Awa\"}", "{\"pullRequest\":0}", "{\"pullRequest\":10000000}")) {
+            // A fraction is refused too: read as 1790, it would name another pull request than the one sent.
+            for (String refused : List.of("{\"pullRequest\":\"Awa\"}", "{\"pullRequest\":0}", "{\"pullRequest\":10000000}",
+                "{\"pullRequest\":1790.9}")) {
                 mvc.perform(post("/super-admin/watch/findings/{id}/resolve", id).contentType(MediaType.APPLICATION_JSON)
                     .content(refused)).andExpect(status().isBadRequest());
             }
