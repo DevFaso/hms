@@ -1169,7 +1169,8 @@
       "LAB": "Laboratory",
       "STAYS": "Hospital stays",
       "BLOOD_BANK": "Blood bank",
-      "SIGN_IN": "Sign-in"
+      "SIGN_IN": "Sign-in",
+      "MESSAGES": "Patient messages"
     },
     "FUNCTION": {
       "DISPENSING": "Dispensing",
@@ -1239,7 +1240,8 @@
       "PART_USED": "What was used today is working; nobody has used the rest.",
       "NOTED": "Noted.",
       "BROKE_ONCE": "Checked: it broke once, and once is enough to record it.",
-      "BURST_SEEN": "Checked: it happened, whether or not it happens again."
+      "BURST_SEEN": "Checked: it happened, whether or not it happens again.",
+      "DATA_FOUND": "My requests succeed, but a data check found wrong records: {{ count }}."
     },
     "COLUMN": {
       "NUMBER": "No.",
@@ -1248,6 +1250,39 @@
       "ISSUE": "Issue",
       "OCCURRENCES": "Times seen",
       "LAST_SEEN": "Last seen"
+    },
+    "DATA": {
+      "TITLE": "Data checks",
+      "INTRO": "A request can succeed and leave a wrong record. So the agents read the records themselves, and never correct anything.",
+      "WHAT": "What I check",
+      "RAN_AT": "Last read:",
+      "HOSPITAL": "Facility",
+      "NO_HOSPITAL": "No facility",
+      "RECORDS": "Record identifiers",
+      "MORE": "There are more: only the first ones are listed.",
+      "PRIVACY": "Only identifiers and counts are shown: no name, no phone number, no typed text.",
+      "SUMMARY": {
+        "CLEAN": "Every check ran and found nothing.",
+        "FOUND": "Requests succeed, but a data check found wrong records: {{ count }}.",
+        "FOUND_TOO": "A data check found wrong records: {{ count }}.",
+        "NOT_RUN": "Checks not run: the state of the data is not known."
+      },
+      "STATE": {
+        "NOT_RUN": "Not run",
+        "FAILED": "Could not be run",
+        "CLEAN": "Nothing found",
+        "FOUND": "Wrong records"
+      }
+    },
+    "DATA_CHECK": {
+      "INVOICE_TOTAL_NOT_ITS_LINES": "The total of an issued invoice equals the sum of its lines, less its discounts, waivers and credit notes.",
+      "INVOICE_REFUNDED_ABOVE_RECEIVED": "The amount refunded on an invoice is never above the amount received.",
+      "TRANSFUSED_ABOVE_THE_BAG": "The transfused volume is never above the volume of the bag.",
+      "QC_ACCEPTED_WITHOUT_TARGET": "An accepted quality control run has a target and a target deviation.",
+      "DISCHARGED_BEFORE_ADMITTED": "A stay’s discharge is never before its admission.",
+      "TWO_OPEN_STAYS": "A patient never has two open stays at the same facility.",
+      "STOCK_BELOW_ZERO": "The stock of a medicine is never below zero.",
+      "MESSAGE_NOT_SENT": "A message to a patient does not stay waiting to be sent more than 15 minutes after it was due."
     }
   },
   "INTEGRATION_MESSAGES": {

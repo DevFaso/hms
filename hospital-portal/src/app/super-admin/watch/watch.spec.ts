@@ -490,4 +490,43 @@ describe('WatchComponent', () => {
     expect(fixture.componentInstance.busy()).toBeFalse();
     fixture.destroy();
   }));
+
+  it('shows the data checks, and an agent whose requests all work says what its data check found', fakeAsync(() => {
+    service.overview.and.returnValue(
+      of(
+        overview({
+          functions: [{ agent: 'LAB', function: 'LAB_BENCH', state: 'WORKING', usesToday: 2 }],
+          findings: [],
+          dataChecks: [
+            {
+              check: 'QC_ACCEPTED_WITHOUT_TARGET',
+              agent: 'LAB',
+              state: 'FOUND',
+              ranAt: '2026-12-24T10:00:00',
+              found: 2,
+              more: false,
+              hospitals: [{ hospitalId: 'h-1', count: 2, recordIds: ['q-1', 'q-2'] }],
+            },
+          ],
+        }),
+      ),
+    );
+    const el = open();
+
+    expect(el.querySelector('[data-testid="data-card-LAB"]')!.textContent).toContain('q-2');
+    expect(fixture.componentInstance.script().map((line) => line.textKey)).toEqual([
+      'WATCH.STEP.DATA_FOUND',
+      'WATCH.STEP.NOTED',
+    ]);
+    expect(fixture.componentInstance.script()[0].params).toEqual({ count: 2 });
+    fixture.destroy();
+  }));
+
+  it('shows no data check section for a server that sends none', fakeAsync(() => {
+    service.overview.and.returnValue(of(overview()));
+    const el = open();
+
+    expect(el.querySelector('app-watch-data-checks')).toBeNull();
+    fixture.destroy();
+  }));
 });

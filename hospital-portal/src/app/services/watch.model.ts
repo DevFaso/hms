@@ -1,6 +1,6 @@
 /** Mirrors WatchOverviewDTO / WatchFindingDTO (GET /super-admin/watch). */
 export type WatchAgentName =
-  'PHARMACY' | 'BILLING' | 'PRESCRIBING' | 'LAB' | 'STAYS' | 'BLOOD_BANK' | 'SIGN_IN';
+  'PHARMACY' | 'BILLING' | 'PRESCRIBING' | 'LAB' | 'STAYS' | 'BLOOD_BANK' | 'SIGN_IN' | 'MESSAGES';
 export type WatchFunctionName =
   | 'DISPENSING'
   | 'STOCK'
@@ -66,9 +66,42 @@ export interface WatchFinding {
   fixedInPullRequest: number | null;
 }
 
+/** Mirrors the WatchDataCheck enum: a rule the saved records must always keep. */
+export type WatchDataCheckName =
+  | 'INVOICE_TOTAL_NOT_ITS_LINES'
+  | 'INVOICE_REFUNDED_ABOVE_RECEIVED'
+  | 'TRANSFUSED_ABOVE_THE_BAG'
+  | 'QC_ACCEPTED_WITHOUT_TARGET'
+  | 'DISCHARGED_BEFORE_ADMITTED'
+  | 'TWO_OPEN_STAYS'
+  | 'STOCK_BELOW_ZERO'
+  | 'MESSAGE_NOT_SENT';
+/** NOT_RUN and FAILED both mean that nothing is known of the records: never shown as « nothing found ». */
+export type WatchDataCheckStateName = 'NOT_RUN' | 'FAILED' | 'CLEAN' | 'FOUND';
+
+/** The records of one hospital that break a rule: ids only. */
+export interface WatchDataCheckHospital {
+  hospitalId: string | null;
+  count: number;
+  recordIds: string[];
+}
+
+/** Mirrors WatchDataCheckDTO. */
+export interface WatchDataCheckState {
+  check: WatchDataCheckName;
+  agent: WatchAgentName;
+  state: WatchDataCheckStateName;
+  ranAt: string | null;
+  found: number;
+  more: boolean;
+  hospitals: WatchDataCheckHospital[];
+}
+
 export interface WatchOverview {
   enabled: boolean;
   since: string | null;
   functions: WatchFunctionState[];
   findings: WatchFinding[];
+  /** Absent from a server that predates the data checks. */
+  dataChecks?: WatchDataCheckState[];
 }

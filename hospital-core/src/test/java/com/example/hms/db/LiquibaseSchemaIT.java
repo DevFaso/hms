@@ -673,6 +673,26 @@ class LiquibaseSchemaIT {
         }
     }
 
+    /** V778: the watch agents' data checks read the invoices written in the last days every 5 minutes. */
+    @Test
+    void v778RecentlyWrittenInvoicesAreReadThroughAnIndex() throws Exception {
+        runLiquibaseUpdate();
+
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute("SET enable_seqscan = off");
+            assertThat(plan(stmt, "billing.billing_invoices WHERE updated_at >= now() - interval '14 days'"))
+                .contains("idx_bi_updated_at");
+            // The other checks bounded by a period read through indexes that were already there.
+            assertThat(plan(stmt, "public.admissions WHERE created_at >= now() - interval '14 days'"))
+                .contains("idx_admissions_created_at_desc");
+            assertThat(plan(stmt, "lab.qc_events WHERE recorded_at >= now() - interval '14 days'"))
+                .contains("idx_qc_events_recorded_at");
+            assertThat(plan(stmt, "clinical.patient_notification_deliveries WHERE status IN ('PENDING', 'RETRYING') "
+                + "AND next_attempt_at >= now() - interval '14 days' AND next_attempt_at < now() - interval '15 minutes'"))
+                .contains("idx_pnd_dispatch");
+        }
+    }
+
     private static String plan(Statement stmt, String fromAndWhere) throws Exception {
         StringBuilder plan = new StringBuilder();
         try (ResultSet rs = stmt.executeQuery("EXPLAIN SELECT * FROM " + fromAndWhere)) {

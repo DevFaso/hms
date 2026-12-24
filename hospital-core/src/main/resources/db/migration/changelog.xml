@@ -4792,4 +4792,9 @@
         <sqlFile path="V744__invoice_line_added_by_hand.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V778: the watch agents' data checks read the invoices written in the last days every 5 minutes. Additive. -->
+    <changeSet id="V778-invoice-updated-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V778__invoice_updated_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>
