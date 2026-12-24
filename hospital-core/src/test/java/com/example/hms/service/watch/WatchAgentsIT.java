@@ -488,6 +488,8 @@ class WatchAgentsIT {
         UUID alone = UUID.randomUUID();
         UUID otherBag = UUID.randomUUID();
         UUID otherPatient = UUID.randomUUID();
+        UUID unchecked = UUID.randomUUID();
+        UUID hungByNobody = UUID.randomUUID();
         withoutParents(jdbc -> {
             UUID request = UUID.randomUUID();
             UUID nurse = UUID.randomUUID();
@@ -497,11 +499,14 @@ class WatchAgentsIT {
             transfusion(jdbc, alone, request, bag(jdbc, request), PATIENT, nurse, nurse, now);
             transfusion(jdbc, otherBag, request, bag(jdbc, UUID.randomUUID()), PATIENT, nurse, UUID.randomUUID(), now);
             transfusion(jdbc, otherPatient, request, bag(jdbc, request), UUID.randomUUID(), nurse, UUID.randomUUID(), now);
+            transfusion(jdbc, unchecked, request, bag(jdbc, request), PATIENT, nurse, null, now);
+            transfusion(jdbc, hungByNobody, request, bag(jdbc, request), PATIENT, null, UUID.randomUUID(), now);
             transfusion(jdbc, UUID.randomUUID(), request, bag(jdbc, request), PATIENT, nurse, nurse, now.minusHours(2));
 
             assertThat(bloodBankAgent.readRecords(now.minusMinutes(30), now.plusMinutes(1)))
                 .allSatisfy(signal -> assertThat(signal.rule()).isEqualTo(WatchRule.TRANSFUSION_WITHOUT_SAFEGUARD))
-                .extracting(WatchSignal::referenceId).containsExactlyInAnyOrder(alone, otherBag, otherPatient);
+                .extracting(WatchSignal::referenceId)
+                .containsExactlyInAnyOrder(alone, otherBag, otherPatient, unchecked, hungByNobody);
         });
     }
 

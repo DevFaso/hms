@@ -69,6 +69,8 @@ interface Knot extends WatchFunctionState, Point {
 interface AgentNode extends Point {
   name: WatchAgentName;
   state: WatchState;
+  /** Some of its functions were used today and work; nobody used the others. */
+  partlyUsed: boolean;
 }
 
 const MAIN: Point = { x: 50, y: 50 };
@@ -178,6 +180,7 @@ export class WatchComponent {
         y: start + band / 2,
         state:
           (['ISSUE', 'CHECKING', 'WORKING'] as const).find((s) => states.includes(s)) ?? 'NOT_USED',
+        partlyUsed: states.includes('WORKING') && states.includes('NOT_USED'),
       };
       agents.push(agent);
       own.forEach((entry, place) =>
@@ -192,6 +195,14 @@ export class WatchComponent {
     });
     return { agents, knots };
   });
+
+  /** What an agent with no issue says: only an agent whose every function was used says that all of it works. */
+  private quietKey(agent: AgentNode): string {
+    if (agent.state !== 'WORKING') {
+      return 'WATCH.STEP.NOTHING_SEEN';
+    }
+    return agent.partlyUsed ? 'WATCH.STEP.PART_USED' : 'WATCH.STEP.ALL_GOOD';
+  }
 
   /** In the order the server lists the functions. */
   readonly knots = computed<Knot[]>(() => {
@@ -288,13 +299,7 @@ export class WatchComponent {
       });
       const top = findings.filter((finding) => finding.agent === agent.name).sort(byUrgency)[0];
       if (!top) {
-        return [
-          line(
-            agent.name,
-            agent.state === 'WORKING' ? 'WATCH.STEP.ALL_GOOD' : 'WATCH.STEP.NOTHING_SEEN',
-          ),
-          line('MAIN', 'WATCH.STEP.NOTED'),
-        ];
+        return [line(agent.name, this.quietKey(agent)), line('MAIN', 'WATCH.STEP.NOTED')];
       }
       return this.steps(top).map((step) =>
         line(step.speaker === 'MAIN' ? 'MAIN' : agent.name, step.textKey, {

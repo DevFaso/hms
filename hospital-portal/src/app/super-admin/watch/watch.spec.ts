@@ -228,6 +228,36 @@ describe('WatchComponent', () => {
     fixture.destroy();
   }));
 
+  it('says that everything works only of an agent whose every function was used', fakeAsync(() => {
+    service.overview.and.returnValue(
+      of(
+        overview({
+          functions: [
+            { agent: 'PHARMACY', function: 'DISPENSING', state: 'WORKING', usesToday: 12 },
+            { agent: 'PHARMACY', function: 'STOCK', state: 'WORKING', usesToday: 1 },
+            { agent: 'BILLING', function: 'INVOICES', state: 'WORKING', usesToday: 9 },
+            { agent: 'BILLING', function: 'CASH_DESK', state: 'NOT_USED', usesToday: 0 },
+            { agent: 'PRESCRIBING', function: 'REFILLS', state: 'NOT_USED', usesToday: 0 },
+          ],
+          findings: [],
+        }),
+      ),
+    );
+    open();
+
+    expect(
+      fixture.componentInstance
+        .script()
+        .filter((line) => line.speaker !== 'MAIN')
+        .map((line) => [line.speaker, line.textKey]),
+    ).toEqual([
+      ['PHARMACY', 'WATCH.STEP.ALL_GOOD'],
+      ['BILLING', 'WATCH.STEP.PART_USED'],
+      ['PRESCRIBING', 'WATCH.STEP.NOTHING_SEEN'],
+    ]);
+    fixture.destroy();
+  }));
+
   it('shows the agents talking in turn, and stops moving when asked', fakeAsync(() => {
     service.overview.and.returnValue(
       of(
@@ -242,14 +272,14 @@ describe('WatchComponent', () => {
     fixture.detectChanges();
 
     expect(page.script().map((line) => [line.speaker, line.textKey])).toEqual([
-      ['PHARMACY', 'WATCH.STEP.ALL_GOOD'],
+      ['PHARMACY', 'WATCH.STEP.PART_USED'],
       ['MAIN', 'WATCH.STEP.NOTED'],
       ['BILLING', 'WATCH.RULE.DUPLICATE_PAYMENT'],
       ['MAIN', 'WATCH.STEP.ASK'],
       ['BILLING', 'WATCH.STEP.UNDECIDED'],
     ]);
     const bubble = (): string => el.querySelector('[data-testid="bubble"]')!.textContent!;
-    expect(bubble()).toContain('WATCH.STEP.ALL_GOOD');
+    expect(bubble()).toContain('WATCH.STEP.PART_USED');
     expect(el.querySelectorAll('.reading').length).withContext('the functions in use').toBe(4);
 
     tick(WATCH_BEAT_MS * 2);
