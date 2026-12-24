@@ -211,7 +211,7 @@ class InvoiceItemServiceImplTest {
             .when(episodeFee).requireLineNotReliedOn(item, invoice);
         UUID id = item.getId();
 
-        assertThatThrownBy(() -> service.deleteInvoiceItem(id, "Erreur", Locale.FRENCH))
+        assertThatThrownBy(() -> service.deleteInvoiceItem(id, "Erreur", null, Locale.FRENCH))
             .isInstanceOf(BusinessException.class).extracting("messageKey")
             .isEqualTo("billing.invoice.episodeFeeReliedOn");
         verify(itemRepository, never()).delete(any());
@@ -253,11 +253,11 @@ class InvoiceItemServiceImplTest {
 
         // No consultation any more: edited again and removed without asking.
         service.updateInvoiceItem(item.getId(), rewritten, Locale.FRENCH);
-        service.deleteInvoiceItem(item.getId(), "Erreur", Locale.FRENCH);
+        service.deleteInvoiceItem(item.getId(), "Erreur", null, Locale.FRENCH);
         verify(episodeFee).requireLineNotReliedOn(item, invoice);
 
         item.setCoverageCategory(com.example.hms.enums.PriceListCategory.CONSULTATION);
-        service.deleteInvoiceItem(item.getId(), "Erreur", Locale.FRENCH);
+        service.deleteInvoiceItem(item.getId(), "Erreur", null, Locale.FRENCH);
         verify(episodeFee, org.mockito.Mockito.times(2)).requireLineNotReliedOn(item, invoice);
         verify(itemRepository, org.mockito.Mockito.times(2)).delete(item);
     }
@@ -286,7 +286,7 @@ class InvoiceItemServiceImplTest {
             .as("an issued invoice's lines are not removed").isFalse();
 
         invoice.setStatus(InvoiceStatus.DRAFT);
-        service.deleteInvoiceItem(item.getId(), "Facturé par erreur", Locale.FRENCH);
+        service.deleteInvoiceItem(item.getId(), "Facturé par erreur", null, Locale.FRENCH);
         verify(itemRepository).delete(item);
         org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> row =
             org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
@@ -572,7 +572,7 @@ class InvoiceItemServiceImplTest {
             .unitPrice(new BigDecimal("2000")).totalPrice(new BigDecimal("2000")).itemCategory(ItemCategory.SERVICE)
             .priceListItemId(UUID.randomUUID()).priceListPriceId(UUID.randomUUID())
             .priceSource(com.example.hms.enums.InvoiceLinePriceSource.TARIFF)
-            .overrideReason("Seconde consultation").build();
+            .overrideReason("Seconde consultation").addedByHand(true).build();
         added.setId(UUID.randomUUID());
         added.setBillingInvoice(invoice);
         when(itemRepository.findById(added.getId())).thenReturn(Optional.of(added));
@@ -730,5 +730,88 @@ class InvoiceItemServiceImplTest {
         assertThatThrownBy(() -> service.gridPrice(invoiceId, elsewhere))
             .isInstanceOf(BusinessException.class)
             .hasFieldOrPropertyWithValue("messageKey", "billing.item.priceListItemUnknown");
+    }
+
+    /** A line the server posted from an act, or one typed before V744 that nothing marks: neither says who added it. */
+    private InvoiceItem unmarkedLine() {
+        InvoiceItem posted = InvoiceItem.builder().itemDescription("Consultation générale").quantity(1)
+            .unitPrice(new BigDecimal("2000")).totalPrice(new BigDecimal("2000")).itemCategory(ItemCategory.SERVICE)
+            .priceListItemId(UUID.randomUUID()).priceListPriceId(UUID.randomUUID())
+            .priceSource(com.example.hms.enums.InvoiceLinePriceSource.TARIFF).build();
+        posted.setId(UUID.randomUUID());
+        posted.setBillingInvoice(invoice);
+        when(itemRepository.findById(posted.getId())).thenReturn(Optional.of(posted));
+        return posted;
+    }
+
+    private InvoiceItemRequestDTO quantityOf(int quantity, String reason) {
+        InvoiceItemRequestDTO edit = typed(null, "2000");
+        edit.setItemDescription("Consultation générale");
+        edit.setItemCategory(ItemCategory.SERVICE);
+        edit.setQuantity(quantity);
+        edit.setOverrideReason(reason);
+        return edit;
+    }
+
+    /** RT-H: the quantity of a line an act generated is what was done; like its price, it changes with a reason. */
+    @Test
+    void theQuantityOfALineNobodyTypedChangesWithAReason() {
+        InvoiceItem posted = unmarkedLine();
+        UUID id = posted.getId();
+        InvoiceItemRequestDTO silent = quantityOf(2, " ");
+        assertThatThrownBy(() -> service.updateInvoiceItem(id, silent, Locale.FRENCH))
+            .isInstanceOf(BusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "billing.item.quantityReasonRequired");
+        assertThat(posted.getQuantity()).isEqualTo(1);
+        verify(itemRepository, never()).save(any(InvoiceItem.class));
+
+        service.updateInvoiceItem(id, quantityOf(2, "Fait deux fois"), Locale.FRENCH);
+
+        assertThat(posted.getQuantity()).isEqualTo(2);
+        assertThat(posted.getOverrideReason()).isEqualTo("Fait deux fois");
+        assertThat(posted.getPriceSource()).as("its price is still the grid's")
+            .isEqualTo(com.example.hms.enums.InvoiceLinePriceSource.TARIFF);
+        org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> written =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(audit).logEvent(written.capture());
+        assertThat(written.getValue().getEventType())
+            .isEqualTo(com.example.hms.enums.AuditEventType.INVOICE_LINE_PRICED_MANUALLY);
+        assertThat(String.valueOf(written.getValue().getDetails())).contains("quantityBefore", "quantityAfter",
+            "Fait deux fois");
+    }
+
+    @Test
+    void theSameQuantityAsksNoReason() {
+        InvoiceItem posted = unmarkedLine();
+        service.updateInvoiceItem(posted.getId(), quantityOf(1, null), Locale.FRENCH);
+        assertThat(posted.getOverrideReason()).isNull();
+    }
+
+    /** RT-H: a line changed since this screen read it is neither edited nor removed; the invoice's own state guards an addition. */
+    @Test
+    void aWriteFromAnOlderScreenIsRefused() {
+        InvoiceItem posted = unmarkedLine();
+        UUID id = posted.getId();
+        String shown = com.example.hms.service.billing.InvoiceState.of(posted);
+        String invoiceShown = com.example.hms.service.billing.InvoiceState.of(invoice, null);
+        posted.setQuantity(3);
+        invoice.setTotalAmount(new BigDecimal("6000"));
+        InvoiceItemRequestDTO edit = quantityOf(3, null);
+        edit.setSeenState(shown);
+        InvoiceItemRequestDTO addition = line();
+        addition.setSeenState(invoiceShown);
+        for (org.assertj.core.api.ThrowableAssert.ThrowingCallable write : java.util.List
+                .<org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
+                    () -> service.updateInvoiceItem(id, edit, Locale.FRENCH),
+                    () -> service.deleteInvoiceItem(id, "Erreur", shown, Locale.FRENCH),
+                    () -> service.createInvoiceItem(addition, Locale.FRENCH))) {
+            assertThatThrownBy(write).isInstanceOf(com.example.hms.exception.ConflictException.class);
+        }
+        verify(itemRepository, never()).save(any(InvoiceItem.class));
+        verify(itemRepository, never()).delete(any(InvoiceItem.class));
+
+        edit.setSeenState(com.example.hms.service.billing.InvoiceState.of(posted));
+        service.updateInvoiceItem(id, edit, Locale.FRENCH);
+        verify(itemRepository).save(posted);
     }
 }

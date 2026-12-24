@@ -367,7 +367,8 @@ class CrossHospitalBillingPostgresIT extends CrossHospitalPostgresSupport {
             "SELECT invoice_date, due_date FROM billing.billing_invoices WHERE id = ?", invoiceId);
         MvcResult issued = send(put("/billing-invoices/{id}", invoiceId).contentType(MediaType.APPLICATION_JSON)
             .content("{\"invoiceDate\":\"" + row.get("invoice_date") + "\",\"dueDate\":\"" + row.get("due_date")
-                + "\",\"status\":\"SENT\"}"), billing);
+                + "\",\"status\":\"SENT\",\"seenState\":\""
+                + JsonPath.read(ok(get("/billing-invoices/{id}", invoiceId), billing), "$.state") + "\"}"), billing);
         assertThat(issued.getResponse().getStatus()).as(issued.getResponse().getContentAsString()).isEqualTo(200);
     }
 

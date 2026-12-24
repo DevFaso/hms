@@ -40,4 +40,8 @@ public class InvoiceAdjustmentRequestDTO {
 
     /** The line a credit note reverses (required for a credit note). */
     private UUID invoiceItemId;
+
+    /** RT-H: the state the invoice was shown with ({@code InvoiceState}): a discount is decided on what is still owed. */
+    @Size(max = 64)
+    private String seenState;
 }

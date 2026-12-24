@@ -493,4 +493,37 @@ class EpisodeFeePostgresIT {
             throw new IllegalStateException(interrupted);
         }
     }
+
+    @Test
+    @DisplayName("race: two invoices swap their visits at the same moment: neither waits on the other for ever")
+    void swappedMovesDoNotDeadlock() throws Exception {
+        UUID a = visit(admission(today.plusHours(8), today.plusHours(9)), today.plusHours(8), today.plusHours(9));
+        UUID b = visit(admission(today.plusHours(10), today.plusHours(11)), today.plusHours(10), today.plusHours(11));
+        UUID ofA = bill(a);
+        UUID ofB = bill(b);
+        for (int round = 0; round < 25; round++) {
+            boolean swapped = round % 2 == 1;
+            java.util.concurrent.CyclicBarrier together = new java.util.concurrent.CyclicBarrier(2);
+            CompletableFuture<Void> one = moving(together, ofA, swapped ? a : b);
+            CompletableFuture<Void> two = moving(together, ofB, swapped ? b : a);
+            one.get(30, TimeUnit.SECONDS);
+            two.get(30, TimeUnit.SECONDS);
+        }
+    }
+
+    /** What the invoice service does on a move: both visits, the invoice, the visit it bills now. */
+    private CompletableFuture<Void> moving(java.util.concurrent.CyclicBarrier together, UUID invoice, UUID to) {
+        return CompletableFuture.runAsync(() -> {
+            try {
+                together.await(30, TimeUnit.SECONDS);
+            } catch (Exception broken) {
+                throw new IllegalStateException(broken);
+            }
+            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                Optional<UUID> from = guard.lockVisitOf(invoice, hospital, to);
+                guard.requireSameVisit(from, invoices.findLockedForStaff(invoice, hospital).orElseThrow());
+                jdbc.update("UPDATE billing.billing_invoices SET encounter_id = ? WHERE id = ?", to, invoice);
+            });
+        });
+    }
 }

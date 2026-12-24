@@ -103,8 +103,8 @@ class EpisodeFeeGuardCoverageTest {
             "lockJudgedVisit(", "isConsultationOn(", "anotherInvoiceStands(", "requireNotReliedOn(");
         assertThat(SourceScan.methodBody(guard, "requireLineNotReliedOn")).containsSubsequence(
             "lockJudgedVisit(", "requireNotReliedOn(");
-        assertThat(SourceScan.methodBody(guard, "lockVisitOf")).containsSubsequence(
-            "admissionRepository::lockById", "encounterRepository.lockById(", "findConsultationFeeVisitIdOf(");
+        assertThat(guard.substring(guard.indexOf("lockVisitOf(UUID invoiceId, UUID actingHospitalId, UUID movedTo)"))).containsSubsequence(
+            "admissionRepository::lockById", "encounterRepository::lockById", "findConsultationFeeVisitIdOf");
     }
 
     private static String code(String file) throws IOException {

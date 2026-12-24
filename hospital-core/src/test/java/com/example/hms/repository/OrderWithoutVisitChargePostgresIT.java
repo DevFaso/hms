@@ -515,4 +515,69 @@ class OrderWithoutVisitChargePostgresIT {
         assertThat(linesOf(scan)).hasSize(1);
         assertThat(listed(hospital)).isEmpty();
     }
+
+    /** {@code first} holds the draft's lock; {@code order} is billed meanwhile, waits, and goes on once it is committed. */
+    private void billWhileHeld(UUID draft, String change, Object[] values, UUID order) throws Exception {
+        var held = new java.util.concurrent.CountDownLatch(1);
+        var mayCommit = new java.util.concurrent.CountDownLatch(1);
+        var cashier = java.util.concurrent.CompletableFuture.runAsync(() ->
+            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                jdbc.update("UPDATE billing.billing_invoices SET " + change + " WHERE id = ?",
+                    java.util.stream.Stream.concat(java.util.Arrays.stream(values), java.util.stream.Stream.of(draft))
+                        .toArray());
+                held.countDown();
+                try {
+                    if (!mayCommit.await(60, java.util.concurrent.TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("not released");
+                    }
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                }
+            }));
+        java.util.concurrent.CompletableFuture<?> billing;
+        try {
+            assertThat(held.await(30, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            billing = java.util.concurrent.CompletableFuture.runAsync(() ->
+                charges.billFromTheList(BillableOrderType.PROCEDURE_ORDER, order, hospital));
+            java.util.concurrent.CompletableFuture<?> waiting = billing;
+            assertThatThrownBy(() -> waiting.get(2, java.util.concurrent.TimeUnit.SECONDS)).as("it waits")
+                .isInstanceOf(java.util.concurrent.TimeoutException.class);
+        } finally {
+            mayCommit.countDown();
+        }
+        cashier.get(30, java.util.concurrent.TimeUnit.SECONDS);
+        billing.get(30, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
+    @Test
+    @DisplayName("review of #1801: a draft given another patient, a visit, another day or other notes while an order waits "
+        + "for it does not take the order")
+    void aDraftChangedMeanwhileTakesNoOrder() throws Exception {
+        UUID otherPatient = UUID.randomUUID();
+        seeded(() -> jdbc.update("""
+            INSERT INTO clinical.patients (id, user_id, first_name, last_name, date_of_birth, phone_number_primary,
+                is_active, created_at, updated_at)
+            VALUES (?, ?, 'Binta', 'Fixture', DATE '1985-02-01', ?, true, now(), now())
+            """, otherPatient, UUID.randomUUID(), "+226 71 " + tag(otherPatient)));
+        Map<String, Object[]> changes = new java.util.LinkedHashMap<>();
+        changes.put("patient_id = ?", new Object[] {otherPatient});
+        changes.put("encounter_id = ?", new Object[] {visit("COMPLETED", LocalDateTime.now().minusHours(3))});
+        changes.put("invoice_date = current_date - 1", new Object[0]);
+        changes.put("notes_code = NULL, notes = 'Note du caissier'", new Object[0]);
+        for (Map.Entry<String, Object[]> change : changes.entrySet()) {
+            UUID first = act("Suture", ProcedureOrderStatus.COMPLETED, null, LocalDateTime.now());
+            UUID draft = charges.billFromTheList(BillableOrderType.PROCEDURE_ORDER, first, hospital).getId();
+            UUID next = act("Pansement", ProcedureOrderStatus.COMPLETED, null, LocalDateTime.now());
+
+            billWhileHeld(draft, change.getKey(), change.getValue(), next);
+
+            assertThat(linesOf(next)).as(change.getKey()).singleElement().satisfies(line -> {
+                assertThat(line.get("invoice")).isNotEqualTo(draft);
+                assertThat(line.get("patient_id")).isEqualTo(patient);
+            });
+            // The new draft is not the next round's.
+            jdbc.update("UPDATE billing.billing_invoices SET status = 'SENT' WHERE hospital_id = ?", hospital);
+        }
+    }
 }
