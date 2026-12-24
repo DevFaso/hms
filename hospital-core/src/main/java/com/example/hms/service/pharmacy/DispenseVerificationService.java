@@ -269,11 +269,81 @@ public class DispenseVerificationService {
      * and for one written without a catalogue item, whose name alone says the strength.
      */
     public java.util.Optional<ProductStrength.Disagreement> strengthConflictOf(Prescription rx) {
-        MedicationCatalogItem own = ownItemOf(rx);
-        if (own == null || OrderedDrugIdentity.contradicts(rx.getMedicationName(), own)) {
+        return strengthConflictDetailOf(rx).map(OrderStrengthConflict::strengths);
+    }
+
+    /**
+     * A strength conflict with the item it is against: the item the order names (its link, else its formulary
+     * code), both strengths in the reader's language, and whether the medicine is controlled (the order's own
+     * tick, or the item's flag).
+     */
+    public record OrderStrengthConflict(MedicationCatalogItem item, ProductStrength.Disagreement strengths,
+                                        boolean controlled) {
+    }
+
+    /** {@link #strengthConflictOf} with its item: for a gate that records what it let through (the eMAR). */
+    public java.util.Optional<OrderStrengthConflict> strengthConflictDetailOf(Prescription rx) {
+        return conflictBetween(rx, ownItemOf(rx));
+    }
+
+    /** The one comparison every reader of the conflict makes, on an item already resolved. */
+    private static java.util.Optional<OrderStrengthConflict> conflictBetween(Prescription rx, MedicationCatalogItem own) {
+        if (rx == null || own == null || OrderedDrugIdentity.contradicts(rx.getMedicationName(), own)) {
             return java.util.Optional.empty();
         }
-        return ProductStrength.disagreement(rx.getMedicationName(), own);
+        return ProductStrength.disagreement(rx.getMedicationName(), own)
+            .map(strengths -> new OrderStrengthConflict(own, strengths, rx.isControlledSubstance() || own.isControlled()));
+    }
+
+    /**
+     * {@link #strengthConflictOf} for a list of orders (the ward's MAR), by order id: the same items and the same
+     * comparison, read in two statements per hospital at most (linked ids, formulary codes) instead of one per
+     * order. Only the orders whose name reads as a strength are looked up, each at its own hospital.
+     */
+    public java.util.Map<UUID, ProductStrength.Disagreement> strengthConflictsOf(java.util.Collection<Prescription> orders) {
+        java.util.Map<UUID, ProductStrength.Disagreement> conflicts = new java.util.HashMap<>();
+        if (catalogue == null || orders == null) {
+            return conflicts;
+        }
+        java.util.Map<UUID, java.util.Set<UUID>> idsAt = new java.util.HashMap<>();
+        java.util.Map<UUID, java.util.Set<String>> codesAt = new java.util.HashMap<>();
+        java.util.List<Prescription> read = new java.util.ArrayList<>();
+        for (Prescription rx : orders) {
+            if (rx == null || rx.getId() == null || rx.getHospital() == null || rx.getHospital().getId() == null
+                    || !ProductStrength.statesStrength(rx.getMedicationName())) {
+                continue;
+            }
+            UUID hospitalId = rx.getHospital().getId();
+            if (rx.getMedicationCatalogItemId() != null) {
+                idsAt.computeIfAbsent(hospitalId, h -> new java.util.HashSet<>()).add(rx.getMedicationCatalogItemId());
+                read.add(rx);
+            } else if (rx.getMedicationCode() != null && !rx.getMedicationCode().isBlank()) {
+                codesAt.computeIfAbsent(hospitalId, h -> new java.util.HashSet<>()).add(rx.getMedicationCode().trim());
+                read.add(rx);
+            }
+        }
+        java.util.Map<String, MedicationCatalogItem> items = new java.util.HashMap<>();
+        idsAt.forEach((hospitalId, ids) -> {
+            java.util.List<MedicationCatalogItem> found = catalogue.findByHospital_IdAndIdIn(hospitalId, ids);
+            if (found != null) {
+                found.forEach(item -> items.put(hospitalId + "|id|" + item.getId(), item));
+            }
+        });
+        codesAt.forEach((hospitalId, codes) -> {
+            java.util.List<MedicationCatalogItem> found = catalogue.findByHospitalIdAndCodeIn(hospitalId, codes);
+            if (found != null) {
+                found.stream().filter(item -> item.getCode() != null)
+                    .forEach(item -> items.put(hospitalId + "|code|" + item.getCode().trim(), item));
+            }
+        });
+        for (Prescription rx : read) {
+            UUID hospitalId = rx.getHospital().getId();
+            MedicationCatalogItem own = rx.getMedicationCatalogItemId() != null
+                ? items.get(hospitalId + "|id|" + rx.getMedicationCatalogItemId())
+                : items.get(hospitalId + "|code|" + rx.getMedicationCode().trim());
+            conflictBetween(rx, own).ifPresent(conflict -> conflicts.put(rx.getId(), conflict.strengths()));
+        }
+        return conflicts;
     }
 
     /**

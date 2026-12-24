@@ -253,4 +253,132 @@ class OrderedStrengthAgreementGuardTest {
         assertThat(bundle("messages-pharmacy_fr").getProperty("cds.orderedStrength.summary"))
             .isEqualTo("Le nom indique {0}, l’article du catalogue {1}");
     }
+
+    /* -- The bedside (owner decision 2026-12-24) ---------------------------------------------------- */
+
+    private static final Path NURSE = MAIN.resolve("service/impl/NurseTaskServiceImpl.java");
+    private static final Path BEDSIDE = MAIN.resolve("service/emar/StrengthConflictAtBedside.java");
+    private static final java.util.regex.Pattern ADMINISTRATION_WRITE =
+        java.util.regex.Pattern.compile("\\.(?:setAdministeredAt|administeredAt)\\(");
+    private static final java.util.regex.Pattern BEDSIDE_GATE_CALL =
+        java.util.regex.Pattern.compile("\\brequireStrengthConflictAcknowledged\\(");
+    private static final java.util.regex.Pattern BEDSIDE_GATE_DEFINITION = java.util.regex.Pattern.compile(
+        "private [\\w.]+Acknowledgement requireStrengthConflictAcknowledged\\(");
+
+    /** Files that write the fields of a dose without recording an administration, and why. */
+    private static final java.util.Map<String, String> NOT_ADMINISTRATIONS = java.util.Map.of(
+        "model/MedicationAdministrationRecord.java", "the entity itself (its builder and setters)");
+
+    /**
+     * The nurse's write entry points and what each does with the conflict. A new public method of the nurse
+     * service that takes an administration or a verification request is classified here or fails.
+     */
+    private static final java.util.Map<String, String> NURSE_WRITES = java.util.Map.of(
+        "recordMedicationAdministration", "gated with the nurse's acknowledgement (reason and strength given)",
+        "verifyMedicationAdministration", "the bedside check: answers with the conflict, records no dose",
+        "confirmAdministrationWitness", "confirms a witness's password: records no dose");
+
+    private static int count(java.util.regex.Pattern pattern, String text) {
+        java.util.regex.Matcher matcher = pattern.matcher(text);
+        int found = 0;
+        while (matcher.find()) {
+            found++;
+        }
+        return found;
+    }
+
+    @Test
+    void everyWriteThatRecordsAnAdministrationAsksTheBedsideQuestion() throws IOException {
+        java.util.Map<String, String> missing = new java.util.TreeMap<>();
+        int scanned = 0;
+        try (java.util.stream.Stream<Path> files = Files.walk(MAIN)) {
+            for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                String name = MAIN.relativize(file).toString().replace('\\', '/');
+                String src = code(file);
+                int writes = count(ADMINISTRATION_WRITE, src);
+                if (!src.contains("MedicationAdministrationRecord") || writes == 0 || NOT_ADMINISTRATIONS.containsKey(name)) {
+                    continue;
+                }
+                scanned++;
+                int calls = count(BEDSIDE_GATE_CALL, src) - count(BEDSIDE_GATE_DEFINITION, src);
+                if (calls < writes) {
+                    missing.put(name, writes + " administration write(s), " + calls + " strength question(s)");
+                }
+            }
+        }
+        assertThat(scanned).as("files that record an administration").isPositive();
+        assertThat(missing).as("an administration recorded without the strength question").isEmpty();
+    }
+
+    @Test
+    void theNurseWriteEntryPointsAreClassified() throws IOException {
+        String nurse = code(NURSE);
+        java.util.Set<String> taking = new java.util.TreeSet<>();
+        java.util.regex.Matcher method = java.util.regex.Pattern.compile(
+            "\n    public [\\w.<>]+ (\\w+)\\(([^)]*)\\)").matcher(nurse);
+        while (method.find()) {
+            String parameters = method.group(2);
+            if (parameters.contains("NurseMedicationAdministrationRequestDTO") || parameters.contains("MarVerificationRequestDTO")
+                    || method.group(1).toLowerCase(java.util.Locale.ROOT).contains("administrationwitness")
+                        && !method.group(1).startsWith("list")) {
+                taking.add(method.group(1));
+            }
+        }
+        assertThat(taking).containsExactlyInAnyOrderElementsOf(NURSE_WRITES.keySet());
+        // The witness confirmation writes no dose, so it cannot pass one the gate would refuse.
+        String witness = body(nurse, "confirmAdministrationWitness(");
+        assertThat(witness).doesNotContain("marRepository.save(").doesNotContain("AdministeredAt(");
+        // The bedside check answers with the conflict, and the list reads it for every row at once.
+        assertThat(body(nurse, "public MarVerificationResponseDTO verifyMedicationAdministration("))
+            .contains("strengthConflict.conflictOf(");
+        assertThat(body(nurse, "public List<NurseMedicationTaskResponseDTO> getMedicationTasks("))
+            .contains("withStrengthConflicts(tasks, ward);");
+        assertThat(body(nurse, "private void withStrengthConflicts(")).contains("strengthConflict.conflictsOf(")
+            .doesNotContain("conflictOf(");
+    }
+
+    @Test
+    void theBedsideAsksTheGatesOwnComparisonAndOnlyForAGivenDose() throws IOException {
+        String bedside = code(BEDSIDE);
+        String rule = body(bedside, "public Acknowledgement requireAcknowledged(");
+        assertThat(rule).contains("status != MedicationAdministrationStatus.GIVEN")
+            .contains("productCheck.strengthConflictDetailOf(rx)")
+            .contains("ClinicalOverrideReason.isSufficient(reason)");
+        // A controlled medicine is refused before any reason is read.
+        assertThat(rule.indexOf("conflict.controlled()")).isPositive()
+            .isLessThan(rule.indexOf("reason == null"));
+        // No second comparison: the bedside never reads a strength itself to decide.
+        assertThat(rule).doesNotContain("ProductStrength.");
+        assertThat(bedside).doesNotContain("OrderedDrugIdentity").doesNotContain("nameContradictsItem");
+        // The list's batch reads no item one order at a time, and shares the single read's comparison.
+        String check = code(DISPENSE_CHECK);
+        String batch = body(check, "public java.util.Map<UUID, ProductStrength.Disagreement> strengthConflictsOf(");
+        assertThat(batch).contains("findByHospital_IdAndIdIn(hospitalId, ids)")
+            .contains("findByHospitalIdAndCodeIn(hospitalId, codes)").contains("conflictBetween(rx, own)")
+            .doesNotContain("findByIdAndHospital_Id(").doesNotContain("findByHospitalIdAndCode(")
+            .doesNotContain("findAllById(").doesNotContain("ownItemOf(");
+        assertThat(body(check, "public java.util.Optional<OrderStrengthConflict> strengthConflictDetailOf("))
+            .contains("conflictBetween(rx, ownItemOf(rx))");
+    }
+
+    @Test
+    void theBedsideTextsExistInTheThreeLanguages() throws IOException {
+        List<String> keys = List.of("nurse.mar.strengthConflict.reasonRequired", "nurse.mar.strengthConflict.controlled",
+            "nurse.mar.strengthConflict.givenRequired", "nurse.mar.strengthConflict.givenTooLong",
+            "nurse.mar.strengthConflict.recordLine", "nurse.mar.strengthConflict.noteTooLong",
+            "nurse.mar.strengthConflict.notice.title", "nurse.mar.strengthConflict.notice.body");
+        for (String language : List.of("", "_en", "_fr", "_es")) {
+            Properties texts = bundle("messages-clinical" + language);
+            for (String key : keys) {
+                assertThat(texts.getProperty(key)).as(key + language).isNotBlank();
+            }
+            assertThat(texts.getProperty("nurse.mar.strengthConflict.reasonRequired")).contains("{0}").contains("{1}");
+            assertThat(texts.getProperty("nurse.mar.strengthConflict.recordLine")).contains("{2}").contains("{3}");
+        }
+        for (String key : keys) {
+            String english = bundle("messages-clinical_en").getProperty(key);
+            assertThat(bundle("messages-clinical_fr").getProperty(key)).as(key + " in French").isNotEqualTo(english);
+            assertThat(bundle("messages-clinical_es").getProperty(key)).as(key + " in Spanish").isNotEqualTo(english);
+        }
+    }
 }

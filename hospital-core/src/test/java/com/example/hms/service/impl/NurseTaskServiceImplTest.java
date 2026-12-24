@@ -6308,4 +6308,251 @@ class NurseTaskServiceImplTest {
             .isInstanceOf(BusinessException.class);
         verify(administrationWitness, never()).confirmWitness(any(), any(), any(), any());
     }
+
+    /* ════════════════════════════════════════════════════════════════════
+       Owner decision 2026-12-24: the strength conflict at the bedside
+       ════════════════════════════════════════════════════════════════════ */
+
+    private static final String STRENGTH_REASON = "Comprimés de 500 mg seuls disponibles, deux donnés";
+
+    private com.example.hms.repository.MedicationCatalogItemRepository strengthCatalogue;
+    private com.example.hms.service.AuditEventLogService strengthAudit;
+
+    /** Wires the bedside strength rule on a catalogue holding one 500 mg tablet, and returns that tablet. */
+    private com.example.hms.model.medication.MedicationCatalogItem strengthRuleWithA500MgTablet(UUID hospitalId) {
+        strengthCatalogue = mock(com.example.hms.repository.MedicationCatalogItemRepository.class);
+        strengthAudit = mock(com.example.hms.service.AuditEventLogService.class);
+        com.example.hms.model.medication.MedicationCatalogItem tablet =
+            com.example.hms.model.medication.MedicationCatalogItem.builder().nameFr("Paracétamol")
+                .genericName("Paracétamol").strength("500").strengthUnit("mg").build();
+        tablet.setId(UUID.randomUUID());
+        lenient().when(strengthCatalogue.findByIdAndHospital_Id(tablet.getId(), hospitalId)).thenReturn(Optional.of(tablet));
+        lenient().when(strengthCatalogue.findByHospital_IdAndIdIn(eq(hospitalId), any())).thenReturn(List.of(tablet));
+        service.setStrengthConflict(new com.example.hms.service.emar.StrengthConflictAtBedside(
+            new com.example.hms.service.pharmacy.DispenseVerificationService(java.time.Clock.systemUTC(), strengthCatalogue),
+            strengthAudit));
+        return tablet;
+    }
+
+    /** A dose row waiting at the bedside for « Paracétamol 1 g » written on the 500 mg tablet. */
+    private MedicationAdministrationRecord conflictingMar(UUID patientId, UUID hospitalId, UUID itemId) {
+        MedicationAdministrationRecord mar = seededMar(patientId, hospitalId, LocalDateTime.now());
+        Prescription rx = mar.getPrescription();
+        rx.setId(UUID.randomUUID());
+        rx.setMedicationName("Paracétamol 1 g");
+        rx.setMedicationCode(null);
+        rx.setMedicationCatalogItemId(itemId);
+        mar.setMedicationName("Paracétamol 1 g");
+        lenient().when(prescriptionRepository.findByIdForUpdate(rx.getId())).thenReturn(Optional.of(rx));
+        return mar;
+    }
+
+    private static NurseMedicationAdministrationRequestDTO strengthRequest(String status) {
+        NurseMedicationAdministrationRequestDTO request = new NurseMedicationAdministrationRequestDTO();
+        request.setStatus(status);
+        request.setOverrideReason("Lecteur de code-barres en panne, vérifié à la main");
+        return request;
+    }
+
+    @Test
+    void strengthConflict_aGivenDoseOnAnExistingRowIsRefusedWithoutTheNursesReason() {
+        UUID marId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        MedicationAdministrationRecord mar = conflictingMar(UUID.randomUUID(), hospitalId,
+            strengthRuleWithA500MgTablet(hospitalId).getId());
+        when(marRepository.findById(marId)).thenReturn(Optional.of(mar));
+
+        assertThatThrownBy(() -> service.recordMedicationAdministration(marId, UUID.randomUUID(), hospitalId,
+            strengthRequest("GIVEN")))
+            .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class, refusal ->
+                assertThat(refusal.getField()).isEqualTo("strengthConflictReason"));
+
+        verify(marRepository, never()).save(any(MedicationAdministrationRecord.class));
+        verify(strengthAudit, never()).logEvent(any());
+        assertThat(mar.getStatus()).isEqualTo(MedicationAdministrationStatus.PENDING);
+    }
+
+    @Test
+    void strengthConflict_withTheReasonAndTheStrengthGivenTheDoseIsRecordedAndAudited() {
+        UUID marId = UUID.randomUUID();
+        UUID nurseId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        com.example.hms.model.medication.MedicationCatalogItem tablet = strengthRuleWithA500MgTablet(hospitalId);
+        MedicationAdministrationRecord mar = conflictingMar(UUID.randomUUID(), hospitalId, tablet.getId());
+        when(marRepository.findById(marId)).thenReturn(Optional.of(mar));
+        when(marRepository.save(any(MedicationAdministrationRecord.class))).thenAnswer(inv -> inv.getArgument(0));
+        NurseMedicationAdministrationRequestDTO request = strengthRequest("GIVEN");
+        request.setNote("Avec de l'eau");
+        request.setStrengthConflictReason(STRENGTH_REASON);
+        request.setStrengthGiven("500 mg");
+
+        com.example.hms.utility.MessageUtil.setMessageSource(com.example.hms.i18n.TestMessageSources.bundles());
+        try {
+            service.recordMedicationAdministration(marId, nurseId, hospitalId, request);
+        } finally {
+            com.example.hms.utility.MessageUtil.setMessageSource(null);
+        }
+
+        assertThat(mar.getStatus()).isEqualTo(MedicationAdministrationStatus.GIVEN);
+        // Both strengths, the strength given and the reason stay on the dose, with the nurse's note.
+        assertThat(mar.getNotes()).contains("1000 mg").contains("500 mg").contains(STRENGTH_REASON)
+            .contains("Avec de l'eau");
+        ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> event =
+            ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(strengthAudit).logEvent(event.capture());
+        assertThat(event.getValue().getEventType())
+            .isEqualTo(com.example.hms.enums.AuditEventType.MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT);
+        assertThat(event.getValue().getUserId()).isEqualTo(nurseId);
+        assertThat(String.valueOf(event.getValue().getDetails()))
+            .contains(mar.getPrescription().getId().toString()).contains(tablet.getId().toString())
+            .contains(STRENGTH_REASON);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"HELD", "REFUSED"})
+    void strengthConflict_recordingThatADoseWasNotGivenIsNeverBlocked(String status) {
+        UUID marId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        MedicationAdministrationRecord mar = conflictingMar(UUID.randomUUID(), hospitalId,
+            strengthRuleWithA500MgTablet(hospitalId).getId());
+        mar.getPrescription().setControlledSubstance(true);
+        when(marRepository.findById(marId)).thenReturn(Optional.of(mar));
+        when(marRepository.save(any(MedicationAdministrationRecord.class))).thenAnswer(inv -> inv.getArgument(0));
+        NurseMedicationAdministrationRequestDTO request = new NurseMedicationAdministrationRequestDTO();
+        request.setStatus(status);
+        request.setNote("Dosage à confirmer avec le prescripteur");
+
+        service.recordMedicationAdministration(marId, UUID.randomUUID(), hospitalId, request);
+
+        assertThat(mar.getStatus()).isEqualTo(MedicationAdministrationStatus.valueOf(status));
+        verify(strengthAudit, never()).logEvent(any());
+    }
+
+    @Test
+    void strengthConflict_aDoseRecordedStraightFromTheOrderIsRefusedTheSameWayThenRecorded() {
+        UUID hospitalId = UUID.randomUUID();
+        MedicationAdministrationRecord template = conflictingMar(UUID.randomUUID(), hospitalId,
+            strengthRuleWithA500MgTablet(hospitalId).getId());
+        Prescription rx = template.getPrescription();
+        rx.getPatient().setFirstName("Awa");
+        rx.getPatient().setLastName("Fictive");
+        rx.setCreatedAt(LocalDateTime.now().minusHours(1));
+        when(prescriptionRepository.findByIdForUpdate(rx.getId())).thenReturn(Optional.of(rx));
+        when(marRepository.save(any(MedicationAdministrationRecord.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        // No bedside check was made: the dose is written from the order, with its five-rights override.
+        assertThatThrownBy(() -> service.recordMedicationAdministration(rx.getId(), UUID.randomUUID(), hospitalId,
+            strengthRequest("GIVEN")))
+            .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class, refusal ->
+                assertThat(refusal.getField()).isEqualTo("strengthConflictReason"));
+        verify(marRepository, never()).save(any(MedicationAdministrationRecord.class));
+
+        NurseMedicationAdministrationRequestDTO request = strengthRequest("GIVEN");
+        request.setStrengthConflictReason(STRENGTH_REASON);
+        request.setStrengthGiven("500 mg");
+        com.example.hms.utility.MessageUtil.setMessageSource(com.example.hms.i18n.TestMessageSources.bundles());
+        try {
+            service.recordMedicationAdministration(rx.getId(), UUID.randomUUID(), hospitalId, request);
+        } finally {
+            com.example.hms.utility.MessageUtil.setMessageSource(null);
+        }
+
+        ArgumentCaptor<MedicationAdministrationRecord> saved = ArgumentCaptor.forClass(MedicationAdministrationRecord.class);
+        verify(marRepository).save(saved.capture());
+        assertThat(saved.getValue().getStatus()).isEqualTo(MedicationAdministrationStatus.GIVEN);
+        assertThat(saved.getValue().getNotes()).contains("1000 mg").contains(STRENGTH_REASON);
+        verify(strengthAudit).logEvent(any());
+    }
+
+    @Test
+    void strengthConflict_aControlledMedicineIsNotGivenEvenWithAReason() {
+        UUID marId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        MedicationAdministrationRecord mar = conflictingMar(UUID.randomUUID(), hospitalId,
+            strengthRuleWithA500MgTablet(hospitalId).getId());
+        mar.getPrescription().setControlledSubstance(true);
+        when(marRepository.findById(marId)).thenReturn(Optional.of(mar));
+        NurseMedicationAdministrationRequestDTO request = strengthRequest("GIVEN");
+        request.setStrengthConflictReason(STRENGTH_REASON);
+        request.setStrengthGiven("500 mg");
+
+        assertThatThrownBy(() -> service.recordMedicationAdministration(marId, UUID.randomUUID(), hospitalId, request))
+            .isInstanceOf(BusinessException.class);
+
+        verify(marRepository, never()).save(any(MedicationAdministrationRecord.class));
+        verify(strengthAudit, never()).logEvent(any());
+    }
+
+    @Test
+    void strengthConflict_theBedsideCheckAnswersWithBothStrengthsAndFailsNoRightForIt() {
+        UUID marId = UUID.randomUUID();
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        MedicationAdministrationRecord mar = conflictingMar(patientId, hospitalId,
+            strengthRuleWithA500MgTablet(hospitalId).getId());
+        when(marRepository.findById(marId)).thenReturn(Optional.of(mar));
+        when(marRepository.save(any(MedicationAdministrationRecord.class))).thenAnswer(inv -> inv.getArgument(0));
+        MarVerificationRequestDTO req = new MarVerificationRequestDTO();
+        req.setPatientScanValue(patientId.toString());
+        req.setMedicationScanValue("Paracétamol 1 g");
+        req.setDoseScanValue("500 mg");
+        req.setRouteScanValue("PO");
+
+        MarVerificationResponseDTO resp = service.verifyMedicationAdministration(marId, null, hospitalId, req);
+
+        assertThat(resp.isStrengthConflict()).isTrue();
+        assertThat(resp.getStrengthInName()).isEqualTo("1000 mg");
+        assertThat(resp.getStrengthOfCatalogItem()).isEqualTo("500 mg");
+        // The check is recorded: it is the administration that asks for the reason.
+        verify(marRepository).save(any(MedicationAdministrationRecord.class));
+
+        mar.getPrescription().setMedicationName("Paracétamol 500 mg");
+        mar.setScanVerifiedAt(null);
+        assertThat(service.verifyMedicationAdministration(marId, null, hospitalId, req).isStrengthConflict()).isFalse();
+    }
+
+    @Test
+    void strengthConflict_theMarListFlagsTheRowWithBothStrengthsFromOneCatalogueRead() {
+        UUID nurseId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID patientId = UUID.randomUUID();
+        com.example.hms.model.medication.MedicationCatalogItem tablet = strengthRuleWithA500MgTablet(hospitalId);
+        when(nurseDashboardService.getPatientsForNurse(nurseId, hospitalId, null))
+            .thenReturn(List.of(patient(patientId, "Med Patient", "Med", "Patient")));
+        Patient onWard = new Patient();
+        onWard.setId(patientId);
+        Hospital here = mock(Hospital.class);
+        lenient().when(here.getId()).thenReturn(hospitalId);
+        List<Prescription> orders = new java.util.ArrayList<>();
+        for (String name : List.of("Paracétamol 1 g", "Paracétamol 500 mg", "Paracétamol 250 mg", "Paracétamol")) {
+            Prescription rx = new Prescription();
+            rx.setId(UUID.randomUUID());
+            rx.setPatient(onWard);
+            rx.setHospital(here);
+            rx.setStatus(PrescriptionStatus.SIGNED);
+            rx.setMedicationName(name);
+            rx.setMedicationCatalogItemId(tablet.getId());
+            rx.setDosage("1 cp");
+            rx.setRoute("PO");
+            rx.setCreatedAt(LocalDateTime.now().minusHours(1));
+            orders.add(rx);
+        }
+        when(prescriptionRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId)).thenReturn(orders);
+
+        List<NurseMedicationTaskResponseDTO> tasks = service.getMedicationTasks(nurseId, hospitalId, null);
+
+        assertThat(tasks).hasSize(4);
+        assertThat(tasks).filteredOn(NurseMedicationTaskResponseDTO::isStrengthConflict)
+            .extracting(NurseMedicationTaskResponseDTO::getMedication, NurseMedicationTaskResponseDTO::getStrengthInName,
+                NurseMedicationTaskResponseDTO::getStrengthOfCatalogItem)
+            .containsExactlyInAnyOrder(
+                org.assertj.core.groups.Tuple.tuple("Paracétamol 1 g", "1000 mg", "500 mg"),
+                org.assertj.core.groups.Tuple.tuple("Paracétamol 250 mg", "250 mg", "500 mg"));
+        assertThat(tasks).filteredOn(task -> !task.isStrengthConflict())
+            .allSatisfy(task -> assertThat(task.getStrengthInName()).isNull());
+        // One read for the whole list, at the acting hospital; never one per row.
+        verify(strengthCatalogue, times(1)).findByHospital_IdAndIdIn(eq(hospitalId), any());
+        verify(strengthCatalogue, never()).findByIdAndHospital_Id(any(), any());
+        verify(strengthCatalogue, never()).findAllById(any());
+    }
 }

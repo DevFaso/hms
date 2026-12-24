@@ -251,8 +251,10 @@ public final class ClinicalRuleRegistry {
             "cdshooks.rules.DuplicateMedicationOrderRule"),
         rule(ClinicalRuleSetKey.ORDERED_DRUG_IDENTITY, DATE_2026_12_05,
             "cdshooks.rules.OrderedDrugIdentityRule"),
-        rule(ClinicalRuleSetKey.ORDERED_STRENGTH_AGREEMENT, "2026-12-24.1",
-            "cdshooks.rules.OrderedStrengthAgreementRule"),
+        // 2026-12-24 (.2): the same conflict at the bedside. A dose of such an order is given only on the nurse's
+        // documented reason and the strength given, audited and told to the prescriber; never for a controlled one.
+        rule(ClinicalRuleSetKey.ORDERED_STRENGTH_AGREEMENT, "2026-12-24.2",
+            "cdshooks.rules.OrderedStrengthAgreementRule", "service.emar.StrengthConflictAtBedside"),
         rule(ClinicalRuleSetKey.ROUTE_FORM_CONSISTENCY, "2026-12-14.1",
             "cdshooks.rules.RouteFormConsistencyRule"),
         rule(ClinicalRuleSetKey.VITAL_SIGN_LIMITS, DATE_2026_12_05,
