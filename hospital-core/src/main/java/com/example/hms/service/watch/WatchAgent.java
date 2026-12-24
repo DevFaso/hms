@@ -20,7 +20,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -70,11 +70,13 @@ public abstract class WatchAgent {
         return signals;
     }
 
-    WatchVerdict checkAgain(WatchFinding finding, LocalDateTime now) {
+    /** {@code recordNow}: what {@link #readAgain} found for this finding, null when nothing. */
+    WatchVerdict checkAgain(WatchFinding finding, WatchSignal recordNow, LocalDateTime now) {
         return switch (finding.getRule()) {
             case SERVER_ERROR -> checkErrorAgain(finding, now);
             case SLOW_RESPONSE -> checkSlowAgain(finding, now);
-            case DISPENSE_WITHOUT_STOCK_MOVEMENT, DUPLICATE_PAYMENT -> checkRecordAgain(finding);
+            case DISPENSE_WITHOUT_STOCK_MOVEMENT, DUPLICATE_PAYMENT -> recordNow != null && repeatsTheSame(finding, recordNow)
+                ? WatchVerdict.REPEATED : WatchVerdict.GONE;
         };
     }
 
@@ -91,7 +93,7 @@ public abstract class WatchAgent {
     }
 
     private static WatchVerdict notUsedEnough(WatchFinding finding, LocalDateTime now) {
-        return finding.getFirstSeenAt().isBefore(now.minus(GIVE_UP)) ? WatchVerdict.GONE : WatchVerdict.UNDECIDED;
+        return finding.getLastSeenAt().isBefore(now.minus(GIVE_UP)) ? WatchVerdict.GONE : WatchVerdict.UNDECIDED;
     }
 
     private WatchVerdict checkSlowAgain(WatchFinding finding, LocalDateTime now) {
@@ -103,13 +105,15 @@ public abstract class WatchAgent {
         return slow * 2 > since.size() ? WatchVerdict.REPEATED : WatchVerdict.GONE;
     }
 
-    private WatchVerdict checkRecordAgain(WatchFinding finding) {
+    /** What is wrong with the record of this finding now, if anything, whichever payment it repeats. */
+    Optional<WatchSignal> readAgain(WatchFinding finding) {
+        if (finding.getReferenceId() == null) {
+            return Optional.empty();
+        }
         LocalDateTime at = finding.getFirstSeenAt();
-        boolean stillThere = readRecords(at.minus(DOUBLE_CLICK), at.plus(DOUBLE_CLICK)).stream()
-            .anyMatch(signal -> signal.rule() == finding.getRule()
-                && Objects.equals(signal.referenceId(), finding.getReferenceId())
-                && repeatsTheSame(finding, signal));
-        return stillThere ? WatchVerdict.REPEATED : WatchVerdict.GONE;
+        return readRecords(at.minus(DOUBLE_CLICK), at.plus(DOUBLE_CLICK)).stream()
+            .filter(signal -> signal.rule() == finding.getRule() && signal.referenceId().equals(finding.getReferenceId()))
+            .findFirst();
     }
 
     /** Another pair is another report. One made before V754 did not store its pair. */

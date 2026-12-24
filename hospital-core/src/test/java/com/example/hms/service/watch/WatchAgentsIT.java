@@ -252,6 +252,33 @@ class WatchAgentsIT {
             counterSale(jdbc, repeated, pharmacy, seller, now.minusMinutes(5).plusSeconds(1));
             assertThat(pharmacyAgent.readRecords(now.minusMinutes(30), now)).singleElement()
                 .satisfies(signal -> assertThat(signal.referenceId()).isEqualTo(repeated));
+
+            jdbc.update("UPDATE clinical.pharmacy_sales SET currency = 'xof ' WHERE id = ?", repeated);
+            assertThat(pharmacyAgent.readRecords(now.minusMinutes(30), now)).as("the same currency, typed otherwise").hasSize(1);
+            jdbc.update("UPDATE clinical.pharmacy_sales SET currency = 'EUR' WHERE id = ?", repeated);
+            assertThat(pharmacyAgent.readRecords(now.minusMinutes(30), now)).as("another currency").isEmpty();
+
+            jdbc.update("UPDATE clinical.pharmacy_sales SET currency = 'XOF', patient_id = ?", UUID.randomUUID());
+            assertThat(pharmacyAgent.readRecords(now.minusMinutes(30), now)).as("one buyer, one pharmacy").hasSize(1);
+            jdbc.update("UPDATE clinical.pharmacy_sales SET pharmacy_id = ? WHERE id = ?", UUID.randomUUID(), repeated);
+            assertThat(pharmacyAgent.readRecords(now.minusMinutes(30), now)).as("two pharmacies").isEmpty();
+        });
+    }
+
+    @Test
+    void aPharmacyPaymentRecordedTwiceIsFoundHoweverItsCurrencyIsTyped() {
+        LocalDateTime now = LocalDateTime.now();
+        UUID repeated = UUID.randomUUID();
+        withoutParents(jdbc -> {
+            UUID dispense = UUID.randomUUID();
+            UUID cashier = UUID.randomUUID();
+            pharmacyPayment(jdbc, UUID.randomUUID(), dispense, cashier, "XOF", now.minusMinutes(5));
+            pharmacyPayment(jdbc, repeated, dispense, cashier, " xof", now.minusMinutes(5).plusSeconds(1));
+            assertThat(pharmacyAgent.readRecords(now.minusMinutes(30), now)).singleElement()
+                .satisfies(signal -> assertThat(signal.referenceId()).isEqualTo(repeated));
+
+            jdbc.update("UPDATE billing.pharmacy_payments SET currency = 'EUR' WHERE id = ?", repeated);
+            assertThat(pharmacyAgent.readRecords(now.minusMinutes(30), now)).as("another currency").isEmpty();
         });
     }
 
@@ -270,6 +297,14 @@ class WatchAgentsIT {
             + "recorded_by, status, confirmed_at, created_at, updated_at) "
             + "VALUES (?, ?, 5000, current_date, 'CASH', ?, 'CONFIRMED', ?, ?, ?)", id, invoice, by,
             stored(confirmedAt), stored(at), stored(at));
+    }
+
+    private static void pharmacyPayment(JdbcTemplate jdbc, UUID id, UUID dispense, UUID by, String currency,
+                                        LocalDateTime at) {
+        jdbc.update("INSERT INTO billing.pharmacy_payments (id, dispense_id, patient_id, hospital_id, payment_method, "
+            + "amount, currency, received_by, status, created_at, updated_at) "
+            + "VALUES (?, ?, ?, ?, 'CASH', 500, ?, ?, 'POSTED', ?, ?)", id, dispense, UUID.randomUUID(), UUID.randomUUID(),
+            currency, by, stored(at), stored(at));
     }
 
     private static void counterSale(JdbcTemplate jdbc, UUID id, UUID pharmacy, UUID seller, LocalDateTime at) {
