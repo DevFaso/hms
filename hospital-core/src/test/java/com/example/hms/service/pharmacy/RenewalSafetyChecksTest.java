@@ -232,6 +232,50 @@ class RenewalSafetyChecksTest {
     }
 
     @Test
+    @DisplayName("round 2 of #1814: the refusal writes the review requirement on the order and is not rolled back, so the reviewer is offered the review; once recorded, the renewal passes")
+    void theRefusalLeavesTheReviewOpenToTheReviewer() {
+        // Signed when no review was needed: the order carries no requirement, so nobody was offered the review.
+        assertThat(order.isPediatricDoseReviewRequired()).isFalse();
+        CdsCard review = flagged("Dose pédiatrique à revoir", Boolean.TRUE, null);
+        when(prescriptions.holdsAtSignatureOfSavedOrder(eq(order), any()))
+            .thenReturn(new PrescriptionService.SignatureHolds(List.of(review), PrescriptionService.DoseReview.OPEN));
+
+        assertThat(refused(null, null))
+            .as("the one refusal the approval's transaction commits through")
+            .isInstanceOf(com.example.hms.exception.RenewalDoseReviewRequiredException.class);
+        assertThat(order.isPediatricDoseReviewRequired()).isTrue();
+        verify(prescriptionRepository).save(order);
+        // Consequence, wanted: this is the state ControlledSubstanceGuard.requireDispensable holds a fill on
+        // (ControlledSubstanceGateTest#dispenseRefusesAnOrderWhoseDoseReviewIsNotRecorded) until the review.
+        assertThat(order.getPediatricDoseReviewedAt()).isNull();
+        assertThat(order.getPediatricDoseUrgentExceptionAt()).isNull();
+
+        // A pharmacist or another physician records it (PrescriptionService#recordPediatricDoseReview).
+        com.example.hms.model.User reviewer = new com.example.hms.model.User();
+        reviewer.setId(UUID.randomUUID());
+        order.setPediatricDoseReviewedAt(LocalDateTime.now());
+        order.setPediatricDoseReviewedBy(reviewer);
+        when(prescriptions.holdsAtSignatureOfSavedOrder(eq(order), any()))
+            .thenReturn(new PrescriptionService.SignatureHolds(List.of(review), PrescriptionService.DoseReview.RECORDED));
+        String token = refused(null, null).getCards().get(0).exceptionKey();
+        assertThatCode(() -> checks.requirePassed(order, approver, token, REASON)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("round 2 of #1814: an approver who recorded the review is told the way out, and that refusal writes nothing")
+    void theReviewerWhoWouldAlsoApproveIsRefusedPlainly() {
+        CdsCard review = flagged("Dose pédiatrique à revoir", Boolean.TRUE, null);
+        when(prescriptions.holdsAtSignatureOfSavedOrder(eq(order), any())).thenReturn(
+            new PrescriptionService.SignatureHolds(List.of(review), PrescriptionService.DoseReview.RECORDED_BY_RELEASER));
+
+        CdsCriticalBlockException refusal = refused(null, null);
+        assertThat(refusal).isNotInstanceOf(com.example.hms.exception.RenewalDoseReviewRequiredException.class);
+        assertThat(refusal.getMessage()).isEqualTo(
+            com.example.hms.utility.MessageUtil.resolveOrRaw(RenewalSafetyChecks.MSG_DOSE_REVIEW_OWN));
+        verify(prescriptionRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("the releaser the signature's gates are asked for is the approver")
     void theGatesAreAskedForTheApprover() {
         checks.requirePassed(order, approver, null, null);

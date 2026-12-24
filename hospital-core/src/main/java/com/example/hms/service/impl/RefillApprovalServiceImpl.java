@@ -164,7 +164,10 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
     }
 
     @Override
-    @Transactional
+    // Not rolled back for the dose-review refusal: the requirement it writes on the order must survive it,
+    // so the reviewer is offered the review (see RenewalDoseReviewRequiredException). Nothing else is written
+    // before the checks.
+    @Transactional(noRollbackFor = com.example.hms.exception.RenewalDoseReviewRequiredException.class)
     public MedicationRefillResponseDTO approve(Authentication auth, UUID refillId, RefillDecisionRequestDTO decision) {
         return decide(auth, refillId, decision, RefillStatus.APPROVED);
     }

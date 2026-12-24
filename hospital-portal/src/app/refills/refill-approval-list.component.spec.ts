@@ -455,6 +455,8 @@ describe('RefillApprovalListComponent', () => {
       // Review of #1814: the band is read when its card comes into view, not for every row of the queue.
       expect(host().querySelector('app-patient-safety-header')).toBeNull();
       expect(storyboardReads).toBe(0);
+      // Round 2 of #1814: its place says so until then, and says so when it cannot be loaded.
+      expect(text('refill-safety-wait')).toBe('PATIENT_SAFETY.LOADING');
       const [band] = await fixture.getDeferBlocks();
       await band.render(DeferBlockState.Complete);
       expect(host().querySelector('app-patient-safety-header')).not.toBeNull();
@@ -462,6 +464,8 @@ describe('RefillApprovalListComponent', () => {
       expect(host().querySelector('[data-testid="refill-other-orders"]')).toBeNull();
       const link = host().querySelector<HTMLAnchorElement>('[data-testid="refill-view-orders-r1"]');
       expect(link?.getAttribute('href')).toBe('/prescriptions?patientId=p1');
+      await band.render(DeferBlockState.Error);
+      expect(text('refill-safety-error')).toBe('PATIENT_SAFETY.UNAVAILABLE');
     });
 
     it('says when the patient has other running orders of the same medicine', () => {

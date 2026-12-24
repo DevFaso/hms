@@ -249,5 +249,10 @@
 
 // The patient-safety band is read when the card comes into view: its place is held until then.
 .refill-card__safety-wait {
-  min-height: 1px;
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+
+  &--error {
+    color: var(--danger, #b00020);
+  }
 }

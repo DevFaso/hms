@@ -9,6 +9,7 @@ import com.example.hms.enums.AllergyReviewDecision;
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
 import com.example.hms.enums.DispenseStatus;
+import com.example.hms.exception.RenewalDoseReviewRequiredException;
 import com.example.hms.model.Prescription;
 import com.example.hms.model.medication.MedicationCatalogItem;
 import com.example.hms.model.pharmacy.Dispense;
@@ -245,22 +246,34 @@ public class RenewalSafetyChecks {
         // The signature's own gates: a hard stop is refused in there, with the signature's message.
         PrescriptionService.SignatureHolds holds = prescriptions.holdsAtSignatureOfSavedOrder(order, approverUserId);
         List<CdsCard> found = new ArrayList<>(allergyCards(order, approverUserId));
-        requireDoseReviewRecorded(holds);
+        requireDoseReviewRecorded(order, holds);
         found.addAll(holds.cards());
         otherOrdersCard(order).ifPresent(found::add);
         return found;
     }
 
-    /** A dose that waits for its second person's review is not released again before that review is recorded. */
-    private static void requireDoseReviewRecorded(PrescriptionService.SignatureHolds holds) {
+    /**
+     * A dose that waits for its second person's review is not released again before that review is recorded.
+     *
+     * <p>The requirement is written on the order with the refusal, as the signature writes it (QA D1142), and
+     * the refusal does not roll it back ({@link RenewalDoseReviewRequiredException}): the reviewer is offered
+     * "Record the dose review" only on an order that carries it, and an order signed before its rule asked for
+     * a review carried nothing. Consequence, wanted: the pharmacy's counter holds the fills of that order too
+     * until the review ({@code ControlledSubstanceGuard.requireDispensable}), as for any order under review.
+     */
+    private void requireDoseReviewRecorded(Prescription order, PrescriptionService.SignatureHolds holds) {
         PrescriptionService.DoseReview review = holds.doseReview();
+        List<CdsCard> cards = holds.cards().stream().filter(CdsCard::requiresReview).toList();
         if (review == PrescriptionService.DoseReview.OPEN || review == PrescriptionService.DoseReview.OPEN_URGENT_ADMITTED) {
-            throw new CdsCriticalBlockException(MessageUtil.resolveOrRaw(MSG_DOSE_REVIEW_FIRST),
-                holds.cards().stream().filter(CdsCard::requiresReview).toList());
+            if (!order.isPediatricDoseReviewRequired()) {
+                order.setPediatricDoseReviewRequired(true);
+                prescriptionRepository.save(order);
+            }
+            throw new RenewalDoseReviewRequiredException(MessageUtil.resolveOrRaw(MSG_DOSE_REVIEW_FIRST), cards);
         }
         if (review == PrescriptionService.DoseReview.RECORDED_BY_RELEASER) {
-            throw new CdsCriticalBlockException(MessageUtil.resolveOrRaw(MSG_DOSE_REVIEW_OWN),
-                holds.cards().stream().filter(CdsCard::requiresReview).toList());
+            // Nobody else can review it again (one review per order): the way out is said, not a second review.
+            throw new CdsCriticalBlockException(MessageUtil.resolveOrRaw(MSG_DOSE_REVIEW_OWN), cards);
         }
     }
 

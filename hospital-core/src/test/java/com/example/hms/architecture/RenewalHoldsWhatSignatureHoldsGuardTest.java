@@ -52,8 +52,26 @@ class RenewalHoldsWhatSignatureHoldsGuardTest {
             .doesNotContain("\"prescription.cds.hardStop\"");
         assertThat(body(checks, "public static boolean needsReason(CdsCard card)"))
             .contains("CdsCard.Indicator.CRITICAL").contains("card.needsReasonAtSignature()").contains("card.requiresReview()");
-        assertThat(body(checks, "private static void requireDoseReviewRecorded("))
+        assertThat(body(checks, "private void requireDoseReviewRecorded("))
             .contains("DoseReview.OPEN ").contains("DoseReview.OPEN_URGENT_ADMITTED").contains("DoseReview.RECORDED_BY_RELEASER");
+    }
+
+    @Test
+    @DisplayName("round 2 of #1814: the dose-review refusal writes the requirement on the order, and the approval does not roll it back")
+    void theDoseReviewRefusalSurvives() throws IOException {
+        String checks = read("service/pharmacy/RenewalSafetyChecks.java");
+        String refusal = body(checks, "private void requireDoseReviewRecorded(");
+        assertThat(refusal.indexOf("order.setPediatricDoseReviewRequired(true)"))
+            .as("written before the refusal is thrown").isNotNegative()
+            .isLessThan(refusal.indexOf("throw new RenewalDoseReviewRequiredException("));
+        String approvals = read("service/impl/RefillApprovalServiceImpl.java");
+        int approve = approvals.indexOf("public MedicationRefillResponseDTO approve(");
+        assertThat(approvals.substring(approvals.lastIndexOf("@Override", approve), approve))
+            .as("as the signature's dontRollbackOn (QA D1142): rolled back, nobody is offered the review")
+            .contains("@Transactional(noRollbackFor = com.example.hms.exception.RenewalDoseReviewRequiredException.class)");
+        assertThat(read("service/PrescriptionServiceImpl.java"))
+            .as("the review is recordable on an order that carries the requirement")
+            .contains("!prescription.isPediatricDoseReviewRequired() && !requiresDoseReview(evaluateSavedOrder(prescription))");
     }
 
     @Test

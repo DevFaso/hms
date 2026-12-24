@@ -352,7 +352,8 @@ class DischargeSummaryServiceImplTest {
     @Test void rtk_anUnchangedStoredTimeBeforeTheAdmissionDoesNotBlockAnEdit() {
         java.time.LocalDateTime admittedAt = LocalDate.now().atTime(10, 0);
         stayAdmittedAt(admittedAt);
-        summary.setDischargeTime(admittedAt.minusHours(2));
+        // As stored: with the fractions of a second the portal does not send back.
+        summary.setDischargeTime(admittedAt.minusHours(2).plusNanos(123_456_000));
         DischargeSummaryRequestDTO req = buildRequest();
         req.setDischargeDate(LocalDate.now());
         req.setDischargeTime(admittedAt.minusHours(2));
@@ -364,17 +365,28 @@ class DischargeSummaryServiceImplTest {
         assertThat(summary.getDischargeDate()).isEqualTo(LocalDate.now());
     }
 
-    /** Review of #1814: "today" is the hospital's day. 23:30 on the server's clock is already tomorrow at UTC+1. */
-    @Test void rtk_theLastSignableDayIsTheHospitalsOwnDay() {
-        java.time.ZoneId server = java.time.ZoneId.systemDefault();
-        java.time.LocalDateTime instantUtc = java.time.LocalDateTime.of(2026, 12, 24, 23, 30);
-        java.time.LocalDateTime serverNow = instantUtc.atZone(java.time.ZoneOffset.UTC)
-            .withZoneSameInstant(server).toLocalDateTime();
+    /**
+     * Review of #1814: the last signable day is the later of the hospital's day and the server's. On a server at
+     * UTC: 23:30 is already tomorrow at UTC+1; and at UTC-5 the automatic summary of a discharge at 20:00 local
+     * is dated with the server's day (01:00 the next day), which must not read as the future.
+     */
+    @Test void rtk_theLastSignableDayIsTheLaterOfTheHospitalsAndTheServers() {
+        java.util.TimeZone original = java.util.TimeZone.getDefault();
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"));
+        try {
+            java.time.LocalDateTime lateEvening = java.time.LocalDateTime.of(2026, 12, 24, 23, 30);
+            assertThat(DischargeSummaryServiceImpl.latestSignableDay(lateEvening, java.time.ZoneOffset.ofHours(1)))
+                .as("UTC+1: already the 25th at the hospital").isEqualTo(LocalDate.of(2026, 12, 25));
+            assertThat(DischargeSummaryServiceImpl.latestSignableDay(lateEvening, java.time.ZoneOffset.UTC))
+                .isEqualTo(LocalDate.of(2026, 12, 24));
 
-        assertThat(DischargeSummaryServiceImpl.latestSignableDay(serverNow, java.time.ZoneOffset.ofHours(1)))
-            .isEqualTo(LocalDate.of(2026, 12, 25));
-        assertThat(DischargeSummaryServiceImpl.latestSignableDay(serverNow, java.time.ZoneOffset.UTC))
-            .isEqualTo(LocalDate.of(2026, 12, 24));
+            java.time.LocalDateTime afterMidnight = java.time.LocalDateTime.of(2026, 12, 25, 1, 0);
+            assertThat(DischargeSummaryServiceImpl.latestSignableDay(afterMidnight, java.time.ZoneOffset.ofHours(-5)))
+                .as("UTC-5: 20:00 on the 24th at the hospital, and the automatic summary is dated the 25th")
+                .isEqualTo(LocalDate.of(2026, 12, 25));
+        } finally {
+            java.util.TimeZone.setDefault(original);
+        }
     }
 
     @Test void rtk_aNewSummaryDatedBeforeTheAdmissionIsRefused() {

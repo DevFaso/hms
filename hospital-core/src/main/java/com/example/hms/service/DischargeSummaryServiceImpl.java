@@ -209,17 +209,22 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
      *
      * <p>The time is compared only when this request states another one than the summary holds
      * ({@code heldTime}; null for a new summary): the portal offers no field for it and sends the stored value
-     * back, so a draft whose stored time is before a corrected admission stays editable, day and all.
+     * back, so a draft whose stored time is before a corrected admission stays editable, day and all. The two
+     * are compared to the second: the stored time carries fractions the portal does not send back.
      */
     private void requireDischargeNotBeforeStart(Encounter encounter, DischargeSummaryRequestDTO request,
                                                 LocalDateTime heldTime) {
         com.example.hms.service.support.StayTimeRule.requireEndNotBeforeStart(
             "dischargeDate", request.getDischargeDate(), startOf(encounter));
         if (encounter != null && encounter.getAdmissionId() != null
-                && !java.util.Objects.equals(request.getDischargeTime(), heldTime)) {
+                && !java.util.Objects.equals(toTheSecond(request.getDischargeTime()), toTheSecond(heldTime))) {
             com.example.hms.service.support.StayTimeRule.requireEndNotBeforeStart(
                 "dischargeTime", request.getDischargeTime(), startOf(encounter));
         }
+    }
+
+    private static LocalDateTime toTheSecond(LocalDateTime time) {
+        return time == null ? null : time.truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
     }
 
     /** When the summarised stay began: its admission, else the visit's own start; null when neither is known. */
@@ -252,10 +257,17 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
         }
     }
 
-    /** The last day a summary signed at {@code serverNow} may carry: the day it is in {@code zone}, tolerance included. */
+    /**
+     * The last day a summary signed at {@code serverNow} may carry, tolerance included: the later of the day it
+     * is in {@code zone} (east of the server's clock the hospital is already tomorrow) and the server's own day
+     * (the summary written automatically at a discharge is dated with it, which west of the server's clock is
+     * tomorrow for the hospital).
+     */
     static java.time.LocalDate latestSignableDay(LocalDateTime serverNow, java.time.ZoneId zone) {
-        return com.example.hms.utility.HospitalTime.at(
-            serverNow.plus(com.example.hms.validation.NotInClinicalFutureValidator.CLOCK_SKEW), zone).toLocalDate();
+        LocalDateTime latest = serverNow.plus(com.example.hms.validation.NotInClinicalFutureValidator.CLOCK_SKEW);
+        java.time.LocalDate serverDay = latest.toLocalDate();
+        java.time.LocalDate hospitalDay = com.example.hms.utility.HospitalTime.at(latest, zone).toLocalDate();
+        return hospitalDay.isAfter(serverDay) ? hospitalDay : serverDay;
     }
 
     private void addMedications(DischargeSummary summary, DischargeSummaryRequestDTO request) {

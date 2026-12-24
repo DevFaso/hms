@@ -107,7 +107,18 @@
               @defer (on viewport) {
                 <app-patient-safety-header [patientId]="r.patientId" [showName]="false" />
               } @placeholder {
-                <div class="refill-card__safety-wait" aria-hidden="true"></div>
+                <p class="refill-card__safety-wait" data-testid="refill-safety-wait">
+                  {{ 'PATIENT_SAFETY.LOADING' | translate }}
+                </p>
+              } @error {
+                <!-- Never a silent gap where the allergies are read. -->
+                <p
+                  class="refill-card__safety-wait refill-card__safety-wait--error"
+                  role="status"
+                  data-testid="refill-safety-error"
+                >
+                  {{ 'PATIENT_SAFETY.UNAVAILABLE' | translate }}
+                </p>
               }
               <h3>{{ 'REFILLS.ORDER_TITLE' | translate }}</h3>
               <dl class="refill-card__meta">
