@@ -661,6 +661,18 @@ class LiquibaseSchemaIT {
         }
     }
 
+    /** V775: the blood bank watch agent reads the transfusions started in the last minutes every 15 seconds. */
+    @Test
+    void v775RecentTransfusionsAreReadThroughAnIndex() throws Exception {
+        runLiquibaseUpdate();
+
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute("SET enable_seqscan = off");
+            assertThat(plan(stmt, "clinical.transfusion_administrations WHERE started_at >= now() - interval '30 minutes' "
+                + "AND started_at < now()")).contains("idx_admin_started_at");
+        }
+    }
+
     private static String plan(Statement stmt, String fromAndWhere) throws Exception {
         StringBuilder plan = new StringBuilder();
         try (ResultSet rs = stmt.executeQuery("EXPLAIN SELECT * FROM " + fromAndWhere)) {

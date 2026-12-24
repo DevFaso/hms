@@ -1164,7 +1164,8 @@
       "BILLING": "Billing",
       "PRESCRIBING": "Prescribing",
       "LAB": "Laboratory",
-      "STAYS": "Hospital stays"
+      "STAYS": "Hospital stays",
+      "BLOOD_BANK": "Blood bank"
     },
     "FUNCTION": {
       "DISPENSING": "Dispensing",
@@ -1181,7 +1182,10 @@
       "LAB_BENCH": "Instruments and quality control",
       "ADMISSIONS": "Admissions and order sets",
       "DISCHARGES": "Discharges",
-      "TRANSFERS": "Transfers"
+      "TRANSFERS": "Transfers",
+      "BLOOD_STOCK": "Blood stock and groups",
+      "BLOOD_REQUESTS": "Blood requests",
+      "TRANSFUSIONS": "Bedside transfusions"
     },
     "STATE": {
       "WORKING": "Working",
@@ -1205,7 +1209,8 @@
       "CHECK_FAILED": "A medicine check broke while an order was being checked.",
       "SIGNED_WITHOUT_SIGNATURE": "A prescription has a signing time, but the signer or the proof of signature is missing.",
       "CRITICAL_RESULT_WITHOUT_ALERT": "A critical lab result was released, but its alert was never written.",
-      "CLOSED_STAY_HOLDS_BED": "A stay was closed, but it still holds its bed."
+      "CLOSED_STAY_HOLDS_BED": "A stay was closed, but it still holds its bed.",
+      "TRANSFUSION_WITHOUT_SAFEGUARD": "A transfusion was recorded without a safeguard: one person checked alone, or the bag or the patient is not the request’s."
     },
     "SPEAKER": {
       "WATCH": "Watch agent",

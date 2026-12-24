@@ -50,7 +50,14 @@ class WatchFunctionTest {
         "/order-sets/{id}, ADMISSIONS",
         "/discharge-approvals/{id}/approve, DISCHARGES",
         "/discharge-summaries/{id}, DISCHARGES",
-        "/transfers/{id}/complete, TRANSFERS"
+        "/transfers/{id}/complete, TRANSFERS",
+        "/transfusions/units/{unitId}/discard, BLOOD_STOCK",
+        "/transfusions/stock-levels, BLOOD_STOCK",
+        "/transfusions/blood-groups/patient/{patientId}, BLOOD_STOCK",
+        "/transfusions/requests/{requestId}/crossmatch, BLOOD_REQUESTS",
+        "/transfusions/o-positive-releases/{decisionId}/countersign, BLOOD_REQUESTS",
+        "/transfusions/administrations/{administrationId}/complete, TRANSFUSIONS",
+        "/transfusions/reactions/patient/{patientId}, TRANSFUSIONS"
     })
     void aWatchedRouteHasItsFunction(String route, WatchFunction function) {
         assertThat(WatchFunction.ofRoute(route)).contains(function);

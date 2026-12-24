@@ -1164,7 +1164,8 @@
       "BILLING": "Facturación",
       "PRESCRIBING": "Prescripción",
       "LAB": "Laboratorio",
-      "STAYS": "Hospitalizaciones"
+      "STAYS": "Hospitalizaciones",
+      "BLOOD_BANK": "Banco de sangre"
     },
     "FUNCTION": {
       "DISPENSING": "Dispensación",
@@ -1181,7 +1182,10 @@
       "LAB_BENCH": "Equipos y control de calidad",
       "ADMISSIONS": "Ingresos y protocolos",
       "DISCHARGES": "Altas",
-      "TRANSFERS": "Traslados"
+      "TRANSFERS": "Traslados",
+      "BLOOD_STOCK": "Existencias y grupos sanguíneos",
+      "BLOOD_REQUESTS": "Solicitudes de sangre",
+      "TRANSFUSIONS": "Transfusiones a pie de cama"
     },
     "STATE": {
       "WORKING": "Funciona",
@@ -1205,7 +1209,8 @@
       "CHECK_FAILED": "Un control de medicamento falló mientras se comprobaba una receta.",
       "SIGNED_WITHOUT_SIGNATURE": "Una receta tiene hora de firma, pero falta el firmante o la prueba de firma.",
       "CRITICAL_RESULT_WITHOUT_ALERT": "Se validó un resultado crítico, pero su alerta nunca se registró.",
-      "CLOSED_STAY_HOLDS_BED": "Una estancia se cerró, pero sigue ocupando su cama."
+      "CLOSED_STAY_HOLDS_BED": "Una estancia se cerró, pero sigue ocupando su cama.",
+      "TRANSFUSION_WITHOUT_SAFEGUARD": "Se registró una transfusión sin una salvaguarda: una sola persona verificó, o la bolsa o el paciente no es el de la solicitud."
     },
     "SPEAKER": {
       "WATCH": "Agente de vigilancia",

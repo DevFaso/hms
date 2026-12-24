@@ -1164,7 +1164,8 @@
       "BILLING": "Facturation",
       "PRESCRIBING": "Prescription",
       "LAB": "Laboratoire",
-      "STAYS": "Hospitalisations"
+      "STAYS": "Hospitalisations",
+      "BLOOD_BANK": "Banque de sang"
     },
     "FUNCTION": {
       "DISPENSING": "Dispensation",
@@ -1181,7 +1182,10 @@
       "LAB_BENCH": "Automates et contrôle qualité",
       "ADMISSIONS": "Admissions et protocoles de soins",
       "DISCHARGES": "Sorties",
-      "TRANSFERS": "Transferts"
+      "TRANSFERS": "Transferts",
+      "BLOOD_STOCK": "Stock et groupes sanguins",
+      "BLOOD_REQUESTS": "Demandes de sang",
+      "TRANSFUSIONS": "Transfusions au lit du patient"
     },
     "STATE": {
       "WORKING": "Fonctionne",
@@ -1205,7 +1209,8 @@
       "CHECK_FAILED": "Un contrôle de médicament est tombé en panne pendant la vérification d’une ordonnance.",
       "SIGNED_WITHOUT_SIGNATURE": "Une ordonnance porte une heure de signature, mais le signataire ou la preuve de signature manque.",
       "CRITICAL_RESULT_WITHOUT_ALERT": "Un résultat critique a été validé, mais son alerte n’a jamais été enregistrée.",
-      "CLOSED_STAY_HOLDS_BED": "Un séjour a été clôturé, mais il occupe toujours son lit."
+      "CLOSED_STAY_HOLDS_BED": "Un séjour a été clôturé, mais il occupe toujours son lit.",
+      "TRANSFUSION_WITHOUT_SAFEGUARD": "Une transfusion a été enregistrée sans un garde-fou : une seule personne a vérifié, ou la poche ou le patient n’est pas celui de la demande."
     },
     "SPEAKER": {
       "WATCH": "Agent de surveillance",

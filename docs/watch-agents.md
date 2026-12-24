@@ -1,6 +1,6 @@
 # Watch agents
 
-Agents that follow what people do in pharmacy, billing, prescribing, the laboratory and hospital stays, and list the
+Agents that follow what people do in pharmacy, billing, prescribing, the laboratory, hospital stays and the blood bank, and list the
 problems they confirm. On for the dev environment only (`app.watch.enabled`, variable `WATCH_AGENTS_ENABLED`). Page:
 `/super-admin/watch`, super admin only.
 
@@ -9,7 +9,7 @@ problems they confirm. On for the dev environment only (`app.watch.enabled`, var
 1. `WatchActivityInterceptor` notes each finished request on a watched route: method, route pattern, response code, time
    taken. No patient, user, body or query string.
 2. Every 15 seconds the watch agents (`PharmacyWatchAgent`, `BillingWatchAgent`, `PrescribingWatchAgent`,
-   `LabWatchAgent`, `StayWatchAgent`) report what looks wrong.
+   `LabWatchAgent`, `StayWatchAgent`, `BloodBankWatchAgent`) report what looks wrong.
 3. The main agent (`MainWatchAgent`) asks the agent that reported it to check again after 30 seconds.
 4. Found again: confirmed, numbered, in the Excel file under its severity. Not found again: dismissed. Not used enough
    since: asked again later, and the function stays orange; after 24 hours it is dismissed. A refused request (4xx)
@@ -33,6 +33,7 @@ A second check only reads. It never repeats a person's action, so it cannot crea
 | Signed without signature | a prescription has a signing time but no signer or no digest | still so when read again | High |
 | Critical result without alert | a released lab result is flagged critical and has no alert stamp | still so when read again | Critical |
 | Closed stay holds a bed | a stay that was discharged, cancelled, or closed by a death or in error still has an open bed stay | still so when read again | High |
+| Transfusion without a safeguard | a transfusion was hung and checked by the same staff member, or names nobody for one of the two, or its bag was issued for another request, or its patient is not that of the request | still so when read again | Critical |
 
 A payment a patient declared is compared with the ones declared beside it when it is confirmed, however late.
 A database refusal is an issue of its own, apart from a server error on the same route, and keeps the 400 people
@@ -64,6 +65,11 @@ same transaction; one left open keeps the bed from the next patient. This rule r
 stay was closed, through the index V680 already built. The agent reads the stay's status and the bed stay's end, never
 the patient, the reason or the notes. A transferred stay is not read.
 
+The blood bank agent follows the blood stock and groups, blood requests (crossmatch, issue, releases) and what is given
+at the bedside. The application refuses a transfusion one person checks alone, a bag issued for another request and a
+patient who is not the request's; the rule reads the saved transfusion for the same three, by id, so a path that went
+round those checks shows. It does not judge compatibility: that needs the groups, which the agent never reads.
+
 These are fixed rules. No AI model is called and nothing leaves the server. To find a duplicate, the payment rule compares
 who paid, who recorded it and the reference typed; a finding keeps none of them, only the ids of the two payments.
 
@@ -87,7 +93,7 @@ who paid, who recorded it and the reference typed; a finding keeps none of them,
 
 ## Turning it on in production
 
-Install the version that brings V750 to V753, V773 and V774 while the cash desk, the pharmacy, prescribing and the
+Install the version that brings V750 to V753 and V773 to V775 while the cash desk, the pharmacy, prescribing and the
 laboratory are quiet: each builds an index, and waits for the rows being saved in its table while new ones wait behind it.
 
 Then set `WATCH_AGENTS_ENABLED=true` on the backend service. The tables (V745, V772) are already there; the page shows
