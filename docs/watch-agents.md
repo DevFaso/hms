@@ -53,7 +53,10 @@ who paid, who recorded it and the reference typed; a finding keeps none of them,
   other requests: no failing route is lost, but an older slow response can be.
 - The day's counts and the findings are shared by every instance. The recent requests are not: each instance reports the
   failures it answered itself and checks again with its own requests, so a second check can take longer where several
-  instances run. Every instance adds its own count on its own schedule, whichever instance runs the round and whatever
+  instances run. A failure waits in
+  the memory of the instance that answered it until that instance runs a round, so an instance that stops before its
+  next round loses the failures it had not reported; dev runs one instance, and more than one needs them saved first.
+  Every instance adds its own count on its own schedule, whichever instance runs the round and whatever
   the round did, and once more when it stops; a server that is killed loses what succeeded since its last save.
 
 ## Turning it on in production
