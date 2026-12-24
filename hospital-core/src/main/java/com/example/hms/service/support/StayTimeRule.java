@@ -15,7 +15,7 @@ import java.time.LocalDateTime;
  * <p>Review of #1802, the clock. A zone-less time is read here as everywhere else in the server: against
  * the server's own clock and zone (the shared validator, {@code LocalDateTime.now()} for every time the
  * server writes, the shared {@code Clock} bean). The portal sends such times in UTC, so the two agree when
- * the server runs in UTC, which nothing in the application enforces. This rule keeps to the shared source
+ * the server runs in UTC, which {@code HmsApplication.main} sets before anything else. This rule keeps to the shared source
  * on purpose: read in UTC here alone, it would disagree, on a server that is not in UTC, with the admission
  * and discharge times that same server stamps. The zone is one decision for the whole server, not this
  * rule's.</p>

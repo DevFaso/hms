@@ -192,9 +192,10 @@ public class MllpInboundMergeServiceImpl implements MllpInboundMergeService {
             // a separate change.
             // Patient ids, not MRNs: an id is not PHI by itself, and it is
             // what tells an operator which merge was refused.
-            log.warn("MLLP A40 cross-tenant reject — surviving={} registered={} "
-                    + "prior={} registered={} at hospital={} (sender={}/{} msgCtrlId={})",
-                survivingPatientId, survivorIsOurs, retiringPatientId, retireeIsOurs,
+            // Debt of #1802: a message is named by its control id; no patient id goes to the log.
+            log.warn("MLLP A40 cross-tenant reject — surviving registered={} "
+                    + "prior registered={} at hospital={} (sender={}/{} msgCtrlId={})",
+                survivorIsOurs, retireeIsOurs,
                 hospitalId, sendingApplication, sendingFacility, loggedControlId);
             recordReject(receivingHospital, sendingApplication, sendingFacility,
                 messageControlId, "cross-tenant rejection");
@@ -206,9 +207,9 @@ public class MllpInboundMergeServiceImpl implements MllpInboundMergeService {
             // this message asks for has effectively happened. Accepting keeps
             // a resend idempotent instead of parking a permanent AE in the
             // sender's queue for work that is already done.
-            log.info("MLLP A40 no-op — both identifiers already resolve to patient {} "
+            log.info("MLLP A40 no-op — both identifiers already resolve to the same record "
                 + "(sender={}/{} hospital={} msgCtrlId={})",
-                survivingPatientId, sendingApplication, sendingFacility,
+                sendingApplication, sendingFacility,
                 hospitalId, loggedControlId);
             return MllpInboundOutcome.ACCEPTED;
         }
@@ -235,9 +236,9 @@ public class MllpInboundMergeServiceImpl implements MllpInboundMergeService {
         boolean survivorOwnedHere = hospitalId.equals(survivor.get().getHospitalId());
         boolean retireeOwnedHere = hospitalId.equals(retiree.get().getHospitalId());
         if (!survivorOwnedHere || !retireeOwnedHere) {
-            log.warn("MLLP A40 not applied — identity owned elsewhere: surviving={} ownedHere={} "
-                    + "prior={} ownedHere={} at hospital={} (sender={}/{} msgCtrlId={})",
-                survivingPatientId, survivorOwnedHere, retiringPatientId, retireeOwnedHere,
+            log.warn("MLLP A40 not applied — identity owned elsewhere: surviving ownedHere={} "
+                    + "prior ownedHere={} at hospital={} (sender={}/{} msgCtrlId={})",
+                survivorOwnedHere, retireeOwnedHere,
                 hospitalId, sendingApplication, sendingFacility, loggedControlId);
             recordReject(receivingHospital, sendingApplication, sendingFacility,
                 messageControlId, REASON_NOT_OWNER);
@@ -275,17 +276,15 @@ public class MllpInboundMergeServiceImpl implements MllpInboundMergeService {
             // text can quote the row, and the merge notes carry the MRNs.
             recordReject(receivingHospital, sendingApplication, sendingFacility,
                 messageControlId, REASON_EMPI_REFUSED);
-            log.warn("MLLP A40 refused by the merge service — surviving={} prior={} "
+            log.warn("MLLP A40 refused by the merge service — "
                     + "sender={}/{} hospital={} msgCtrlId={}: {}",
-                survivingPatientId, retiringPatientId,
                 sendingApplication, sendingFacility, hospitalId, loggedControlId,
                 ex.getClass().getSimpleName());
             return MllpInboundOutcome.REJECTED_INVALID;
         }
 
-        log.info("MLLP A40 applied — patients {} <- {} "
+        log.info("MLLP A40 applied — "
             + "sender={}/{} hospital={} msgCtrlId={}",
-            survivingPatientId, retiringPatientId,
             sendingApplication, sendingFacility, hospitalId, loggedControlId);
         return MllpInboundOutcome.ACCEPTED;
     }
