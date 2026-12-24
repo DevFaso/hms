@@ -29,9 +29,10 @@ class WatchAgentSchedulerTest {
     }
 
     @Test
-    void theCountsAreSavedApartFromTheRoundThatOnlyOneInstanceRuns() {
-        scheduler.saveUses();
+    void whatThisInstanceHoldsIsSavedApartFromTheRoundThatOnlyOneInstanceRuns() {
+        scheduler.saveMemory();
 
+        verify(mainAgent).saveFailures();
         verify(mainAgent).saveUses();
         verify(mainAgent, never()).round();
     }
@@ -45,18 +46,20 @@ class WatchAgentSchedulerTest {
     }
 
     @Test
-    void countsThatCannotBeSavedNeverStopTheScheduler() {
+    void whatCannotBeSavedNeverStopsTheSchedulerNorTheOtherSave() {
+        doThrow(new IllegalStateException("the database is away")).when(mainAgent).saveFailures();
         doThrow(new IllegalStateException("the database is away")).when(mainAgent).saveUses();
 
-        assertThatCode(scheduler::saveUses).doesNotThrowAnyException();
+        assertThatCode(scheduler::saveMemory).doesNotThrowAnyException();
+        verify(mainAgent).saveUses();
     }
 
     @Test
-    void theCountsAreSavedOnEveryInstanceAndOnceMoreWhenTheServerStops() throws NoSuchMethodException {
-        Method saveUses = WatchAgentScheduler.class.getMethod("saveUses");
+    void theMemoryIsSavedOnEveryInstanceAndOnceMoreWhenTheServerStops() throws NoSuchMethodException {
+        Method save = WatchAgentScheduler.class.getMethod("saveMemory");
 
-        assertThat(saveUses.isAnnotationPresent(Scheduled.class)).isTrue();
-        assertThat(saveUses.isAnnotationPresent(PreDestroy.class)).isTrue();
-        assertThat(saveUses.isAnnotationPresent(SchedulerLock.class)).isFalse();
+        assertThat(save.isAnnotationPresent(Scheduled.class)).isTrue();
+        assertThat(save.isAnnotationPresent(PreDestroy.class)).isTrue();
+        assertThat(save.isAnnotationPresent(SchedulerLock.class)).isFalse();
     }
 }

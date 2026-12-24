@@ -46,6 +46,12 @@ so correct the record first; a dismissed payment is reported again only if it th
 How often each function worked today is kept in `platform.watch_uses` (V772): each server adds its own count every
 15 seconds and when it stops, so a deployment no longer shows every function as unused.
 
+A failure waits in the database too (V776). The server that met it saves it to `platform.watch_failures_waiting` every
+15 seconds and when it stops; the round reads the table, whichever server runs it, and deletes each row with the finding
+it made, in one transaction, so a failure is read once. A row carries what a finding names and no more: the rule, the
+function, the method, the route pattern, the response code and the time. When account locks happened is kept the same
+way in `platform.watch_account_locks`: the time only, deleted a day after no rule can read it.
+
 The prescribing agent follows prescriptions, refills and the medicine checks. A check that broke is named by its fixed
 code (for instance `adult-paracetamol`), shown where a request has its route; it has no response code, because no request
 was answered wrongly. Of a prescription the agent reads the signing time and whether the signer and the digest are
@@ -77,7 +83,8 @@ tells it that an account was locked, and nothing else: no name, no account, no a
 are reported once, as a count; every further lock in the same burst adds one to it. The ten minutes end at each lock,
 not at the round that reads them. A colleague's confirmation at a bedside that locks is not counted: their sign-in stays
 open. A burst can be people guessing passwords or a
-sign-in that stopped working. The locks are counted on each server apart and forgotten at a restart. The routes asked all
+sign-in that stopped working. The locks of every server are counted together, and a restart forgets none that was
+saved. The routes asked all
 the time (`/auth/ping`, `/auth/token/refresh`, `/auth/csrf-token`) are not watched: they would push the other requests
 out of the log.
 
@@ -92,20 +99,22 @@ who paid, who recorded it and the reference typed; a finding keeps none of them,
   `/pharmacy-registry`). A test fails when a new pharmacy or billing route is neither watched nor listed here.
 - A repeat the cashier confirmed on purpose within 15 seconds is listed too: the confirmation is not stored.
 - A stock movement has no link to its dispense, so two dispenses of one lot within 30 seconds can hide a missing one.
-- When rounds stop for a while, the log keeps the first and the last 99 unread failures of each route, and the last 5,000
-  other requests: no failing route is lost, but an older slow response can be.
-- The day's counts and the findings are shared by every instance. The recent requests are not: each instance reports the
-  failures it answered itself and checks again with its own requests, so a second check can take longer where several
-  instances run. A failure waits in
-  the memory of the instance that answered it until that instance runs a round, so an instance that stops before its
-  next round loses the failures it had not reported; dev runs one instance, and more than one needs them saved first.
-  Every instance adds its own count on its own schedule, whichever instance runs the round and whatever
-  the round did, and once more when it stops; a server that is killed loses what succeeded since its last save.
+- Between two saves, a server keeps the first and the last 99 failures of each route, the last 500 account locks and
+  the last 5,000 other requests in memory: no failing route is lost, but an older slow response can be. A round reads
+  1,000 waiting failures, oldest first, and the rest at the next. Above 20,000 waiting rows a server stops saving and
+  keeps what it noted in that bounded memory, so rounds that cannot run fill no table.
+- The day's counts, the findings, the failures and the account locks are shared by every instance. The requests that
+  worked are not: each instance reports the slow responses it answered itself and checks again with its own requests,
+  so a second check can take longer where several instances run. Every instance saves its failures, its locks and its
+  count on its own schedule, whichever instance runs the round and whatever the round did, and once more when it
+  stops; a server that is killed loses what happened since its last save, 15 seconds at most.
+- A lock that another server saves after a later lock was already counted completes a burst but adds nothing to a
+  count that is already open.
 
 ## Turning it on in production
 
 Install the version that brings V750 to V753 and V773 to V775 while the cash desk, the pharmacy, prescribing and the
 laboratory are quiet: each builds an index, and waits for the rows being saved in its table while new ones wait behind it.
 
-Then set `WATCH_AGENTS_ENABLED=true` on the backend service. The tables (V745, V772) are already there; the page shows
+Then set `WATCH_AGENTS_ENABLED=true` on the backend service. The tables (V745, V772, V776) are already there; the page shows
 that the agents are off until then.

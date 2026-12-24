@@ -5,6 +5,7 @@ import com.example.hms.enums.WatchFindingStatus;
 import com.example.hms.enums.WatchFunction;
 import com.example.hms.enums.WatchRule;
 import com.example.hms.enums.WatchSeverity;
+import com.example.hms.model.platform.WatchFailureWaiting;
 import com.example.hms.model.platform.WatchFinding;
 import com.example.hms.repository.watch.WatchFindingRepository;
 import com.example.hms.repository.watch.WatchFindingRepository.FillRow;
@@ -19,6 +20,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.data.domain.Limit;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionSystemException;
 
@@ -32,6 +34,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -40,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -70,13 +74,17 @@ class MainWatchAgentTest {
     private final List<RecordRow> unalerted = new ArrayList<>();
     private final List<RecordRow> holdingABed = new ArrayList<>();
     private final List<RecordRow> unsafeTransfusions = new ArrayList<>();
+    /** The two tables every server shares. */
+    private final List<WatchFailureWaiting> waiting = new ArrayList<>();
+    private final List<LocalDateTime> lockTimes = new ArrayList<>();
     private final MovingClock clock = new MovingClock();
+    private WatchAgentsProperties properties;
     private WatchActivityLog activityLog;
     private MainWatchAgent mainAgent;
 
     @BeforeEach
     void setUp() {
-        WatchAgentsProperties properties =
+        properties =
             new WatchAgentsProperties(true, Duration.ofSeconds(30), Duration.ofSeconds(8), Duration.ofMinutes(30));
         activityLog = new WatchActivityLog(clock);
         when(repository.save(any())).thenAnswer(call -> keep(call.getArgument(0)));
@@ -119,13 +127,37 @@ class MainWatchAgentTest {
         when(repository.closedStaysHoldingABed()).thenAnswer(call -> List.copyOf(holdingABed));
         when(repository.transfusionsWithoutTheirSafeguards(any(), any())).thenAnswer(call -> unsafeTransfusions.stream()
             .filter(given -> within(given.at(), call.getArgument(0), call.getArgument(1))).toList());
-        mainAgent = new MainWatchAgent(List.of(new PharmacyWatchAgent(repository, activityLog, properties),
-            new BillingWatchAgent(repository, activityLog, properties),
-            new PrescribingWatchAgent(repository, activityLog, properties),
-            new LabWatchAgent(repository, activityLog, properties),
-            new StayWatchAgent(repository, activityLog, properties),
-            new BloodBankWatchAgent(repository, activityLog, properties),
-            new SignInWatchAgent(repository, activityLog, properties)), repository, activityLog, properties, clock, transactions);
+        when(repository.keepFailure(any(), any(), any(), any(), any(), anyInt(), anyBoolean(), any())).thenAnswer(call -> {
+            waiting.add(new WatchFailureWaiting(call.getArgument(0), call.getArgument(1), call.getArgument(2),
+                call.getArgument(3), call.getArgument(4), call.getArgument(5), call.getArgument(6), call.getArgument(7)));
+            return 1;
+        });
+        when(repository.failuresWaiting(any())).thenAnswer(call -> waiting.stream()
+            .sorted(Comparator.comparing(WatchFailureWaiting::getSeenAt)).limit(call.<Limit>getArgument(0).max()).toList());
+        when(repository.countFailuresWaiting()).thenAnswer(call -> (long) waiting.size());
+        when(repository.forgetFailures(any())).thenAnswer(call -> {
+            Collection<UUID> ids = call.getArgument(0);
+            waiting.removeIf(failure -> ids.contains(failure.getId()));
+            return ids.size();
+        });
+        when(repository.keepLock(any(), any())).thenAnswer(call -> lockTimes.add(call.getArgument(1)) ? 1 : 0);
+        when(repository.locksBetween(any(), any())).thenAnswer(call -> lockTimes.stream().sorted()
+            .filter(at -> at.isAfter(call.getArgument(0)) && !at.isAfter(call.getArgument(1))).toList());
+        when(repository.countLocks()).thenAnswer(call -> (long) lockTimes.size());
+        when(repository.forgetLocksBefore(any())).thenAnswer(call ->
+            lockTimes.removeIf(at -> at.isBefore(call.getArgument(0))) ? 1 : 0);
+        mainAgent = serverWith(activityLog);
+    }
+
+    /** A server: its own memory, the database every server shares. */
+    private MainWatchAgent serverWith(WatchActivityLog memory) {
+        return new MainWatchAgent(List.of(new PharmacyWatchAgent(repository, memory, properties),
+            new BillingWatchAgent(repository, memory, properties),
+            new PrescribingWatchAgent(repository, memory, properties),
+            new LabWatchAgent(repository, memory, properties),
+            new StayWatchAgent(repository, memory, properties),
+            new BloodBankWatchAgent(repository, memory, properties),
+            new SignInWatchAgent(repository, memory, properties)), repository, memory, properties, clock, transactions);
     }
 
     private WatchFinding keep(WatchFinding finding) {
@@ -828,6 +860,114 @@ class MainWatchAgentTest {
         }
         roundAfter(1);
         assertThat(only().getOccurrences()).as("three more accounts locked since the last round").isEqualTo(4);
+    }
+
+    /** A deployment stops a server after it saved and before it ran a round: the server that stays reports it. */
+    @Test
+    void aFailureSavedByAServerThatStoppedIsReportedByTheOneThatRunsTheRound() {
+        WatchActivityLog stopping = new WatchActivityLog(clock);
+        clock.move(Duration.ofSeconds(1));
+        stopping.note(WatchFunction.INVOICES, "POST", false, ROUTE, 500, 40);
+        serverWith(stopping).saveFailures();
+        assertThat(stopping.unsavedFailures()).as("saved, it no longer waits in memory").isEmpty();
+
+        roundAfter(1);
+
+        assertThat(only().getRule()).isEqualTo(WatchRule.SERVER_ERROR);
+        assertThat(only().getRoute()).isEqualTo(ROUTE);
+        assertThat(only().getResponseCode()).isEqualTo(500);
+        assertThat(only().getSeverity()).as("it changed something, as the server that met it noted").isEqualTo(
+            WatchRule.SERVER_ERROR.severity(false));
+        assertThat(waiting).as("read, it is deleted").isEmpty();
+        roundAfter(1);
+        assertThat(only().getOccurrences()).as("read once").isEqualTo(1);
+    }
+
+    @Test
+    void failuresThatCouldNotBeSavedStayInMemoryForTheNextSave() {
+        request(500, 50);
+        when(repository.countFailuresWaiting()).thenThrow(new IllegalStateException("down")).thenAnswer(call -> 0L);
+        assertThatThrownBy(() -> mainAgent.saveFailures()).isInstanceOf(IllegalStateException.class);
+        assertThat(activityLog.unsavedFailures()).hasSize(1);
+
+        mainAgent.saveFailures();
+        assertThat(activityLog.unsavedFailures()).isEmpty();
+        assertThat(waiting).hasSize(1);
+    }
+
+    /** A round that cannot run must not fill a table: above the limit a server keeps what it noted, bounded, in memory. */
+    @Test
+    void aTableNobodyReadsIsNotFilledFurther() {
+        request(500, 50);
+        activityLog.noteLock();
+        when(repository.countFailuresWaiting()).thenReturn(MainWatchAgent.MOST_WAITING);
+        when(repository.countLocks()).thenReturn(MainWatchAgent.MOST_WAITING);
+
+        mainAgent.saveFailures();
+
+        verify(repository, never()).keepFailure(any(), any(), any(), any(), any(), anyInt(), anyBoolean(), any());
+        verify(repository, never()).keepLock(any(), any());
+        assertThat(activityLog.unsavedFailures()).hasSize(1);
+        assertThat(activityLog.unsavedLocks()).hasSize(1);
+    }
+
+    /** A row written by a version that knows a rule this one does not: dropped and deleted, the round goes on. */
+    @Test
+    void aWaitingFailureWithACodeThisVersionDoesNotKnowIsDroppedAndTheRoundGoesOn() {
+        LocalDateTime at = WatchActivityLog.now(clock);
+        waiting.add(new WatchFailureWaiting(UUID.randomUUID(), "A_RULE_OF_TOMORROW", "INVOICES", "GET", ROUTE, 500, true, at));
+        waiting.add(new WatchFailureWaiting(UUID.randomUUID(), "SERVER_ERROR", "INVOICES", "GET", ROUTE, 500, true, at));
+
+        roundAfter(1);
+
+        assertThat(only().getRule()).isEqualTo(WatchRule.SERVER_ERROR);
+        assertThat(waiting).isEmpty();
+    }
+
+    /** Another server saves an earlier failure after this one's later failure was read. */
+    @Test
+    void anEarlierFailureSavedLateCountsAndDoesNotMoveTheLatestBack() {
+        WatchActivityLog other = new WatchActivityLog(clock);
+        clock.move(Duration.ofSeconds(1));
+        other.note(WatchFunction.INVOICES, "GET", true, ROUTE, 500, 40);
+        request(500, 50);
+        roundAfter(1);
+        LocalDateTime latest = only().getLastSeenAt();
+
+        serverWith(other).saveFailures();
+        roundAfter(1);
+
+        assertThat(only().getOccurrences()).isEqualTo(2);
+        assertThat(only().getLastSeenAt()).isEqualTo(latest);
+    }
+
+    /** Three accounts locked on one server and two on another are five: neither server sees a burst alone. */
+    @Test
+    void locksSpreadOverTwoServersAreOneBurst() {
+        WatchActivityLog other = new WatchActivityLog(clock);
+        for (int lock = 0; lock < SignInWatchAgent.BURST; lock++) {
+            clock.move(Duration.ofSeconds(5));
+            (lock % 2 == 0 ? activityLog : other).noteLock();
+        }
+        serverWith(other).saveFailures();
+        assertThat(other.unsavedLocks()).isEmpty();
+
+        roundAfter(1);
+
+        assertThat(only().getRule()).isEqualTo(WatchRule.LOCKOUT_BURST);
+        assertThat(only().getOccurrences()).isEqualTo(1);
+    }
+
+    @Test
+    void theTimeOfALockIsDeletedOnceNoRuleCanReadItAnyMore() {
+        activityLog.noteLock();
+        roundAfter(1);
+        assertThat(lockTimes).hasSize(1);
+
+        clock.move(properties.lookback().plus(MainWatchAgent.LOCKS_KEPT_PAST_LOOKBACK));
+        roundAfter(1);
+
+        assertThat(lockTimes).isEmpty();
     }
 
     private static final class MovingClock extends Clock {

@@ -3,20 +3,26 @@ package com.example.hms.service.watch;
 import com.example.hms.config.WatchAgentsProperties;
 import com.example.hms.enums.WatchAgentName;
 import com.example.hms.enums.WatchFindingStatus;
+import com.example.hms.enums.WatchFunction;
+import com.example.hms.enums.WatchRule;
+import com.example.hms.model.platform.WatchFailureWaiting;
 import com.example.hms.model.platform.WatchFinding;
 import com.example.hms.repository.watch.WatchFindingRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -34,6 +40,13 @@ public class MainWatchAgent {
         List.of(WatchFindingStatus.REPORTED, WatchFindingStatus.CHECKING);
     private static final List<WatchFindingStatus> STANDING =
         List.of(WatchFindingStatus.REPORTED, WatchFindingStatus.CHECKING, WatchFindingStatus.CONFIRMED);
+
+    /** The failures one round reads; the rest wait for the next, oldest first. */
+    static final int FAILURES_PER_ROUND = 1000;
+    /** Above this many rows, a server keeps what it noted in its bounded memory: a round that cannot run fills no table. */
+    static final long MOST_WAITING = 20_000;
+    /** How long past the lookback a lock's time is kept. */
+    static final Duration LOCKS_KEPT_PAST_LOOKBACK = Duration.ofDays(1);
 
     private final Map<WatchAgentName, WatchAgent> agents;
     private final WatchFindingRepository findings;
@@ -56,11 +69,43 @@ public class MainWatchAgent {
 
     /** One round: take the new reports, then have the reports that are due checked again. */
     public void round() {
+        // What this server met itself is read in this very round, with what the others saved.
+        saveFailures();
         LocalDateTime now = WatchActivityLog.now(clock);
         transaction.executeWithoutResult(status -> readAndDecide(now));
         // Only once committed: after a round that failed, the next one reads the same requests again.
         requestsReadUntil = now;
-        activityLog.failuresRead(now);
+    }
+
+    /**
+     * Saves the failures and account locks this instance noted, for the round whichever instance runs it. On every
+     * instance, and once more while the server stops; one at a time. Until committed they stay in memory.
+     */
+    public synchronized void saveFailures() {
+        List<WatchActivity> failures = activityLog.unsavedFailures();
+        List<LocalDateTime> locks = activityLog.unsavedLocks();
+        if (failures.isEmpty() && locks.isEmpty()) {
+            return;
+        }
+        boolean[] saved = new boolean[2];
+        transaction.executeWithoutResult(status -> {
+            if (!failures.isEmpty() && findings.countFailuresWaiting() < MOST_WAITING) {
+                failures.forEach(failure -> findings.keepFailure(UUID.randomUUID(), failure.fault().name(),
+                    failure.function().name(), failure.method(), failure.route(), failure.status(), failure.readsOnly(),
+                    failure.at()));
+                saved[0] = true;
+            }
+            if (!locks.isEmpty() && findings.countLocks() < MOST_WAITING) {
+                locks.forEach(lock -> findings.keepLock(UUID.randomUUID(), lock));
+                saved[1] = true;
+            }
+        });
+        if (saved[0]) {
+            activityLog.failuresSaved(failures);
+        }
+        if (saved[1]) {
+            activityLog.locksSaved(locks);
+        }
     }
 
     /**
@@ -80,6 +125,13 @@ public class MainWatchAgent {
     }
 
     private void readAndDecide(LocalDateTime now) {
+        // Deleted with the findings they made, in one transaction: read once, whichever server reads them.
+        List<WatchFailureWaiting> waiting = findings.failuresWaiting(Limit.of(FAILURES_PER_ROUND));
+        waiting.forEach(failure -> signalOf(failure).ifPresent(signal -> take(signal, now)));
+        if (!waiting.isEmpty()) {
+            findings.forgetFailures(waiting.stream().map(WatchFailureWaiting::getId).toList());
+        }
+        findings.forgetLocksBefore(now.minus(properties.lookback()).minus(LOCKS_KEPT_PAST_LOOKBACK));
         for (WatchAgent agent : agents.values()) {
             agent.observe(requestsReadUntil, now).forEach(signal -> take(signal, now));
         }
@@ -87,6 +139,19 @@ public class MainWatchAgent {
             if (!finding.getNextCheckAt().isAfter(now)) {
                 decide(finding, now);
             }
+        }
+    }
+
+    /** Nothing, for a code this version does not know: a row another version wrote is dropped, not a round stopped. */
+    private static Optional<WatchSignal> signalOf(WatchFailureWaiting failure) {
+        try {
+            return Optional.of(new WatchSignal(WatchRule.valueOf(failure.getRuleCode()),
+                WatchFunction.valueOf(failure.getFunctionCode()), failure.getHttpMethod(), failure.isReadsOnly(),
+                failure.getRoute(), failure.getResponseCode() == WatchActivity.NO_ANSWER ? null : failure.getResponseCode(),
+                null, null, failure.getSeenAt()));
+        } catch (IllegalArgumentException unknown) {
+            log.warn("[WATCH] A waiting failure names a code this version does not know; it is dropped.");
+            return Optional.empty();
         }
     }
 
@@ -105,7 +170,10 @@ public class MainWatchAgent {
         if (standing.isPresent()) {
             WatchFinding finding = standing.get();
             finding.setOccurrences(finding.getOccurrences() + 1);
-            finding.setLastSeenAt(signal.at());
+            // Another server may save an earlier failure later: the latest stays the latest.
+            if (signal.at().isAfter(finding.getLastSeenAt())) {
+                finding.setLastSeenAt(signal.at());
+            }
             findings.save(finding);
         } else if (!findings.existsByRuleAndHttpMethodAndRouteAndResolvedAtGreaterThanEqual(signal.rule(),
             signal.method(), signal.route(), signal.at())) {
