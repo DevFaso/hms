@@ -2,7 +2,7 @@ import { nowLocalDatetime, toServerDateTime } from '../shared/date-utils';
 import { enterDateTime } from '../testing/date-time-entry';
 import { TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 
 import { LaborTabComponent, PARTOGRAPH_LIMITS } from './labor-tab';
 import { VITAL_SIGN_LIMITS } from '../shared/vital-sign-limits';
@@ -1722,6 +1722,8 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
       'entries',
       'delivery',
       'transfer',
+      'arrivalWithoutHandover',
+      'startEpisode',
       'activeEpisodes',
     ]);
     laborSpy.activeEpisodes.and.returnValue(of([]));
@@ -1818,6 +1820,64 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
     render([transferredOut()]);
     expect(shown('labor-stay-still-open')).toBeNull();
     expect(shown('labor-stay-maybe-open')!.textContent).toContain('LABOR.TRANSFER.STAY_TO_CLOSE');
+  });
+
+  it('review of #1800: an arrival without handover brings her back, and the notice of her earlier departure goes', () => {
+    // A → B, with A's stay open: A is told. She then arrives back at A without a handover from B.
+    admissionSpy.leftInLabour.and.returnValue(of([left]));
+    laborSpy.arrivalWithoutHandover.and.returnValue(of({ ...episode('eA2', 'ACTIVE') }));
+    const fixture = render([activeAtB(), transferredOut()]);
+    expect(shown('labor-stay-still-open')).not.toBeNull();
+
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    laborSpy.episodes.and.returnValue(
+      of([
+        { ...episode('eA2', 'ACTIVE'), transferredFromEpisodeId: 'eB' },
+        { ...activeAtB(), status: 'LEFT_WITHOUT_HANDOVER' },
+        transferredOut(),
+      ]),
+    );
+    const cmp = fixture.componentInstance;
+    cmp.arrivalReason = 'Revenue par ses propres moyens';
+    cmp.submitArrival();
+    fixture.detectChanges();
+
+    expect(laborSpy.arrivalWithoutHandover).toHaveBeenCalled();
+    expect(admissionSpy.leftInLabour).toHaveBeenCalledTimes(2);
+    expect(shown('labor-stay-still-open')).toBeNull();
+  });
+
+  it('review of #1800: a labour started here re-reads the notice', () => {
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    laborSpy.startEpisode.and.returnValue(of(episode('e9', 'ACTIVE')));
+    const fixture = render([]);
+    const cmp = fixture.componentInstance;
+    cmp.startForm = { laborOnsetAt: '2026-08-20T06:00' };
+    cmp.submitStart();
+    fixture.detectChanges();
+
+    expect(laborSpy.startEpisode).toHaveBeenCalled();
+    expect(admissionSpy.leftInLabour).toHaveBeenCalledTimes(2);
+  });
+
+  it('review of #1800: a late answer to an older read never overwrites a newer one', () => {
+    const older = new Subject<StayLeftInLabour[]>();
+    const newer = new Subject<StayLeftInLabour[]>();
+    admissionSpy.leftInLabour.and.returnValues(older, newer);
+    laborSpy.arrivalWithoutHandover.and.returnValue(of({ ...episode('eA2', 'ACTIVE') }));
+    const fixture = render([activeAtB(), transferredOut()]);
+    const cmp = fixture.componentInstance;
+    cmp.arrivalReason = 'Revenue par ses propres moyens';
+    cmp.submitArrival();
+
+    // The read after the arrival answers first: she is back, nothing to close.
+    newer.next([]);
+    // The read made when the record opened answers late, with the departure that stood then.
+    older.next([left]);
+    fixture.detectChanges();
+
+    expect(cmp.stayLeftOpen()).toBeNull();
+    expect(shown('labor-stay-still-open')).toBeNull();
   });
 
   it('the transfer itself answers that the stay she leaves stays open', () => {

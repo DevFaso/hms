@@ -180,6 +180,11 @@ export class DischargeOpenAlertsComponent {
   protected readonly failed = signal(false);
   /** The alerts raised or made worse since the list was last read here; none on the first reading. */
   private readonly fresh = signal<ReadonlySet<string>>(new Set());
+  /**
+   * The last list read for this discharge, and what it held. Kept apart from the list shown: a reading that found
+   * no alert is still a reading, and an alert raised after it is new (review of #1800).
+   */
+  private lastRead: { of: string; keys: ReadonlySet<string> } | null = null;
   /** Brought into view only as the answer to a refused discharge, never when the dialog opens. */
   protected readonly answer = signal<DischargeOpenAlert[] | null>(null);
 
@@ -193,12 +198,14 @@ export class DischargeOpenAlertsComponent {
           next: (rows) => {
             const listed = rows ?? [];
             // Raised or made worse since the list shown: first, and marked. Then the server's order, the newest first.
-            const before = new Set(this.alerts().map((alert) => alert.key));
+            const of = `${source}:${id}`;
+            const before = this.lastRead?.of === of ? this.lastRead.keys : null;
             const fresh = new Set(
-              before.size === 0
+              before === null
                 ? []
                 : listed.filter((alert) => !before.has(alert.key)).map((alert) => alert.key),
             );
+            this.lastRead = { of, keys: new Set(listed.map((alert) => alert.key)) };
             const open = [
               ...listed.filter((alert) => fresh.has(alert.key)),
               ...listed.filter((alert) => !fresh.has(alert.key)),

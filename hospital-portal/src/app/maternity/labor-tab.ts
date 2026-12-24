@@ -417,10 +417,18 @@ export class LaborTabComponent {
    */
   readonly stayLeftOpen = signal<StayLeftInLabour | null | undefined>(undefined);
 
+  /** The latest read asked for: an answer to an older one is dropped, whenever it arrives. */
+  private stayLeftRequest = 0;
+
+  /**
+   * Read when the patient opens and after every write that moves her labour between hospitals or opens one here
+   * (a transfer, an arrival without handover, a labour started): she may have left, or come back.
+   */
   private loadStayLeftOpen(patientId: string, afterTransfer = false): void {
+    const request = ++this.stayLeftRequest;
     this.admissionService.leftInLabour(patientId).subscribe({
       next: (rows) => {
-        if (this.patient()?.id !== patientId) return;
+        if (request !== this.stayLeftRequest || this.patient()?.id !== patientId) return;
         const left = rows?.[0] ?? null;
         this.stayLeftOpen.set(left);
         // The transfer's own answer: the stay she leaves behind is said at once, not found later.
@@ -429,7 +437,8 @@ export class LaborTabComponent {
         }
       },
       error: () => {
-        if (this.patient()?.id === patientId) this.stayLeftOpen.set(undefined);
+        if (request !== this.stayLeftRequest || this.patient()?.id !== patientId) return;
+        this.stayLeftOpen.set(undefined);
       },
     });
   }
@@ -494,6 +503,8 @@ export class LaborTabComponent {
     this.startFormOpen.set(false);
     this.deliveryFormOpen.set(false);
     this.stayLeftOpen.set(undefined);
+    // Another patient, or none: an answer still on its way is for nobody.
+    this.stayLeftRequest++;
     if (patient) {
       this.loadEpisodes(patient.id);
       this.loadStayLeftOpen(patient.id);
@@ -609,6 +620,8 @@ export class LaborTabComponent {
           this.saving.set(false);
           this.startFormOpen.set(false);
           this.loadEpisodes(patient.id);
+          // Review of #1800: a labour started here means she is here; an earlier departure no longer stands.
+          this.loadStayLeftOpen(patient.id);
         },
         error: (err: unknown) => {
           // QA D1339: the fields the refusal names are marked, each with its reason.
@@ -1057,6 +1070,8 @@ export class LaborTabComponent {
         this.saving.set(false);
         this.arrivalOpen.set(false);
         this.loadEpisodes(patient.id);
+        // Review of #1800: she has come back (A → B → A): the notice of her earlier departure goes.
+        this.loadStayLeftOpen(patient.id);
       },
       error: (err: unknown) => {
         this.markServerRefusals(err, ARRIVAL_FIELD_IDS, ARRIVAL_IDS);

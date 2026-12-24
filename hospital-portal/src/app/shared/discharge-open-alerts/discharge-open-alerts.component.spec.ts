@@ -151,6 +151,27 @@ describe('DischargeOpenAlertsComponent (QA R117-I-04)', () => {
       ).toEqual([true, true, false]);
     });
 
+    it('review of #1800: an alert raised after a reading that found none is marked new', async () => {
+      service.openAlerts.and.returnValue(of([]));
+      await settle();
+      expect(box()).toBeNull();
+
+      service.openAlerts.and.returnValue(of([alert('1')]));
+      fixture.componentRef.setInput('refresh', 1);
+      await settle();
+      expect(shownKeys()).toEqual(['1']);
+      expect(
+        fixture.nativeElement.querySelectorAll('[data-testid="discharge-open-alert-new"]').length,
+      ).toBe(1);
+
+      // Read again with nothing changed: no longer new.
+      fixture.componentRef.setInput('refresh', 2);
+      await settle();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="discharge-open-alert-new"]'),
+      ).toBeNull();
+    });
+
     it('writes a refusal of the confirmation under the checkbox row, not inside it', async () => {
       service.openAlerts.and.returnValue(of([alert('1')]));
       await settle();
