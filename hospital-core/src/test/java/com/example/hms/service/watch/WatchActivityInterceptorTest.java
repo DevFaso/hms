@@ -26,6 +26,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -61,7 +63,7 @@ class WatchActivityInterceptorTest {
     void keepsThePatternAndNothingThatNamesAPerson() {
         finish(interceptor(activityLog), "/billing-invoices/{id}", 200, null);
 
-        assertThat(activityLog.between(LocalDateTime.MIN, LocalDateTime.MAX)).singleElement().satisfies(activity -> {
+        assertThat(noted()).singleElement().satisfies(activity -> {
             assertThat(activity.route()).isEqualTo("/billing-invoices/{id}");
             assertThat(activity.status()).isEqualTo(200);
             assertThat(activity.toString()).doesNotContain("7f3c", "Awa", "cashier");
@@ -72,7 +74,7 @@ class WatchActivityInterceptorTest {
     void anExceptionThatLeftNoStatusIsAFailure() {
         finish(interceptor(activityLog), "/billing-invoices/{id}", 200, new IllegalStateException());
 
-        assertThat(activityLog.between(LocalDateTime.MIN, LocalDateTime.MAX)).singleElement()
+        assertThat(noted()).singleElement()
             .returns(WatchRule.SERVER_ERROR, WatchActivity::fault).returns(500, WatchActivity::status);
     }
 
@@ -86,7 +88,7 @@ class WatchActivityInterceptorTest {
         response.setCommitted(true);
         interceptor.afterCompletion(request, response, new Object(), new IllegalStateException());
 
-        assertThat(activityLog.between(LocalDateTime.MIN, LocalDateTime.MAX)).singleElement().satisfies(activity -> {
+        assertThat(noted()).singleElement().satisfies(activity -> {
             assertThat(activity.status()).isEqualTo(200);
             assertThat(activity.failed()).isTrue();
             assertThat(activity.succeeded()).isFalse();
@@ -96,7 +98,7 @@ class WatchActivityInterceptorTest {
     @Test
     void notesNothingElsewhereAndNothingWhenTheAgentsAreOff() {
         finish(interceptor(activityLog), "/patients/{id}", 500, null);
-        assertThat(activityLog.between(LocalDateTime.MIN, LocalDateTime.MAX)).isEmpty();
+        assertThat(noted()).isEmpty();
 
         assertThatCode(() -> finish(interceptor(null), "/billing-invoices/{id}", 500, null)).doesNotThrowAnyException();
     }
@@ -106,7 +108,7 @@ class WatchActivityInterceptorTest {
         noted("search");
         noted("create");
 
-        assertThat(activityLog.between(LocalDateTime.MIN, LocalDateTime.MAX))
+        assertThat(noted())
             .extracting(WatchActivity::readsOnly).containsExactly(true, false);
     }
 
@@ -138,7 +140,7 @@ class WatchActivityInterceptorTest {
             .addInterceptors(interceptor(activityLog)).build();
         mvc.perform(post("/pharmacy-sales").param("state", sqlState)).andExpect(status().isBadRequest());
 
-        assertThat(activityLog.between(LocalDateTime.MIN, LocalDateTime.MAX)).singleElement()
+        assertThat(noted()).singleElement()
             .satisfies(activity -> {
                 assertThat(activity.failed()).isEqualTo(fault);
                 assertThat(activity.fault()).isEqualTo(fault ? WatchRule.DATABASE_REFUSAL : null);
@@ -169,6 +171,12 @@ class WatchActivityInterceptorTest {
         for (int i = 0; i < WatchActivityLog.CAPACITY + 10; i++) {
             finish(interceptor, "/billing-invoices/{id}", 200, null);
         }
-        assertThat(activityLog.between(LocalDateTime.MIN, LocalDateTime.MAX)).hasSize(WatchActivityLog.CAPACITY);
+        assertThat(noted()).hasSize(WatchActivityLog.CAPACITY);
+    }
+
+    /** Everything this instance noted: what worked or was refused, and the failures not saved yet. */
+    private List<WatchActivity> noted() {
+        return Stream.concat(activityLog.between(LocalDateTime.MIN, LocalDateTime.MAX).stream(),
+            activityLog.unsavedFailures().stream()).toList();
     }
 }

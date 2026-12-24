@@ -47,7 +47,7 @@ public class SignableReportFinder {
     public List<SignableReportDTO> find(UUID hospitalId, UUID staffId, UUID userId) {
         Set<String> alreadySigned = new HashSet<>();
         for (DigitalSignature s : signatureRepository.findBySignedBy_IdAndStatusOrderBySignatureDateTimeDesc(
-                staffId, SignatureStatus.SIGNED)) {
+                staffId, hospitalId, SignatureStatus.SIGNED)) {
             alreadySigned.add(s.getReportType() + ":" + s.getReportId());
         }
         List<SignableReportDTO> out = new ArrayList<>();

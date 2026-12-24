@@ -31,11 +31,8 @@ public class SignInWatchAgent extends WatchAgent {
     private static final List<WatchFindingStatus> STANDING =
         List.of(WatchFindingStatus.REPORTED, WatchFindingStatus.CHECKING, WatchFindingStatus.CONFIRMED);
 
-    private final WatchActivityLog activityLog;
-
     public SignInWatchAgent(WatchFindingRepository findings, WatchActivityLog activityLog, WatchAgentsProperties properties) {
         super(findings, activityLog, properties);
-        this.activityLog = activityLog;
     }
 
     @Override
@@ -47,7 +44,8 @@ public class SignInWatchAgent extends WatchAgent {
     List<WatchSignal> readRecords(LocalDateTime from, LocalDateTime to) {
         // A lock is noted once it happened: unlike a record, it has no transaction still finishing to wait for.
         LocalDateTime now = to.plus(SETTLE);
-        List<LocalDateTime> locks = activityLog.locksBetween(from.minus(BURST_WINDOW), now);
+        // Every server's locks: a burst spread over several servers is one burst.
+        List<LocalDateTime> locks = findings.locksBetween(from.minus(BURST_WINDOW), now);
         // The same locks read at the next round add nothing: only a lock later than the last one reported counts.
         LocalDateTime reported = findings.findFirstByRuleAndHttpMethodAndRouteAndStatusInOrderByFirstSeenAtDesc(
                 WatchRule.LOCKOUT_BURST, WatchActivityLog.LOCK, LOCKS, STANDING)

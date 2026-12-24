@@ -50,7 +50,7 @@ import java.util.UUID;
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 @ToString(exclude = {"patient", "orderingStaff", "encounter", "labTestDefinition", "assignment", "hospital", "performingHospital"})
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
-public class LabOrder extends BaseEntity {
+public class LabOrder extends WorkOfStaff {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "patient_id", nullable = false,
@@ -318,8 +318,7 @@ public class LabOrder extends BaseEntity {
             || !Objects.equals(assignment.getHospital().getId(), hospital.getId())) {
             throw new IllegalStateException("LabOrder.assignment.hospital must match LabOrder.hospital");
         }
-        if (orderingStaff == null || orderingStaff.getHospital() == null
-            || !Objects.equals(orderingStaff.getHospital().getId(), hospital.getId())) {
+        if (!doneByStaffOf(hospital)) {
             throw new IllegalStateException("Ordering staff must belong to LabOrder.hospital");
         }
         if (performingHospital != null && Objects.equals(performingHospital.getId(), hospital.getId())) {
@@ -420,5 +419,15 @@ public class LabOrder extends BaseEntity {
         if (standingOrderReviewDueAt == null) {
             standingOrderReviewDueAt = standingOrderLastReviewedAt.plusDays(standingOrderReviewIntervalDays);
         }
+    }
+
+    @Override
+    protected Staff whoDidIt() {
+        return orderingStaff;
+    }
+
+    @Override
+    protected BaseEntity whereItWasDone() {
+        return hospital;
     }
 }

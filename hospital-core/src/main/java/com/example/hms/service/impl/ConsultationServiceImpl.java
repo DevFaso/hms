@@ -357,7 +357,8 @@ public class ConsultationServiceImpl implements ConsultationService {
     public List<ConsultationResponseDTO> getConsultationsRequestedBy(UUID providerId) {
         // ── Tenant isolation ──
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
-        List<Consultation> consultations = consultationRepository.findByRequestingProvider_IdOrderByRequestedAtDesc(providerId);
+        List<Consultation> consultations = consultationRepository.findByRequestingProvider_IdOrderByRequestedAtDesc(providerId,
+            com.example.hms.service.support.StaffRecords.hospitalOr(staffRepository, activeHospitalId, providerId));
         if (activeHospitalId != null) {
             consultations = consultations.stream()
                 .filter(c -> c.getHospital() != null && activeHospitalId.equals(c.getHospital().getId()))
@@ -373,11 +374,12 @@ public class ConsultationServiceImpl implements ConsultationService {
     public List<ConsultationResponseDTO> getConsultationsAssignedTo(UUID consultantId, ConsultationStatus status) {
         // ── Tenant isolation ──
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
+        UUID at = com.example.hms.service.support.StaffRecords.hospitalOr(staffRepository, activeHospitalId, consultantId);
         List<Consultation> consultations;
         if (status != null) {
-            consultations = consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(consultantId, status);
+            consultations = consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(consultantId, at, status);
         } else {
-            consultations = consultationRepository.findByConsultant_IdOrderByRequestedAtDesc(consultantId);
+            consultations = consultationRepository.findByConsultant_IdOrderByRequestedAtDesc(consultantId, at);
         }
         if (activeHospitalId != null) {
             consultations = consultations.stream()
@@ -724,7 +726,8 @@ public class ConsultationServiceImpl implements ConsultationService {
         UUID consultantStaffId = resolveStaff(callerId, activeHospitalId)
             .map(Staff::getId)
             .orElse(callerId);
-        List<Consultation> consultations = consultationRepository.findByConsultant_IdOrderByRequestedAtDesc(consultantStaffId);
+        List<Consultation> consultations = consultationRepository.findByConsultant_IdOrderByRequestedAtDesc(consultantStaffId,
+            com.example.hms.service.support.StaffRecords.hospitalOr(staffRepository, activeHospitalId, consultantStaffId));
         if (activeHospitalId != null) {
             consultations = consultations.stream()
                 .filter(c -> c.getHospital() != null && activeHospitalId.equals(c.getHospital().getId()))

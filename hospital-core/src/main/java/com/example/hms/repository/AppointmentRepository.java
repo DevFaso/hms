@@ -228,8 +228,18 @@ public interface AppointmentRepository
     List<Appointment> findByPatient_IdAndAppointmentDateAfter(UUID patientId, LocalDate date);
 
 
+    /** The clinician's visits of the day at {@code hospitalId}, under any of their records: for their lists. */
+    @Query("SELECT a FROM Appointment a WHERE a.staff.user.id" + StaffRepository.PERSON
+            + " AND a.hospital.id = :hospitalId AND a.appointmentDate = :date")
+    List<Appointment> findOfPersonAtHospitalOn(@Param("staffId") UUID staffId, @Param("hospitalId") UUID hospitalId,
+                                               @Param("date") LocalDate date);
+
+    /**
+     * The same at the record's own hospital, for {@code ClinicianBookings} alone: with
+     * {@link #findOfSamePersonElsewhere}, the two halves of when the person is taken.
+     */
     @org.springframework.data.jpa.repository.Query("SELECT a FROM Appointment a WHERE a.staff.user.id" + StaffRepository.PERSON
-            + " AND a.hospital.id" + StaffRepository.ITS_HOSPITAL
+            + " AND a.hospital.id = (SELECT own.hospital.id FROM Staff own WHERE own.id = :staffId)"
             + " AND a.appointmentDate = :date")
     List<Appointment> findByStaff_IdAndAppointmentDate(
         @org.springframework.data.repository.query.Param("staffId") UUID staffId,
@@ -237,10 +247,11 @@ public interface AppointmentRepository
 
     /**
      * Review of #1788: what the same person is booked for under their other staff records, in a period:
-     * {@code [Appointment, the hospital of staffId]}. For {@code ClinicianBookings} alone, which keeps only the time:
-     * the rows are of other hospitals, and nothing of them is shown.
+     * {@code [id, day, start, end, status, its hospital, the hospital of staffId]}. For {@code ClinicianBookings} alone,
+     * which keeps only the time: the rows are of other hospitals, and no patient of theirs is read.
      */
-    @Query("SELECT a, own.hospital FROM Appointment a JOIN FETCH a.hospital, Staff own"
+    @Query("SELECT a.id, a.appointmentDate, a.startTime, a.endTime, a.status, there, own.hospital"
+        + " FROM Appointment a JOIN a.hospital there, Staff own"
         + " WHERE own.id = :staffId AND a.staff.user = own.user AND a.hospital <> own.hospital"
         + " AND a.appointmentDate BETWEEN :from AND :to")
     List<Object[]> findOfSamePersonElsewhere(@Param("staffId") UUID staffId, @Param("from") LocalDate from,

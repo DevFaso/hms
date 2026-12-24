@@ -453,10 +453,11 @@ public interface PrescriptionRepository extends JpaRepository<Prescription, UUID
 
     /** Count prescriptions by prescribing staff and status (e.g. PENDING_CLARIFICATION). */
     @org.springframework.data.jpa.repository.Query("SELECT COUNT(p) FROM Prescription p WHERE p.staff.user.id" + StaffRepository.PERSON
-            + " AND p.hospital.id" + StaffRepository.ITS_HOSPITAL
+            + " AND p.hospital.id = :hospitalId"
             + " AND p.status = :status")
     long countByStaff_IdAndStatus(
         @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
         @org.springframework.data.repository.query.Param("status") PrescriptionStatus status);
 
     /** Pharmacist work queue: dispensable prescriptions at a hospital, ordered by creation date. */
