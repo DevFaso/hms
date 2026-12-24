@@ -290,6 +290,13 @@
                   {{ 'EMAR.PHARMACIST_BLOCKED_TITLE' | translate }}
                 </h3>
                 <p class="emar__blocked-body">{{ 'EMAR.PHARMACIST_BLOCKED_BODY' | translate }}</p>
+                <!-- The order states two strengths: the pharmacist cannot verify it as it is, so
+                     the pharmacy is not who unblocks the dose. The prescriber is. -->
+                @if (strengthConflict()) {
+                  <p class="emar__blocked-body" data-testid="emar-pharmacist-blocked-strength">
+                    {{ 'EMAR.PHARMACIST_BLOCKED_STRENGTH' | translate }}
+                  </p>
+                }
               </div>
             }
 

@@ -703,6 +703,8 @@ public class NurseTaskServiceImpl implements NurseTaskService {
      * The doses of the history that were given on a strength acknowledgement, each with the line it left on the
      * dose. Which doses is asked of the audit, once for all the rows shown, never read from a note's text: an
      * ordinary note may start with the same words, and the line may be in another language than the reader's.
+     * The audit decides the marker only: every note is in the history already ({@code toDoseHistory}), so a dose
+     * whose audit row is missing still shows what the nurse wrote.
      *
      * @param justAcknowledged the dose this request has just recorded on an acknowledgement, whose audit row is
      *                         written after commit; null otherwise
@@ -719,25 +721,42 @@ public class NurseTaskServiceImpl implements NurseTaskService {
                 task.getDoseHistory().forEach(dose -> shown.add(dose.getId()));
             }
         }
-        java.util.Map<UUID, String> lines = new java.util.HashMap<>();
+        java.util.Map<UUID, MedicationAdministrationRecord> noted = new java.util.HashMap<>();
+        // Asked at the hospital of each dose (one for a ward's list): the audit is written with it.
+        java.util.Map<UUID, Set<UUID>> askedByHospital = new java.util.HashMap<>();
         for (MedicationAdministrationRecord row : rows) {
-            String line = row.getStatus() == MedicationAdministrationStatus.GIVEN && shown.contains(row.getId())
-                ? com.example.hms.service.emar.StrengthConflictAtBedside.recordLineOf(row.getNotes()) : null;
-            if (line != null) {
-                lines.put(row.getId(), line);
+            if (row.getStatus() != MedicationAdministrationStatus.GIVEN || !shown.contains(row.getId())
+                    || com.example.hms.service.emar.StrengthConflictAtBedside.recordLineOf(row.getNotes()) == null) {
+                continue;
+            }
+            noted.put(row.getId(), row);
+            UUID at = row.getHospital() != null && row.getHospital().getId() != null
+                ? row.getHospital().getId() : hospitalId;
+            if (at != null) {
+                askedByHospital.computeIfAbsent(at, key -> new java.util.HashSet<>()).add(row.getId());
             }
         }
-        if (lines.isEmpty()) {
+        if (noted.isEmpty()) {
             return;
         }
-        Set<UUID> acknowledged = new java.util.HashSet<>(strengthConflict.acknowledgedAmong(lines.keySet(), hospitalId));
+        Set<UUID> acknowledged = new java.util.HashSet<>();
+        askedByHospital.forEach((at, ids) -> acknowledged.addAll(strengthConflict.acknowledgedAmong(ids, at)));
         if (justAcknowledged != null) {
             acknowledged.add(justAcknowledged);
         }
+        // The audit decides the marker only: the acknowledgement's line apart, and the rest of the note under
+        // it. A dose the audit does not name keeps its whole note, shown as the note it is.
         for (NurseMedicationTaskResponseDTO task : tasks) {
-            if (task.getDoseHistory() != null) {
-                task.getDoseHistory().stream().filter(dose -> acknowledged.contains(dose.getId()))
-                    .forEach(dose -> dose.setStrengthConflictNote(lines.get(dose.getId())));
+            if (task.getDoseHistory() == null) {
+                continue;
+            }
+            for (MarDoseHistoryDTO dose : task.getDoseHistory()) {
+                MedicationAdministrationRecord row = acknowledged.contains(dose.getId()) ? noted.get(dose.getId()) : null;
+                if (row != null) {
+                    dose.setStrengthConflictNote(
+                        com.example.hms.service.emar.StrengthConflictAtBedside.recordLineOf(row.getNotes()));
+                    dose.setNote(com.example.hms.service.emar.StrengthConflictAtBedside.afterRecordLine(row.getNotes()));
+                }
             }
         }
     }
@@ -1881,6 +1900,9 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             .overrideReason(dose.getOverrideReason())
             .administeredBy(by != null ? by.getFullName() : null)
             .witnessName(witnessName(dose.getWitnessUser()))
+            // What the nurse wrote on a dose given is always read with it, whatever else is known of the dose.
+            .note(dose.getStatus() == MedicationAdministrationStatus.GIVEN && dose.getNotes() != null
+                && !dose.getNotes().isBlank() ? dose.getNotes().strip() : null)
             .build();
     }
 

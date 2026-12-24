@@ -65,6 +65,11 @@ export interface MarDoseHistoryEntry {
    * nurse's acknowledgement left on it (both strengths, the strength given, the reason).
    */
   strengthConflictNote?: string | null;
+  /**
+   * What the nurse wrote on a dose given, always shown with it. When `strengthConflictNote` holds
+   * the acknowledgement's line, this is the rest of the note.
+   */
+  note?: string | null;
 }
 
 export interface NurseMedicationTask {

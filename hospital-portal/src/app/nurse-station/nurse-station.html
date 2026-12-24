@@ -1606,6 +1606,11 @@
           <div role="alert" data-testid="give-prompt-pharmacist">
             <strong>{{ 'EMAR.PHARMACIST_BLOCKED_TITLE' | translate }}</strong>
             <p>{{ 'EMAR.PHARMACIST_BLOCKED_BODY' | translate }}</p>
+            @if (promptPharmacistBlockKey() === 'EMAR.PHARMACIST_BLOCKED_STRENGTH') {
+              <p data-testid="give-prompt-pharmacist-strength">
+                {{ 'EMAR.PHARMACIST_BLOCKED_STRENGTH' | translate }}
+              </p>
+            }
           </div>
         }
         @if (promptStrengthConflict(); as conflict) {

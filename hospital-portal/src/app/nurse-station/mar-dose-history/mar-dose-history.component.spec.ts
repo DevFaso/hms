@@ -30,4 +30,36 @@ describe('MAR dose history: a dose given at another strength than the order stat
     expect(note?.textContent).toContain('Dosage administré : 500 mg');
     expect(host.querySelector('[data-testid="mar-dose-strength-d1"]')).toBeNull();
   });
+
+  it('always shows what the nurse wrote on a dose given, marker or not, and never twice', () => {
+    const fixture = TestBed.createComponent(MarDoseHistoryComponent);
+    fixture.componentRef.setInput('expanded', true);
+    fixture.componentRef.setInput('doses', [
+      {
+        id: 'd3',
+        status: 'GIVEN',
+        strengthConflictNote: 'Écart de dosage. Dosage administré : 500 mg. Motif : rupture',
+        note: 'Donné avec de l’eau',
+      },
+      // The audit row of this dose is missing: no marker, and the whole note is still read.
+      {
+        id: 'd2',
+        status: 'GIVEN',
+        note: 'Écart de dosage. Dosage administré : 500 mg. Motif : rupture\nDonné avec de l’eau',
+      },
+      { id: 'd1', status: 'GIVEN' },
+    ]);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const marked = host.querySelector('[data-testid="mar-dose-note-d3"]');
+    expect(marked?.textContent).toContain('MAR_HISTORY.NOTE');
+    expect(marked?.textContent).toContain('Donné avec de l’eau');
+    expect(marked?.textContent).not.toContain('Dosage administré');
+    const unmarked = host.querySelector('[data-testid="mar-dose-note-d2"]');
+    expect(unmarked?.textContent).toContain('Dosage administré : 500 mg');
+    expect(unmarked?.textContent).toContain('Donné avec de l’eau');
+    expect(host.querySelector('[data-testid="mar-dose-strength-d2"]')).toBeNull();
+    expect(host.querySelector('[data-testid="mar-dose-note-d1"]')).toBeNull();
+  });
 });

@@ -276,6 +276,39 @@ class StrengthConflictAtBedsideTest {
                 assertThat(refusal.getField()).isEqualTo(StrengthConflictAtBedside.REASON_FIELD));
     }
 
+    /**
+     * Review: an actor who acts at no hospital (a super-admin with a care role). The audit is written at the
+     * order's hospital, as the notice is, so the dose history, which reads the audit there, finds it.
+     */
+    @Test
+    void theAuditOfAnActorWithNoHospitalIsWrittenAtTheOrdersHospital() {
+        Prescription rx = order("Paracétamol 1 g", tablet.getId());
+        rx.setStaff(staffOf(UUID.randomUUID()));
+        StrengthConflictAtBedside.Acknowledgement ack =
+            bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "500 mg");
+
+        bedside.recordAfterCommit(ack, rx, UUID.randomUUID(), null, UUID.randomUUID());
+
+        ArgumentCaptor<AuditEventRequestDTO> event = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(audit).logEvent(event.capture());
+        assertThat(event.getValue().getHospitalId()).isEqualTo(hospital.getId());
+        // The acting hospital, when there is one, is still the one written.
+        UUID acting = UUID.randomUUID();
+        bedside.recordAfterCommit(ack, rx, UUID.randomUUID(), acting, UUID.randomUUID());
+        verify(audit, times(2)).logEvent(event.capture());
+        assertThat(event.getValue().getHospitalId()).isEqualTo(acting);
+    }
+
+    /** The rest of a dose's notes after the acknowledgement's line: shown as the note, so nothing is read twice. */
+    @Test
+    void theRestOfTheNoteIsWhatFollowsTheLine() {
+        assertThat(StrengthConflictAtBedside.afterRecordLine("ligne\nDonné avec de l'eau\nrevu à 10 h"))
+            .isEqualTo("Donné avec de l'eau\nrevu à 10 h");
+        assertThat(StrengthConflictAtBedside.afterRecordLine("ligne seule")).isNull();
+        assertThat(StrengthConflictAtBedside.afterRecordLine(" ")).isNull();
+        assertThat(StrengthConflictAtBedside.afterRecordLine(null)).isNull();
+    }
+
     /** Review: which doses were acknowledged is asked of the audit, for the whole list at once, at the hospital. */
     @Test
     void theAcknowledgedDosesAreThoseTheAuditRecordedAtTheHospital() {

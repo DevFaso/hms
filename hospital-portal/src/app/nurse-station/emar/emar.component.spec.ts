@@ -1192,6 +1192,27 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
     fixture.detectChanges();
 
     expect(root().querySelector('[data-testid="emar-pharmacist-blocked"]')).not.toBeNull();
+    // No strength conflict: the pharmacy is who unblocks it, and nothing more is said.
+    expect(root().querySelector('[data-testid="emar-pharmacist-blocked-strength"]')).toBeNull();
+  });
+
+  it('a blocked order that states two strengths says the prescriber must correct it first', () => {
+    const conflicting: NurseMedicationTask = {
+      ...blockedTask,
+      strengthConflict: true,
+      strengthInName: '30 mg',
+      strengthOfCatalogItem: '10 mg',
+    };
+    nurseSpy.getMedicationMAR.and.returnValue(of([conflicting]));
+    fixture.detectChanges();
+
+    component['selectTask'](conflicting);
+    fixture.detectChanges();
+
+    expect(root().querySelector('[data-testid="emar-pharmacist-blocked"]')).not.toBeNull();
+    expect(
+      root().querySelector('[data-testid="emar-pharmacist-blocked-strength"]')?.textContent,
+    ).toContain('EMAR.PHARMACIST_BLOCKED_STRENGTH');
   });
 
   it('does not block a verified prescription, nor one out of scope for the gate', () => {

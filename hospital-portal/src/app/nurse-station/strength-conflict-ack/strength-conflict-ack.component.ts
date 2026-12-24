@@ -32,6 +32,19 @@ const SPACED_THOUSANDS = new RegExp(
   'giu',
 );
 
+const PER_AT_THE_END = new RegExp(
+  String.raw`\s{0,3}/\s{0,3}(?:${NUMBER})?\s{0,3}(?:ml|l|dose|h)$|\s{0,3}/\s{0,3}g$`,
+  'iu',
+);
+const A_UNIT = new RegExp(UNIT, 'giu');
+/** Units that are one measure written two ways count as one: every mass, and UI with IU. */
+function kindOfUnit(unit: string): string {
+  const written = unit.toLowerCase();
+  if (written === 'ui' || written === 'iu') return 'ui';
+  if (written === 'meq' || written === 'mmol' || written === '%') return written;
+  return 'mass';
+}
+
 /** Whether the text is one strength and nothing else, with no amount of zero. */
 export function isOneStrength(text: string | null | undefined): boolean {
   const plain = (text ?? '')
@@ -43,6 +56,12 @@ export function isOneStrength(text: string | null | undefined): boolean {
       return first + second + (third ?? '');
     });
   if (!ONE_STRENGTH.test(plain)) return false;
+  // As the server: a number that reads two ways ("1.000", "2,500") and amounts in two units
+  // ("500 mg/400 UI") are not understood, so they are not taken.
+  if (/[1-9]\d{0,2}[.,]\d{3}(?!\d)/u.test(plain)) return false;
+  const amounts = plain.replace(PER_AT_THE_END, '');
+  const units = new Set((amounts.match(A_UNIT) ?? []).map(kindOfUnit));
+  if (units.size !== 1) return false;
   const numbers = plain.match(/\d+(?:[.,]\d+)?/gu) ?? [];
   return !numbers.some((written) => Number(written.replace(',', '.')) === 0);
 }

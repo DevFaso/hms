@@ -796,6 +796,19 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   }
 
   /**
+   * What holds the dose of {@link promptAwaitsPharmacist}, as a translation key: the pharmacist's
+   * verification, or, for an order that also states two strengths, the prescriber's correction the
+   * pharmacist waits for (what the server's refusal says). Null when nothing of the kind holds it.
+   */
+  promptPharmacistBlockKey(): string | null {
+    if (!this.promptAwaitsPharmacist()) return null;
+    const task = this.medications().find((m) => m.id === this.reasonPrompt()?.taskId);
+    return task?.strengthConflict
+      ? 'EMAR.PHARMACIST_BLOCKED_STRENGTH'
+      : 'EMAR.PHARMACIST_BLOCKED_BODY';
+  }
+
+  /**
    * Enter on a dialog's backdrop closes it. Enter typed in a field inside the dialog reaches the
    * backdrop too, and is not that: the dialog stays open and what was typed is kept.
    */
@@ -896,7 +909,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     const waste = this.doseWaste();
     const strength = strengthConflictGap(this.promptStrengthConflict(), this.strengthAnswer());
     return joinReasons([
-      this.promptAwaitsPharmacist() && this.translate.instant('EMAR.PHARMACIST_BLOCKED_BODY'),
+      !!this.promptPharmacistBlockKey() &&
+        this.translate.instant(this.promptPharmacistBlockKey() as string),
       !!strength && this.translate.instant('SUBMIT_GUARD.' + strength),
       !this.reasonText().trim() && this.translate.instant('SUBMIT_GUARD.REASON'),
       needsWitness && !this.witnessUserId() && this.translate.instant('SUBMIT_GUARD.WITNESS'),
@@ -920,10 +934,9 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
 
   confirmHoldRefuse(): void {
     if (!this.canDocumentCare()) return;
-    if (this.promptAwaitsPharmacist()) {
-      this.toast.error(this.translate.instant('EMAR.PHARMACIST_BLOCKED_BODY'));
-      return;
-    }
+    // Not a field to fill: the prompt says it in its alert, and the button's guard says it again
+    // under the button (confirmBlockReason) and stops the click. Nothing is sent from here either.
+    if (this.promptAwaitsPharmacist()) return;
     refuseFields(
       this.host.nativeElement,
       [],

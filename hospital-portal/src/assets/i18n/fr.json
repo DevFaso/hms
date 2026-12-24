@@ -16249,6 +16249,7 @@
     "PATIENT_SCAN_PLACEHOLDER": "Bracelet",
     "PHARMACIST_BLOCKED_BODY": "Cette dose ne peut pas être enregistrée comme administrée tant qu’un pharmacien n’a pas vérifié la prescription. Suspendez la dose et contactez la pharmacie — « Suspendue », « Refusée » et « Manquée » restent enregistrables.",
     "PHARMACIST_BLOCKED_TITLE": "En attente de vérification pharmacien",
+    "PHARMACIST_BLOCKED_STRENGTH": "Un pharmacien ne peut pas vérifier cette prescription tant que son nom et son article du catalogue indiquent deux dosages. Demandez d’abord au prescripteur de corriger la prescription ; d’ici là, enregistrez la dose comme suspendue.",
     "PHARMACIST_PENDING_CHIP": "Attente pharmacie",
     "ALLERGY_ADVISORY_CHIP": "Alerte allergie",
     "ALLERGY_ADVISORY_TITLE": "Réaction croisée possible avec une allergie documentée",
@@ -17021,7 +17022,8 @@
     "OVERRIDE": "Motif de la dérogation aux cinq vérifications :",
     "BY": "par {{name}}",
     "WITNESS": "Témoin :",
-    "STRENGTH_CONFLICT": "Écart de dosage"
+    "STRENGTH_CONFLICT": "Écart de dosage",
+    "NOTE": "Note :"
   },
   "ORDER_REVIEW": {
     "TITLE": "Prescriptions à revoir après un décès contesté",

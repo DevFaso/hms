@@ -210,6 +210,15 @@ public class StrengthConflictAtBedside {
         return notes.strip().lines().findFirst().orElse(null);
     }
 
+    /** The notes after {@link #recordLineOf their first line}; null when there is nothing after it. */
+    public static String afterRecordLine(String notes) {
+        if (notes == null || notes.isBlank()) {
+            return null;
+        }
+        String rest = notes.strip().lines().skip(1).collect(java.util.stream.Collectors.joining("\n")).strip();
+        return rest.isEmpty() ? null : rest;
+    }
+
     /**
      * After commit: the audit row and the prescriber's notice. The audit carries ids, both strengths as written
      * for no particular reader, the strength given and whether the medicine is controlled; never the nurse's
@@ -230,6 +239,10 @@ public class StrengthConflictAtBedside {
             + "}";
         Set<UUID> recipients = recipientsOf(rx);
         CreateInBasketItemRequest template = noticeFor(rx, ack, plain, hospitalId, administrationId);
+        // The order's own hospital when the actor acts at none (as the notice): the dose history reads the
+        // audit at the hospital of the dose, and a row with no hospital would never be found there.
+        UUID auditedAt = hospitalId != null ? hospitalId
+            : rx.getHospital() != null ? rx.getHospital().getId() : null;
         TransactionCallbacks.afterCommit(() -> {
             try {
                 if (audit != null) {
@@ -237,7 +250,7 @@ public class StrengthConflictAtBedside {
                         .eventType(AuditEventType.MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT)
                         .status(AuditStatus.SUCCESS)
                         .userId(actorUserId)
-                        .hospitalId(hospitalId)
+                        .hospitalId(auditedAt)
                         .patientId(patientId)
                         .eventDescription("Dose given despite a strength conflict between the name and the catalogue item")
                         .details(details)

@@ -1948,10 +1948,25 @@ describe('NurseStationComponent — two-tier polling', () => {
         fixture.nativeElement.querySelector('[data-testid="give-prompt-pharmacist"]'),
       ).toBeTruthy();
       expect(fixture.nativeElement.querySelector('#mar-strength-given')).toBeNull();
-      expect(component.confirmBlockReason()).toContain('EMAR.PHARMACIST_BLOCKED_BODY');
+      // The order also states two strengths: what unblocks it is the prescriber's correction.
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="give-prompt-pharmacist-strength"]'),
+      ).toBeTruthy();
+      expect(component.confirmBlockReason()).toContain('EMAR.PHARMACIST_BLOCKED_STRENGTH');
       component.confirmHoldRefuse();
       expect(nurseServiceSpy.administerMedication).not.toHaveBeenCalled();
-      expect(toastSpy.error).toHaveBeenCalledWith('EMAR.PHARMACIST_BLOCKED_BODY');
+      // With no strength conflict, the pharmacy is who unblocks it.
+      component.medications.update((rows) =>
+        rows.map((row) => ({ ...row, strengthConflict: false })),
+      );
+      fixture.detectChanges();
+      expect(component.promptPharmacistBlockKey()).toBe('EMAR.PHARMACIST_BLOCKED_BODY');
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="give-prompt-pharmacist-strength"]'),
+      ).toBeNull();
+      component.medications.update((rows) =>
+        rows.map((row) => ({ ...row, strengthConflict: true })),
+      );
 
       // Holding the same dose is asked nothing of the kind; once verified, the dose is asked as any other.
       component.promptHoldRefuse('rx-mor', 'HELD');

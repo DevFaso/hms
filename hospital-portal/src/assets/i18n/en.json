@@ -16249,6 +16249,7 @@
     "PATIENT_SCAN_PLACEHOLDER": "Wristband",
     "PHARMACIST_BLOCKED_BODY": "This dose cannot be recorded as given until a pharmacist has verified the prescription. Hold the dose and contact the pharmacy — Hold, Refused and Missed can still be recorded.",
     "PHARMACIST_BLOCKED_TITLE": "Awaiting pharmacist verification",
+    "PHARMACIST_BLOCKED_STRENGTH": "A pharmacist cannot verify this order while its name and its catalogue item state two strengths. Ask the prescriber to correct the order first; until then, record the dose as held.",
     "PHARMACIST_PENDING_CHIP": "Pharmacy hold",
     "ALLERGY_ADVISORY_CHIP": "Allergy advisory",
     "ALLERGY_ADVISORY_TITLE": "Possible cross-reactivity with a documented allergy",
@@ -17021,7 +17022,8 @@
     "OVERRIDE": "Five-rights override reason:",
     "BY": "by {{name}}",
     "WITNESS": "Witness:",
-    "STRENGTH_CONFLICT": "Strength conflict"
+    "STRENGTH_CONFLICT": "Strength conflict",
+    "NOTE": "Note:"
   },
   "ORDER_REVIEW": {
     "TITLE": "Orders to review after a disputed death",

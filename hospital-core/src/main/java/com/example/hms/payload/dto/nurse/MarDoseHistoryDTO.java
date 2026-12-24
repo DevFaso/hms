@@ -44,4 +44,11 @@ public class MarDoseHistoryDTO {
      * language it was written in. Null for every other dose.
      */
     private String strengthConflictNote;
+
+    /**
+     * The nurse's free-text note on a dose given, as written: always shown with the dose, so what was written
+     * on it is read by the next nurse whatever else is known of the dose. When {@link #strengthConflictNote}
+     * holds the acknowledgement's line, this is the rest of the note, so the line is not read twice.
+     */
+    private String note;
 }

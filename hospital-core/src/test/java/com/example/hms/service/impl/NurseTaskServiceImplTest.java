@@ -6565,7 +6565,13 @@ class NurseTaskServiceImplTest {
         assertThat(history).hasSize(2);
         assertThat(history.get(0).getStrengthConflictNote()).startsWith("Écart de dosage").contains("1000 mg")
             .contains("500 mg").contains(STRENGTH_REASON).doesNotContain("Donné avec de l'eau");
+        // The line is read once: under the marker, and the rest of the note as the note.
+        assertThat(history.get(0).getNote()).isEqualTo("Donné avec de l'eau");
+        // No audit row names the other dose: no marker, and all the nurse wrote is still read with the dose.
+        // (So is the line of a dose whose audit was not written: the text is never lost with the marker.)
         assertThat(history.get(1).getStrengthConflictNote()).isNull();
+        assertThat(history.get(1).getNote()).startsWith("Écart de dosage").contains(STRENGTH_REASON)
+            .contains("Donné avec de l'eau");
         // One statement for the whole list, never one per dose.
         verify(strengthAuditRows, times(1)).findResourceIdsOfEventAtHospital(any(), any(), any(), any());
     }
@@ -6625,6 +6631,7 @@ class NurseTaskServiceImplTest {
         assertThat(answer.getStrengthOfCatalogItem()).isEqualTo("500 mg");
         assertThat(answer.getDoseHistory()).hasSize(1);
         assertThat(answer.getDoseHistory().get(0).getStrengthConflictNote()).contains("500 mg").contains(STRENGTH_REASON);
+        assertThat(answer.getDoseHistory().get(0).getNote()).as("nothing else was written on the dose").isNull();
     }
 
     @Test
