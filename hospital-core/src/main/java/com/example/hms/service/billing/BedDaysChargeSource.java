@@ -89,8 +89,9 @@ public class BedDaysChargeSource implements VisitChargeSource {
         // PR 3: the hospital's bed-day tariff first, else its service named for a stay.
         // QA D4221 (class): a stay in observation of under 24 hours takes the hospital's observation tariff, once,
         // when its price list has one; else the bed-day tariff as before.
-        if (admission.getAdmissionType() == com.example.hms.enums.AdmissionType.OBSERVATION
-                && underADay(admission, visit)) {
+        boolean observation24h = admission.getAdmissionType() == com.example.hms.enums.AdmissionType.OBSERVATION
+            && underADay(admission, visit);
+        if (observation24h) {
             Optional<TariffResolver.Tariff> observation =
                 visit.tariff(PriceListLinkType.SYSTEM, PriceListSystemKey.BED_DAY_OBSERVATION.name());
             if (observation.isPresent()) {
@@ -101,7 +102,9 @@ public class BedDaysChargeSource implements VisitChargeSource {
         Optional<TariffResolver.Tariff> tariff =
             visit.tariff(PriceListLinkType.SYSTEM, PriceListSystemKey.BED_DAY.name());
         if (tariff.isPresent()) {
-            return List.of(VisitCharge.tariffed(tariff.get(), ItemCategory.SERVICE, days).forOrder(stayId, null));
+            // QA r117 M-02: no observation tariff linked, so the ward day is taken: the line says so to the cashier.
+            TariffResolver.Tariff billed = observation24h ? ConsultationTariffContext.asFallback(tariff.get()) : tariff.get();
+            return List.of(VisitCharge.tariffed(billed, ItemCategory.SERVICE, days).forOrder(stayId, null));
         }
         Optional<Treatment> stay = visit.prices().naming(STAY_WORDS);
         // QA D1901: the hospital's own service name as written; else the

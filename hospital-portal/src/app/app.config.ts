@@ -104,10 +104,10 @@ export const appConfig: ApplicationConfig = {
         // through the auth-refresh / toast path. Order is the chain order.
         offlineDispenseInterceptor,
         errorInterceptor,
+        // A refusal sent to a text or a file request reaches every interceptor above as JSON.
+        refusalBodyInterceptor,
         // QA D2352: innermost, it sees whether a request reached the server at all.
         connectivityInterceptor,
-        // Last: a refusal sent to a text or a file request reaches every interceptor above as JSON.
-        refusalBodyInterceptor,
       ]),
     ),
     // QA D2351: the fallback is the product language, as AppComponent sets it

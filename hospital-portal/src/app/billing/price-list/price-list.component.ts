@@ -21,12 +21,14 @@ import {
   PRICE_LIST_LINK_TYPES,
   PriceListCategory,
   PriceListItem,
+  PriceLinkGap,
   PriceListLinkOptions,
   PriceListLinkType,
   PriceListService,
 } from '../../services/price-list.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { actionRoles } from '../../core/action-permissions';
+import { focusWhenRendered } from '../../shared/a11y/focus-when-rendered';
 import { ToastService } from '../../core/toast.service';
 import { ReasonDialogComponent } from '../../shared/reason-dialog/reason-dialog.component';
 import { CfaPipe } from '../../shared/pipes/cfa.pipe';
@@ -91,6 +93,9 @@ const PRICE_FIELD_IDS: Readonly<Record<string, string>> = {
   effectiveFrom: 'pp-effective-from',
   changeReason: 'pp-change-reason',
 };
+
+/** How many unlinked prices the warning names before « Tout afficher ». */
+const GAPS_SHOWN = 6;
 
 interface ItemForm {
   code: string;
@@ -186,6 +191,16 @@ export class PriceListComponent implements OnInit {
    */
   readonly showHospital = computed(() => this.items().some((item) => !!item.hospitalName));
   readonly selected = signal<PriceListItem | null>(null);
+  readonly selectedIsListed = computed(() => {
+    const id = this.selected()?.id;
+    return !this.loading() && !!id && this.visibleItems().some((item) => item.id === id);
+  });
+  /** QA r117 M-02: for whoever may link a price, what lately had none of its own. */
+  readonly linkGaps = signal<PriceLinkGap[]>([]);
+  readonly allGaps = signal(false);
+  readonly shownGaps = computed(() =>
+    this.allGaps() ? this.linkGaps() : this.linkGaps().slice(0, GAPS_SHOWN),
+  );
   readonly linkOptions = signal<PriceListLinkOptions | null>(null);
 
   /** The item dialog: null when closed. */
@@ -244,12 +259,25 @@ export class PriceListComponent implements OnInit {
         next: (rows) => {
           this.items.set(rows ?? []);
           this.loading.set(false);
+          this.loadLinkGaps();
         },
         error: () => {
           this.items.set([]);
           this.failed.set(true);
           this.loading.set(false);
         },
+      });
+  }
+
+  /** Read again with the list, so a price just linked leaves the warning. A failed read shows none. */
+  private loadLinkGaps(): void {
+    if (!this.canUpdate) return;
+    this.api
+      .linkGaps()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (gaps) => this.linkGaps.set(gaps ?? []),
+        error: () => this.linkGaps.set([]),
       });
   }
 
@@ -268,7 +296,10 @@ export class PriceListComponent implements OnInit {
       .get(item.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (detail) => this.selected.set(detail),
+        next: (detail) => {
+          this.selected.set(detail);
+          focusWhenRendered(this.host.nativeElement, '#pl-detail-title');
+        },
         error: () => this.toast.error(this.translate.instant('BILLING.PRICE_LIST.LOAD_FAILED')),
       });
   }

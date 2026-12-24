@@ -8,7 +8,7 @@ import { test } from 'node:test';
  * QA r117 M-03: a cashier refused by the server read « La ligne n'a pas pu être enregistrée » and nothing of
  * why. On the billing screens a refusal is read through the shared readers (`refusalReason`,
  * `serverFieldErrors`), and a write never shows a failure message of its own without them. The body itself is
- * made readable by `refusalBodyInterceptor`, last in the chain.
+ * made readable by `refusalBodyInterceptor`, below every interceptor that reads a refusal.
  */
 const app = fileURLToPath(new URL('../src/app/', import.meta.url));
 
@@ -53,11 +53,15 @@ test('a billing write never shows its failure without the reason of the server',
   assert.deepEqual(failures, []);
 });
 
-test('the refusal body is made readable, last in the chain', () => {
+test('the refusal body is made readable, below every interceptor that reads a refusal', () => {
   const config = readFileSync(join(app, 'app.config.ts'), 'utf8');
   const chain = /withInterceptors\(\[([\s\S]*?)\]\)/.exec(config)?.[1] ?? '';
   const names = [...chain.replace(/\/\/.*$/gm, '').matchAll(/\b(\w+Interceptor)\b/g)].map(
     (m) => m[1],
   );
-  assert.equal(names.at(-1), 'refusalBodyInterceptor');
+  assert.equal(
+    names.at(-2),
+    'refusalBodyInterceptor',
+    'under every reader of a refusal; only connectivity is nearer the network',
+  );
 });

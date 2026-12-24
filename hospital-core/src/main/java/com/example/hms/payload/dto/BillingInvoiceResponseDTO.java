@@ -79,6 +79,11 @@ public class BillingInvoiceResponseDTO {
      */
     private BigDecimal estimatedInsuranceCoverageAmount;
     /**
+     * QA r117 M-09: on the detail of an invoice still due, the patient's insurer when its coverage has no plan, so
+     * nothing is asked of it and the patient pays everything; null otherwise and on lists.
+     */
+    private String insurerWithoutPlan;
+    /**
      * Billing-money plan PR 7: the payers' shares, oldest first, with their status and, for a rejected one, the
      * payer's reason. Filled on the invoice detail (staff and patient); null on lists.
      */

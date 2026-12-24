@@ -245,15 +245,30 @@ public final class ConsultationTariffContext {
         return List.copyOf(keys);
     }
 
-    /** Whether {@code at} falls in the night window or on a Sunday; false when the hour is unknown. */
-    public static TariffResolver.Tariff labelFallback(List<PriceListSystemKey> keys, PriceListSystemKey key,
-                                                      TariffResolver.Tariff tariff) {
-        if (key != PriceListSystemKey.CONSULTATION_DEFAULT || keys.size() == 1) return tariff;
+    /**
+     * QA r117 M-02: the tariff a visit of this kind usually takes, for a count of visits: its type, its department,
+     * else its clinician. The hour and the words of the visit's reason are not known here.
+     */
+    static PriceListSystemKey usualKey(EncounterType type, String departmentName, String departmentCode, Staff clinician) {
+        List<PriceListSystemKey> keys = keysFor(type, departmentName, departmentCode, null);
+        if (keys.size() > 1) return keys.get(0);
+        PriceListSystemKey own = clinicianKey(clinician);
+        return own == null ? PriceListSystemKey.CONSULTATION_DEFAULT : own;
+    }
+
+    /** The fallback's label says so: on the line, on the invoice and to the cashier. */
+    static TariffResolver.Tariff asFallback(TariffResolver.Tariff tariff) {
         String template = com.example.hms.utility.MessageUtil.resolveLabel(null, FALLBACK_LABEL, "{0} (default rate applied)");
         return new TariffResolver.Tariff(tariff.itemId(), tariff.priceId(),
             template.replace("{0}", tariff.label()), tariff.unitPrice());
     }
 
+    public static TariffResolver.Tariff labelFallback(List<PriceListSystemKey> keys, PriceListSystemKey key,
+                                                      TariffResolver.Tariff tariff) {
+        return key != PriceListSystemKey.CONSULTATION_DEFAULT || keys.size() == 1 ? tariff : asFallback(tariff);
+    }
+
+    /** Whether {@code at} falls in the night window or on a Sunday; false when the hour is unknown. */
     static boolean isNightOrSunday(LocalDateTime at) {
         if (at == null) {
             return false;

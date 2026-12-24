@@ -185,11 +185,6 @@
     "evidence": [".line-edit-input"],
     "control": "line-edit-override-reason"
   },
-  "src/app/billing/billing.html::input::206be6acd594998db33b::0": {
-    "reason": "Existing module-specific control styling supplies padding via .line-edit-input. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".line-edit-input"],
-    "control": "line-remove-reason"
-  },
   "src/app/billing/cash-session/cash-session.component.html::input::4b2056ecb018a438cd55::0": {
     "reason": "Existing module-specific control styling supplies padding via .cash-session-day__input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".cash-session-day__input"],

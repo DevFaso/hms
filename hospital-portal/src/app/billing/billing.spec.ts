@@ -9,7 +9,7 @@ import {
 } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { defer, of, Subject, throwError } from 'rxjs';
+import { defer, NEVER, of, Subject, throwError } from 'rxjs';
 import { PAYMENT_RETRY_DELAY_MS } from '../shared/payment-request-key';
 
 import { BillingComponent, lineQuantityMessageKey } from './billing';
@@ -17,6 +17,7 @@ import { markServerFieldErrors, scopeOf } from '../shared/forms/server-field-err
 import {
   BillingService,
   BillingInvoiceResponse,
+  InvoiceItemResponse,
   InvoiceMailRecipientOptions,
   InvoicePage,
 } from '../services/billing.service';
@@ -116,6 +117,8 @@ describe('BillingComponent', () => {
       'getCancelledOrderLinesToCredit',
     ]);
     billingSpy.listAdjustments.and.returnValue(of([]));
+    // The detail reads its invoice when it opens; it keeps the row until a test answers.
+    billingSpy.getInvoice.and.returnValue(NEVER);
     // QA R116-P2-01: nothing removed or waiting for a credit note unless a test says so.
     billingSpy.getCancelledOrderRemovals.and.returnValue(of([]));
     billingSpy.getCancelledOrderLinesToCredit.and.returnValue(of([]));
@@ -261,6 +264,66 @@ describe('BillingComponent', () => {
     expect(
       root.querySelector('[data-testid="invoice-detail-patient-share"]')?.textContent,
     ).toContain(component.formatCurrency(2500));
+  });
+
+  it('QA r117 M-04: a draft shows the insurer estimate on the list and the detail, never 0 F', () => {
+    const row = mockInvoice({ status: 'DRAFT', totalAmount: 10000, insuranceCoverageAmount: 0 });
+    billingSpy.searchInvoices.and.returnValue(of(mockPage([row])));
+    billingSpy.getInvoice.and.returnValue(
+      of({ ...row, patientResponsibilityAmount: 10000, estimatedInsuranceCoverageAmount: 8000 }),
+    );
+    fixture.detectChanges();
+    component.viewInvoice(row);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    for (const [part, amount] of [
+      ['invoice-payer-share', 8000],
+      ['invoice-patient-share', 2000],
+      ['invoice-detail-payer-share', 8000],
+      ['invoice-detail-patient-share', 2000],
+    ] as const) {
+      expect(root.querySelector(`[data-testid="${part}"]`)?.textContent)
+        .withContext(part)
+        .toContain(component.formatCurrency(amount));
+    }
+    expect(component.payerPartIsEstimate({ ...row, status: 'SENT' })).toBeFalse();
+  });
+
+  it('QA r117 M-04: an answer for an invoice closed meanwhile does not open it again', () => {
+    const late = new Subject<BillingInvoiceResponse>();
+    billingSpy.getInvoice.and.returnValue(late);
+    fixture.detectChanges();
+    component.viewInvoice(mockInvoice());
+    component.closeDetail();
+    late.next(mockInvoice());
+    expect(component.selectedInvoice()).toBeNull();
+  });
+
+  it('QA r117 M-09: an insurance with no plan tells the till why the patient pays everything', () => {
+    billingSpy.getInvoice.and.returnValue(
+      of(mockInvoice({ status: 'DRAFT', insurerWithoutPlan: 'Mutuelle Test' })),
+    );
+    fixture.detectChanges();
+    component.viewInvoice(mockInvoice({ status: 'DRAFT' }));
+    fixture.detectChanges();
+    const note = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="invoice-insurer-without-plan"]',
+    );
+    expect(note?.textContent).toContain('BILLING.INSURER_WITHOUT_PLAN');
+    expect(note?.textContent).toContain('BILLING.INSURER_WITHOUT_PLAN_DRAFT');
+  });
+
+  it('QA r117 M-05: a line is « prix modifié » only when its price differs from the list', () => {
+    const line = { id: 'l', unitPrice: 2000, overrideReason: 'Oubli' } as InvoiceItemResponse;
+    expect(component.lineReasonKey({ ...line, tariffUnitPrice: 2000 })).toBe(
+      'BILLING.ADDED_LINE_REASON_VALUE',
+    );
+    expect(component.lineReasonKey({ ...line, tariffUnitPrice: 2500 })).toBe(
+      'BILLING.OVERRIDE_REASON_VALUE',
+    );
+    expect(component.lineReasonKey({ ...line, tariffUnitPrice: null })).toBe(
+      'BILLING.HAND_PRICE_REASON_VALUE',
+    );
   });
 
   // r96 (BL1): every row of an uninsured patient read « Part assureur : 0 F CFA ».
