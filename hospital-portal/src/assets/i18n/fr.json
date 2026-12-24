@@ -13003,6 +13003,7 @@
     "ALERT_OVERRIDDEN": "Alerte outrepassée par le prescripteur : voir le motif sur l’ordonnance",
     "LOTS_OTHER_FORM": "{{count}} lots de ce médicament ne sont pas proposés : ils sont comptés dans une autre unité que l’ordonnance (« {{unit}} »). Vérifiez l’unité de l’article dans l’inventaire, ou demandez au prescripteur de modifier l’ordonnance.",
     "PACK_ORDER_UNITS": "{{packs}} sur l’ordonnance : {{units}} sortent du stock.",
+    "CONTAINER_COUNTS_WHOLE": "Un contenant sort entier : ce qui sort du stock est ce qui compte sur l’ordonnance.",
     "PACK_STEP": {
       "EXPLAIN": "Le lot {{lot}} est compté en « {{packUnit}} », l’ordonnance en « {{unit}} ». Indiquez combien d’unités contient un conditionnement : tout le stock de cet article sera compté en « {{unit}} », son prix aussi. Cela se fait une seule fois.",
       "ASK_PHARMACIST": "Le lot {{lot}} est compté en « {{packUnit}} », l’ordonnance en « {{unit}} ». Demandez à un pharmacien d’indiquer combien d’unités contient un conditionnement pour pouvoir le délivrer.",

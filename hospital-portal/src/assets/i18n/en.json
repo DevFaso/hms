@@ -13003,6 +13003,7 @@
     "ALERT_OVERRIDDEN": "Alert overridden by the prescriber: see the reason on the prescription",
     "LOTS_OTHER_FORM": "{{count}} lots of this medicine are not offered: they are counted in another unit than the order (\"{{unit}}\"). Check the item’s unit in the inventory, or ask the prescriber to change the order.",
     "PACK_ORDER_UNITS": "{{packs}} ordered: {{units}} leave the stock.",
+    "CONTAINER_COUNTS_WHOLE": "A container leaves whole: what leaves the stock is what counts on the order.",
     "PACK_STEP": {
       "EXPLAIN": "Lot {{lot}} is counted in \"{{packUnit}}\", the order in \"{{unit}}\". Say how many units one pack holds: all the stock of this item will be counted in \"{{unit}}\", and priced so. This is done once.",
       "ASK_PHARMACIST": "Lot {{lot}} is counted in \"{{packUnit}}\", the order in \"{{unit}}\". Ask a pharmacist to say how many units one pack holds, so that it can be dispensed.",

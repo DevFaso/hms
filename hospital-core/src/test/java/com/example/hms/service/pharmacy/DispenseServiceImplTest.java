@@ -4151,6 +4151,143 @@ class DispenseServiceImplTest {
             assertNothingMoved();
         }
 
+        /** Review of #1798: {@code order} mL prescribed, {@code given} mL already counted on it, bottles of 100 mL. */
+        private Dispense fillOfBottles(DispenseRequestDTO dto, String order, String given) {
+            prescription.setQuantity(new BigDecimal(order));
+            when(dispenseRepository.sumQuantityCommittedForPrescription(prescriptionId))
+                    .thenReturn(new BigDecimal(given));
+            Dispense entity = buildDispense(DispenseStatus.COMPLETED);
+            stubThroughSave(dto, entity);
+            service.createDispense(dto);
+            return entity;
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest(name = "order {0} mL, {1} mL counted, {2} mL typed: {3} bottle(s), {4} mL on the order")
+        @org.junit.jupiter.params.provider.CsvSource({
+            // order, already counted, typed, bottles that leave, what counts on the order
+            "150,   0, 150, 2, 150",   // the last bottle holds more than is owed: it completes the order
+            "100,   0,  50, 1, 100",   // part of a bottle is the bottle: the order is complete, no second bottle
+            "250,   0, 100, 1, 100",   // an exact bottle, partial
+            "250, 100, 150, 2, 150",   // then the rest: 3 bottles in all for 250 mL
+            "250,   0,  50, 1, 100",   // a partial smaller than a bottle counts for the bottle
+            "250,   0, 150, 2, 200",   // a partial between two bottles counts for both
+            "250, 200,  50, 1,  50",   // the rest, smaller than a bottle: one bottle, the 50 owed
+            "300,   0, 300, 3, 300",   // exact multiples
+            "300, 100, 200, 2, 200",
+        })
+        @DisplayName("review of #1798: what counts on the order is what leaves the stock, in whole bottles")
+        void whatCountsOnTheOrderIsWhatLeavesTheStock(String order, String given, String typed, String bottles,
+                                                      String credited) {
+            DispenseRequestDTO dto = millilitreOrderOnBottleStock("mL", typed);
+
+            Dispense entity = fillOfBottles(dto, order, given);
+
+            assertThat(dto.getQuantityDispensed()).as("bottles that leave").isEqualByComparingTo(bottles);
+            assertThat(entity.getOrderQuantity()).as("mL counted on the order").isEqualByComparingTo(credited);
+            assertThat(entity.getOrderUnit()).isEqualTo("mL");
+            verify(stockLotRepository).decrementRemaining(eq(stockLotId),
+                    org.mockito.ArgumentMatchers.argThat(q -> q.compareTo(new BigDecimal(bottles)) == 0), any());
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest(name = "controlled by the {0}: order {1} mL, {2} mL typed")
+        @org.junit.jupiter.params.provider.CsvSource({
+            "order, 150, 150",   // 2 bottles would give 200 mL for 150 prescribed
+            "item,  150, 150",
+            "order, 250, 250",
+        })
+        @DisplayName("review of #1798: a liquid controlled by its ORDER or by its stock item never leaves above the order")
+        void aControlledLiquidNeverLeavesAboveTheOrder(String by, String order, String typed) {
+            DispenseRequestDTO dto = millilitreOrderOnBottleStock("mL", typed);
+            prescription.setQuantity(new BigDecimal(order));
+            if ("order".equals(by)) {
+                // The order is marked controlled; its catalogue item carries no flag.
+                when(controlledResolver.isControlled(prescription)).thenReturn(true);
+            } else {
+                catalogItem.setControlled(true);
+            }
+
+            assertThatThrownBy(() -> service.createDispense(dto))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                    .hasFieldOrPropertyWithValue("messageKey", "pharmacy.dispense.wholeContainersControlled");
+            assertNothingMoved();
+        }
+
+        /** The stock check of the routing page, over this test's own repositories. */
+        private StockOutRoutingServiceImpl stockCheck() {
+            StockOutRoutingServiceImpl routing = new StockOutRoutingServiceImpl(prescriptionRepository,
+                    pharmacyRepository, inventoryItemRepository, medicationCatalogItemRepository,
+                    routingDecisionRepository, dispenseRepository, userRepository,
+                    mock(com.example.hms.mapper.pharmacy.PrescriptionRoutingMapper.class), roleValidator, support,
+                    new DispenseVerificationService(FIXED_CLOCK),
+                    mock(com.example.hms.service.pharmacy.partner.PartnerNotificationChannel.class), prescriberNotifier,
+                    mock(com.example.hms.service.pharmacy.partner.WithdrawnOrderPartnerHandler.class),
+                    queueClaimService, mock(com.example.hms.service.EndedStayOrderGuard.class),
+                    stayOrderDiscontinuation,
+                    mock(com.example.hms.service.pharmacy.partner.PartnerSmsPrivacyGate.class));
+            routing.setControlledResolver(controlledResolver);
+            return routing;
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest(name = "order {0} mL, {1} bottle(s) of 100 mL, controlled by {2}: fillable {3}")
+        @org.junit.jupiter.params.provider.CsvSource({
+            // order, bottles on the shelf, controlled by, whether the whole order can be given
+            "150,  2, nothing, true",
+            "150,  1, nothing, false",
+            "150,  2, item,    false",   // 2 bottles looked « in stock » and the fill refused them
+            "150,  2, order,   false",
+            "200,  2, item,    true",
+            "200,  2, order,   true",
+            "200,  1, order,   false",
+            "100, 18, nothing, true",
+            "250,  3, nothing, true",
+            "250,  2, nothing, false",
+            "250,  3, order,   false",
+        })
+        @DisplayName("review of #1798: the stock check says « sufficient » exactly when the fill of the whole order is accepted")
+        void theStockCheckAndTheFillAgree(String order, String bottles, String controlledBy, boolean fillable) {
+            DispenseRequestDTO dto = millilitreOrderOnBottleStock("mL", order);
+            prescription.setQuantity(new BigDecimal(order));
+            dto.setQuantityRequested(new BigDecimal(order));
+            dto.setQuantityDispensed(new BigDecimal(order));
+            stockLot.setRemainingQuantity(new BigDecimal(bottles));
+            inventoryItem.setQuantityOnHand(new BigDecimal(bottles));
+            inventoryItem.setActive(true);
+            pharmacy.setPharmacyType(com.example.hms.enums.PharmacyType.HOSPITAL_DISPENSARY);
+            if ("order".equals(controlledBy)) {
+                when(controlledResolver.isControlled(prescription)).thenReturn(true);
+            } else if ("item".equals(controlledBy)) {
+                catalogItem.setControlled(true);
+            }
+            prescription.setMedicationCatalogItemId(catalogItem.getId());
+            when(prescriptionRepository.findById(prescriptionId)).thenReturn(Optional.of(prescription));
+            when(medicationCatalogItemRepository.findByIdAndHospital_Id(catalogItem.getId(), hospitalId))
+                    .thenReturn(Optional.of(catalogItem));
+            when(inventoryItemRepository.findByPharmacyHospitalIdAndMedicationCatalogItemIdAndActiveTrue(hospitalId,
+                    catalogItem.getId())).thenReturn(List.of(inventoryItem));
+
+            boolean sufficient = stockCheck().checkStock(prescriptionId).isSufficient();
+
+            // The fill of everything owed: refused by the bottle rule, or for want of bottles on the lot.
+            Dispense entity = buildDispense(DispenseStatus.COMPLETED);
+            org.mockito.Mockito.lenient().when(dispenseMapper.toEntity(eq(dto), any())).thenReturn(entity);
+            org.mockito.Mockito.lenient().when(dispenseRepository.save(any(Dispense.class))).thenReturn(entity);
+            org.mockito.Mockito.lenient().when(prescriptionRepository.save(any())).thenReturn(prescription);
+            org.mockito.Mockito.lenient().when(dispenseMapper.toResponseDTO(entity))
+                    .thenReturn(DispenseResponseDTO.builder().id(dispenseId).status("COMPLETED").build());
+            String refusal = null;
+            try {
+                service.createDispense(dto);
+            } catch (BusinessException e) {
+                refusal = String.valueOf(e.getMessageKey());
+            }
+            boolean bottleRuleOrStock = refusal == null
+                    || "pharmacy.dispense.wholeContainersControlled".equals(refusal)
+                    || new BigDecimal(bottles).multiply(new BigDecimal("100")).compareTo(new BigDecimal(order)) < 0;
+            assertThat(bottleRuleOrStock).as("a refusal this test is not about: %s", refusal).isTrue();
+            assertThat(refusal == null).as("the fill is accepted (refusal: %s)", refusal).isEqualTo(fillable);
+            assertThat(sufficient).as("« sufficient » means the fill will be accepted").isEqualTo(refusal == null);
+        }
+
         @Test
         @DisplayName("R117-D-11: « 1 flacon » ordered is filled from a lot counted in « flacon de 100 mL », one for one")
         void aBottleOrderedIsFilledFromBottlesThatStateTheirVolume() {

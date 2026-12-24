@@ -262,6 +262,13 @@
                         units: (units | countUnit: selectedLot()?.unit),
                       }
               }}</small>
+              @if (selectedLot()?.orderMeasurePerContainer) {
+                <!-- Review of #1798: a bottle leaves whole, and what leaves is what counts on the order. -->
+                {{ ' '
+                }}<small class="field-hint" data-testid="container-counts-whole">{{
+                  'PHARMACY.CONTAINER_COUNTS_WHOLE' | translate
+                }}</small>
+              }
             }
             @if (lotIsSubstitute()) {
               {{ ' '

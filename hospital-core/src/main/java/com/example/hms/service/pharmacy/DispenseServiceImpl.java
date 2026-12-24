@@ -1348,7 +1348,13 @@ public class DispenseServiceImpl implements DispenseService {
             if (perPack != null) {
                 orderedPacks = countInUnits(dto, prescription, stockLot.getInventoryItem(), perPack);
             } else if (perContainer != null) {
-                orderedPacks = countInContainers(dto, prescription, stockLot.getInventoryItem(), perContainer);
+                // Review of #1798: controlled by the order (PrescriptionControlledResolver) or by the stock item.
+                boolean controlled = controlledResolver.isControlled(prescription)
+                        || ControlledStockWitness.isControlled(stockLot.getInventoryItem());
+                BigDecimal owed = FillAccounting.remaining(prescription,
+                        dispenseRepository.sumQuantityCommittedForPrescription(prescription.getId()));
+                orderedPacks = countInContainers(dto, prescription, stockLot.getInventoryItem(), perContainer, owed,
+                        controlled);
             } else {
                 requireSubstituteStrength(dto, prescription, stockLot.getInventoryItem());
                 DispenseUnitForms.requireLotFor(prescription.getQuantityUnit(), dto.getUnit(),
@@ -1428,24 +1434,28 @@ public class DispenseServiceImpl implements DispenseService {
     /**
      * R117-D-11: an order written in a measured amount (« 100 mL ») of stock counted in containers that state it
      * (« flacon de 100 mL »). The fill is typed in the order's measure (checked against the order above) and leaves
-     * the shelf, and is priced and returned, in whole containers; the measure is kept beside it, for the order's own
-     * count. A controlled substance never leaves above the prescription: its fill is whole containers exactly.
+     * the shelf, and is priced and returned, in whole containers. Review of #1798: what counts on the order is what
+     * leaves the stock ({@link DispenseUnitForms#containerRelease}), kept beside the fill for the order's own count:
+     * part of a bottle typed is the whole bottle on the order, so the rest never takes a second one. A controlled
+     * substance ({@code controlled}: by the order or by the stock item) never leaves above the prescription.
      */
     private static OrderedPacks countInContainers(DispenseRequestDTO dto, Prescription prescription,
-                                                  InventoryItem item, BigDecimal perContainer) {
+                                                  InventoryItem item, BigDecimal perContainer, BigDecimal owed,
+                                                  boolean controlled) {
         if (DispenseUnitForms.measurePerContainer(dto.getUnit(), item.getUnit()) == null) {
             // « 1 flacon » would count as 1 mL of the order.
             throw new com.example.hms.exception.FieldBusinessException("unit", "pharmacy.dispense.unitAsOrdered",
                     prescription.getQuantityUnit().trim());
         }
-        BigDecimal containers = DispenseUnitForms.containersFor(dto.getQuantityDispensed(), perContainer);
-        if (ControlledStockWitness.isControlled(item) && dto.getQuantityDispensed() != null
-                && containers.multiply(perContainer).compareTo(dto.getQuantityDispensed()) != 0) {
-            throw new com.example.hms.exception.FieldBusinessException(FIELD_QUANTITY_DISPENSED,
-                    "pharmacy.dispense.wholeContainersControlled", item.getUnit().trim());
+        if (dto.getQuantityDispensed() == null) {
+            return null;
         }
-        OrderedPacks ordered = new OrderedPacks(dto.getQuantityDispensed(), prescription.getQuantityUnit().trim());
-        dto.setQuantityDispensed(containers);
+        DispenseUnitForms.ContainerRelease release = DispenseUnitForms
+                .containerRelease(dto.getQuantityDispensed(), owed, perContainer, controlled)
+                .orElseThrow(() -> new com.example.hms.exception.FieldBusinessException(FIELD_QUANTITY_DISPENSED,
+                        "pharmacy.dispense.wholeContainersControlled", item.getUnit().trim()));
+        OrderedPacks ordered = new OrderedPacks(release.credited(), prescription.getQuantityUnit().trim());
+        dto.setQuantityDispensed(release.containers());
         dto.setQuantityRequested(DispenseUnitForms.containersFor(dto.getQuantityRequested(), perContainer));
         dto.setUnit(item.getUnit());
         return ordered;

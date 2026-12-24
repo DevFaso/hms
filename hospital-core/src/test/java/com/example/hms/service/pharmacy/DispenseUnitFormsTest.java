@@ -479,4 +479,41 @@ class DispenseUnitFormsTest {
         assertThat(compatiblePairs).containsExactlyInAnyOrder(
             "LIQUID_PREPARATION<-CONTAINER", "CONTAINER<-LIQUID_PREPARATION");
     }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0} mL typed, {1} mL owed, bottles of {2} mL, controlled {3}: {4}")
+    @org.junit.jupiter.params.provider.CsvSource({
+        // typed, owed, per bottle, controlled, "bottles/credited" or "refused"
+        "150, 150, 100, false, 2/150",
+        " 50, 100, 100, false, 1/100",
+        "100, 250, 100, false, 1/100",
+        "150, 150, 100, false, 2/150",
+        " 50, 250, 100, false, 1/100",
+        "150, 250, 100, false, 2/200",
+        " 50,  50, 100, false, 1/50",
+        "200, 200, 100, false, 2/200",
+        "200, 200, 100, true,  2/200",
+        "100, 200, 100, true,  1/100",
+        " 50, 200, 100, true,  1/100",
+        "150, 150, 100, true,  refused",
+        " 50,  50, 100, true,  refused",
+        "150,    , 100, false, 2/150",
+        "150,    , 100, true,  refused",
+        "200,    , 100, true,  2/200",
+    })
+    @org.junit.jupiter.api.DisplayName("review of #1798: whole containers leave, what leaves counts on the order, a controlled one never above it")
+    void containerRelease(String typed, String owed, String perContainer, boolean controlled, String expected) {
+        java.util.Optional<DispenseUnitForms.ContainerRelease> release = DispenseUnitForms.containerRelease(
+                new java.math.BigDecimal(typed), owed == null ? null : new java.math.BigDecimal(owed),
+                new java.math.BigDecimal(perContainer), controlled);
+
+        if ("refused".equals(expected)) {
+            assertThat(release).isEmpty();
+            return;
+        }
+        String[] parts = expected.split("/");
+        assertThat(release).hasValueSatisfying(r -> {
+            assertThat(r.containers()).isEqualByComparingTo(parts[0]);
+            assertThat(r.credited()).isEqualByComparingTo(parts[1]);
+        });
+    }
 }

@@ -624,6 +624,35 @@ public final class DispenseUnitForms {
         return measured == null ? null : measured.divide(perContainer, 0, RoundingMode.CEILING);
     }
 
+    /** The whole containers a fill releases, and what they count for on the order, in the order's measure. */
+    public record ContainerRelease(BigDecimal containers, BigDecimal credited) {
+    }
+
+    /**
+     * The one rule of a fill typed in the order's measure from stock counted in containers (review of #1798): a
+     * pharmacy sells the bottle as it is, so the whole containers that give {@code measured} leave, and what counts
+     * on the order is what leaves the stock: 50 mL typed on an order of 100 mL from bottles of 100 mL is one bottle
+     * and the 100 mL of the order (it counted for 50, and a second bottle left for the other 50). The last container
+     * may hold more than the order still owes: it completes the order, and counts for what was owed. A controlled
+     * substance never leaves above the prescription: empty when its containers would hold more than is owed.
+     * {@code owed} null (unknown) counts the fill as typed. The dispense and the stock check both ask here, so
+     * « in stock » means « the fill will be accepted ».
+     */
+    public static java.util.Optional<ContainerRelease> containerRelease(BigDecimal measured, BigDecimal owed,
+                                                                         BigDecimal perContainer, boolean controlled) {
+        BigDecimal containers = containersFor(measured, perContainer);
+        if (containers == null) {
+            return java.util.Optional.empty();
+        }
+        BigDecimal released = containers.multiply(perContainer);
+        BigDecimal within = owed != null ? owed : measured;
+        if (released.compareTo(within) <= 0) {
+            return java.util.Optional.of(new ContainerRelease(containers, released));
+        }
+        return controlled ? java.util.Optional.empty()
+                : java.util.Optional.of(new ContainerRelease(containers, within));
+    }
+
     /** The kind of a unit ("Comprimés" and "comprime" alike), or {@code null} when no group knows it. */
     static Form formOf(String unit) {
         if (unit == null || unit.isBlank()) {

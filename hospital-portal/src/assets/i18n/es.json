@@ -13004,6 +13004,7 @@
     "ALERT_OVERRIDDEN": "Alerta anulada por el prescriptor: vea el motivo en la receta",
     "LOTS_OTHER_FORM": "{{count}} lotes de este medicamento no se ofrecen: se cuentan en otra unidad que la receta («{{unit}}»). Compruebe la unidad del artículo en el inventario o pida al prescriptor que modifique la receta.",
     "PACK_ORDER_UNITS": "{{packs}} en la receta: salen del stock {{units}}.",
+    "CONTAINER_COUNTS_WHOLE": "Un envase sale entero: lo que sale del stock es lo que cuenta en la receta.",
     "PACK_STEP": {
       "EXPLAIN": "El lote {{lot}} se cuenta en «{{packUnit}}», la receta en «{{unit}}». Indique cuántas unidades contiene un envase: todas las existencias de este artículo se contarán en «{{unit}}», y también su precio. Se hace una sola vez.",
       "ASK_PHARMACIST": "El lote {{lot}} se cuenta en «{{packUnit}}», la receta en «{{unit}}». Pida a un farmacéutico que indique cuántas unidades contiene un envase para poder dispensarlo.",

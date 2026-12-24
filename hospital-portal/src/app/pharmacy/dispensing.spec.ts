@@ -3527,6 +3527,8 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       // 150 mL from bottles of 100 mL: 2 whole bottles, never 150.
       expect(component.unitsLeaving()).toBe(2);
       expect(exists('pack-order-units')).toBeTrue();
+      // Review of #1798: the bottle leaves whole and counts whole on the order; said before it leaves.
+      expect(exists('container-counts-whole')).toBeTrue();
       expect(component.fefoSplit()).toEqual([]);
       const itemId = component.selectedLot()!.inventoryItemId;
       component.inventoryItems.set([{ id: itemId, unitPrice: 900 } as never]);
