@@ -4321,6 +4321,27 @@ class PrescriptionServiceImplTest {
     }
 
     @Test
+    void cosignRefusesThePrescriberUnderAnotherOfTheirStaffRecords() {
+        // Review of #1788: the record they prescribed under moved to another hospital and a new one was made here.
+        UUID prescriberUserId = UUID.randomUUID();
+        Prescription rx = signablePrescription(prescriberUserId);
+        rx.setRequiresCosign(true);
+        Staff newRecord = Staff.builder().hospital(rx.getHospital()).user(rx.getStaff().getUser()).build();
+        newRecord.setId(UUID.randomUUID());
+        when(prescriptionRepository.findById(rx.getId())).thenReturn(Optional.of(rx));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(rx.getHospital().getId());
+        when(roleValidator.getCurrentUserId()).thenReturn(prescriberUserId);
+        when(roleValidator.isDoctor(prescriberUserId, rx.getHospital().getId())).thenReturn(true);
+        when(staffRepository.findByUserIdAndHospitalId(prescriberUserId, rx.getHospital().getId()))
+            .thenReturn(Optional.of(newRecord));
+
+        UUID rxId = rx.getId();
+        assertThatThrownBy(() -> prescriptionService.cosignPrescription(rxId, Locale.ENGLISH))
+            .isInstanceOf(BusinessException.class).hasMessageContaining("own prescriber");
+        assertThat(rx.getCosignedAt()).isNull();
+    }
+
+    @Test
     void cosignAdmitsADoctorWhoseStaffRowIsFiledAtAnotherHospital() {
         // A clinician given a role at a second hospital before V743 may still
         // have only their first staff row - membership lives in the assignment.

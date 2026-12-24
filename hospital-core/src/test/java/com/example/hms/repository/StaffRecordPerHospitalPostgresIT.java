@@ -5,7 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.example.hms.model.Staff;
 import com.example.hms.model.User;
+import com.example.hms.enums.LabOrderStatus;
+import com.example.hms.model.Appointment;
+import com.example.hms.model.LabOrder;
+import com.example.hms.service.support.ClinicianBookings;
 import com.example.hms.service.support.StaffRecords;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -62,6 +68,9 @@ class StaffRecordPerHospitalPostgresIT {
 
     @Autowired private StaffRepository staff;
     @Autowired private UserRepository users;
+    @Autowired private AppointmentRepository appointments;
+    @Autowired private LabOrderRepository labOrders;
+    @Autowired private LabResultRepository labResults;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactions;
 
@@ -151,5 +160,100 @@ class StaffRecordPerHospitalPostgresIT {
             .getContent()).extracting(User::getId).filteredOn(person::equals).hasSize(1);
         new TransactionTemplate(transactions).executeWithoutResult(status ->
             assertThat(staff.findById(atB).orElseThrow().getUser().getId()).isEqualTo(person));
+    }
+
+    private UUID booking(UUID staffId, UUID hospital, LocalDate day, String from, String to) {
+        UUID id = UUID.randomUUID();
+        seeded(() -> jdbc.update("""
+            INSERT INTO clinical.appointments (id, patient_id, staff_id, hospital_id, department_id, assignment_id,
+                appointment_date, start_time, end_time, status, pre_checked_in, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?::time, ?::time, 'SCHEDULED', false, now(), now())
+            """, id, UUID.randomUUID(), staffId, hospital, UUID.randomUUID(), UUID.randomUUID(), day, from, to));
+        return id;
+    }
+
+    private java.util.List<Appointment> bookedOn(UUID staffId, LocalDate day) {
+        return new TransactionTemplate(transactions).execute(status ->
+            ClinicianBookings.onDay(appointments, staffId, day));
+    }
+
+    @Test
+    @DisplayName("review of #1788: a booking at one hospital takes the time at the other, on its own clock, and shows nothing else")
+    void aPersonIsBookedInOnePlaceAtATime() {
+        LocalDate day = LocalDate.of(2026, 7, 15);
+        jdbc.update("UPDATE hospital.hospitals SET time_zone = 'Africa/Ouagadougou' WHERE id = ?", hospitalA);
+        jdbc.update("UPDATE hospital.hospitals SET time_zone = 'Africa/Lagos' WHERE id = ?", hospitalB);
+        booking(atA, hospitalA, day, "09:00", "09:30");
+        booking(atA, hospitalA, day, "23:30", "23:50");
+        UUID somebodyElse = record(account(), hospitalA, null, 0);
+        booking(somebodyElse, hospitalA, day, "14:00", "14:30");
+
+        java.util.List<Appointment> atTheOther = bookedOn(atB, day);
+        assertThat(atTheOther).singleElement().satisfies(time -> {
+            assertThat(time.getStartTime()).isEqualTo(LocalTime.of(10, 0));
+            assertThat(time.getEndTime()).isEqualTo(LocalTime.of(10, 30));
+            assertThat(time.getId()).isNull();
+            assertThat(time.getPatient()).isNull();
+            assertThat(time.getHospital()).isNull();
+        });
+        assertThat(bookedOn(atB, day.plusDays(1))).as("half past midnight there").singleElement()
+            .extracting(Appointment::getStartTime).isEqualTo(LocalTime.of(0, 30));
+        assertThat(bookedOn(atA, day)).as("at home, as before").hasSize(2);
+    }
+
+    @Test
+    @DisplayName("review of #1788: two hospitals booking the same person at once wait for each other")
+    void bothRecordsAreLocked() throws Exception {
+        java.util.concurrent.CountDownLatch locked = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch mayCommit = new java.util.concurrent.CountDownLatch(1);
+        var one = java.util.concurrent.CompletableFuture.runAsync(() ->
+            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                assertThat(staff.lockAllOfSamePerson(atA)).hasSize(2);
+                locked.countDown();
+                try {
+                    mayCommit.await(30, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+        assertThat(locked.await(30, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        var two = java.util.concurrent.CompletableFuture.supplyAsync(() ->
+            new TransactionTemplate(transactions).execute(status -> staff.lockAllOfSamePerson(atB).size()));
+        try {
+            assertThatThrownBy(() -> two.get(2, java.util.concurrent.TimeUnit.SECONDS)).as("it waits")
+                .isInstanceOf(java.util.concurrent.TimeoutException.class);
+        } finally {
+            mayCommit.countDown();
+        }
+        one.get(30, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(two.get(30, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("review of #1788: results of orders placed under a record since moved still await their orderer")
+    void theOrdersOfAMovedRecordAreStillTheirs() {
+        UUID order = UUID.randomUUID();
+        seeded(() -> {
+            jdbc.update("""
+                INSERT INTO lab.lab_orders (id, hospital_id, patient_id, lab_test_definition_id, ordering_staff_id,
+                    assignment_id, status, order_datetime, priority, clinical_indication, medical_necessity_note,
+                    primary_diagnosis_code, order_channel, documentation_shared_with_lab, standing_order,
+                    created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'RESULTED', now(), 'ROUTINE', 'Test', 'Test', 'R73', 'PORTAL', false, false,
+                    now(), now())
+                """, order, hospitalB, UUID.randomUUID(), UUID.randomUUID(), atA, UUID.randomUUID());
+            jdbc.update("""
+                INSERT INTO lab.lab_results (id, lab_order_id, result_value, result_date, actor_type, acknowledged, released,
+                    created_at, updated_at)
+                VALUES (?, ?, '5', now(), 'SYSTEM', false, false, now(), now())
+                """, UUID.randomUUID(), order);
+        });
+
+        assertThat(labResults.findOrderIdsAwaitingAcknowledgement(atB, hospitalB, java.util.List.of(LabOrderStatus.RESULTED)))
+            .containsExactly(order);
+        assertThat(labResults.findOrderIdsAwaitingAcknowledgement(atB, hospitalA, java.util.List.of(LabOrderStatus.RESULTED)))
+            .isEmpty();
+        assertThat(labOrders.findByOrderingStaff_IdAndHospital_Id(atB, hospitalB)).extracting(LabOrder::getId)
+            .containsExactly(order);
     }
 }

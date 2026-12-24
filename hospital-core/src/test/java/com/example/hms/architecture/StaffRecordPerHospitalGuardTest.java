@@ -80,6 +80,18 @@ class StaffRecordPerHospitalGuardTest {
         assertThat(found).as("StaffRecords.pick chooses" + SourceScan.MANDATE).isEqualTo(FIRST_IN_ORDER);
     }
 
+    @Test
+    @DisplayName("an overlap check reads the clinician's bookings at every hospital")
+    void aPersonIsInOnePlaceAtATime() throws IOException {
+        assertThat(count(Pattern.compile("findByStaff_IdAndAppointmentDate\\("))).as("a check that a clinician is free reads "
+            + "ClinicianBookings.onDay" + SourceScan.MANDATE).isEqualTo(new TreeMap<>(Map.of(
+                "repository/AppointmentRepository.java", 1,
+                "service/support/ClinicianBookings.java", 1,
+                // Today's list and today's count of the record of this hospital: shown, not checked.
+                "service/DoctorWorklistServiceImpl.java", 1,
+                "service/ClinicalDashboardServiceImpl.java", 1)));
+    }
+
     private static Map<String, Integer> count(Pattern pattern) throws IOException {
         Map<String, Integer> found = new TreeMap<>();
         for (Map.Entry<String, String> file : sources().entrySet()) {

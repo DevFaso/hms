@@ -152,7 +152,13 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, UUID>, LabOr
     org.springframework.data.domain.Page<LabOrder>
         findByPatient_IdAndHospital_IdOrderByOrderDatetimeDesc(
             UUID patientId, UUID hospitalId, org.springframework.data.domain.Pageable pageable);
-    List<LabOrder> findByOrderingStaff_IdAndHospital_Id(UUID staffId, UUID hospitalId);
+    /**
+     * The orders at this hospital of the clinician of this staff record, under any of their records (review of
+     * #1788): a record moved to another hospital keeps the orders placed here, and they still await their orderer.
+     */
+    @Query("SELECT o FROM LabOrder o WHERE o.hospital.id = :hospitalId AND o.orderingStaff.user.id ="
+        + " (SELECT own.user.id FROM Staff own WHERE own.id = :staffId)")
+    List<LabOrder> findByOrderingStaff_IdAndHospital_Id(@Param("staffId") UUID staffId, @Param("hospitalId") UUID hospitalId);
     List<LabOrder> findByStatusAndHospital_Id(LabOrderStatus status, UUID hospitalId);
     List<LabOrder> findByHospital_IdAndStatusIn(UUID hospitalId, java.util.Collection<LabOrderStatus> statuses);
 

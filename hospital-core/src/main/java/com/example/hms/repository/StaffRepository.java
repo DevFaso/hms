@@ -46,6 +46,14 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
     Optional<Staff> findLockedById(@Param("id") UUID id);
 
     /**
+     * Review of #1788: every staff record of the person of {@code id}, locked in id order: two hospitals booking the
+     * same person at once wait for each other.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Staff s WHERE s.user.id = (SELECT own.user.id FROM Staff own WHERE own.id = :id) ORDER BY s.id")
+    List<Staff> lockAllOfSamePerson(@Param("id") UUID id);
+
+    /**
      * QA r112 R112-02: staff rows no longer active for new work (the rule of {@link #isActivePractitionerNow},
      * negated) that still have work at their own hospital a deactivation hands over: a free slot, an active weekly
      * template, a scheduled shift, or an open visit not yet flagged « à réaffecter ». Staff switched off before

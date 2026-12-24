@@ -231,6 +231,17 @@ public interface AppointmentRepository
 
     List<Appointment> findByStaff_IdAndAppointmentDate(UUID staffId, LocalDate date); // ✅ Fixed
 
+    /**
+     * Review of #1788: what the same person is booked for under their other staff records, in a period:
+     * {@code [Appointment, the hospital of staffId]}. For {@code ClinicianBookings} alone, which keeps only the time:
+     * the rows are of other hospitals, and nothing of them is shown.
+     */
+    @Query("SELECT a, own.hospital FROM Appointment a JOIN FETCH a.hospital, Staff own"
+        + " WHERE own.id = :staffId AND a.staff.user = own.user AND a.staff.id <> own.id"
+        + " AND a.appointmentDate BETWEEN :from AND :to")
+    List<Object[]> findOfSamePersonElsewhere(@Param("staffId") UUID staffId, @Param("from") LocalDate from,
+                                             @Param("to") LocalDate to);
+
     /** QA r111 P3-01: the practitioner's visits still to come, in the statuses a deactivation hands over. */
     /**
      * QA r111 P3-01 (review of #1732): flags the practitioner's open future visits « à réaffecter » in one

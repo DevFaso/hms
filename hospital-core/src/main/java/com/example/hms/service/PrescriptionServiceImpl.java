@@ -1615,8 +1615,9 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         }
 
         Staff prescriber = prescription.getStaff();
-        if (prescriber != null && prescriber.getId() != null
-                && prescriber.getId().equals(cosigner.getId())) {
+        // The person, not the record: they may have several (V743), and a record can move to another hospital.
+        if (prescriber != null && ((prescriber.getId() != null && prescriber.getId().equals(cosigner.getId()))
+                || com.example.hms.security.CallerIdentity.sameUser(prescriber, cosigner))) {
             throw new BusinessException("prescription.cosign.ownPrescriber");
         }
 

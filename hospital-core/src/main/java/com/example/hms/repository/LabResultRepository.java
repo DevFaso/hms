@@ -178,7 +178,7 @@ public interface LabResultRepository extends JpaRepository<LabResult, UUID> {
      */
     @Query("""
         SELECT DISTINCT r.labOrder.id FROM LabResult r
-        WHERE r.labOrder.orderingStaff.id = :staffId
+        WHERE r.labOrder.orderingStaff.user.id = (SELECT own.user.id FROM Staff own WHERE own.id = :staffId)
           AND r.labOrder.hospital.id = :hospitalId
           AND r.labOrder.status IN :statuses
           AND r.acknowledged = false

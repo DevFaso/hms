@@ -363,7 +363,7 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
             return false;
         }
         List<Appointment> sameDay = cache.computeIfAbsent(staff.getId() + "|" + slot.getSlotDate(),
-            k -> appointmentRepository.findByStaff_IdAndAppointmentDate(staff.getId(), slot.getSlotDate()));
+            k -> com.example.hms.service.support.ClinicianBookings.onDay(appointmentRepository, staff.getId(), slot.getSlotDate()));
         UUID own = slot.getAppointment() != null ? slot.getAppointment().getId() : null;
         return AppointmentSlotRules.overlapsHeldSlot(sameDay, own, slot.getStartAt(), slot.getEndAt());
     }
