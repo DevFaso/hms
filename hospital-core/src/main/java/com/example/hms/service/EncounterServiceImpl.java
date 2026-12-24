@@ -191,8 +191,7 @@ public class EncounterServiceImpl implements EncounterService {
                 return List.of();
             }
             UUID hereId = here.getId();
-            return encounterRepository.findByStaff_Id(hereId).stream()
-                .filter(e -> e.getHospital() != null && activeHospitalId.equals(e.getHospital().getId()))
+            return encounterRepository.findByStaff_IdAndHospital_Id(hereId, activeHospitalId).stream()
                 .filter(e -> !e.isPrescriptionAnchor())
                 .map(encounterMapper::toEncounterResponseDTO)
                 .toList();
@@ -2201,14 +2200,10 @@ public class EncounterServiceImpl implements EncounterService {
         // SECURITY: Scope results to caller's active hospital
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         // QA D759: a prescription's anchor is not a visit.
-        List<Encounter> encounters = encounterRepository.findByStaff_Id(staffId).stream()
+        List<Encounter> encounters = (activeHospitalId == null ? encounterRepository.findByStaff_Id(staffId)
+                : encounterRepository.findByStaff_IdAndHospital_Id(staffId, activeHospitalId)).stream()
             .filter(e -> !e.isPrescriptionAnchor())
             .toList();
-        if (activeHospitalId != null) {
-            encounters = encounters.stream()
-                .filter(e -> e.getHospital() != null && activeHospitalId.equals(e.getHospital().getId()))
-                .toList();
-        }
 
         return encounters.stream()
             .map(encounterMapper::toEncounterResponseDTO)

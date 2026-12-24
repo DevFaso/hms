@@ -102,7 +102,8 @@ public class RenewalAlertRouting {
     /** Whether the reader of a renewal announcement is the prescriber himself (the cover is not). */
     public static boolean isPrescriber(Staff reader, Prescription prescription) {
         Staff prescriber = prescription == null ? null : prescription.getStaff();
-        return reader != null && prescriber != null && Objects.equals(reader.getId(), prescriber.getId());
+        return reader != null && prescriber != null && (Objects.equals(reader.getId(), prescriber.getId())
+            || com.example.hms.security.CallerIdentity.sameUser(reader, prescriber));
     }
 
     private Optional<Staff> coverOf(Prescription prescription) {
@@ -110,7 +111,8 @@ public class RenewalAlertRouting {
         Department department = prescriber == null ? null : prescriber.getDepartment();
         Staff head = department == null ? null : department.getHeadOfDepartment();
         UUID hospitalId = hospitalIdOf(prescription);
-        if (head == null || Objects.equals(head.getId(), prescriber.getId()) || !coversAt(head, hospitalId)) {
+        if (head == null || Objects.equals(head.getId(), prescriber.getId()) || com.example.hms.security.CallerIdentity.sameUser(head, prescriber)
+                || !coversAt(head, hospitalId)) {
             return Optional.empty();
         }
         return Optional.of(head);

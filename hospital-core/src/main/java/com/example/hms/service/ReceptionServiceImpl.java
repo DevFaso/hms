@@ -1462,7 +1462,8 @@ public class ReceptionServiceImpl implements ReceptionService {
             Staff callerStaff = staffRepo.findByUsernameOrLicenseOrRoleCode(callerUsername, hospitalId)
                     .orElse(null);
             UUID encStaffId = encounter.getStaff() != null ? encounter.getStaff().getId() : null;
-            if (callerStaff == null || !callerStaff.getId().equals(encStaffId)) {
+            if (callerStaff == null || !(callerStaff.getId().equals(encStaffId)
+                    || com.example.hms.security.CallerIdentity.sameUser(callerStaff, encounter.getStaff()))) {
                 auditEventLogService.logEvent(AuditEventRequestDTO.builder()
                         .userName(callerUsername)
                         .eventType(AuditEventType.DATA_UPDATE)

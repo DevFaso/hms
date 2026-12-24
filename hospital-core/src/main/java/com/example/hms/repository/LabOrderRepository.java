@@ -86,22 +86,6 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, UUID>, LabOr
     @Query("SELECT o.status FROM LabOrder o WHERE o.id = :id")
     LabOrderStatus findStatusById(@Param("id") UUID id);
 
-    /**
-     * QA D3905: the patient's blood-group orders this hospital orders or performs, in one of {@code statuses}.
-     * The blood-bank grouping recorded here answers them.
-     */
-    @Query("""
-        SELECT o.id FROM LabOrder o
-        WHERE o.patient.id = :patientId
-          AND o.labTestDefinition.bloodGrouping = true
-          AND (o.hospital.id = :hospitalId OR o.performingHospital.id = :hospitalId)
-          AND o.status IN :statuses
-        ORDER BY o.id
-    """)
-    List<UUID> findOpenBloodGroupingOrderIds(@Param("patientId") UUID patientId,
-                                             @Param("hospitalId") UUID hospitalId,
-                                             @Param("statuses") java.util.Collection<LabOrderStatus> statuses);
-    List<LabOrder> findByOrderingStaff_Id(UUID staffId);
     List<LabOrder> findByLabTestDefinition_Id(UUID labTestDefinitionId);
     boolean existsByLabTestDefinition_Id(UUID labTestDefinitionId);
     List<LabOrder> findByStatus(LabOrderStatus status);
@@ -205,7 +189,12 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, UUID>, LabOr
         @org.springframework.data.repository.query.Param("excluded") java.util.Collection<LabOrderStatus> excluded);
 
     // Count lab orders placed by a specific ordering staff with a given status
-    long countByOrderingStaff_IdAndStatus(UUID staffId, LabOrderStatus status);
+    @org.springframework.data.jpa.repository.Query("SELECT COUNT(o) FROM LabOrder o WHERE o.orderingStaff.user.id" + StaffRepository.PERSON
+            + " AND o.hospital.id" + StaffRepository.ITS_HOSPITAL
+            + " AND o.status = :status")
+    long countByOrderingStaff_IdAndStatus(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("status") LabOrderStatus status);
 
     /**
      * Orders of one provider sitting in any of {@code statuses} — the critical
@@ -213,7 +202,12 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, UUID>, LabOr
      * express it any more: the lifecycle now moves an order through COLLECTED
      * and RECEIVED as well.
      */
-    long countByOrderingStaff_IdAndStatusIn(UUID staffId, java.util.Collection<LabOrderStatus> statuses);
+    @org.springframework.data.jpa.repository.Query("SELECT COUNT(o) FROM LabOrder o WHERE o.orderingStaff.user.id" + StaffRepository.PERSON
+            + " AND o.hospital.id" + StaffRepository.ITS_HOSPITAL
+            + " AND o.status IN :statuses")
+    long countByOrderingStaff_IdAndStatusIn(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("statuses") java.util.Collection<LabOrderStatus> statuses);
 
     // ── Dashboard count queries ──────────────────────────────────────────────
 
@@ -328,4 +322,20 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, UUID>, LabOr
         @org.springframework.data.repository.query.Param("served") java.util.Collection<LabOrderStatus> served,
         @org.springframework.data.repository.query.Param("type") String type,
         org.springframework.data.domain.Pageable page);
+
+    /**
+     * QA D3905: the patient's blood-group orders this hospital orders or performs, in one of {@code statuses}.
+     * The blood-bank grouping recorded here answers them.
+     */
+    @Query("""
+        SELECT o.id FROM LabOrder o
+        WHERE o.patient.id = :patientId
+          AND o.labTestDefinition.bloodGrouping = true
+          AND (o.hospital.id = :hospitalId OR o.performingHospital.id = :hospitalId)
+          AND o.status IN :statuses
+        ORDER BY o.id
+    """)
+    List<UUID> findOpenBloodGroupingOrderIds(@Param("patientId") UUID patientId,
+                                             @Param("hospitalId") UUID hospitalId,
+                                             @Param("statuses") java.util.Collection<LabOrderStatus> statuses);
 }

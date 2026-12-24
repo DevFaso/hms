@@ -394,7 +394,12 @@ public interface PrescriptionRepository extends JpaRepository<Prescription, UUID
                                                           Pageable pageable);
 
     @EntityGraph(attributePaths = {"patient", "staff", "staff.user", "staff.user.patientProfile", "encounter", "encounter.hospital"})
-    Page<Prescription> findByStaff_IdAndHospital_Id(UUID staffId, UUID hospitalId, Pageable pageable);
+    @org.springframework.data.jpa.repository.Query("SELECT p FROM Prescription p WHERE p.staff.user.id" + StaffRepository.PERSON
+            + " AND p.hospital.id = :hospitalId")
+    Page<Prescription> findByStaff_IdAndHospital_Id(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+        Pageable pageable);
 
     @EntityGraph(attributePaths = {"patient", "staff", "staff.user", "staff.user.patientProfile", "encounter", "encounter.hospital"})
     Page<Prescription> findByEncounter_IdAndHospital_Id(UUID encounterId, UUID hospitalId, Pageable pageable);
@@ -430,8 +435,13 @@ public interface PrescriptionRepository extends JpaRepository<Prescription, UUID
         UUID staffId, Collection<PrescriptionStatus> statuses, Pageable pageable);
 
     @EntityGraph(attributePaths = {"patient", "staff", "staff.user", "staff.user.patientProfile", "encounter", "encounter.hospital"})
+    @org.springframework.data.jpa.repository.Query("SELECT p FROM Prescription p WHERE p.staff.user.id" + StaffRepository.PERSON
+            + " AND p.hospital.id = :hospitalId AND p.status IN :statuses")
     Page<Prescription> findByStaff_IdAndHospital_IdAndStatusIn(
-        UUID staffId, UUID hospitalId, Collection<PrescriptionStatus> statuses, Pageable pageable);
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+        @org.springframework.data.repository.query.Param("statuses") Collection<PrescriptionStatus> statuses,
+        Pageable pageable);
 
     @EntityGraph(attributePaths = {"patient", "staff", "staff.user", "staff.user.patientProfile", "encounter", "encounter.hospital"})
     Page<Prescription> findByEncounter_IdAndStatusIn(
@@ -442,7 +452,12 @@ public interface PrescriptionRepository extends JpaRepository<Prescription, UUID
         UUID encounterId, UUID hospitalId, Collection<PrescriptionStatus> statuses, Pageable pageable);
 
     /** Count prescriptions by prescribing staff and status (e.g. PENDING_CLARIFICATION). */
-    long countByStaff_IdAndStatus(UUID staffId, PrescriptionStatus status);
+    @org.springframework.data.jpa.repository.Query("SELECT COUNT(p) FROM Prescription p WHERE p.staff.user.id" + StaffRepository.PERSON
+            + " AND p.hospital.id" + StaffRepository.ITS_HOSPITAL
+            + " AND p.status = :status")
+    long countByStaff_IdAndStatus(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("status") PrescriptionStatus status);
 
     /** Pharmacist work queue: dispensable prescriptions at a hospital, ordered by creation date. */
     @EntityGraph(attributePaths = {"patient", "staff", "staff.user", "staff.user.patientProfile", "encounter", "encounter.hospital"})

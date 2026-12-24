@@ -256,4 +256,95 @@ class StaffRecordPerHospitalPostgresIT {
         assertThat(labOrders.findByOrderingStaff_IdAndHospital_Id(atB, hospitalB)).extracting(LabOrder::getId)
             .containsExactly(order);
     }
+
+    @Autowired private EncounterRepository encounters;
+    @Autowired private PrescriptionRepository prescriptions;
+    @Autowired private RefillRequestRepository refills;
+    @Autowired private AdmissionRepository admissions;
+    @Autowired private ConsultationRepository consultations;
+    @Autowired private DigitalSignatureRepository signatures;
+
+    /**
+     * One row, foreign keys off. A NOT NULL column with no default and no value here gets one of its type, so the
+     * row follows the schema Liquibase builds.
+     */
+    private UUID plant(String schema, String table, java.util.Map<String, Object> given) {
+        UUID id = UUID.randomUUID();
+        java.util.Map<String, Object> row = new java.util.LinkedHashMap<>();
+        for (java.util.Map<String, Object> column : jdbc.queryForList(
+                "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = ? AND table_name = ?"
+                    + " AND is_nullable = 'NO' AND column_default IS NULL", schema, table)) {
+            String type = (String) column.get("data_type");
+            row.put((String) column.get("column_name"), switch (type) {
+                case "uuid" -> UUID.randomUUID();
+                case "boolean" -> false;
+                case "date" -> LocalDate.now();
+                case "bigint", "integer", "smallint", "numeric" -> 0;
+                default -> type.startsWith("timestamp") ? java.time.LocalDateTime.now() : "T" + tag(id);
+            });
+        }
+        row.putAll(given);
+        row.put("id", id);
+        seeded(() -> jdbc.update("INSERT INTO " + schema + "." + table + " (" + String.join(", ", row.keySet())
+            + ") VALUES (" + String.join(", ", java.util.Collections.nCopies(row.size(), "?")) + ")",
+            row.values().toArray()));
+        return id;
+    }
+
+    @Test
+    @DisplayName("review of #1788: a record that moved leaves its patients and its work at the hospital they are of")
+    void theWorkOfAMovedRecordStaysWhereItWasDone() {
+        // atB is the record that worked at hospital A and moved to B; atA is the one made since at A.
+        UUID patient = plant("clinical", "patients", java.util.Map.of("first_name", "Awa", "last_name", "Fixture",
+            "is_active", true, "user_id", person));
+        UUID visit = plant("clinical", "encounters", java.util.Map.of("patient_id", patient, "staff_id", atB, "hospital_id", hospitalA,
+            "encounter_type", "OUTPATIENT", "status", "IN_PROGRESS"));
+        UUID prescription = plant("clinical", "prescriptions", java.util.Map.of("patient_id", patient, "staff_id", atB,
+            "hospital_id", hospitalA, "encounter_id", visit, "status", "PENDING_CLARIFICATION"));
+        plant("clinical", "refill_requests", java.util.Map.of("patient_id", patient, "prescription_id", prescription, "status", "REQUESTED"));
+        plant("public", "admissions", java.util.Map.of("patient_id", patient, "admitting_provider_id", atB, "hospital_id", hospitalA,
+            "admission_type", "EMERGENCY", "status", "ACTIVE", "acuity_level", "LEVEL_3_MAJOR"));
+        plant("clinical", "consultations", java.util.Map.of("patient_id", patient, "consultant_id", atB, "requesting_provider_id", atB,
+            "hospital_id", hospitalA, "status", "REQUESTED", "urgency", "ROUTINE", "consultation_type", "INPATIENT_CONSULT"));
+        plant("clinical", "digital_signatures", java.util.Map.of("signed_by_staff_id", atB, "hospital_id", hospitalA,
+            "report_type", "CONSULTATION_NOTE", "status", "PENDING"));
+        booking(atB, hospitalA, LocalDate.of(2026, 7, 16), "09:00", "09:30");
+
+        PageRequest page = PageRequest.of(0, 5);
+        var requested = java.util.EnumSet.of(com.example.hms.enums.RefillStatus.REQUESTED);
+        java.util.Map<String, java.util.function.Function<UUID, Long>> reads = new java.util.LinkedHashMap<>();
+        reads.put("open visits", id -> (long) encounters.findByStaff_IdAndStatus(id,
+            com.example.hms.enums.EncounterStatus.IN_PROGRESS).size());
+        reads.put("prescriptions to clarify", id -> prescriptions.countByStaff_IdAndStatus(id,
+            com.example.hms.enums.PrescriptionStatus.PENDING_CLARIFICATION));
+        reads.put("renewals counted", id -> refills.countByPrescription_Staff_IdAndStatus(id,
+            com.example.hms.enums.RefillStatus.REQUESTED));
+        reads.put("renewals listed", id -> refills.findByPrescription_Staff_Id(id, page).getTotalElements());
+        reads.put("renewals by status", id -> refills.findByPrescription_Staff_IdAndStatus(id,
+            com.example.hms.enums.RefillStatus.REQUESTED, page).getTotalElements());
+        reads.put("renewals in the inbox", id -> (long) refills.findByPrescription_Staff_IdAndStatusOrderByCreatedAtDesc(
+            id, com.example.hms.enums.RefillStatus.REQUESTED).size());
+        reads.put("renewals with a cover", id -> refills.countAnsweredBy(java.util.Set.of(id),
+            id.equals(atA) ? hospitalA : hospitalB, requested));
+        reads.put("consultations asked of them", id -> (long) consultations
+            .findByConsultant_IdAndStatusOrderByRequestedAtDesc(id, com.example.hms.enums.ConsultationStatus.REQUESTED).size());
+        reads.put("their consultations", id -> (long) consultations.findByConsultant_IdOrderByRequestedAtDesc(id).size());
+        reads.put("consultations they asked", id -> (long) consultations
+            .findByRequestingProvider_IdOrderByRequestedAtDesc(id).size());
+        reads.put("signatures", id -> signatures.countBySignedBy_IdAndStatus(id,
+            com.example.hms.enums.SignatureStatus.PENDING));
+        reads.put("appointments of the day", id -> (long) appointments.findByStaff_IdAndAppointmentDate(id,
+            LocalDate.of(2026, 7, 16)).size());
+        reads.put("prescriptions", id -> prescriptions.findByStaff_IdAndHospital_Id(id,
+            id.equals(atA) ? hospitalA : hospitalB, page).getTotalElements());
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> reads.forEach((what, read) -> {
+            assertThat(read.apply(atA)).as(what + ", where it was done").isEqualTo(1);
+            assertThat(read.apply(atB)).as(what + ", at the hospital the record moved to").isZero();
+        }));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.admissions WHERE admitting_provider_id = ?",
+            Integer.class, atB)).isEqualTo(1);
+        assertThat(ClinicianBookings.onDay(appointments, atB, LocalDate.of(2026, 7, 16))).singleElement()
+            .satisfies(time -> assertThat(time.getPatient()).as("a taken time, no patient").isNull());
+    }
 }

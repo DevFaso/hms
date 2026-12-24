@@ -22,6 +22,7 @@ import com.example.hms.security.context.HospitalContext;
 import com.example.hms.security.context.HospitalContextHolder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -1175,6 +1176,23 @@ class StaffServiceImplTest {
         assertThat(result).isNotNull();
         verify(staffMapper).updateStaffFromDto(dto, staff, user, hospital, null, assignment);
         org.mockito.Mockito.verifyNoInteractions(messageSource);
+    }
+
+    @Test
+    @DisplayName("review of #1788: a record is not moved to a hospital where the person has one already")
+    void updateStaff_refusesAMoveToAHospitalWithTheirRecord() {
+        StaffRequestDTO dto = validFor("ROLE_DOCTOR", "DOCTOR").build();
+        stubRoleAssignment("ROLE_DOCTOR");
+        Hospital former = new Hospital();
+        former.setId(UUID.randomUUID());
+        staff.setHospital(former);
+        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(staffRepository.findByUserIdAndHospitalId(user.getId(), hospital.getId())).thenReturn(Optional.of(new Staff()));
+
+        assertThatThrownBy(() -> staffService.updateStaff(staffId, dto, Locale.FRENCH))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo("staff.record.alreadyHere");
+        verify(staffRepository, never()).save(any());
     }
 
     /** Review of #1734: a deactivated member's record stays editable with its own (retired) assignment's role. */

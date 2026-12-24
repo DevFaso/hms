@@ -21,4 +21,8 @@ CREATE INDEX IF NOT EXISTS idx_staff_user
 
 ALTER TABLE hospital.staff DROP CONSTRAINT IF EXISTS uq_staff_user;
 
+-- A person's two records carry one licence number. The entity declared this rule until now; no script made it, so
+-- only a database whose tables Hibernate created has it.
+ALTER TABLE hospital.staff DROP CONSTRAINT IF EXISTS uq_staff_license_user;
+
 DROP INDEX IF EXISTS hospital.uq_staff_user_id;

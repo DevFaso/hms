@@ -45,6 +45,17 @@ public final class StaffRecords {
         return at(records, userId, ActingScopeResolver.pinnedHospitalIdOrNull());
     }
 
+    /**
+     * The person's record at the hospital the request acts at, and no other: for a list of their patients or their
+     * work, where another hospital's record would show that hospital's patients here (review of #1788). With no
+     * hospital named, their oldest.
+     */
+    public static Optional<Staff> here(StaffRepository records, UUID userId) {
+        UUID hospitalId = ActingScopeResolver.pinnedHospitalIdOrNull();
+        return userId == null || hospitalId == null ? at(records, userId, null)
+            : records.findByUserIdAndHospitalId(userId, hospitalId);
+    }
+
     /** Of one person's records, the one at {@code hospitalId}, else the oldest. */
     public static Optional<Staff> pick(Collection<Staff> records, UUID hospitalId) {
         if (records == null) {

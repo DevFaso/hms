@@ -4153,11 +4153,10 @@ class EncounterServiceImplTest {
         hereRow.setUser(doctor);
         when(staffRepository.findByUserEmail("dr@both.test")).thenReturn(List.of(otherRow, hereRow));
         when(roleValidator.isEncounterProvider(doctor.getId(), mine)).thenReturn(true);
-        when(encounterRepository.findByStaff_Id(hereRow.getId())).thenReturn(List.of());
+        when(encounterRepository.findByStaff_IdAndHospital_Id(hereRow.getId(), mine)).thenReturn(List.of());
 
         assertThat(service.getEncountersByDoctorIdentifier("dr@both.test", java.util.Locale.FRENCH)).isEmpty();
-        verify(encounterRepository).findByStaff_Id(hereRow.getId());
-        verify(encounterRepository, never()).findByStaff_Id(otherRow.getId());
-        verify(encounterRepository, never()).findByStaff_Id(deskRow.getId());
+        verify(encounterRepository).findByStaff_IdAndHospital_Id(hereRow.getId(), mine);
+        org.mockito.Mockito.verifyNoMoreInteractions(encounterRepository);
     }
 }

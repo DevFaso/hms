@@ -75,12 +75,29 @@ public interface EncounterRepository
     """)
     List<Encounter> findByStaff_Id(@org.springframework.data.repository.query.Param("staffId") UUID staffId);
 
+    /** The visits of the clinician of this record at one hospital, under any of their records. */
+    @org.springframework.data.jpa.repository.Query("""
+        SELECT e FROM Encounter e
+        JOIN FETCH e.patient p
+        JOIN FETCH p.user pu
+        LEFT JOIN FETCH pu.patientProfile
+        JOIN FETCH e.staff s
+        JOIN FETCH s.user su
+        LEFT JOIN FETCH su.patientProfile
+        LEFT JOIN FETCH e.department d
+        LEFT JOIN FETCH e.hospital h
+        LEFT JOIN FETCH e.appointment a
+        WHERE su.id = (SELECT own.user.id FROM Staff own WHERE own.id = :staffId)
+          AND h.id = :hospitalId
+    """)
+    List<Encounter> findByStaff_IdAndHospital_Id(@org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
+
     // Advanced filtering for performance
     Page<Encounter> findByHospital_IdAndStatus(UUID hospitalId, EncounterStatus status, Pageable pageable);
 
     Page<Encounter> findByPatient_IdAndHospital_Id(UUID patientId, UUID hospitalId, Pageable pageable);
 
-    Page<Encounter> findByStaff_IdAndHospital_Id(UUID staffId, UUID hospitalId, Pageable pageable);
 
     Optional<Encounter> findFirstByPatient_IdAndStaff_IdAndHospital_IdOrderByEncounterDateDesc(
         UUID patientId,
@@ -145,7 +162,12 @@ public interface EncounterRepository
     Optional<Encounter> findByCode(String code);
 
     // Find active (in-progress) encounters for a specific doctor — used for "roomed patients"
-    List<Encounter> findByStaff_IdAndStatus(UUID staffId, EncounterStatus status);
+    @org.springframework.data.jpa.repository.Query("SELECT e FROM Encounter e WHERE e.staff.user.id" + StaffRepository.PERSON
+            + " AND e.hospital.id" + StaffRepository.ITS_HOSPITAL
+            + " AND e.status = :status")
+    List<Encounter> findByStaff_IdAndStatus(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("status") EncounterStatus status);
 
     /**
      * The patient's visits still open, with the clinician who holds each: the

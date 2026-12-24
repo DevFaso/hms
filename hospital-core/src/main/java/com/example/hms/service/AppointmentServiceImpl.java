@@ -1601,10 +1601,8 @@ public class AppointmentServiceImpl implements AppointmentService {
 
         requireHospitalScope(user, staff.getHospital().getId());
         // Review of #1759: a clinician who changed hospital keeps the visits made at the former one, which are not
-        // the new one's to read.
-        Set<UUID> hospitalScope = resolveHospitalScope(user);
-        return appointmentRepository.findByStaff_Id(staffId).stream()
-            .filter(visit -> visit.getHospital() != null && hospitalScope.contains(visit.getHospital().getId()))
+        // the new one's to read. The visits at this record's hospital, under any of the person's records.
+        return appointmentRepository.findByHospital_IdAndStaff_Id(staff.getHospital().getId(), staffId).stream()
             .map(appointmentMapper::toAppointmentResponseDTO)
             .toList();
     }

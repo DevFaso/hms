@@ -33,7 +33,11 @@ public interface ProcedureOrderRepository extends JpaRepository<ProcedureOrder, 
 
     List<ProcedureOrder> findByOrderingProvider_IdOrderByOrderedAtDesc(UUID providerId);
 
-    List<ProcedureOrder> findByOrderingProvider_IdAndHospital_IdOrderByOrderedAtDesc(UUID providerId, UUID hospitalId);
+    @org.springframework.data.jpa.repository.Query("SELECT o FROM ProcedureOrder o WHERE o.orderingProvider.user.id" + StaffRepository.PERSON
+            + " AND o.hospital.id = :hospitalId ORDER BY o.orderedAt DESC")
+    List<ProcedureOrder> findByOrderingProvider_IdAndHospital_IdOrderByOrderedAtDesc(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
 
     List<ProcedureOrder> findByHospital_IdAndScheduledDatetimeBetween(
         UUID hospitalId, 

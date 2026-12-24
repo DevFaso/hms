@@ -212,8 +212,8 @@ public interface AppointmentRepository
     @Query("SELECT a FROM Appointment a WHERE a.staff.id = :id")
     List<Appointment> findByStaffId(@Param("id") UUID id);
 
-    @Query("SELECT a FROM Appointment a WHERE a.staff.id = :id AND a.hospital.id = :hospitalId")
-    List<Appointment> findByStaffIdAndHospitalId(@Param("id") UUID id, @Param("hospitalId") UUID hospitalId);
+    @Query("SELECT a FROM Appointment a WHERE a.staff.user.id" + StaffRepository.PERSON + " AND a.hospital.id = :hospitalId")
+    List<Appointment> findByStaffIdAndHospitalId(@Param("staffId") UUID id, @Param("hospitalId") UUID hospitalId);
 
     List<Appointment> findByPatient_Id(UUID patientId);
 
@@ -227,9 +227,13 @@ public interface AppointmentRepository
 
     List<Appointment> findByPatient_IdAndAppointmentDateAfter(UUID patientId, LocalDate date);
 
-    List<Appointment> findByStaff_IdAndAppointmentDateAfter(UUID staffId, LocalDate date); // ✅ Fixed
 
-    List<Appointment> findByStaff_IdAndAppointmentDate(UUID staffId, LocalDate date); // ✅ Fixed
+    @org.springframework.data.jpa.repository.Query("SELECT a FROM Appointment a WHERE a.staff.user.id" + StaffRepository.PERSON
+            + " AND a.hospital.id" + StaffRepository.ITS_HOSPITAL
+            + " AND a.appointmentDate = :date")
+    List<Appointment> findByStaff_IdAndAppointmentDate(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("date") LocalDate date); // ✅ Fixed
 
     /**
      * Review of #1788: what the same person is booked for under their other staff records, in a period:
@@ -237,7 +241,7 @@ public interface AppointmentRepository
      * the rows are of other hospitals, and nothing of them is shown.
      */
     @Query("SELECT a, own.hospital FROM Appointment a JOIN FETCH a.hospital, Staff own"
-        + " WHERE own.id = :staffId AND a.staff.user = own.user AND a.staff.id <> own.id"
+        + " WHERE own.id = :staffId AND a.staff.user = own.user AND a.hospital <> own.hospital"
         + " AND a.appointmentDate BETWEEN :from AND :to")
     List<Object[]> findOfSamePersonElsewhere(@Param("staffId") UUID staffId, @Param("from") LocalDate from,
                                              @Param("to") LocalDate to);
@@ -306,7 +310,11 @@ public interface AppointmentRepository
         @Param("today") LocalDate today, @Param("nowTime") java.time.LocalTime nowTime,
         org.springframework.data.domain.Pageable pageable);
 
-    List<Appointment> findByHospital_IdAndStaff_Id(UUID hospitalId, UUID staffId); // ✅ Fixed
+    @org.springframework.data.jpa.repository.Query("SELECT a FROM Appointment a WHERE a.staff.user.id" + StaffRepository.PERSON
+            + " AND a.hospital.id = :hospitalId")
+    List<Appointment> findByHospital_IdAndStaff_Id(
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId); // ✅ Fixed
 
     List<Appointment> findByHospital_IdAndPatient_Id(UUID hospitalId, UUID patientId);
 
@@ -349,8 +357,13 @@ public interface AppointmentRepository
 
     /** Same range query, additionally filtered by provider. */
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"patient", "staff"})
+    @org.springframework.data.jpa.repository.Query("SELECT a FROM Appointment a WHERE a.staff.user.id" + StaffRepository.PERSON
+            + " AND a.hospital.id = :hospitalId AND a.appointmentDate BETWEEN :startDate AND :endDate")
     java.util.List<com.example.hms.model.Appointment> findByHospital_IdAndStaff_IdAndAppointmentDateBetween(
-        java.util.UUID hospitalId, java.util.UUID staffId, java.time.LocalDate startDate, java.time.LocalDate endDate);
+        @org.springframework.data.repository.query.Param("hospitalId") java.util.UUID hospitalId,
+        @org.springframework.data.repository.query.Param("staffId") java.util.UUID staffId,
+        @org.springframework.data.repository.query.Param("startDate") java.time.LocalDate startDate,
+        @org.springframework.data.repository.query.Param("endDate") java.time.LocalDate endDate);
 
     /**
      * Reminder-sweep feed (P1 #7): un-reminded appointments in the given

@@ -156,6 +156,33 @@ class RefillApprovalServiceImplTest {
     }
 
     @Test
+    @DisplayName("review of #1788: a prescriber answers what they prescribed here under a record since moved; nobody else does")
+    void thePersonWhoPrescribedAnswersWhicheverRecordDid() {
+        com.example.hms.model.User account = new com.example.hms.model.User();
+        account.setId(userId);
+        Staff moved = new Staff();
+        moved.setId(UUID.randomUUID());
+        moved.setUser(account);
+        prescription.setStaff(moved);
+        stubStaffResolution();
+        RefillRequest refill = pendingRefill();
+        when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(refill));
+        lenient().when(refillRequestRepository.save(any())).thenAnswer(saved -> saved.getArgument(0));
+        RefillDecisionRequestDTO decision = new RefillDecisionRequestDTO();
+        decision.setProviderNotes("Vu en consultation");
+
+        service.reject(auth, refillId, decision);
+        assertThat(refill.getStatus()).isEqualTo(RefillStatus.DENIED);
+
+        refill.setStatus(RefillStatus.REQUESTED);
+        com.example.hms.model.User colleague = new com.example.hms.model.User();
+        colleague.setId(UUID.randomUUID());
+        moved.setUser(colleague);
+        assertThatThrownBy(() -> service.reject(auth, refillId, decision))
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+    }
+
+    @Test
     @DisplayName("approve — flips REQUESTED to APPROVED, persists notes, notifies patient")
     void approve_happyPath() {
         stubStaffResolution();
@@ -337,7 +364,7 @@ class RefillApprovalServiceImplTest {
         when(staffRepository.findInDepartmentsHeadedBy(cover.getId(), prescribingHospitalId))
                 .thenReturn(List.of(prescriber));
         Pageable pageable = PageRequest.of(0, 10);
-        when(refillRequestRepository.findAnsweredBy(any(), any(), eq(pageable)))
+        when(refillRequestRepository.findAnsweredBy(any(), any(), any(), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(pendingRefill())));
 
         assertThat(service.listForProvider(auth, RefillStatus.REQUESTED, pageable).getContent()).hasSize(1);
@@ -346,7 +373,7 @@ class RefillApprovalServiceImplTest {
                 org.mockito.ArgumentCaptor.forClass(java.util.Collection.class);
         org.mockito.ArgumentCaptor<java.util.Collection<RefillStatus>> statuses =
                 org.mockito.ArgumentCaptor.forClass(java.util.Collection.class);
-        verify(refillRequestRepository).findAnsweredBy(prescribers.capture(), statuses.capture(), eq(pageable));
+        verify(refillRequestRepository).findAnsweredBy(prescribers.capture(), eq(prescribingHospitalId), statuses.capture(), eq(pageable));
         assertThat(prescribers.getValue()).containsExactlyInAnyOrder(cover.getId(), prescriber.getId());
         assertThat(statuses.getValue()).containsExactly(RefillStatus.REQUESTED);
         verify(refillRequestRepository, never()).findByPrescription_Staff_IdAndStatus(any(), any(), any());
@@ -364,7 +391,7 @@ class RefillApprovalServiceImplTest {
 
         service.listForProvider(auth, RefillStatus.REQUESTED, pageable);
 
-        verify(refillRequestRepository, never()).findAnsweredBy(any(), any(), any());
+        verify(refillRequestRepository, never()).findAnsweredBy(any(), any(), any(), any());
     }
 
     @Test

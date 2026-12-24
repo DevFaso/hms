@@ -26,6 +26,18 @@ import java.util.UUID;
 public interface StaffRepository extends JpaRepository<Staff, UUID> {
 
     /**
+     * Review of #1788: a query for one clinician's work names their staff record ({@code :staffId}) and matches the
+     * PERSON, at one hospital. A person has a record per hospital, and a record can move to another one: matched by
+     * record, their work at the former hospital shows at the new one, and stays unanswered where it was done.
+     * {@code StaffKeyedReadsGuardTest} fails on a new query that matches the record.
+     */
+    String PERSON = " = (SELECT own.user.id FROM Staff own WHERE own.id = :staffId)";
+
+    /** The hospital of the staff record {@code :staffId}, for a query that takes no hospital of its own. */
+    String ITS_HOSPITAL = " = (SELECT own.hospital.id FROM Staff own WHERE own.id = :staffId)";
+
+
+    /**
      * Where a staff record belongs and whose it is: one row of
      * {@code [hospital id, user id]}, none for an unknown id. Ids only, so a
      * caller can measure a staff id against its own hospital without loading

@@ -263,7 +263,6 @@ class ResultReviewServiceImplTest {
         // ever falsify the missing throw and the "would see the leak" claim was
         // untrue. It is true now: revert the guard and this foreign order is
         // read and mapped.
-        lenient().when(labOrderRepository.findByOrderingStaff_Id(staffId)).thenReturn(List.of(foreign));
         lenient().when(labOrderRepository.findByOrderingStaff_IdAndHospital_Id(eq(staffId), isNull()))
                 .thenReturn(List.of(foreign));
 
@@ -278,7 +277,6 @@ class ResultReviewServiceImplTest {
                         ((com.example.hms.exception.ResourceNotFoundException) thrown).getMessageKey())
                 .isEqualTo("staff.notfound");
 
-        verify(labOrderRepository, never()).findByOrderingStaff_Id(any());
         verify(labOrderRepository, never()).findByOrderingStaff_IdAndHospital_Id(any(), any());
         verify(labResultRepository, never()).findWithOrderIdByLabOrderIds(any());
     }
@@ -318,7 +316,6 @@ class ResultReviewServiceImplTest {
 
         assertEquals(1, queue.size());
         assertEquals(resultId, queue.get(0).getId());
-        verify(labOrderRepository, never()).findByOrderingStaff_Id(any());
     }
 
     @Test

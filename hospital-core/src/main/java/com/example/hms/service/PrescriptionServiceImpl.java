@@ -2995,7 +2995,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
     @Override
     @Transactional
     public java.util.List<PrescriptionResponseDTO> getPrescriptionsByStaffId(UUID staffId, Locale locale) {
-        return prescriptionRepository.findByStaff_Id(staffId, Pageable.unpaged())
+        return staffRows(staffId, roleValidator.requireActiveHospitalId(), List.of(), Pageable.unpaged())
             .getContent().stream()
             .map(prescriptionMapper::toResponseDTO)
             .toList();
@@ -3089,7 +3089,8 @@ public class PrescriptionServiceImpl implements PrescriptionService {
 
     private static boolean isPrescribersEncounter(Encounter encounter, Staff staff) {
         return encounter.getStaff() != null && staff != null
-            && encounter.getStaff().getId() != null && encounter.getStaff().getId().equals(staff.getId());
+            && encounter.getStaff().getId() != null && (encounter.getStaff().getId().equals(staff.getId())
+                || com.example.hms.security.CallerIdentity.sameUser(encounter.getStaff(), staff));
     }
 
     /**
