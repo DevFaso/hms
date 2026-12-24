@@ -245,15 +245,24 @@ public final class ConsultationTariffContext {
         return List.copyOf(keys);
     }
 
-    /** Whether {@code at} falls in the night window or on a Sunday; false when the hour is unknown. */
-    public static TariffResolver.Tariff labelFallback(List<PriceListSystemKey> keys, PriceListSystemKey key,
-                                                      TariffResolver.Tariff tariff) {
-        if (key != PriceListSystemKey.CONSULTATION_DEFAULT || keys.size() == 1) return tariff;
-        String template = com.example.hms.utility.MessageUtil.resolveLabel(null, FALLBACK_LABEL, "{0} (default rate applied)");
-        return new TariffResolver.Tariff(tariff.itemId(), tariff.priceId(),
-            template.replace("{0}", tariff.label()), tariff.unitPrice());
+    /** The fallback's label says so: on the line, on the invoice and to the cashier. */
+    static TariffResolver.Tariff asFallback(TariffResolver.Tariff tariff) {
+        return new TariffResolver.Tariff(tariff.itemId(), tariff.priceId(), asFallback(tariff.label()),
+            tariff.unitPrice());
     }
 
+    /** The words of a line billed at the price of something else, for want of its own. */
+    static String asFallback(String label) {
+        return com.example.hms.utility.MessageUtil.resolveLabel(null, FALLBACK_LABEL, "{0} (default rate applied)")
+            .replace("{0}", label);
+    }
+
+    public static TariffResolver.Tariff labelFallback(List<PriceListSystemKey> keys, PriceListSystemKey key,
+                                                      TariffResolver.Tariff tariff) {
+        return key != PriceListSystemKey.CONSULTATION_DEFAULT || keys.size() == 1 ? tariff : asFallback(tariff);
+    }
+
+    /** Whether {@code at} falls in the night window or on a Sunday; false when the hour is unknown. */
     static boolean isNightOrSunday(LocalDateTime at) {
         if (at == null) {
             return false;

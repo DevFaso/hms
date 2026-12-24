@@ -18,6 +18,7 @@ import { DocumentContextService } from '../core/document-context.service';
 import { refusalReason, refusedFieldReasons } from '../shared/refusal-reason';
 import { saveBlob } from '../shared/download-file';
 import { refuseFields } from '../shared/forms/invalid-fields';
+import { formatCfa } from '../shared/i18n/app-locale';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { CfaPipe } from '../shared/pipes/cfa.pipe';
 import { KeyLabelPipe } from '../shared/pipes/key-label.pipe';
@@ -255,7 +256,18 @@ export class PharmacyReconciliationComponent implements OnInit {
     });
   }
 
-  pay(refund: PharmacyRefund): void {
+  /** QA r117 M-08: one question names the amount before the money leaves the till. */
+  async pay(refund: PharmacyRefund): Promise<void> {
+    if (this.refundBusy()) return;
+    const ok = await this.confirm.ask({
+      titleKey: 'PHARMACY_MONEY.REFUND.PAY_CONFIRM',
+      params: {
+        amount: formatCfa(refund.amount, 'XOF'),
+        medicine: refund.medicationName ?? '—',
+      },
+      confirmKey: 'PHARMACY_MONEY.REFUND.PAY',
+    });
+    if (!ok || this.refundBusy()) return;
     this.refundBusy.set(refund.id);
     this.money.payRefund(refund.id).subscribe(this.afterRefundStep('PHARMACY_MONEY.REFUND.PAID'));
   }

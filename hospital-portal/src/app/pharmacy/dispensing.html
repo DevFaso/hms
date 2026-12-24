@@ -262,6 +262,13 @@
                         units: (units | countUnit: selectedLot()?.unit),
                       }
               }}</small>
+              @if (selectedLot()?.orderMeasurePerContainer) {
+                <!-- Review of #1798: a bottle leaves whole, and what leaves is what counts on the order. -->
+                {{ ' '
+                }}<small class="field-hint" data-testid="container-counts-whole">{{
+                  'PHARMACY.CONTAINER_COUNTS_WHOLE' | translate
+                }}</small>
+              }
             }
             @if (lotIsSubstitute()) {
               {{ ' '
@@ -377,9 +384,21 @@
           }
           <div class="field checkbox-field">
             <label>
-              <input type="checkbox" [(ngModel)]="form.substitution" name="substitution" />
+              <input
+                type="checkbox"
+                [(ngModel)]="form.substitution"
+                name="substitution"
+                data-server-field="substitution"
+              />
               {{ 'PHARMACY.SUBSTITUTION' | translate }}
             </label>
+            @if (substitutionNamesNoProduct()) {
+              <!-- R117-D-12: a substitution names the product given in place of the prescribed one. -->
+              {{ ' '
+              }}<small class="field-hint" role="alert" data-testid="substitution-same-product">{{
+                'PHARMACY.SUBSTITUTION_SAME_PRODUCT' | translate
+              }}</small>
+            }
           </div>
           <!-- QA D1102 class: a serious interaction stops the fill until the
                pharmacist gives the reason to dispense anyway. -->
@@ -642,7 +661,11 @@
             {{ ' '
             }}{{
               'PHARMACY.READY_SUBSTITUTED_FOR'
-                | translate: { prescribed: action.rx.medicationName ?? '' }
+                | translate
+                  : {
+                      given: preparedProduct(action.rx),
+                      prescribed: action.rx.medicationName ?? '',
+                    }
             }}
             @if (action.rx.readyForCollection?.substitutionReason; as why) {
               — {{ 'PHARMACY.SUBSTITUTION_REASON' | translate }}{{ 'COMMON.COLON' | translate }}
@@ -1534,7 +1557,24 @@
                   {{ d.patientName || '—' }}
                   <app-patient-id-line [mrn]="d.patientMrn" [dateOfBirth]="d.patientDateOfBirth" />
                 </td>
-                <td>{{ d.medicationName | medicationLabel }}</td>
+                <td>
+                  {{ d.medicationName | medicationLabel }}
+                  @if (d.substitution) {
+                    <!-- R117-D-12: a substituted fill says so, with its reason, where the fills are listed. -->
+                    <br /><span
+                      class="badge badge-warning"
+                      data-testid="recent-dispense-substitution"
+                      >{{ 'PHARMACY.SUBSTITUTION' | translate }}</span
+                    >
+                    @if (d.substitutionReason; as why) {
+                      {{ ' '
+                      }}<small class="field-hint">
+                        {{ 'PHARMACY.SUBSTITUTION_REASON' | translate
+                        }}{{ 'COMMON.COLON' | translate }} {{ why }}</small
+                      >
+                    }
+                  }
+                </td>
                 <td>
                   {{ d.quantityDispensed | countUnit: d.unit }}
                   @if (d.orderUnit) {

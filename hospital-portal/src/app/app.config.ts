@@ -38,6 +38,7 @@ import { sessionDocumentInterceptor } from './interceptors/session-document.inte
 import { connectivityInterceptor } from './interceptors/connectivity.interceptor';
 import { offlineDispenseInterceptor } from './interceptors/offline-dispense.interceptor';
 import { languageInterceptor } from './interceptors/language.interceptor';
+import { refusalBodyInterceptor } from './interceptors/refusal-body.interceptor';
 import { patientChartChangeInterceptor } from './interceptors/patient-chart-change.interceptor';
 import { patientSearchNoticeInterceptor } from './interceptors/patient-search-notice.interceptor';
 import { DEFAULT_LANG, currentLocale } from './shared/i18n/app-locale';
@@ -103,6 +104,8 @@ export const appConfig: ApplicationConfig = {
         // through the auth-refresh / toast path. Order is the chain order.
         offlineDispenseInterceptor,
         errorInterceptor,
+        // A refusal sent to a text or a file request reaches every interceptor above as JSON.
+        refusalBodyInterceptor,
         // QA D2352: innermost, it sees whether a request reached the server at all.
         connectivityInterceptor,
       ]),

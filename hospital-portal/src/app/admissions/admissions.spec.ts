@@ -87,6 +87,7 @@ describe('AdmissionsComponent', () => {
     prescriptionService.list.and.returnValue(of([]));
     admissionService = jasmine.createSpyObj<AdmissionService>('AdmissionService', [
       'getAll',
+      'leftInLabour',
       'create',
       'update',
       'delete',
@@ -94,6 +95,7 @@ describe('AdmissionsComponent', () => {
       'assignBed',
       'unassignBed',
     ]);
+    admissionService.leftInLabour.and.returnValue(of([]));
     admissionService.getAll.and.returnValue(
       of([
         adm(),
@@ -425,6 +427,7 @@ describe('AdmissionsComponent', () => {
       old.error(new Error('stale'));
       expect(component.loadError()).toBeFalse();
       expect(toast.error).not.toHaveBeenCalled();
+      admissionService.leftInLabour.and.returnValue(of([]));
       admissionService.getAll.and.returnValue(throwError(() => new Error('offline')));
       component.onScopeChange('h1');
       expect(component.admissions()).toEqual([]);
@@ -468,6 +471,7 @@ describe('AdmissionsComponent', () => {
     });
 
     it('reports a failed load', () => {
+      admissionService.leftInLabour.and.returnValue(of([]));
       admissionService.getAll.and.returnValue(throwError(() => new Error('x')));
       component.load();
       expect(toast.error).toHaveBeenCalledWith('ADMISSIONS.LOAD_FAILED');
@@ -1066,8 +1070,10 @@ describe('AdmissionsComponent row actions (rendered, D527)', () => {
   ): ComponentFixture<AdmissionsComponent> {
     const admissions = jasmine.createSpyObj<AdmissionService>('AdmissionService', [
       'getAll',
+      'leftInLabour',
       'delete',
     ]);
+    admissions.leftInLabour.and.returnValue(of([]));
     admissions.getAll.and.returnValue(
       of([
         {

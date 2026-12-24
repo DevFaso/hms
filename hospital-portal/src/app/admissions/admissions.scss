@@ -786,6 +786,25 @@ select:focus-visible {
   font-size: 0.75rem;
   color: #52667b;
 }
+/* Re-test of R117-I-01: an open stay whose patient left in labour for another hospital. */
+.stay-left-flag {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  color: #92400e;
+  background: #fff3d0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  .material-symbols-outlined {
+    flex: 0 0 auto;
+    font-size: 1.1rem;
+  }
+}
 .bed-missing {
   display: inline-block;
   padding: 5px 8px;

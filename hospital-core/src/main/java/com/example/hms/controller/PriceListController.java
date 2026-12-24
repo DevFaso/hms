@@ -66,6 +66,7 @@ public class PriceListController {
 
     private final PriceListService priceListService;
     private final PriceListImportService priceListImportService;
+    private final com.example.hms.service.billing.PriceLinkGapsService priceLinkGapsService;
 
     @GetMapping
     @PreAuthorize(READERS)
@@ -80,6 +81,14 @@ public class PriceListController {
     @Operation(summary = "What a price list item of the acting hospital can be linked to")
     public PriceListLinkOptionsDTO linkOptions() {
         return priceListService.linkOptions();
+    }
+
+    /** QA r117 M-02: for those who can link them, what the hospital does that its price list does not price. */
+    @GetMapping("/link-gaps")
+    @PreAuthorize(MAINTAINERS)
+    @Operation(summary = "Stays, consultations and acts of the last 90 days that no price of the list is linked to")
+    public List<com.example.hms.payload.dto.billing.PriceLinkGapDTO> linkGaps() {
+        return priceLinkGapsService.gaps();
     }
 
     @GetMapping(value = "/export.csv", produces = "text/csv")
