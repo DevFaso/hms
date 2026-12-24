@@ -466,19 +466,29 @@ public class EncounterServiceImpl implements EncounterService {
      * checked-in patient whose copay was paid is not closed out with the money
      * silently kept. The desk reverses the copay payment in billing first (a
      * reason is required there, QA D142), then closes the visit.
+     *
+     * <p>The visit, then its copays, are locked, the order billing takes them in: a payment taken at the same moment is
+     * waited for and refuses the close, and is never written over by the cancellation of the copay it paid.
+     *
+     * @return the visit's copays, locked, none of them paid
      */
-    private void requireNoStandingPaidCopay(UUID encounterId) {
+    private java.util.List<com.example.hms.model.BillingInvoice> requireNoStandingPaidCopay(UUID encounterId) {
         if (billingInvoiceRepository == null) {
-            return;
+            return java.util.List.of();
         }
+        encounterRepository.lockById(encounterId);
+        java.util.List<com.example.hms.model.BillingInvoice> copays =
+            billingInvoiceRepository.findLockedStandingCopaysOf(encounterId);
         // QA D1165 (round 21): a partly paid copay holds money too, and is
         // reversed in billing first, as a paid one is.
-        billingInvoiceRepository.findByEncounter_IdAndCheckInCopayTrueAndStatusIn(encounterId, java.util.List.of(
-                com.example.hms.enums.InvoiceStatus.PAID, com.example.hms.enums.InvoiceStatus.PARTIALLY_PAID)).stream()
+        copays.stream()
+            .filter(copay -> copay.getStatus() == com.example.hms.enums.InvoiceStatus.PAID
+                || copay.getStatus() == com.example.hms.enums.InvoiceStatus.PARTIALLY_PAID)
             .findFirst()
             .ifPresent(copay -> {
                 throw new BusinessException("encounter.closeUnseen.paidCopay", copay.getInvoiceNumber());
             });
+        return copays;
     }
 
     /**
@@ -488,14 +498,10 @@ public class EncounterServiceImpl implements EncounterService {
      * and shown on the portal as a balance. It is cancelled with the reason
      * the visit was closed for, and stamped as every cancellation is.
      */
-    private void voidUnpaidCopays(UUID encounterId, String reason, LocalDateTime closedAt) {
-        if (billingInvoiceRepository == null) {
-            return;
-        }
+    private void voidUnpaidCopays(java.util.List<com.example.hms.model.BillingInvoice> lockedCopays, String reason,
+                                  LocalDateTime closedAt) {
         UUID actor = com.example.hms.security.CallerIdentity.currentUserId();
-        for (com.example.hms.model.BillingInvoice copay : billingInvoiceRepository
-                .findByEncounter_IdAndCheckInCopayTrueAndStatusIn(encounterId, java.util.List.of(
-                    com.example.hms.enums.InvoiceStatus.DRAFT, com.example.hms.enums.InvoiceStatus.SENT))) {
+        for (com.example.hms.model.BillingInvoice copay : lockedCopays) {
             if (copay.getAmountPaid() != null && copay.getAmountPaid().signum() > 0) {
                 continue;
             }
@@ -2971,7 +2977,7 @@ public class EncounterServiceImpl implements EncounterService {
             throw new BusinessException("encounter.closeUnseen.wrongStatus", EncounterStatus.labelOf(previous));
         }
         // QA D1126: a paid copay is reversed in billing before the visit is closed.
-        requireNoStandingPaidCopay(encounter.getId());
+        java.util.List<com.example.hms.model.BillingInvoice> copays = requireNoStandingPaidCopay(encounter.getId());
         String previousValues = serializeEncounter(encounter);
         LocalDateTime now = LocalDateTime.now();
 
@@ -2991,7 +2997,7 @@ public class EncounterServiceImpl implements EncounterService {
         extra.put(UNSEEN_CLOSED_AT_FIELD, now.toString());
         encounter.setExtraFields(extra);
         Encounter saved = encounterRepository.save(encounter);
-        voidUnpaidCopays(saved.getId(), request.getReason().trim(), now);
+        voidUnpaidCopays(copays, request.getReason().trim(), now);
         if (unsignedNotes != null) {
             unsignedNotes.visitClosed(saved);
         }

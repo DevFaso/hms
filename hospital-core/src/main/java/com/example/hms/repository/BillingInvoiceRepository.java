@@ -482,9 +482,14 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
     /** QA D210: the paid check-in copays of a visit, still standing on their own. */
     List<BillingInvoice> findByEncounter_IdAndCheckInCopayTrueAndStatus(UUID encounterId, InvoiceStatus status);
 
-    /** QA D1165: the check-in copays of a visit in any of these statuses. */
-    List<BillingInvoice> findByEncounter_IdAndCheckInCopayTrueAndStatusIn(UUID encounterId,
-                                                                          java.util.Collection<InvoiceStatus> statuses);
+    /**
+     * QA D1165: a visit's standing check-in copays, locked: a payment taken while the visit is closed is waited for, and
+     * each is read as it is once locked.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT bi FROM BillingInvoice bi WHERE bi.encounter.id = :encounterId AND bi.checkInCopay = true"
+        + " AND bi.status <> com.example.hms.enums.InvoiceStatus.CANCELLED ORDER BY bi.id")
+    List<BillingInvoice> findLockedStandingCopaysOf(@Param("encounterId") UUID encounterId);
 
 
     /** Review of #1276 (QA D2523): the check-in copays folded onto this visit invoice (QA D210/D428). */
