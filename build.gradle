@@ -197,7 +197,16 @@ subprojects {
         // 2 GB is the comfortable margin (Spring Boot test-default
         // territory). GitHub-hosted ubuntu-latest has 7 GB total so
         // there's room to grow if entity count keeps climbing.
-        maxHeapSize = '2048m'
+        //
+        // Bumped 2048m -> 3072m (2026-12-24): with forkEvery = 50 and the
+        // context cache capped at 8, backend shard 0 still ran out of heap on
+        // develop and on an unrelated PR the same day, each time in a different
+        // class that happened to load the next whole-model context
+        // (LabDefinitionSensitivityChangePersistenceTest, LabOrderVoidTest).
+        // Each resident context grows with the entity model, so eight of them
+        // no longer fit in 2 GiB. Two forks on a 4-vCPU runner now take 6 GiB
+        // of its 16.
+        maxHeapSize = '3072m'
         jvmArgs '-XX:+UseG1GC'
 
         // The Spring test context cache is capped in
@@ -217,7 +226,7 @@ subprojects {
         // in-JVM parallel mode is deliberately NOT used: tests in one JVM
         // share static state (MessageUtil, SharedClinicalRowsCleanup, ...).
         // Each fork takes maxHeapSize, so the default is half the cores capped
-        // at 4 (2 on a 4-vCPU GitHub runner = 4 GiB of test heap out of 16).
+        // at 4 (2 on a 4-vCPU GitHub runner = 6 GiB of test heap out of 16).
         // Override with -PtestForks=N.
         maxParallelForks = project.hasProperty('testForks')
             ? (project.property('testForks') as int)
