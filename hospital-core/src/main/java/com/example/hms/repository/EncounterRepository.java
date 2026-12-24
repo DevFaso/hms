@@ -482,6 +482,14 @@ public interface EncounterRepository
     @Query("UPDATE Encounter e SET e.consultationFeeVisitId = :feeVisitId WHERE e.id = :id")
     void recordConsultationFeeVisit(@Param("id") UUID id, @Param("feeVisitId") UUID feeVisitId);
 
+    /** V742: the visit whose fee this one relied on, without loading either: they are locked first. */
+    @Query("SELECT e.consultationFeeVisitId FROM Encounter e WHERE e.id = :id")
+    Optional<UUID> findConsultationFeeVisitIdOf(@Param("id") UUID id);
+
+    /** The admission the visit is the stay of, or led to: the episode its checkout locks before the visit. */
+    @Query("SELECT COALESCE(e.admissionId, e.ledToAdmissionId) FROM Encounter e WHERE e.id = :id")
+    Optional<UUID> findEpisodeAdmissionIdOf(@Param("id") UUID id);
+
     /** V742: the visits here billed without a consultation because this one's invoice carries it. */
     List<Encounter> findByConsultationFeeVisitIdAndHospital_Id(UUID feeVisitId, UUID hospitalId);
 

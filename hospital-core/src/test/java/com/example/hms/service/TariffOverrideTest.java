@@ -88,6 +88,12 @@ class TariffOverrideTest {
         when(itemRepository.findById(line.getId())).thenReturn(Optional.of(line));
         when(itemRepository.save(any(InvoiceItem.class))).thenAnswer(inv -> inv.getArgument(0));
         when(invoiceRepository.findById(invoice.getId())).thenReturn(Optional.of(invoice));
+        // As the queries do: at the invoice's own hospital, and the line's invoice by its id.
+        org.mockito.Mockito.lenient().when(invoiceRepository.findLockedAtHospital(any(), any())).thenAnswer(call ->
+            invoiceRepository.findById(call.getArgument(0)).filter(found -> found.getHospital().getId()
+                .equals(call.getArgument(1))));
+        org.mockito.Mockito.lenient().when(itemRepository.findInvoiceIdOf(any())).thenAnswer(call ->
+            itemRepository.findById(call.getArgument(0)).map(line -> line.getBillingInvoice().getId()));
         when(actingScopeResolver.requirePinned()).thenReturn(HOSPITAL_ID);
         when(roleValidator.getCurrentUserId()).thenReturn(cashier);
         when(roleValidator.canOverrideTariff(cashier, HOSPITAL_ID)).thenReturn(true);

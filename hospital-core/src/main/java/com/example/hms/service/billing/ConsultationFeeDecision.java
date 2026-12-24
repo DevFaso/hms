@@ -380,6 +380,16 @@ public class ConsultationFeeDecision {
         return Optional.ofNullable(fallback);
     }
 
+    /** Whether another visit of this one's episode has a consultation billed now. Reads only, locks nothing. */
+    boolean anotherMemberCarriesTheFee(Encounter visit) {
+        UUID episodeId = visit.getAdmissionId() != null ? visit.getAdmissionId() : visit.getLedToAdmissionId();
+        if (episodeId == null || admissionRepository == null) {
+            return false;
+        }
+        AdmissionEpisodeRow episode = episodeOf(visit, episodeId, null);
+        return episode != null && otherMemberCarriesTheFee(visit, episode, false).isPresent();
+    }
+
     private Optional<EpisodeFee> defaultFeeExemption(Member member, UUID hospitalId) {
         var other = member.visit();
         // Policy 6 still suppresses the default fee. An invoice alone proves no consultation was billed.
