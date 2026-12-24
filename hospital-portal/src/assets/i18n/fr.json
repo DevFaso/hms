@@ -9099,6 +9099,7 @@
         "MEWS_ESCALATION": "Alerte précoce maternelle (MEWS)",
         "NURSE_HANDOFF": "Transmission infirmière",
         "TRANSFUSION_EMERGENCY_REQUEST": "Demande de sang en urgence",
+        "IMAGING_REPORT_SIGNED": "Compte rendu d’imagerie signé",
         "TRANSFUSION_REACTION_NOTICE": "Réaction transfusionnelle"
       },
       "ORGANIZATION_TYPE": {

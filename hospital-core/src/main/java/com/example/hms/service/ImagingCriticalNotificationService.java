@@ -143,6 +143,79 @@ public class ImagingCriticalNotificationService {
     }
 
     /**
+     * QA R117-D-14: a report signed without a critical finding, in the In-Basket and the bell of the clinician who
+     * ordered the study. Its reference is the report, so an addendum signed later, a report of its own, is told
+     * again. Acknowledged in the In-Basket as any result is: nothing escalates.
+     */
+    public static final String SIGNED_REFERENCE_TYPE = "IMAGING_REPORT_SIGNED";
+    static final String SIGNED_TITLE_KEY = "imaging.signed.inBasketTitle";
+    static final String SIGNED_BODY_KEY = "imaging.signed.inBasketBody";
+    static final String SIGNED_ADDENDUM_TITLE_KEY = "imaging.signed.addendum.inBasketTitle";
+    static final String SIGNED_ADDENDUM_BODY_KEY = "imaging.signed.addendum.inBasketBody";
+    /** The kinds of report that revise one signed before: named as such to the clinician who read the first. */
+    private static final Set<com.example.hms.enums.ImagingReportStatus> REVISIONS = Set.of(
+        com.example.hms.enums.ImagingReportStatus.ADDENDUM, com.example.hms.enums.ImagingReportStatus.CORRECTED,
+        com.example.hms.enums.ImagingReportStatus.AMENDED);
+
+    /**
+     * QA R117-D-14: tells the ordering clinician that the report of their study is signed. A signed report with no
+     * critical finding was signalled to nobody: the doctor who asked for the study learnt of the read only by
+     * opening the order again.
+     *
+     * <p>Not for a critical finding, which has its own notice and its ladder ({@link #notifyIfCritical}); not to
+     * the author of the report when they ordered the study themselves; and only to an orderer who still holds a
+     * clinical role at the hospital of the order. In the application only, after the signature commits: no SMS,
+     * no e-mail, and nothing of the report's text. Never fails the signature.
+     *
+     * @param signedByUserId the user who signed the report
+     */
+    public void tellOrdererOfSignedReport(ImagingReport report, UUID signedByUserId) {
+        if (report == null || report.getId() == null || !report.isReleasedToPatient() || staffNotices == null
+                // A critical finding has its own notice: that is the one the clinician acknowledges.
+                || report.isCriticalFlagged()) {
+            return;
+        }
+        ImagingOrder order = report.getImagingOrder();
+        UUID ordererId = order != null ? order.getOrderingProviderUserId() : null;
+        UUID hospitalId = hospitalOfOrder(report);
+        if (ordererId == null || hospitalId == null || ordererId.equals(signedByUserId)) {
+            return;
+        }
+        // Read apart from the signature: a failed read tells nobody and undoes nothing.
+        List<com.example.hms.service.support.StaffNoticeDelivery.Reader> here = new java.util.ArrayList<>();
+        isolatedReads.attempt("clinician who ordered a signed imaging study", () -> userRepository.findById(ordererId)
+            .filter(user -> assignmentRepository.existsActiveWitness(user.getId(), hospitalId, IN_BASKET_ROLE_CODES))
+            .map(com.example.hms.service.support.StaffNoticeDelivery.Reader::of).ifPresent(here::add));
+        if (here.isEmpty()) {
+            return;
+        }
+        try {
+            boolean revision = REVISIONS.contains(report.getReportStatus());
+            com.example.hms.model.Patient patient = order.getPatient();
+            staffNotices.afterCommit(new com.example.hms.service.support.StaffNoticeDelivery.Notice(hospitalId,
+                SIGNED_REFERENCE_TYPE, report.getId(), com.example.hms.enums.InBasketItemType.RESULT,
+                com.example.hms.enums.InBasketPriority.NORMAL,
+                revision ? SIGNED_ADDENDUM_TITLE_KEY : SIGNED_TITLE_KEY,
+                revision ? SIGNED_ADDENDUM_BODY_KEY : SIGNED_BODY_KEY,
+                List.of(studyLabel(report, order), patientLabel(order)),
+                new com.example.hms.service.support.StaffNoticeDelivery.About(patient != null ? patient.getId() : null,
+                    patient != null ? patient.getFullName() : null, order.getEncounterId())), here);
+        } catch (RuntimeException ex) {
+            log.warn("Signed-imaging-report notice not composed for report {}: {}", report.getId(),
+                ex.getClass().getSimpleName());
+        }
+    }
+
+    /** The hospital the study was ordered at; the report's own when the order states none. */
+    private static UUID hospitalOfOrder(ImagingReport report) {
+        ImagingOrder order = report.getImagingOrder();
+        if (order != null && order.getHospital() != null && order.getHospital().getId() != null) {
+            return order.getHospital().getId();
+        }
+        return report.getHospital() != null ? report.getHospital().getId() : null;
+    }
+
+    /**
      * Notify the ordering provider that a report carries a critical finding.
      *
      * <p>Never propagates: a notification failure must not roll back the

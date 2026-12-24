@@ -9133,6 +9133,7 @@
         "MEWS_ESCALATION": "Alerta temprana materna (MEWS)",
         "NURSE_HANDOFF": "Relevo de enfermería",
         "TRANSFUSION_EMERGENCY_REQUEST": "Solicitud urgente de sangre",
+        "IMAGING_REPORT_SIGNED": "Informe de imagen firmado",
         "TRANSFUSION_REACTION_NOTICE": "Reacción transfusional"
       },
       "ORGANIZATION_TYPE": {

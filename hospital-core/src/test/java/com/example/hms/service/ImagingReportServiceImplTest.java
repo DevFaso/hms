@@ -1594,4 +1594,32 @@ class ImagingReportServiceImplTest {
             verify(imagingReportRepository, never()).save(any(ImagingReport.class));
         }
     }
+
+    /** QA R117-D-14: every signature hands the signed report to the notice of the ordering clinician. */
+    @Test
+    void r117d14_signingTellsTheOrderingClinician() {
+        ImagingReport report = persistedReport();
+        report.setImpression("Normal chest.");
+
+        imagingReportService.signReport(reportId);
+
+        org.mockito.ArgumentCaptor<ImagingReport> told = org.mockito.ArgumentCaptor.forClass(ImagingReport.class);
+        verify(criticalNotificationService).tellOrdererOfSignedReport(told.capture(),
+            org.mockito.ArgumentMatchers.eq(callerUserId));
+        assertThat(told.getValue()).isSameAs(report);
+        assertThat(told.getValue().isSigned()).isTrue();
+    }
+
+    /** QA R117-D-14: an addendum is a report of its own, signed on its own: its signature tells again. */
+    @Test
+    void r117d14_signingAnAddendumTellsAgain() {
+        ImagingReport addendum = persistedReport();
+        addendum.setImpression("Addendum: comparison with the prior study.");
+        addendum.setReportStatus(ImagingReportStatus.ADDENDUM);
+
+        imagingReportService.signReport(reportId);
+
+        assertThat(addendum.getReportStatus()).isEqualTo(ImagingReportStatus.ADDENDUM);
+        verify(criticalNotificationService).tellOrdererOfSignedReport(addendum, callerUserId);
+    }
 }
