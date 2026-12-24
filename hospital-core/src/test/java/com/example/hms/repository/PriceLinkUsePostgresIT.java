@@ -125,7 +125,7 @@ class PriceLinkUsePostgresIT {
             UUID.randomUUID(), UUID.randomUUID(), at, UUID.randomUUID(), status, in, out == null ? null : out.toString());
     }
 
-    /** A visit billed its consultation; the same with a service recorded, with a cancelled invoice, with no such line. */
+    /** A visit billed its consultation; the same with a service recorded, with a cancelled invoice, with no such line, with one the cashier added. */
     private void visit(UUID at, LocalDateTime when) {
         UUID visit = encounter(at, when, "SENT", "CONSULTATION");
         if (at.equals(hospital) && when.equals(WITHIN)) {
@@ -144,6 +144,9 @@ class PriceLinkUsePostgresIT {
             + " updated_at) VALUES (?1, ?2, ?3, ?4, now(), now())", UUID.randomUUID(), treated, UUID.randomUUID(), when);
         encounter(at, when, "CANCELLED", "CONSULTATION");
         encounter(at, when, "SENT", "OTHER_SERVICE");
+        UUID byHand = encounter(at, when, "SENT", "CONSULTATION");
+        run("UPDATE billing.invoice_items SET override_reason = 'Oubli' WHERE billing_invoice_id IN"
+            + " (SELECT id FROM billing.billing_invoices WHERE encounter_id = ?1)", byHand);
     }
 
     private UUID encounter(UUID at, LocalDateTime when, String invoiceStatus, String category) {

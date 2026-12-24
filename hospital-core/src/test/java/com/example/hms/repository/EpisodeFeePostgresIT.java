@@ -12,6 +12,7 @@ import com.example.hms.service.billing.EpisodeFeeGuard;
 import com.example.hms.service.billing.HospitalBillingPolicyService;
 import com.example.hms.service.billing.TariffResolver;
 import java.time.LocalDateTime;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -434,6 +435,52 @@ class EpisodeFeePostgresIT {
             .hasCauseInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class);
         assertThat(jdbc.queryForObject("SELECT status FROM billing.billing_invoices WHERE id = ?", String.class, invoice))
             .isEqualTo("DRAFT");
+    }
+
+    @Test
+    @DisplayName("race: an invoice of no visit is given one while a write waits for it: a conflict, not a write on an unlocked episode")
+    void anInvoiceGivenAVisitDuringAWriteIsAConflict() throws Exception {
+        UUID invoice = bill(visit(null, today.plusHours(8), today.plusHours(9)));
+        UUID visit = visit(null, today.plusHours(8), today.plusHours(9));
+        jdbc.update("UPDATE billing.billing_invoices SET encounter_id = NULL WHERE id = ?", invoice);
+
+        CompletableFuture<Boolean> write = second(() -> {
+            invoices.findLockedForStaff(invoice, hospital).orElseThrow();
+            return jdbc.update("UPDATE billing.billing_invoices SET encounter_id = ? WHERE id = ?", visit, invoice);
+        }, () -> {
+            Optional<UUID> before = guard.lockVisitOf(invoice, hospital);
+            guard.requireSameVisit(before, invoices.findLockedForStaff(invoice, hospital).orElseThrow());
+            return null;
+        });
+
+        assertThatThrownBy(() -> write.get(30, TimeUnit.SECONDS))
+            .hasCauseInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class);
+    }
+
+    @Test
+    @DisplayName("an invoice asked for by another hospital, or by a patient it does not bill, is not found and not locked")
+    void anotherOnesInvoiceIsNotLocked() throws Exception {
+        UUID invoice = bill(visit(null, today.plusHours(8), today.plusHours(9)));
+        CountDownLatch asked = new CountDownLatch(1);
+        CountDownLatch mayCommit = new CountDownLatch(1);
+        CompletableFuture<Void> stranger = CompletableFuture.runAsync(() ->
+            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                assertThat(invoices.findLockedAtHospital(invoice, UUID.randomUUID())).isEmpty();
+                assertThat(invoices.findLockedForStaff(invoice, UUID.randomUUID())).isEmpty();
+                assertThat(invoices.findLockedOfPatient(invoice, UUID.randomUUID())).isEmpty();
+                asked.countDown();
+                await(mayCommit);
+            }));
+        try {
+            assertThat(asked.await(30, TimeUnit.SECONDS)).isTrue();
+            assertThat(CompletableFuture.supplyAsync(() -> new TransactionTemplate(transactions).execute(status ->
+                invoices.findLockedAtHospital(invoice, hospital).isPresent()
+                    && invoices.findLockedForStaff(invoice, null).isPresent()
+                    && invoices.findLockedOfPatient(invoice, patient).isPresent())).get(10, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            mayCommit.countDown();
+        }
+        stranger.get(30, TimeUnit.SECONDS);
     }
 
     private static void await(CountDownLatch latch) {

@@ -604,12 +604,15 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
      * answered as not found (no probe), and is not locked.
      */
     private BillingInvoice invoiceToWrite(UUID invoiceId, String missKey, Object missArg) {
+        UUID hospitalId = actingScopeResolver.requirePinned();
+        java.util.Optional<UUID> visit = episodeFee == null ? java.util.Optional.empty()
+            : episodeFee.lockVisitOf(invoiceId, hospitalId);
+        BillingInvoice invoice = billingInvoiceRepository.findLockedAtHospital(invoiceId, hospitalId)
+            .orElseThrow(() -> new ResourceNotFoundException(missKey, missArg));
         if (episodeFee != null) {
-            episodeFee.lockVisitOf(invoiceId, actingScopeResolver.requirePinned());
+            episodeFee.requireSameVisit(visit, invoice);
         }
-        return requireTakesLines(billingInvoiceRepository
-            .findLockedAtHospital(invoiceId, actingScopeResolver.requirePinned())
-            .orElseThrow(() -> new ResourceNotFoundException(missKey, missArg)));
+        return requireTakesLines(invoice);
     }
 
     private UUID invoiceOf(UUID lineId) {

@@ -95,7 +95,7 @@ public class InvoiceLinePreAuthorisationService {
         }
         String number = InvoiceLinePreAuthorisations.normalise(rawNumber, InvoiceLinePreAuthorisations.FIELD);
         // The invoice's row lock, as every other write on its lines takes it first.
-        BillingInvoice invoice = invoiceRepository.findLockedById(invoiceId)
+        BillingInvoice invoice = invoiceRepository.findLockedAtHospital(invoiceId, hospitalId)
             .filter(found -> found.getHospital() != null && hospitalId.equals(found.getHospital().getId()))
             .orElseThrow(() -> new ResourceNotFoundException(INVOICE_NOT_FOUND, invoiceId));
         if (invoice.getStatus() == InvoiceStatus.CANCELLED) {
