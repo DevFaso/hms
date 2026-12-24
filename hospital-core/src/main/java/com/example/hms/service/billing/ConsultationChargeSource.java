@@ -100,10 +100,16 @@ public class ConsultationChargeSource implements VisitChargeSource {
      * the visit's date) on the hospital's clock.
      */
     private static List<PriceListSystemKey> tariffKeys(Visit visit) {
-        java.time.LocalDateTime arrived = visit.encounter().getArrivalTimestamp() != null
-            ? visit.encounter().getArrivalTimestamp() : visit.encounter().getEncounterDate();
-        return ConsultationTariffContext.keysFor(visit.encounter(), visit.tariffs().businessTime(arrived),
+        return tariffKeys(visit.encounter(), visit.tariffs()::businessTime,
             visit.tariffs().bookingKind(visit.encounter().getAppointment()));
+    }
+
+    /** One rule for the checkout and for the warning of unlinked prices ({@link PriceLinkGapsService}). */
+    static List<PriceListSystemKey> tariffKeys(com.example.hms.model.Encounter visit,
+            java.util.function.UnaryOperator<java.time.LocalDateTime> onTheHospitalsClock, String bookingKind) {
+        java.time.LocalDateTime arrived = visit.getArrivalTimestamp() != null
+            ? visit.getArrivalTimestamp() : visit.getEncounterDate();
+        return ConsultationTariffContext.keysFor(visit, onTheHospitalsClock.apply(arrived), bookingKind);
     }
 
     private static Optional<TariffResolver.Tariff> consultationTariff(Visit visit, List<PriceListSystemKey> keys) {

@@ -187,7 +187,8 @@ final class ComputedKeys {
             values("watch.status.", List.of("CONFIRMED", "RESOLVED")));
         r.put("com/example/hms/service/watch/WatchConsoleService.java|\"watch.column.\" + COLUMNS.get(column)",
             values("watch.column.", List.of("number", "function", "issue", "route",
-                "responseCode", "reference", "occurrences", "checks", "firstSeen", "lastSeen", "status")));
+                "responseCode", "reference", "occurrences", "checks", "firstSeen", "lastSeen", "status",
+                "pullRequest")));
         // The size and type refusals of an upload path: one pair of keys per UploadKind.
         r.put("com/example/hms/upload/UploadAdmission.java|kind.tooLargeKey()",
             values("", java.util.Arrays.stream(com.example.hms.upload.UploadKind.values())
@@ -603,6 +604,10 @@ final class ComputedKeys {
             "PrescriberPharmacyNotificationWriter.java|prescription.pharmacy.event.");
         site(r, d, "com/example/hms/service/pharmacy/PrescriberPharmacyNotificationWriter.java|static final String PARTIALLY_FILLED_SUBSTITUTED_KEY = KEY_PREFIX + \"PARTIALLY_FILLED_SUBSTITUTED\"",
             "PrescriberPharmacyNotificationWriter.java|prescription.pharmacy.event.");
+        site(r, d, "com/example/hms/service/pharmacy/PrescriberPharmacyNotificationWriter.java|static final String DISPENSED_SUBSTITUTED_REASON_KEY = KEY_PREFIX + \"DISPENSED_SUBSTITUTED_REASON\"",
+            "PrescriberPharmacyNotificationWriter.java|prescription.pharmacy.event.");
+        site(r, d, "com/example/hms/service/pharmacy/PrescriberPharmacyNotificationWriter.java|static final String PARTIALLY_FILLED_SUBSTITUTED_REASON_KEY = KEY_PREFIX + \"PARTIALLY_FILLED_SUBSTITUTED_REASON\"",
+            "PrescriberPharmacyNotificationWriter.java|prescription.pharmacy.event.");
         r.put("com/example/hms/service/pro/ProScreeningEscalationService.java|text.key()",
             new Open("a NotificationText built by the service; each NotificationText.of / key(...) call is a literal site of its own"));
         r.put("com/example/hms/service/pro/ProScreeningEscalationService.java|text.key() #2",
@@ -770,7 +775,8 @@ final class ComputedKeys {
             () -> prefixed("prescription.pharmacy.event.",
                 PrescriberPharmacyNotifier.NOTIFIED_EVENTS.stream().map(Enum::name).toList(), ""),
             values("prescription.pharmacy.event.", List.of("PARTNER_TIMED_OUT", "PARTNER_DISPENSED_WITHDRAWN",
-                "DISPENSED_SUBSTITUTED", "PARTIALLY_FILLED_SUBSTITUTED"))));
+                "DISPENSED_SUBSTITUTED", "PARTIALLY_FILLED_SUBSTITUTED", "DISPENSED_SUBSTITUTED_REASON",
+                "PARTIALLY_FILLED_SUBSTITUTED_REASON"))));
 
         // ---- per role ----------------------------------------------------------------------
         r.put("EmailServiceImpl.java|email.role.label.", () -> prefixed("email.role.label.", bareRoleCodes(), ""));

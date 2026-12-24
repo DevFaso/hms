@@ -3,6 +3,7 @@ package com.example.hms.service.billing.claim;
 import com.example.hms.enums.ClaimRefusalClass;
 import com.example.hms.enums.ClaimRefusalResolution;
 import com.example.hms.enums.ClaimWriteOffReason;
+import com.example.hms.enums.InsurerClaimBatchStatus;
 import com.example.hms.enums.InsurerPaymentMethod;
 import com.example.hms.enums.InvoiceStatus;
 import com.example.hms.exception.ClientSafeAccessDeniedException;
@@ -589,7 +590,18 @@ class InsurerClaimsPostgresIT {
 
         // Cancelled with a reason while the payer has not answered: the shares are open again and claimable.
         assertThatThrownBy(() -> batches.cancel(draft.getId(), " ")).isInstanceOf(FieldBusinessException.class);
-        assertThat(batches.cancel(draft.getId(), "Envoyé au mauvais organisme").getStatus()).isEqualTo("CANCELLED");
+        InsurerClaimBatchDTO cancelled = batches.cancel(draft.getId(), "Envoyé au mauvais organisme");
+        assertThat(cancelled.getStatus()).isEqualTo("CANCELLED");
+        // QA r117 M-06: the answer, the detail and the list say the same: the payer, what was asked, nothing due.
+        InsurerClaimBatchDTO listed = batches.list(List.of(InsurerClaimBatchStatus.CANCELLED), null, null, null)
+            .content().stream().filter(row -> row.getId().equals(draft.getId())).findFirst().orElseThrow();
+        for (InsurerClaimBatchDTO read : List.of(cancelled, batches.get(draft.getId()), listed)) {
+            assertThat(read.getPayerName()).isEqualTo(submitted.getPayerName()).isNotBlank();
+            assertThat(read.getClaimedTotal()).isEqualByComparingTo(submitted.getClaimedTotal()).isPositive();
+            assertThat(read.getOutstandingTotal()).isZero();
+        }
+        assertThat(cancelled.getLines()).isNotEmpty()
+            .allSatisfy(line -> assertThat(line.getOutstandingAmount()).isZero());
         assertThat(text("SELECT status FROM billing.invoice_payer_shares WHERE id = ?", sawadogo.share()))
             .isEqualTo("OPEN");
         assertThat(draft(payerP).getLines()).hasSize(3);

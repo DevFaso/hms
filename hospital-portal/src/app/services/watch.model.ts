@@ -1,12 +1,43 @@
 /** Mirrors WatchOverviewDTO / WatchFindingDTO (GET /super-admin/watch). */
-export type WatchAgentName = 'PHARMACY' | 'BILLING';
+export type WatchAgentName =
+  'PHARMACY' | 'BILLING' | 'PRESCRIBING' | 'LAB' | 'STAYS' | 'BLOOD_BANK' | 'SIGN_IN';
 export type WatchFunctionName =
-  'DISPENSING' | 'STOCK' | 'PHARMACY_SALES' | 'INVOICES' | 'CASH_DESK' | 'INSURER_CLAIMS';
+  | 'DISPENSING'
+  | 'STOCK'
+  | 'PHARMACY_SALES'
+  | 'INVOICES'
+  | 'CASH_DESK'
+  | 'INSURER_CLAIMS'
+  | 'PRESCRIPTIONS'
+  | 'REFILLS'
+  | 'MEDICINE_CHECKS'
+  | 'LAB_ORDERS'
+  | 'LAB_RESULTS'
+  | 'LAB_BENCH'
+  | 'ADMISSIONS'
+  | 'DISCHARGES'
+  | 'TRANSFERS'
+  | 'BLOOD_STOCK'
+  | 'BLOOD_REQUESTS'
+  | 'TRANSFUSIONS'
+  | 'SIGNING_IN'
+  | 'SECOND_STEP'
+  | 'ACCOUNT_ACCESS';
 export type WatchState = 'WORKING' | 'CHECKING' | 'ISSUE' | 'NOT_USED';
 export type WatchSeverity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 export type WatchFindingStatus = 'REPORTED' | 'CHECKING' | 'CONFIRMED' | 'DISMISSED' | 'RESOLVED';
 export type WatchRule =
-  'SERVER_ERROR' | 'SLOW_RESPONSE' | 'DISPENSE_WITHOUT_STOCK_MOVEMENT' | 'DUPLICATE_PAYMENT';
+  | 'SERVER_ERROR'
+  | 'DATABASE_REFUSAL'
+  | 'SLOW_RESPONSE'
+  | 'DISPENSE_WITHOUT_STOCK_MOVEMENT'
+  | 'DUPLICATE_PAYMENT'
+  | 'CHECK_FAILED'
+  | 'SIGNED_WITHOUT_SIGNATURE'
+  | 'CRITICAL_RESULT_WITHOUT_ALERT'
+  | 'CLOSED_STAY_HOLDS_BED'
+  | 'TRANSFUSION_WITHOUT_SAFEGUARD'
+  | 'LOCKOUT_BURST';
 
 export interface WatchFunctionState {
   agent: WatchAgentName;
@@ -32,6 +63,7 @@ export interface WatchFinding {
   firstSeenAt: string;
   lastSeenAt: string;
   decidedAt: string | null;
+  fixedInPullRequest: number | null;
 }
 
 export interface WatchOverview {

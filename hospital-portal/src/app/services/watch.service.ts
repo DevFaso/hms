@@ -18,7 +18,10 @@ export class WatchService {
     return this.http.get(`${BASE}/findings.xlsx`, { responseType: 'blob', observe: 'response' });
   }
 
-  resolve(id: string): Observable<WatchFinding> {
-    return this.http.post<WatchFinding>(`${BASE}/findings/${encodeURIComponent(id)}/resolve`, {});
+  /** `pullRequest`: the one that fixed it, null when none did. */
+  resolve(id: string, pullRequest: number | null): Observable<WatchFinding> {
+    return this.http.post<WatchFinding>(`${BASE}/findings/${encodeURIComponent(id)}/resolve`, {
+      pullRequest,
+    });
   }
 }

@@ -4801,6 +4801,34 @@ describe('PrescriptionsComponent — prescriber pharmacy visibility (G7/G10/G11)
 
   /* ── G11: the dispense and routing history ──────────────────── */
 
+  it('R117-D-12: the prescriber sees that a fill was a substitution, the product given and why', async () => {
+    const rx = makeRx({ status: 'DISPENSED' });
+    await setup({
+      list: [rx],
+      dispenses: of(
+        page([
+          makeDispense({
+            id: 'd-sub',
+            medicationName: 'Amoxicilline 500 mg comprimé',
+            substitution: true,
+            substitutionReason: 'Gélules en rupture',
+          }),
+          makeDispense({ id: 'd-plain' }),
+        ]),
+      ),
+      routings: of(page([])),
+    });
+
+    component.viewDetail(rx);
+    fixture.detectChanges();
+
+    const history = el('[data-testid="rx-dispense-history"]')!;
+    expect(history.querySelectorAll('[data-testid="rx-dispense-substitution"]').length).toBe(1);
+    const cell = history.querySelector('[data-testid="rx-dispense-substitution"]')!.closest('td')!;
+    expect(cell.textContent).toContain('Amoxicilline 500 mg comprimé');
+    expect(cell.textContent).toContain('Gélules en rupture');
+  });
+
   it('renders both histories in the detail panel for a prescriber', async () => {
     const rx = makeRx({ status: 'PARTNER_DISPENSED' });
     await setup({

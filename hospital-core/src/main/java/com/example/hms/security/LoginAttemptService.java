@@ -72,21 +72,48 @@ public class LoginAttemptService {
             return;
         }
         String identifierKey = identifierKey(username);
+        // One wrong password can lock the name and the account at once: that is one lock.
+        boolean lockedNow = false;
         if (usesIdentifierBucket(username) || key.equals(identifierKey)) {
-            logIfLocked(identifierKey, store.recordFailure(identifierKey, MAX_ATTEMPTS, WINDOW_MS, LOCK_DURATION_MS));
+            lockedNow = logIfLocked(identifierKey, store.recordFailure(identifierKey, MAX_ATTEMPTS, WINDOW_MS, LOCK_DURATION_MS));
         }
         if (!key.equals(identifierKey)) {
-            logIfLocked(key, store.recordFailure(key, MAX_ATTEMPTS, WINDOW_MS, LOCK_DURATION_MS));
+            lockedNow |= logIfLocked(key, store.recordFailure(key, MAX_ATTEMPTS, WINDOW_MS, LOCK_DURATION_MS));
+        }
+        if (lockedNow) {
+            tellLocked();
         }
     }
 
-    private static void logIfLocked(String key, int failures) {
+    /** Who is told of a lock; nobody when built outside Spring or where nobody listens. */
+    private AccountLockListener lockListener;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setLockListener(AccountLockListener lockListener) {
+        this.lockListener = lockListener;
+    }
+
+    /** Telling never costs the sign-in its answer: a listener that throws is logged. */
+    private void tellLocked() {
+        if (lockListener == null) {
+            return;
+        }
+        try {
+            lockListener.accountLocked();
+        } catch (RuntimeException ex) {
+            log.warn("[LOGIN-THROTTLE] lock listener threw {}", ex.getClass().getSimpleName());
+        }
+    }
+
+    /** Whether this failure is the one that locked: the later ones on a locked key lock nothing new. */
+    private static boolean logIfLocked(String key, int failures) {
         if (failures >= MAX_ATTEMPTS) {
             // The account id when there is one; never the typed name.
             log.warn("[LOGIN-THROTTLE] {} locked after {} failed attempts",
                 key.startsWith(USER_KEY_PREFIX) ? "Account " + key.substring(USER_KEY_PREFIX.length())
                     : "A sign-in identifier", failures);
         }
+        return failures == MAX_ATTEMPTS;
     }
 
     /** The outcome of {@link #checkPassword}. */
@@ -151,7 +178,10 @@ public class LoginAttemptService {
             store.clear(key);
             return PasswordCheck.ACCEPTED;
         }
-        logIfLocked(key, failures);
+        // A colleague's confirmation that locks is no account lock: the colleague still signs in.
+        if (logIfLocked(key, failures) && !key.startsWith(COLLEAGUE_KEY_PREFIX)) {
+            tellLocked();
+        }
         return failures >= MAX_ATTEMPTS ? PasswordCheck.REJECTED_NOW_LOCKED : PasswordCheck.REJECTED;
     }
 

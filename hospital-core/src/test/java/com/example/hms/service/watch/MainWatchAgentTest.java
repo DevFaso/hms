@@ -10,6 +10,7 @@ import com.example.hms.repository.watch.WatchFindingRepository;
 import com.example.hms.repository.watch.WatchFindingRepository.FillRow;
 import com.example.hms.repository.watch.WatchFindingRepository.MovementRow;
 import com.example.hms.repository.watch.WatchFindingRepository.PaymentRow;
+import com.example.hms.repository.watch.WatchFindingRepository.RecordRow;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,7 +40,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -62,6 +66,10 @@ class MainWatchAgentTest {
     private final List<MovementRow> movements = new ArrayList<>();
     private final List<PaymentRow> payments = new ArrayList<>();
     private final List<PaymentRow> sales = new ArrayList<>();
+    private final List<RecordRow> signedWithoutProof = new ArrayList<>();
+    private final List<RecordRow> unalerted = new ArrayList<>();
+    private final List<RecordRow> holdingABed = new ArrayList<>();
+    private final List<RecordRow> unsafeTransfusions = new ArrayList<>();
     private final MovingClock clock = new MovingClock();
     private WatchActivityLog activityLog;
     private MainWatchAgent mainAgent;
@@ -104,8 +112,20 @@ class MainWatchAgentTest {
         when(repository.pharmacyPayments(any(), any())).thenReturn(List.of());
         when(repository.counterSales(any(), any())).thenAnswer(call -> sales.stream()
             .filter(sale -> within(sale.createdAt(), call.getArgument(0), call.getArgument(1))).toList());
+        when(repository.signedWithoutSignature(any(), any())).thenAnswer(call -> signedWithoutProof.stream()
+            .filter(order -> within(order.at(), call.getArgument(0), call.getArgument(1))).toList());
+        when(repository.criticalResultsWithoutAlert(any(), any())).thenAnswer(call -> unalerted.stream()
+            .filter(result -> within(result.at(), call.getArgument(0), call.getArgument(1))).toList());
+        when(repository.closedStaysHoldingABed()).thenAnswer(call -> List.copyOf(holdingABed));
+        when(repository.transfusionsWithoutTheirSafeguards(any(), any())).thenAnswer(call -> unsafeTransfusions.stream()
+            .filter(given -> within(given.at(), call.getArgument(0), call.getArgument(1))).toList());
         mainAgent = new MainWatchAgent(List.of(new PharmacyWatchAgent(repository, activityLog, properties),
-            new BillingWatchAgent(repository, activityLog, properties)), repository, activityLog, properties, clock, transactions);
+            new BillingWatchAgent(repository, activityLog, properties),
+            new PrescribingWatchAgent(repository, activityLog, properties),
+            new LabWatchAgent(repository, activityLog, properties),
+            new StayWatchAgent(repository, activityLog, properties),
+            new BloodBankWatchAgent(repository, activityLog, properties),
+            new SignInWatchAgent(repository, activityLog, properties)), repository, activityLog, properties, clock, transactions);
     }
 
     private WatchFinding keep(WatchFinding finding) {
@@ -231,7 +251,90 @@ class MainWatchAgentTest {
         }
         roundAfter(31);
         assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CHECKING);
-        assertThat(activityLog.usesToday(WatchFunction.INVOICES)).isZero();
+        assertThat(activityLog.unsavedUses()).isEmpty();
+    }
+
+    @Test
+    void theSuccessesAreAddedToTheDaysCountOnce() {
+        request(200, 50);
+        request(200, 50);
+        request(403, 50);
+        mainAgent.saveUses();
+        verify(repository).addUses(LocalDateTime.now(clock).toLocalDate(), "INVOICES", 2);
+        assertThat(activityLog.unsavedUses()).isEmpty();
+
+        mainAgent.saveUses();
+        verify(repository, times(1)).addUses(any(), any(), anyInt());
+    }
+
+    @Test
+    void aBurstOfServerErrorsDoesNotPushOutTheOnlyDatabaseRefusal() {
+        clock.move(Duration.ofSeconds(1));
+        activityLog.note(WatchFunction.INVOICES, "POST", false, ROUTE, 500, WatchRule.SERVER_ERROR, 5);
+        activityLog.note(WatchFunction.INVOICES, "POST", false, ROUTE, 400, WatchRule.DATABASE_REFUSAL, 5);
+        for (int error = 0; error < WatchActivityLog.FAILURES_PER_ROUTE; error++) {
+            activityLog.note(WatchFunction.INVOICES, "POST", false, ROUTE, 500, WatchRule.SERVER_ERROR, 5);
+        }
+        roundAfter(5);
+
+        assertThat(saved).extracting(WatchFinding::getRule)
+            .containsExactlyInAnyOrder(WatchRule.SERVER_ERROR, WatchRule.DATABASE_REFUSAL);
+    }
+
+    /** The page reads the saved count and the unsaved one; a save that lands between the two reads is not counted twice. */
+    @Test
+    void theCountsAreNotSavedWhileTheyAreBeingRead() throws Exception {
+        request(200, 5);
+        java.util.concurrent.CountDownLatch reading = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        Thread reader = new Thread(() -> activityLog.whileUsesStand(() -> {
+            reading.countDown();
+            try {
+                release.await();
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+            return null;
+        }));
+        reader.start();
+        reading.await();
+        Thread saver = new Thread(mainAgent::saveUses);
+        saver.start();
+        saver.join(300);
+
+        assertThat(saver.isAlive()).as("the save waits for the read to end").isTrue();
+        verify(repository, never()).addUses(any(), any(), anyInt());
+        release.countDown();
+        saver.join(5000);
+        verify(repository).addUses(any(), eq("INVOICES"), eq(1));
+        assertThat(activityLog.unsavedUses()).isEmpty();
+    }
+
+    @Test
+    void successesThatCouldNotBeSavedWaitForTheNextRound() {
+        request(200, 50);
+        when(repository.addUses(any(), any(), anyInt())).thenThrow(new IllegalStateException("down")).thenReturn(1);
+        assertThatThrownBy(() -> mainAgent.saveUses()).isInstanceOf(IllegalStateException.class);
+
+        request(200, 50);
+        mainAgent.saveUses();
+        verify(repository).addUses(any(), eq("INVOICES"), eq(2));
+        assertThat(activityLog.unsavedUses()).isEmpty();
+    }
+
+    @Test
+    void aRecordTheDatabaseRefusesIsAnIssueOfItsOwnWithTheCodePeopleGot() {
+        clock.move(Duration.ofSeconds(1));
+        activityLog.note(WatchFunction.INVOICES, "POST", false, ROUTE, 400, WatchRule.DATABASE_REFUSAL, 50);
+        request("POST", false, 500, 50);
+        roundAfter(1);
+        roundAfter(31);
+
+        assertThat(saved).extracting(WatchFinding::getRule, WatchFinding::getResponseCode, WatchFinding::getSeverity,
+                WatchFinding::getStatus)
+            .containsExactlyInAnyOrder(
+                tuple(WatchRule.DATABASE_REFUSAL, 400, WatchSeverity.HIGH, WatchFindingStatus.CONFIRMED),
+                tuple(WatchRule.SERVER_ERROR, 500, WatchSeverity.HIGH, WatchFindingStatus.CONFIRMED));
     }
 
     @Test
@@ -563,6 +666,168 @@ class MainWatchAgentTest {
         assertThat(only().getReferenceId()).isEqualTo(sales.get(2).id());
         roundAfter(31);
         assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
+    }
+
+    @Test
+    void aSignatureWithoutItsProofIsConfirmedAndOneRepairedMeanwhileIsDismissed() {
+        UUID order = UUID.randomUUID();
+        signedWithoutProof.add(new RecordRow(order, LocalDateTime.now(clock)));
+        roundAfter(20);
+        assertThat(only().getRule()).isEqualTo(WatchRule.SIGNED_WITHOUT_SIGNATURE);
+        assertThat(only().getFunction()).isEqualTo(WatchFunction.PRESCRIPTIONS);
+        assertThat(only().getReferenceId()).isEqualTo(order);
+        roundAfter(31);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
+        assertThat(only().getSeverity()).isEqualTo(WatchSeverity.HIGH);
+
+        UUID repaired = UUID.randomUUID();
+        signedWithoutProof.add(new RecordRow(repaired, LocalDateTime.now(clock)));
+        roundAfter(20);
+        signedWithoutProof.removeIf(row -> row.id().equals(repaired));
+        roundAfter(31);
+        assertThat(saved).hasSize(2);
+        assertThat(saved.get(1).getStatus()).isEqualTo(WatchFindingStatus.DISMISSED);
+    }
+
+    @Test
+    void aMedicineCheckThatBrokeOnceIsConfirmedByItsCodeAndCountsAsNoUse() {
+        clock.move(Duration.ofSeconds(1));
+        activityLog.noteCheckFailed("adult-paracetamol");
+        roundAfter(5);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.REPORTED);
+        roundAfter(31);
+
+        WatchFinding finding = only();
+        assertThat(finding.getStatus()).as("one order written without its check is enough").isEqualTo(WatchFindingStatus.CONFIRMED);
+        assertThat(finding.getRule()).isEqualTo(WatchRule.CHECK_FAILED);
+        assertThat(finding.getFunction()).isEqualTo(WatchFunction.MEDICINE_CHECKS);
+        assertThat(finding.getSeverity()).isEqualTo(WatchSeverity.HIGH);
+        assertThat(finding.getHttpMethod()).isEqualTo("CHECK");
+        assertThat(finding.getRoute()).isEqualTo("adult-paracetamol");
+        assertThat(finding.getResponseCode()).as("no request was answered").isNull();
+        assertThat(activityLog.unsavedUses()).isEmpty();
+
+        clock.move(Duration.ofSeconds(1));
+        activityLog.noteCheckFailed("adult-paracetamol");
+        roundAfter(5);
+        assertThat(only().getOccurrences()).as("the same check again is the same issue").isEqualTo(2);
+    }
+
+    @Test
+    void aCriticalResultReleasedWithoutItsAlertIsCriticalAndOneAlertedMeanwhileIsDismissed() {
+        UUID result = UUID.randomUUID();
+        unalerted.add(new RecordRow(result, LocalDateTime.now(clock)));
+        roundAfter(20);
+        assertThat(only().getRule()).isEqualTo(WatchRule.CRITICAL_RESULT_WITHOUT_ALERT);
+        assertThat(only().getFunction()).isEqualTo(WatchFunction.LAB_RESULTS);
+        roundAfter(31);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
+        assertThat(only().getSeverity()).isEqualTo(WatchSeverity.CRITICAL);
+        assertThat(only().getReferenceId()).isEqualTo(result);
+
+        UUID late = UUID.randomUUID();
+        unalerted.add(new RecordRow(late, LocalDateTime.now(clock)));
+        roundAfter(20);
+        unalerted.removeIf(row -> row.id().equals(late));
+        roundAfter(31);
+        assertThat(saved.get(1).getStatus()).as("its alert was written meanwhile").isEqualTo(WatchFindingStatus.DISMISSED);
+    }
+
+    @Test
+    void aClosedStayThatStillHoldsItsBedIsConfirmedOnceHoweverLongItStays() {
+        UUID stay = UUID.randomUUID();
+        holdingABed.add(new RecordRow(stay, LocalDateTime.now(clock).minusDays(3)));
+        roundAfter(20);
+        assertThat(only().getRule()).isEqualTo(WatchRule.CLOSED_STAY_HOLDS_BED);
+        assertThat(only().getFunction()).isEqualTo(WatchFunction.DISCHARGES);
+        roundAfter(31);
+        assertThat(only().getStatus()).as("closed three days ago and still found").isEqualTo(WatchFindingStatus.CONFIRMED);
+        assertThat(only().getSeverity()).isEqualTo(WatchSeverity.HIGH);
+        roundAfter(31);
+        assertThat(saved).as("one stay is one finding").hasSize(1);
+
+        UUID released = UUID.randomUUID();
+        holdingABed.add(new RecordRow(released, LocalDateTime.now(clock)));
+        roundAfter(20);
+        holdingABed.removeIf(row -> row.id().equals(released));
+        roundAfter(31);
+        assertThat(saved.get(1).getStatus()).as("its bed was released meanwhile").isEqualTo(WatchFindingStatus.DISMISSED);
+    }
+
+    @Test
+    void aTransfusionWithoutItsSafeguardIsCriticalAndIsOneFinding() {
+        UUID transfusion = UUID.randomUUID();
+        unsafeTransfusions.add(new RecordRow(transfusion, LocalDateTime.now(clock)));
+        roundAfter(20);
+        assertThat(only().getRule()).isEqualTo(WatchRule.TRANSFUSION_WITHOUT_SAFEGUARD);
+        assertThat(only().getFunction()).isEqualTo(WatchFunction.TRANSFUSIONS);
+        roundAfter(31);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
+        assertThat(only().getSeverity()).isEqualTo(WatchSeverity.CRITICAL);
+        assertThat(only().getReferenceId()).isEqualTo(transfusion);
+        roundAfter(31);
+        assertThat(saved).as("one transfusion is one finding").hasSize(1);
+    }
+
+    @Test
+    void afewLockedAccountsAreOrdinaryAndABurstIsOneConfirmedIssue() {
+        for (int lock = 0; lock < SignInWatchAgent.BURST - 1; lock++) {
+            clock.move(Duration.ofSeconds(20));
+            activityLog.noteLock();
+        }
+        roundAfter(5);
+        assertThat(saved).as("people forget passwords").isEmpty();
+
+        clock.move(Duration.ofSeconds(20));
+        activityLog.noteLock();
+        roundAfter(5);
+        assertThat(only().getRule()).isEqualTo(WatchRule.LOCKOUT_BURST);
+        assertThat(only().getFunction()).isEqualTo(WatchFunction.SIGNING_IN);
+        assertThat(only().getRoute()).as("a count, never an account").isEqualTo("account-locks");
+        roundAfter(31);
+        assertThat(only().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
+        assertThat(only().getSeverity()).isEqualTo(WatchSeverity.HIGH);
+        roundAfter(31);
+        assertThat(only().getOccurrences()).as("the same locks read again add nothing").isEqualTo(1);
+
+        clock.move(Duration.ofSeconds(5));
+        activityLog.noteLock();
+        roundAfter(5);
+        assertThat(only().getOccurrences()).as("one more lock in the same burst").isEqualTo(2);
+
+        roundAfter(700);
+        assertThat(only().getOccurrences()).as("the burst is over").isEqualTo(2);
+    }
+
+    @Test
+    void aBurstThatWasOverBeforeTheRoundIsStillReported() {
+        for (int lock = 0; lock < SignInWatchAgent.BURST - 1; lock++) {
+            activityLog.noteLock();
+            clock.move(Duration.ofSeconds(30));
+        }
+        // The fifth lock just inside the ten minutes of the first; the round comes once the first has left them.
+        clock.move(SignInWatchAgent.BURST_WINDOW.minusSeconds(30L * (SignInWatchAgent.BURST - 1) + 5));
+        activityLog.noteLock();
+        roundAfter(10);
+
+        assertThat(only().getRule()).isEqualTo(WatchRule.LOCKOUT_BURST);
+    }
+
+    @Test
+    void everyLockThatGoesOnWithABurstBetweenTwoRoundsCounts() {
+        for (int lock = 0; lock < SignInWatchAgent.BURST; lock++) {
+            clock.move(Duration.ofSeconds(1));
+            activityLog.noteLock();
+        }
+        roundAfter(1);
+        assertThat(only().getOccurrences()).isEqualTo(1);
+
+        for (int lock = 0; lock < 3; lock++) {
+            clock.move(Duration.ofSeconds(1));
+            activityLog.noteLock();
+        }
+        roundAfter(1);
+        assertThat(only().getOccurrences()).as("three more accounts locked since the last round").isEqualTo(4);
     }
 
     private static final class MovingClock extends Clock {

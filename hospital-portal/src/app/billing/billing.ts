@@ -41,6 +41,7 @@ import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { actionRoles } from '../core/action-permissions';
+import { Subscription } from 'rxjs';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { CashSessionComponent } from './cash-session/cash-session.component';
 import { InvoiceRefundsComponent } from './refunds/invoice-refunds.component';
@@ -92,6 +93,7 @@ import {
 } from '../shared/mobile-money-operator';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
 import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 type BillingTab = 'all' | 'draft' | 'cancelled' | 'outstanding' | 'paid' | 'overdue';
 
@@ -139,6 +141,7 @@ const CANCELLED_ORDER_TYPES = ['LAB_ORDER', 'IMAGING_ORDER', 'PROCEDURE_ORDER', 
   selector: 'app-billing',
   standalone: true,
   imports: [
+    FormControlStyleDirective,
     NumberEntryDirective,
     DateFieldDirective,
     KeyLabelPipe,
@@ -636,7 +639,7 @@ export class BillingComponent implements OnInit {
       error: (err: HttpErrorResponse) => {
         this.adjustmentReversalSaving.set(false);
         this.toast.error(
-          err.error?.message ?? this.translate.instant('BILLING.ADJUSTMENT_REVERSAL_FAILED'),
+          refusalReason(err) ?? this.translate.instant('BILLING.ADJUSTMENT_REVERSAL_FAILED'),
         );
       },
     });
@@ -702,7 +705,7 @@ export class BillingComponent implements OnInit {
         error: (err: HttpErrorResponse) => {
           this.adjustmentSaving.set(false);
           this.toast.error(
-            err.error?.message ?? this.translate.instant('BILLING.ADJUSTMENT_FAILED'),
+            refusalReason(err) ?? this.translate.instant('BILLING.ADJUSTMENT_FAILED'),
           );
         },
       });
@@ -965,7 +968,7 @@ export class BillingComponent implements OnInit {
         }
         // QA D529: the stay already has an invoice. Billed twice only on purpose.
         if (!this.editing() && err.status === 409 && !this.form.supplementary) {
-          const why = err.error?.message ?? '';
+          const why = refusalReason(err) ?? '';
           // QA D1229: the in-app confirmation, never the browser's.
           void this.confirmService
             .ask({ titleKey: 'BILLING.SUPPLEMENTARY_CONFIRM', message: why })
@@ -1239,12 +1242,33 @@ export class BillingComponent implements OnInit {
     });
   }
 
+  /** The read of the open invoice; a later one replaces it. */
+  private detailRead?: Subscription;
+
+  /**
+   * QA r117 M-04 / M-09: a row of the list has neither the insurer's estimate nor the reason there is none: they are
+   * read when the invoice opens, as they are after each change. If the read fails, the row stays.
+   */
+  private readDetail(invoiceId: string): void {
+    this.detailRead?.unsubscribe();
+    this.detailRead = this.billingService.getInvoice(invoiceId).subscribe({
+      next: (updated) => {
+        if (this.selectedInvoice()?.id !== updated.id) return;
+        this.selectedInvoice.set(updated);
+        this.invoices.update((list) => list.map((i) => (i.id === updated.id ? updated : i)));
+        this.applyFilter();
+      },
+      error: () => undefined,
+    });
+  }
+
   viewInvoice(inv: BillingInvoiceResponse): void {
     // Review of #1729: another invoice (another patient's, often) on the same page: the previous
     // invoice's receipt or PDF still on its way is cancelled.
     if (this.documentSubjectId !== inv.id) this.documentContext.subjectChanged();
     this.documentSubjectId = inv.id;
     this.selectedInvoice.set(inv);
+    this.readDetail(inv.id);
     this.resetNewItem();
     if (this.canEditLines(inv)) this.ensurePriceList();
     this.loadItems(inv.id);
@@ -1274,7 +1298,37 @@ export class BillingComponent implements OnInit {
     );
   }
 
+  /** QA r117 M-04: nothing is claimed from an insurer before a draft is issued; its part is the estimate. */
+  payerPartIsEstimate(inv: BillingInvoiceResponse): boolean {
+    return inv.status === 'DRAFT' && (inv.estimatedInsuranceCoverageAmount ?? 0) > 0;
+  }
+
+  /** The insurer's part, as the list and the detail both show it. */
+  payerPart(inv: BillingInvoiceResponse): number {
+    return this.payerPartIsEstimate(inv)
+      ? (inv.estimatedInsuranceCoverageAmount ?? 0)
+      : inv.insuranceCoverageAmount;
+  }
+
+  /** What is left to the patient beside {@link payerPart}; null when it is not known. */
+  patientPart(inv: BillingInvoiceResponse): number | null {
+    return this.payerPartIsEstimate(inv)
+      ? Math.max(0, inv.totalAmount - this.payerPart(inv))
+      : (inv.patientResponsibilityAmount ?? null);
+  }
+
   /* ── Invoice lines ── */
+
+  /**
+   * QA r117 M-05: a line's reason says « prix modifié » only when its price differs from the price list's. A line
+   * added by hand at that price says why it was added; one the list does not price, why its price was typed.
+   */
+  lineReasonKey(item: InvoiceItemResponse): string {
+    if (!this.isTariffLine(item)) return 'BILLING.HAND_PRICE_REASON_VALUE';
+    return Number(item.tariffUnitPrice) === Number(item.unitPrice)
+      ? 'BILLING.ADDED_LINE_REASON_VALUE'
+      : 'BILLING.OVERRIDE_REASON_VALUE';
+  }
 
   /**
    * QA D4233 (r81): a pre-authorisation is offered only where an insurer is asked to pay the line and has not been
@@ -1440,7 +1494,7 @@ export class BillingComponent implements OnInit {
         error: (err: HttpErrorResponse) => {
           this.itemSaving.set(false);
           this.toast.error(
-            err.error?.message ?? this.translate.instant('BILLING.ITEM_SAVE_FAILED'),
+            refusalReason(err) ?? this.translate.instant('BILLING.ITEM_SAVE_FAILED'),
           );
         },
       });
@@ -1575,7 +1629,7 @@ export class BillingComponent implements OnInit {
         error: (err: HttpErrorResponse) => {
           this.itemSaving.set(false);
           this.toast.error(
-            err.error?.message ?? this.translate.instant('BILLING.ITEM_SAVE_FAILED'),
+            refusalReason(err) ?? this.translate.instant('BILLING.ITEM_SAVE_FAILED'),
           );
         },
       });
@@ -1634,7 +1688,7 @@ export class BillingComponent implements OnInit {
       },
       error: (err: HttpErrorResponse) => {
         this.itemSaving.set(false);
-        this.toast.error(err.error?.message ?? this.translate.instant('BILLING.ITEM_SAVE_FAILED'));
+        this.toast.error(refusalReason(err) ?? this.translate.instant('BILLING.ITEM_SAVE_FAILED'));
       },
     });
   }
@@ -1642,6 +1696,7 @@ export class BillingComponent implements OnInit {
   /** Re-read the invoice after a line change: the server recomputed its total. */
   private refreshSelected(invoiceId: string, focusLineId?: string): void {
     this.loadItems(invoiceId, focusLineId);
+    this.detailRead?.unsubscribe();
     this.billingService.getInvoice(invoiceId).subscribe({
       next: (updated) => {
         if (this.selectedInvoice()?.id === updated.id) this.selectedInvoice.set(updated);
@@ -1665,6 +1720,7 @@ export class BillingComponent implements OnInit {
   }
 
   private applyUpdated(updated: BillingInvoiceResponse): void {
+    this.detailRead?.unsubscribe();
     if (this.selectedInvoice()?.id === updated.id) this.selectedInvoice.set(updated);
     this.invoices.update((list) => list.map((i) => (i.id === updated.id ? updated : i)));
     this.refreshStats();
@@ -1684,7 +1740,7 @@ export class BillingComponent implements OnInit {
       },
       error: (err: HttpErrorResponse) => {
         this.paymentActionBusy.set(false);
-        this.toast.error(err.error?.message ?? this.translate.instant('BILLING.PAYMENT_FAILED'));
+        this.toast.error(refusalReason(err) ?? this.translate.instant('BILLING.PAYMENT_FAILED'));
       },
     });
   }
@@ -1755,7 +1811,7 @@ export class BillingComponent implements OnInit {
       },
       error: (err: HttpErrorResponse) => {
         this.paymentActionBusy.set(false);
-        this.toast.error(err.error?.message ?? this.translate.instant('BILLING.PAYMENT_FAILED'));
+        this.toast.error(refusalReason(err) ?? this.translate.instant('BILLING.PAYMENT_FAILED'));
       },
     });
   }
@@ -1930,7 +1986,7 @@ export class BillingComponent implements OnInit {
           this.toast.error(
             err.status === 503
               ? this.translate.instant('BILLING.EMAIL_UNAVAILABLE')
-              : (err.error?.message ?? this.translate.instant('BILLING.EMAIL_FAILED')),
+              : (refusalReason(err) ?? this.translate.instant('BILLING.EMAIL_FAILED')),
           );
         },
       });
@@ -2074,7 +2130,7 @@ export class BillingComponent implements OnInit {
             this.toast.warning(this.translate.instant(PAYMENT_OUTCOME_UNKNOWN_KEY));
           } else {
             this.toast.error(
-              err.error?.message ?? this.translate.instant('BILLING.PAYMENT_FAILED'),
+              refusalReason(err) ?? this.translate.instant('BILLING.PAYMENT_FAILED'),
             );
           }
           // QA D1466: a refusal may have credited the copay: the row must say what stands now.

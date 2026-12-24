@@ -14,6 +14,7 @@ import com.example.hms.model.Staff;
 import com.example.hms.model.User;
 import com.example.hms.model.UserRoleHospitalAssignment;
 import com.example.hms.model.labor.LaborEpisode;
+import com.example.hms.service.support.OpenStayRule;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -75,9 +76,11 @@ class OpenStayAfterLabourTransferTest {
     void itsOwnHospitalStillRefuses() {
         episode(LaborStatus.TRANSFERRED_OUT, admitted.plusHours(2));
 
-        assertThat(blockedAt(sending)).isTrue();
-        assertThat(admissions.existsOpenAdmissionAt(patient.getId(), sending.getId())).isTrue();
-        assertThat(admissions.existsOpenAdmissionAt(patient.getId(), receiving.getId())).isFalse();
+        assertThat(OpenStayRule.refusal(admissions, patient.getId(), sending.getId()))
+            .contains(OpenStayRule.Refusal.OPEN_HERE);
+        assertThat(OpenStayRule.refusal(admissions, patient.getId(), receiving.getId())).isEmpty();
+        assertThat(OpenStayRule.refusal(admissions, patient.getId(), hospital("T").getId()))
+            .contains(OpenStayRule.Refusal.OPEN_ELSEWHERE);
     }
 
     @Test
@@ -92,8 +95,82 @@ class OpenStayAfterLabourTransferTest {
         assertThat(blockedAt(receiving)).as("admitted where she is").isTrue();
     }
 
+    @Test
+    @DisplayName("the hospital she left reads its own open stay as one still to close, and only once she has left it")
+    void theSendingHospitalReadsTheStayItStillHasToClose() {
+        assertThat(leftAt(sending)).as("in no labour").isEmpty();
+        LaborEpisode episode = episode(LaborStatus.ACTIVE, null);
+        assertThat(leftAt(sending)).as("in labour there").isEmpty();
+
+        episode.setStatus(LaborStatus.TRANSFERRED_OUT);
+        episode.setTransferredAt(admitted.plusHours(2));
+        episode.setTransferHospital(receiving);
+        entities.flush();
+
+        assertThat(leftAt(sending)).singleElement().satisfies(row -> {
+            assertThat(row.patientId()).isEqualTo(patient.getId());
+            assertThat(row.destinationHospitalName()).isEqualTo(receiving.getName());
+            assertThat(row.leftAt()).isCloseTo(admitted.plusHours(2), org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.MILLIS));
+            assertThat(row.handedOver()).isTrue();
+            assertThat(row.bedHeld()).as("admitted without a bed").isFalse();
+        });
+        assertThat(leftAt(receiving)).as("the receiving hospital has none").isEmpty();
+        assertThat(OpenStayRule.leftInLabourAt(admissions, sending.getId(), UUID.randomUUID())).as("another patient").isEmpty();
+
+        episode.setStatus(LaborStatus.LEFT_WITHOUT_HANDOVER);
+        entities.flush();
+        assertThat(leftAt(sending)).singleElement().satisfies(row -> assertThat(row.handedOver()).isFalse());
+
+        // Review of #1800: the bed sentence is only said of a stay that holds one.
+        entities.getEntityManager().createQuery("UPDATE Admission a SET a.roomBed = '12-B' WHERE a.patient.id = :p")
+            .setParameter("p", patient.getId()).executeUpdate();
+        assertThat(leftAt(sending)).singleElement().satisfies(row -> assertThat(row.bedHeld()).isTrue());
+
+        episode.setTransferredAt(admitted.minusDays(400));
+        entities.flush();
+        assertThat(leftAt(sending)).as("a transfer before this stay").isEmpty();
+    }
+
+    /** Review of #1800: the chain table, through the entities. The same table runs on PostgreSQL. */
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.MethodSource("com.example.hms.repository.LabourChainTable#cases")
+    void whereTheLabourIsNowDecidesBothAnswers(LabourChainTable.Case scenario) {
+        Patient woman = entities.persist(Patient.builder().firstName("Synthetic").lastName("Chain")
+            .dateOfBirth(LocalDate.of(1990, 1, 1)).phoneNumberPrimary("chain-" + tag).user(user("chain"))
+            .hospitalId(sending.getId()).active(true).build());
+        java.util.Map<UUID, Hospital> hospitals = new java.util.HashMap<>();
+        LabourChainTable.World world = new LabourChainTable.World() {
+            @Override
+            public UUID hospital(String name) {
+                Hospital created = OpenStayAfterLabourTransferTest.this.hospital("T" + name);
+                hospitals.put(created.getId(), created);
+                return created.getId();
+            }
+
+            @Override
+            public void stay(UUID hospital, LocalDateTime admittedAt) {
+                OpenStayAfterLabourTransferTest.this.stay(woman, hospitals.get(hospital), admittedAt);
+            }
+
+            @Override
+            public UUID episode(UUID hospital, LaborStatus status, LocalDateTime admittedAt, LocalDateTime leftAt,
+                                UUID handedTo, UUID continues) {
+                return entities.persistAndFlush(LaborEpisode.builder().patient(woman).hospital(hospitals.get(hospital))
+                    .admittedAt(admittedAt).status(status).transferredAt(leftAt)
+                    .transferHospital(handedTo == null ? null : hospitals.get(handedTo))
+                    .transferredFrom(continues == null ? null : entities.find(LaborEpisode.class, continues))
+                    .build()).getId();
+            }
+        };
+        LabourChainTable.check(scenario, world, admissions, woman.getId());
+    }
+
+    private List<com.example.hms.payload.dto.StayLeftInLabourDTO> leftAt(Hospital hospital) {
+        return OpenStayRule.leftInLabourAt(admissions, hospital.getId(), patient.getId());
+    }
+
     private boolean blockedAt(Hospital hospital) {
-        return admissions.existsOpenAdmissionBlocking(patient.getId(), hospital.getId());
+        return OpenStayRule.refusal(admissions, patient.getId(), hospital.getId()).isPresent();
     }
 
     private Hospital hospital(String name) {
@@ -106,6 +183,10 @@ class OpenStayAfterLabourTransferTest {
     }
 
     private void stay(Hospital hospital) {
+        stay(patient, hospital, admitted);
+    }
+
+    private void stay(Patient patient, Hospital hospital, LocalDateTime admitted) {
         User doctor = user("doctor-" + hospital.getCode());
         Role role = entities.persist(Role.builder().name("Doctor " + hospital.getCode()).code("D-" + hospital.getCode()).build());
         UserRoleHospitalAssignment assignment = entities.persist(UserRoleHospitalAssignment.builder()

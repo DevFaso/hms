@@ -88,6 +88,7 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
     departments.getActiveDepartments.and.returnValue(of([{ id: 'd1', name: 'Médecine' }]));
     admissions = jasmine.createSpyObj('AdmissionService', [
       'getAll',
+      'leftInLabour',
       'create',
       'update',
       'delete',
@@ -95,6 +96,7 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
       'assignBed',
       'unassignBed',
     ]);
+    admissions.leftInLabour.and.returnValue(of([]));
     admissions.getAll.and.returnValue(
       of([adm(), adm({ id: 'a2', status: 'DISCHARGED', patientName: 'Moussa Diallo' })]),
     );
@@ -208,6 +210,7 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
   });
 
   it('reports a failed list load', () => {
+    admissions.leftInLabour.and.returnValue(of([]));
     admissions.getAll.and.returnValue(throwError(() => new Error('x')));
     const component = setup();
     component.load();
@@ -360,5 +363,39 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
       'acuity-low',
     ]);
     expect(Object.keys(component.acuityLabel).length).toBe(5);
+  });
+
+  it('re-test of R117-I-01: an open stay whose patient left in labour for another hospital is flagged in the list; a closed one is not', () => {
+    admissions.leftInLabour.and.returnValue(
+      of([
+        {
+          admissionId: 'a1',
+          patientId: 'p1',
+          destinationHospitalName: 'Hôpital B',
+          leftAt: '2026-08-20T09:00:00',
+          handedOver: true,
+          bedHeld: true,
+        },
+        // A row for a stay that is closed by the time the list is read is not shown as one to close.
+        {
+          admissionId: 'a2',
+          patientId: 'p2',
+          destinationHospitalName: 'Hôpital B',
+          leftAt: '2026-08-20T09:00:00',
+          handedOver: false,
+          bedHeld: false,
+        },
+      ]),
+    );
+    setup();
+    const fixture = TestBed.createComponent(AdmissionsComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const flag = el.querySelector('[data-testid="admission-left-in-labour-a1"]');
+    expect(flag?.textContent).toContain('ADMISSIONS.LEFT_IN_LABOUR.TRANSFERRED');
+    expect(flag?.textContent).toContain('ADMISSIONS.LEFT_IN_LABOUR.TO_CLOSE');
+    expect(el.querySelector('[data-testid="admission-left-in-labour-a2"]')).toBeNull();
+    expect(el.querySelectorAll('.stay-left-flag').length).toBe(1);
   });
 });

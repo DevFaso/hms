@@ -947,7 +947,24 @@
                           <td>
                             {{ d.dispensedAt ? (d.dispensedAt | serverTime | dateTime) : '—' }}
                           </td>
-                          <td>{{ d.medicationName || '—' }}</td>
+                          <td>
+                            {{ d.medicationName || '—' }}
+                            @if (d.substitution) {
+                              <!-- R117-D-12: the prescriber sees that another product was given, and why. -->
+                              <br /><span
+                                class="status-badge"
+                                data-testid="rx-dispense-substitution"
+                                >{{ 'PRESCRIPTIONS.HISTORY.SUBSTITUTED' | translate }}</span
+                              >
+                              @if (d.substitutionReason; as why) {
+                                {{ ' '
+                                }}<small>
+                                  {{ 'PRESCRIPTIONS.HISTORY.SUBSTITUTION_REASON' | translate
+                                  }}{{ 'COMMON.COLON' | translate }} {{ why }}</small
+                                >
+                              }
+                            }
+                          </td>
                           <td>
                             {{ d.quantityDispensed }} /
                             {{ d.quantityRequested | countUnit: d.unit }}
