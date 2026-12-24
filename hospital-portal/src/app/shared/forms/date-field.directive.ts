@@ -20,7 +20,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { LocalDayService } from '../local-day.service';
 import { holdDateSubmitGuard } from './date-submit-guard';
 import { dateFieldProblem, parseTypedDate, rangeBound, showDate } from './date-text';
-import { DATE_PAIR_CHANGE } from './date-time-pair';
+import { DATE_PAIR_CHANGE, tellPairOfWrite } from './date-time-pair';
 
 export { dateFieldProblem, parseTypedDate, showDate };
 
@@ -114,6 +114,7 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
     this.host.nativeElement.value = typeof value === 'string' ? showDate(value) : '';
     this.lastText = this.host.nativeElement.value;
     if (this.touched) this.render();
+    tellPairOfWrite(this.host.nativeElement);
   }
 
   registerOnChange(fn: (value: string) => void): void {
