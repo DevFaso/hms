@@ -34,7 +34,7 @@ got. "Mark as fixed" closes an issue and can name the pull request that fixed it
 there; it is in the Excel file. What failed before it opens no new one. A payment or a dispense is reported once only,
 so correct the record first; a dismissed payment is reported again only if it then repeats another one.
 
-How often each function worked today is kept in `platform.watch_uses` (V755): each server adds its own count at every
+How often each function worked today is kept in `platform.watch_uses` (V771): each server adds its own count at every
 round and when it stops, so a deployment no longer shows every function as unused.
 
 These are fixed rules. No AI model is called and nothing leaves the server. To find a duplicate, the payment rule compares
@@ -60,5 +60,5 @@ who paid, who recorded it and the reference typed; a finding keeps none of them,
 Install the version that brings V750 to V753 while the cash desk and the pharmacy are quiet: each builds an index, and
 waits for the payments or dispenses being saved while new ones wait behind it.
 
-Then set `WATCH_AGENTS_ENABLED=true` on the backend service. The tables (V745, V755) are already there; the page shows
+Then set `WATCH_AGENTS_ENABLED=true` on the backend service. The tables (V745, V771) are already there; the page shows
 that the agents are off until then.
