@@ -1253,6 +1253,66 @@ const DIALOGS: {
     },
   },
   {
+    // QA r117 M-02 / M-10: the unlinked prices, and a price opened under its own line.
+    label: '/billing/tarifs [prix à lier, prix ouvert] (r117)',
+    route: '/billing/tarifs',
+    focus: '[data-testid="price-list-detail"]',
+    role: 'ROLE_HOSPITAL_ADMIN',
+    seed: async (p) => {
+      const price = {
+        id: RECORD_ID,
+        hospitalId: TEST_ID,
+        code: 'CS-SPECIALISTE-NUIT',
+        label:
+          'Consultation spécialisée de nuit et des jours fériés, avec avis du médecin de garde',
+        category: 'CONSULTATION',
+        linkType: null,
+        linkKey: null,
+        active: true,
+        currentPrice: {
+          id: 'v1',
+          unitPrice: 1_250_000,
+          effectiveFrom: '2026-12-01',
+          status: 'IN_FORCE',
+          changeReason: 'Alignement sur la convention signée avec les organismes payeurs',
+          createdByName: LONG_NAME,
+          createdAt: '2026-12-01T08:00:00',
+        },
+      };
+      await p.route('**/api/billing/price-list**', (r) => {
+        const url = r.request().url();
+        if (url.includes('/link-gaps')) {
+          return r.fulfill({
+            json: [
+              {
+                linkType: 'SYSTEM',
+                linkKey: 'BED_DAY_OBSERVATION',
+                name: null,
+                uses: 12,
+                billedAs: 'BED_DAY',
+              },
+              {
+                linkType: 'PROCEDURE_CODE',
+                linkKey: null,
+                name: 'Suture d’une plaie profonde de l’avant-bras avec exploration sous anesthésie locale',
+                uses: 104,
+                billedAs: null,
+              },
+            ],
+          });
+        }
+        return r.fulfill({
+          json: url.includes(RECORD_ID) ? { ...price, history: [price.currentPrice] } : [price],
+        });
+      });
+    },
+    then: async (p) => {
+      await expect(p.locator('[data-testid="price-link-gap"]')).toHaveCount(2);
+      await p.locator('[data-testid="price-list-row-CS-SPECIALISTE-NUIT"] button').first().click();
+      await expect(p.locator('[data-testid="price-list-detail"]')).toBeVisible();
+    },
+  },
+  {
     label: '/billing/organismes [payer detail] (D2436)',
     route: '/billing/organismes',
     focus: '[data-testid="payers-terms-FORMULE-ESSENTIELLE-2026"]',

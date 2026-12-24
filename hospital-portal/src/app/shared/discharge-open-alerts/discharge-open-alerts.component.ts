@@ -17,6 +17,7 @@ import {
   DischargeService,
 } from '../../services/discharge.service';
 import { RevealOnShowDirective } from '../a11y/reveal-on-show.directive';
+import { PluralPipe } from '../i18n/plural';
 import { DateTimePipe } from '../pipes/date-time.pipe';
 import { ServerTimePipe } from '../pipes/server-time.pipe';
 
@@ -29,11 +30,24 @@ import { ServerTimePipe } from '../pipes/server-time.pipe';
  *
  * `refresh` moves when a discharge was refused: the list is read again (an alert raised or made worse meanwhile) and
  * brought into view.
+ *
+ * Re-test of R117 (F4, F5): the list was a 224 px box that scrolled on its own, with no count: of six alerts two
+ * showed, the oldest, and the box could be ticked without seeing the rest. The title and the confirmation now say how
+ * many there are, the whole list is laid out (the dialog scrolls, never a box inside it), the newest come first (the
+ * server's order) and the ones raised or made worse since the list was last read come before them, marked. The
+ * confirmation's refusal is written under the checkbox row, not between the box and its text.
  */
 @Component({
   selector: 'app-discharge-open-alerts',
   standalone: true,
-  imports: [FormsModule, TranslateModule, ServerTimePipe, DateTimePipe, RevealOnShowDirective],
+  imports: [
+    FormsModule,
+    TranslateModule,
+    ServerTimePipe,
+    DateTimePipe,
+    RevealOnShowDirective,
+    PluralPipe,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (alerts().length || failed()) {
@@ -44,15 +58,27 @@ import { ServerTimePipe } from '../pipes/server-time.pipe';
         data-testid="discharge-open-alerts"
         [appRevealOnShow]="answer()"
       >
-        <p id="discharge-open-alerts-title" class="open-alerts__title" role="alert">
-          {{
-            (failed() ? 'DISCHARGE.OPEN_ALERTS_FAILED' : 'DISCHARGE.OPEN_ALERTS_TITLE') | translate
-          }}
+        <p
+          id="discharge-open-alerts-title"
+          class="open-alerts__title"
+          role="alert"
+          data-testid="discharge-open-alerts-count"
+        >
+          @if (failed()) {
+            {{ 'DISCHARGE.OPEN_ALERTS_FAILED' | translate }}
+          } @else {
+            {{ 'DISCHARGE.OPEN_ALERTS_COUNT' | plural: alerts().length }}
+          }
         </p>
         @if (alerts().length) {
-          <ul>
+          <ul data-testid="discharge-open-alert-list">
             @for (alert of alerts(); track alert.key) {
-              <li data-testid="discharge-open-alert">
+              <li data-testid="discharge-open-alert" [class.open-alerts__new]="isNew(alert)">
+                @if (isNew(alert)) {
+                  <em class="open-alerts__new-mark" data-testid="discharge-open-alert-new">{{
+                    'DISCHARGE.OPEN_ALERTS_NEW' | translate
+                  }}</em>
+                }
                 @if (alert.label) {
                   <strong>{{ alert.label }}</strong>
                 }
@@ -67,7 +93,8 @@ import { ServerTimePipe } from '../pipes/server-time.pipe';
           </ul>
         }
         @if (!failed()) {
-          <label class="open-alerts__confirm" for="discharge-confirm-alerts">
+          <!-- checkbox-label: a refusal of this field is written after the row (shared/forms/invalid-fields). -->
+          <label class="open-alerts__confirm checkbox-label" for="discharge-confirm-alerts">
             <input
               type="checkbox"
               name="confirmedOpenAlerts"
@@ -78,7 +105,7 @@ import { ServerTimePipe } from '../pipes/server-time.pipe';
               [ngModel]="confirmed().length > 0"
               (ngModelChange)="confirm($event)"
             />
-            <span>{{ 'DISCHARGE.OPEN_ALERTS_CONFIRM' | translate }} *</span>
+            <span>{{ 'DISCHARGE.OPEN_ALERTS_CONFIRM' | plural: alerts().length }} *</span>
           </label>
         }
       </div>
@@ -99,11 +126,10 @@ import { ServerTimePipe } from '../pipes/server-time.pipe';
         margin: 0 0 8px;
         font-weight: 600;
       }
+      /* The whole list, at every width: never a box that scrolls inside the dialog. */
       ul {
         margin: 0 0 8px;
         padding-left: 1.2rem;
-        max-height: 14rem;
-        overflow-y: auto;
       }
       li {
         margin-bottom: 6px;
@@ -111,8 +137,16 @@ import { ServerTimePipe } from '../pipes/server-time.pipe';
       }
       li strong,
       li span,
-      li small {
+      li small,
+      li em {
         display: block;
+      }
+      .open-alerts__new-mark {
+        font-style: normal;
+        font-weight: 700;
+        text-transform: uppercase;
+        font-size: 0.75rem;
+        letter-spacing: 0.02em;
       }
       .open-alerts__confirm {
         display: flex;
@@ -121,6 +155,14 @@ import { ServerTimePipe } from '../pipes/server-time.pipe';
         min-height: 44px;
         font-weight: 600;
         cursor: pointer;
+      }
+      .open-alerts__confirm input {
+        flex: 0 0 auto;
+        margin-top: 3px;
+      }
+      .open-alerts__confirm span {
+        flex: 1 1 auto;
+        min-width: 0;
       }
     `,
   ],
@@ -136,6 +178,13 @@ export class DischargeOpenAlertsComponent {
 
   protected readonly alerts = signal<DischargeOpenAlert[]>([]);
   protected readonly failed = signal(false);
+  /** The alerts raised or made worse since the list was last read here; none on the first reading. */
+  private readonly fresh = signal<ReadonlySet<string>>(new Set());
+  /**
+   * The last list read for this discharge, and what it held. Kept apart from the list shown: a reading that found
+   * no alert is still a reading, and an alert raised after it is new (review of #1800).
+   */
+  private lastRead: { of: string; keys: ReadonlySet<string> } | null = null;
   /** Brought into view only as the answer to a refused discharge, never when the dialog opens. */
   protected readonly answer = signal<DischargeOpenAlert[] | null>(null);
 
@@ -147,7 +196,21 @@ export class DischargeOpenAlertsComponent {
       const read = untracked(() =>
         this.discharges.openAlerts(source, id).subscribe({
           next: (rows) => {
-            const open = rows ?? [];
+            const listed = rows ?? [];
+            // Raised or made worse since the list shown: first, and marked. Then the server's order, the newest first.
+            const of = `${source}:${id}`;
+            const before = this.lastRead?.of === of ? this.lastRead.keys : null;
+            const fresh = new Set(
+              before === null
+                ? []
+                : listed.filter((alert) => !before.has(alert.key)).map((alert) => alert.key),
+            );
+            this.lastRead = { of, keys: new Set(listed.map((alert) => alert.key)) };
+            const open = [
+              ...listed.filter((alert) => fresh.has(alert.key)),
+              ...listed.filter((alert) => !fresh.has(alert.key)),
+            ];
+            this.fresh.set(fresh);
             // What was confirmed is what was read: another alert asks again.
             const confirmed = new Set(this.confirmed());
             if (open.some((alert) => !confirmed.has(alert.key))) this.confirmed.set([]);
@@ -166,6 +229,10 @@ export class DischargeOpenAlertsComponent {
       );
       onCleanup(() => read.unsubscribe());
     });
+  }
+
+  protected isNew(alert: DischargeOpenAlert): boolean {
+    return this.fresh().has(alert.key);
   }
 
   protected confirm(ticked: boolean): void {

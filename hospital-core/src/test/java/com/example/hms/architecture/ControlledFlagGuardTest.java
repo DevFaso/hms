@@ -53,6 +53,8 @@ class ControlledFlagGuardTest {
         "a pharmacy fill's own recorded flag (an outside fill), not a prescription",
         "service/impl/MedicationHistoryServiceImpl.java", 1,
         "a pharmacy fill's own recorded flag (an outside fill), not a prescription",
+        "service/support/PatientSafeView.java", 1,
+        "copies the response flag PrescriptionMapper already resolved through the catalogue onto the patient's copy",
         "service/PatientRecordPdfService.java", 1,
         "a chart-review DTO whose flag ChartReviewServiceImpl already resolved through the catalogue");
 

@@ -59,6 +59,8 @@ export interface BillingInvoiceResponse {
   patientResponsibilityAmount: number;
   /** QA D2437: on a draft's detail, what the coverage would pay if it were issued now (an estimate). */
   estimatedInsuranceCoverageAmount?: number | null;
+  /** QA r117 M-09: on the detail, the insurer whose coverage has no plan, so the patient pays everything. */
+  insurerWithoutPlan?: string | null;
   /** Billing-money plan PR 7: the payers' shares (on GET by id), a rejected one with the payer's reason. */
   payerShares?: InvoicePayerShare[];
   status: InvoiceStatus;

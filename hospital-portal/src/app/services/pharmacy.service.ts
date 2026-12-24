@@ -404,6 +404,12 @@ export interface StockLotResponse {
   smallestPack?: number | null;
   /** R116-P5-03: the order is written in the pack this stock was converted from: units leaving per pack ordered. */
   unitsPerOrderedPack?: number | null;
+  /**
+   * R117-D-11: the order is written in a measured amount (« mL ») and this stock is counted in containers that
+   * state it (« flacon de 100 mL »): how much of the order's measure one container holds. The fill is typed in
+   * the order's measure and leaves in whole containers.
+   */
+  orderMeasurePerContainer?: number | null;
   /** R116-P5-03: how many units the stock's unit says one pack holds (« plaquette de 10 comprimés »). */
   unitsInPack?: number | null;
   createdAt: string;
@@ -1094,9 +1100,14 @@ export interface PharmacyPaymentResponse {
 /** QA D2310: quantity, unit price, record number, cashier and pharmacy of a pharmacy receipt. */
 export interface PharmacyReceiptDetails {
   medicationName?: string | null;
+  /** R117-D-12: the prescribed product a substituted fill was given in place of; `medicationName` is what left. */
+  substitutedFor?: string | null;
   quantity?: number | null;
   unit?: string | null;
-  /** QA D4186: the prices kept on the payment when it was taken; absent on a payment older than that. */
+  /**
+   * QA D4186: the prices kept on the payment when it was taken; absent on a payment older than that.
+   * RT-B-02: `unitPrice` is the price of one `unit` as printed, so quantity × unitPrice is the line total.
+   */
   unitPrice?: number | null;
   lineTotal?: number | null;
   /** QA D5040 (r83): the insurer's share recorded when the payment was taken; absent when the patient pays it all. */

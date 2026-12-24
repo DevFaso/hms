@@ -39,9 +39,11 @@ describe('AdmissionsComponent submit buttons say why they refuse (QA D1124)', ()
   function mount() {
     admissions = jasmine.createSpyObj<AdmissionService>('AdmissionService', [
       'getAll',
+      'leftInLabour',
       'assignBed',
       'discharge',
     ]);
+    admissions.leftInLabour.and.returnValue(of([]));
     admissions.getAll.and.returnValue(of([stay]));
     admissions.assignBed.and.returnValue(of(stay));
     admissions.discharge.and.returnValue(of(stay));
@@ -206,9 +208,10 @@ describe('AdmissionsComponent submit buttons say why they refuse (QA D1124)', ()
     dialog.querySelector<HTMLInputElement>('#discharge-confirm-alerts')!.click();
     fixture.detectChanges();
     discharge.click();
+    // Re-test of R117 (F4): the alert raised since the list was read is listed first.
     expect(admissions.discharge.calls.mostRecent().args[1]['confirmedOpenAlerts']).toEqual([
-      'al-1',
       'al-2',
+      'al-1',
     ]);
   });
 });

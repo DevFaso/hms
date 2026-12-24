@@ -212,6 +212,11 @@ describe('ClaimBatchDetailComponent (QA D3983)', () => {
     render(['ROLE_CLAIMS_REVIEWER'], draft);
 
     expect(host().querySelector('[data-testid="claim-batch-warnings"]')).not.toBeNull();
+    // QA r117 M-07: which point, and on which invoice.
+    const points = host().querySelectorAll('[data-testid="claim-batch-warning-list"] li');
+    expect(points.length).toBe(1);
+    expect(points[0].textContent).toContain('COVERAGE_NOT_VERIFIED');
+    expect(points[0].textContent).toContain('F-0007');
     // A share already on another bordereau is not offered.
     expect(host().querySelector('[data-testid="claim-share-add-share-2"]')).not.toBeNull();
     expect(host().querySelector('[data-testid="claim-share-add-share-3"]')).toBeNull();

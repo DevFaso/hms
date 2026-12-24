@@ -472,7 +472,8 @@ public class InsurerClaimBatchService {
         batchRepository.saveAndFlush(batch);
         access.audit(AuditEventType.INSURER_CLAIM_BATCH_CANCELLED, actor, batch.getId(), "Insurer claim cancelled",
             "batch", batch.getId());
-        return summaryOf(batch, null, Map.of());
+        // QA r117 M-06: as every other write answers, with the payer's name, the lines and the amounts.
+        return detailOf(batch);
     }
 
     /* ------------------------------------------------------------------ reads */
@@ -663,7 +664,9 @@ public class InsurerClaimBatchService {
             .rebilledTotal(sums != null ? sums.rebilled() : BigDecimal.ZERO)
             .writtenOffTotal(sums != null ? sums.writtenOff() : BigDecimal.ZERO)
             .writeOffPendingTotal(sums != null ? sums.writeOffPending() : BigDecimal.ZERO)
-            .outstandingTotal(sums != null ? sums.outstanding() : BigDecimal.ZERO)
+            // QA r117 M-06: what a cancelled bordereau asked is claimed again on another one: nothing is due on it.
+            .outstandingTotal(sums != null && batch.getStatus() != InsurerClaimBatchStatus.CANCELLED
+                ? sums.outstanding() : BigDecimal.ZERO)
             .cancelReason(batch.getCancelReason())
             .cancelledAt(batch.getCancelledAt())
             .build();
@@ -856,6 +859,7 @@ public class InsurerClaimBatchService {
 
     private static InsurerClaimLineDTO.InsurerClaimLineDTOBuilder amounts(InsurerClaimLine line,
                                                                           InsurerClaimBatch batch) {
+        boolean cancelled = batch != null && batch.getStatus() == InsurerClaimBatchStatus.CANCELLED;
         return InsurerClaimLineDTO.builder()
             .id(line.getId())
             .batchId(line.getBatchId())
@@ -870,7 +874,7 @@ public class InsurerClaimBatchService {
             .rebilledAmount(line.getRebilledAmount())
             .writtenOffAmount(line.getWrittenOffAmount())
             .writeOffPendingAmount(line.getWriteOffPendingAmount())
-            .outstandingAmount(line.outstandingAmount())
-            .availableAmount(line.availableAmount());
+            .outstandingAmount(cancelled ? BigDecimal.ZERO : line.outstandingAmount())
+            .availableAmount(cancelled ? BigDecimal.ZERO : line.availableAmount());
     }
 }

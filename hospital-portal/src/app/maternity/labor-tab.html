@@ -245,6 +245,35 @@
       </p>
     }
   </ng-template>
+  <!-- Re-test of R117-I-01 (F2): she left in labour for another hospital and this hospital's stay is still
+       open. Said whatever the episode shown below (the receiving hospital's, read only, while her labour goes on
+       there), with where the stay is closed. -->
+  @if (stayLeftOpen(); as left) {
+    <div class="view-section labor-stay-open" role="status" data-testid="labor-stay-still-open">
+      <h3 class="section-heading">{{ 'LABOR.TRANSFER.STAY_OPEN_TITLE' | translate }}</h3>
+      <p>
+        {{
+          (left.handedOver
+            ? 'LABOR.TRANSFER.STAY_OPEN_TRANSFERRED'
+            : 'LABOR.TRANSFER.STAY_OPEN_LEFT'
+          ) | translate: { hospital: left.destinationHospitalName || '—' }
+        }}
+        @if (left.leftAt) {
+          · {{ left.leftAt | serverTime | dateTime }}
+        }
+      </p>
+      <!-- Review of #1800: the bed is named only when the stay holds one. -->
+      <p data-testid="labor-stay-still-open-action">
+        {{
+          (left.bedHeld ? 'LABOR.TRANSFER.STAY_OPEN_ACTION_BED' : 'LABOR.TRANSFER.STAY_OPEN_ACTION')
+            | translate
+        }}
+      </p>
+      <a class="btn-secondary" routerLink="/admissions" data-testid="labor-stay-still-open-link">{{
+        'LABOR.TRANSFER.STAY_OPEN_LINK' | translate
+      }}</a>
+    </div>
+  }
   @if (activeEpisode() || latestEpisode(); as episode) {
     <ng-container
       [ngTemplateOutlet]="incomingHandover"
@@ -381,7 +410,10 @@
           · {{ episode.transferredAt | serverTime | dateTime }}
         }
       </p>
-      <p>{{ 'LABOR.TRANSFER.STAY_TO_CLOSE' | translate }}</p>
+      <!-- Only while it is not known whether a stay is open here: a known one is said above, a known none is not. -->
+      @if (stayLeftOpen() === undefined) {
+        <p data-testid="labor-stay-maybe-open">{{ 'LABOR.TRANSFER.STAY_TO_CLOSE' | translate }}</p>
+      }
       @if (episode.transferReason) {
         <p class="saved-note">
           <strong>{{ 'LABOR.TRANSFER.REASON' | translate }}{{ 'COMMON.COLON' | translate }}</strong>

@@ -23,8 +23,17 @@ import java.math.BigDecimal;
 public class PharmacyReceiptDetailsDTO {
 
     private final String medicationName;
+    /**
+     * R117-D-12: the prescribed product this fill was given in place of (a recorded substitution); absent for any
+     * other fill. {@link #medicationName} is the product handed over.
+     */
+    private final String substitutedFor;
     private final BigDecimal quantity;
     private final String unit;
+    /**
+     * The price of one {@link #unit} as printed: {@link #quantity} × this is {@link #lineTotal} (RT-B-02: a fill
+     * recorded in packs prints the price of one pack, not of one of the units the stock counts since).
+     */
     private final BigDecimal unitPrice;
     private final BigDecimal lineTotal;
     /** What the insurer bears of the line; absent when the patient pays it all. */

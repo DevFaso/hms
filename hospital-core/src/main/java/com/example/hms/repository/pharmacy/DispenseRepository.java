@@ -259,6 +259,13 @@ public interface DispenseRepository extends JpaRepository<Dispense, UUID> {
          + "AND d.status <> com.example.hms.enums.DispenseStatus.PENDING")
     List<String> findSubstitutedProductNames(@Param("prescriptionId") UUID prescriptionId);
 
+    /** R117-D-12: why those fills were substituted, as the pharmacist wrote it, for the same notice. */
+    @Query("SELECT DISTINCT d.substitutionReason FROM Dispense d WHERE d.prescription.id = :prescriptionId "
+         + "AND d.substitution = true AND d.substitutionReason IS NOT NULL "
+         + "AND d.status <> com.example.hms.enums.DispenseStatus.CANCELLED "
+         + "AND d.status <> com.example.hms.enums.DispenseStatus.PENDING")
+    List<String> findSubstitutionReasons(@Param("prescriptionId") UUID prescriptionId);
+
     /** The open preparations of a page of prescriptions, one query. */
     List<Dispense> findByPrescription_IdInAndStatus(Collection<UUID> prescriptionIds, DispenseStatus status);
 

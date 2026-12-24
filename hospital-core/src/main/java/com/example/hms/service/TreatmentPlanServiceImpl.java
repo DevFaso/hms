@@ -208,7 +208,9 @@ public class TreatmentPlanServiceImpl implements TreatmentPlanService {
     @Transactional(readOnly = true)
     public Page<TreatmentPlanResponseDTO> listForPortalPatient(UUID patientId, Pageable pageable) {
         return treatmentPlanRepository.findAllByPatientIdAndStatusIn(patientId, PATIENT_VISIBLE_STATUSES, pageable)
-            .map(treatmentPlanMapper::toResponseDTO);
+            .map(treatmentPlanMapper::toResponseDTO)
+            // The patient's own view: the plan, without the review exchange or staff record ids.
+            .map(com.example.hms.service.support.PatientSafeView::treatmentPlan);
     }
 
     /**
