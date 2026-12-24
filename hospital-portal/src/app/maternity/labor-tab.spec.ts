@@ -1702,6 +1702,7 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
     destinationHospitalName: 'Hôpital B',
     leftAt: '2026-08-20T09:00:00',
     handedOver: true,
+    bedHeld: false,
   };
   const transferredOut = (): LaborEpisodeResponse => ({
     ...episode('e1', 'TRANSFERRED_OUT'),
@@ -1784,8 +1785,19 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
     const banner = shown('labor-stay-still-open')!;
     expect(banner.textContent).toContain('LABOR.TRANSFER.STAY_OPEN_TITLE');
     expect(banner.textContent).toContain('LABOR.TRANSFER.STAY_OPEN_TRANSFERRED');
-    expect(banner.textContent).toContain('LABOR.TRANSFER.STAY_OPEN_ACTION');
+    // Review of #1800: admitted without a bed, so no bed is spoken of.
+    expect(shown('labor-stay-still-open-action')!.textContent!.trim()).toBe(
+      'LABOR.TRANSFER.STAY_OPEN_ACTION',
+    );
     expect(shown('labor-stay-still-open-link')!.getAttribute('href')).toBe('/admissions');
+  });
+
+  it('review of #1800: the bed is named only when the stay holds one', () => {
+    admissionSpy.leftInLabour.and.returnValue(of([{ ...left, bedHeld: true }]));
+    render([activeAtB(), transferredOut()]);
+    expect(shown('labor-stay-still-open-action')!.textContent!.trim()).toBe(
+      'LABOR.TRANSFER.STAY_OPEN_ACTION_BED',
+    );
   });
 
   it('an arrival without a handover is worded as such', () => {

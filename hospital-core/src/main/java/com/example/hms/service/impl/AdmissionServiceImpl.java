@@ -922,12 +922,8 @@ public class AdmissionServiceImpl implements AdmissionService {
         if (activeHospitalId == null) {
             return List.of();
         }
-        // The latest departure first: a stay she left twice is listed once, with the latest.
-        Set<UUID> listed = new java.util.HashSet<>();
-        return admissionRepository.findOpenStaysLeftInLabour(activeHospitalId).stream()
-            .filter(row -> patientId == null || patientId.equals(row.patientId()))
-            .filter(row -> listed.add(row.admissionId()))
-            .toList();
+        // Review of #1800: read on her whole transfer chain, so a woman who came back is not listed.
+        return com.example.hms.service.support.OpenStayRule.leftInLabourAt(admissionRepository, activeHospitalId, patientId);
     }
 
     @Override

@@ -523,7 +523,8 @@
       "STAY_OPEN_TITLE": "Her stay here is still open",
       "STAY_OPEN_TRANSFERRED": "Her labour was transferred to {{hospital}}",
       "STAY_OPEN_LEFT": "She arrived at {{hospital}} without a handover",
-      "STAY_OPEN_ACTION": "She is still admitted here and holds her bed until a doctor discharges her.",
+      "STAY_OPEN_ACTION": "She is still admitted here until a doctor discharges her.",
+      "STAY_OPEN_ACTION_BED": "She is still admitted here and her bed stays occupied until a doctor discharges her.",
       "STAY_OPEN_LINK": "Open the admissions to discharge her",
       "STAY_OPEN_TOAST": "Her stay here is still open: a doctor must discharge her.",
       "CLOSED_LEFT": "She arrived at {{hospital}} without a handover; that hospital took over her labour"

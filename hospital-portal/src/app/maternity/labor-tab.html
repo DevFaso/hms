@@ -262,7 +262,13 @@
           · {{ left.leftAt | serverTime | dateTime }}
         }
       </p>
-      <p>{{ 'LABOR.TRANSFER.STAY_OPEN_ACTION' | translate }}</p>
+      <!-- Review of #1800: the bed is named only when the stay holds one. -->
+      <p data-testid="labor-stay-still-open-action">
+        {{
+          (left.bedHeld ? 'LABOR.TRANSFER.STAY_OPEN_ACTION_BED' : 'LABOR.TRANSFER.STAY_OPEN_ACTION')
+            | translate
+        }}
+      </p>
       <a class="btn-secondary" routerLink="/admissions" data-testid="labor-stay-still-open-link">{{
         'LABOR.TRANSFER.STAY_OPEN_LINK' | translate
       }}</a>

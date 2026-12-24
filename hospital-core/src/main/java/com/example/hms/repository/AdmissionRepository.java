@@ -202,56 +202,45 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     Optional<Admission> findCurrentAdmissionByPatient(@Param("patientId") UUID patientId);
 
     /**
-     * QA D304: a patient holds at most one open stay. Every status that is not
-     * closed counts (PENDING, ACTIVE, ON_LEAVE, AWAITING_DISCHARGE).
-     *
-     * <p>QA R117-I-01: except, for an admission at {@code hospitalId}, the stay of another hospital she has left in
-     * labour for {@code hospitalId}: its labour episode was handed over to this hospital, or closed by it on her
-     * arrival, since that stay began. That hospital still has its stay to close; the woman in labour is admitted
-     * where she is, and nowhere else.
-     *
-     * <p>Re-test of R117-I-01: the same holds one hospital further. Transferred from A to B and then from B to C, she
-     * is admitted at C although A's stay is open too: A's episode left since that stay began (it names B), and C
-     * holds an episode it received by transfer after that. A hospital that received nothing is still refused.
-     *
-     * <p>The database only refuses a second open stay at the SAME hospital (V771): callers take the patient row
-     * lock first ({@code OpenStayRule}).
+     * QA D304: a patient holds at most one open stay. Every status that is not closed counts (PENDING, ACTIVE,
+     * ON_LEAVE, AWAITING_DISCHARGE). These are her open stays, at every hospital; which of them refuses an
+     * admission is {@code OpenStayRule}'s, read with {@link #findLabourEpisodeLinks} (QA R117-I-01: not the stay
+     * she left in labour for the admitting hospital). The database only refuses a second open stay at the SAME
+     * hospital (V771): callers take the patient row lock first.
      */
     @Query("""
-        SELECT COUNT(a) > 0 FROM Admission a WHERE a.patient.id = :patientId
-        AND a.status IN ('PENDING', 'ACTIVE', 'ON_LEAVE', 'AWAITING_DISCHARGE')
-        AND (a.hospital.id = :hospitalId OR NOT EXISTS (
-            SELECT e.id FROM LaborEpisode e WHERE e.patient.id = a.patient.id AND e.hospital.id = a.hospital.id
-            AND e.status IN ('TRANSFERRED_OUT', 'LEFT_WITHOUT_HANDOVER')
-            AND e.transferredAt >= a.admissionDateTime
-            AND (e.transferHospital.id = :hospitalId OR EXISTS (
-                SELECT r.id FROM LaborEpisode r WHERE r.patient.id = a.patient.id AND r.hospital.id = :hospitalId
-                AND r.transferredFrom IS NOT NULL AND r.admittedAt >= e.transferredAt))))
+        SELECT new com.example.hms.payload.dto.OpenStayRow(a.id, a.patient.id, a.hospital.id, a.admissionDateTime, a.roomBed, b.id)
+        FROM Admission a LEFT JOIN a.bed b
+        WHERE a.patient.id = :patientId AND a.status IN ('PENDING', 'ACTIVE', 'ON_LEAVE', 'AWAITING_DISCHARGE')
     """)
-    boolean existsOpenAdmissionBlocking(@Param("patientId") UUID patientId, @Param("hospitalId") UUID hospitalId);
+    List<com.example.hms.payload.dto.OpenStayRow> findOpenStayRowsOfPatient(@Param("patientId") UUID patientId);
 
     /**
-     * Re-test of QA R117-I-01: the open stays of a hospital whose patient has left in labour for another hospital
-     * since the stay began, the latest departure first. The same episode test as
-     * {@link #existsOpenAdmissionBlocking}, read from the sending hospital's side: these are the stays it still has
-     * to close.
+     * Re-test of QA R117-I-01: the open stays of a hospital whose patient has a labour episode there that went on
+     * to another hospital since the stay began. Candidates only: whether she is still away is read from her whole
+     * chain ({@code LabourWhereabouts}), she may have come back.
      */
     @Query("""
-        SELECT new com.example.hms.payload.dto.StayLeftInLabourDTO(a.id, a.patient.id, h.name, e.transferredAt, e.status)
-        FROM LaborEpisode e JOIN Admission a ON a.patient.id = e.patient.id AND a.hospital.id = e.hospital.id
-        LEFT JOIN e.transferHospital h
-        WHERE e.hospital.id = :hospitalId
-        AND a.status IN ('PENDING', 'ACTIVE', 'ON_LEAVE', 'AWAITING_DISCHARGE')
-        AND e.status IN ('TRANSFERRED_OUT', 'LEFT_WITHOUT_HANDOVER')
-        AND e.transferredAt >= a.admissionDateTime
-        ORDER BY e.transferredAt DESC
+        SELECT new com.example.hms.payload.dto.OpenStayRow(a.id, a.patient.id, a.hospital.id, a.admissionDateTime, a.roomBed, b.id)
+        FROM Admission a LEFT JOIN a.bed b
+        WHERE a.hospital.id = :hospitalId AND a.status IN ('PENDING', 'ACTIVE', 'ON_LEAVE', 'AWAITING_DISCHARGE')
+        AND EXISTS (SELECT e.id FROM LaborEpisode e WHERE e.patient.id = a.patient.id AND e.hospital.id = a.hospital.id
+            AND e.status IN ('TRANSFERRED_OUT', 'LEFT_WITHOUT_HANDOVER') AND e.transferredAt >= a.admissionDateTime)
     """)
-    List<com.example.hms.payload.dto.StayLeftInLabourDTO> findOpenStaysLeftInLabour(@Param("hospitalId") UUID hospitalId);
+    List<com.example.hms.payload.dto.OpenStayRow> findOpenStayRowsWithALabourDeparture(@Param("hospitalId") UUID hospitalId);
 
-    /** Whether the stay that refuses the admission is this hospital's own, which it can close itself. */
-    @Query("SELECT COUNT(a) > 0 FROM Admission a WHERE a.patient.id = :patientId AND a.hospital.id = :hospitalId "
-        + "AND a.status IN ('PENDING', 'ACTIVE', 'ON_LEAVE', 'AWAITING_DISCHARGE')")
-    boolean existsOpenAdmissionAt(@Param("patientId") UUID patientId, @Param("hospitalId") UUID hospitalId);
+    /**
+     * Every labour episode of the patients, at every hospital, as links of their transfer chains. The chain is read
+     * from the episodes' own columns (where it was handed to, which episode it continues); only the name is joined.
+     */
+    @Query("""
+        SELECT new com.example.hms.payload.dto.LabourEpisodeLink(e.id, e.patient.id, e.hospital.id, e.status,
+            e.admittedAt, e.transferredAt, e.transferHospital.id, th.name, e.transferredFrom.id)
+        FROM LaborEpisode e LEFT JOIN e.transferHospital th
+        WHERE e.patient.id IN :patientIds
+    """)
+    List<com.example.hms.payload.dto.LabourEpisodeLink> findLabourEpisodeLinks(
+        @Param("patientIds") java.util.Collection<UUID> patientIds);
 
     /**
      * Count active admissions by hospital

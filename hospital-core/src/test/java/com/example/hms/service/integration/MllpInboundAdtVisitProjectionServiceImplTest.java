@@ -534,7 +534,9 @@ class MllpInboundAdtVisitProjectionServiceImplTest {
             .thenReturn(Optional.of(staff(config.getAdmittingProviderId())));
         when(departmentRepository.findById(config.getDepartmentId()))
             .thenReturn(Optional.of(department(config.getDepartmentId())));
-        when(admissionRepository.existsOpenAdmissionBlocking(patient.getId(), hospital.getId())).thenReturn(true);
+        when(admissionRepository.findOpenStayRowsOfPatient(patient.getId())).thenReturn(java.util.List.of(
+            new com.example.hms.payload.dto.OpenStayRow(UUID.randomUUID(), patient.getId(), hospital.getId(),
+                java.time.LocalDateTime.now().minusDays(1), false)));
 
         VisitProjectionResult result = service.projectVisit(
             adt("A01", "V-AC-9"), patient, hospital, "REG", "HOSP1", "MSG-AC-9");
@@ -545,7 +547,7 @@ class MllpInboundAdtVisitProjectionServiceImplTest {
         // QA R117-I-01: the check runs under the patient row lock on this path too.
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(patientRepository, admissionRepository);
         order.verify(patientRepository).lockByIdUnscoped(patient.getId());
-        order.verify(admissionRepository).existsOpenAdmissionBlocking(patient.getId(), hospital.getId());
+        order.verify(admissionRepository).findOpenStayRowsOfPatient(patient.getId());
     }
 
     @Test

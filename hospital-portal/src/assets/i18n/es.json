@@ -523,7 +523,8 @@
       "STAY_OPEN_TITLE": "Su ingreso aquí sigue abierto",
       "STAY_OPEN_TRANSFERRED": "Su trabajo de parto fue trasladado a {{hospital}}",
       "STAY_OPEN_LEFT": "Llegó a {{hospital}} sin traspaso",
-      "STAY_OPEN_ACTION": "Sigue ingresada aquí y ocupa su cama hasta que un médico le dé el alta.",
+      "STAY_OPEN_ACTION": "Sigue ingresada aquí hasta que un médico le dé el alta.",
+      "STAY_OPEN_ACTION_BED": "Sigue ingresada aquí y su cama sigue ocupada hasta que un médico le dé el alta.",
       "STAY_OPEN_LINK": "Abrir los ingresos para dar el alta",
       "STAY_OPEN_TOAST": "Su ingreso aquí sigue abierto: un médico debe dar el alta.",
       "CLOSED_LEFT": "Llegó a {{hospital}} sin traspaso; ese hospital asumió su trabajo de parto"

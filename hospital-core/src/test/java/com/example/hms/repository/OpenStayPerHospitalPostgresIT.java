@@ -189,6 +189,64 @@ class OpenStayPerHospitalPostgresIT {
         assertThat(openStays()).isOne();
     }
 
+    // ── where the labour is now (review of #1800) ───────────────────────────
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.MethodSource("com.example.hms.repository.LabourChainTable#cases")
+    @DisplayName("the chain table on PostgreSQL: the hospital that holds the labour admits, the one she left is told")
+    void whereTheLabourIsNowDecidesBothAnswers(LabourChainTable.Case scenario) {
+        LabourChainTable.World world = new LabourChainTable.World() {
+            @Override
+            public UUID hospital(String name) {
+                return UUID.randomUUID();
+            }
+
+            @Override
+            public void stay(UUID hospital, java.time.LocalDateTime admittedAt) {
+                OpenStayPerHospitalPostgresIT.this.stay(hospital, "ACTIVE", admittedAt);
+            }
+
+            @Override
+            public UUID episode(UUID hospital, com.example.hms.enums.LaborStatus status, java.time.LocalDateTime admittedAt,
+                                java.time.LocalDateTime leftAt, UUID handedTo, UUID continues) {
+                UUID id = UUID.randomUUID();
+                Map<String, Object> values = new LinkedHashMap<>();
+                values.put("id", id);
+                values.put("patient_id", patient);
+                values.put("hospital_id", hospital);
+                values.put("status", status.name());
+                values.put("admitted_at", java.sql.Timestamp.valueOf(admittedAt));
+                if (leftAt != null) {
+                    values.put("transferred_at", java.sql.Timestamp.valueOf(leftAt));
+                    values.put("transfer_hospital_id", handedTo);
+                }
+                if (continues != null) {
+                    values.put("transferred_from_episode_id", continues);
+                }
+                insert("clinical", "labor_episodes", values);
+                return id;
+            }
+        };
+        LabourChainTable.check(scenario, world, admissions, patient);
+    }
+
+    @Test
+    @DisplayName("A→B→C→D on PostgreSQL, under the lock: D's admission is stored, B's and C's are refused and store nothing")
+    void onlyTheEndOfTheChainStoresAStay() {
+        UUID fourth = UUID.randomUUID();
+        stay(sending, "ACTIVE");
+        UUID a = episode(sending, "TRANSFERRED_OUT", receiving, null);
+        UUID b = episode(receiving, "TRANSFERRED_OUT", third, a);
+        UUID c = episode(third, "TRANSFERRED_OUT", fourth, b);
+        episode(fourth, "ACTIVE", null, c);
+
+        assertThat(admit(receiving)).contains(OpenStayRule.Refusal.OPEN_ELSEWHERE);
+        assertThat(admit(third)).contains(OpenStayRule.Refusal.OPEN_ELSEWHERE);
+        assertThat(openStays()).isOne();
+        assertThat(admit(fourth)).isEmpty();
+        assertThat(openStays()).isEqualTo(2);
+    }
+
     // ── V771 on existing data ───────────────────────────────────────────────
 
     @Test
@@ -284,6 +342,10 @@ class OpenStayPerHospitalPostgresIT {
     }
 
     private UUID stay(UUID hospital, String status) {
+        return stay(hospital, status, java.time.LocalDateTime.now().minusHours(6));
+    }
+
+    private UUID stay(UUID hospital, String status, java.time.LocalDateTime admittedAt) {
         UUID id = UUID.randomUUID();
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("id", id);
@@ -292,7 +354,7 @@ class OpenStayPerHospitalPostgresIT {
         values.put("status", status);
         values.put("admission_type", "LABOR_DELIVERY");
         values.put("acuity_level", "LEVEL_1_MINIMAL");
-        values.put("admission_date_time", java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().minusHours(6)));
+        values.put("admission_date_time", java.sql.Timestamp.valueOf(admittedAt));
         insert("public", "admissions", values);
         return id;
     }

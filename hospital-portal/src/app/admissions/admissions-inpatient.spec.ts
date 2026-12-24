@@ -374,6 +374,7 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
           destinationHospitalName: 'Hôpital B',
           leftAt: '2026-08-20T09:00:00',
           handedOver: true,
+          bedHeld: true,
         },
         // A row for a stay that is closed by the time the list is read is not shown as one to close.
         {
@@ -382,6 +383,7 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
           destinationHospitalName: 'Hôpital B',
           leftAt: '2026-08-20T09:00:00',
           handedOver: false,
+          bedHeld: false,
         },
       ]),
     );

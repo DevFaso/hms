@@ -523,7 +523,8 @@
       "STAY_OPEN_TITLE": "Son séjour ici est toujours ouvert",
       "STAY_OPEN_TRANSFERRED": "Son travail a été transféré vers {{hospital}}",
       "STAY_OPEN_LEFT": "Elle est arrivée à {{hospital}} sans transmission",
-      "STAY_OPEN_ACTION": "Elle reste hospitalisée ici et occupe son lit tant qu’un médecin n’a pas prononcé sa sortie.",
+      "STAY_OPEN_ACTION": "Elle reste hospitalisée ici tant qu’un médecin n’a pas prononcé sa sortie.",
+      "STAY_OPEN_ACTION_BED": "Elle reste hospitalisée ici et son lit reste occupé tant qu’un médecin n’a pas prononcé sa sortie.",
       "STAY_OPEN_LINK": "Ouvrir les hospitalisations pour prononcer la sortie",
       "STAY_OPEN_TOAST": "Son séjour ici reste ouvert : un médecin doit prononcer la sortie.",
       "CLOSED_LEFT": "Elle est arrivée à {{hospital}} sans transmission ; cet hôpital a repris son travail"

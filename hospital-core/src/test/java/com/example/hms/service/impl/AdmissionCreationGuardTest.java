@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * QA D304 / D800: a patient holds at most one open stay. The rule is a check
  * ({@code OpenStayRule.refusalUnderPatientLock}: the patient row lock, then
- * {@code AdmissionRepository.existsOpenAdmissionBlocking}) in each code path
+ * the patient's open stays, {@code AdmissionRepository.findOpenStayRowsOfPatient}) in each code path
  * that opens a stay, so this guard finds those paths in the bytecode and
  * fails when one appears without the check:
  * <ul>
@@ -51,6 +51,7 @@ class AdmissionCreationGuardTest {
     private static final String ADMISSION_REPOSITORY = "com/example/hms/repository/AdmissionRepository";
     private static final String PATIENT_REPOSITORY = "com/example/hms/repository/PatientRepository";
     private static final String OPEN_STAY_RULE = "com/example/hms/service/support/OpenStayRule";
+    private static final String OPEN_STAYS_READ = "#findOpenStayRowsOfPatient";
     private static final Set<String> OPEN_STATUSES = Set.of("PENDING", "ACTIVE", "ON_LEAVE", "AWAITING_DISCHARGE");
 
     /** The classes that open a stay, each with the one-open-stay check. */
@@ -87,7 +88,7 @@ class AdmissionCreationGuardTest {
         }
         assertThat(usage.get("OpenStayRule").calls())
             .as("the shared rule locks the patient row and runs the open-stay check")
-            .contains(PATIENT_REPOSITORY + "#lockByIdUnscoped", ADMISSION_REPOSITORY + "#existsOpenAdmissionBlocking");
+            .contains(PATIENT_REPOSITORY + "#lockByIdUnscoped", ADMISSION_REPOSITORY + OPEN_STAYS_READ);
     }
 
     @Test
@@ -113,9 +114,12 @@ class AdmissionCreationGuardTest {
     void noCreatorChecksWithoutThePatientLock() throws IOException {
         Map<String, Usage> usage = scan();
         for (String creator : CREATORS) {
-            assertThat(usage.get(creator).calls())
+            Set<String> calls = usage.get(creator).calls();
+            // A creator that was not scanned would pass the next line with nothing in it.
+            assertThat(calls).as(creator + " was scanned").isNotEmpty();
+            assertThat(calls)
                 .as(creator + " goes through OpenStayRule, which takes the lock first")
-                .doesNotContain(ADMISSION_REPOSITORY + "#existsOpenAdmissionBlocking");
+                .doesNotContain(ADMISSION_REPOSITORY + OPEN_STAYS_READ, OPEN_STAY_RULE + "#refusal");
         }
     }
 

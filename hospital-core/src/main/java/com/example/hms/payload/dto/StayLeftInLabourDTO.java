@@ -1,7 +1,5 @@
 package com.example.hms.payload.dto;
 
-import com.example.hms.enums.LaborStatus;
-
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -15,13 +13,8 @@ import java.util.UUID;
  * @param destinationHospitalName where her labour went, as the labour tab already names it
  * @param leftAt                  when her episode here closed
  * @param handedOver              true for a transfer with a handover, false when she arrived there without one
+ * @param bedHeld                 whether the stay still holds a bed here (a bed of the board, or a typed room)
  */
 public record StayLeftInLabourDTO(UUID admissionId, UUID patientId, String destinationHospitalName,
-                                  LocalDateTime leftAt, boolean handedOver) {
-
-    /** For the repository's projection. */
-    public StayLeftInLabourDTO(UUID admissionId, UUID patientId, String destinationHospitalName,
-                               LocalDateTime leftAt, LaborStatus status) {
-        this(admissionId, patientId, destinationHospitalName, leftAt, status == LaborStatus.TRANSFERRED_OUT);
-    }
+                                  LocalDateTime leftAt, boolean handedOver, boolean bedHeld) {
 }

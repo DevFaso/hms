@@ -137,6 +137,8 @@ export interface StayLeftInLabour {
   leftAt: string | null;
   /** A transfer with a handover; false when she arrived there without one. */
   handedOver: boolean;
+  /** The stay still holds a bed here (a bed of the board, or a room typed at admission). */
+  bedHeld: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
