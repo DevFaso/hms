@@ -29,6 +29,7 @@ class PrescriptionMapperStrengthConflictTest {
     private MedicationCatalogItemRepository catalog;
     private PrescriptionMapper mapper;
     private MedicationCatalogItem tablet;
+    private UUID hospitalId;
 
     @BeforeEach
     void setUp() {
@@ -41,7 +42,9 @@ class PrescriptionMapperStrengthConflictTest {
         tablet.setGenericName("Paracetamol");
         tablet.setStrength("500");
         tablet.setStrengthUnit("mg");
-        when(catalog.findAllById(anyIterable())).thenReturn(List.of(tablet));
+        hospitalId = UUID.randomUUID();
+        when(catalog.findByHospital_IdAndIdIn(org.mockito.ArgumentMatchers.eq(hospitalId),
+            org.mockito.ArgumentMatchers.anyCollection())).thenReturn(List.of(tablet));
         org.springframework.context.i18n.LocaleContextHolder.setLocale(java.util.Locale.ENGLISH);
     }
 
@@ -52,7 +55,7 @@ class PrescriptionMapperStrengthConflictTest {
 
     private Prescription order(String name, UUID item) {
         Hospital hospital = new Hospital();
-        hospital.setId(UUID.randomUUID());
+        hospital.setId(hospitalId);
         Prescription p = new Prescription();
         p.setId(UUID.randomUUID());
         p.setHospital(hospital);
@@ -80,7 +83,8 @@ class PrescriptionMapperStrengthConflictTest {
     void aNameWithoutADigitNeverReadsTheCatalogue() {
         assertThat(mapper.toResponseDTO(order("Paracétamol", tablet.getId())).getStrengthInName()).isNull();
 
-        verify(catalog, never()).findAllById(anyIterable());
+        verify(catalog, never()).findByHospital_IdAndIdIn(org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.anyCollection());
     }
 
     @Test
@@ -90,6 +94,41 @@ class PrescriptionMapperStrengthConflictTest {
             order("Paracétamol 250 mg", tablet.getId())));
 
         assertThat(page).extracting(PrescriptionResponseDTO::getStrengthInName).containsExactly("1000 mg", null, "250 mg");
-        verify(catalog, times(1)).findAllById(anyIterable());
+        verify(catalog, times(1)).findByHospital_IdAndIdIn(org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.anyCollection());
+        verify(catalog, never()).findAllById(anyIterable());
+    }
+
+    /** Review: a legacy order identified by its formulary code is warned about as the pharmacy's gate refuses it. */
+    @Test
+    void anOrderIdentifiedByItsCodeAloneCarriesBothStrengths() {
+        tablet.setCode("PARA500");
+        when(catalog.findByHospitalIdAndCodeIn(org.mockito.ArgumentMatchers.eq(hospitalId),
+            org.mockito.ArgumentMatchers.anyCollection())).thenReturn(List.of(tablet));
+        Prescription coded = order("Paracétamol 1 g", null);
+        coded.setMedicationCode(" PARA500 ");
+        Prescription codedAndAgreeing = order("Paracétamol 500 mg", null);
+        codedAndAgreeing.setMedicationCode("PARA500");
+        Prescription unknownCode = order("Paracétamol 1 g", null);
+        unknownCode.setMedicationCode("RXNORM-161");
+
+        List<PrescriptionResponseDTO> page = mapper.toResponseDTOs(List.of(coded, codedAndAgreeing, unknownCode));
+
+        assertThat(page).extracting(PrescriptionResponseDTO::getStrengthInName).containsExactly("1000 mg", null, null);
+        assertThat(page.get(0).getStrengthOfCatalogItem()).isEqualTo("500 mg");
+        // The link is not invented: the row still says it has none.
+        assertThat(page.get(0).getMedicationCatalogItemId()).isNull();
+        verify(catalog, times(1)).findByHospitalIdAndCodeIn(org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.anyCollection());
+    }
+
+    /** Review: the item is read at the order's hospital only; another hospital's item under the same id is not it. */
+    @Test
+    void theItemIsReadAtTheOrdersOwnHospital() {
+        Prescription elsewhere = order("Paracétamol 1 g", tablet.getId());
+        elsewhere.getHospital().setId(UUID.randomUUID());
+
+        assertThat(mapper.toResponseDTO(elsewhere).getStrengthInName()).isNull();
+        verify(catalog, never()).findAllById(anyIterable());
     }
 }
