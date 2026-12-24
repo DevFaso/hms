@@ -17698,6 +17698,8 @@
       "TITLE": "Remboursements de retours à traiter",
       "PROMPT_TITLE": "Rembourser ce retour ?",
       "PROMPT_TEXT": "La vente d’un médicament est ferme : il n’est remboursé que pour l’un des motifs prévus. Le montant est calculé par le serveur à partir du prix payé. Un pharmacien ou un administrateur, autre que vous, devra l’approuver avant qu’il soit remis au patient.",
+      "PROPOSED": "Montant qui sera proposé : {{amount}} F CFA",
+      "NOTHING_DUE": "Rien n’a été payé sur cette vente ou délivrance qui ne soit déjà remboursé : il n’y a rien à rendre.",
       "REASON": "Précisions sur le motif",
       "REASON_REQUIRED": "Indiquez le motif.",
       "NO_REFUND": "Pas de remboursement",

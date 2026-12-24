@@ -17698,6 +17698,8 @@
       "TITLE": "Refunds of returns to process",
       "PROMPT_TITLE": "Refund this return?",
       "PROMPT_TEXT": "La venta de un medicamento es firme: solo se reembolsa por uno de los motivos previstos. El servidor calcula el importe a partir del precio pagado. Un farmacéutico o un administrador, distinto de usted, deberá aprobarlo antes de entregarlo al paciente.",
+      "PROPOSED": "Importe que se propondrá: {{amount}} F CFA",
+      "NOTHING_DUE": "No se pagó nada por esta venta o dispensación que no esté ya reembolsado: no hay nada que devolver.",
       "REASON": "Detalles del motivo",
       "REASON_REQUIRED": "Enter the reason.",
       "NO_REFUND": "No refund",

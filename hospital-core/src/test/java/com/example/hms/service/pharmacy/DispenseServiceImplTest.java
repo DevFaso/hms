@@ -2369,6 +2369,66 @@ class DispenseServiceImplTest {
             assertThat(service.getDispense(dispenseId).getPaid()).isTrue();
         }
 
+        /** QA r117: 1 box of 12 handed over before the conversion, paid 1 700 F after it, 5 capsules back. */
+        @Test
+        @DisplayName("QA r117: a box paid after its conversion reads 992 F once 5 of its 12 capsules came back, not 83")
+        void r117_aPackFillPaidAfterItsConversionReadsItsChargeAfterAReturn() {
+            java.time.LocalDateTime converted = java.time.LocalDateTime.of(2026, 8, 20, 12, 0);
+            Dispense dispense = buildDispense(DispenseStatus.COMPLETED);
+            dispense.setMedicationCatalogItem(catalogItem);
+            dispense.setQuantityDispensed(BigDecimal.ONE);
+            dispense.setUnit("boîte de 12");
+            dispense.setCreatedAt(converted.minusHours(3));
+            inventoryItem.setUnit("gélule");
+            inventoryItem.setUnitPrice(new BigDecimal("141.67"));
+            inventoryItem.setFreeOfChargeReason(null);
+            inventoryItem.setUnitsPerPack(12);
+            inventoryItem.setPackSizeSetAt(converted);
+            when(inventoryItemRepository.findByPharmacyIdAndMedicationCatalogItemId(pharmacyId, catalogItem.getId()))
+                    .thenReturn(Optional.of(inventoryItem));
+            com.example.hms.repository.pharmacy.PharmacyRefundRepository refunds =
+                    mock(com.example.hms.repository.pharmacy.PharmacyRefundRepository.class);
+            com.example.hms.repository.pharmacy.PharmacyClaimRepository claims =
+                    mock(com.example.hms.repository.pharmacy.PharmacyClaimRepository.class);
+            InsuredFillReturns returns = new InsuredFillReturns(dispenseRepository, stockTransactionRepository, claims,
+                    mock(com.example.hms.repository.pharmacy.PharmacyClaimAdjustmentRepository.class), paymentRepository,
+                    refunds, inventoryItemRepository, support);
+            FillCoverShare cover = new FillCoverShare(dispenseRepository,
+                    mock(com.example.hms.repository.pharmacy.DispenseBillingDeferralRepository.class),
+                    inventoryItemRepository, paymentRepository, claims,
+                    mock(com.example.hms.service.billing.InvoiceCoverageService.class), FIXED_CLOCK);
+            cover.setInsuredFillReturns(returns);
+            service.setInsuredFillReturns(returns);
+            service.setFillCoverShare(cover);
+            // The payment kept the capsule's price as its line total.
+            com.example.hms.model.pharmacy.PharmacyPayment kept = com.example.hms.model.pharmacy.PharmacyPayment.builder()
+                    .dispense(dispense).amount(new BigDecimal("1700"))
+                    .status(com.example.hms.enums.PharmacyPaymentStatus.POSTED)
+                    .chargedUnitPrice(new BigDecimal("141.67")).chargedLineTotal(new BigDecimal("142")).build();
+            kept.setCreatedAt(converted.plusHours(2));
+            when(paymentRepository.findFirstByDispense_IdOrderByCreatedAtAsc(dispenseId)).thenReturn(Optional.of(kept));
+            when(paymentRepository.sumPostedForDispense(dispenseId)).thenReturn(new BigDecimal("1700"));
+            when(paymentRepository.existsByDispense_IdAndStatus(dispenseId,
+                    com.example.hms.enums.PharmacyPaymentStatus.POSTED)).thenReturn(true);
+            com.example.hms.model.pharmacy.StockTransaction back = com.example.hms.model.pharmacy.StockTransaction.builder().inventoryItem(inventoryItem)
+                    .transactionType(StockTransactionType.RETURN).quantity(new BigDecimal("5"))
+                    .referenceId(dispenseId).build();
+            back.setId(UUID.randomUUID());
+            back.setCreatedAt(converted.plusHours(20));
+            when(stockTransactionRepository.findByReferenceIdAndTransactionTypeOrderByCreatedAtAscIdAsc(dispenseId,
+                    StockTransactionType.RETURN)).thenReturn(List.of(back));
+            when(dispenseRepository.findById(dispenseId)).thenReturn(Optional.of(dispense));
+            when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            when(dispenseMapper.toResponseDTO(dispense))
+                    .thenAnswer(inv -> DispenseResponseDTO.builder().id(dispenseId).build());
+
+            DispenseResponseDTO read = service.getDispense(dispenseId);
+
+            assertThat(read.getChargeAmount()).as("1 700 less 5/12 of it").isEqualByComparingTo("992");
+            assertThat(read.getInsurerShareAmount()).as("no insurer").isNull();
+            assertThat(read.getPatientDueAmount()).as("1 700 are held for a fill of 992: nothing more is due").isNull();
+        }
+
         /** Review of #1408: 10 x 100 = 1 000; the patient paid 250 of it; the insurer's share now is 500. */
         @Test
         @DisplayName("review of #1408: a paid fill whose patient share grew says what is still due, a top-up")

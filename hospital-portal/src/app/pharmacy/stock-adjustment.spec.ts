@@ -7,6 +7,7 @@ import { StockAdjustmentComponent } from './stock-adjustment';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { RoleContextService } from '../core/role-context.service';
 import { PharmacyService } from '../services/pharmacy.service';
+import { PharmacyMoneyService } from '../services/pharmacy-money.service';
 import { ToastService } from '../core/toast.service';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
 
@@ -642,7 +643,51 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
           '[data-testid="return-dispense"] option',
         ),
       ).map((o) => o.textContent?.replace(/\s+/g, ' ').trim() ?? '');
-      expect(options.some((o) => o.includes('8 sur 12 gélules'))).toBeTrue();
+      // The quantity and its unit open the label, so the closed list still shows them.
+      expect(options.some((o) => o.startsWith('8 gélules sur 12 ·'))).toBeTrue();
+      // The fill chosen is written whole under the list: a closed list cuts its text.
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('[data-testid="return-dispense-chosen"]')).toBeNull();
+      shown.returnDispenseId = fill.dispenseId;
+      fixture.detectChanges();
+      const chosen = root.querySelector('[data-testid="return-dispense-chosen"]');
+      expect(chosen?.textContent?.replace(/\s+/g, ' ').trim()).toContain('8 gélules sur 12 ·');
+    });
+
+    it('r117: the refund panel says the amount that will be asked for, before the request', () => {
+      const c = create();
+      const fixture = TestBed.createComponent(StockAdjustmentComponent);
+      const shown = fixture.componentInstance;
+      const money = TestBed.inject(PharmacyMoneyService);
+      const proposed = spyOn(money, 'proposedRefund').and.returnValue(of({ data: 708 }) as never);
+      expect(c).toBeTruthy();
+      openReturn(shown);
+      svc.listInventoryByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+      svc.listTransactionsByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+      svc.listTransactionsByType.and.returnValue(of({ data: { content: [] } }) as never);
+      svc.recordTransaction.and.returnValue(of({ data: { id: 'return-9' } }) as never);
+      shown.returnDispenseId = fill.dispenseId;
+      shown.submitForm();
+      fixture.detectChanges();
+
+      expect(proposed).toHaveBeenCalledOnceWith('return-9');
+      expect(shown.refundProposed()).toBe(708);
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('[data-testid="refund-proposed"]')).not.toBeNull();
+      expect(root.querySelector('[data-testid="refund-nothing-due"]')).toBeNull();
+
+      // Nothing left to give back: said before the reason is typed.
+      shown.refundProposed.set(0);
+      fixture.detectChanges();
+      expect(root.querySelector('[data-testid="refund-proposed"]')).toBeNull();
+      expect(root.querySelector('[data-testid="refund-nothing-due"]')).not.toBeNull();
+
+      // The amount could not be read: the panel says nothing and the request is still offered.
+      shown.refundProposed.set(null);
+      fixture.detectChanges();
+      expect(root.querySelector('[data-testid="refund-proposed"]')).toBeNull();
+      expect(root.querySelector('[data-testid="refund-nothing-due"]')).toBeNull();
+      expect(root.querySelector('[data-testid="refund-request"]')).not.toBeNull();
     });
 
     it('lists the fills of the chosen item and lot', () => {
