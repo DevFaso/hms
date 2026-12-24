@@ -28,7 +28,7 @@ import { EncounterService, EncounterResponse } from '../services/encounter.servi
 import { PatientService, PatientResponse } from '../services/patient.service';
 import { ProfileService } from '../services/profile.service';
 import { AdmissionService } from '../services/admission.service';
-import { AuthService } from '../auth/auth.service';
+import { AuthService, isOwnStaffRecord } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
@@ -135,7 +135,7 @@ export class DischargeComponent implements OnInit {
     }
     // An older server: the discharging provider, or a super-admin in global view.
     if (this.isSuperAdmin && this.roleContext.globalView()) return true;
-    return !!this.staffId && summary.dischargingProviderId === this.staffId;
+    return !!this.staffId && this.isMine(summary.dischargingProviderId);
   }
   /**
    * Review of #971 (D930): finalize is the discharging provider's only (the
@@ -144,9 +144,15 @@ export class DischargeComponent implements OnInit {
    */
   canFinalizeSummary(summary: DischargeSummary): boolean {
     return (
-      this.canWriteSummary(summary) &&
-      !!this.staffId &&
-      summary.dischargingProviderId === this.staffId
+      this.canWriteSummary(summary) && !!this.staffId && this.isMine(summary.dischargingProviderId)
+    );
+  }
+
+  /** Written under any of the caller's staff records: theirs may have moved to another hospital since. */
+  private isMine(staffId: string | null | undefined): boolean {
+    return (
+      (!!staffId && staffId === this.staffId) ||
+      isOwnStaffRecord(this.auth.getUserProfile(), staffId)
     );
   }
 
@@ -445,7 +451,7 @@ export class DischargeComponent implements OnInit {
     return (
       a.status === 'PENDING' &&
       this.canRequest &&
-      this.authorship.isAuthor(a, !a.nurseStaffId || a.nurseStaffId === this.staffId)
+      this.authorship.isAuthor(a, !a.nurseStaffId || this.isMine(a.nurseStaffId))
     );
   }
 

@@ -191,8 +191,7 @@ public class EncounterServiceImpl implements EncounterService {
                 return List.of();
             }
             UUID hereId = here.getId();
-            return encounterRepository.findByStaff_Id(hereId).stream()
-                .filter(e -> e.getHospital() != null && activeHospitalId.equals(e.getHospital().getId()))
+            return encounterRepository.findByStaff_IdAndHospital_Id(hereId, activeHospitalId).stream()
                 .filter(e -> !e.isPrescriptionAnchor())
                 .map(encounterMapper::toEncounterResponseDTO)
                 .toList();
@@ -241,7 +240,7 @@ public class EncounterServiceImpl implements EncounterService {
             named = matches.isEmpty() ? null : matches.get(0);
         }
         if (named == null) {
-            named = staffRepository.findByUsernameOrLicenseOrRoleCode(typed).orElse(null);
+            named = staffRepository.findByUsernameOrLicenseOrRoleCode(typed, hospitalId).orElse(null);
         }
         if (named == null) {
             return null;
@@ -272,11 +271,11 @@ public class EncounterServiceImpl implements EncounterService {
         // Email?
         if (identifier.contains("@")) {
             java.util.List<Staff> matches = staffRepository.findByUserEmail(identifier);
-            if (!matches.isEmpty()) return matches.get(0).getId();
+            if (!matches.isEmpty()) return com.example.hms.service.support.StaffRecords.pick(matches, null).orElseThrow().getId();
         }
 
         // Username / license / role code
-        return staffRepository.findByUsernameOrLicenseOrRoleCode(identifier)
+        return staffRepository.findByUsernameOrLicenseOrRoleCode(identifier, null)
             .map(Staff::getId)
             .orElseThrow(() -> new ResourceNotFoundException("staff.notFoundByIdentifier", identifier));
     }
@@ -308,16 +307,19 @@ public class EncounterServiceImpl implements EncounterService {
 
     private UUID resolveStaffId(EncounterRequestDTO dto, Locale locale) {
         if (dto.getStaffId() != null) return dto.getStaffId();
+        // Named by a person's name or address: their record at the hospital of the visit, which is the acting one.
+        UUID here = com.example.hms.security.tenant.ActingScopeResolver.pinnedHospitalIdOrNull();
+        UUID hospitalId = here != null ? here : dto.getHospitalId();
         // Try staffIdentifier first
         if (dto.getStaffIdentifier() != null) {
-            Staff staff = staffRepository.findByUsernameOrLicenseOrRoleCode(dto.getStaffIdentifier())
+            Staff staff = staffRepository.findByUsernameOrLicenseOrRoleCode(dto.getStaffIdentifier(), hospitalId)
                 .orElse(null);
             if (staff != null) return staff.getId();
         }
         // Try staffEmail if present
         if (dto.getStaffEmail() != null) {
             List<Staff> staffList = staffRepository.findByUserEmail(dto.getStaffEmail());
-            if (!staffList.isEmpty()) return staffList.get(0).getId();
+            if (!staffList.isEmpty()) return com.example.hms.service.support.StaffRecords.pick(staffList, hospitalId).orElseThrow().getId();
         }
         throw new IllegalArgumentException(messageSource.getMessage("staff.identifier.required", null, locale));
     }
@@ -2198,14 +2200,10 @@ public class EncounterServiceImpl implements EncounterService {
         // SECURITY: Scope results to caller's active hospital
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         // QA D759: a prescription's anchor is not a visit.
-        List<Encounter> encounters = encounterRepository.findByStaff_Id(staffId).stream()
+        List<Encounter> encounters = (activeHospitalId == null ? encounterRepository.findByStaff_Id(staffId)
+                : encounterRepository.findByStaff_IdAndHospital_Id(staffId, activeHospitalId)).stream()
             .filter(e -> !e.isPrescriptionAnchor())
             .toList();
-        if (activeHospitalId != null) {
-            encounters = encounters.stream()
-                .filter(e -> e.getHospital() != null && activeHospitalId.equals(e.getHospital().getId()))
-                .toList();
-        }
 
         return encounters.stream()
             .map(encounterMapper::toEncounterResponseDTO)
@@ -3188,7 +3186,7 @@ public class EncounterServiceImpl implements EncounterService {
         // path. A cancelled or missed booking frees its time, and a held one
         // blocks any half-hour it overlaps, not only one starting at its minute.
         java.util.List<Appointment> sameDay = staffId == null ? java.util.List.of()
-            : appointmentRepository.findByStaff_IdAndAppointmentDate(staffId, date);
+            : com.example.hms.service.support.ClinicianBookings.toBook(staffRepository, appointmentRepository, staffId, date);
         com.example.hms.service.scheduling.AppointmentSlotPolicy.PublishedPick pick = slotPolicy.firstFreePublished(
             staffId, hospitalId, date,
             s -> !AppointmentSlotRules.overlapsHeldSlot(sameDay, null, s.getStartAt(), s.getEndAt()));

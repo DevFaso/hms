@@ -68,17 +68,19 @@ class EpisodeFeeGuardCoverageTest {
     void thePathsAsk() throws IOException {
         String invoices = code("service/BillingInvoiceServiceImpl.java");
         assertThat(SourceScan.methodBody(invoices, "updateInvoice")).containsSubsequence(
-            "episodeFee.lockVisitOf(", "findLockedById(", "episodeFee.requireInvoiceNotReliedOn(",
+            "lockedAfterItsVisit(", "episodeFee.requireInvoiceNotReliedOn(",
             "invoice.setEncounter(", "episodeFee.requireInvoiceNotReliedOn(", "recordCancellation(");
         assertThat(SourceScan.methodBody(invoices, "deleteInvoice")).containsSubsequence(
-            "episodeFee.lockVisitOf(", "episodeFee.requireInvoiceNotReliedOn(", "invoiceRepository.deleteById(");
+            "lockedAfterItsVisit(", "episodeFee.requireInvoiceNotReliedOn(", "invoiceRepository.deleteById(");
+        assertThat(SourceScan.methodBody(invoices, "lockedAfterItsVisit")).containsSubsequence(
+            "episodeFee.lockVisitOf(", "findLockedForStaff(", "episodeFee.requireSameVisit(");
         String lines = code("service/InvoiceItemServiceImpl.java");
         assertThat(SourceScan.methodBody(lines, "updateInvoiceItem")).containsSubsequence(
             "invoiceToWrite(", "episodeFee.requireLineNotReliedOn(", "invoiceItemRepository.save(");
         assertThat(SourceScan.methodBody(lines, "createInvoiceItem")).containsSubsequence(
             "invoiceToWrite(", "invoiceItemRepository.save(");
         assertThat(SourceScan.methodBody(lines, "invoiceToWrite")).as("locked, then read").containsSubsequence(
-            "episodeFee.lockVisitOf(", "findLockedAtHospital(");
+            "episodeFee.lockVisitOf(", "findLockedAtHospital(", "episodeFee.requireSameVisit(");
         String removal = lines.substring(lines.indexOf("deleteInvoiceItem(UUID id, String"));
         for (String write : java.util.List.of(SourceScan.methodBody(lines, "updateInvoiceItem"),
                 removal.substring(0, removal.indexOf("recordRemoval(item")))) {

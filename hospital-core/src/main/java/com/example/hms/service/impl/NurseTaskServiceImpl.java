@@ -2112,8 +2112,9 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             // with no staff record here) has no owner to compare against.
             return;
         }
-        UUID administeringStaffId = resolveNurseStaff(nurseUserId, hospitalId).map(Staff::getId).orElse(null);
-        if (!verifier.getId().equals(administeringStaffId)) {
+        Staff administering = resolveNurseStaff(nurseUserId, hospitalId).orElse(null);
+        if (administering == null || !(verifier.getId().equals(administering.getId())
+                || com.example.hms.security.CallerIdentity.sameUser(verifier, administering))) {
             throw new BusinessException("nurse.mar.scanByAnotherNurse");
         }
     }

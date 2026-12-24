@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -81,6 +82,25 @@ public final class SessionStaffRecord {
         UUID staffHospital = staff.getHospital() == null ? null : staff.getHospital().getId();
         return unbound || staffHospital != null
             && work.stream().map(WorkRow::hospitalId).anyMatch(staffHospital::equals);
+    }
+
+    /**
+     * Of the account's records (one per hospital, V743), the one that describes the session: at
+     * {@code hospitalId} (the session's first hospital) when it has one there, else at a hospital
+     * the session works at, else the oldest that {@link #describes} it.
+     */
+    public static Optional<Staff> of(Collection<Staff> records, List<WorkRow> work, UUID hospitalId) {
+        List<Staff> described = describing(records, work);
+        List<Staff> worked = described.stream()
+            .filter(staff -> work.stream().anyMatch(row -> staff.getHospital() != null
+                && staff.getHospital().getId().equals(row.hospitalId())))
+            .toList();
+        return com.example.hms.service.support.StaffRecords.pick(worked.isEmpty() ? described : worked, hospitalId);
+    }
+
+    /** Every record of the account that {@link #describes} the session. */
+    public static List<Staff> describing(Collection<Staff> records, List<WorkRow> work) {
+        return records == null ? List.of() : records.stream().filter(staff -> describes(staff, work)).toList();
     }
 
     /**

@@ -1092,12 +1092,7 @@ public class ConsultationServiceImpl implements ConsultationService {
             return byStaffId;
         }
 
-        Optional<Staff> byUserAndHospital = staffRepository.findByUserIdAndHospitalId(identifier, hospitalId);
-        if (byUserAndHospital.isPresent()) {
-            return byUserAndHospital;
-        }
-
-        return staffRepository.findFirstByUserIdOrderByCreatedAtAsc(identifier);
+        return com.example.hms.service.support.StaffRecords.at(staffRepository, identifier, hospitalId);
     }
 
     private ConsultationResponseDTO toResponseDTO(Consultation consultation) {

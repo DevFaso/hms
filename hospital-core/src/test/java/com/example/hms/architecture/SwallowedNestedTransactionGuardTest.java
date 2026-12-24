@@ -80,9 +80,8 @@ class SwallowedNestedTransactionGuardTest {
     static final Map<String, Allowance> ALLOWED = GuardAllowlist.allow(
         "security/DowntimeStateService.java: PlatformDowntimeStateRepository.findById", 1, REPO_READ,
         "security/GlobalSessionRevocationService.java: SecurityRevocationRepository.findById", 2, REPO_READ,
-        "service/ClinicalDashboardServiceImpl.java: EncounterRepository.findByStaff_Id", 1, REPO_READ,
+        "service/ClinicalDashboardServiceImpl.java: EncounterRepository.findByStaff_IdAndHospital_Id", 1, REPO_READ,
         "service/ClinicalDashboardServiceImpl.java: OnCallScheduleRepository.findActiveByStaffIdAt", 1, REPO_READ,
-        "service/ClinicalDashboardServiceImpl.java: StaffRepository.findFirstByUserIdOrderByCreatedAtAsc", 1, REPO_READ,
         "service/DischargeSummaryServiceImpl.java: DischargeSummaryRepository.save", 1, REPO_WRITE,
         "service/DischargeSummaryServiceImpl.java: PrescriptionRepository.findByEncounter_Id", 1, REPO_READ,
         "service/DoctorWorklistServiceImpl.java: AdmissionRepository.findByAdmittingProviderIdOrderByAdmissionDateTimeDesc", 1, REPO_READ,

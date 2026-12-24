@@ -222,7 +222,8 @@ public class PatientRecallServiceImpl implements PatientRecallService {
         boolean sameDepartment = recall.getDepartment() != null && appointment.getDepartment() != null
             && recall.getDepartment().getId().equals(appointment.getDepartment().getId());
         boolean sameClinician = recall.getPreferredProvider() != null && appointment.getStaff() != null
-            && recall.getPreferredProvider().getId().equals(appointment.getStaff().getId());
+            && (recall.getPreferredProvider().getId().equals(appointment.getStaff().getId())
+                || com.example.hms.security.CallerIdentity.sameUser(recall.getPreferredProvider(), appointment.getStaff()));
         if (!sameDepartment && !sameClinician) {
             return false;
         }

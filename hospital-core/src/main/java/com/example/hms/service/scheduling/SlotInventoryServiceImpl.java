@@ -363,14 +363,20 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
             return false;
         }
         List<Appointment> sameDay = cache.computeIfAbsent(staff.getId() + "|" + slot.getSlotDate(),
-            k -> appointmentRepository.findByStaff_IdAndAppointmentDate(staff.getId(), slot.getSlotDate()));
+            k -> com.example.hms.service.support.ClinicianBookings.onDay(appointmentRepository, staff.getId(), slot.getSlotDate()));
+        return bookedOver(slot, sameDay);
+    }
+
+    private static boolean bookedOver(AppointmentSlot slot, List<Appointment> sameDay) {
         UUID own = slot.getAppointment() != null ? slot.getAppointment().getId() : null;
         return AppointmentSlotRules.overlapsHeldSlot(sameDay, own, slot.getStartAt(), slot.getEndAt());
     }
 
     /** QA D1013: refuses a slot whose clinician is already booked over its time, in the desk's words. */
     private void requireClinicianFree(AppointmentSlot slot) {
-        if (clinicianBookedOver(slot, new HashMap<>())) {
+        Staff staff = slot.getStaff();
+        if (staff != null && staff.getId() != null && bookedOver(slot, com.example.hms.service.support.ClinicianBookings
+                .toBook(staffRepository, appointmentRepository, staff.getId(), slot.getSlotDate()))) {
             // QA D1367 class (round 31): the slot is named, as every other slot refusal is about it.
             throw new com.example.hms.exception.FieldBusinessException("slotId", "appointment.staff.unavailable",
                 slot.getStaff().getId(),

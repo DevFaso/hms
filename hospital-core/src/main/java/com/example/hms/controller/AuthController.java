@@ -172,6 +172,14 @@ public class AuthController {
      */
     static final String SESSION_RESTORE_SUPPORT_SESSION_DROPPED = "support-session";
 
+    /** The account's staff records (one per hospital); the sign-in answer names the session's. */
+    private com.example.hms.repository.StaffRepository staffRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setStaffRepository(com.example.hms.repository.StaffRepository staffRepository) {
+        this.staffRepository = staffRepository;
+    }
+
     public AuthController(UserRepository userRepository,
             UserRoleHospitalAssignmentRepository assignmentRepository,
             AuthBootstrapService authBootstrapService,
@@ -458,10 +466,11 @@ public class AuthController {
             // (SessionStaffRecord): a patient session, or a session at another hospital than the
             // record's, is not described by it.
             var patient = user.getPatientProfile();
-            var staff = com.example.hms.security.SessionStaffRecord.describes(user.getStaffProfile(),
+            var staff = com.example.hms.security.SessionStaffRecord.of(
+                    staffRepository.findByUserId(user.getId()),
                     com.example.hms.security.SessionStaffRecord.workRowsOf(accountAssignments,
-                            com.example.hms.security.ActingHospitalRoles.sessionRoles(effectiveRoles)))
-                    ? user.getStaffProfile() : null;
+                            com.example.hms.security.ActingHospitalRoles.sessionRoles(effectiveRoles)),
+                    hospitalContext.primaryHospitalId()).orElse(null);
 
             String profileType;
             if (staff != null) {

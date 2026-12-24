@@ -565,6 +565,64 @@ class InvoiceItemServiceImplTest {
         assertThat(line.getOverrideReason()).isNull();
     }
 
+    /** Review of #1801: it is why the cashier added the line, not why a price was overridden. */
+    @Test
+    void aLineAddedAtTheGridPriceKeepsItsReasonWhenItsQuantityChanges() {
+        InvoiceItem added = InvoiceItem.builder().itemDescription("Consultation générale").quantity(1)
+            .unitPrice(new BigDecimal("2000")).totalPrice(new BigDecimal("2000")).itemCategory(ItemCategory.SERVICE)
+            .priceListItemId(UUID.randomUUID()).priceListPriceId(UUID.randomUUID())
+            .priceSource(com.example.hms.enums.InvoiceLinePriceSource.TARIFF)
+            .overrideReason("Seconde consultation").build();
+        added.setId(UUID.randomUUID());
+        added.setBillingInvoice(invoice);
+        when(itemRepository.findById(added.getId())).thenReturn(Optional.of(added));
+        InvoiceItemRequestDTO two = typed(null, "2000");
+        two.setItemDescription("Consultation générale");
+        two.setQuantity(2);
+
+        service.updateInvoiceItem(added.getId(), two, Locale.FRENCH);
+
+        assertThat(added.getQuantity()).isEqualTo(2);
+        assertThat(added.getPriceSource()).isEqualTo(com.example.hms.enums.InvoiceLinePriceSource.TARIFF);
+        assertThat(added.getOverrideReason()).isEqualTo("Seconde consultation");
+    }
+
+    /** Review of #1801: the price-link check leaves out what the cashier typed, whatever its price went through. */
+    @Test
+    void aTypedLineStaysTypedThroughAnOverrideAndBack_aPostedOneIsNever() {
+        var widal = widal();
+        when(priceItems.findActiveByIdForCharge(widal.getId(), HOSPITAL_ID)).thenReturn(Optional.of(widal));
+        when(tariffs.resolveItem(any(), any(), any())).thenReturn(Optional.of(
+            new com.example.hms.service.billing.TariffResolver.Tariff(widal.getId(), UUID.randomUUID(),
+                widal.getLabel(), new BigDecimal("3500"))));
+        when(roleValidator.canOverrideTariff(callerId, HOSPITAL_ID)).thenReturn(true);
+        org.mockito.ArgumentCaptor<InvoiceItem> saved = org.mockito.ArgumentCaptor.forClass(InvoiceItem.class);
+        service.createInvoiceItem(typed(widal.getId(), "3500"), Locale.FRENCH);
+        verify(itemRepository).save(saved.capture());
+        InvoiceItem line = saved.getValue();
+        assertThat(line.isAddedByHand()).isTrue();
+        line.setId(UUID.randomUUID());
+        when(itemRepository.findById(line.getId())).thenReturn(Optional.of(line));
+
+        for (String price : java.util.List.of("3000", "3500")) {
+            InvoiceItemRequestDTO edit = typed(null, price);
+            edit.setItemDescription(line.getItemDescription());
+            edit.setItemCategory(line.getItemCategory());
+            edit.setOverrideReason("Tarif convenu");
+            service.updateInvoiceItem(line.getId(), edit, Locale.FRENCH);
+        }
+        assertThat(line.getOverrideReason()).as("restored to the price list").isNull();
+        assertThat(line.isAddedByHand()).isTrue();
+
+        InvoiceItem posted = unpricedLine("0");
+        InvoiceItemRequestDTO priced = typed(null, "2000");
+        priced.setItemDescription(posted.getItemDescription());
+        priced.setOverrideReason("Tarif convenu");
+        service.updateInvoiceItem(posted.getId(), priced, Locale.FRENCH);
+        assertThat(posted.getOverrideReason()).isEqualTo("Tarif convenu");
+        assertThat(posted.isAddedByHand()).isFalse();
+    }
+
     @Test
     void aPickedActAtAnotherPriceIsAnOverride_D3980() {
         var widal = widal();
