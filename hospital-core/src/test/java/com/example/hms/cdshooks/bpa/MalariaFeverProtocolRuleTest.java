@@ -193,4 +193,66 @@ class MalariaFeverProtocolRuleTest {
             List.of(), List.of(), List.of());
         assertThat(rule.evaluate(empty)).isEmpty();
     }
+
+    private static Prescription waiting(PrescriptionStatus status, int signedDaysAgo, String duration) {
+        Prescription order = antimalarial(status, signedDaysAgo, duration);
+        order.setId(UUID.randomUUID());
+        order.setSignedAt(LocalDateTime.now().minusDays(signedDaysAgo));
+        return order;
+    }
+
+    private static java.util.Map<UUID, BpaRuleContext.OrderSupply> supply(Prescription order,
+                                                                         LocalDateTime dispensed,
+                                                                         LocalDateTime refillReleased) {
+        return java.util.Map.of(order.getId(), new BpaRuleContext.OrderSupply(dispensed, refillReleased));
+    }
+
+    @Test
+    void anOrderPartlySuppliedThenWaitingForStockFollowsItsCourseFromTheLastHandOver() {
+        // Signed two days ago, part handed over yesterday, the rest out of stock: the patient is taking it.
+        Prescription partly = waiting(PrescriptionStatus.PENDING_STOCK, 2, "3 jours");
+        LocalDateTime yesterday = LocalDateTime.now().minusDays(1);
+        assertThat(rule.hasActiveAntimalarial(List.of(partly), supply(partly, yesterday, null))).isTrue();
+        // The same order with nothing ever handed over treats nobody after its first day.
+        assertThat(rule.hasActiveAntimalarial(List.of(partly), java.util.Map.of())).isFalse();
+        assertThat(rule.hasActiveAntimalarial(List.of(partly))).isFalse();
+
+        // The supplied part was finished long ago: the three days ran from the hand-over, not for ever.
+        Prescription old = waiting(PrescriptionStatus.PENDING_STOCK, 30, "3 jours");
+        assertThat(rule.hasActiveAntimalarial(List.of(old), supply(old, LocalDateTime.now().minusDays(28), null)))
+            .isFalse();
+        // A marker on the row (updated an hour ago) does not restart a course that ended.
+        old.setUpdatedAt(LocalDateTime.now().minusHours(1));
+        assertThat(rule.hasActiveAntimalarial(List.of(old), supply(old, LocalDateTime.now().minusDays(28), null)))
+            .isFalse();
+
+        // No stated duration: seven days from the hand-over.
+        Prescription unstated = waiting(PrescriptionStatus.PENDING_STOCK, 20, null);
+        assertThat(rule.hasActiveAntimalarial(List.of(unstated),
+            supply(unstated, LocalDateTime.now().minusDays(3), null))).isTrue();
+        assertThat(rule.hasActiveAntimalarial(List.of(unstated),
+            supply(unstated, LocalDateTime.now().minusDays(9), null))).isFalse();
+    }
+
+    @Test
+    void aRefillReleasedOnAnOlderOrderCountsItsFirstDayFromTheRelease() {
+        // Signed 40 days ago, its first fill long finished, a refill approved two hours ago: back to SIGNED with
+        // its old signing date. The prescriber who has just released it is not asked again.
+        Prescription refilled = waiting(PrescriptionStatus.SIGNED, 40, "3 jours");
+        LocalDateTime firstFill = LocalDateTime.now().minusDays(39);
+        assertThat(rule.hasActiveAntimalarial(List.of(refilled),
+            supply(refilled, firstFill, LocalDateTime.now().minusHours(2)))).isTrue();
+        // Released two days ago and still not collected: it treats nobody.
+        assertThat(rule.hasActiveAntimalarial(List.of(refilled),
+            supply(refilled, firstFill, LocalDateTime.now().minusDays(2)))).isFalse();
+        // The whole rule: the advisory is held back through the context the engine builds.
+        when(repo.findByProtocolCodeAndActiveTrue("MALARIA_FEVER")).thenReturn(Optional.of(activeProtocol()));
+        List<PatientVitalSign> fever = List.of(vitals(38.6, LocalDateTime.now().minusHours(1)));
+        BpaRuleContext released = new BpaRuleContext(patient(), UUID.randomUUID(), fever, List.of(),
+            List.of(refilled), null, List.of(), supply(refilled, firstFill, LocalDateTime.now().minusHours(2)));
+        BpaRuleContext notRead = new BpaRuleContext(patient(), UUID.randomUUID(), fever, List.of(),
+            List.of(refilled), null, List.of());
+        assertThat(rule.evaluate(released)).isEmpty();
+        assertThat(rule.evaluate(notRead)).hasSize(1);
+    }
 }
