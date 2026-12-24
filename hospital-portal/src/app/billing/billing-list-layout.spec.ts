@@ -11,7 +11,13 @@ import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { BillingInvoiceResponse, BillingService } from '../services/billing.service';
-import { listLayoutProblems, showInScreen } from '../testing/list-layout';
+import {
+  FONTS,
+  listLayoutProblems,
+  showInScreen,
+  textLines,
+  useFont,
+} from '../testing/list-layout';
 import { closeScreens } from '../testing/screen-frame';
 import { BillingComponent } from './billing';
 
@@ -64,6 +70,7 @@ const MAX_ROW_ACTIONS = 5;
 describe('invoice list: every column is on screen at a laptop width (QA r117 RT-H Low 5)', () => {
   let fixture: ComponentFixture<BillingComponent>;
   let host: HTMLElement;
+  let invoices: BillingInvoiceResponse[];
 
   beforeEach(async () => {
     const methods = [
@@ -83,14 +90,15 @@ describe('invoice list: every column is on screen at a laptop width (QA r117 RT-
       'getCancelledOrderLinesToCredit',
       'emailRecipients',
     ];
+    invoices = INVOICES;
     const billing = jasmine.createSpyObj('BillingService', methods);
     for (const method of methods) billing[method].and.returnValue(of([]));
     billing.getInvoice.and.returnValue(NEVER);
     billing.getSummary.and.returnValue(
       of({ total: 0, paid: 0, outstanding: 0, overdue: 0, totalRevenue: 0, balance: 0 }),
     );
-    billing.searchInvoices.and.returnValue(
-      of({ content: INVOICES, number: 0, totalPages: 1, totalElements: 3, size: 20 }),
+    billing.searchInvoices.and.callFake(() =>
+      of({ content: invoices, number: 0, totalPages: 1, totalElements: 3, size: 20 }),
     );
     billing.countDraftInvoices.and.returnValue(of(1));
     billing.countCancelledInvoices.and.returnValue(of(0));
@@ -116,25 +124,57 @@ describe('invoice list: every column is on screen at a laptop width (QA r117 RT-
     translate.use('fr');
     fixture = TestBed.createComponent(BillingComponent);
     host = fixture.nativeElement as HTMLElement;
-    fixture.detectChanges();
   });
 
   afterEach(() => closeScreens());
 
   for (const screen of [1024, 1280, 1366, 1440]) {
-    it(`${screen} px: the status, the balance and the dates are clear of the actions`, async () => {
-      await showInScreen(host, screen);
-      const scroller = host.querySelector<HTMLElement>('.data-table')!;
-      const row = scroller.querySelector<HTMLTableRowElement>('tbody tr.data-row')!;
-      // The issued invoice offers its actions and names its status and its balance.
-      expect(row.querySelectorAll('.action-group button').length).toBe(MAX_ROW_ACTIONS);
-      expect(row.querySelector('.status-badge')?.textContent?.trim()).not.toBe('');
-      expect(row.querySelector('.balance-amount')?.textContent).toContain('7');
+    for (const font of FONTS) {
+      it(`${screen} px, ${font}: the status, the balance and the dates are clear of the actions`, async () => {
+        fixture.detectChanges();
+        useFont(await showInScreen(host, screen), font);
+        const scroller = host.querySelector<HTMLElement>('.data-table')!;
+        const row = scroller.querySelector<HTMLTableRowElement>('tbody tr.data-row')!;
+        // The issued invoice offers its actions and names its status and its balance.
+        expect(row.querySelectorAll('.action-group button').length).toBe(MAX_ROW_ACTIONS);
+        expect(row.querySelector('.status-badge')?.textContent?.trim()).not.toBe('');
+        expect(row.querySelector('.balance-amount')?.textContent).toContain('7');
 
+        expect(listLayoutProblems(scroller)).toEqual([]);
+        if (font !== 'the page font') return;
+        // In the page font nothing is cut: a status breaks at its space only, an amount of five
+        // digits is one line, and a larger one puts at most its unit under its figure.
+        const rows = scroller.querySelectorAll<HTMLTableRowElement>('tbody tr.data-row');
+        expect(textLines(rows[2].querySelector('.status-badge')!))
+          .withContext('« Partiellement payée »')
+          .toBeLessThanOrEqual(2);
+        expect(textLines(rows[0].querySelector('.status-badge')!))
+          .withContext('« En attente de paiement »')
+          .toBeLessThanOrEqual(3);
+        const balance = rows[2].querySelector<HTMLElement>('.balance-amount')!;
+        expect(balance.textContent?.trim()).toBe('25\u00a0000\u00a0F\u00a0CFA');
+        expect(textLines(balance)).withContext('« 25 000 F CFA »').toBe(1);
+        expect(textLines(rows[2].querySelector('.paid-amount')!))
+          .withContext('« 100 000 F CFA »')
+          .toBeLessThanOrEqual(2);
+        expect(textLines(rows[0].querySelector('.patient-cell')!))
+          .withContext('« Fanta FICTIF-R117 » (the hyphen is a place to break)')
+          .toBeLessThanOrEqual(3);
+      });
+    }
+  }
+  // A cross-hospital list has a tenth column (« Établissement »): the tightest case there is.
+  for (const font of FONTS) {
+    it(`1024 px, ${font}: the list of several hospitals still fits`, async () => {
+      invoices = INVOICES.map((inv, i) => ({
+        ...inv,
+        hospitalName: i === 0 ? 'Centre de Santé Test Koulga — FICTIF' : inv.hospitalName,
+      }));
+      fixture.detectChanges();
+      useFont(await showInScreen(host, 1024), font);
+      const scroller = host.querySelector<HTMLElement>('.data-table')!;
+      expect(scroller.querySelectorAll('thead th').length).toBe(10);
       expect(listLayoutProblems(scroller)).toEqual([]);
-      // An amount is read in one piece (« 7 500 F CFA »), never cut at the cell's edge.
-      const balance = row.querySelector<HTMLElement>('.balance-amount')!;
-      expect(balance.scrollWidth).toBeLessThanOrEqual(balance.clientWidth + 1);
     });
   }
 });

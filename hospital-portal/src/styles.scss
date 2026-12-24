@@ -469,16 +469,6 @@ fieldset {
 :where(.action-group, .row-actions, .actions-cell, .table-actions) {
   flex-wrap: wrap;
 }
-/* QA r117 (review of the admissions list): the rule above has no weight, and a list that sets
-   its own row of buttons to `nowrap` and then caps the row's width (three to a line) pushed the
-   fourth and fifth button out of the cell, over « Statut ». In a table cell the buttons of a
-   row always wrap: a group as wide as its content (the lists that keep one line) is unchanged,
-   a capped one goes onto further lines inside its own cell. !important because every page
-   styles its own group. Guarded by scripts/lib/desktop-fit.test.mjs and the
-   *-list-layout.spec.ts specs (every button inside its cell). */
-td > :is(.action-group, .row-actions, .table-actions) {
-  flex-wrap: wrap !important;
-}
 :where(td, th) :where(button, .btn-sm, .btn-secondary, .btn-primary, .btn-link) {
   white-space: normal;
 }

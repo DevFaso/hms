@@ -40,9 +40,27 @@ $tight-max: 1279px;
   }
 }
 
-/// A row's icon buttons (32 px each, 8 px between two: styles.scss), `$per-line` to a line. The
-/// group wraps inside its cell (styles.scss), so a row with more buttons grows down, not sideways.
+/// A row's icon buttons (32 px each, 8 px between two: styles.scss), `$per-line` to a line: the
+/// group wraps inside its own cell, so a row with more buttons grows down, not sideways.
+/// A cap without the wrap pushed the fourth and fifth button of an admission out of the cell,
+/// over « Statut » (review of #1808); the two go together, here. A list that keeps its buttons
+/// on one line on purpose (the prescriptions' icon strip, r94) does not use this: its columns
+/// give way instead (`absorb`).
 @mixin action-rows($per-line) {
+  flex-wrap: wrap;
   width: max-content;
   max-width: calc(#{$per-line} * 32px + #{$per-line - 1} * 8px);
+}
+
+/// A column that gives way: its text wraps, and breaks inside a word when it must, down to
+/// `$floor`. The floor is in pixels, so the least width of the column, and with it of the
+/// table, does not depend on the reader's font: a wider font takes more lines, not more width.
+/// Choose a floor that holds the column's longest word in the page font, so that nothing is
+/// cut there.
+@mixin absorb($floor) {
+  // The floor is the room for the text: the cell's padding comes on top of it.
+  box-sizing: content-box;
+  min-width: $floor;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

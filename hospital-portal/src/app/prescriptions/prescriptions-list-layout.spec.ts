@@ -18,7 +18,7 @@ import {
   PrescriptionService,
 } from '../services/prescription.service';
 import { StaffService } from '../services/staff.service';
-import { listLayoutProblems, showInScreen } from '../testing/list-layout';
+import { FONTS, listLayoutProblems, showInScreen, useFont } from '../testing/list-layout';
 import { closeScreens } from '../testing/screen-frame';
 import { PrescriptionsComponent } from './prescriptions';
 
@@ -127,19 +127,28 @@ describe('prescription list: every column is on screen at a laptop width (QA r11
   afterEach(() => closeScreens());
 
   for (const screen of [1024, 1280, 1366, 1440]) {
-    it(`${screen} px: the prescriber and the status are clear of the actions`, async () => {
-      await showInScreen(host, screen);
-      const scroller = host.querySelector<HTMLElement>('div.data-table')!;
-      const row = scroller.querySelector<HTMLTableRowElement>('tbody tr.data-row')!;
-      // A draft offers its actions, and names its prescriber and its status.
-      expect(row.querySelectorAll('.action-group button').length).toBeGreaterThanOrEqual(2);
-      expect(row.textContent).toContain('Test Médecin TNM');
-      expect(row.querySelector('.status-badge')?.textContent?.trim()).not.toBe('');
+    for (const font of FONTS) {
+      it(`${screen} px, ${font}: the prescriber and the status are clear of the actions`, async () => {
+        useFont(await showInScreen(host, screen), font);
+        const scroller = host.querySelector<HTMLElement>('div.data-table')!;
+        const row = scroller.querySelector<HTMLTableRowElement>('tbody tr.data-row')!;
+        // A draft offers its actions, and names its prescriber and its status.
+        expect(row.querySelectorAll('.action-group button').length).toBeGreaterThanOrEqual(2);
+        expect(row.textContent).toContain('Test Médecin TNM');
+        expect(row.querySelector('.status-badge')?.textContent?.trim()).not.toBe('');
 
-      const fullest = scroller.querySelectorAll<HTMLTableRowElement>('tbody tr.data-row')[2];
-      expect(fullest.querySelectorAll('.action-group button').length).toBe(MAX_ROW_ACTIONS);
+        const fullest = scroller.querySelectorAll<HTMLTableRowElement>('tbody tr.data-row')[2];
+        expect(fullest.querySelectorAll('.action-group button').length).toBe(MAX_ROW_ACTIONS);
+        // The actions stay one line of icons (r94; e2e/layout-overflow.spec.ts): the columns give way, not the strip.
+        const strip = fullest.querySelector<HTMLElement>('.action-group')!;
+        expect(strip.ownerDocument.defaultView!.getComputedStyle(strip).flexWrap).toBe('nowrap');
+        const tops = Array.from(strip.querySelectorAll('button')).map(
+          (button) => button.getBoundingClientRect().top,
+        );
+        expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(2);
 
-      expect(listLayoutProblems(scroller)).toEqual([]);
-    });
+        expect(listLayoutProblems(scroller)).toEqual([]);
+      });
+    }
   }
 });

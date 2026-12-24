@@ -19,7 +19,7 @@ import { PatientService } from '../services/patient.service';
 import { PrescriptionService } from '../services/prescription.service';
 import { StaffService } from '../services/staff.service';
 import { roleContextStub } from '../testing/role-context.stub';
-import { listLayoutProblems, showInScreen } from '../testing/list-layout';
+import { FONTS, listLayoutProblems, showInScreen, useFont } from '../testing/list-layout';
 import { closeScreens, openScreen } from '../testing/screen-frame';
 import { AdmissionsComponent } from './admissions';
 
@@ -143,29 +143,31 @@ describe('admissions list: « Statut » is never under « Actions » (QA r117 de
   afterEach(() => closeScreens());
 
   for (const screen of [1024, 1280, 1366, 1440]) {
-    it(`${screen} px: every column is on screen, the status and the date clear of the actions`, async () => {
-      await showInScreen(host, screen);
-      const scroller = host.querySelector<HTMLElement>('.data-table')!;
-      const table = scroller.querySelector('table')!;
-      // The open stay offers its actions (else the spec would measure a list with no such column).
-      const open = table.querySelector<HTMLTableRowElement>('tbody tr.data-row')!;
-      expect(open.querySelectorAll('.action-group button').length).toBe(MAX_ROW_ACTIONS);
+    for (const font of FONTS) {
+      it(`${screen} px, ${font}: every column is on screen, the status and the date clear of the actions`, async () => {
+        useFont(await showInScreen(host, screen), font);
+        const scroller = host.querySelector<HTMLElement>('.data-table')!;
+        const table = scroller.querySelector('table')!;
+        // The open stay offers its actions (else the spec would measure a list with no such column).
+        const open = table.querySelector<HTMLTableRowElement>('tbody tr.data-row')!;
+        expect(open.querySelectorAll('.action-group button').length).toBe(MAX_ROW_ACTIONS);
 
-      expect(listLayoutProblems(scroller)).toEqual([]);
-      expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth + 1);
+        expect(listLayoutProblems(scroller)).toEqual([]);
+        expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth + 1);
 
-      // A short status is one line.
-      const status = open.querySelector<HTMLElement>('.status-badge')!;
-      expect(status.textContent?.trim()).toBe('Actif');
-      expect(status.getBoundingClientRect().height).toBeLessThan(32);
-      // The reason is still told: two lines at most on screen, the whole of it in the title.
-      const reason = table.querySelectorAll<HTMLElement>('.complaint-cell')[1];
-      expect(reason.title).toContain('douleur thoracique à surveiller');
-      expect(reason.querySelector('.complaint-text')!.getBoundingClientRect().height).toBeLessThan(
-        48,
-      );
-      expect(reason.getBoundingClientRect().width).toBeGreaterThanOrEqual(80);
-    });
+        // A short status is one line.
+        const status = open.querySelector<HTMLElement>('.status-badge')!;
+        expect(status.textContent?.trim()).toBe('Actif');
+        expect(status.getBoundingClientRect().height).toBeLessThan(32);
+        // The reason is still told: two lines at most on screen, the whole of it in the title.
+        const reason = table.querySelectorAll<HTMLElement>('.complaint-cell')[1];
+        expect(reason.title).toContain('douleur thoracique à surveiller');
+        expect(
+          reason.querySelector('.complaint-text')!.getBoundingClientRect().height,
+        ).toBeLessThan(48);
+        expect(reason.getBoundingClientRect().width).toBeGreaterThanOrEqual(80);
+      });
+    }
   }
 
   it('below the desktop width the list still scrolls under its pinned column (unchanged)', async () => {

@@ -36,6 +36,24 @@ export async function showInScreen(host: HTMLElement, screen: number): Promise<D
   return doc;
 }
 
+/**
+ * CI caught what a Windows run did not (#1808): the Linux fallback font is a little wider, and a
+ * list that fitted by 4 px no longer did. A reader's fonts differ too. Each layout case is run a
+ * second time with every glyph 10 % of an em further apart (text about a fifth wider than the
+ * widest font the portal is likely to meet), so a fit that depends on the width of the text
+ * fails wherever the specs run.
+ */
+export const FONTS = ['the page font', 'a wider font'] as const;
+export type Font = (typeof FONTS)[number];
+
+/** Widens the text of `doc` for the « wider font » pass; nothing for the page font. */
+export function useFont(doc: Document, font: Font): void {
+  if (font === 'the page font') return;
+  const style = doc.createElement('style');
+  style.textContent = '* { letter-spacing: 0.1em !important; }';
+  doc.head.appendChild(style);
+}
+
 function overlap(a: DOMRect, b: DOMRect): boolean {
   return a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom && b.top < a.bottom;
 }
@@ -71,4 +89,19 @@ export function listLayoutProblems(scroller: HTMLElement): string[] {
     }
   }
   return problems;
+}
+
+/** On how many lines the text of `el` is laid out (its text nodes only: a box inside it is not a line). */
+export function textLines(el: Element): number {
+  const doc = el.ownerDocument;
+  const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const tops = new Set<number>();
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const range = doc.createRange();
+    range.selectNodeContents(node);
+    for (const rect of Array.from(range.getClientRects())) {
+      if (rect.width > 0) tops.add(Math.round(rect.top));
+    }
+  }
+  return tops.size;
 }

@@ -2207,4 +2207,15 @@ export class BillingComponent implements OnInit {
     // QA D621: "4 000 F CFA" in every language, not XOF / F CFA4,000.
     return formatCfa(amount);
   }
+
+  /**
+   * QA r117 (RT-H Low 5): an amount as its figure (with the no-break space that follows it) and
+   * its unit, so the list can put a break opportunity between the two and nowhere else. Joined,
+   * the two are the text of {@link formatCurrency}.
+   */
+  amountParts(amount: number): readonly [string, string] {
+    const text = this.formatCurrency(amount);
+    const unit = text.indexOf('\u00a0F\u00a0CFA');
+    return unit < 0 ? [text, ''] : [text.slice(0, unit + 1), text.slice(unit + 1)];
+  }
 }

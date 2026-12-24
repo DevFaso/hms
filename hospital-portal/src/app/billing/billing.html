@@ -358,12 +358,12 @@
           @for (inv of filtered(); track inv.id) {
             <tr class="data-row">
               <td class="invoice-num">{{ inv.invoiceNumber }}</td>
-              <td>
+              <td class="patient-cell">
                 <!-- The list names the patient only; the e-mail address stays in the invoice detail. -->
                 <div class="cell-primary">{{ inv.patientFullName || '—' }}</div>
               </td>
               @if (showHospitalColumn()) {
-                <td>{{ inv.hospitalName || '—' }}</td>
+                <td class="hospital-cell">{{ inv.hospitalName || '—' }}</td>
               }
               <td class="date-cell">
                 {{ inv.invoiceDate ? (inv.invoiceDate | serverTime | dateTime: 'date') : '—' }}
@@ -371,8 +371,10 @@
               <td class="date-cell">
                 {{ inv.dueDate ? (inv.dueDate | serverTime | dateTime: 'date') : '—' }}
               </td>
+              <!-- QA r117 (RT-H Low 5): an amount may put its unit on a second line (« 125 000 » /
+                   « F CFA ») where the list has no room; the figure and the unit are never cut. -->
               <td class="amount">
-                {{ formatCurrency(inv.totalAmount) }}
+                {{ amountParts(inv.totalAmount)[0] }}<wbr />{{ amountParts(inv.totalAmount)[1] }}
                 <!-- r96 (BL1): the insurer / patient split only when an insurer pays part of
                      the invoice; an uninsured patient's row shows the total alone. -->
                 @if (hasInsurerShare(inv)) {
@@ -396,9 +398,11 @@
                   </div>
                 }
               </td>
-              <td class="amount paid-amount">{{ formatCurrency(inv.amountPaid) }}</td>
+              <td class="amount paid-amount">
+                {{ amountParts(inv.amountPaid)[0] }}<wbr />{{ amountParts(inv.amountPaid)[1] }}
+              </td>
               <td class="amount balance-amount">
-                {{ formatCurrency(inv.balanceDue) }}
+                {{ amountParts(inv.balanceDue)[0] }}<wbr />{{ amountParts(inv.balanceDue)[1] }}
                 @if (inv.refundDue) {
                   <!-- QA D1466: a copay above the visit total, owed back to the patient. -->
                   <span class="field-hint" data-testid="refund-due-row">{{
@@ -406,7 +410,7 @@
                   }}</span>
                 }
               </td>
-              <td>
+              <td class="status-cell">
                 <span
                   class="status-badge"
                   [class]="getStatusClass(inv.status)"
