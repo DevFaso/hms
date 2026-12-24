@@ -177,6 +177,17 @@ export class LabQcDashboardComponent implements OnInit {
   // ── Computed aggregates ───────────────────────────────────
   totalQcEvents = computed(() => this.qcSummary().reduce((s, r) => s + r.totalEvents, 0));
   totalQcFailures = computed(() => this.qcSummary().reduce((s, r) => s + r.failedEvents, 0));
+
+  /**
+   * QA r117: the failure rate of a test is over the controls that could be JUDGED. A run recorded with no
+   * target is neither passed nor failed, so it is not in the denominator: one rejection among nine such runs
+   * is 100 % of what was judged, not 10 %. Null when nothing was judged: there is no rate to show, and
+   * certainly not a green 0 %.
+   */
+  qcFailureRate(row: LabQcSummary): number | null {
+    const judged = row.totalEvents - (row.notEvaluableEvents ?? 0);
+    return judged > 0 ? (row.failedEvents / judged) * 100 : null;
+  }
   totalValidationStudies = computed(() =>
     this.validationSummary().reduce((s, r) => s + r.totalStudies, 0),
   );

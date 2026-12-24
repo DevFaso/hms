@@ -3348,6 +3348,32 @@ class TransfusionServiceImplTest {
         verify(crossmatchRepository).saveAll(List.of(crossmatch));
     }
 
+    /**
+     * Review of #1813: the mark is timed once the open requests are locked. A release that held a request's lock
+     * while the correction waited is stamped before the mark, so it never counts as made since the correction.
+     * Here the wait for the lock moves the clock: the mark carries the time after it, not the one before.
+     */
+    @Test
+    void r117_theMarkIsTimedAfterTheOpenRequestsAreLocked() {
+        TransfusionCrossmatch crossmatch = standingCrossmatchOfThePatient(BloodUnitStatus.CROSSMATCHED);
+        UUID openRequestId = crossmatch.getRequest().getId();
+        when(bloodGroupRepository.findByPatient_IdAndHospital_IdAndSupersededFalse(patientId, hospitalId))
+            .thenReturn(Optional.of(group(AboGroup.A, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE)));
+        java.time.Instant beforeTheWait = java.time.Instant.parse("2026-12-24T10:00:00Z");
+        java.time.Instant afterTheWait = beforeTheWait.plusSeconds(90);
+        org.mockito.Mockito.doReturn(beforeTheWait).when(clock).instant();
+        when(requestRepository.findOpenIds(patientId, hospitalId)).thenReturn(List.of(openRequestId));
+        when(requestRepository.lockById(openRequestId)).thenAnswer(call -> {
+            org.mockito.Mockito.doReturn(afterTheWait).when(clock).instant();
+            return Optional.of(crossmatch.getRequest());
+        });
+
+        service.recordBloodGroup(screenOf(AboGroup.O, AntibodyScreenResult.NEGATIVE, "Wrong sample grouped the first time"));
+
+        assertThat(crossmatch.getInvalidatedAt())
+            .isEqualTo(LocalDateTime.ofInstant(afterTheWait, clock.getZone()));
+    }
+
     @Test
     void r117_antibodiesFoundOnARepeatScreenInvalidateThemToo_andASameGroupRepeatDoesNot() {
         TransfusionCrossmatch crossmatch = standingCrossmatchOfThePatient(BloodUnitStatus.ISSUED);

@@ -114,6 +114,50 @@ describe('LabQcDashboardComponent', () => {
     expect(component.validationSummary()).toEqual(validationData);
   });
 
+  describe('QA r117: the failure rate is over the controls that could be judged', () => {
+    const row = (over: Partial<LabQcSummary>): LabQcSummary => ({
+      testDefinitionId: 'def-r',
+      testName: 'ALT',
+      totalEvents: 10,
+      passedEvents: 0,
+      failedEvents: 0,
+      passRate: 0,
+      lastEventDate: '2026-04-01T10:00:00',
+      ...over,
+    });
+    const badge = (): HTMLElement =>
+      fixture.nativeElement.querySelector('[data-testid="qc-failure-rate-def-r"]');
+    const show = (summary: LabQcSummary): void => {
+      component.qcSummary.set([summary]);
+      fixture.detectChanges();
+    };
+
+    it('one rejection and nine non-evaluable runs is 100 %, not 10 %', () => {
+      const summary = row({ failedEvents: 1, notEvaluableEvents: 9 });
+      expect(component.qcFailureRate(summary)).toBe(100);
+      show(summary);
+      expect(badge().textContent).toContain('100');
+      expect(badge().classList).toContain('fail');
+    });
+
+    it('a set that is entirely non-evaluable shows a dash, neither green nor red', () => {
+      const summary = row({ notEvaluableEvents: 10 });
+      expect(component.qcFailureRate(summary)).toBeNull();
+      show(summary);
+      expect(badge().textContent?.trim()).toBe('—');
+      expect(badge().classList).not.toContain('pass');
+      expect(badge().classList).not.toContain('fail');
+    });
+
+    it('the ordinary case is unchanged', () => {
+      expect(component.qcFailureRate(qcSummaryData[0])).toBe(4); // 2 of 50
+      expect(component.qcFailureRate(qcSummaryData[1])).toBe(0);
+      show(row({ totalEvents: 30, passedEvents: 30 }));
+      expect(badge().classList).toContain('pass');
+      expect(component.qcFailureRate(row({ totalEvents: 0 }))).toBeNull();
+    });
+  });
+
   it('should compute totalQcEvents', () => {
     expect(component.totalQcEvents()).toBe(80); // 50 + 30
   });
