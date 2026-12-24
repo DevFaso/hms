@@ -1,0 +1,140 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient, withXhr } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { NEVER, of } from 'rxjs';
+
+import fr from '../../assets/i18n/fr.json';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { PermissionService } from '../core/permission.service';
+import { RoleContextService } from '../core/role-context.service';
+import { ToastService } from '../core/toast.service';
+import { BillingInvoiceResponse, BillingService } from '../services/billing.service';
+import { listLayoutProblems, showInScreen } from '../testing/list-layout';
+import { closeScreens } from '../testing/screen-frame';
+import { BillingComponent } from './billing';
+
+const invoice = (over: Partial<BillingInvoiceResponse>): BillingInvoiceResponse =>
+  ({
+    patientFullName: 'Fanta FICTIF-R117',
+    hospitalName: 'Centre Médical Test Nongr-Massom — FICTIF',
+    invoiceDate: '2026-12-24',
+    dueDate: '2027-01-23',
+    totalAmount: 7500,
+    amountPaid: 0,
+    balanceDue: 7500,
+    status: 'SENT',
+    ...over,
+  }) as BillingInvoiceResponse;
+
+/** The cashier's list of the report: an issued invoice with every action, an insured draft, a paid one. */
+const INVOICES: BillingInvoiceResponse[] = [
+  invoice({ id: 'i1', invoiceNumber: 'TNM-2026-000154' }),
+  invoice({
+    id: 'i2',
+    invoiceNumber: 'TNM-2026-000153',
+    patientFullName: 'Boureima FICTIF-R117',
+    status: 'DRAFT',
+    totalAmount: 7000,
+    balanceDue: 7000,
+    estimatedInsuranceCoverageAmount: 6300,
+  }),
+  invoice({
+    id: 'i3',
+    invoiceNumber: 'TNM-2026-000151',
+    status: 'PARTIALLY_PAID',
+    totalAmount: 125000,
+    amountPaid: 100000,
+    balanceDue: 25000,
+  }),
+];
+
+/**
+ * The most actions a row can offer: view, PDF, record a payment, send and edit, on an issued
+ * invoice with a balance (a draft has four: view, PDF, edit, delete).
+ */
+const MAX_ROW_ACTIONS = 5;
+
+/**
+ * QA r117 RT-H Low 5: at 1280 px the invoice list's « Statut » was under the pinned « Actions »
+ * column and « Solde » was cut (« 7 500 F CF »): the compact layout that keeps every column on
+ * screen stopped at 1279 px. Measured in a screen of each width (testing/screen-frame.ts).
+ */
+describe('invoice list: every column is on screen at a laptop width (QA r117 RT-H Low 5)', () => {
+  let fixture: ComponentFixture<BillingComponent>;
+  let host: HTMLElement;
+
+  beforeEach(async () => {
+    const methods = [
+      'searchInvoices',
+      'countDraftInvoices',
+      'countCancelledInvoices',
+      'getOverdue',
+      'getInvoice',
+      'getInvoiceItems',
+      'listPayments',
+      'getSummary',
+      'listAdjustments',
+      'listRefunds',
+      'listPayerShares',
+      'getRefundQueue',
+      'getCancelledOrderRemovals',
+      'getCancelledOrderLinesToCredit',
+      'emailRecipients',
+    ];
+    const billing = jasmine.createSpyObj('BillingService', methods);
+    for (const method of methods) billing[method].and.returnValue(of([]));
+    billing.getInvoice.and.returnValue(NEVER);
+    billing.getSummary.and.returnValue(
+      of({ total: 0, paid: 0, outstanding: 0, overdue: 0, totalRevenue: 0, balance: 0 }),
+    );
+    billing.searchInvoices.and.returnValue(
+      of({ content: INVOICES, number: 0, totalPages: 1, totalElements: 3, size: 20 }),
+    );
+    billing.countDraftInvoices.and.returnValue(of(1));
+    billing.countCancelledInvoices.and.returnValue(of(0));
+    await TestBed.configureTestingModule({
+      imports: [BillingComponent, TranslateModule.forRoot()],
+      providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: BillingService, useValue: billing },
+        { provide: ToastService, useValue: jasmine.createSpyObj('ToastService', ['error']) },
+        { provide: PermissionService, useValue: { hasAnyPermission: () => true } },
+        { provide: RoleContextService, useValue: { hasAnyActiveRole: () => true } },
+      ],
+    }).compileComponents();
+    const translate = TestBed.inject(TranslateService);
+    // The real French: the widths measured are those of the labels a reader gets.
+    translate.setTranslation('fr', fr);
+    translate.use('fr');
+    fixture = TestBed.createComponent(BillingComponent);
+    host = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+  });
+
+  afterEach(() => closeScreens());
+
+  for (const screen of [1024, 1280, 1366, 1440]) {
+    it(`${screen} px: the status, the balance and the dates are clear of the actions`, async () => {
+      await showInScreen(host, screen);
+      const scroller = host.querySelector<HTMLElement>('.data-table')!;
+      const row = scroller.querySelector<HTMLTableRowElement>('tbody tr.data-row')!;
+      // The issued invoice offers its actions and names its status and its balance.
+      expect(row.querySelectorAll('.action-group button').length).toBe(MAX_ROW_ACTIONS);
+      expect(row.querySelector('.status-badge')?.textContent?.trim()).not.toBe('');
+      expect(row.querySelector('.balance-amount')?.textContent).toContain('7');
+
+      expect(listLayoutProblems(scroller)).toEqual([]);
+      // An amount is read in one piece (« 7 500 F CFA »), never cut at the cell's edge.
+      const balance = row.querySelector<HTMLElement>('.balance-amount')!;
+      expect(balance.scrollWidth).toBeLessThanOrEqual(balance.clientWidth + 1);
+    });
+  }
+});

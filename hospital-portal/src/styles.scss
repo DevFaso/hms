@@ -1,6 +1,7 @@
 /* Global styles */
 @use '@angular/material' as mat;
 @use 'app/shared/styles/page-common';
+@use 'app/shared/styles/desktop-fit';
 
 /* ── Design tokens (CSS custom properties) ── */
 :root {
@@ -468,6 +469,16 @@ fieldset {
 :where(.action-group, .row-actions, .actions-cell, .table-actions) {
   flex-wrap: wrap;
 }
+/* QA r117 (review of the admissions list): the rule above has no weight, and a list that sets
+   its own row of buttons to `nowrap` and then caps the row's width (three to a line) pushed the
+   fourth and fifth button out of the cell, over « Statut ». In a table cell the buttons of a
+   row always wrap: a group as wide as its content (the lists that keep one line) is unchanged,
+   a capped one goes onto further lines inside its own cell. !important because every page
+   styles its own group. Guarded by scripts/lib/desktop-fit.test.mjs and the
+   *-list-layout.spec.ts specs (every button inside its cell). */
+td > :is(.action-group, .row-actions, .table-actions) {
+  flex-wrap: wrap !important;
+}
 :where(td, th) :where(button, .btn-sm, .btn-secondary, .btn-primary, .btn-link) {
   white-space: normal;
 }
@@ -621,7 +632,7 @@ textarea {
    because every page styles its own cells; FullCalendar's layout tables are
    left alone. Guarded by e2e/layout-overflow.spec.ts (`hidden-columns`).
    ───────────────────────────────────────────────────────────────────────── */
-@media (max-width: 1279px) {
+@include desktop-fit.compact {
   table:not(.fc table, .fc) > :is(thead, tbody, tfoot) > tr > :is(th, td) {
     padding-left: 0.375rem !important;
     padding-right: 0.375rem !important;

@@ -1,0 +1,48 @@
+/* QA r117 RT-G defect 5 / RT-H Low 5: at 1280 px the pinned « Actions » column sat over « Statut »
+   on the admissions, invoice and prescription lists. One class, two causes:
+
+   1. The desktop-fit rules of r64 (compact cells, wrapping headers, each page's own squeeze)
+      stopped at 1279 px, written for « a 1024 laptop ». The room a list gets does not change at
+      1280: the sidebar leaves ~899 px there, and ~985 px at 1366. Those rules now run up to
+      1439 px, through `compact` below, so no page states the width on its own again.
+   2. A list kept a floor (`table { min-width: 980px }`) at every width, wider than the room a
+      laptop gives it. A floor is for the widths where a list scrolls under its pinned last
+      column (below 1024 px, styles.scss r65/r82); `scroll-floor` keeps it to those.
+
+   scripts/lib/desktop-fit.test.mjs fails the build when a stylesheet writes the old breakpoint
+   or a table floor without these mixins. */
+
+/// The widest screen whose lists are laid out compact (a 1440 px screen leaves ~1059 px).
+$compact-max: 1439px;
+/// Below the desktop width a wide list scrolls in place under its pinned last column.
+$scroll-max: 1023px;
+
+/// Desktop-fit rules: what a page squeezes so that every column of a list is on screen.
+@mixin compact {
+  @media (max-width: $compact-max) {
+    @content;
+  }
+}
+
+/// A 1024-class laptop (~714 px beside the sidebar): what a list gives up only there (an
+/// identifier or a day on two lines), on top of `compact`.
+$tight-max: 1279px;
+@mixin tight {
+  @media (max-width: $tight-max) {
+    @content;
+  }
+}
+
+/// A table's minimum width, only where it scrolls in place; at a desktop width it fits its box.
+@mixin scroll-floor($width) {
+  @media (max-width: $scroll-max) {
+    min-width: $width;
+  }
+}
+
+/// A row's icon buttons (32 px each, 8 px between two: styles.scss), `$per-line` to a line. The
+/// group wraps inside its cell (styles.scss), so a row with more buttons grows down, not sideways.
+@mixin action-rows($per-line) {
+  width: max-content;
+  max-width: calc(#{$per-line} * 32px + #{$per-line - 1} * 8px);
+}

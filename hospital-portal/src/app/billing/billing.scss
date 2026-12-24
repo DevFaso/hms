@@ -1,4 +1,5 @@
 @use '../shared/styles/page-common';
+@use '../shared/styles/desktop-fit';
 
 .summary-cards {
   display: grid;
@@ -326,7 +327,7 @@
   padding: 1.5rem;
 
   /* QA D2462 (r64): the payments table's Statut fits the drawer at 1024. */
-  @media (max-width: 1279px) {
+  @include desktop-fit.compact {
     padding: 1rem;
   }
 }
@@ -564,7 +565,7 @@
    ~714 px; a date and an amount may take two lines so Payé, Solde and Statut
    stay on screen instead of under the sticky actions column (amounts keep
    their no-break spaces). */
-@media (max-width: 1279px) {
+@include desktop-fit.compact {
   .data-table .date-cell {
     white-space: normal;
   }
@@ -915,5 +916,19 @@ td.line-actions > .cell-box {
   .to-price-badge {
     margin-left: 0;
     white-space: normal;
+  }
+}
+
+/* QA r117 RT-H Low 5 (follow-up): on a 1024 laptop three amounts of six digits (« 125 000 F CFA »)
+   and a two-word status (« Partiellement payée ») were 34 px more than the ~714 px the list
+   gets. An amount stays one piece: it is set a size smaller there, and the status badge keeps
+   less air around its words. Guarded by billing-list-layout.spec.ts. */
+@include desktop-fit.tight {
+  .data-table td.amount {
+    font-size: 0.78125rem;
+  }
+  .data-table td .status-badge {
+    padding-left: 0.3rem;
+    padding-right: 0.3rem;
   }
 }

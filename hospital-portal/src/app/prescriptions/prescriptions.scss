@@ -1,5 +1,6 @@
 @use '../shared/styles/pharmacy-workspace' as pharmacy;
 @use '../shared/styles/page-common';
+@use '../shared/styles/desktop-fit';
 
 // r96: six counters. The pharmacy workspace fixed five columns, so « Total » sat alone on a
 // second row at 1440–1568 px. The grid now has 6, 3 or 2 columns and nothing else, by its OWN
@@ -643,8 +644,10 @@ td:has(> .action-group) {
 }
 .action-group {
   flex-direction: row;
-  flex-wrap: nowrap;
-  width: max-content;
+  // QA r117 (RT-H Low 5): a signed order of one's own has six actions; in one line they made the
+  // list wider than its box at 1440 px (and at 1024), and the pinned column covered « Statut ».
+  // Three to a line: the group wraps inside its cell (styles.scss).
+  @include desktop-fit.action-rows(3);
 }
 // The inline privacy confirmation includes prose and two labelled buttons.
 .action-group:has(> .btn-primary) {
@@ -653,7 +656,7 @@ td:has(> .action-group) {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-@media (max-width: 1200px) {
+@include desktop-fit.compact {
   .pharmacy-workspace div.data-table > table {
     thead th,
     tbody td {

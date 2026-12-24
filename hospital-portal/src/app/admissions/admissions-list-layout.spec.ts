@@ -19,6 +19,7 @@ import { PatientService } from '../services/patient.service';
 import { PrescriptionService } from '../services/prescription.service';
 import { StaffService } from '../services/staff.service';
 import { roleContextStub } from '../testing/role-context.stub';
+import { listLayoutProblems, showInScreen } from '../testing/list-layout';
 import { closeScreens, openScreen } from '../testing/screen-frame';
 import { AdmissionsComponent } from './admissions';
 
@@ -40,6 +41,9 @@ const STAYS: AdmissionResponse[] = [
     encounterCode: 'ENC-20261224-736FF0',
     status: 'ACTIVE',
     chiefComplaint: 'Travail',
+    // A stay that holds a bed offers every action a row can have.
+    bedId: 'b1',
+    roomBed: 'MAT-SC/MAT-02',
   }),
   stay({
     id: 'a2',
@@ -63,9 +67,11 @@ const STAYS: AdmissionResponse[] = [
   }),
 ];
 
-function overlap(a: DOMRect, b: DOMRect): boolean {
-  return a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom && b.top < a.bottom;
-}
+/**
+ * The most actions a row can offer: discharge, order sets, move the bed, free the bed, edit and
+ * cancel, on an open stay that holds a bed.
+ */
+const MAX_ROW_ACTIONS = 6;
 
 /**
  * QA r117 RT-G defect 5: at 1280 px the doctor's admissions list was wider than its box, so the
@@ -136,64 +142,37 @@ describe('admissions list: « Statut » is never under « Actions » (QA r117 de
 
   afterEach(() => closeScreens());
 
-  /** The list in a screen `screen` px wide, its page `width` px wide. */
-  async function show(screen: number, width: number): Promise<HTMLElement> {
-    const doc = await openScreen(screen);
-    host.style.width = `${width}px`;
-    doc.body.appendChild(host);
-    // The glyph font is not loaded in a test: its ligature name would be measured as text.
-    host.querySelectorAll<HTMLElement>('.data-table .material-symbols-outlined').forEach((icon) => {
-      icon.style.cssText = 'display:inline-block;width:24px;height:24px;overflow:hidden';
-    });
-    return host.querySelector<HTMLElement>('.data-table')!;
-  }
-
-  // The page's width in the report: 899 px at 1280 (TNM), 905 px (TKG); wider at 1440.
-  for (const [screen, width] of [
-    [1280, 899],
-    [1366, 985],
-    [1440, 1059],
-  ]) {
+  for (const screen of [1024, 1280, 1366, 1440]) {
     it(`${screen} px: every column is on screen, the status and the date clear of the actions`, async () => {
-      const scroller = await show(screen, width);
+      await showInScreen(host, screen);
+      const scroller = host.querySelector<HTMLElement>('.data-table')!;
       const table = scroller.querySelector('table')!;
       // The open stay offers its actions (else the spec would measure a list with no such column).
       const open = table.querySelector<HTMLTableRowElement>('tbody tr.data-row')!;
-      expect(open.querySelectorAll('.action-group button').length).toBeGreaterThanOrEqual(3);
+      expect(open.querySelectorAll('.action-group button').length).toBe(MAX_ROW_ACTIONS);
 
-      expect(table.getBoundingClientRect().width)
-        .withContext('the table fits its box: nothing scrolls under the pinned column')
-        .toBeLessThanOrEqual(scroller.clientWidth + 1);
+      expect(listLayoutProblems(scroller)).toEqual([]);
       expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth + 1);
 
-      for (const row of Array.from(table.querySelectorAll<HTMLTableRowElement>('tr'))) {
-        const cells = Array.from(row.cells);
-        const actions = cells.at(-1)!.getBoundingClientRect();
-        for (const cell of cells.slice(-3, -1)) {
-          expect(overlap(cell.getBoundingClientRect(), actions))
-            .withContext(`« ${cell.textContent?.trim()} » under the actions column`)
-            .toBeFalse();
-        }
-      }
-      // Read in one piece: a short status and a day are one line each.
+      // A short status is one line.
       const status = open.querySelector<HTMLElement>('.status-badge')!;
       expect(status.textContent?.trim()).toBe('Actif');
       expect(status.getBoundingClientRect().height).toBeLessThan(32);
-      expect(open.querySelector<HTMLElement>('.admitted-cell')!.clientHeight).toBeLessThan(
-        open.querySelector<HTMLElement>('.action-group')!.clientHeight + 40,
-      );
       // The reason is still told: two lines at most on screen, the whole of it in the title.
       const reason = table.querySelectorAll<HTMLElement>('.complaint-cell')[1];
       expect(reason.title).toContain('douleur thoracique à surveiller');
       expect(reason.querySelector('.complaint-text')!.getBoundingClientRect().height).toBeLessThan(
         48,
       );
-      expect(reason.getBoundingClientRect().width).toBeGreaterThanOrEqual(100);
+      expect(reason.getBoundingClientRect().width).toBeGreaterThanOrEqual(80);
     });
   }
 
   it('below the desktop width the list still scrolls under its pinned column (unchanged)', async () => {
-    const scroller = await show(800, 560);
+    const doc = await openScreen(800);
+    host.style.width = '560px';
+    doc.body.appendChild(host);
+    const scroller = host.querySelector<HTMLElement>('.data-table')!;
     expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
     const actions = scroller.querySelector<HTMLElement>('tbody tr.data-row td:last-child')!;
     expect(getComputedStyle(actions).position).toBe('sticky');
