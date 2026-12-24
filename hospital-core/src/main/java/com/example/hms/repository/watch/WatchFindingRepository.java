@@ -2,7 +2,9 @@ package com.example.hms.repository.watch;
 
 import com.example.hms.enums.WatchFindingStatus;
 import com.example.hms.enums.WatchRule;
+import com.example.hms.model.platform.WatchFailureWaiting;
 import com.example.hms.model.platform.WatchFinding;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -57,6 +59,10 @@ public interface WatchFindingRepository extends JpaRepository<WatchFinding, UUID
     boolean existsByRuleAndHttpMethodAndRouteAndResolvedAtGreaterThanEqual(
         WatchRule rule, String httpMethod, String route, LocalDateTime at);
 
+    /** The issue of this problem that was in the given state at {@code at} and left it first after. */
+    Optional<WatchFinding> findFirstByRuleAndHttpMethodAndRouteAndStatusAndDecidedAtGreaterThanEqualOrderByDecidedAtAsc(
+        WatchRule rule, String httpMethod, String route, WatchFindingStatus status, LocalDateTime at);
+
     List<WatchFinding> findByRuleAndReferenceId(WatchRule rule, UUID referenceId);
 
     /** How many requests of a function succeeded on a day. */
@@ -78,6 +84,45 @@ public interface WatchFindingRepository extends JpaRepository<WatchFinding, UUID
     @Query(value = "SELECT function_code AS \"functionCode\", uses AS \"uses\" FROM platform.watch_uses "
         + "WHERE use_day = :day", nativeQuery = true)
     List<UseRow> usesOn(@Param("day") LocalDate day);
+
+    /** A failure this server met, kept for the round whichever server runs it. {@code status}: 0 when nothing was answered. */
+    @Modifying
+    @Query(value = "INSERT INTO platform.watch_failures_waiting "
+        + "(id, rule_code, function_code, http_method, route, response_code, reads_only, seen_at) "
+        + "VALUES (gen_random_uuid(), :rule, :function, :method, :route, :status, :readsOnly, :at)", nativeQuery = true)
+    int keepFailure(@Param("rule") String rule, @Param("function") String function, @Param("method") String method,
+                    @Param("route") String route, @Param("status") int status, @Param("readsOnly") boolean readsOnly,
+                    @Param("at") LocalDateTime at);
+
+    /** The failures no round has read yet, oldest first. */
+    @Query("SELECT w FROM WatchFailureWaiting w ORDER BY w.seenAt, w.id")
+    List<WatchFailureWaiting> failuresWaiting(Limit most);
+
+    @Query("SELECT COUNT(w) FROM WatchFailureWaiting w")
+    long countFailuresWaiting();
+
+    /** The round has read these. Fewer deleted than asked: another round read them too. */
+    @Modifying
+    @Query("DELETE FROM WatchFailureWaiting w WHERE w.id IN :ids")
+    int forgetFailures(@Param("ids") Collection<UUID> ids);
+
+    /** An account was locked on this server: the time only. */
+    @Modifying
+    @Query(value = "INSERT INTO platform.watch_account_locks (id, locked_at) VALUES (gen_random_uuid(), :at)",
+        nativeQuery = true)
+    int keepLock(@Param("at") LocalDateTime at);
+
+    /** When accounts were locked, on every server, after {@code after} and no later than {@code until}, oldest first. */
+    @Query("SELECT l.lockedAt FROM WatchAccountLock l WHERE l.lockedAt > :after AND l.lockedAt <= :until "
+        + "ORDER BY l.lockedAt")
+    List<LocalDateTime> locksBetween(@Param("after") LocalDateTime after, @Param("until") LocalDateTime until);
+
+    @Query("SELECT COUNT(l) FROM WatchAccountLock l")
+    long countLocks();
+
+    @Modifying
+    @Query("DELETE FROM WatchAccountLock l WHERE l.lockedAt < :before")
+    int forgetLocksBefore(@Param("before") LocalDateTime before);
 
     @Query("SELECT new com.example.hms.repository.watch.WatchFindingRepository$FillRow(d.id, l.id, d.createdAt) "
         + "FROM Dispense d JOIN d.stockLot l WHERE d.createdAt >= :from AND d.createdAt < :to "
