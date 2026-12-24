@@ -11,6 +11,7 @@ import com.example.hms.payload.dto.watch.WatchOverviewDTO;
 import com.example.hms.payload.dto.watch.WatchOverviewDTO.FunctionState;
 import com.example.hms.payload.dto.watch.WatchOverviewDTO.State;
 import com.example.hms.repository.watch.WatchFindingRepository;
+import com.example.hms.repository.watch.WatchFindingRepository.UseRow;
 import com.example.hms.utility.MessageUtil;
 import lombok.RequiredArgsConstructor;
 import org.dhatim.fastexcel.Workbook;
@@ -23,13 +24,16 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** What a super admin sees and does: the live state, the workbook, and marking a finding as fixed. */
 @Service
@@ -41,8 +45,8 @@ public class WatchConsoleService {
     private static final List<WatchFindingStatus> IN_WORKBOOK =
         List.of(WatchFindingStatus.CONFIRMED, WatchFindingStatus.RESOLVED);
     private static final List<String> COLUMNS = List.of("number", "function", "issue", "route", "responseCode",
-        "reference", "occurrences", "checks", "firstSeen", "lastSeen", "status");
-    private static final double[] WIDTHS = {10, 22, 60, 48, 14, 40, 14, 12, 20, 20, 14};
+        "reference", "occurrences", "checks", "firstSeen", "lastSeen", "status", "pullRequest");
+    private static final double[] WIDTHS = {10, 22, 60, 48, 14, 40, 14, 12, 20, 20, 14, 14};
 
     private final WatchFindingRepository findings;
     private final ObjectProvider<WatchActivityLog> activityLogProvider;
@@ -55,9 +59,12 @@ public class WatchConsoleService {
             return new WatchOverviewDTO(false, null, List.of(), List.of());
         }
         List<WatchFinding> standing = findings.findByStatusInOrderByFirstSeenAtAsc(STANDING);
+        Map<WatchFunction, Long> usesToday = usesToday(activityLog);
         List<FunctionState> functions = Arrays.stream(WatchFunction.values())
-            .map(function -> new FunctionState(function.agent(), function, state(function, standing, activityLog),
-                activityLog.usesToday(function)))
+            .map(function -> {
+                long uses = usesToday.getOrDefault(function, 0L);
+                return new FunctionState(function.agent(), function, state(function, standing, uses), uses);
+            })
             .toList();
         Map<UUID, WatchFindingDTO> shown = new LinkedHashMap<>();
         standing.forEach(finding -> shown.put(finding.getId(), WatchFindingDTO.of(finding)));
@@ -66,8 +73,25 @@ public class WatchConsoleService {
         return new WatchOverviewDTO(true, activityLog.startedAt(), functions, List.copyOf(shown.values()));
     }
 
+    /** The day's saved count, with what this instance has not added to it yet. */
+    private Map<WatchFunction, Long> usesToday(WatchActivityLog activityLog) {
+        LocalDate today = LocalDate.now(clock);
+        Map<WatchFunction, Long> uses = new EnumMap<>(WatchFunction.class);
+        activityLog.unsavedUses().forEach((use, count) -> {
+            if (use.day().equals(today)) {
+                uses.merge(use.function(), count.longValue(), Long::sum);
+            }
+        });
+        Map<String, Long> saved = findings.usesOn(today).stream()
+            .collect(Collectors.toMap(UseRow::getFunctionCode, UseRow::getUses));
+        for (WatchFunction function : WatchFunction.values()) {
+            uses.merge(function, saved.getOrDefault(function.name(), 0L), Long::sum);
+        }
+        return uses;
+    }
+
     /** A confirmed issue outranks one being checked: it is known to be there. */
-    private static State state(WatchFunction function, List<WatchFinding> standing, WatchActivityLog activityLog) {
+    private static State state(WatchFunction function, List<WatchFinding> standing, long usesToday) {
         List<WatchFindingStatus> statuses = standing.stream()
             .filter(finding -> finding.getFunction() == function).map(WatchFinding::getStatus).toList();
         if (statuses.contains(WatchFindingStatus.CONFIRMED)) {
@@ -76,15 +100,17 @@ public class WatchConsoleService {
         if (!statuses.isEmpty()) {
             return State.CHECKING;
         }
-        return activityLog.usesToday(function) > 0 ? State.WORKING : State.NOT_USED;
+        return usesToday > 0 ? State.WORKING : State.NOT_USED;
     }
 
     /**
      * Marks a confirmed finding as fixed. A failing or slow request that returns opens a new one; a payment or a
      * dispense is reported once only, so its record is corrected before.
+     *
+     * @param pullRequest the pull request that fixed it, or null
      */
     @Transactional
-    public WatchFindingDTO resolve(UUID id) {
+    public WatchFindingDTO resolve(UUID id, Integer pullRequest) {
         WatchFinding finding = findings.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("watch.finding.notFound"));
         if (finding.getStatus() != WatchFindingStatus.CONFIRMED) {
@@ -92,6 +118,7 @@ public class WatchConsoleService {
         }
         finding.setStatus(WatchFindingStatus.RESOLVED);
         finding.setResolvedAt(WatchActivityLog.now(clock));
+        finding.setFixedInPullRequest(pullRequest);
         return WatchFindingDTO.of(findings.save(finding));
     }
 
@@ -141,5 +168,8 @@ public class WatchConsoleService {
         sheet.value(row, 9, finding.getLastSeenAt());
         sheet.range(row, 8, row, 9).style().format("yyyy-mm-dd hh:mm").set();
         sheet.value(row, 10, MessageUtil.resolve(locale, "watch.status." + finding.getStatus().name()));
+        if (finding.getFixedInPullRequest() != null) {
+            sheet.value(row, 11, finding.getFixedInPullRequest());
+        }
     }
 }

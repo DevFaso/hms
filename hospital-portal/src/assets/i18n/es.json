@@ -1147,6 +1147,9 @@
     "RESOLVE_TITLE": "¿Marcar {{ number }} como corregido?",
     "RESOLVE_MESSAGE": "Si el problema vuelve, los agentes abrirán uno nuevo.",
     "RESOLVE_RECORD_MESSAGE": "Corrija primero el registro: los agentes no volverán a notificarlo.",
+    "PULL_REQUEST": "Número de la pull request que lo corrigió (opcional)",
+    "PAUSE": "Pausar el movimiento",
+    "PLAY": "Reanudar el movimiento",
     "AGENT": {
       "MAIN": "Agente principal",
       "PHARMACY": "Farmacia",
@@ -1175,6 +1178,7 @@
     },
     "RULE": {
       "SERVER_ERROR": "Una acción falló por un error del servidor.",
+      "DATABASE_REFUSAL": "La base de datos rechazó lo que el servidor intentaba guardar.",
       "SLOW_RESPONSE": "Una acción se completó, pero con demasiada lentitud.",
       "DISPENSE_WITHOUT_STOCK_MOVEMENT": "Se guardó una dispensación, pero no se registró ninguna salida de existencias.",
       "DUPLICATE_PAYMENT": "El mismo pago se registró dos veces en pocos segundos."
@@ -1191,7 +1195,11 @@
       "GONE": "Comprobado: el problema no se repitió.",
       "CONFIRMED": "Confirmado y guardado.",
       "DISMISSED": "Cerrado. No se guarda nada en el archivo Excel.",
-      "RESOLVED": "Marcado como corregido."
+      "RESOLVED": "Marcado como corregido.",
+      "RESOLVED_IN": "Marcado como corregido en la PR {{ number }}.",
+      "ALL_GOOD": "Todo lo que sigo funciona.",
+      "NOTHING_SEEN": "Nadie ha usado mis funciones hoy.",
+      "NOTED": "Anotado."
     },
     "COLUMN": {
       "NUMBER": "N.º",

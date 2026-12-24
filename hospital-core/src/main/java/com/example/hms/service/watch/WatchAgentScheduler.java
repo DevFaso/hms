@@ -1,5 +1,6 @@
 package com.example.hms.service.watch;
 
+import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -21,9 +22,20 @@ public class WatchAgentScheduler {
     public void run() {
         try {
             mainAgent.round();
+            mainAgent.saveUses();
         } catch (RuntimeException ex) {
             // The agents watch the hospital's work; a round that fails must never get in its way.
             log.warn("[WATCH] Round failed: {}", ex.getMessage(), ex);
+        }
+    }
+
+    /** A deployment stops the server between two rounds: what succeeded since the last one still counts. */
+    @PreDestroy
+    void saveLastUses() {
+        try {
+            mainAgent.saveUses();
+        } catch (RuntimeException ex) {
+            log.warn("[WATCH] The last counts were not saved: {}", ex.getMessage());
         }
     }
 }

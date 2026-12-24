@@ -231,6 +231,155 @@ path {
   color: #fff;
 }
 
+/* What moves: an agent reading its functions, and a sentence going from one agent to the other. */
+.reading,
+.packet {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--state-ok);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+
+  &[data-state='CHECKING'] {
+    background: var(--state-check);
+  }
+
+  &[data-state='ISSUE'] {
+    background: var(--state-issue);
+  }
+
+  &[data-state='NOT_USED'] {
+    background: var(--state-idle);
+  }
+}
+
+.reading {
+  top: var(--y);
+  left: var(--x);
+  width: 10px;
+  height: 10px;
+  opacity: 0;
+  animation: read 3.2s linear infinite;
+}
+
+.packet {
+  top: 50%;
+  left: var(--from);
+  width: 16px;
+  height: 16px;
+  animation: say 1.4s ease-in-out forwards;
+}
+
+.bubble {
+  position: absolute;
+  top: 50%;
+  left: var(--along);
+  z-index: 1;
+  width: max-content;
+  max-width: 210px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 12%);
+  font-size: 14px;
+  line-height: 1.3;
+  transform: translate(-50%, calc(-100% - 40px));
+  animation: speak 0.25s ease-out;
+
+  b {
+    display: block;
+  }
+
+  &.main {
+    border-color: var(--primary-dark);
+    background: var(--primary-dark);
+    color: #fff;
+    transform: translate(-50%, calc(-100% - 64px));
+  }
+}
+
+@keyframes read {
+  0% {
+    top: var(--y);
+    left: var(--x);
+    opacity: 0;
+  }
+
+  15%,
+  85% {
+    opacity: 1;
+  }
+
+  100% {
+    top: 50%;
+    left: var(--to);
+    opacity: 0;
+  }
+}
+
+@keyframes read-down {
+  0% {
+    top: var(--x);
+    left: var(--y);
+    opacity: 0;
+  }
+
+  15%,
+  85% {
+    opacity: 1;
+  }
+
+  100% {
+    top: var(--to);
+    left: 50%;
+    opacity: 0;
+  }
+}
+
+@keyframes say {
+  from {
+    left: var(--from);
+  }
+
+  85% {
+    opacity: 1;
+  }
+
+  to {
+    left: var(--to);
+    opacity: 0;
+  }
+}
+
+@keyframes say-down {
+  from {
+    top: var(--from);
+  }
+
+  85% {
+    opacity: 1;
+  }
+
+  to {
+    top: var(--to);
+    opacity: 0;
+  }
+}
+
+@keyframes speak {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble {
+    animation: none;
+  }
+}
+
 /* Too narrow for a line of agents: the same graph, top to bottom. */
 @container (width < 620px) {
   .graph {
@@ -252,6 +401,22 @@ path {
     max-width: 88px;
     padding: 0 2px;
     font-size: 14px;
+  }
+
+  .reading {
+    animation-name: read-down;
+  }
+
+  .packet {
+    top: var(--from);
+    left: 50%;
+    animation-name: say-down;
+  }
+
+  .bubble {
+    top: var(--along);
+    left: 50%;
+    max-width: 150px;
   }
 
   .knot .name,

@@ -14,12 +14,14 @@ import java.util.UUID;
 public record WatchFindingDTO(UUID id, Integer findingNumber, WatchAgentName agent, WatchFunction function,
                               WatchRule rule, WatchSeverity severity, WatchFindingStatus status, String httpMethod,
                               String route, Integer responseCode, UUID referenceId, int occurrences, int checks,
-                              LocalDateTime firstSeenAt, LocalDateTime lastSeenAt, LocalDateTime decidedAt) {
+                              LocalDateTime firstSeenAt, LocalDateTime lastSeenAt, LocalDateTime decidedAt,
+                              Integer fixedInPullRequest) {
 
     public static WatchFindingDTO of(WatchFinding finding) {
         return new WatchFindingDTO(finding.getId(), finding.getFindingNumber(), finding.getFunction().agent(),
             finding.getFunction(), finding.getRule(), finding.getSeverity(), finding.getStatus(), finding.getHttpMethod(),
             finding.getRoute(), finding.getResponseCode(), finding.getReferenceId(), finding.getOccurrences(),
-            finding.getChecks(), finding.getFirstSeenAt(), finding.getLastSeenAt(), finding.getDecidedAt());
+            finding.getChecks(), finding.getFirstSeenAt(), finding.getLastSeenAt(), finding.getDecidedAt(),
+            finding.getFixedInPullRequest());
     }
 }

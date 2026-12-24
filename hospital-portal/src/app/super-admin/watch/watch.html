@@ -31,6 +31,11 @@
                 <b>{{ total.count }}</b> {{ total.state | keyLabel: 'WATCH.STATE.' }}
               </li>
             }
+            <li>
+              <button type="button" class="btn-secondary btn-sm" (click)="moving.set(!moving())">
+                {{ (moving() ? 'WATCH.PAUSE' : 'WATCH.PLAY') | translate }}
+              </button>
+            </li>
           </ul>
           <div class="graph-box">
             <div class="graph">
@@ -69,6 +74,47 @@
                 </div>
               }
               <div class="main-agent">{{ 'WATCH.AGENT.MAIN' | translate }}</div>
+              <!-- The movement repeats what the panel says in words; a screen reader reads the panel. -->
+              @if (moving()) {
+                @for (knot of knots(); track knot.function) {
+                  @if (knot.state !== 'NOT_USED') {
+                    <span
+                      class="reading"
+                      [attr.data-state]="knot.state"
+                      [style.--x.%]="knot.x"
+                      [style.--y.%]="knot.y"
+                      [style.--to.%]="knot.left ? 31 : 69"
+                      [style.animation-delay.ms]="$index * 450"
+                      aria-hidden="true"
+                    ></span>
+                  }
+                }
+              }
+              @if (said(); as line) {
+                @for (turn of [line]; track turn.beat) {
+                  @if (moving()) {
+                    <span
+                      class="packet"
+                      [attr.data-state]="turn.state"
+                      [style.--from.%]="turn.from"
+                      [style.--to.%]="turn.to"
+                      aria-hidden="true"
+                    ></span>
+                  }
+                  <p
+                    class="bubble"
+                    [class.main]="turn.speaker === 'MAIN'"
+                    [style.--along.%]="turn.from"
+                    aria-hidden="true"
+                    data-testid="bubble"
+                  >
+                    @if (turn.function) {
+                      <b>{{ turn.function | keyLabel: 'WATCH.FUNCTION.' }}</b>
+                    }
+                    {{ turn.textKey | translate: turn.params }}
+                  </p>
+                }
+              }
             </div>
           </div>
         </section>
@@ -91,7 +137,7 @@
                 @for (step of steps(finding); track $index) {
                   <div class="step" [class.main]="step.speaker === 'MAIN'">
                     <b>{{ step.speaker | keyLabel: 'WATCH.SPEAKER.' }}</b>
-                    <span>{{ step.textKey | translate }}</span>
+                    <span>{{ step.textKey | translate: step.params }}</span>
                   </div>
                 }
               </article>
@@ -148,7 +194,7 @@
                       type="button"
                       class="btn-secondary btn-sm"
                       [disabled]="busy()"
-                      (click)="resolve(finding)"
+                      (click)="askFixed(finding)"
                     >
                       {{ 'WATCH.RESOLVE' | translate }}
                     </button>
@@ -166,3 +212,31 @@
     }
   }
 </div>
+
+@if (fixing(); as finding) {
+  <app-confirm-dialog
+    titleKey="WATCH.RESOLVE_TITLE"
+    [messageKey]="finding.referenceId ? 'WATCH.RESOLVE_RECORD_MESSAGE' : 'WATCH.RESOLVE_MESSAGE'"
+    [params]="{ number: number(finding) }"
+    confirmKey="WATCH.RESOLVE"
+    tone="primary"
+    [busy]="busy()"
+    (confirmed)="resolve(finding)"
+    (cancelled)="fixing.set(null)"
+  >
+    <div class="field">
+      <label for="watch-pull-request">{{ 'WATCH.PULL_REQUEST' | translate }}</label>
+      <input
+        #typed
+        appFocusOnRender
+        id="watch-pull-request"
+        type="text"
+        inputmode="numeric"
+        autocomplete="off"
+        maxlength="7"
+        [value]="pullRequest()"
+        (input)="typed.value = keepDigits(typed.value)"
+      />
+    </div>
+  </app-confirm-dialog>
+}

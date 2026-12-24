@@ -6,7 +6,11 @@ export type WatchState = 'WORKING' | 'CHECKING' | 'ISSUE' | 'NOT_USED';
 export type WatchSeverity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 export type WatchFindingStatus = 'REPORTED' | 'CHECKING' | 'CONFIRMED' | 'DISMISSED' | 'RESOLVED';
 export type WatchRule =
-  'SERVER_ERROR' | 'SLOW_RESPONSE' | 'DISPENSE_WITHOUT_STOCK_MOVEMENT' | 'DUPLICATE_PAYMENT';
+  | 'SERVER_ERROR'
+  | 'DATABASE_REFUSAL'
+  | 'SLOW_RESPONSE'
+  | 'DISPENSE_WITHOUT_STOCK_MOVEMENT'
+  | 'DUPLICATE_PAYMENT';
 
 export interface WatchFunctionState {
   agent: WatchAgentName;
@@ -32,6 +36,7 @@ export interface WatchFinding {
   firstSeenAt: string;
   lastSeenAt: string;
   decidedAt: string | null;
+  fixedInPullRequest: number | null;
 }
 
 export interface WatchOverview {

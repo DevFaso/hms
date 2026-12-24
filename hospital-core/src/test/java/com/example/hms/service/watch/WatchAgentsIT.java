@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
@@ -42,6 +43,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -62,6 +64,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** The agents switched on, on the schema the migrations build, as dev runs them. */
@@ -143,24 +146,13 @@ class WatchAgentsIT {
         assertThat(state(WatchFunction.INSURER_CLAIMS)).isEqualTo(State.NOT_USED);
 
         List<String> sheets = new ArrayList<>();
-        StringBuilder text = new StringBuilder();
-        // Through its index, as a spreadsheet program opens it.
-        Path workbook = Files.write(folder.resolve("findings.xlsx"), console.workbook(Locale.FRENCH));
-        try (ZipFile zip = new ZipFile(workbook.toFile())) {
-            for (ZipEntry entry : Collections.list(zip.entries())) {
-                if (entry.getName().startsWith("xl/worksheets/sheet")) {
-                    sheets.add(entry.getName());
-                }
-                // Accented letters are written as character references.
-                text.append(HtmlUtils.htmlUnescape(
-                    new String(zip.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8)));
-            }
-        }
+        String text = sheetTexts(console.workbook(Locale.FRENCH), sheets);
         assertThat(sheets).hasSize(4);
         assertThat(text).contains("Critique", "Élevée", "Moyenne", "Faible", "F-%03d".formatted(finding.getFindingNumber()),
             "Stock de pharmacie", "GET /pharmacy/stock-counts");
 
-        console.resolve(finding.getId());
+        assertThat(console.resolve(finding.getId(), 1781).fixedInPullRequest()).isEqualTo(1781);
+        assertThat(sheetTexts(console.workbook(Locale.FRENCH))).contains("Corrigé par la PR", "Corrigé");
         activityLog.note(WatchFunction.STOCK, "GET", true, "/pharmacy/stock-counts", 200, 40);
         assertThat(state(WatchFunction.STOCK)).isEqualTo(State.WORKING);
 
@@ -169,9 +161,9 @@ class WatchAgentsIT {
         assertThatThrownBy(() -> findings.saveAndFlush(finding)).isInstanceOf(OptimisticLockingFailureException.class);
         assertThat(state(WatchFunction.STOCK)).isEqualTo(State.WORKING);
         UUID id = finding.getId();
-        assertThatThrownBy(() -> console.resolve(id)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> console.resolve(id, null)).isInstanceOf(BusinessException.class);
         UUID unknown = UUID.randomUUID();
-        assertThatThrownBy(() -> console.resolve(unknown)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> console.resolve(unknown, null)).isInstanceOf(ResourceNotFoundException.class);
     }
 
     @Test
@@ -188,11 +180,83 @@ class WatchAgentsIT {
         assertThatThrownBy(() -> marking.executeWithoutResult(status -> {
             findings.findById(id).orElseThrow();
             round.executeWithoutResult(inner -> findings.findById(id).orElseThrow().setOccurrences(7));
-            console.resolve(id);
+            console.resolve(id, null);
         })).isInstanceOf(OptimisticLockingFailureException.class);
 
         assertThat(findings.findById(id).orElseThrow().getOccurrences()).as("the round's count is kept").isEqualTo(7);
-        assertThat(console.resolve(id).status()).isEqualTo(WatchFindingStatus.RESOLVED);
+        assertThat(console.resolve(id, null).status()).isEqualTo(WatchFindingStatus.RESOLVED);
+    }
+
+    private String sheetTexts(byte[] workbook) throws IOException {
+        return sheetTexts(workbook, new ArrayList<>());
+    }
+
+    /** Through its index, as a spreadsheet program opens it. */
+    private String sheetTexts(byte[] workbook, List<String> sheets) throws IOException {
+        StringBuilder text = new StringBuilder();
+        Path file = Files.write(folder.resolve("findings-" + UUID.randomUUID() + ".xlsx"), workbook);
+        try (ZipFile zip = new ZipFile(file.toFile())) {
+            for (ZipEntry entry : Collections.list(zip.entries())) {
+                if (entry.getName().startsWith("xl/worksheets/sheet")) {
+                    sheets.add(entry.getName());
+                }
+                // Accented letters are written as character references.
+                text.append(HtmlUtils.htmlUnescape(
+                    new String(zip.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8)));
+            }
+        }
+        return text.toString();
+    }
+
+    /** What a restart used to lose: the count is in the database, and every server adds to it. */
+    @Test
+    void theDaysCountOutlivesARestartAndAddsUpEveryServer() {
+        long before = usesToday(WatchFunction.DISPENSING);
+        activityLog.note(WatchFunction.DISPENSING, "GET", true, "/pharmacy/dispense", 200, 40);
+        activityLog.note(WatchFunction.DISPENSING, "GET", true, "/pharmacy/dispense", 200, 40);
+        assertThat(usesToday(WatchFunction.DISPENSING)).as("not saved yet").isEqualTo(before + 2);
+
+        mainAgent.saveUses();
+        assertThat(activityLog.unsavedUses()).isEmpty();
+        assertThat(usesToday(WatchFunction.DISPENSING)).as("saved, and counted once").isEqualTo(before + 2);
+
+        new TransactionTemplate(transactions).executeWithoutResult(status ->
+            findings.addUses(LocalDate.now(), WatchFunction.DISPENSING.name(), 3));
+        assertThat(usesToday(WatchFunction.DISPENSING)).as("another server's").isEqualTo(before + 5);
+        assertThat(state(WatchFunction.DISPENSING)).isIn(State.WORKING, State.CHECKING, State.ISSUE);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM platform.watch_uses WHERE use_day < ?", Long.class,
+            LocalDate.now())).as("each day has its own count").isZero();
+    }
+
+    private long usesToday(WatchFunction function) {
+        return console.overview().functions().stream().filter(entry -> entry.function() == function).findFirst()
+            .orElseThrow().usesToday();
+    }
+
+    @Test
+    @WithMockUser(authorities = "ROLE_SUPER_ADMIN")
+    void aFixNamesItsPullRequestByNumberOnly() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        activityLog.note(WatchFunction.INSURER_CLAIMS, "POST", false, "/pharmacy/claims", 500, 40);
+        mainAgent.round();
+        mainAgent.round();
+        UUID id = confirmed(WatchFunction.INSURER_CLAIMS).getId();
+        try {
+            HospitalContextHolder.clear();
+            ActingScopeTestSupport.globalSuperAdmin(UUID.randomUUID());
+            for (String refused : List.of("{\"pullRequest\":\"Awa\"}", "{\"pullRequest\":0}", "{\"pullRequest\":10000000}")) {
+                mvc.perform(post("/super-admin/watch/findings/{id}/resolve", id).contentType(MediaType.APPLICATION_JSON)
+                    .content(refused)).andExpect(status().isBadRequest());
+            }
+            assertThat(findings.findById(id).orElseThrow().getStatus()).isEqualTo(WatchFindingStatus.CONFIRMED);
+
+            mvc.perform(post("/super-admin/watch/findings/{id}/resolve", id).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"pullRequest\":1781}")).andExpect(status().isOk());
+        } finally {
+            HospitalContextHolder.clear();
+        }
+        assertThat(findings.findById(id).orElseThrow()).returns(WatchFindingStatus.RESOLVED, WatchFinding::getStatus)
+            .returns(1781, WatchFinding::getFixedInPullRequest);
     }
 
     private WatchFinding confirmed(WatchFunction function) {

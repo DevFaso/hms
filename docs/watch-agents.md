@@ -13,21 +13,29 @@ environment only (`app.watch.enabled`, variable `WATCH_AGENTS_ENABLED`). Page: `
    since: asked again later, and the function stays orange; after 24 hours it is dismissed. A refused request (4xx)
    counts neither way.
 
+On the page, the graph moves: a dot goes from each function in use to its agent, and the agents' sentences appear in
+turn, each one travelling to whom it is said. It shows what the panel says in words, and can be paused; it starts paused
+for someone whose device asks for less motion.
+
 A second check only reads. It never repeats a person's action, so it cannot create a payment or a dispense.
 
 | Rule | Reported when | Confirmed when | Severity |
 | --- | --- | --- | --- |
 | Failed action | a write answers 5xx | at the second check, whether or not anybody repeats it | High |
+| Database refusal | the database refuses what the server wrote, other than a duplicate; people are told 400 | as a failed action for a write, as a failed read for a read | High for a write, Medium for a read |
 | Failed read | a read (GET, or a search the endpoint declares `@ReadsOnly`) answers 5xx | it fails again more than 10 seconds later, or was dismissed or marked as fixed in the last 24 hours | Medium |
 | Slow response | a success takes over 8 seconds | most of 3 or more later requests are slow too | Low |
 | Dispense without stock movement | a fill from a lot has no dispense movement of that lot within 30 seconds | still so when read again | High |
 | Duplicate payment | same invoice or fill, amount, method, reference and person within 15 seconds; for a counter sale, same pharmacy and buyer (or no buyer on either) within 5 seconds; a pharmacy payment or sale also has the same currency, whatever its case and spaces | still so when read again | Critical |
 
 A payment a patient declared is compared with the ones declared beside it when it is confirmed, however late.
-A record the database refuses counts as a server error although it is answered 400, except a duplicate; the finding
-keeps the 400 people got. "Mark as fixed" closes an issue; what failed before it opens no new one. A payment or a dispense
-is reported once only, so correct the record first; a dismissed payment is reported again only if it then repeats another
-one.
+A database refusal is an issue of its own, apart from a server error on the same route, and keeps the 400 people
+got. "Mark as fixed" closes an issue and can name the pull request that fixed it: a number only, so no name can be typed
+there; it is in the Excel file. What failed before it opens no new one. A payment or a dispense is reported once only,
+so correct the record first; a dismissed payment is reported again only if it then repeats another one.
+
+How often each function worked today is kept in `platform.watch_uses` (V755): each server adds its own count at every
+round and when it stops, so a deployment no longer shows every function as unused.
 
 These are fixed rules. No AI model is called and nothing leaves the server. To find a duplicate, the payment rule compares
 who paid, who recorded it and the reference typed; a finding keeps none of them, only the ids of the two payments.
@@ -43,13 +51,14 @@ who paid, who recorded it and the reference typed; a finding keeps none of them,
 - A stock movement has no link to its dispense, so two dispenses of one lot within 30 seconds can hide a missing one.
 - When rounds stop for a while, the log keeps the first and the last 99 unread failures of each route, and the last 5,000
   other requests: no failing route is lost, but an older slow response can be.
-- Request counts live in one instance's memory and restart with it. Move them to a shared store before turning the agents
-  on where more than one instance runs.
+- The day's counts and the findings are shared by every instance. The recent requests are not: each instance reports the
+  failures it answered itself and checks again with its own requests, so a second check can take longer where several
+  instances run. A server that is killed loses the successes of its last round, 15 seconds at most.
 
 ## Turning it on in production
 
 Install the version that brings V750 to V753 while the cash desk and the pharmacy are quiet: each builds an index, and
 waits for the payments or dispenses being saved while new ones wait behind it.
 
-Then set `WATCH_AGENTS_ENABLED=true` on the backend service. The table (V745) is already there; the page shows that the agents
-are off until then.
+Then set `WATCH_AGENTS_ENABLED=true` on the backend service. The tables (V745, V755) are already there; the page shows
+that the agents are off until then.

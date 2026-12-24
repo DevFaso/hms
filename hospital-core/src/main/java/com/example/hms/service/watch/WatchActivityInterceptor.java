@@ -1,6 +1,7 @@
 package com.example.hms.service.watch;
 
 import com.example.hms.enums.WatchFunction;
+import com.example.hms.enums.WatchRule;
 import com.example.hms.security.ReadsOnly;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -51,12 +52,18 @@ public class WatchActivityInterceptor implements HandlerInterceptor {
         }
         // An exception nobody handled is answered 500 by the container, after this, unless the answer had already left.
         int status = ex != null && !response.isCommitted() ? HttpServletResponse.SC_INTERNAL_SERVER_ERROR : response.getStatus();
-        boolean failed = ex != null || status >= HttpServletResponse.SC_INTERNAL_SERVER_ERROR
-            || rejectedByTheDatabase(request.getAttribute(DispatcherServlet.EXCEPTION_ATTRIBUTE));
+        WatchRule fault = faultOf(request, status, ex);
         long durationMs = (System.nanoTime() - started) / 1_000_000;
         WatchFunction.ofRoute(pattern.toString()).ifPresent(function ->
             activityLog.note(function, request.getMethod(), readsOnly(request, handler), pattern.toString(), status,
-                failed, durationMs));
+                fault, durationMs));
+    }
+
+    private static WatchRule faultOf(HttpServletRequest request, int status, Exception ex) {
+        if (rejectedByTheDatabase(request.getAttribute(DispatcherServlet.EXCEPTION_ATTRIBUTE))) {
+            return WatchRule.DATABASE_REFUSAL;
+        }
+        return ex != null || status >= HttpServletResponse.SC_INTERNAL_SERVER_ERROR ? WatchRule.SERVER_ERROR : null;
     }
 
     /**

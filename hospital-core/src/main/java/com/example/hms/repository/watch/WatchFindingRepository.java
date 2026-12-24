@@ -4,10 +4,12 @@ import com.example.hms.enums.WatchFindingStatus;
 import com.example.hms.enums.WatchRule;
 import com.example.hms.model.platform.WatchFinding;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -53,8 +55,25 @@ public interface WatchFindingRepository extends JpaRepository<WatchFinding, UUID
 
     List<WatchFinding> findByRuleAndReferenceId(WatchRule rule, UUID referenceId);
 
+    /** How many requests of a function succeeded on a day. */
+    interface UseRow {
+        String getFunctionCode();
+
+        long getUses();
+    }
+
     @Query("SELECT COALESCE(MAX(f.findingNumber), 0) FROM WatchFinding f")
     int highestNumber();
+
+    /** Added to the day's count, whichever instance wrote it first. */
+    @Modifying
+    @Query(value = "INSERT INTO platform.watch_uses (use_day, function_code, uses) VALUES (:day, :function, :uses) "
+        + "ON CONFLICT (use_day, function_code) DO UPDATE SET uses = watch_uses.uses + excluded.uses", nativeQuery = true)
+    int addUses(@Param("day") LocalDate day, @Param("function") String function, @Param("uses") int uses);
+
+    @Query(value = "SELECT function_code AS \"functionCode\", uses AS \"uses\" FROM platform.watch_uses "
+        + "WHERE use_day = :day", nativeQuery = true)
+    List<UseRow> usesOn(@Param("day") LocalDate day);
 
     @Query("SELECT new com.example.hms.repository.watch.WatchFindingRepository$FillRow(d.id, l.id, d.createdAt) "
         + "FROM Dispense d JOIN d.stockLot l WHERE d.createdAt >= :from AND d.createdAt < :to "

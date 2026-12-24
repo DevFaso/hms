@@ -1,5 +1,6 @@
 package com.example.hms.service.watch;
 
+import com.example.hms.enums.WatchRule;
 import com.example.hms.security.ReadsOnly;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -71,8 +72,8 @@ class WatchActivityInterceptorTest {
     void anExceptionThatLeftNoStatusIsAFailure() {
         finish(interceptor(activityLog), "/billing-invoices/{id}", 200, new IllegalStateException());
 
-        assertThat(activityLog.between(LocalDateTime.MIN, LocalDateTime.MAX)).singleElement().matches(WatchActivity::failed)
-            .extracting(WatchActivity::status).isEqualTo(500);
+        assertThat(activityLog.between(LocalDateTime.MIN, LocalDateTime.MAX)).singleElement()
+            .returns(WatchRule.SERVER_ERROR, WatchActivity::fault).returns(500, WatchActivity::status);
     }
 
     @Test
@@ -140,6 +141,7 @@ class WatchActivityInterceptorTest {
         assertThat(activityLog.between(LocalDateTime.MIN, LocalDateTime.MAX)).singleElement()
             .satisfies(activity -> {
                 assertThat(activity.failed()).isEqualTo(fault);
+                assertThat(activity.fault()).isEqualTo(fault ? WatchRule.DATABASE_REFUSAL : null);
                 assertThat(activity.succeeded()).isFalse();
                 assertThat(activity.status()).as("what the caller was answered").isEqualTo(400);
             });

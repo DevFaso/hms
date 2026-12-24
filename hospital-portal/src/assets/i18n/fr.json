@@ -1147,6 +1147,9 @@
     "RESOLVE_TITLE": "Marquer {{ number }} comme corrigé ?",
     "RESOLVE_MESSAGE": "Si le problème revient, les agents en ouvriront un nouveau.",
     "RESOLVE_RECORD_MESSAGE": "Corrigez d’abord l’enregistrement : les agents ne le signaleront plus.",
+    "PULL_REQUEST": "Numéro de la pull request qui l’a corrigé (facultatif)",
+    "PAUSE": "Mettre le mouvement en pause",
+    "PLAY": "Reprendre le mouvement",
     "AGENT": {
       "MAIN": "Agent principal",
       "PHARMACY": "Pharmacie",
@@ -1175,6 +1178,7 @@
     },
     "RULE": {
       "SERVER_ERROR": "Une action a échoué à cause d’une erreur du serveur.",
+      "DATABASE_REFUSAL": "La base de données a refusé ce que le serveur voulait enregistrer.",
       "SLOW_RESPONSE": "Une action a réussi, mais trop lentement.",
       "DISPENSE_WITHOUT_STOCK_MOVEMENT": "Une dispensation a été enregistrée, mais aucune sortie de stock ne l’accompagne.",
       "DUPLICATE_PAYMENT": "Le même paiement a été enregistré deux fois en quelques secondes."
@@ -1191,7 +1195,11 @@
       "GONE": "Vérifié : le problème ne s’est pas reproduit.",
       "CONFIRMED": "Confirmé et enregistré.",
       "DISMISSED": "Classé sans suite. Rien n’est enregistré dans le fichier Excel.",
-      "RESOLVED": "Marqué comme corrigé."
+      "RESOLVED": "Marqué comme corrigé.",
+      "RESOLVED_IN": "Marqué comme corrigé dans la PR {{ number }}.",
+      "ALL_GOOD": "Tout ce que je suis fonctionne.",
+      "NOTHING_SEEN": "Personne n’a utilisé mes fonctions aujourd’hui.",
+      "NOTED": "Bien noté."
     },
     "COLUMN": {
       "NUMBER": "N°",

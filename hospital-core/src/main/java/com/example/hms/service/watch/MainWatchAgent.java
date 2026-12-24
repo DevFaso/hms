@@ -63,6 +63,20 @@ public class MainWatchAgent {
         activityLog.failuresRead(now);
     }
 
+    /**
+     * Adds this instance's successes to the day's count. Apart from the round, whose failure must not lose them; one at a
+     * time, as the last call comes while the server stops.
+     */
+    public synchronized void saveUses() {
+        Map<WatchActivityLog.Use, Integer> unsaved = activityLog.unsavedUses();
+        if (unsaved.isEmpty()) {
+            return;
+        }
+        transaction.executeWithoutResult(status ->
+            unsaved.forEach((use, count) -> findings.addUses(use.day(), use.function().name(), count)));
+        activityLog.usesSaved(unsaved);
+    }
+
     private void readAndDecide(LocalDateTime now) {
         for (WatchAgent agent : agents.values()) {
             agent.observe(requestsReadUntil, now).forEach(signal -> take(signal, now));
