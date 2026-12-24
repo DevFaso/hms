@@ -1178,7 +1178,7 @@
       "TRANSFERS": "Traslados",
       "BLOOD_STOCK": "Existencias y grupos sanguíneos",
       "BLOOD_REQUESTS": "Solicitudes de sangre",
-      "TRANSFUSIONS": "Transfusiones"
+      "TRANSFUSIONS": "Transfusiones a pie de cama"
     },
     "STATE": {
       "WORKING": "Funciona",

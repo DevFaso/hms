@@ -1178,7 +1178,7 @@
       "TRANSFERS": "Transferts",
       "BLOOD_STOCK": "Stock et groupes sanguins",
       "BLOOD_REQUESTS": "Demandes de sang",
-      "TRANSFUSIONS": "Transfusions"
+      "TRANSFUSIONS": "Transfusions au lit du patient"
     },
     "STATE": {
       "WORKING": "Fonctionne",

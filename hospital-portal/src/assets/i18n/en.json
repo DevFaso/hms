@@ -1178,7 +1178,7 @@
       "TRANSFERS": "Transfers",
       "BLOOD_STOCK": "Blood stock and groups",
       "BLOOD_REQUESTS": "Blood requests",
-      "TRANSFUSIONS": "Transfusions"
+      "TRANSFUSIONS": "Bedside transfusions"
     },
     "STATE": {
       "WORKING": "Working",
