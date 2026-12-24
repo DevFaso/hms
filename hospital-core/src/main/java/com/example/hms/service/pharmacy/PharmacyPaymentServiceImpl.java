@@ -495,7 +495,8 @@ public class PharmacyPaymentServiceImpl implements PharmacyPaymentService {
     @Override
     @Transactional(readOnly = true)
     public Page<PharmacyPaymentResponseDTO> listByPatientForSelf(UUID patientId, Pageable pageable) {
-        return paymentRepository.findByPatientId(patientId, pageable).map(this::toResponse);
+        return paymentRepository.findByPatientId(patientId, pageable).map(this::toResponse)
+            .map(com.example.hms.service.support.PatientSafeView::pharmacyPayment);
     }
 
     /**

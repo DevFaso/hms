@@ -97,6 +97,55 @@ class PatientResponseShapingTest {
         assertThat(one.getOverbookReason()).isEqualTo(REASON);
     }
 
+    /** QA R117-R-02: the desk's working fields on an appointment reach neither a patient nor a proxy. */
+    @Test
+    @DisplayName("a patient on the /appointments reads loses the desk's working fields and keeps the visit")
+    void aPatientLosesTheDesksWorkingFields() {
+        signIn("ROLE_PATIENT");
+        AppointmentResponseDTO one = deskAppointment();
+        write(List.of(one), "/api/appointments/patients/1");
+        assertThat(one.getNotes()).isNull();
+        assertThat(one.getStatusReason()).isNull();
+        assertThat(one.getStaffEmail()).isNull();
+        assertThat(one.getStaffId()).isNull();
+        assertThat(one.getPatientPhone()).isNull();
+        assertThat(one.getPatientEmail()).isNull();
+        assertThat(one.getCreatedById()).isNull();
+        assertThat(one.getCreatedByName()).isNull();
+        assertThat(one.isNeedsReassignment()).isFalse();
+        assertThat(one.getStaffName()).as("whom the patient sees stays").isEqualTo("Dr Exemple");
+        assertThat(one.getReason()).as("the visit's own reason stays").isEqualTo("Consultation");
+    }
+
+    @Test
+    @DisplayName("staff keep the desk's working fields on the staff paths")
+    void staffKeepTheDesksWorkingFields() {
+        signIn("ROLE_RECEPTIONIST");
+        AppointmentResponseDTO one = deskAppointment();
+        write(one, "/api/appointments/1");
+        assertThat(one.getNotes()).isEqualTo("note de l'accueil");
+        assertThat(one.getStatusReason()).isEqualTo("motif interne");
+        assertThat(one.getStaffEmail()).isEqualTo("staff@example.org");
+        assertThat(one.getPatientPhone()).isEqualTo("+10000000000");
+        assertThat(one.getCreatedByName()).isEqualTo("Agent Exemple");
+        assertThat(one.isNeedsReassignment()).isTrue();
+    }
+
+    private static AppointmentResponseDTO deskAppointment() {
+        AppointmentResponseDTO dto = appointment();
+        dto.setNotes("note de l'accueil");
+        dto.setStatusReason("motif interne");
+        dto.setStaffEmail("staff@example.org");
+        dto.setStaffId(java.util.UUID.randomUUID());
+        dto.setStaffName("Dr Exemple");
+        dto.setPatientPhone("+10000000000");
+        dto.setPatientEmail("patient@example.org");
+        dto.setCreatedById(java.util.UUID.randomUUID());
+        dto.setCreatedByName("Agent Exemple");
+        dto.setNeedsReassignment(true);
+        return dto;
+    }
+
     /** The shaping walks wrappers, lists and pages only: a DTO that embeds an appointment would go out whole. */
     @Test
     @DisplayName("no response type nests an appointment where the shaping does not walk")

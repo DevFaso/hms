@@ -676,7 +676,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
     public Page<BillingInvoiceResponseDTO> getInvoicesForPortalPatient(UUID patientId, Pageable pageable, Locale locale) {
         // QA D101: a DRAFT invoice is not yet issued to the patient.
         return invoiceRepository.findByPatient_IdAndStatusNot(patientId, InvoiceStatus.DRAFT, pageable)
-            .map(this::toPortalResponse);
+            .map(this::toPatientResponse);
     }
 
     /**
@@ -696,12 +696,12 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             .toList();
         if (pageable.isUnpaged()) {
             return new org.springframework.data.domain.PageImpl<>(
-                shown.stream().map(this::toPortalResponse).toList(), pageable, shown.size());
+                shown.stream().map(this::toPatientResponse).toList(), pageable, shown.size());
         }
         int from = (int) Math.min(pageable.getOffset(), shown.size());
         int to = Math.min(from + pageable.getPageSize(), shown.size());
         return new org.springframework.data.domain.PageImpl<>(
-            shown.subList(from, to).stream().map(this::toPortalResponse).toList(), pageable, shown.size());
+            shown.subList(from, to).stream().map(this::toPatientResponse).toList(), pageable, shown.size());
     }
 
     /** QA D2730: what a proxy may read of the grantor's invoices. */
@@ -1092,7 +1092,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
                     List.of(com.example.hms.enums.InvoiceRefundStatus.PAID)).stream()
                 .map(BillingInvoiceServiceImpl::portalRefund)
                 .toList();
-        BillingInvoiceResponseDTO header = toPortalResponse(invoice);
+        BillingInvoiceResponseDTO header = toPatientResponse(invoice);
         // Billing-money plan PR 7: what the payer covers, and a share it rejected with its reason (the patient owes it).
         if (header != null) {
             header.setPayerShares(payerSharesOf(invoice));
@@ -1136,6 +1136,11 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             PaymentStatus.PENDING);
         dto.setPendingDeclaredAmount(pending != null ? pending : BigDecimal.ZERO);
         return dto;
+    }
+
+    /** The invoice as its patient, or a proxy reading for them, receives it: only what the patient screens show. */
+    private BillingInvoiceResponseDTO toPatientResponse(BillingInvoice invoice) {
+        return com.example.hms.service.support.PatientSafeView.invoice(toPortalResponse(invoice));
     }
 
     @Override
@@ -2149,7 +2154,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             payment.getNotes(), recordedBy, PaymentStatus.PENDING, null, null);
         BillingInvoiceResponseDTO response = invoiceMapper.toBillingInvoiceResponseDTO(invoice);
         response.setPendingDeclaredAmount(open.add(payment.getAmount()));
-        return response;
+        return com.example.hms.service.support.PatientSafeView.invoice(response);
     }
 
     /**

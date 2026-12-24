@@ -160,6 +160,93 @@ class PatientPortalControllerPhase2Test {
     }
 
     // ══════════════════════════════════════════════════════════════════════
+    // QA R117-R-02: the appointment answers carry only what the patient screens show
+    // ══════════════════════════════════════════════════════════════════════
+
+    @Nested
+    @DisplayName("the patient's and the proxy's appointment answers")
+    class PatientAppointmentView {
+
+        private AppointmentResponseDTO staffAppointment(UUID id) {
+            return AppointmentResponseDTO.builder()
+                    .id(id)
+                    .staffName("Dr Exemple")
+                    .staffUserId(UUID.randomUUID())
+                    .staffId(UUID.randomUUID())
+                    .staffEmail("staff@example.org")
+                    .patientPhone("+10000000000")
+                    .patientEmail("patient@example.org")
+                    .createdById(UUID.randomUUID())
+                    .createdByName("Agent Exemple")
+                    .notes("note de l'accueil")
+                    .statusReason("motif interne")
+                    .overbookReason("motif de surbooking")
+                    .needsReassignment(true)
+                    .reason("Consultation")
+                    .departmentName("Médecine générale")
+                    .hospitalName("Hôpital Exemple")
+                    .appointmentDate(java.time.LocalDate.of(2027, 1, 12))
+                    .startTime(java.time.LocalTime.of(9, 0))
+                    .build();
+        }
+
+        private void expectThePatientView(org.springframework.test.web.servlet.ResultActions answer, String row,
+                                          UUID id) throws Exception {
+            for (String withheld : List.of("notes", "statusReason", "overbookReason", "staffEmail", "staffId",
+                    "patientPhone", "patientEmail", "createdById", "createdByName", "needsReassignment",
+                    "reassignmentFlaggedAt", "checkedInAt", "treatmentId", "updatedAt")) {
+                answer.andExpect(jsonPath(row + "." + withheld).doesNotExist());
+            }
+            answer.andExpect(jsonPath(row + ".id").value(id.toString()))
+                    .andExpect(jsonPath(row + ".staffName").value("Dr Exemple"))
+                    .andExpect(jsonPath(row + ".staffUserId").exists())
+                    .andExpect(jsonPath(row + ".reason").value("Consultation"))
+                    .andExpect(jsonPath(row + ".departmentName").value("Médecine générale"))
+                    .andExpect(jsonPath(row + ".hospitalName").value("Hôpital Exemple"))
+                    .andExpect(jsonPath(row + ".appointmentDate").value("2027-01-12"))
+                    .andExpect(jsonPath(row + ".startTime").exists());
+        }
+
+        @Test
+        @DisplayName("GET /me/patient/appointments answers with the patient's fields only")
+        void myAppointments() throws Exception {
+            UUID id = UUID.randomUUID();
+            when(portalService.getMyAppointments(any(Authentication.class), any(Locale.class)))
+                    .thenReturn(List.of(staffAppointment(id)));
+
+            expectThePatientView(mockMvc.perform(get("/me/patient/appointments").principal(auth))
+                    .andExpect(status().isOk()), "$.data[0]", id);
+        }
+
+        @Test
+        @DisplayName("GET /me/patient/proxy-access/{patientId}/appointments answers with the patient's fields only")
+        void proxyAppointments() throws Exception {
+            UUID id = UUID.randomUUID();
+            UUID patientId = UUID.randomUUID();
+            when(portalService.getProxyAppointments(any(Authentication.class), eq(patientId), any(Locale.class)))
+                    .thenReturn(List.of(staffAppointment(id)));
+
+            expectThePatientView(mockMvc.perform(get("/me/patient/proxy-access/{patientId}/appointments", patientId)
+                    .principal(auth)).andExpect(status().isOk()), "$.data[0]", id);
+        }
+
+        @Test
+        @DisplayName("PUT /me/patient/appointments/cancel answers with the patient's fields only")
+        void cancelledAppointment() throws Exception {
+            UUID id = UUID.randomUUID();
+            when(portalService.cancelMyAppointment(any(Authentication.class),
+                    any(CancelAppointmentRequestDTO.class), any(Locale.class)))
+                    .thenReturn(staffAppointment(id));
+
+            expectThePatientView(mockMvc.perform(put("/me/patient/appointments/cancel")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(CancelAppointmentRequestDTO.builder()
+                            .appointmentId(id).reason("Empêchement").build()))
+                    .principal(auth)).andExpect(status().isOk()), "$.data", id);
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
     // Cancel Appointment
     // ══════════════════════════════════════════════════════════════════════
 

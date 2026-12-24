@@ -20,7 +20,9 @@ import java.util.List;
 
 /**
  * QA D1429, coordinator's decision: why the desk overbooked a visit is free text written by staff for
- * staff, and it reaches neither a patient nor a proxy. One place, on the way out, because a patient reads
+ * staff, and it reaches neither a patient nor a proxy. The same holds for the rest of the desk's
+ * working fields on an appointment (its notes, why a status changed, who booked it, contact details,
+ * staff record ids): a patient receives what the patient screens show. One place, on the way out, because a patient reads
  * appointments through {@code /me/patient/**} (their own and, as a proxy, someone else's) and through the
  * {@code /appointments} reads that admit ROLE_PATIENT.
  *
@@ -74,9 +76,32 @@ public class PatientResponseShaping implements ResponseBodyAdvice<Object> {
             case Page<?> page -> page.getContent().forEach(PatientResponseShaping::shapeIfPresent);
             case Collection<?> many -> many.forEach(PatientResponseShaping::shapeIfPresent);
             case ApiResponseWrapper<?> wrapper -> shapeIfPresent(wrapper.getData());
-            case AppointmentResponseDTO appointment -> appointment.setOverbookReason(null);
+            case AppointmentResponseDTO appointment -> withholdStaffFields(appointment);
             default -> { /* No staff-only field: PatientResponseShapingTest keeps the holders known. */ }
         }
+    }
+
+    /**
+     * The staff appointment as a patient may receive it on the {@code /appointments} reads: what is left
+     * is what {@code PortalAppointmentDTO} carries (the patient's own view of the portal). The desk's
+     * notes, why a status changed or a visit was overbooked, who booked it, contact details and staff
+     * record ids come off.
+     */
+    private static void withholdStaffFields(AppointmentResponseDTO appointment) {
+        appointment.setOverbookReason(null);
+        appointment.setNotes(null);
+        appointment.setStatusReason(null);
+        appointment.setPatientEmail(null);
+        appointment.setPatientPhone(null);
+        appointment.setStaffId(null);
+        appointment.setStaffEmail(null);
+        appointment.setTreatmentId(null);
+        appointment.setCreatedById(null);
+        appointment.setCreatedByName(null);
+        appointment.setNeedsReassignment(false);
+        appointment.setReassignmentFlaggedAt(null);
+        appointment.setCheckedInAt(null);
+        appointment.setUpdatedAt(null);
     }
 
     private static void shapeIfPresent(Object body) {
