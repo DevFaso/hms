@@ -1835,8 +1835,13 @@ export class ImagingComponent implements OnInit {
     this.load();
     if (this.view() === 'results') this.loadReports();
     else {
+      // Review of #1822: a reports read still on its way was for the hospital before; its answer
+      // is dropped, so the Results view is read afresh for this one when it opens.
+      this.reportsRequest++;
       this.reports.set([]);
       this.reportsView = null;
+      this.reportsLoadFailed.set(false);
+      this.reportsLoading.set(false);
     }
   }
 

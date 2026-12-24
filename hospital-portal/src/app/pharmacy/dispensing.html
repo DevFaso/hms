@@ -1562,6 +1562,15 @@
     }
     @if (dispensesLoadFailed() && recentDispenses().length === 0) {
       <!-- Nothing else: the failure above is all there is to say. -->
+    } @else if (queueLoadFailed() && !pharmaciesLoaded()) {
+      <!-- Review of #1822: the pharmacies could not be read, so no dispense was read either: the
+           failure and its retry, not a loading bar that never ends, and not « none yet ». -->
+      <app-list-load-failed
+        data-testid="dispenses-no-pharmacy"
+        [compact]="true"
+        [retrying]="pharmaciesLoading()"
+        (retry)="retryWorkQueue()"
+      />
     } @else if (dispensesLoading() || !pharmaciesLoaded()) {
       <div class="loading-bar"></div>
     } @else if (recentDispenses().length === 0) {

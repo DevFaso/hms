@@ -393,6 +393,21 @@ describe('DispensingComponent', () => {
       expect(shown('no-pharmacy-hint')).not.toBeNull();
     });
 
+    it('review of #1822: with the pharmacies unread, the recent dispenses show the failure, not an endless loading bar', () => {
+      pharmacySvc.listStores.and.returnValue(refused());
+      reopen();
+      const block = shown('dispenses-no-pharmacy')!;
+      expect(block.textContent).toContain('COMMON.LIST_LOAD_FAILED');
+      expect(shown('dispenses-empty')).toBeNull();
+      expect(block.parentElement!.querySelector('.loading-bar')).toBeNull();
+
+      pharmacySvc.listStores.and.returnValue(of(mockPharmacies) as never);
+      block.querySelector('button')!.click();
+      fixture.detectChanges();
+      expect(shown('dispenses-no-pharmacy')).toBeNull();
+      expect(component.recentDispenses().length).toBeGreaterThan(0);
+    });
+
     it('review of #1822: an older answer for the recent dispenses, landing late, changes nothing', () => {
       const older = new Subject<never>();
       const newer = new Subject<never>();

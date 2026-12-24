@@ -179,6 +179,28 @@ describe('TransfusionComponent', () => {
       expect(component.unitsLoadFailed()).toBeTrue();
     });
 
+    it('a filter change does not show the rows a failed refresh kept, while the new read is on its way', () => {
+      component.loadRequests();
+      txSpy.listRequests.and.returnValue(refused());
+      component.loadRequests();
+      expect(component.requests().length).toBe(1);
+      const pending = new Subject<never>();
+      txSpy.listRequests.and.returnValue(pending);
+      component.onRequestStatusFilter('COMPLETED');
+      expect(component.requests()).toEqual([]);
+      expect(component.requestsLoadFailed()).toBeFalse();
+      expect(component.loading()).toBeTrue();
+
+      component.loadUnits();
+      txSpy.listUnits.and.returnValue(refused());
+      component.loadUnits();
+      expect(component.units().length).toBe(1);
+      txSpy.listUnits.and.returnValue(new Subject<never>());
+      component.onUnitStatusFilter('ISSUED');
+      expect(component.units()).toEqual([]);
+      expect(component.unitsLoadFailed()).toBeFalse();
+    });
+
     it('requests: an older answer landing late changes nothing', () => {
       const older = new Subject<never>();
       const newer = new Subject<never>();

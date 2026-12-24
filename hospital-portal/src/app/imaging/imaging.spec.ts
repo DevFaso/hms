@@ -193,6 +193,25 @@ describe('ImagingComponent', () => {
       expect(shown('imaging-reports-empty')).toBeNull();
     });
 
+    it('results: a hospital changed from the Orders view drops the answer of a reports read still on its way', () => {
+      const { c } = render();
+      (c as unknown as { canPickHospital: boolean }).canPickHospital = true;
+      (imagingSpy as unknown as { getOrdersByHospital: jasmine.Spy }).getOrdersByHospital = jasmine
+        .createSpy('getOrdersByHospital')
+        .and.returnValue(of([]));
+      const late = new Subject<never>();
+      imagingSpy.getReportsByHospital.and.returnValue(late);
+      c.hospitalFilter.set('h1');
+      c.setView('results');
+      expect(c.reportsLoading()).toBeTrue();
+
+      c.setView('orders');
+      c.setHospitalFilter('h2');
+      late.next([mockReport()] as never);
+      expect(c.reports()).toEqual([]);
+      expect(c.reportsLoading()).toBeFalse();
+    });
+
     it('results: « À signer » that could not be read drops the reports of the status before', () => {
       const { fixture, c, shown } = render();
       const http = TestBed.inject(HttpTestingController);

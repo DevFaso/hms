@@ -518,6 +518,12 @@ export class TransfusionComponent implements OnInit {
 
   onRequestStatusFilter(status: string): void {
     this.requestStatusFilter.set(status as TransfusionRequestStatus | '');
+    // Review of #1822: rows a failed refresh kept belong to the filter before; they are not shown
+    // under the new one while its read is on its way.
+    if (this.requestStatusFilter() !== this.requestsView) {
+      this.requests.set([]);
+      this.requestsLoadFailed.set(false);
+    }
     this.loadRequests();
   }
 
@@ -845,6 +851,10 @@ export class TransfusionComponent implements OnInit {
 
   onUnitStatusFilter(status: string): void {
     this.unitStatusFilter.set(status as BloodUnitStatus | '');
+    if (this.unitStatusFilter() !== this.unitsView) {
+      this.units.set([]);
+      this.unitsLoadFailed.set(false);
+    }
     this.loadUnits();
   }
 
