@@ -2,6 +2,7 @@ package com.example.hms.controller.support;
 
 import com.example.hms.payload.dto.ApiResponseWrapper;
 import com.example.hms.payload.dto.AppointmentResponseDTO;
+import com.example.hms.service.support.PatientSafeView;
 import org.springframework.core.MethodParameter;
 import org.springframework.data.domain.Page;
 import org.springframework.http.MediaType;
@@ -20,12 +21,14 @@ import java.util.List;
 
 /**
  * QA D1429, coordinator's decision: why the desk overbooked a visit is free text written by staff for
- * staff, and it reaches neither a patient nor a proxy. One place, on the way out, because a patient reads
+ * staff, and it reaches neither a patient nor a proxy. The same holds for the rest of the desk's
+ * working fields on an appointment (its notes, why a status changed, who booked it, contact details,
+ * staff record ids): a patient receives what the patient screens show. One place, on the way out, because a patient reads
  * appointments through {@code /me/patient/**} (their own and, as a proxy, someone else's) and through the
  * {@code /appointments} reads that admit ROLE_PATIENT.
  *
  * <p>On the portal paths for everybody, since a staff member can be a proxy; elsewhere for a caller who is
- * nothing but a patient. The DTOs are built per request, so they are changed in place.
+ * nothing but a patient. The staff appointment is replaced by the patient's own type on the way out.
  */
 @ControllerAdvice
 public class PatientResponseShaping implements ResponseBodyAdvice<Object> {
@@ -46,7 +49,7 @@ public class PatientResponseShaping implements ResponseBodyAdvice<Object> {
                                   @NonNull Class<? extends HttpMessageConverter<?>> selectedConverterType,
                                   @NonNull ServerHttpRequest request, @NonNull ServerHttpResponse response) {
         if (body != null && !(body instanceof byte[]) && (isPatientPath(request) || isPatientOnly())) {
-            shape(body);
+            return shape(body);
         }
         return body;
     }
@@ -68,20 +71,54 @@ public class PatientResponseShaping implements ResponseBodyAdvice<Object> {
         return roles.contains(PATIENT) && roles.stream().allMatch(PATIENT::equals);
     }
 
-    /** Removes staff-only text from one response body, through its wrappers. */
-    static void shape(Object body) {
+    /**
+     * One response body as a patient receives it, through its wrappers: every staff appointment in it is
+     * replaced by the patient's own type ({@code PortalAppointmentDTO}), so a field the patient does not
+     * get is absent from the JSON. Nothing is blanked in place: a primitive set to its default would go
+     * out as a wrong {@code false}. A body that holds no appointment comes back as it was.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static Object shape(Object body) {
         switch (body) {
-            case Page<?> page -> page.getContent().forEach(PatientResponseShaping::shapeIfPresent);
-            case Collection<?> many -> many.forEach(PatientResponseShaping::shapeIfPresent);
-            case ApiResponseWrapper<?> wrapper -> shapeIfPresent(wrapper.getData());
-            case AppointmentResponseDTO appointment -> appointment.setOverbookReason(null);
-            default -> { /* No staff-only field: PatientResponseShapingTest keeps the holders known. */ }
+            case Page<?> page -> {
+                return page.getContent().stream().anyMatch(PatientResponseShaping::changes)
+                    ? page.map(PatientResponseShaping::shapeIfPresent) : page;
+            }
+            case Collection<?> many -> {
+                return many.stream().anyMatch(PatientResponseShaping::changes)
+                    ? many.stream().map(PatientResponseShaping::shapeIfPresent)
+                        .collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new))
+                    : many;
+            }
+            case ApiResponseWrapper wrapper -> {
+                if (changes(wrapper.getData())) {
+                    wrapper.setData(shape(wrapper.getData()));
+                }
+                return wrapper;
+            }
+            case AppointmentResponseDTO appointment -> {
+                return PatientSafeView.appointment(appointment);
+            }
+            default -> {
+                // No staff-only field: PatientResponseShapingTest keeps the holders known.
+                return body;
+            }
         }
     }
 
-    private static void shapeIfPresent(Object body) {
-        if (body != null) {
-            shape(body);
-        }
+    /** Whether shaping this body replaces anything in it. */
+    private static boolean changes(Object body) {
+        return switch (body) {
+            case null -> false;
+            case Page<?> page -> page.getContent().stream().anyMatch(PatientResponseShaping::changes);
+            case Collection<?> many -> many.stream().anyMatch(PatientResponseShaping::changes);
+            case ApiResponseWrapper<?> wrapper -> changes(wrapper.getData());
+            case AppointmentResponseDTO appointment -> true;
+            default -> false;
+        };
+    }
+
+    private static Object shapeIfPresent(Object body) {
+        return body == null ? null : shape(body);
     }
 }

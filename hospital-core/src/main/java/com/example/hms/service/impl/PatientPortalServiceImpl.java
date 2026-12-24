@@ -646,10 +646,11 @@ public class PatientPortalServiceImpl implements PatientPortalService {
     @Transactional(readOnly = true)
     public List<PrescriptionResponseDTO> getMyPrescriptions(Authentication auth, Locale locale) {
         UUID patientId = resolvePatientId(auth);
-        // Same DTO as the clinician surface; the pharmacist-to-prescriber
-        // clarification exchange comes off the patient's copy (gap G7).
+        // Same DTO type as the clinician surface, rebuilt from the patient's fields: the
+        // pharmacist-to-prescriber clarification exchange (gap G7), the verification workflow
+        // and staff record ids are not on the patient's copy.
         return prescriptionService.getPrescriptionsForPortalPatient(patientId, locale).stream()
-                .map(PrescriptionResponseDTO::withoutClarificationExchange)
+                .map(com.example.hms.service.support.PatientSafeView::prescription)
                 .toList();
     }
 
