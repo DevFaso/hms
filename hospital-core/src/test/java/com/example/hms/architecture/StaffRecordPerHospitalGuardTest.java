@@ -90,6 +90,11 @@ class StaffRecordPerHospitalGuardTest {
                 // Today's list and today's count of the record of this hospital: shown, not checked.
                 "service/DoctorWorklistServiceImpl.java", 1,
                 "service/ClinicalDashboardServiceImpl.java", 1)));
+        // Every booking checks the clinician here: all their records are locked before the check, or two hospitals
+        // book the same minute at once.
+        assertThat(count(Pattern.compile("staffRepository\\.lockAllOfSamePerson\\(staffId\\);\\s+"
+            + "staffRepository\\.findLockedById\\(staffId\\);"))).as("servesNowUnderLock locks the person's records"
+            + SourceScan.MANDATE).isEqualTo(Map.of("service/support/ActivePractitionerGuard.java", 1));
     }
 
     private static Map<String, Integer> count(Pattern pattern) throws IOException {
