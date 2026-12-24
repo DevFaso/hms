@@ -370,7 +370,10 @@ describe('WatchComponent', () => {
       .toBeFalse();
     typed.value = 'PR #123456789';
     typed.dispatchEvent(new Event('input'));
-    expect(typed.value).withContext('seven digits at most').toBe('1234567');
+    expect(typed.value).withContext('too long to be one: refused, never cut').toBe('1781');
+    typed.value = 'PR #1790 (V771)';
+    typed.dispatchEvent(new Event('input'));
+    expect(typed.value).withContext('the first number only').toBe('1790');
     typed.value = 'Awa #1781';
     typed.dispatchEvent(new Event('input'));
     press('[data-testid="confirm-dialog-confirm"]');
