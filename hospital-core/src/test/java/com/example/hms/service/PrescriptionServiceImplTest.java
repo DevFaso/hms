@@ -9562,6 +9562,14 @@ class PrescriptionServiceImplTest {
         "Artéméther-luméfantrine | Comprimé | 20/120 | mg | Artéméther-luméfantrine 20/120 = mcg | - | - | - | -",
         "Artéméther-luméfantrine | Comprimé | 20/120 | mg | Artéméther-luméfantrine 20/120 , mcg | - | - | - | -",
         "Artéméther-luméfantrine | Comprimé | 20/120 | mg | Artéméther-luméfantrine 20/120 en mL | - | - | - | -",
+        // A unit that is no part of the strength read is not the pick's.
+        "Paracétamol | Comprimé | 500 | mg | Paracétamol 500 mg par mL | - | - | - | -",
+        "Paracétamol | Comprimé | 500 | mg | Paracétamol 500 mg (mcg) | - | - | - | -",
+        "Paracétamol | Comprimé | 500 | mg | Paracétamol 500 mg (%) | - | - | - | -",
+        // Recorded, unchanged: the words of a pack are not the pick's either, the pick is refused in sight.
+        "Paracétamol | Comprimé | 500 | mg | Paracétamol 500 mg B/16 | - | - | - | -",
+        "Paracétamol | Comprimé | 500 | mg | Paracétamol 500 mg boîte de 16 | - | - | - | -",
+        "Artéméther-luméfantrine | Comprimé | 20/120 | mg | Artéméther-luméfantrine 20/120 'mcg' | - | - | - | -",
         // A word that qualifies the product is the pick's only when its own names or form say it.
         "Cotrimoxazole | Comprimé | 400/80 | mg | Cotrimoxazole forte | Cotrimoxazole | Comprimé | 800/160 | mg",
         "Paracétamol | Sirop | 120 | mg/5 mL | Paracétamol pelliculé | - | - | - | -",
@@ -10227,6 +10235,9 @@ class PrescriptionServiceImplTest {
         // Tenth review of #1819: the item's strength written another way, with its unit.
         "Paracétamol | Comprimé | 500 | mg | Paracétamol 0,5 g",
         "Paracétamol | Comprimé pelliculé | 500 | mg | Paracétamol 500 mg comprimé pelliculé",
+        "Paracétamol | Comprimé | 500 | mg | Paracétamol 500 mg comprimé",
+        "Paracétamol | Comprimé | 500 | mg | Paracétamol 500 mg cp",
+        "Lévothyroxine | Comprimé | 50 | mcg | Lévothyroxine 50 µg comprimé",
     })
     void r117Link_aLabelWhoseWordsAfterTheStrengthAreKnownStaysOnThePick(String generic, String form, String strength,
             String unit, String name) {
@@ -10464,6 +10475,40 @@ class PrescriptionServiceImplTest {
         r117Link_engineSaw(plain, true);
     }
 
+    /** Other figures than the item's, their unit in quotation marks: typed alone, linked, the alert raised as before. */
+    @ParameterizedTest(name = "\"{0}\" typed alone on the 20/120 mg item: linked, with its strength alert")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "Artéméther-luméfantrine 40/240 'mg'", "Artéméther-luméfantrine 40/240 \u2019mg\u2019",
+        "Artéméther-luméfantrine 80/480 'mg' comprimé"})
+    void r117Link_otherFiguresWithAUnitWrittenApartStillRaiseTheConflictOnTheOneMatch(String name) {
+        com.example.hms.model.medication.MedicationCatalogItem item =
+            r117Link_itemOf("Artéméther-luméfantrine", "Comprimé", "20/120", "mg");
+        PrescriptionRequestDTO request = r117Link_typed(name);
+        catalogueHolds(item);
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(item.getId());
+        assertThat(com.example.hms.service.pharmacy.ProductStrength.disagreement(name, item)).isPresent();
+        r117Link_engineSaw(item, true);
+    }
+
+    /**
+     * A unit outside the strength refuses the pick, and is not asked of the neighbours: the item beside the
+     * pick that every word of the name fits still competes with it, and the pick is refused.
+     */
+    @Test
+    void r117Link_aNeighbourIsNotJudgedByAUnitOutsideTheStrength() {
+        com.example.hms.model.medication.MedicationCatalogItem picked =
+            r117Link_itemOf("Lévothyroxine", "Comprimé", "50", "mcg");
+        picked.setBrandName("L-Thyroxine");
+        PrescriptionRequestDTO request = r117Link_typed("Lévothyroxine L 50 µg");
+        r117Link_picked(request, picked);
+        catalogueHolds(picked, r117Link_itemOf("Lévothyroxine", "Comprimé", "50", "mcg"));
+
+        r117Link_refusedOnThePick(request);
+    }
+
     /** A strength that is read and differs still links the one match, so the alert is raised on it. */
     @Test
     void r117Link_aStrengthThatIsReadAndDiffersStillRaisesTheConflictOnTheOneMatch() {
@@ -10554,7 +10599,9 @@ class PrescriptionServiceImplTest {
      */
     @ParameterizedTest(name = "a linked draft renamed \"{0}\", the pick given up, keeps the item its strength contradicts")
     @org.junit.jupiter.params.provider.ValueSource(strings = {
-        "Paracétamol 1 g LP", "Paracétamol 1 g comprimé pelliculé"})
+        "Paracétamol 1 g LP", "Paracétamol 1 g comprimé pelliculé",
+        // The word that is not the item's stands before the strength, or names another form or ingredient.
+        "Paracétamol LP 1 g", "Paracétamol 1 g IV", "Paracétamol 1 g sirop", "Paracétamol + codéine 1 g"})
     void r117Link_aGivenUpPickWhoseNameStatesAnotherStrengthIsLinkedSoTheAlertIsRaised(String name) {
         UUID prescriptionId = UUID.randomUUID();
         com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
@@ -10575,7 +10622,9 @@ class PrescriptionServiceImplTest {
     /** The same on a new order: typed again after the refusal, the pick given up. */
     @ParameterizedTest(name = "a new order named \"{0}\", the pick given up, is linked to the item its strength contradicts")
     @org.junit.jupiter.params.provider.ValueSource(strings = {
-        "Paracétamol 1 g LP", "Paracétamol 1 g comprimé pelliculé"})
+        "Paracétamol 1 g LP", "Paracétamol 1 g comprimé pelliculé",
+        // The word that is not the item's stands before the strength, or names another form or ingredient.
+        "Paracétamol LP 1 g", "Paracétamol 1 g IV", "Paracétamol 1 g sirop", "Paracétamol + codéine 1 g"})
     void r117Link_aNewOrderWhosePickWasGivenUpIsLinkedWhenItsNameStatesAnotherStrength(String name) {
         com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
         PrescriptionRequestDTO request = r117Link_typed(name);
