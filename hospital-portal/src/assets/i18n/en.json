@@ -2820,6 +2820,7 @@
       "PHARMACY_PACK_SIZE_TERMS": "Pack size set on an inventory item: 1 “{{packUnit}}” = {{count}} “{{unit}}”. Reason: {{reason}}",
       "PHARMACY_PACK_SIZE_SET": "Pack size set on an inventory item",
       "PHARMACY_PRICE_CHANGED": "Pharmacy selling price changed",
+      "PHARMACY_SALE_PAPER_PRESCRIPTION": "Counter sale recorded against a paper prescription (prescription-only lines: {{rx}} of {{lines}})",
       "REVERSAL_EVENT": "{{what}}: reversal {{refund}} on invoice {{invoice}}",
       "CASH_SESSION_EVENT": "{{what}}: till {{session}}",
       "INVOICE_LINE_QUANTITY_CHANGED": "Quantity of line {{line}} of draft {{invoice}} changed by hand",
@@ -6810,6 +6811,7 @@
       "TO_GIVE": "To record this dose as given now, state the strength actually given and the reason. The prescriber is told.",
       "GIVEN_LABEL": "Strength actually given (for example 500 mg)",
       "REASON_LABEL": "Reason",
+      "READING": "The order is being read again. Both strengths are shown here before you answer.",
       "FLAG": "Strength: name {{named}}, item {{item}}"
     },
     "WITNESS": {
@@ -9097,6 +9099,7 @@
         "PHARMACY_REFUND_PAID": "Pharmacy refund paid out",
         "PHARMACY_REFUND_CANCELLED": "Pharmacy refund cancelled",
         "PHARMACY_PRICE_CHANGED": "Pharmacy selling price changed",
+        "PHARMACY_SALE_PAPER_PRESCRIPTION": "Counter sale against a paper prescription",
         "PAYMENT_REVERSAL_REQUESTED": "Payment reversal requested",
         "CASH_SESSION_CLOSED": "Till closed",
         "CASH_SESSION_REOPENED": "Till reopened",
@@ -12942,6 +12945,14 @@
     "UNITS": "units",
     "BADGE_ESSENTIAL": "Essential",
     "BADGE_CONTROLLED": "Controlled",
+    "DISPENSING_CLASS": {
+      "LABEL": "Counter sale",
+      "HINT": "A prescription-only medicine is sold at the counter only when the seller records the paper prescription presented. A change takes effect once approved.",
+      "FILTER_UNCLASSIFIED": "Unclassified only",
+      "OVER_THE_COUNTER": "Over the counter",
+      "PRESCRIPTION_ONLY": "Prescription only",
+      "UNCLASSIFIED": "Unclassified"
+    },
     "FORM_OPTION": {
       "TABLET": "Tablet",
       "CAPSULE": "Capsule",
@@ -13107,6 +13118,7 @@
         "rxnormCode": "RxNorm code",
         "tallManName": "Tall-man name",
         "controlled": "Controlled substance",
+        "dispensingClass": "Dispensing class (counter sale)",
         "active": "Active in the catalogue",
         "category": "Category",
         "essentialList": "Essential medicines list",
@@ -16373,6 +16385,7 @@
     "PHARMACIST_BLOCKED_BODY": "This dose cannot be recorded as given until a pharmacist has verified the prescription. Hold the dose and contact the pharmacy — Hold, Refused and Missed can still be recorded.",
     "PHARMACIST_BLOCKED_TITLE": "Awaiting pharmacist verification",
     "PHARMACIST_BLOCKED_STRENGTH": "A pharmacist cannot verify this order while its name and its catalogue item state two strengths. Ask the prescriber to correct the order first; until then, record the dose as held.",
+    "STRENGTH_CHECK_AGAIN": "This dose could not be read again. Make the bedside check again before giving it.",
     "PHARMACIST_PENDING_CHIP": "Pharmacy hold",
     "ALLERGY_ADVISORY_CHIP": "Allergy advisory",
     "ALLERGY_ADVISORY_TITLE": "Possible cross-reactivity with a documented allergy",
@@ -17112,6 +17125,7 @@
     "REASON": "Give the reason.",
     "WITNESS": "Choose the witness (a second clinician of this hospital).",
     "STRENGTH_GIVEN": "State the strength actually given as an amount and its unit, for example 500 mg.",
+    "STRENGTH_PAIR": "Wait until both strengths of the order are shown, then state the strength given and the reason.",
     "STRENGTH_REASON": "Give the reason for giving the dose despite the strength conflict (at least 10 characters)."
   },
   "INLINE_FORM": {
@@ -18430,6 +18444,11 @@
           "DONE": "Clinical rules signed off: {{count}} / {{total}}",
           "TODO": "Clinical rules signed off: {{count}} / {{total}}. Print the sign-off pack for the chief medical officer, then record each signature."
         },
+        "MEDICINE_CLASSES": {
+          "TITLE": "Medicines classified for the counter",
+          "DONE": "Your facility's medicines classified (over the counter or prescription only): {{count}} / {{total}}. Medicines of the national list are classified by the platform.",
+          "TODO": "Your facility's medicines classified (over the counter or prescription only): {{count}} / {{total}}. In the catalogue, tick « Unclassified only » and classify each of your facility's medicines. Medicines of the national list are classified by the platform."
+        },
         "LAB_TESTS": {
           "TITLE": "Laboratory tests",
           "DONE": "Tests a doctor can order: {{count}}",
@@ -19115,13 +19134,28 @@
   "PHARMACY_SALE": {
     "NAV": "Counter sale",
     "TITLE": "Counter sale",
-    "SUBTITLE": "Sell over-the-counter medicines to a walk-in customer, without a prescription. The sale is recorded in your pharmacy till.",
+    "SUBTITLE": "Sell medicines to a walk-in customer: over-the-counter medicines freely, prescription-only medicines against the paper prescription presented. The sale is recorded in your pharmacy till.",
     "SUBTITLE_READ_ONLY": "Read-only: today’s sales. The pharmacist makes the sale.",
     "PHARMACIES_FAILED": "The pharmacies could not be loaded.",
     "PICKER_TITLE": "Items",
     "SEARCH_LABEL": "Find an item",
     "SEARCH_PLACEHOLDER": "Medicine name or code",
     "CONTROLLED_HIDDEN": "Controlled medicines are not sold over the counter: they are dispensed on a prescription.",
+    "PAPER_RX": {
+      "BADGE": "Prescription only",
+      "UNCLASSIFIED": "classification not defined",
+      "TITLE": "Paper prescription",
+      "REQUIRED_HINT": "The basket holds a prescription-only medicine: record the paper prescription presented by the customer.",
+      "OPTIONAL_HINT": "If the customer presents a paper prescription, record it here (optional).",
+      "ONE_PER_SALE": "One prescription per sale: for medicines from two prescriptions, make two sales.",
+      "PRESCRIBER": "Prescriber’s name",
+      "DATE": "Date of the prescription",
+      "REFERENCE": "Prescriber’s facility or licence number",
+      "PRESCRIBER_REQUIRED": "Enter the name of the prescriber written on the paper prescription.",
+      "DATE_REQUIRED": "Enter the date written on the paper prescription.",
+      "DATE_FUTURE": "The date of the paper prescription cannot be in the future.",
+      "RECEIPT_LABEL": "Paper prescription"
+    },
     "ITEMS_FAILED": "The pharmacy's stock could not be loaded.",
     "NO_ITEMS": "No item of this pharmacy can be sold over the counter (none active, uncontrolled and in stock).",
     "NO_MATCH": "No item in stock matches this search.",

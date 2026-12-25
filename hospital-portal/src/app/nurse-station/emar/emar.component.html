@@ -511,6 +511,23 @@
                  second clinician of this hospital as witness. -->
                 <!-- The order's name and its catalogue item state two strengths: the warning, and
                      what the nurse states to give the dose all the same. A fresh block per dose. -->
+                <!-- The order changed since the screen read it: the server's words, nothing recorded. -->
+                @if (strengthChanged(); as changed) {
+                  <p class="emar__blocked-body" role="alert" data-testid="emar-strength-changed">
+                    {{ changed }}
+                  </p>
+                }
+                <!-- The dose could not be read again after that refusal: no pair is shown from an
+                     older reading; the bedside check is made again. -->
+                @if (strengthCheckAgain()) {
+                  <p
+                    class="emar__blocked-body"
+                    role="alert"
+                    data-testid="emar-strength-check-again"
+                  >
+                    {{ 'EMAR.STRENGTH_CHECK_AGAIN' | translate }}
+                  </p>
+                }
                 @if (strengthConflict(); as conflict) {
                   @for (t of [task]; track t.id) {
                     <app-strength-conflict-ack
@@ -518,6 +535,8 @@
                       inputId="emar-strength"
                       [strengthInName]="conflict.strengthInName"
                       [strengthOfCatalogItem]="conflict.strengthOfCatalogItem"
+                      [strengthInNameToken]="conflict.strengthInNameToken"
+                      [strengthOfCatalogItemToken]="conflict.strengthOfCatalogItemToken"
                       [controlled]="conflict.controlledSubstance"
                       [serverMessage]="conflict.refused"
                       [answer]="strengthAnswer()"
