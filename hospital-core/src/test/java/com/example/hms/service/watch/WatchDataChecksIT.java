@@ -18,6 +18,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -66,6 +68,8 @@ class WatchDataChecksIT {
     private PlatformTransactionManager transactions;
     @Autowired
     private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private Clock clock;
 
     @Test
     void anIssuedInvoiceWhoseTotalIsNotItsLinesIsFound() {
@@ -267,21 +271,31 @@ class WatchDataChecksIT {
         UUID recordOff = UUID.randomUUID();
         withoutParents(jdbc -> {
             UUID role = role(jdbc, "ROLE_NURSE");
+            // The days as the runner counts them.
+            LocalDate today = LocalDate.now(clock);
+            String yesterday = "DATE '" + today.minusDays(1) + "'";
+            String tomorrow = "DATE '" + today.plusDays(1) + "'";
             // Works here, with a shift tomorrow.
             UUID works = UUID.randomUUID();
             staff(jdbc, works, true, assignment(jdbc, role, true, null, null, null, null));
-            shift(jdbc, works, "SCHEDULED", "current_date + 1");
+            shift(jdbc, works, "SCHEDULED", tomorrow);
             // An administrator switched the assignment off (inactive, no code left) and the work was handed over: the
             // staff record stays on, the shift to come is cancelled, and only past work is left. As it should be.
             UUID handedOver = UUID.randomUUID();
             staff(jdbc, handedOver, true, assignment(jdbc, role, false, null, "now() - interval '300 days'", null, null));
-            shift(jdbc, handedOver, "CANCELLED", "current_date + 1");
+            shift(jdbc, handedOver, "CANCELLED", tomorrow);
             shift(jdbc, handedOver, "SCHEDULED", "current_date - 20");
             // A new hire who typed wrong codes: the code is gone, never verified, no work planned. Still an invitation.
             staff(jdbc, UUID.randomUUID(), true, assignment(jdbc, role, false, null, "now() - interval '1 day'", null, null));
+            // Switched off during today's shift: a shift already started is not cancelled and nothing completes it, so
+            // today's and yesterday's stay scheduled. An ordinary departure.
+            UUID leftToday = UUID.randomUUID();
+            staff(jdbc, leftToday, false, assignment(jdbc, role, false, null, "now() - interval '300 days'", null, null));
+            shift(jdbc, leftToday, "SCHEDULED", "DATE '" + today + "'");
+            shift(jdbc, leftToday, "SCHEDULED", yesterday);
             // The same switched-off assignment, with a shift to come nobody took over.
             staff(jdbc, accessOff, true, assignment(jdbc, role, false, null, "now() - interval '300 days'", null, null));
-            shift(jdbc, accessOff, "SCHEDULED", "current_date + 1");
+            shift(jdbc, accessOff, "SCHEDULED", tomorrow);
             // The staff record itself switched off, with a shift to come.
             staff(jdbc, recordOff, false, assignment(jdbc, role, true, null, null, null, null));
             shift(jdbc, recordOff, "SCHEDULED", "current_date + 3");

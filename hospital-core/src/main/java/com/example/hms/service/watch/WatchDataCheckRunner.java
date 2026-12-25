@@ -98,11 +98,11 @@ public class WatchDataCheckRunner {
         if (check.query().contains(":reviewDue")) {
             query.setParameter("reviewDue", now.minus(properties.reviewDue()));
         }
-        if (check.query().contains(":dayAgo")) {
-            query.setParameter("dayAgo", now.minusDays(1));
+        if (check.query().contains(":dayAhead")) {
+            query.setParameter("dayAhead", now.plusDays(1));
         }
-        if (check.query().contains(":yesterday")) {
-            query.setParameter("yesterday", now.minusDays(1).toLocalDate());
+        if (check.query().contains(":tomorrow")) {
+            query.setParameter("tomorrow", now.plusDays(1).toLocalDate());
         }
         if (check.query().contains(":codeExpired")) {
             query.setParameter("codeExpired", now.minus(properties.codeLife()));

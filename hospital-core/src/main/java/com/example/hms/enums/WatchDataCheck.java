@@ -9,8 +9,8 @@ package com.example.hms.enums;
  * set that is small by nature. A check bounded by a period reads the latest first, so its cap stops the read through
  * the period's index instead of walking every row. {@code :overdue} is the time before which a message should have
  * left, {@code :reviewDue} the time before which a closed till should have been reviewed, {@code :codeExpired} the
- * time before which an invitation's code was sent for it to be dead now, {@code :dayAgo} and {@code :yesterday} a day
- * back. Nothing is ever corrected.
+ * time before which an invitation's code was sent for it to be dead now, {@code :dayAhead} and {@code :tomorrow} a day
+ * ahead. Nothing is ever corrected.
  * {@code WatchDataCheckGuardTest} holds every check to this.
  *
  * <p>A check that picks one record of a pair ranks the pair by the column its period reads: ranked by another one, a
@@ -154,26 +154,30 @@ public enum WatchDataCheck {
      * weekly template, a scheduled shift, or an open visit not yet flagged for reassignment. It is the product's own
      * rule ({@code StaffRepository.findNoLongerActiveWithWorkLeft}): « no longer active » is the staff record off, its
      * account off or deleted, or its assignment off, and a deactivation hands that work over at once, with a catch-up
-     * every six hours for the paths that skipped it. One found is work neither has taken. A person switched off whose
-     * work was handed over is as it should be and is not reported; nor is an invitation still waiting with no work
-     * planned. Reads the staff records that are off, whenever they were switched off, and for each its work from
-     * yesterday on ({@code :dayAgo}, {@code :yesterday}: no hospital's clock is ahead of the cut).
+     * every six hours for the paths that skipped it. That rule lists candidates widely (from yesterday on) and the
+     * hand-over then decides with the hospital's own clock; a shift already started when its holder was switched off, a
+     * slot of this morning or a visit of today nobody closed stay as they are, and are no fault. So only work certainly
+     * still to come is read here: a shift or a visit dated tomorrow or later, a slot starting more than a day from now
+     * ({@code :tomorrow}, {@code :dayAhead}), an active template. One found is work neither the hand-over nor its
+     * catch-up has taken. Work left for later the same day is not seen. A person switched off whose work was handed
+     * over is as it should be and is not reported; nor is an invitation still waiting with no work planned. Reads the
+     * staff records that are off, whenever they were switched off.
      */
     STAFF_GONE_WITH_WORK_LEFT(WatchAgentName.SIGN_IN,
         "FROM Staff s LEFT JOIN s.user u LEFT JOIN s.assignment g "
             + "WHERE (s.active = false OR (u IS NOT NULL AND (u.isActive = false OR u.isDeleted = true)) "
             + "OR (g IS NOT NULL AND g.active = false)) "
             + "AND (EXISTS (SELECT 1 FROM AppointmentSlot l WHERE l.staff.id = s.id AND l.hospital.id = s.hospital.id "
-            + "AND l.startAt > :dayAgo AND l.status IN (com.example.hms.enums.SlotStatus.OPEN, "
+            + "AND l.startAt > :dayAhead AND l.status IN (com.example.hms.enums.SlotStatus.OPEN, "
             + "com.example.hms.enums.SlotStatus.HELD)) "
             + "OR EXISTS (SELECT 1 FROM SessionTemplate t WHERE t.staff.id = s.id AND t.hospital.id = s.hospital.id "
             + "AND t.active = true) "
             + "OR EXISTS (SELECT 1 FROM StaffShift h WHERE h.staff.id = s.id AND h.hospital.id = s.hospital.id "
-            + "AND h.status = com.example.hms.enums.StaffShiftStatus.SCHEDULED AND h.shiftDate >= :yesterday) "
+            + "AND h.status = com.example.hms.enums.StaffShiftStatus.SCHEDULED AND h.shiftDate >= :tomorrow) "
             + "OR EXISTS (SELECT 1 FROM Appointment a WHERE a.staff.id = s.id AND a.hospital.id = s.hospital.id "
             + "AND a.needsReassignment = false AND a.status IN (com.example.hms.enums.AppointmentStatus.SCHEDULED, "
             + "com.example.hms.enums.AppointmentStatus.CONFIRMED, com.example.hms.enums.AppointmentStatus.PENDING, "
-            + "com.example.hms.enums.AppointmentStatus.RESCHEDULED) AND a.appointmentDate >= :yesterday)) "
+            + "com.example.hms.enums.AppointmentStatus.RESCHEDULED) AND a.appointmentDate >= :tomorrow)) "
             + "ORDER BY s.id",
         "s.id, s.hospital.id"),
 
