@@ -365,11 +365,11 @@ public final class ProductStrength {
     /**
      * The amounts of a combination written with no unit, « 20/120 »: two to five numbers and nothing after.
      * Tenth review of #1819: nor a unit or a measure after a space (« 20/120 mL » has its unit, and it is not
-     * the item's: nothing is lent to it).
+     * the item's: nothing is lent to it), a bracket or other punctuation (« 20/120 (mcg) »).
      */
     private static final Pattern WITHOUT_UNIT = Pattern.compile(
         "(?<![\\w.,/])(" + NUMBER + "(?:\\s{0,3}+/\\s{0,3}+" + NUMBER + "){1,4}+)(?![\\w.,/%])"
-            + "(?!\\s{0,3}+(?:" + UNIT + "|(?:ml|cl|l|kg|mui|doses?|gouttes?|puffs?|bouff\\p{L}{0,3}+)(?!\\p{L})))", FLAGS);
+            + "(?![\\s(\\[{;:\\-]{0,4}+(?:" + UNIT + "|(?:ml|cl|l|kg|mui|doses?|gouttes?|puffs?|bouff\\p{L}{0,3}+)(?!\\p{L})))", FLAGS);
 
     /**
      * Review of #1819: a combination named by its amounts alone, « Artéméther-luméfantrine 20/120 », as boxes

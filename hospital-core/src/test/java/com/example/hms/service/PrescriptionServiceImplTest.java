@@ -9520,6 +9520,7 @@ class PrescriptionServiceImplTest {
         "Amoxicilline | Comprimé | 500 | mg | Amoxicilline 500 mg poudre pour suspension buvable | - | - | - | -",
         // A ratio with a unit of its own is not lent the item's.
         "Artéméther-luméfantrine | Comprimé | 20/120 | mg | Artéméther-luméfantrine 20/120 mL | - | - | - | -",
+        "Artéméther-luméfantrine | Comprimé | 20/120 | mg | Artéméther-luméfantrine 20/120 (mcg) | - | - | - | -",
         // A word that qualifies the product is the pick's only when its own names or form say it.
         "Cotrimoxazole | Comprimé | 400/80 | mg | Cotrimoxazole forte | Cotrimoxazole | Comprimé | 800/160 | mg",
         "Paracétamol | Sirop | 120 | mg/5 mL | Paracétamol pelliculé | - | - | - | -",
@@ -9789,6 +9790,8 @@ class PrescriptionServiceImplTest {
         "Paracétamol 1 g 16 cp         | 500 | true",
         "Paracétamol LP 500 mg         | 500 | true",
         "Paracétamol sirop             | 500 | true",
+        // Rex on #1819: a release qualifier after the strength; the given-up save does not link the plain tablet.
+        "Paracétamol 500 mg LP         | 500 | true",
     })
     void r117Link_theOneItemNamedIsNotLinkedWhenNothingSaysItIsTheProduct(String name, String strength, boolean givenUp) {
         com.example.hms.model.medication.MedicationCatalogItem tablet =
@@ -10318,10 +10321,7 @@ class PrescriptionServiceImplTest {
         r117Link_picked(request, lp);
         catalogueHolds(lp, plain);
 
-        assertThatThrownBy(() -> prescriptionService.createPrescription(request, Locale.ENGLISH))
-            .isInstanceOf(BusinessException.class);
-        assertThat(request.getMedicationCatalogItemId()).isNull();
-        verify(prescriptionRepository, never()).save(any());
+        r117Link_refusedOnThePick(request);
     }
 
     /** Nor when the name matches no item at all. */
@@ -10335,10 +10335,32 @@ class PrescriptionServiceImplTest {
         r117Link_picked(request, lp);
         catalogueHolds(lp);
 
-        assertThatThrownBy(() -> prescriptionService.createPrescription(request, Locale.ENGLISH))
-            .isInstanceOf(BusinessException.class);
-        assertThat(request.getMedicationCatalogItemId()).isNull();
-        verify(prescriptionRepository, never()).save(any());
+        r117Link_refusedOnThePick(request);
+    }
+
+    /**
+     * Rex on #1819, not changed: an edit that keeps the stored name keeps the stored item, whatever pick the
+     * request carries (another strength picked, then the original name typed back). The item linked is the one
+     * the name states, as before this branch, where the pick was dropped at the first keystroke.
+     */
+    @Test
+    void r117Link_anEditThatKeepsTheStoredNameKeepsTheStoredItemWhateverWasPickedMeanwhile() {
+        UUID prescriptionId = UUID.randomUUID();
+        com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
+        com.example.hms.model.medication.MedicationCatalogItem oneGram = r117Link_item("Comprimé", "1", "g");
+        PrescriptionRequestDTO request = buildRequest();
+        request.setMedicationName("Paracétamol 500 mg Comprimé");
+        request.setMedicationCode(null);
+        request.setPickedCatalogItemId(oneGram.getId());
+        r117Link_linkedDraftBeingEdited(prescriptionId, tablet, true);
+        when(catalogRepo.findByIdAndHospital_Id(tablet.getId(), hospitalId)).thenReturn(Optional.of(tablet));
+
+        prescriptionService.updatePrescription(prescriptionId, request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(tablet.getId());
+        assertThat(com.example.hms.service.pharmacy.ProductStrength.relationOf("Paracétamol 500 mg Comprimé", tablet))
+            .isEqualTo(com.example.hms.service.pharmacy.ProductStrength.NameRelation.SAME);
+        r117Link_engineSaw(tablet, true);
     }
 
     /** A controlled order states its quantity: with one on the order, a refusal met is not the missing quantity's. */
@@ -10445,7 +10467,8 @@ class PrescriptionServiceImplTest {
     /** Second review of #1819 (M-A): on an edit the stored item is the pick, and the refusal is the same. */
     @ParameterizedTest(name = "a linked draft renamed \"{0}\" is refused on the pick")
     @org.junit.jupiter.params.provider.ValueSource(strings = {
-        "Paracétamol 500 mg sirop", "Paracétamol/caféine 500/65 mg", "Paracétamol 500 mg + codéine"})
+        "Paracétamol 500 mg sirop", "Paracétamol/caféine 500/65 mg", "Paracétamol 500 mg + codéine",
+        "Paracétamol 500 mg LP"})
     void r117Link_anEditThatNoLongerAgreesWithTheStoredItemIsRefusedOnThePick(String name) {
         UUID prescriptionId = UUID.randomUUID();
         com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
@@ -10463,7 +10486,8 @@ class PrescriptionServiceImplTest {
     /** The prescriber told, the edit says the pick is given up: it is saved without the item, not refused again. */
     @ParameterizedTest(name = "a linked draft renamed \"{0}\", the pick given up, is saved without its item")
     @org.junit.jupiter.params.provider.ValueSource(strings = {
-        "Paracétamol 500 mg sirop", "Paracétamol/caféine 500/65 mg", "Paracétamol 500 mg + codéine"})
+        "Paracétamol 500 mg sirop", "Paracétamol/caféine 500/65 mg", "Paracétamol 500 mg + codéine",
+        "Paracétamol 500 mg LP"})
     void r117Link_anEditThatGivesThePickUpIsSavedWithoutTheItem(String name) {
         UUID prescriptionId = UUID.randomUUID();
         com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();

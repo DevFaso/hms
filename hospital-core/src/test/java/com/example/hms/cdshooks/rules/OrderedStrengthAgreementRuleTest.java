@@ -328,6 +328,9 @@ class OrderedStrengthAgreementRuleTest {
         // Tenth review of #1819: amounts written with a unit of their own are not lent the item's.
         "Artéméther-luméfantrine 20/120 mL | 20/120 | mg | NOT_COMPARED",
         "Artéméther-luméfantrine 20/120 ml | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 20/120 (mcg) | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 20/120, mL | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 20/120 [mg] | 20/120 | mg | NOT_COMPARED",
         "Artéméther-luméfantrine 20/120 comprimé | 20/120 | mg | SAME",
         // Fourth review of #1819: a bottle is a count of the pack only on an item held in a volume.
         "Diazépam 10 mg 2 ml               | 10     | mg | NOT_COMPARED",

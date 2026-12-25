@@ -4066,7 +4066,12 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         // savedOrderItem makes of the stored order; a controlled item is linked, as it always is.
         boolean keptWithoutItem = writtenWithoutItem && !one.isControlled()
             && com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(request.getMedicationName(), one);
-        if (!declinesLinkTo(request, one) && !keptWithoutItem
+        // Rex on #1819: a pick refused and given up is linked again by the name only when the name agrees with
+        // the item in full, by the rule that refused it (« Paracétamol 500 mg LP » does not link the plain
+        // tablet behind the refusal the prescriber just read). A controlled item is linked, as it always is.
+        boolean refusedThenGivenUp = Boolean.TRUE.equals(request.getCatalogPickGivenUp()) && !one.isControlled()
+            && !editedNameAgreesWith(request.getMedicationName(), one, named);
+        if (!declinesLinkTo(request, one) && !keptWithoutItem && !refusedThenGivenUp
                 && !namedInAnotherForm(request.getMedicationName(), one, withoutItsItem)) {
             request.setMedicationCatalogItemId(one.getId());
             return one;
