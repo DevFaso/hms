@@ -357,7 +357,7 @@
         <tbody>
           @for (inv of filtered(); track inv.id) {
             <tr class="data-row">
-              <td class="invoice-num">{{ inv.invoiceNumber }}</td>
+              <td class="invoice-num" data-token>{{ inv.invoiceNumber }}</td>
               <td class="patient-cell">
                 <!-- The list names the patient only; the e-mail address stays in the invoice detail. -->
                 <div class="cell-primary">{{ inv.patientFullName || '—' }}</div>

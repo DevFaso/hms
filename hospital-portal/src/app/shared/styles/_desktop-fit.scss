@@ -33,6 +33,17 @@ $tight-max: 1279px;
   }
 }
 
+/// The first screens past `compact` (1440 and 1536 px wide: ~1057 and ~1153 px for a list).
+/// A list is no longer compact there (its actions are back on one line, its cells have their
+/// full insets) and has the least room to spare of all widths. Since a word is never cut
+/// (`absorb`), what a list gives up there is the inset of its cells, nothing else.
+$snug-max: 1599px;
+@mixin snug {
+  @media (min-width: #{$compact-max + 1px}) and (max-width: $snug-max) {
+    @content;
+  }
+}
+
 /// A table's minimum width, only where it scrolls in place; at a desktop width it fits its box.
 @mixin scroll-floor($width) {
   @media (max-width: $scroll-max) {
@@ -52,15 +63,33 @@ $tight-max: 1279px;
   max-width: calc(#{$per-line} * 32px + #{$per-line - 1} * 8px);
 }
 
-/// A column that gives way: its text wraps, and breaks inside a word when it must, down to
-/// `$floor`. The floor is in pixels, so the least width of the column, and with it of the
-/// table, does not depend on the reader's font: a wider font takes more lines, not more width.
-/// Choose a floor that holds the column's longest word in the page font, so that nothing is
-/// cut there.
+/// A column that gives way: its text wraps at its spaces (and after a hyphen or a slash), down
+/// to `$floor` or to its longest word, whichever is wider. A WORD IS NEVER CUT to make room.
+/// QA r117 (dev, 1440 px): with `overflow-wrap: anywhere` a column could be given less than its
+/// longest word although the list had the room, and the prescriptions list showed
+/// « Paracétamo / l 500 mg » (a lone « l » before a strength reads as a 1), the admissions list
+/// « Modéré / e ». `break-word` cuts a word only when the word alone is wider than its column,
+/// which a table column never is (a column is at least as wide as its longest word).
+/// The price: the least width of a list follows the reader's font again. In a font much wider
+/// than the page's a list may scroll under its pinned last column; it never misstates a word.
+/// Choose a floor that holds the column's usual longest word in the page font.
+/// Guarded by scripts/table-cell-word-break.test.mjs and the lists' layout specs.
 @mixin absorb($floor) {
   // The floor is the room for the text: the cell's padding comes on top of it.
   box-sizing: content-box;
   min-width: $floor;
   white-space: normal;
+  overflow-wrap: break-word;
+}
+
+/// The same for a column that holds ONE TOKEN with no place to wrap: a reference or a number
+/// made of letters, digits and hyphens (« TNM-2026-000154 »). It may be cut anywhere, down to
+/// `$floor`: no reading of it changes with the line it is on. Never for a name, a medicine, a
+/// dose or any text a person reads as words.
+@mixin absorb-token($floor) {
+  box-sizing: content-box;
+  min-width: $floor;
+  white-space: normal;
+  // word-break-excused: a reference is one token, not a word; see the mixin's note.
   overflow-wrap: anywhere;
 }

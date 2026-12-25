@@ -456,9 +456,9 @@
      a 1280 px screen leaves it (and the ~935 px of a 1366 px one): it scrolled sideways, the
      pinned « Actions » column sat over the result date and « Renvoyer pour correction » was cut.
      The columns wrap instead (rules below), so the list fits its box from a 1280 px screen up
-     (it needs 738 px at its widest row; 841 are left at 1280). Not yet on a 1024-class laptop:
-     a 1024 px screen leaves the list ~656 px, so there, and until the screen leaves it 738 px,
-     it still scrolls under its pinned last column (by 82 px at most). Under 1024 px it is cards. */
+     (it needs 812 px at its widest row; 841 are left at 1280). Not yet on a 1024-class laptop:
+     a 1024 px screen leaves the list ~656 px, so there, and until the screen leaves it 812 px,
+     it still scrolls under its pinned last column. Under 1024 px it is cards. */
   min-width: 0;
 
   /* D4162 (e): a word is never broken inside a header or a chip; a long value breaks only when it
@@ -523,11 +523,9 @@
   }
 
   /* On a laptop (1280 to 1440 px wide screens, and 1536) the cells sit closer and a header of
-     two words takes two lines; a header word and a chip are still never broken (D4162 e). A
-     patient's name, a test's name and an order number may break inside a word, but only when
-     the list would otherwise not fit (a wider font than the page's, or a 1024-class laptop):
-     measured in French, the list needs 738 px of the 841 a 1280 px screen leaves, so there
-     nothing breaks in the page font. */
+     two words takes two lines. No word is ever cut (D4162 e; QA r117: a name, a test and a
+     chip wrap at their spaces only). Measured in French at the width of the page's font, the
+     list needs 812 px of the 841 a 1280 px screen leaves. */
   @media (min-width: 1024px) and (max-width: 1599px) {
     th,
     td {
@@ -538,10 +536,6 @@
     th:not(:last-child) {
       white-space: normal;
       overflow-wrap: normal;
-    }
-
-    td:nth-child(-n + 2) {
-      overflow-wrap: anywhere;
     }
   }
 }

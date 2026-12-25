@@ -1004,19 +1004,18 @@ td:has(> .action-group) {
       -webkit-line-clamp: 2;
       line-clamp: 2;
       overflow: hidden;
-      // With the cell (`absorb`): a word longer than the column breaks; it never widens it.
-      overflow-wrap: anywhere;
+      // With the cell (`absorb`): the complaint wraps at its spaces; a word is never cut.
+      overflow-wrap: break-word;
     }
-    /* CI of #1808 (Linux fonts, 1440 px): beside one line of six buttons the list fitted in one
-       font and not in a wider one. The room comes from the data columns, never from the
-       actions: each gives way down to a floor in pixels (`desktop-fit.absorb`), so the list's
-       least width is a sum of pixels whatever the font. A floor holds its column's longest
-       piece in the page font (the stay's reference, a day, a badge); a wider font takes more
-       lines. Content floors: 630 px here (beside the 232 px strip and 166 px of padding, 29 px
-       under the ~1059 px of a 1440 screen), 598 px on a laptop, 476 px on a 1024 one. */
+    /* The room comes from the data columns, never from the actions: each gives way down to a
+       floor (`desktop-fit.absorb`), wrapping at its spaces. QA r117: a word is never cut to
+       make room (« Modéré / e » at 1280 and 1366 px), so a column is at least as wide as its
+       longest word and the list's least width follows the font: 817 px of 897 at 1280 px and
+       678 of 706 on a 1024 laptop, at the width of the page's font. In a much wider font the
+       list scrolls under its pinned column on a 1024 laptop; it fits from 1280 px. */
     > table > thead > tr > th {
       white-space: normal;
-      overflow-wrap: anywhere;
+      overflow-wrap: break-word;
     }
     td.hospital-cell {
       @include desktop-fit.absorb(80px);
@@ -1077,6 +1076,14 @@ td:has(> .action-group) {
         min-width: 76px;
       }
     }
+  }
+}
+// QA r117: a word is never cut (« Modéré / e »), so at 1440 px, beside one line of six buttons,
+// the list needed 1028 of 1057 px. The cells sit closer there (desktop-fit.snug).
+@include desktop-fit.snug {
+  .list-panel .data-table > table > :is(thead, tbody) > tr > :is(th, td) {
+    padding-left: 6px;
+    padding-right: 6px;
   }
 }
 // A 1024 laptop leaves ~714 px: the stay's reference and its day take two lines, the buttons two

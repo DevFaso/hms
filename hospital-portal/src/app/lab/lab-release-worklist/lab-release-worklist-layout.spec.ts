@@ -9,7 +9,13 @@ import { ActingCapabilitiesService } from '../../core/acting-capabilities.servic
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { LabResultResponse } from '../../services/lab.service';
-import { leastWidth, listLayoutProblems, showInScreen } from '../../testing/list-layout';
+import {
+  leastWidth,
+  listLayoutProblems,
+  showInScreen,
+  splitWords,
+  useFont,
+} from '../../testing/list-layout';
 import { roleContextStub } from '../../testing/role-context.stub';
 import { closeScreens } from '../../testing/screen-frame';
 import { LabReleaseWorklistComponent } from './lab-release-worklist';
@@ -122,6 +128,7 @@ describe('release worklist: the list fits a laptop (QA r117 RT-L 4)', () => {
   for (const screen of [1280, 1366, 1440, 1536]) {
     it(`${screen} px: every column is on screen and both actions are inside their cell`, async () => {
       const doc = await showInScreen(host, screen);
+      useFont(doc, 'the page font');
       const scroller = host.querySelector<HTMLElement>('.table-wrap')!;
       const rows = scroller.querySelectorAll<HTMLTableRowElement>('tbody tr');
       // One row offers both actions; the reader's own result says why it offers none.
@@ -140,6 +147,8 @@ describe('release worklist: the list fits a laptop (QA r117 RT-L 4)', () => {
         fr.LAB_RELEASE.SECOND_REVIEWER,
       );
 
+      // QA r117: no word of a name, a test or a chip is cut over two lines.
+      expect(splitWords(scroller.querySelector('tbody')!)).toEqual([]);
       expect(listLayoutProblems(scroller)).toEqual([]);
       expect(leastWidth(scroller))
         .withContext('least width of the list')

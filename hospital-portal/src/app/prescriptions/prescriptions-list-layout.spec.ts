@@ -19,10 +19,13 @@ import {
 } from '../services/prescription.service';
 import { StaffService } from '../services/staff.service';
 import {
+  Font,
   FONTS,
   leastWidth,
   listLayoutProblems,
+  partedUnits,
   showInScreen,
+  splitWords,
   useFont,
 } from '../testing/list-layout';
 import { closeScreens } from '../testing/screen-frame';
@@ -54,6 +57,16 @@ const ORDERS: PrescriptionResponse[] = [
     dosage: '4 comprimés',
     frequency: '2 fois par jour',
   }),
+  // QA r117 (dev, 1440 px): « Paracétamo / l 500 mg ». The names of the report and two names
+  // joined by a sign, with their strengths.
+  order({ id: 'r4', medicationName: 'Paracétamol 500 mg comprimé', dosage: '1 000 mg' }),
+  order({
+    id: 'r5',
+    patientFullName: 'Boukary Test-TNM',
+    medicationName: 'Amoxicilline/acide clavulanique 500 mg/125 mg',
+    dosage: '1 comprimé',
+  }),
+  order({ id: 'r6', medicationName: 'Artéméther-luméfantrine 20/120 mg', dosage: '15 mg/kg' }),
   // The row with the most actions: the prescriber's own signed order, still to be verified.
   order({
     id: 'r3',
@@ -63,6 +76,19 @@ const ORDERS: PrescriptionResponse[] = [
     requiresPharmacistVerification: true,
   }),
 ];
+
+/**
+ * Since QA r117 a word is never cut to make a list fit (« Paracétamo / l 500 mg »), so the room a
+ * list needs follows the width of its words. Where that is more than the screen leaves, the list
+ * scrolls sideways under its pinned last column, its words whole. These are the widths, by font,
+ * where that is known and accepted; everywhere else the list must fit.
+ * The strip of six buttons stays on one line (r94), so this list is the one with the least room:
+ * on a 1024 laptop it does not fit in the page font either.
+ */
+const SCROLLS: Readonly<Record<Font, readonly number[]>> = {
+  'the page font': [1024],
+  'a wider font': [1024, 1280, 1366],
+};
 
 /**
  * The most actions a row can offer.
@@ -82,7 +108,7 @@ describe('prescription list: every column is on screen at a laptop width (QA r11
     const prescriptions = jasmine.createSpyObj('PrescriptionService', ['list', 'page']);
     prescriptions.list.and.returnValue(of(ORDERS));
     prescriptions.page.and.returnValue(
-      of({ content: ORDERS, totalElements: 3, totalPages: 1, number: 0, size: 20 }),
+      of({ content: ORDERS, totalElements: ORDERS.length, totalPages: 1, number: 0, size: 20 }),
     );
     await TestBed.configureTestingModule({
       imports: [PrescriptionsComponent, TranslateModule.forRoot()],
@@ -143,7 +169,8 @@ describe('prescription list: every column is on screen at a laptop width (QA r11
         expect(row.textContent).toContain('Test Médecin TNM');
         expect(row.querySelector('.status-badge')?.textContent?.trim()).not.toBe('');
 
-        const fullest = scroller.querySelectorAll<HTMLTableRowElement>('tbody tr.data-row')[2];
+        const fullest =
+          scroller.querySelectorAll<HTMLTableRowElement>('tbody tr.data-row')[ORDERS.length - 1];
         expect(fullest.querySelectorAll('.action-group button').length).toBe(MAX_ROW_ACTIONS);
         // The actions stay one line of icons (r94; e2e/layout-overflow.spec.ts): the columns give way, not the strip.
         const strip = fullest.querySelector<HTMLElement>('.action-group')!;
@@ -153,6 +180,25 @@ describe('prescription list: every column is on screen at a laptop width (QA r11
         );
         expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(2);
 
+        // QA r117: no word is cut over two lines and no number has left its unit, in any font.
+        expect(splitWords(scroller.querySelector('tbody')!)).toEqual([]);
+        expect(partedUnits(scroller)).toEqual([]);
+        // The names of the report, each word whole and each strength with its unit.
+        const names = Array.from(scroller.querySelectorAll('.medicine-name')).map(
+          (name) => name.textContent?.trim() ?? '',
+        );
+        expect(names).toContain('Paracétamol 500\u00a0mg comprimé');
+        expect(names).toContain(
+          'Amoxicilline/\u200bacide clavulanique 500\u00a0mg/\u200b125\u00a0mg',
+        );
+        expect(names).toContain('Artéméther-luméfantrine 20/120\u00a0mg');
+        for (const name of Array.from(scroller.querySelectorAll<HTMLElement>('.medicine-name'))) {
+          const style = name.ownerDocument.defaultView!.getComputedStyle(name);
+          expect(style.overflowWrap).not.toBe('anywhere');
+          expect(style.wordBreak).not.toBe('break-all');
+        }
+
+        if (SCROLLS[font].includes(screen)) return;
         expect(listLayoutProblems(scroller)).toEqual([]);
         expect(leastWidth(scroller))
           .withContext('least width of the list')

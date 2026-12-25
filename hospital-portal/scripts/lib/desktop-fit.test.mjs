@@ -170,12 +170,17 @@ test('QA r117: a cap on a row of buttons comes with the wrap, and no blanket rul
 });
 
 // CI of #1808: the invoice list fitted a 1024 laptop by 4 px on Windows and not in the Linux
-// fallback font. A fit must not depend on the width of the text: a column that gives way has a
-// floor in pixels (`desktop-fit.absorb`), and the layout specs run each case in a wider font too.
+// fallback font, so a column that gives way has a floor in pixels (`desktop-fit.absorb`) and the
+// layout specs run each case in a wider font too. QA r117 (dev): the floor no longer cuts a
+// word (« Paracétamo / l 500 mg »): the mixin wraps at spaces (`break-word`), never `anywhere`.
 test('QA r117: a column that gives way has a pixel floor, and the layout specs run in a wider font', () => {
   const shared = readFileSync(join(SRC, SHARED), 'utf8');
   const absorb = /@mixin absorb\(\$floor\)\s*\{[\s\S]*?\n\}/.exec(shared)?.[0] ?? '';
-  for (const rule of ['box-sizing: content-box;', 'min-width: $floor;', 'overflow-wrap: anywhere;'])
+  for (const rule of [
+    'box-sizing: content-box;',
+    'min-width: $floor;',
+    'overflow-wrap: break-word;',
+  ])
     assert.ok(absorb.includes(rule), rule);
   const billing = bare(readFileSync(join(SRC, 'app/billing/billing.scss'), 'utf8'));
   const floors = [...billing.matchAll(/@include desktop-fit\.absorb\((\d+)px\)/g)];

@@ -12,10 +12,13 @@ import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { BillingInvoiceResponse, BillingService } from '../services/billing.service';
 import {
+  Font,
   FONTS,
   leastWidth,
   listLayoutProblems,
+  partedUnits,
   showInScreen,
+  splitWords,
   brokenPieces,
   useFont,
 } from '../testing/list-layout';
@@ -56,6 +59,18 @@ const INVOICES: BillingInvoiceResponse[] = [
     balanceDue: 25000,
   }),
 ];
+
+/**
+ * Since QA r117 a word is never cut to make a list fit (« Paracétamo / l 500 mg »), so the room a
+ * list needs follows the width of its words. Where that is more than the screen leaves, the list
+ * scrolls sideways under its pinned last column, its words whole. These are the widths, by font,
+ * where that is known and accepted; everywhere else the list must fit.
+ * (`one`: the list of one hospital; `several`: with the « Établissement » column.)
+ */
+const SCROLLS: Readonly<Record<'one' | 'several', Record<Font, readonly number[]>>> = {
+  one: { 'the page font': [], 'a wider font': [1024, 1280] },
+  several: { 'the page font': [1024], 'a wider font': [1024, 1280] },
+};
 
 /**
  * The most actions a row can offer: view, PDF, record a payment, send and edit, on an issued
@@ -141,10 +156,15 @@ describe('invoice list: every column is on screen at a laptop width (QA r117 RT-
         expect(row.querySelector('.status-badge')?.textContent?.trim()).not.toBe('');
         expect(row.querySelector('.balance-amount')?.textContent).toContain('7');
 
-        expect(listLayoutProblems(scroller)).toEqual([]);
-        expect(leastWidth(scroller))
-          .withContext('least width of the list')
-          .toBeLessThanOrEqual(scroller.clientWidth);
+        // QA r117: no word is cut over two lines and no number has left its unit, in any font.
+        expect(splitWords(scroller.querySelector('tbody')!)).toEqual([]);
+        expect(partedUnits(scroller)).toEqual([]);
+        if (!SCROLLS.one[font].includes(screen)) {
+          expect(listLayoutProblems(scroller)).toEqual([]);
+          expect(leastWidth(scroller))
+            .withContext('least width of the list')
+            .toBeLessThanOrEqual(scroller.clientWidth);
+        }
         // An amount may put its unit under its figure where there is no room; neither the
         // figure nor the unit is ever cut (asked of the text itself, not as a number of lines:
         // how many lines a text takes depends on the reader's font).
@@ -173,6 +193,10 @@ describe('invoice list: every column is on screen at a laptop width (QA r117 RT-
         useFont(await showInScreen(host, screen), font);
         const scroller = host.querySelector<HTMLElement>('.data-table')!;
         expect(scroller.querySelectorAll('thead th').length).toBe(10);
+        // QA r117: no word is cut over two lines and no number has left its unit, in any font.
+        expect(splitWords(scroller.querySelector('tbody')!)).toEqual([]);
+        expect(partedUnits(scroller)).toEqual([]);
+        if (SCROLLS.several[font].includes(screen)) return;
         expect(listLayoutProblems(scroller)).toEqual([]);
         expect(leastWidth(scroller))
           .withContext('least width of the list')
