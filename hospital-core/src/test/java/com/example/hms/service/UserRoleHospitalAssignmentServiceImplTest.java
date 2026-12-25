@@ -847,6 +847,380 @@ class UserRoleHospitalAssignmentServiceImplTest {
         verify(smsService).send("+22625300000", "sms.activation.hospital");
     }
 
+    private void registrarAndHospitalNumbers() {
+        hospital.setPhoneNumber("+22625300000");
+        User registrar = new User();
+        registrar.setId(UUID.randomUUID());
+        registrar.setPhoneNumber("+22699999999");
+        assignment.setRegisteredBy(registrar);
+        when(assignmentRepository.findById(assignment.getId())).thenReturn(Optional.of(assignment));
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: a refused SMS and no e-mail: the copies say NOT sent, never « sent »")
+    void r117_theCopiesSayNotSentWhenNothingWentOut() {
+        assignee.setPhoneNumber("+22670123456");
+        assignee.setEmail(null);
+        registrarAndHospitalNumbers();
+        doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+            .when(smsService).sendTracked(eq("+22670123456"), anyString());
+
+        service.sendNotifications(assignment.getId());
+
+        verify(smsService).send("+22699999999", "sms.activation.registrar.notSent");
+        verify(smsService).send("+22625300000", "sms.activation.hospital.notSent");
+        verify(smsService, never()).send("+22699999999", "sms.activation.registrar");
+        verify(smsService, never()).send("+22625300000", "sms.activation.hospital");
+        org.mockito.ArgumentCaptor<Object[]> args = org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(messageSource).getMessage(eq("sms.activation.registrar.notSent"), args.capture(), anyString(), any());
+        assertThat(args.getValue()).contains("+226*****56").doesNotContain(VALID_PIN, "+22670123456");
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: a refused SMS with a queued e-mail: the copies name the e-mail, masked, as on its way")
+    void r117_theCopiesNameTheQueuedEmailWhenTheSmsIsRefused() {
+        assignee.setPhoneNumber("+22670123456");
+        registrarAndHospitalNumbers();
+        doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+            .when(smsService).sendTracked(eq("+22670123456"), anyString());
+
+        service.sendNotifications(assignment.getId());
+
+        verify(smsService).send("+22699999999", "sms.activation.registrar.byEmail");
+        verify(smsService).send("+22625300000", "sms.activation.hospital.byEmail");
+        verify(smsService, never()).send("+22699999999", "sms.activation.registrar");
+        org.mockito.ArgumentCaptor<Object[]> args = org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(messageSource).getMessage(eq("sms.activation.registrar.byEmail"), args.capture(), anyString(), any());
+        assertThat(java.util.Arrays.toString(args.getValue()))
+            .doesNotContain(VALID_PIN, "jdoe@hospital.com", "+226*****56");
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: a refused SMS and a failed e-mail: the copies say NOT sent")
+    void r117_theCopiesSayNotSentWhenTheEmailFailsToo() {
+        assignee.setPhoneNumber("+22670123456");
+        registrarAndHospitalNumbers();
+        doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+            .when(smsService).sendTracked(eq("+22670123456"), anyString());
+        doThrow(new IllegalStateException("smtp")).when(emailService).sendRoleAssignmentConfirmationEmail(
+            anyString(), anyString(), anyString(), any(), anyString(), any(), any(),
+            org.mockito.ArgumentMatchers.anyBoolean());
+
+        service.sendNotifications(assignment.getId());
+
+        verify(smsService).send("+22699999999", "sms.activation.registrar.notSent");
+        verify(smsService).send("+22625300000", "sms.activation.hospital.notSent");
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: a provider that never answered: the copies say the send is not confirmed")
+    void r117_theCopiesSayUnconfirmedWhenTheProviderNeverAnswered() {
+        assignee.setPhoneNumber("+22670123456");
+        registrarAndHospitalNumbers();
+        doThrow(new IllegalStateException(com.example.hms.service.integration.SmsFailureKeys.UNKNOWN_OUTCOME))
+            .when(smsService).sendTracked(eq("+22670123456"), anyString());
+
+        service.sendNotifications(assignment.getId());
+
+        verify(smsService).send("+22699999999", "sms.activation.registrar.unconfirmed");
+        verify(smsService).send("+22625300000", "sms.activation.hospital.unconfirmed");
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: an accepted SMS: the copies still say sent, to the masked number")
+    void r117_theCopiesSaySentWhenTheProviderTookTheSms() {
+        assignee.setPhoneNumber("+22670123456");
+        registrarAndHospitalNumbers();
+        when(smsService.deliversRealSms()).thenReturn(true);
+        when(smsService.sendTracked(anyString(), anyString()))
+            .thenReturn(new SmsService.SmsSendReceipt("test", null));
+
+        service.sendNotifications(assignment.getId());
+
+        verify(smsService).send("+22699999999", "sms.activation.registrar");
+        verify(smsService).send("+22625300000", "sms.activation.hospital");
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: a desk re-send whose SMS goes out sends the copies once, as sent")
+    void r117_aDeskResendSendsTheCopiesWithTheRealOutcome() {
+        try {
+            deskCaller("ROLE_RECEPTIONIST");
+            assignee.setPhoneNumber("+22670123456");
+            registrarAndHospitalNumbers();
+            when(assignmentRepository.claimDeskActivationResend(any(), anyString(), any(), any(), any())).thenReturn(1);
+            when(smsService.deliversRealSms()).thenReturn(true);
+            when(smsService.sendTracked(anyString(), anyString()))
+                .thenReturn(new SmsService.SmsSendReceipt("test", null));
+
+            service.resendNotifications(assignment.getId());
+
+            verify(smsService, times(1)).send("+22699999999", "sms.activation.registrar");
+            verify(smsService, times(1)).send("+22625300000", "sms.activation.hospital");
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: a desk re-send the gateway refuses sends NO copy to the registrar or the hospital")
+    void r117_aRefusedDeskResendSendsNoCopy() {
+        try {
+            deskCaller("ROLE_RECEPTIONIST");
+            assignee.setPhoneNumber("+22670123456");
+            registrarAndHospitalNumbers();
+            when(assignmentRepository.claimDeskActivationResend(any(), anyString(), any(), any(), any())).thenReturn(1);
+            doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+                .when(smsService).sendTracked(eq("+22670123456"), anyString());
+            UUID id = assignment.getId();
+
+            assertThatThrownBy(() -> service.resendNotifications(id)).isInstanceOf(BusinessException.class);
+
+            verify(smsService, never()).send(anyString(), anyString());
+            // Refused before the e-mail: nothing is mailed either.
+            verify(emailService, never()).sendRoleAssignmentConfirmationEmail(any(), any(), any(), any(), any(),
+                any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: a desk re-send the provider never answered says so in the copies")
+    void r117_anUnconfirmedDeskResendSaysSoInTheCopies() {
+        try {
+            deskCaller("ROLE_RECEPTIONIST");
+            assignee.setPhoneNumber("+22670123456");
+            registrarAndHospitalNumbers();
+            when(assignmentRepository.claimDeskActivationResend(any(), anyString(), any(), any(), any())).thenReturn(1);
+            doThrow(new IllegalStateException(com.example.hms.service.integration.SmsFailureKeys.UNKNOWN_OUTCOME))
+                .when(smsService).sendTracked(eq("+22670123456"), anyString());
+            UUID id = assignment.getId();
+
+            assertThatThrownBy(() -> service.resendNotifications(id)).isInstanceOf(BusinessException.class)
+                .extracting("messageKey").isEqualTo("sms.provider.unknownOutcome");
+
+            verify(smsService).send("+22699999999", "sms.activation.registrar.unconfirmed");
+            verify(smsService).send("+22625300000", "sms.activation.hospital.unconfirmed");
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    /** A brand-new staff invitation whose e-mail is the welcome mail: both codes, a number, copies to send. */
+    private void welcomeCoveredInvitation() {
+        assignment.setConfirmationCode("602517");
+        assignment.setAssignmentCode("CTO-TEST-0001");
+        assignee.setPhoneNumber("+22670123456");
+        registrarAndHospitalNumbers();
+    }
+
+    /** The welcome mail's row in the ledger, as the registration's after-commit step left it. */
+    private void welcomeMailRecorded(String storedOutcome) {
+        var ledger = ledger();
+        when(ledger.latestFor(any())).thenReturn(java.util.Map.of(assignment.getId(), List.of(
+            com.example.hms.payload.dto.ActivationDeliveryStateDTO.builder()
+                .channel(com.example.hms.payload.dto.NotificationDeliveryStatusDTO.CHANNEL_SMS)
+                .outcome(com.example.hms.model.ActivationDeliveryState.OUTCOME_QUEUED).build(),
+            com.example.hms.payload.dto.ActivationDeliveryStateDTO.builder()
+                .channel(com.example.hms.payload.dto.NotificationDeliveryStatusDTO.CHANNEL_EMAIL)
+                .outcome(storedOutcome).build())));
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: welcome path, SMS refused and no welcome-mail row (or no ledger): the copies say NOT sent")
+    void r117_welcomePath_smsRefusedAndNoMailRecorded_saysNotSent() {
+        welcomeCoveredInvitation();
+        doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+            .when(smsService).sendTracked(eq("+22670123456"), anyString());
+
+        service.sendNotifications(assignment.getId(), true);
+
+        verify(smsService).send("+22699999999", "sms.activation.registrar.notSent");
+        verify(smsService).send("+22625300000", "sms.activation.hospital.notSent");
+        verify(smsService, never()).send("+22699999999", "sms.activation.registrar.byEmail");
+        // The deployment sending mail in general proves nothing about THIS mail.
+        verify(emailService, never()).deliversRealEmail();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: welcome path, SMS refused and the welcome mail recorded as failed: the copies say NOT sent")
+    void r117_welcomePath_smsRefusedAndWelcomeFailed_saysNotSent() {
+        welcomeCoveredInvitation();
+        welcomeMailRecorded(com.example.hms.model.ActivationDeliveryState.OUTCOME_FAILED);
+        doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+            .when(smsService).sendTracked(eq("+22670123456"), anyString());
+
+        service.sendNotifications(assignment.getId(), true);
+
+        verify(smsService).send("+22699999999", "sms.activation.registrar.notSent");
+        verify(smsService).send("+22625300000", "sms.activation.hospital.notSent");
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: welcome path, SMS refused and the welcome mail recorded as queued: the copies say by e-mail")
+    void r117_welcomePath_smsRefusedAndWelcomeQueued_saysByEmail() {
+        welcomeCoveredInvitation();
+        // The SMS row of the same invitation, also « queued », is not the mail.
+        welcomeMailRecorded(com.example.hms.model.ActivationDeliveryState.OUTCOME_QUEUED);
+        doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+            .when(smsService).sendTracked(eq("+22670123456"), anyString());
+
+        service.sendNotifications(assignment.getId(), true);
+
+        verify(smsService).send("+22699999999", "sms.activation.registrar.byEmail");
+        verify(smsService).send("+22625300000", "sms.activation.hospital.byEmail");
+        verify(emailService, never()).sendRoleAssignmentConfirmationEmail(
+            any(), any(), any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: welcome path, the ledger cannot be read: the person's SMS still goes and the copies say NOT sent")
+    void r117_welcomePath_ledgerReadFails_theSmsStillGoesAndTheCopiesSayNotSent() {
+        welcomeCoveredInvitation();
+        var ledger = ledger();
+        when(ledger.latestFor(any())).thenThrow(new org.springframework.dao.QueryTimeoutException("ledger"));
+        // The real helper, on a transaction manager that does nothing: it owns the failure of the read.
+        service.setIsolatedReads(new com.example.hms.service.support.IsolatedReads(
+            mock(org.springframework.transaction.PlatformTransactionManager.class)));
+        doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+            .when(smsService).sendTracked(eq("+22670123456"), anyString());
+
+        service.sendNotifications(assignment.getId(), true);
+
+        verify(ledger).latestFor(Set.of(assignment.getId()));
+        verify(smsService).sendTracked(eq("+22670123456"), anyString());
+        verify(smsService).send("+22699999999", "sms.activation.registrar.notSent");
+        verify(smsService).send("+22625300000", "sms.activation.hospital.notSent");
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: welcome path, read through the isolated helper: a queued mail still makes the copies say by e-mail")
+    void r117_welcomePath_isolatedRead_seesTheQueuedMail() {
+        welcomeCoveredInvitation();
+        welcomeMailRecorded(com.example.hms.model.ActivationDeliveryState.OUTCOME_QUEUED);
+        service.setIsolatedReads(new com.example.hms.service.support.IsolatedReads(
+            mock(org.springframework.transaction.PlatformTransactionManager.class)));
+        doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+            .when(smsService).sendTracked(eq("+22670123456"), anyString());
+
+        service.sendNotifications(assignment.getId(), true);
+
+        verify(smsService).send("+22699999999", "sms.activation.registrar.byEmail");
+        verify(smsService).send("+22625300000", "sms.activation.hospital.byEmail");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"QUEUED", "FAILED"})
+    @org.junit.jupiter.api.DisplayName("QA r117: welcome path, SMS accepted: the copies say sent, once, whatever became of the mail")
+    void r117_welcomePath_smsAccepted_saysSent(String mailOutcome) {
+        welcomeCoveredInvitation();
+        welcomeMailRecorded(mailOutcome);
+        when(smsService.deliversRealSms()).thenReturn(true);
+        when(smsService.sendTracked(anyString(), anyString()))
+            .thenReturn(new SmsService.SmsSendReceipt("test", null));
+
+        service.sendNotifications(assignment.getId(), true);
+
+        verify(smsService, times(1)).send("+22699999999", "sms.activation.registrar");
+        verify(smsService, times(1)).send("+22625300000", "sms.activation.hospital");
+    }
+
+    /**
+     * QA r117 (H1): the REAL order of a registration's two after-commit steps, on a real transaction
+     * manager. The welcome mail's step is a {@code TransactionCallbacks.afterCommit}; the invitation's
+     * SMS step is the real {@code AssignmentCreatedEventListener}, dispatched by Spring's own
+     * transactional-event machinery, which runs AFTER_COMMIT listeners once every afterCommit()
+     * callback has returned, although the event is published first. The mail's result is written to
+     * a ledger table in its own committed transaction, as ActivationDeliveryLedger.record does, and
+     * the SMS step reads it from another connection: an uncommitted or later row would not be seen.
+     */
+    @org.junit.jupiter.params.ParameterizedTest(name = "SMS accepted={0}, welcome mail recorded as {1}: copies end in «{2}»")
+    @org.junit.jupiter.params.provider.CsvSource(value = {
+        "true,  QUEUED, ''",
+        "false, QUEUED, .byEmail",
+        "false, FAILED, .notSent",
+    })
+    void r117_welcomePath_realAfterCommitOrder_theCopiesGoOnceWithTheMailsRecordedResult(
+            boolean smsAccepted, String mailOutcome, String suffix) {
+        EmbeddedDatabase database = activationDatabase();
+        var context = new org.springframework.context.annotation.AnnotationConfigApplicationContext();
+        try {
+            var jdbc = new JdbcTemplate(database);
+            jdbc.execute("create table delivery_ledger (assignment_id uuid, channel varchar(16), outcome varchar(16))");
+            var manager = new DataSourceTransactionManager(database);
+            var ownTransaction = new TransactionTemplate(manager);
+            ownTransaction.setPropagationBehavior(
+                org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+            // The ledger keeps its real contract: record commits on its own, latestFor reads what is committed.
+            var ledger = ledger();
+            org.mockito.Mockito.doAnswer(call -> {
+                ownTransaction.executeWithoutResult(own -> jdbc.update(
+                    "insert into delivery_ledger values (?, ?, ?)", call.getArgument(0), call.getArgument(3),
+                    com.example.hms.service.activation.ActivationDeliveryLedger
+                        .map(call.getArgument(4), call.getArgument(5)).outcome()));
+                return null;
+            }).when(ledger).record(any(), any(), any(), any(), any(), any(), any());
+            when(ledger.latestFor(any())).thenAnswer(call -> {
+                java.util.Map<UUID, List<com.example.hms.payload.dto.ActivationDeliveryStateDTO>> rows =
+                    new java.util.HashMap<>();
+                jdbc.query("select assignment_id, channel, outcome from delivery_ledger", row -> {
+                    rows.computeIfAbsent(row.getObject(1, UUID.class), id -> new java.util.ArrayList<>())
+                        .add(com.example.hms.payload.dto.ActivationDeliveryStateDTO.builder()
+                            .channel(row.getString(2)).outcome(row.getString(3)).build());
+                });
+                return rows;
+            });
+
+            welcomeCoveredInvitation();
+            if (smsAccepted) {
+                when(smsService.deliversRealSms()).thenReturn(true);
+                when(smsService.sendTracked(anyString(), anyString()))
+                    .thenReturn(new SmsService.SmsSendReceipt("test", null));
+            } else {
+                doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+                    .when(smsService).sendTracked(eq("+22670123456"), anyString());
+            }
+            UUID id = assignment.getId();
+            var notifications = transactionalService(manager);
+            context.registerBean(org.springframework.transaction.event.TransactionalEventListenerFactory.class);
+            context.registerBean(com.example.hms.event.AssignmentCreatedEventListener.class,
+                () -> new com.example.hms.event.AssignmentCreatedEventListener(notifications));
+            context.refresh();
+            List<String> steps = new java.util.ArrayList<>();
+            org.mockito.Mockito.doAnswer(call -> {
+                steps.add("copy");
+                return null;
+            }).when(smsService).send(anyString(), anyString());
+
+            new TransactionTemplate(manager).executeWithoutResult(registration -> {
+                // As in a registration: the invitation's event is published first (the role is
+                // assigned), the welcome mail's callback is registered afterwards.
+                context.publishEvent(new com.example.hms.event.AssignmentCreatedEvent(id, true));
+                com.example.hms.utility.TransactionCallbacks.afterCommit(() -> {
+                    steps.add("welcome mail");
+                    ledger.record(id, null, null,
+                        com.example.hms.payload.dto.NotificationDeliveryStatusDTO.CHANNEL_EMAIL,
+                        mailOutcome, null, "a***@hospital.bf");
+                });
+                steps.add("commit");
+                // Nothing leaves before the commit.
+                verify(smsService, never()).sendTracked(anyString(), anyString());
+                verify(smsService, never()).send(anyString(), anyString());
+            });
+
+            assertThat(steps).containsExactly("commit", "welcome mail", "copy", "copy");
+            verify(smsService, times(1)).sendTracked(eq("+22670123456"), anyString());
+            verify(smsService, times(1)).send("+22699999999", "sms.activation.registrar" + suffix);
+            verify(smsService, times(1)).send("+22625300000", "sms.activation.hospital" + suffix);
+            verify(smsService, times(2)).send(anyString(), anyString());
+        } finally {
+            context.close();
+            database.shutdown();
+        }
+    }
+
     @Test
     void qaD1840_aPlatformWideAssignmentIsWordedAsSuchNeverAsTheScopeCode() {
         // A super-admin's assignment has no hospital: the mail and both SMS name

@@ -88,7 +88,8 @@ public class FrenchMessageSource extends ReloadableResourceBundleMessageSource {
         return index == switch (code) {
             case "sms.pharmacy.dispensed", "sms.pharmacy.readyForCollection", "sms.pharmacy.readyReminder",
                 "sms.pharmacy.readyCancelled", "sms.activation.staff" -> 1;
-            case "sms.activation.registrar", "sms.appointment.reminder", "sms.appointment.confirmation",
+            case "sms.activation.registrar", "sms.activation.registrar.notSent",
+                "sms.activation.registrar.unconfirmed", "sms.activation.registrar.byEmail", "sms.appointment.reminder", "sms.appointment.confirmation",
                 "sms.waitlist.offer", "email.patient.appointmentReminder.body" -> 2;
             case "breakGlass.patient.optOutOverridden", "registration.patient.linkedByOtherOrganisation",
                 "sms.recall.due", "sms.activation.patient",

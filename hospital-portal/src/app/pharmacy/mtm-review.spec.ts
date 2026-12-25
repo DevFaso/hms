@@ -82,6 +82,30 @@ describe('MtmReviewComponent (QA D886)', () => {
     fixture.detectChanges();
   });
 
+  it('QA r117: reviews that could not be read are not « no review »; « Réessayer » reads them again', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => host.querySelector(`[data-testid="${id}"]`);
+    svc.listMtmReviewsByHospital.and.returnValue(throwError(() => ({ status: 504 })) as never);
+
+    // A failed refresh keeps the reviews on screen, said to be possibly out of date.
+    component.loadReviews();
+    fixture.detectChanges();
+    expect(component.reviews().length).toBeGreaterThan(0);
+    expect(shown('mtm-load-failed')!.textContent).toContain('COMMON.LIST_STALE');
+
+    // With nothing read at all, the failure is the whole list: never the empty state.
+    component.reviews.set([]);
+    fixture.detectChanges();
+    expect(shown('mtm-load-failed')!.textContent).toContain('COMMON.LIST_LOAD_FAILED');
+    expect(shown('mtm-empty')).toBeNull();
+
+    svc.listMtmReviewsByHospital.and.returnValue(of({ content: [] }) as never);
+    shown('mtm-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('mtm-load-failed')).toBeNull();
+    expect(shown('mtm-empty')).not.toBeNull();
+  });
+
   it('offers no edit on a completed review, only on the open ones', () => {
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('[data-testid="mtm-edit-r-done"]')).toBeNull();

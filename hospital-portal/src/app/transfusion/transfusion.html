@@ -123,9 +123,21 @@
   }
 
   <!-- ══ Requests ══ -->
-  @if (!loading() && tab() === 'requests') {
-    @if (requests().length === 0) {
-      <div class="empty-state">
+  <!-- QA r117: the failure block stays while its retry is on its way (the focus is on its button). -->
+  @if (tab() === 'requests' && (!loading() || requestsLoadFailed())) {
+    @if (requestsLoadFailed()) {
+      <!-- QA r117: a failed read is not « no request ». -->
+      <app-list-load-failed
+        data-testid="requests-load-failed"
+        [stale]="requests().length > 0"
+        [retrying]="loading()"
+        (retry)="loadRequests()"
+      />
+    }
+    @if (requestsLoadFailed() && requests().length === 0) {
+      <!-- Nothing else: the failure above is all there is to say. -->
+    } @else if (requests().length === 0) {
+      <div class="empty-state" data-testid="requests-empty">
         <span class="material-symbols-outlined empty-icon">bloodtype</span>
         <h3>{{ 'TRANSFUSION.NO_REQUESTS' | translate }}</h3>
         <p>{{ 'TRANSFUSION.NO_REQUESTS_HINT' | translate }}</p>
@@ -241,7 +253,7 @@
   }
 
   <!-- ══ Units ══ -->
-  @if (!loading() && tab() === 'units') {
+  @if (tab() === 'units' && (!loading() || unitsLoadFailed())) {
     @if (levels().length) {
       <section class="blood-stock" data-testid="blood-stock" aria-labelledby="blood-stock-title">
         <h2 id="blood-stock-title" class="blood-stock-title">
@@ -307,8 +319,19 @@
         </div>
       </section>
     }
-    @if (units().length === 0) {
-      <div class="empty-state">
+    @if (unitsLoadFailed()) {
+      <!-- QA r117: a failed read is not « no unit in stock ». -->
+      <app-list-load-failed
+        data-testid="units-load-failed"
+        [stale]="units().length > 0"
+        [retrying]="loading()"
+        (retry)="loadUnits()"
+      />
+    }
+    @if (unitsLoadFailed() && units().length === 0) {
+      <!-- Nothing else: the failure above is all there is to say. -->
+    } @else if (units().length === 0) {
+      <div class="empty-state" data-testid="units-empty">
         <span class="material-symbols-outlined empty-icon">water_drop</span>
         <h3>{{ 'TRANSFUSION.NO_UNITS' | translate }}</h3>
         <p>{{ 'TRANSFUSION.NO_UNITS_HINT' | translate }}</p>

@@ -282,5 +282,8 @@ describe('ImagingComponent — administrators read, never act (decision 2026-11-
     expect(q('[data-testid="imaging-results-partial-failure"]')?.textContent).toContain(
       'CHU Yalgado',
     );
+    // QA r117: beside the names, the failure with its retry; never « no report ».
+    expect(q('[data-testid="imaging-reports-load-failed"]')).not.toBeNull();
+    expect(q('[data-testid="imaging-reports-empty"]')).toBeNull();
   });
 });

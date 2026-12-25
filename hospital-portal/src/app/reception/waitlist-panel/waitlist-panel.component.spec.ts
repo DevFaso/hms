@@ -11,7 +11,7 @@ import { ReferralService } from '../../services/referral.service';
 import { StaffService } from '../../services/staff.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 
 function entry(overrides: Partial<WaitlistEntryResponse> = {}): WaitlistEntryResponse {
@@ -100,6 +100,62 @@ describe('WaitlistPanelComponent', () => {
     fixture = TestBed.createComponent(WaitlistPanelComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('review of #1822: a failed read of another filter drops the rows; the same filter keeps them, marked', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    mockReceptionService.getWaitlist.and.returnValue(of([entry({ id: 'w1', status: 'WAITING' })]));
+    component.loadEntries();
+    fixture.detectChanges();
+    expect(component.entries().length).toBeGreaterThan(0);
+
+    mockReceptionService.getWaitlist.and.returnValue(throwError(() => ({ status: 504 })));
+    component.loadEntries();
+    fixture.detectChanges();
+    expect(component.entries().length).toBeGreaterThan(0);
+    expect(shown('waitlist-load-failed')!.textContent).toContain('COMMON.LIST_STALE');
+
+    component.statusFilter.set('OFFERED');
+    component.loadEntries();
+    fixture.detectChanges();
+    expect(component.entries()).toEqual([]);
+    expect(shown('waitlist-load-failed')!.textContent).toContain('COMMON.LIST_LOAD_FAILED');
+    expect(shown('waitlist-empty')).toBeNull();
+  });
+
+  it('review of #1822: an older answer landing late changes nothing', () => {
+    const older = new Subject<never>();
+    const newer = new Subject<never>();
+    mockReceptionService.getWaitlist.and.returnValues(older, newer);
+    component.loadEntries();
+    component.loadEntries();
+    newer.error({ status: 504 });
+    older.next([entry({ id: 'w1', status: 'WAITING' })] as never);
+    fixture.detectChanges();
+    expect(component.loadFailed()).toBeTrue();
+    expect(component.entries()).toEqual([]);
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="waitlist-load-failed"]'),
+    ).not.toBeNull();
+  });
+
+  it('QA r117: waiting-list entries that could not be read are not « none »; « Réessayer » reads them again', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('waitlist-empty')).not.toBeNull();
+
+    mockReceptionService.getWaitlist.and.returnValue(throwError(() => ({ status: 504 })));
+    component.loadEntries();
+    fixture.detectChanges();
+    expect(shown('waitlist-load-failed')).not.toBeNull();
+    expect(shown('waitlist-empty')).toBeNull();
+
+    mockReceptionService.getWaitlist.and.returnValue(of([]));
+    shown('waitlist-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('waitlist-load-failed')).toBeNull();
+    expect(shown('waitlist-empty')).not.toBeNull();
   });
 
   it('r96: without the appointment capability the waiting list is read; nothing is added, offered or closed', () => {

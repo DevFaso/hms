@@ -480,3 +480,44 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+/* QA r117: an edit that names another hospital moves the person; the dialog says so. */
+.move-warning {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid #f59e0b;
+  border-left-width: 4px;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #78350f;
+  font-size: 0.9rem;
+  line-height: 1.45;
+
+  p {
+    margin: 0 0 8px;
+  }
+
+  .material-symbols-outlined {
+    font-size: 18px;
+    vertical-align: text-bottom;
+  }
+
+  a {
+    color: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+  }
+}
+
+.move-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 600;
+
+  input {
+    flex: none;
+    width: auto;
+    margin-top: 3px;
+  }
+}

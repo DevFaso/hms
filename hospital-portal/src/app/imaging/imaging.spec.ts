@@ -1,9 +1,9 @@
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule } from '@ngx-translate/core';
 import { By } from '@angular/platform-browser';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { ImagingComponent } from './imaging';
 import { ImagingImagesComponent } from './imaging-images/imaging-images.component';
@@ -110,6 +110,154 @@ describe('ImagingComponent', () => {
     }).compileComponents();
 
     component = TestBed.createComponent(ImagingComponent).componentInstance;
+  });
+
+  describe('review of #1822: reads of another view, and the Results view', () => {
+    const refused = () => throwError(() => ({ status: 504 }));
+    function render() {
+      const fixture = TestBed.createComponent(ImagingComponent);
+      const c = fixture.componentInstance;
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+      return { fixture, c, shown };
+    }
+
+    it('orders: a failed read for another hospital drops the rows of the combined view', () => {
+      const { fixture, c, shown } = render();
+      // A super-admin on « Tous les hôpitaux » picks one hospital, and its read fails.
+      (c as unknown as { canPickHospital: boolean }).canPickHospital = true;
+      c.load();
+      expect(c.orders().length).toBe(3);
+      (imagingSpy as unknown as { getOrdersByHospital: jasmine.Spy }).getOrdersByHospital = jasmine
+        .createSpy('getOrdersByHospital')
+        .and.returnValue(refused());
+      c.setHospitalFilter('h2');
+      fixture.detectChanges();
+
+      expect(c.orders()).toEqual([]);
+      expect(c.filtered()).toEqual([]);
+      expect(shown('imaging-orders-load-failed')!.textContent).toContain('COMMON.LIST_LOAD_FAILED');
+      expect(shown('imaging-orders-empty')).toBeNull();
+    });
+
+    it('orders: an older answer landing late changes nothing', () => {
+      const { c } = render();
+      const older = new Subject<never>();
+      const newer = new Subject<never>();
+      imagingSpy.getAllOrders.and.returnValues(older, newer);
+      c.load();
+      c.load();
+      newer.error({ status: 504 });
+      older.next([] as never);
+      expect(c.loadFailed()).toBeTrue();
+      expect(c.orders().length).toBe(3);
+    });
+
+    it('results: a failed read is not « no report »; « Réessayer » reads again', () => {
+      const { fixture, c, shown } = render();
+      imagingSpy.getReportsByHospital.and.returnValue(refused());
+      c.setView('results');
+      fixture.detectChanges();
+      expect(c.reportsLoadFailed()).toBeTrue();
+      expect(shown('imaging-reports-load-failed')!.textContent).toContain(
+        'COMMON.LIST_LOAD_FAILED',
+      );
+      expect(shown('imaging-reports-empty')).toBeNull();
+
+      imagingSpy.getReportsByHospital.and.returnValue(of([]));
+      shown('imaging-reports-load-failed')!.querySelector('button')!.click();
+      fixture.detectChanges();
+      expect(shown('imaging-reports-load-failed')).toBeNull();
+      expect(shown('imaging-reports-empty')).not.toBeNull();
+    });
+
+    it('results: a failed read of another status drops the reports; the same status keeps them, marked', () => {
+      const { fixture, c, shown } = render();
+      imagingSpy.getReportsByHospital.and.returnValue(of([mockReport()]));
+      c.setView('results');
+      expect(c.reports().length).toBe(1);
+
+      imagingSpy.getReportsByHospital.and.returnValue(refused());
+      c.loadReports();
+      fixture.detectChanges();
+      expect(c.reports().length).toBe(1);
+      expect(shown('imaging-reports-load-failed')!.textContent).toContain('COMMON.LIST_STALE');
+
+      c.setReportStatusFilter(c.reportStatusFilter() === 'DRAFT' ? 'FINAL' : 'DRAFT');
+      fixture.detectChanges();
+      expect(c.reports()).toEqual([]);
+      expect(shown('imaging-reports-load-failed')!.textContent).toContain(
+        'COMMON.LIST_LOAD_FAILED',
+      );
+      expect(shown('imaging-reports-empty')).toBeNull();
+    });
+
+    it('results: a hospital changed from the Orders view drops the answer of a reports read still on its way', () => {
+      const { c } = render();
+      (c as unknown as { canPickHospital: boolean }).canPickHospital = true;
+      (imagingSpy as unknown as { getOrdersByHospital: jasmine.Spy }).getOrdersByHospital = jasmine
+        .createSpy('getOrdersByHospital')
+        .and.returnValue(of([]));
+      const late = new Subject<never>();
+      imagingSpy.getReportsByHospital.and.returnValue(late);
+      c.hospitalFilter.set('h1');
+      c.setView('results');
+      expect(c.reportsLoading()).toBeTrue();
+
+      c.setView('orders');
+      c.setHospitalFilter('h2');
+      late.next([mockReport()] as never);
+      expect(c.reports()).toEqual([]);
+      expect(c.reportsLoading()).toBeFalse();
+    });
+
+    it('results: « À signer » that could not be read drops the reports of the status before', () => {
+      const { fixture, c, shown } = render();
+      const http = TestBed.inject(HttpTestingController);
+      imagingSpy.getReportsByHospital.and.returnValue(of([mockReport()]));
+      c.setView('results');
+      http.match(() => true).forEach((r) => !r.cancelled && r.flush([]));
+      expect(c.reports().length).toBe(1);
+
+      c.showToSign();
+      http
+        .expectOne('/imaging/results/to-sign')
+        .flush('down', { status: 504, statusText: 'Gateway Timeout' });
+      fixture.detectChanges();
+      expect(c.reports()).toEqual([]);
+      expect(c.reportsLoadFailed()).toBeTrue();
+      expect(shown('imaging-reports-load-failed')).not.toBeNull();
+      expect(shown('imaging-reports-empty')).toBeNull();
+    });
+  });
+
+  it('QA r117: orders that could not be read are not « no order »; a failed refresh keeps the rows', () => {
+    const fixture = TestBed.createComponent(ImagingComponent);
+    const c = fixture.componentInstance;
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(c.orders().length).toBe(3);
+
+    imagingSpy.getAllOrders.and.returnValue(throwError(() => ({ status: 504 })));
+    c.load();
+    fixture.detectChanges();
+    expect(c.orders().length).toBe(3);
+    expect(shown('imaging-orders-load-failed')!.textContent).toContain('COMMON.LIST_STALE');
+
+    // With nothing read at all, the failure is the whole list: never the empty state.
+    c.orders.set([]);
+    c.filtered.set([]);
+    fixture.detectChanges();
+    expect(shown('imaging-orders-load-failed')!.textContent).toContain('COMMON.LIST_LOAD_FAILED');
+    expect(shown('imaging-orders-empty')).toBeNull();
+
+    imagingSpy.getAllOrders.and.returnValue(of([]));
+    shown('imaging-orders-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('imaging-orders-load-failed')).toBeNull();
+    expect(shown('imaging-orders-empty')).not.toBeNull();
   });
 
   it('should create', () => {

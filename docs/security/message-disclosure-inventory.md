@@ -123,6 +123,9 @@ value. See `urgent-message-escalation.md`.
 | `sms.activation.registrar` | person, role, hospital, where the code was sent (masked) | OK: the registrar's copy. A patient is named by first name and initial; the copy says that the activation code was sent and to which number or address, masked (`+226*****56`), never the code. No copy is sent when the person has no number and no address |
 | `sms.activation.registrar.platform` | person, role, where the code was sent (masked) | OK: as above |
 | `sms.activation.hospital` | person, role, where the code was sent (masked) | OK: as above, to the hospital's main number |
+| `sms.activation.registrar.notSent`, `sms.activation.registrar.platform.notSent`, `sms.activation.hospital.notSent` | person, role, hospital, the contact the message did not reach (masked) | OK: the same copies when the person's activation message did not go out; they say so and that the code is to be handed over in person, never the code |
+| `sms.activation.registrar.byEmail`, `sms.activation.registrar.platform.byEmail`, `sms.activation.hospital.byEmail` | person, role, hospital, the e-mail address (masked) | OK: the same copies when no SMS went out and the activation e-mail is queued; never the code |
+| `sms.activation.registrar.unconfirmed`, `sms.activation.registrar.platform.unconfirmed`, `sms.activation.hospital.unconfirmed` | person, role, hospital, the contact (masked) | OK: the same copies when the provider did not confirm the send; never the code |
 | `sms.username.reminder` | username | OK |
 | `sms.passwordReset.link` | reset link | Account link: valid 2 h, single use (see « Links ») |
 | `sms.passwordReset.changed` | none | OK |

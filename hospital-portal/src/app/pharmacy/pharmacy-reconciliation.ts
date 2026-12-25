@@ -36,6 +36,7 @@ import {
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { LocalDayService, followingToday } from '../shared/local-day.service';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 /**
  * QA D2673 (r65, billing plan PR 13, scorecard M4): a pharmacy's day, money against stock. The server lists
  * every line that does not reconcile; this page shows the money, the stock per medication and lot with the
@@ -46,6 +47,7 @@ import { LocalDayService, followingToday } from '../shared/local-day.service';
   selector: 'app-pharmacy-reconciliation',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     DateFieldDirective,
     FormControlStyleDirective,
     CommonModule,
@@ -75,6 +77,9 @@ export class PharmacyReconciliationComponent implements OnInit {
   /** QA D2673: read from the reconciliation itself, so an accountant (no registry access) can pick one. */
   readonly pharmacies = signal<{ id: string; name: string }[]>([]);
   readonly pharmaciesLoaded = signal(false);
+  /** QA r117: the pharmacies could not be read; said as such with a retry, never as « no pharmacy ». */
+  readonly pharmaciesLoadFailed = signal(false);
+  readonly pharmaciesLoading = signal(false);
   readonly selectedPharmacyId = signal('');
   /** QA R101-18: the page always shows a day; the emptied field takes today back when left. */
   private readonly clock = inject(LocalDayService);
@@ -104,19 +109,29 @@ export class PharmacyReconciliationComponent implements OnInit {
   private loadSeq = 0;
 
   ngOnInit(): void {
+    this.loadPharmacies();
+    this.loadRefunds();
+  }
+
+  loadPharmacies(): void {
+    this.pharmaciesLoading.set(true);
     this.money.reconciliationPharmacies().subscribe({
       next: (res) => {
         const list = (res?.data ?? []).map((p) => ({ id: p.pharmacyId, name: p.pharmacyName }));
         this.pharmacies.set(list);
         this.pharmaciesLoaded.set(true);
+        this.pharmaciesLoadFailed.set(false);
+        this.pharmaciesLoading.set(false);
         if (list.length > 0) {
           this.selectedPharmacyId.set(list[0].id);
           this.load();
         }
       },
-      error: () => this.pharmaciesLoaded.set(true),
+      error: () => {
+        this.pharmaciesLoadFailed.set(true);
+        this.pharmaciesLoading.set(false);
+      },
     });
-    this.loadRefunds();
   }
 
   onPharmacyChange(id: string): void {

@@ -98,10 +98,12 @@ export const PHARMACY_CHECKOUT_METHODS: readonly {
 
 import { PhonePipe } from '../shared/pipes/phone.pipe';
 import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 @Component({
   selector: 'app-pharmacy-checkout',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     NumberEntryDirective,
     MedicationLabelPipe,
     ServerTimePipe,
@@ -152,6 +154,10 @@ export class PharmacyCheckoutComponent implements OnInit {
   selectedPharmacyId = signal('');
   dispenses = signal<DispenseResponse[]>([]);
   dispensesLoading = signal(false);
+  /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
+  readonly dispensesLoadFailed = signal(false);
+  /** Only the latest read's answer is applied; an older one landing late changes nothing. */
+  private dispensesRequest = 0;
   dispense = signal<DispenseResponse | null>(null);
   receipt = signal<PharmacyPaymentResponse | null>(null);
 
@@ -289,6 +295,7 @@ export class PharmacyCheckoutComponent implements OnInit {
    */
   loadDispenses(): void {
     const pharmacyId = this.selectedPharmacyId();
+    const request = ++this.dispensesRequest;
     if (!pharmacyId) {
       this.dispenses.set([]);
       return;
@@ -300,13 +307,19 @@ export class PharmacyCheckoutComponent implements OnInit {
       this.svc.listDispensesByPharmacy(pharmacyId, page, size).pipe(map((r) => r?.data)),
     ).subscribe({
       next: (rows) => {
+        if (request !== this.dispensesRequest) return;
         this.dispenses.set(
           rows.filter((d) => d.status !== 'CANCELLED' && (d.paid !== true || topUpDue(d) !== null)),
         );
+        this.dispensesLoadFailed.set(false);
         this.dispensesLoading.set(false);
       },
       error: () => {
+        if (request !== this.dispensesRequest) return;
+        // QA r117: the till offers nothing it could not read, and says the read failed: an empty
+        // select under « aucune délivrance à encaisser » sent a patient away unpaid.
         this.dispenses.set([]);
+        this.dispensesLoadFailed.set(true);
         this.dispensesLoading.set(false);
         this.toast.error(this.translate.instant('PHARMACY_CHECKOUT.DISPENSES_LOAD_FAILED'));
       },
