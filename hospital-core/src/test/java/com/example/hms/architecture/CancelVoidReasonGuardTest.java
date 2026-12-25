@@ -517,7 +517,7 @@ class CancelVoidReasonGuardTest {
         CLINICAL_HANDLERS.put("PUT /session-templates/{id}/deactivate",
             "NOT A CLINICAL RECORD: a clinic session template; booked visits keep their slots");
         CLINICAL_HANDLERS.put("POST /staff-invitations/{id}/withdraw",
-            "NOT A VOID: takes back an invitation nobody has accepted; nothing was granted, who withdrew it is kept, and a new one can be sent");
+            "NOT A CLINICAL RECORD: takes back an invitation nobody has accepted; nothing was granted, who withdrew it is kept, and a new one can be sent");
         CLINICAL_HANDLERS.put("PATCH /assignments/{id}/deactivate",
             "NOT A CLINICAL RECORD: a staff member's role assignment");
         CLINICAL_HANDLERS.put("PUT /visit-types/{id}/deactivate",
