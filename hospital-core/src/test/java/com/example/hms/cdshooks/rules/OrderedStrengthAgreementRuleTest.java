@@ -295,29 +295,30 @@ class OrderedStrengthAgreementRuleTest {
     @ParameterizedTest(name = "\"{0}\" on [{1} {2}]: {3}")
     @CsvSource(nullValues = "-", delimiter = '|', value = {
         "Paracétamol                       | 500    | mg | NOTHING_STATED",
-        // An item that records no strength cannot contradict the name.
-        "Paracétamol 500 mg                | -      | -  | NOTHING_STATED",
+        // Seventh review of #1819: an item that records no strength is not compared with the one a name states.
+        "Paracétamol 500 mg                | -      | -  | NOT_COMPARED",
         "Paracétamol                       | -      | -  | NOTHING_STATED",
         "Paracétamol 0,5 g                 | 500    | mg | SAME",
         "Paracétamol 1 g                   | 500    | mg | CONTRADICTS",
         "Paracétamol 1.000 mg              | 500    | mg | NOT_COMPARED",
-        // Third review of #1819: the item's own strength as it is written every day.
-        "Paracétamol 500 mg 16 cp          | 500    | mg | SAME",
-        "Paracétamol 500 mg (16 cp)        | 500    | mg | SAME",
-        "Paracétamol 500 mg, 16 cp         | 500    | mg | SAME",
-        "Paracétamol 500 mg 30 comprimés   | 500    | mg | SAME",
-        "Paracétamol 500 mg x 30           | 500    | mg | SAME",
-        "Paracétamol 500 mg x 16 cp        | 500    | mg | SAME",
-        "Paracétamol 500 mg plaquette de 10 | 500   | mg | SAME",
-        "Paracétamol 120 mg/5 ml 1 flacon  | 120    | mg/5 mL | SAME",
-        "Paracétamol 120 mg/5 ml 60 ml     | 120    | mg/5 mL | SAME",
-        "Paracétamol 500                   | 500    | mg | SAME",
-        "Paracétamol 1000                  | 1      | g  | SAME",
-        "Cotrimoxazole 480 mg              | 400/80 | mg | SAME",
-        "Cotrimoxazole 480 mg 20 cp        | 400/80 | mg | SAME",
-        "Amoxicilline/acide-clavulanique 1 g | 875/125 | mg | SAME",
-        "Amoxicilline/acide-clavulanique 500 mg | 500/125 | mg | SAME",
-        "Amoxicilline 250 mg sirop         | 250    | mg/5 mL | SAME",
+        // Seventh review of #1819: the item's own strength as it is written every day is not read into the name:
+        // it is not compared (a typed name still links its one item; a pick among several is refused once).
+        "Paracétamol 500 mg 16 cp          | 500    | mg | NOT_COMPARED",
+        "Paracétamol 500 mg (16 cp)        | 500    | mg | NOT_COMPARED",
+        "Paracétamol 500 mg, 16 cp         | 500    | mg | NOT_COMPARED",
+        "Paracétamol 500 mg 30 comprimés   | 500    | mg | NOT_COMPARED",
+        "Paracétamol 500 mg x 30           | 500    | mg | NOT_COMPARED",
+        "Paracétamol 500 mg x 16 cp        | 500    | mg | NOT_COMPARED",
+        "Paracétamol 500 mg plaquette de 10 | 500   | mg | NOT_COMPARED",
+        "Paracétamol 120 mg/5 ml 1 flacon  | 120    | mg/5 mL | NOT_COMPARED",
+        "Paracétamol 120 mg/5 ml 60 ml     | 120    | mg/5 mL | NOT_COMPARED",
+        "Paracétamol 500                   | 500    | mg | NOT_COMPARED",
+        "Paracétamol 1000                  | 1      | g  | NOT_COMPARED",
+        "Cotrimoxazole 480 mg              | 400/80 | mg | NOT_COMPARED",
+        "Cotrimoxazole 480 mg 20 cp        | 400/80 | mg | NOT_COMPARED",
+        "Amoxicilline/acide-clavulanique 1 g | 875/125 | mg | NOT_COMPARED",
+        "Amoxicilline/acide-clavulanique 500 mg | 500/125 | mg | NOT_COMPARED",
+        "Amoxicilline 250 mg sirop         | 250    | mg/5 mL | NOT_COMPARED",
         // And what is not: another strength beside a count, a count after a slash, a number that is not the item's.
         "Paracétamol 1 g 16 cp             | 500    | mg | NOT_COMPARED",
         "Paracétamol 1000 mg / 2 tablets   | 1      | g  | NOT_COMPARED",
@@ -328,7 +329,7 @@ class OrderedStrengthAgreementRuleTest {
         "Diazépam 10 mg 2 ml               | 10     | mg | NOT_COMPARED",
         "Diazépam 10 mg 1 flacon           | 10     | mg | NOT_COMPARED",
         "Diazépam 10 mg x 2 flacons        | 10     | mg | NOT_COMPARED",
-        "Chlorhexidine 0,2 % 1 flacon      | 0,2    | %  | SAME",
+        "Chlorhexidine 0,2 % 1 flacon      | 0,2    | %  | NOT_COMPARED",
         "Paracétamol 500 mg 16             | 500    | mg | NOT_COMPARED",
         "Paracétamol 500 mg 16 cp 3        | 500    | mg | NOT_COMPARED",
         "Cotrimoxazole 400 mg 20 cp et 80  | 400/80 | mg | NOT_COMPARED",
@@ -379,7 +380,6 @@ class OrderedStrengthAgreementRuleTest {
     void anEverydayNameOnItsItemIsReadWithTheItem(String name, String strength, String dose, double milligrams) {
         MedicationCatalogItem item = itemOfForm("Paracétamol", "Comprimé", strength, "mg");
 
-        assertThat(ProductStrength.editedNameOf(name, item)).isEqualTo(ProductStrength.EditedName.SAME);
         assertThat(ProductStrength.nameContradictsItem(name, item)).isFalse();
         assertThat(CdsRuleEngine.parseDoseMg(dose, 70d, item, name)).isEqualTo(milligrams);
         assertThat(cards(name, item, OrderedRoute.NOT_STATED)).isEmpty();

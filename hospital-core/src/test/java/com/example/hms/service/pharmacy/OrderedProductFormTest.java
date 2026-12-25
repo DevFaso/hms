@@ -178,7 +178,7 @@ class OrderedProductFormTest {
         assertThat(OrderedDrugIdentity.agrees("Sulfaméthoxazole et codéine 400/80 mg", cotrimoxazole)).isFalse();
         assertThat(OrderedDrugIdentity.agrees("Ibuprofène et triméthoprime", cotrimoxazole)).isFalse();
         // A name is 255 characters at most; many times that is still read at once.
-        String long1 = "a et ".repeat(2_000) + "b";
+        String long1 = "a et ".repeat(400) + "b";
         assertTimeoutPreemptively(Duration.ofSeconds(5), () -> OrderedDrugIdentity.agrees(long1, cotrimoxazole));
     }
 

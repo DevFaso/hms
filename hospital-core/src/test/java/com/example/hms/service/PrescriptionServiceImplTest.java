@@ -9335,16 +9335,19 @@ class PrescriptionServiceImplTest {
         r117Link_engineSaw(tablet, true);
     }
 
+    /** Seventh review of #1819: among several items none is chosen by reading the name, as it always was. */
     @Test
-    void r117Link_aNameThatStatesTheStrengthOfExactlyOneItemIsLinkedToIt() {
+    void r117Link_aNameThatStatesTheStrengthOfExactlyOneItemAmongSeveralIsLeftWithoutAnItem() {
         com.example.hms.model.medication.MedicationCatalogItem syrup = r117Link_syrup();
         PrescriptionRequestDTO request = r117Link_typed("Paracétamol 120 mg/5 mL sirop");
         catalogueHolds(r117Link_tablet500(), syrup);
 
         prescriptionService.createPrescription(request, Locale.ENGLISH);
 
-        assertThat(request.getMedicationCatalogItemId()).isEqualTo(syrup.getId());
-        r117Link_engineSaw(syrup, true);
+        assertThat(request.getMedicationCatalogItemId()).isNull();
+        verify(cdsRuleEngine).evaluateProposedPrescription(eq(patient), eq(hospitalId),
+            org.mockito.ArgumentMatchers.argThat(
+                com.example.hms.cdshooks.rules.CdsRuleEngine.ProposedOrder::productAmbiguous));
     }
 
     @ParameterizedTest(name = "\"{0}\" links none of several")
@@ -9672,7 +9675,7 @@ class PrescriptionServiceImplTest {
         assertThat(request.getMedicationCatalogItemId()).isNull();
     }
 
-    /** Review of #1819 (H1 ii): a name alone is linked to the one item it states in full, and to no other. */
+    /** Seventh review of #1819: a name alone is linked to none of several items, whatever it states of one. */
     @ParameterizedTest(name = "\"{0}\" typed alone is linked to the first item = {1}")
     @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
         // A combination is not the plain item of its first figure.
@@ -9680,12 +9683,12 @@ class PrescriptionServiceImplTest {
         // The strength of one item, in the form of none.
         "Paracétamol 500 mg suppositoire | false | Paracétamol | Comprimé | 500 | mg | Paracétamol | Comprimé | 250 | mg",
         // Two items of the strength: the form in the name says which.
-        "Paracétamol 500 mg suppositoire | true | Paracétamol | Suppositoire | 500 | mg | Paracétamol | Comprimé | 500 | mg",
+        "Paracétamol 500 mg suppositoire | false | Paracétamol | Suppositoire | 500 | mg | Paracétamol | Comprimé | 500 | mg",
         "Paracétamol 500 mg | false | Paracétamol | Suppositoire | 500 | mg | Paracétamol | Comprimé | 500 | mg",
         // Second review of #1819 (H-A): an ingredient after the strength is not the plain item of that strength.
         "Amoxicilline 500 mg Gélule + acide clavulanique | false | Amoxicilline | Gélule | 500 | mg | Amoxicilline | Gélule | 250 | mg",
         // The amounts of a combination written alone.
-        "Artéméther-luméfantrine 20/120 | true | Artéméther-luméfantrine | Comprimé | 20/120 | mg | Artéméther-luméfantrine | Comprimé | 40/240 | mg",
+        "Artéméther-luméfantrine 20/120 | false | Artéméther-luméfantrine | Comprimé | 20/120 | mg | Artéméther-luméfantrine | Comprimé | 40/240 | mg",
     })
     void r117Link_aNameTypedAloneIsLinkedOnlyToTheOneItemItStatesInFull(String name, boolean linked,
             String generic, String form, String strength, String unit,
@@ -9707,11 +9710,13 @@ class PrescriptionServiceImplTest {
      */
     @ParameterizedTest(name = "\"{0}\" typed alone (pick given up: {2}) at a hospital whose one item is Paracétamol [{1}]: not linked")
     @org.junit.jupiter.params.provider.CsvSource(nullValues = "-", delimiter = '|', value = {
-        "Paracétamol/caféine 500/65 mg | 500 | false",
+        // Seventh review of #1819: each only once the pick was refused and given up.
+        "Paracétamol/caféine 500/65 mg | 500 | true",
         "Paracétamol 1.000 mg          | 500 | true",
-        "Paracétamol 500 mg + codéine  | 500 | false",
+        "Paracétamol 500 mg + codéine  | 500 | true",
         "Paracétamol 1 g 16 cp         | 500 | true",
-        "Paracétamol LP 500 mg         | 500 | false",
+        "Paracétamol LP 500 mg         | 500 | true",
+        "Paracétamol sirop             | 500 | true",
     })
     void r117Link_theOneItemNamedIsNotLinkedWhenNothingSaysItIsTheProduct(String name, String strength, boolean givenUp) {
         com.example.hms.model.medication.MedicationCatalogItem tablet =
@@ -9736,6 +9741,11 @@ class PrescriptionServiceImplTest {
         "Paracétamol comprimé          | -",
         // Fourth review of #1819: with no pick given up, a strength that is not compared links as it always did.
         "Paracétamol 1 g 16 cp         | 500",
+        // Seventh review of #1819: nor does a second ingredient, « LP » or a word for another form unlink it.
+        "Paracétamol/caféine 500/65 mg | 500",
+        "Paracétamol 500 mg + codéine  | 500",
+        "Paracétamol LP 500 mg         | 500",
+        "Paracétamol 500 mg suppositoire | 500",
     })
     void r117Link_theOneItemNamedIsLinkedAsBefore(String name, String strength) {
         com.example.hms.model.medication.MedicationCatalogItem tablet =
@@ -9751,34 +9761,35 @@ class PrescriptionServiceImplTest {
     /**
      * Third review of #1819: the names written every day that an order has always been linked under. Each: the
      * name, the hospital's one item (medicine, form, strength, unit), a dose and the milligrams it is read as
-     * with that item (null: none asserted).
+     * with that item (null: none asserted). Seventh review: and whether a pick is kept under the name - only
+     * when its strength is read as exactly the item's; the others are refused on the pick, once.
      */
     static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> r117Link_everydayNames() {
         return java.util.stream.Stream.of(
             // The item's strength beside a count of the pack.
-            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 500 mg 16 cp", "Paracétamol", "Comprimé", "500", "mg", "4 cp", 2000d),
-            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 500 mg (16 cp)", "Paracétamol", "Comprimé", "500", "mg", "4 cp", 2000d),
-            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 500 mg, 16 cp", "Paracétamol", "Comprimé", "500", "mg", "4 cp", 2000d),
-            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 500 mg 30 comprimés", "Paracétamol", "Comprimé", "500", "mg", "4 cp", 2000d),
-            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 500 mg x 30", "Paracétamol", "Comprimé", "500", "mg", "4 cp", 2000d),
-            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 500 mg x 16 cp", "Paracétamol", "Comprimé", "500", "mg", "4 cp", 2000d),
-            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 500 mg plaquette de 10", "Paracétamol", "Comprimé", "500", "mg", "4 cp", 2000d),
-            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 120 mg/5 ml 1 flacon", "Paracétamol", "Sirop", "120", "mg/5 mL", null, null),
-            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 120 mg/5 ml 60 ml", "Paracétamol", "Sirop", "120", "mg/5 mL", null, null),
+            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 500 mg 16 cp", "Paracétamol", "Comprimé", "500", "mg", "4 cp", 2000d, false),
+            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 500 mg (16 cp)", "Paracétamol", "Comprimé", "500", "mg", "4 cp", 2000d, false),
+            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 500 mg, 16 cp", "Paracétamol", "Comprimé", "500", "mg", "4 cp", 2000d, false),
+            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 500 mg 30 comprimés", "Paracétamol", "Comprimé", "500", "mg", "4 cp", 2000d, false),
+            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 500 mg x 30", "Paracétamol", "Comprimé", "500", "mg", "4 cp", 2000d, false),
+            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 500 mg x 16 cp", "Paracétamol", "Comprimé", "500", "mg", "4 cp", 2000d, false),
+            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 500 mg plaquette de 10", "Paracétamol", "Comprimé", "500", "mg", "4 cp", 2000d, false),
+            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 120 mg/5 ml 1 flacon", "Paracétamol", "Sirop", "120", "mg/5 mL", null, null, false),
+            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 120 mg/5 ml 60 ml", "Paracétamol", "Sirop", "120", "mg/5 mL", null, null, false),
             // A bare number that is the item's amount.
-            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 500", "Paracétamol", "Comprimé", "500", "mg", "4 cp", 2000d),
+            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 500", "Paracétamol", "Comprimé", "500", "mg", "4 cp", 2000d, false),
             // One figure of a combination: one of its amounts, or their total.
-            org.junit.jupiter.params.provider.Arguments.of("Cotrimoxazole 480 mg", "Cotrimoxazole", "Comprimé", "400/80", "mg", null, null),
-            org.junit.jupiter.params.provider.Arguments.of("Amoxicilline/acide clavulanique 1 g", "Amoxicilline/acide clavulanique", "Comprimé", "875/125", "mg", null, null),
-            org.junit.jupiter.params.provider.Arguments.of("Amoxicilline/acide clavulanique 500 mg", "Amoxicilline/acide clavulanique", "Comprimé", "500/125", "mg", null, null),
+            org.junit.jupiter.params.provider.Arguments.of("Cotrimoxazole 480 mg", "Cotrimoxazole", "Comprimé", "400/80", "mg", null, null, false),
+            org.junit.jupiter.params.provider.Arguments.of("Amoxicilline/acide clavulanique 1 g", "Amoxicilline/acide clavulanique", "Comprimé", "875/125", "mg", null, null, false),
+            org.junit.jupiter.params.provider.Arguments.of("Amoxicilline/acide clavulanique 500 mg", "Amoxicilline/acide clavulanique", "Comprimé", "500/125", "mg", null, null, false),
             // The amount of the item's concentration.
-            org.junit.jupiter.params.provider.Arguments.of("Amoxicilline 250 mg sirop", "Amoxicilline", "Sirop", "250", "mg/5 mL", null, null),
+            org.junit.jupiter.params.provider.Arguments.of("Amoxicilline 250 mg sirop", "Amoxicilline", "Sirop", "250", "mg/5 mL", null, null, false),
             // Who the product is for, and what it is like.
-            org.junit.jupiter.params.provider.Arguments.of("Paracétamol enfant 250 mg boîte de 16", "Paracétamol", "Comprimé", "250", "mg", "2 cp", 500d),
-            org.junit.jupiter.params.provider.Arguments.of("Paracétamol effervescent 500 mg", "Paracétamol", "Comprimé", "500", "mg", "2 cp", 1000d),
-            org.junit.jupiter.params.provider.Arguments.of("Paracétamol adulte sécable 500 mg", "Paracétamol", "Comprimé", "500", "mg", "2 cp", 1000d),
+            org.junit.jupiter.params.provider.Arguments.of("Paracétamol enfant 250 mg boîte de 16", "Paracétamol", "Comprimé", "250", "mg", "2 cp", 500d, true),
+            org.junit.jupiter.params.provider.Arguments.of("Paracétamol effervescent 500 mg", "Paracétamol", "Comprimé", "500", "mg", "2 cp", 1000d, true),
+            org.junit.jupiter.params.provider.Arguments.of("Paracétamol adulte sécable 500 mg", "Paracétamol", "Comprimé", "500", "mg", "2 cp", 1000d, true),
             // An item that records no strength cannot contradict the name.
-            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 1 g", "Paracétamol", "Comprimé", null, null, null, null));
+            org.junit.jupiter.params.provider.Arguments.of("Paracétamol 1 g", "Paracétamol", "Comprimé", null, null, null, null, false));
     }
 
     private void r117Link_readAndHandedOverAsItsItem(String name, com.example.hms.model.medication.MedicationCatalogItem item,
@@ -9801,7 +9812,7 @@ class PrescriptionServiceImplTest {
     @ParameterizedTest(name = "\"{0}\" typed alone at a hospital whose one match is [{3} {4}]: linked, as it always was")
     @org.junit.jupiter.params.provider.MethodSource("r117Link_everydayNames")
     void r117Link_anEverydayNameTypedAloneIsLinkedReadAndHandedOver(String name, String generic, String form,
-            String strength, String unit, String dose, Double milligrams) {
+            String strength, String unit, String dose, Double milligrams, boolean keptOnAPick) {
         com.example.hms.model.medication.MedicationCatalogItem item = r117Link_itemOf(generic, form, strength, unit);
         PrescriptionRequestDTO request = r117Link_typed(name);
         catalogueHolds(item);
@@ -9813,14 +9824,18 @@ class PrescriptionServiceImplTest {
         r117Link_readAndHandedOverAsItsItem(name, item, dose, milligrams);
     }
 
-    @ParameterizedTest(name = "[{3} {4}] picked, its name edited to \"{0}\": saved on the pick, not refused")
+    @ParameterizedTest(name = "[{3} {4}] picked among several, its name edited to \"{0}\": kept on the pick = {7}, else refused")
     @org.junit.jupiter.params.provider.MethodSource("r117Link_everydayNames")
-    void r117Link_aPickedLabelWrittenAnEverydayWayStaysOnThePick(String name, String generic, String form,
-            String strength, String unit, String dose, Double milligrams) {
+    void r117Link_aPickedLabelWrittenAnEverydayWayIsKeptOnlyWhenItsStrengthIsReadAsTheItems(String name, String generic,
+            String form, String strength, String unit, String dose, Double milligrams, boolean keptOnAPick) {
         com.example.hms.model.medication.MedicationCatalogItem item = r117Link_itemOf(generic, form, strength, unit);
         PrescriptionRequestDTO request = r117Link_typed(name);
         r117Link_picked(request, item);
         catalogueHolds(item, r117Link_itemOf(generic, form, "7", "mg"));
+        if (!keptOnAPick) {
+            r117Link_refusedOnThePick(request);
+            return;
+        }
 
         prescriptionService.createPrescription(request, Locale.ENGLISH);
 
@@ -9890,6 +9905,8 @@ class PrescriptionServiceImplTest {
         "Morphine | Comprimé | 10 | mg | Solution injectable | 10 | mg/mL | Morphine IV 10 mg",
         "Morphine | Comprimé | 10 | mg | Solution injectable | 10 | mg/mL | Morphine SC 10 mg",
         "Morphine | Comprimé | 10 | mg | Solution injectable | 10 | mg/mL | Morphine 10 mg IV",
+        // Seventh review of #1819: nor is the ampoule kept under a strength that is not compared with its own.
+        "Morphine | Solution injectable | 10 | mg/mL | Comprimé | 10 | mg | Morphine IV 10 mg",
     })
     void r117Link_aControlledPickIsNotKeptByAnEverydayReadingWhenTheNameStatesAnotherItem(String generic, String form,
             String strength, String unit, String otherForm, String otherStrength, String otherUnit, String name) {
@@ -10000,44 +10017,61 @@ class PrescriptionServiceImplTest {
             .isEqualTo(com.example.hms.service.pharmacy.DispensedProductMatch.PRESCRIBED);
     }
 
-    /** Fifth review of #1819: an everyday name of the pick stays on it beside an item it does not name. */
-    @ParameterizedTest(name = "{0} [{1} {2} {3}] picked beside [{4} {5} {6}], renamed \"{7}\": stays on the pick")
+    /** Seventh review of #1819: an everyday name over a pick among several items gets one clear refusal. */
+    @ParameterizedTest(name = "{0} [{1} {2} {3}] picked beside [{4} {5} {6}], renamed \"{7}\": refused on the pick")
     @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
         "Paracétamol | Comprimé | 500 | mg | Suppositoire | 500 | mg | Paracétamol 500 mg 16 cp",
         "Paracétamol | Comprimé | 500 | mg | Comprimé | 1 | g | Paracétamol 500 mg 16 cp",
         "Cotrimoxazole | Comprimé | 400/80 | mg | Comprimé | 800/160 | mg | Cotrimoxazole 480 mg",
     })
-    void r117Link_anEverydayNameOfThePickStaysOnItBesideAnItemItDoesNotName(String generic, String form,
+    void r117Link_anEverydayNameOverAPickAmongSeveralIsRefusedOnThePick(String generic, String form,
             String strength, String unit, String otherForm, String otherStrength, String otherUnit, String name) {
         com.example.hms.model.medication.MedicationCatalogItem picked = r117Link_itemOf(generic, form, strength, unit);
         PrescriptionRequestDTO request = r117Link_typed(name);
         r117Link_picked(request, picked);
         catalogueHolds(picked, r117Link_itemOf(generic, otherForm, otherStrength, otherUnit));
 
-        prescriptionService.createPrescription(request, Locale.ENGLISH);
-
-        assertThat(request.getMedicationCatalogItemId()).isEqualTo(picked.getId());
-        r117Link_engineSaw(picked, true);
+        r117Link_refusedOnThePick(request);
     }
 
-    /** Sixth review of #1819: the way it is given agrees with a picked injectable, controlled or not. */
+    /** Sixth review of #1819: the way it is given agrees with a picked injectable whose strength the name states. */
     @Test
     void r117Link_theWayItIsGivenStaysOnAPickedInjectable() {
-        com.example.hms.model.medication.MedicationCatalogItem ampoule = r117Link_itemOf("Morphine", "Solution injectable", "10", "mg/mL");
-        ampoule.setControlled(true);
-        com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_itemOf("Morphine", "Comprimé", "10", "mg");
-        tablet.setControlled(true);
-        PrescriptionRequestDTO request = r117Link_typed("Morphine IV 10 mg");
-        Prescription order = mappedOrder();
-        order.setQuantity(java.math.BigDecimal.TEN); // a controlled order states its quantity
-        stubCreateContext(request, order);
+        com.example.hms.model.medication.MedicationCatalogItem ampoule = r117Link_itemOf("Gentamicine", "Solution injectable", "40", "mg/mL");
+        PrescriptionRequestDTO request = r117Link_typed("Gentamicine IV 40 mg/mL");
         r117Link_picked(request, ampoule);
-        catalogueHolds(ampoule, tablet);
+        catalogueHolds(ampoule, r117Link_itemOf("Gentamicine", "Collyre", "0,3", "%"));
 
         prescriptionService.createPrescription(request, Locale.ENGLISH);
 
         assertThat(request.getMedicationCatalogItemId()).isEqualTo(ampoule.getId());
         r117Link_engineSaw(ampoule, true);
+    }
+
+    /**
+     * Seventh review of #1819: typed with no pick, the one item a name matches is linked whatever the name adds
+     * (a route, a word for another form, a second ingredient), as it always was: the route alert and the strength
+     * alert are raised on that link, and an unlinked order loses both.
+     */
+    @ParameterizedTest(name = "\"Paracétamol IV 1 g\", route IV, typed alone on the only tablet [{0} {1}]: linked, strength alert = {2}")
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
+        "1   | g  | false",
+        "500 | mg | true",
+    })
+    void r117Link_aRouteWrittenInANameTypedAloneStillLinksTheOnlyItemSoItsAlertsAreRaised(String strength, String unit,
+            boolean strengthAlert) {
+        com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_item("Comprimé", strength, unit);
+        PrescriptionRequestDTO request = r117Link_typed("Paracétamol IV 1 g");
+        request.setRoute("IV");
+        catalogueHolds(tablet);
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(tablet.getId());
+        // The engine is given the tablet as the order's product, with the route: the route card is its rule's.
+        r117Link_engineSaw(tablet, true);
+        assertThat(com.example.hms.service.pharmacy.ProductStrength.disagreement("Paracétamol IV 1 g", tablet).isPresent())
+            .isEqualTo(strengthAlert);
     }
 
     /** A strength that is read and differs still links the one match, so the alert is raised on it. */
@@ -10138,17 +10172,20 @@ class PrescriptionServiceImplTest {
         assertThat(request.getMedicationCatalogItemId()).isEqualTo(tablet.getId());
     }
 
-    /** Review of #1819 (H1 iii): a word for another form, with no strength, is not linked to the one item named. */
+    /**
+     * Seventh review of #1819: a word for another form, with no strength, is linked to the one item named as it
+     * always was: the alerts are raised on that link.
+     */
     @Test
-    void r117Link_aSyrupNamedWithNoStrengthIsNotLinkedToTheOneTabletItem() {
+    void r117Link_aSyrupNamedWithNoStrengthIsLinkedToTheOneTabletItemAsBefore() {
         com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
         PrescriptionRequestDTO request = r117Link_typed("Paracétamol sirop");
         catalogueHolds(tablet);
 
         prescriptionService.createPrescription(request, Locale.ENGLISH);
 
-        assertThat(request.getMedicationCatalogItemId()).isNull();
-        r117Link_engineSaw(tablet, false);
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(tablet.getId());
+        r117Link_engineSaw(tablet, true);
     }
 
     /**
