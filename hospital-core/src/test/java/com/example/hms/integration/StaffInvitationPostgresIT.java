@@ -182,15 +182,47 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
         leadsAVisitAndPrescribesAtB(former);
     }
 
+    /** On B's staff now, as a pharmacist, with a licence of that profession. */
+    private void pharmacistAtB() {
+        assign(doctorOfA.user(), hospitalB, StaffRole.PHARMACIST.code);
+        UUID role = jdbc.queryForObject("SELECT id FROM security.user_role_hospital_assignment WHERE user_id = ? "
+            + "AND hospital_id = ?", UUID.class, doctorOfA.user().getId(), hospitalB.getId());
+        UUID record = formerRecordAtB("PHARMACIST");
+        jdbc.update("UPDATE hospital.staff SET active = true, end_date = NULL, assignment_id = ? WHERE id = ?", role, record);
+    }
+
+    @Test
+    @DisplayName("somebody on the hospital's staff in another profession is not given a second one by an invitation")
+    void oneProfessionPerRecord() throws Exception {
+        UUID sentBefore = invited();
+        pharmacistAtB();
+
+        assertThat(send(doctorOfA, accept(sentBefore)).getStatus()).isEqualTo(409);
+        ok(adminOfB, withdraw(sentBefore));
+        ok(adminOfB, invitationTo(doctorOfA.user().getUsername()));
+
+        assertThat(ok(doctorOfA, get("/me/staff-invitations"))).as("answered as any other, and reaches nobody").isEqualTo("[]");
+        assertThat(recordAtB()).containsEntry("job_title", "PHARMACIST").containsEntry("license_number", "LIC-" + tag);
+        assertThat(activeRolesAtB()).isEqualTo(1);
+    }
+
     @Test
     @DisplayName("each hospital's administrator reads the roles held at their own hospital only")
     void eachAdministratorReadsTheirOwnRoles() throws Exception {
         assign(doctorOfA.user(), hospitalB, StaffRole.NURSE.code);
+        jdbc.update("UPDATE hospital.staff SET license_number = ? WHERE id = ?", "LIC-A-" + tag, recordAtA);
 
         List<String> atHome = JsonPath.read(ok(atA.get(StaffRole.ADMIN), get("/users/{id}", doctorOfA.user().getId())),
             "$.roles[*].code");
         List<String> atB = JsonPath.read(ok(adminOfB, get("/users/{id}", doctorOfA.user().getId())), "$.roles[*].code");
 
+        // Their record at A, the only one they have, is A's to read.
+        Map<String, Object> atHomeAnswer = JsonPath.read(ok(atA.get(StaffRole.ADMIN), get("/users/{id}", doctorOfA.user().getId())), "$");
+        Map<String, Object> atBAnswer = JsonPath.read(ok(adminOfB, get("/users/{id}", doctorOfA.user().getId())), "$");
+        assertThat(atHomeAnswer).containsEntry("staffId", recordAtA.toString()).containsEntry("licenseNumber", "LIC-A-" + tag)
+            .containsEntry("profileType", "STAFF");
+        assertThat(java.util.Arrays.asList(atBAnswer.get("staffId"), atBAnswer.get("licenseNumber"), atBAnswer.get("profileType")))
+            .containsOnlyNulls();
         assertThat(atHome).containsExactly("ROLE_DOCTOR");
         assertThat(atB).containsExactly("ROLE_NURSE");
     }
@@ -308,6 +340,16 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
     }
 
     // ── what the inviting hospital learns ────────────────────────────────
+
+    @Test
+    @DisplayName("every invitation expires exactly seven days after the date it shows")
+    void oneInstantForBothDates() throws Exception {
+        invited();
+        ok(adminOfB, invitationTo("personne." + tag.toLowerCase()));
+
+        assertThat(jdbc.queryForList("SELECT expires_at = created_at + interval '7 days' FROM security.staff_invitations "
+            + "WHERE hospital_id = ?", Boolean.class, hospitalB.getId())).hasSize(2).containsOnly(true);
+    }
 
     @Test
     @DisplayName("a refusal is never told: to the hospital it waits, then expires, as one to an unknown identifier does")

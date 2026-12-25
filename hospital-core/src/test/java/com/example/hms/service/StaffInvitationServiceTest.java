@@ -355,6 +355,7 @@ class StaffInvitationServiceTest {
         when(assignmentRepository.findById(assignmentId)).thenReturn(Optional.of(created));
         Staff here = new Staff();
         here.setDepartment(new com.example.hms.model.Department());
+        here.setJobTitle(com.example.hms.enums.JobTitle.DOCTOR);
         when(staffRepository.findByUserIdAndHospitalId(nurseOfB.getId(), hospitalC)).thenReturn(Optional.of(here));
         service.accept(invitation.getId());
         verify(staffRepository, never()).save(any());

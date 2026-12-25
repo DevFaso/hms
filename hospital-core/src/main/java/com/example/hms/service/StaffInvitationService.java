@@ -184,6 +184,7 @@ public class StaffInvitationService {
         UUID inviteeId = eligibleInvitee(request.identifier(), hospital, role, adminId, now)
             .map(User::getId)
             .orElse(null);
+        LocalDateTime sentAt = LocalDateTime.now();
         StaffInvitation saved = invitations.save(StaffInvitation.builder()
             .hospitalId(hospitalId)
             .roleId(role.getId())
@@ -191,8 +192,12 @@ public class StaffInvitationService {
             .invitedByUserId(adminId)
             .inviteeUserId(inviteeId)
             .status(StaffInvitationStatus.PENDING)
-            .expiresAt(now.plusDays(StaffInvitation.VALIDITY_DAYS))
+            .expiresAt(sentAt.plusDays(StaffInvitation.VALIDITY_DAYS))
             .build());
+        if (saved.getCreatedAt() != null) {
+            // One instant for both dates: exactly seven days after the one the list shows.
+            saved.setExpiresAt(saved.getCreatedAt().plusDays(StaffInvitation.VALIDITY_DAYS));
+        }
         // Never whether an account matched: the hospital's journal reads the same either way.
         Map<String, Object> details = new LinkedHashMap<>();
         details.put(DETAIL_INVITATION_ID, saved.getId().toString());
@@ -261,6 +266,11 @@ public class StaffInvitationService {
         StaffInvitation invitation = openInvitationOfCaller(invitationId, now);
         UUID inviteeId = invitation.getInviteeUserId();
         requireSenderStillAdmin(invitation);
+        // Asked again: they may have joined the hospital in another profession since the invitation.
+        String roleCode = roleRepository.findById(invitation.getRoleId()).map(Role::getCode).orElse(null);
+        if (activeInAnotherProfession(inviteeId, invitation.getHospitalId(), roleCode)) {
+            throw new ConflictException(MSG_SENDER_GONE);
+        }
         UUID assignmentId = assignmentService.grantAcceptedStaffInvitation(inviteeId, invitation.getRoleId(),
             invitation.getHospitalId(), invitation.getInvitedByUserId());
         ensureStaffRecordHere(inviteeId, invitation, assignmentId);
@@ -394,6 +404,9 @@ public class StaffInvitationService {
                     hospital.getId(), role.getId(), StaffInvitationStatus.PENDING, now)) {
             return Optional.empty();
         }
+        if (activeInAnotherProfession(account.getId(), hospital.getId(), role.getCode())) {
+            return Optional.empty();
+        }
         try {
             facilityAssignmentGuard.requireSingleFacilityKind(account, role.getCode(), hospital, null);
         } catch (RuntimeException conflict) {
@@ -443,12 +456,12 @@ public class StaffInvitationService {
             staff.setHospital(assignment.getHospital());
         }
         staff.setActive(true);
-        staff.setAssignment(assignment);
-        JobTitle title = StaffJobTitles.forRoleCode(roleCodeOf(assignment));
-        if (staff.getJobTitle() != title) {
+        String roleCode = roleCodeOf(assignment);
+        if (!sameProfession(staff, roleCode)) {
             forgetProfession(staff);
+            staff.setJobTitle(StaffJobTitles.forRoleCode(roleCode));
         }
-        staff.setJobTitle(title);
+        staff.setAssignment(assignment);
         staff.setStartDate(LocalDate.now());
         staff.setEndDate(null);
         staff.setDepartment(departmentOf(invitation).orElse(null));
@@ -457,6 +470,24 @@ public class StaffInvitationService {
             staff.setName(name);
         }
         staffRepository.save(staff);
+    }
+
+    /**
+     * Whether the person is on this hospital's staff now, in another profession. One record carries one licence and one
+     * specialization, printed on what they sign: a second profession is not added to it by an invitation.
+     */
+    private boolean activeInAnotherProfession(UUID userId, UUID hospitalId, String roleCode) {
+        return staffRepository.findByUserIdAndHospitalId(userId, hospitalId)
+            .filter(staff -> staff.isActive() && holdsRoleNow(staff))
+            .filter(staff -> !sameProfession(staff, roleCode))
+            .isPresent();
+    }
+
+    /** The role the record was made for, or its title: a surgeon registered as a doctor comes back as one. */
+    private static boolean sameProfession(Staff staff, String roleCode) {
+        JobTitle title = StaffJobTitles.forRoleCode(roleCode);
+        return (title != null && title == staff.getJobTitle())
+            || (staff.getAssignment() != null && bare(roleCodeOf(staff.getAssignment())).equals(bare(roleCode)));
     }
 
     /** The record of somebody whose role here has ended stays active, on that role: it is taken up again, not kept. */

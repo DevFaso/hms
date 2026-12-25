@@ -19745,7 +19745,7 @@
     "OPEN": "Invite from another facility",
     "TITLE": "Invite a staff member from another facility",
     "INTRO": "For someone who already has an e-Keneya staff account at another facility. Enter their e-mail address, phone number or username exactly. They accept or decline from their own account; nothing is granted before, and you will not be told whether an account matched.",
-    "FORMER_MEMBER": "For a former member of your facility, reactivate their role in the assignments list: an invitation to the same role does not reach them.",
+    "FORMER_MEMBER": "For a member or former member of your facility, use the assignments list: an invitation does not always reach them.",
     "IDENTIFIER": "E-mail, phone or username",
     "IDENTIFIER_HINT": "Exactly as used to sign in",
     "ROLE": "Role",

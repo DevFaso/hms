@@ -19745,7 +19745,7 @@
     "OPEN": "Invitar desde otro establecimiento",
     "TITLE": "Invitar a un miembro del personal de otro establecimiento",
     "INTRO": "Para una persona que ya tiene una cuenta de personal de e-Keneya en otro establecimiento. Introduzca exactamente su correo electrónico, su número de teléfono o su nombre de usuario. La persona acepta o rechaza desde su propia cuenta; no se concede nada antes, y no se le indicará si una cuenta corresponde.",
-    "FORMER_MEMBER": "Para un antiguo miembro de su establecimiento, reactive su función en la lista de asignaciones: una invitación a la misma función no le llega.",
+    "FORMER_MEMBER": "Para un miembro o antiguo miembro de su establecimiento, use la lista de asignaciones: una invitación no siempre le llega.",
     "IDENTIFIER": "Correo, teléfono o nombre de usuario",
     "IDENTIFIER_HINT": "Como al iniciar sesión",
     "ROLE": "Función",

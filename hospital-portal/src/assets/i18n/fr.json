@@ -19745,7 +19745,7 @@
     "OPEN": "Inviter depuis un autre établissement",
     "TITLE": "Inviter un membre du personnel d’un autre établissement",
     "INTRO": "Pour une personne qui a déjà un compte du personnel e-Keneya dans un autre établissement. Saisissez exactement son adresse e-mail, son numéro de téléphone ou son nom d’utilisateur. Elle accepte ou refuse depuis son propre compte ; rien n’est accordé avant, et il ne vous est pas indiqué si un compte correspond.",
-    "FORMER_MEMBER": "Pour un ancien membre de votre établissement, réactivez son rôle dans la liste des affectations : une invitation au même rôle ne lui parvient pas.",
+    "FORMER_MEMBER": "Pour un membre ou un ancien membre de votre établissement, passez par la liste des affectations : une invitation ne lui parvient pas toujours.",
     "IDENTIFIER": "E-mail, téléphone ou nom d’utilisateur",
     "IDENTIFIER_HINT": "Exactement comme à la connexion",
     "ROLE": "Rôle",

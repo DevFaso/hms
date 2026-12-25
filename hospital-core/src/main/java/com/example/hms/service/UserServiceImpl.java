@@ -1628,6 +1628,10 @@ public class UserServiceImpl implements UserService {
         }
         UUID staffHospitalId = staff.getHospital() != null ? staff.getHospital().getId() : null;
         if (!accountAccess.canViewStaffDetailsAt(user, staffHospitalId)) {
+            // Nothing of that record, as GET /staff/users/{userId}/license answers.
+            dto.setLicenseNumber(null);
+            dto.setStaffId(null);
+            dto.setProfileType(user.getPatientProfile() != null ? "PATIENT" : null);
             return;
         }
         if (staff.getHospital() != null) {
