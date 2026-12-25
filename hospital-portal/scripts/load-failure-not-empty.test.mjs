@@ -39,6 +39,11 @@ const MUST_BE_CLEAN = [
   'src/app/reception/recalls-panel/recalls-panel.component.ts',
   'src/app/reception/payment-pending-panel/payment-pending-panel.component.ts',
   'src/app/transfusion/transfusion.ts',
+  'src/app/prescriptions/prescriptions.ts',
+  'src/app/appointments/appointment-list.ts',
+  'src/app/mortality/mortality.ts',
+  'src/app/transfusion/o-positive-releases/o-positive-releases.component.ts',
+  'src/app/transfusion/incompatible-releases/incompatible-releases.component.ts',
   'src/app/shared/list-load-failed/list-load-failed.component.ts',
 ];
 

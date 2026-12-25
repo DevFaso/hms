@@ -10091,6 +10091,7 @@
       "CONTINUOUS": "perfusión continua"
     },
     "SEARCHING": "Buscando en todas las recetas…",
+    "SEARCH_READ_FAILED": "No se pudo leer la búsqueda: la lista mostrada es la anterior a la búsqueda, no su resultado.",
     "FREQUENCY_READS_AS_NEEDED": "Esto se lee «si es necesario»: marque «Si es necesario (PRN)» e indique el intervalo mínimo, o escriba un horario fijo.",
     "CLARIFICATION": {
       "ANSWER": "Respuesta del prescriptor",

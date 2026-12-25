@@ -10091,6 +10091,7 @@
       "CONTINUOUS": "continuous infusion"
     },
     "SEARCHING": "Searching all prescriptions…",
+    "SEARCH_READ_FAILED": "The search could not be read: the list shown is the one from before the search, not its results.",
     "FREQUENCY_READS_AS_NEEDED": "This reads as “as needed”: tick “As needed (PRN)” and give the minimum interval, or write a fixed schedule.",
     "CLARIFICATION": {
       "ANSWER": "The prescriber's answer",

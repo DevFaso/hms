@@ -301,6 +301,8 @@ export class ImagingComponent implements OnInit {
   private ordersView: string | null = null;
   /** QA r117: the visits of the order form's patient could not be read: not « no open visit ». */
   readonly orderVisitsFailed = signal(false);
+  /** The visit lookup is on its way: « no open visit » is said only by an answer. */
+  readonly orderVisitsLoading = signal(false);
   searchTerm = '';
   /** r44: the ordered-on range (yyyy-MM-dd, the reader's calendar), '' = open. */
   dateFrom = '';
@@ -445,6 +447,11 @@ export class ImagingComponent implements OnInit {
   readonly canPickHospital = this.roleContext.isSuperAdmin();
   /** The super-admin's hospital directory has answered (PR #1163: results wait for it). */
   readonly hospitalsLoaded = signal(false);
+  /**
+   * The hospital directory could not be read: « Tous les hôpitaux » has no hospital to ask, which
+   * is a failed read of the results, never « no report ».
+   */
+  readonly hospitalsLoadFailed = signal(false);
   /** « Tous les hôpitaux » results: the hospitals whose reports could not be read. */
   readonly reportsFailedHospitals = signal<string[]>([]);
   readonly hospitalFilter = signal(
@@ -1004,6 +1011,7 @@ export class ImagingComponent implements OnInit {
   /** ── TENANT ISOLATION: only SUPER_ADMIN may choose from all hospitals ── */
   private loadAssignedHospitals(): void {
     if (this.roleContext.isSuperAdmin()) {
+      this.hospitalsLoadFailed.set(false);
       this.hospitalService.list().subscribe({
         next: (h) => {
           this.hospitals.set(h ?? []);
@@ -1011,7 +1019,11 @@ export class ImagingComponent implements OnInit {
           // Results opened while the directory was loading wait for it (PR #1163).
           if (this.view() === 'results' && !this.hospitalFilter()) this.loadReports();
         },
-        error: () => this.hospitalsLoaded.set(true),
+        error: () => {
+          // Not "loaded with no hospital": the combined results waiting for it are told it failed.
+          this.hospitalsLoadFailed.set(true);
+          if (this.view() === 'results' && !this.hospitalFilter()) this.loadReports();
+        },
       });
     } else {
       this.hospitalService.getMyHospitalAsResponse().subscribe({
@@ -1040,7 +1052,7 @@ export class ImagingComponent implements OnInit {
 
   /** QA r117: « Réessayer » after the patient's visits could not be read. */
   retryOrderVisits(): void {
-    this.loadOrderVisits();
+    this.loadOrderVisits(true);
   }
 
   /** A super-admin changing the hospital: the visits offered are the patient's there. */
@@ -1054,17 +1066,25 @@ export class ImagingComponent implements OnInit {
    * latest chosen. A closed visit takes no new order, so it is not offered;
    * with none open the order stands alone, as the server would place it.
    */
-  private loadOrderVisits(): void {
+  private loadOrderVisits(retry = false): void {
     const request = ++this.orderVisitsRequest;
     this.orderVisits.set([]);
-    this.orderVisitsFailed.set(false);
+    // A retry keeps the failure on screen, with its button, until the answer lands.
+    if (!retry) this.orderVisitsFailed.set(false);
+    this.orderVisitsLoading.set(false);
     this.form.encounterId = undefined;
     const patientId = this.form.patientId;
     const hospitalId = this.form.hospitalId;
-    if (this.editing() || !patientId || !hospitalId) return;
+    if (this.editing() || !patientId || !hospitalId) {
+      this.orderVisitsFailed.set(false);
+      return;
+    }
+    this.orderVisitsLoading.set(true);
     this.encounterService.list({ patientId, hospitalId }).subscribe({
       next: (list) => {
         if (request !== this.orderVisitsRequest) return;
+        this.orderVisitsFailed.set(false);
+        this.orderVisitsLoading.set(false);
         const open = [...(list ?? [])]
           .filter((e) => !isClosedEncounterStatus(e.status))
           .sort((a, b) => (b.encounterDate ?? '').localeCompare(a.encounterDate ?? ''));
@@ -1077,6 +1097,7 @@ export class ImagingComponent implements OnInit {
         if (request !== this.orderVisitsRequest) return;
         this.orderVisits.set([]);
         this.orderVisitsFailed.set(true);
+        this.orderVisitsLoading.set(false);
       },
     });
   }
@@ -1095,6 +1116,8 @@ export class ImagingComponent implements OnInit {
     this.editId = '';
     this.selectedPatient.set(null);
     this.orderVisitsRequest++;
+    this.orderVisitsLoading.set(false);
+    this.orderVisitsFailed.set(false);
     this.orderVisits.set([]);
     // Re-apply locked hospital after emptyForm() reset
     if (this.hospitalLocked) {
@@ -1141,6 +1164,8 @@ export class ImagingComponent implements OnInit {
     this.editing.set(true);
     // QA D3154: an edit keeps the order's visit (the server keeps it when none is sent).
     this.orderVisitsRequest++;
+    this.orderVisitsLoading.set(false);
+    this.orderVisitsFailed.set(false);
     this.orderVisits.set([]);
     this.showModal.set(true);
   }
@@ -1880,6 +1905,19 @@ export class ImagingComponent implements OnInit {
       });
   }
 
+  /**
+   * « Réessayer » of the Results view. When it is the hospital directory that failed, the
+   * directory is read again; it reloads the results when it lands, or fails them again.
+   */
+  retryReports(): void {
+    if (this.hospitalsLoadFailed() && !this.resultsHospitalId()) {
+      this.reportsLoading.set(true);
+      this.loadAssignedHospitals();
+      return;
+    }
+    this.loadReports();
+  }
+
   private reportsAnswered(view: string): void {
     this.reportsView = view;
     this.reportsLoadFailed.set(false);
@@ -1922,6 +1960,11 @@ export class ImagingComponent implements OnInit {
   private loadReportsEverywhere(request: number): void {
     const view = `everywhere|${this.reportStatusFilter()}`;
     this.reportsFailedHospitals.set([]);
+    if (this.hospitalsLoadFailed()) {
+      // No directory, so no hospital was asked: a failed read, with a Retry that re-reads it.
+      this.reportsRefused(request, view);
+      return;
+    }
     if (!this.hospitalsLoaded()) {
       // The directory is still loading: it reloads the results when it lands.
       this.reportsLoading.set(true);
