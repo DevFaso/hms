@@ -49,7 +49,13 @@ public record HospitalOnboardingReadinessDTO(UUID hospitalId, boolean patientBoo
          * V356: every provisional rule set signed off by the hospital's approver at its current version
          * ({@code count} signed of {@code total}). Never needed for booking: a pending rule still enforces.
          */
-        CLINICAL_RULES
+        CLINICAL_RULES,
+        /**
+         * QA r117 (V779): every active medicine the hospital sells from (its own entries and the national list)
+         * classified over the counter or prescription only ({@code count} classified of {@code total}). Never
+         * needed for booking: an unclassified medicine is still sold, the counter only says so.
+         */
+        MEDICINE_CLASSES
     }
 
     /**

@@ -136,9 +136,11 @@
                 }
                 @if (statResultNeedsReview(row.orderPriority, row.createdAt)) {
                   {{ ' '
-                  }}<span class="priority-badge priority-stat">{{
-                    'LAB_RELEASE.STAT_WAITING' | translate
-                  }}</span>
+                  }}<span
+                    class="priority-badge priority-stat priority-notice"
+                    [attr.data-testid]="'release-stat-waiting-' + row.id"
+                    >{{ 'LAB_RELEASE.STAT_WAITING' | translate }}</span
+                  >
                 }
                 @if (row.labOrderCode) {
                   {{ ' '

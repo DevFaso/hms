@@ -23,10 +23,14 @@
 .patient-picker-wrap {
   position: relative;
 
+  // QA r117: the icon and the spinner are centred on the input (40 px tall, first in the box),
+  // not on the box. The box also holds the help text, the « no match » line and the search
+  // notice under the input: at 50 % of the box the icon slid down onto that text as soon as
+  // a name was typed (imaging order form; « Nouvelle demande » of the laboratory).
   .picker-search-icon {
     position: absolute;
     left: 0.625rem;
-    top: 50%;
+    top: 20px;
     transform: translateY(-50%);
     font-size: 1rem;
     color: var(--text-secondary);
@@ -35,6 +39,7 @@
 
   .picker-input {
     width: 100%;
+    min-height: 40px;
     padding: 10px 14px 10px 2rem;
     border: 1px solid #d1d5db;
     border-radius: 8px;
@@ -53,7 +58,7 @@
   .picker-spinner {
     position: absolute;
     right: 0.625rem;
-    top: 50%;
+    top: 20px;
     transform: translateY(-50%);
     width: 14px;
     height: 14px;
