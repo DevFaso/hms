@@ -3478,6 +3478,7 @@
     "INSURER_WITHOUT_PLAN_DRAFT": "Pour partager la facture, choisissez une formule dans la couverture du patient avant de l’émettre.",
     "ADDED_LINE_REASON_VALUE": "Ligne ajoutée à la main — motif : {{ reason }}",
     "LINE_REASON_VALUE": "Motif : {{ reason }}",
+    "STILL_READING": "La facture est encore en cours de lecture. Réessayez dans un instant.",
     "CHANGED_MEANWHILE": "Cette facture a changé depuis son affichage. Elle est montrée telle qu’elle est maintenant : vérifiez ses lignes et son total, puis recommencez.",
     "CHANGE_REASON": "Quantité modifiée — motif",
     "QUANTITY_REASON_REQUIRED": "Indiquez pourquoi la quantité de cet acte est modifiée.",

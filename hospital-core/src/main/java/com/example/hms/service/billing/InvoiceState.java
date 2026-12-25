@@ -3,7 +3,9 @@ package com.example.hms.service.billing;
 import com.example.hms.exception.ConflictException;
 import com.example.hms.model.BaseEntity;
 import com.example.hms.model.BillingInvoice;
+import com.example.hms.model.InvoiceAdjustment;
 import com.example.hms.model.InvoiceItem;
+import com.example.hms.persistence.JpaProxyUtils;
 import com.example.hms.utility.MessageUtil;
 
 import java.math.BigDecimal;
@@ -14,6 +16,7 @@ import java.util.Base64;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * Dev re-test RT-H (Medium): what a cashier had on screen, as one short value. An invoice opened in two tabs was saved
@@ -36,25 +39,44 @@ public final class InvoiceState {
 
     /** One line, as the cashier edits or removes it. */
     public static String of(InvoiceItem line) {
-        return digest(line.getId(), line.getItemDescription(), line.getTextCode(), line.getTextArgs(), line.getQuantity(),
+        // Whose bill it is on: the same line, once its draft is given another patient or visit, is another charge.
+        BillingInvoice on = line.getBillingInvoice();
+        return digest(line.getId(), on == null ? null : idOf(on.getPatient()), on == null ? null : idOf(on.getEncounter()),
+            line.getItemDescription(), line.getTextCode(), line.getTextArgs(), line.getQuantity(),
             unscaled(line.getUnitPrice()), line.getItemCategory(), line.getCoverageCategory(), line.getPriceListItemId(),
             unscaled(line.getTariffUnitPrice()), line.getOverrideReason());
     }
 
+    /** A draft (it has no discount or credit yet), with what the insurer would pay if it were issued now. */
+    public static String ofDraft(BillingInvoice draft, InvoiceCoverageService coverage) {
+        return of(draft, coverage == null ? null
+            : coverage.previewForDraft(draft).map(CoverageCalculator.Result::total).orElse(null), List.of());
+    }
+
+    /** Whose bill it is, the patient and the visit: the panel and its lines are two readings, and must be of the same one. */
+    public static String billedTo(BillingInvoice invoice) {
+        return invoice == null ? null : digest(invoice.getId(), idOf(invoice.getPatient()), idOf(invoice.getEncounter()));
+    }
+
     /**
-     * The invoice, its lines, and on a draft what the insurer would pay if it were issued now.
+     * The invoice and its lines.
      *
-     * @param coverage computes that estimate; null where there is none
+     * @param insurerPart on a draft, what the insurer would pay if it were issued now; null where there is none
+     * @param adjustments its standing discounts and credits: the same total can be credited on one line or on another
      */
-    public static String of(BillingInvoice invoice, InvoiceCoverageService coverage) {
+    public static String of(BillingInvoice invoice, BigDecimal insurerPart, Collection<InvoiceAdjustment> adjustments) {
         Collection<InvoiceItem> lines = invoice.getInvoiceItems() == null ? List.of() : invoice.getInvoiceItems();
-        BigDecimal insurerPart = coverage == null ? null
-            : coverage.previewForDraft(invoice).map(CoverageCalculator.Result::total).orElse(null);
         return digest(invoice.getId(), invoice.getStatus(), idOf(invoice.getPatient()), idOf(invoice.getEncounter()),
             invoice.getInvoiceDate(), invoice.getDueDate(), unscaled(invoice.getTotalAmount()),
             unscaled(invoice.getAmountPaid()), unscaled(invoice.getAmountRefunded()),
             unscaled(invoice.getPayerShareTotal()), invoice.getNotes(), unscaled(insurerPart),
-            lines.stream().map(InvoiceState::of).sorted().toList());
+            lines.stream().map(InvoiceState::of).sorted().toList(),
+            adjustments.stream().map(InvoiceState::of).sorted().toList());
+    }
+
+    private static String of(InvoiceAdjustment adjustment) {
+        return digest(adjustment.getId(), adjustment.getType(), unscaled(adjustment.getAmount()),
+            idOf(adjustment.getInvoiceItem()));
     }
 
     /** At the endpoint: only a page loaded before this rule sends none; reading the invoice again would not help it. */
@@ -72,8 +94,8 @@ public final class InvoiceState {
     }
 
     /** Under the invoice's lock, before anything is changed. */
-    public static void requireSeen(String seen, BillingInvoice invoice, InvoiceCoverageService coverage) {
-        if (seen != null && !seen.equals(of(invoice, coverage))) {
+    public static void requireSeen(String seen, Supplier<String> now) {
+        if (seen != null && !seen.equals(now.get())) {
             throw changed();
         }
     }
@@ -83,7 +105,7 @@ public final class InvoiceState {
     }
 
     private static UUID idOf(BaseEntity entity) {
-        return entity == null ? null : entity.getId();
+        return JpaProxyUtils.idOf(entity);
     }
 
     /** 5000 and 5000.00 are the same amount. */

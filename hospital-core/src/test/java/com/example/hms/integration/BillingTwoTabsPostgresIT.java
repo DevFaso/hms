@@ -85,6 +85,8 @@ class BillingTwoTabsPostgresIT extends CrossHospitalPostgresSupport {
     private Tab open() throws Exception {
         String detail = ok(get("/billing-invoices/{id}", invoice));
         List<Map<String, Object>> rows = JsonPath.read(ok(get("/invoice-items/invoice/{id}", invoice)), "$[*]");
+        assertThat(rows).as("the lines say they are of the bill read").allSatisfy(row ->
+            assertThat(row.get("billedTo")).isNotNull().isEqualTo(JsonPath.read(detail, "$.billedTo")));
         Map<String, String> states = new LinkedHashMap<>();
         rows.forEach(row -> states.put((String) row.get("id"), (String) row.get("state")));
         assertThat(states).hasSize(rows.size()).doesNotContainValue(null);
@@ -239,6 +241,43 @@ class BillingTwoTabsPostgresIT extends CrossHospitalPostgresSupport {
         assertThat(open()).isEqualTo(first);
         ok(removal(delete("/billing-invoices/{id}", invoice), first.invoice()));
         assertThat(stored()).isEmpty();
+    }
+
+    private MockHttpServletRequestBuilder credit(UUID line, String seen) {
+        return body(post("/billing-invoices/{id}/adjustments", invoice), """
+            {"type":"CREDIT_NOTE","invoiceItemId":"%s","reason":"Non fait","seenState":%s}
+            """.formatted(line, quoted(seen)));
+    }
+
+    @Test
+    @DisplayName("review of #1815: a credit moved to another line elsewhere: the total is the same, the older tab's credit is "
+        + "refused")
+    void aCreditMovedElsewhere() throws Exception {
+        UUID otherDressing = line("Pansement 2", 2, 1000);
+        jdbc.update("UPDATE billing.billing_invoices SET total_amount = 7000 WHERE id = ?", invoice);
+        ok(save("SENT", open().invoice()));
+        ok(credit(dressing, open().invoice()));
+        Tab older = open();
+
+        String adjustment = JsonPath.read(ok(get("/billing-invoices/{id}/adjustments", invoice)), "$[0].id");
+        ok(body(post("/billing-invoices/{id}/adjustments/{adjustment}/reverse", invoice, adjustment),
+            "{\"reason\":\"Mauvaise ligne\"}"));
+        ok(credit(otherDressing, open().invoice()));
+        assertThat(total()).isEqualByComparingTo("5000");
+
+        refused("the older tab's credit", credit(dressing, older.invoice()));
+    }
+
+    @Test
+    @DisplayName("review of #1815: a line of a draft given to another patient elsewhere is neither edited nor removed")
+    void aDraftGivenToAnotherPatientElsewhere() throws Exception {
+        Tab older = open();
+        UUID other = patientOnlyAt(hospitalA, "Binta").getId();
+        jdbc.update("UPDATE billing.billing_invoices SET patient_id = ? WHERE id = ?", other, invoice);
+
+        refused("line edited", edit(suture, "Suture", 1, 3500, older.line(suture)));
+        refused("line deleted", removal(delete("/invoice-items/{id}", suture).param("reason", "Erreur"),
+            older.line(suture)));
     }
 
     // ── at the same moment ───────────────────────────────────────────────

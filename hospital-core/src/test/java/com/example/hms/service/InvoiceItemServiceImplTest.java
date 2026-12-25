@@ -820,7 +820,7 @@ class InvoiceItemServiceImplTest {
         InvoiceItem posted = unmarkedLine();
         UUID id = posted.getId();
         String shown = com.example.hms.service.billing.InvoiceState.of(posted);
-        String invoiceShown = com.example.hms.service.billing.InvoiceState.of(invoice, null);
+        String invoiceShown = com.example.hms.service.billing.InvoiceState.ofDraft(invoice, null);
         posted.setQuantity(3);
         invoice.setTotalAmount(new BigDecimal("6000"));
         InvoiceItemRequestDTO edit = quantityOf(3, null);

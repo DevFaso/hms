@@ -3478,6 +3478,7 @@
     "INSURER_WITHOUT_PLAN_DRAFT": "Para compartir la factura, elija un plan en la cobertura del paciente antes de emitirla.",
     "ADDED_LINE_REASON_VALUE": "Línea añadida a mano — motivo: {{ reason }}",
     "LINE_REASON_VALUE": "Motivo: {{ reason }}",
+    "STILL_READING": "La factura aún se está leyendo. Inténtelo de nuevo en un momento.",
     "CHANGED_MEANWHILE": "Esta factura ha cambiado desde que se mostró. Ahora se muestra tal como está: compruebe sus líneas y su total e inténtelo de nuevo.",
     "CHANGE_REASON": "Cantidad modificada — motivo",
     "QUANTITY_REASON_REQUIRED": "Indique por qué se modifica la cantidad de este acto.",
