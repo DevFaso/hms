@@ -964,6 +964,17 @@
                               {{ lineReasonKey(it) | translate: { reason: it.overrideReason } }}
                             </div>
                           }
+                          @if (it.quantityReason && it.quantityReason !== it.overrideReason) {
+                            <div
+                              class="cell-secondary"
+                              [attr.data-testid]="'line-quantity-reason-' + it.id"
+                            >
+                              {{
+                                'BILLING.QUANTITY_REASON_VALUE'
+                                  | translate: { reason: it.quantityReason }
+                              }}
+                            </div>
+                          }
                         </td>
                         <td class="amount">
                           {{ formatCurrency(it.totalPrice) }}

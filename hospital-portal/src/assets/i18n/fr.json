@@ -3499,6 +3499,7 @@
     "INSURER_WITHOUT_PLAN_DRAFT": "Pour partager la facture, choisissez une formule dans la couverture du patient avant de l’émettre.",
     "ADDED_LINE_REASON_VALUE": "Ligne ajoutée à la main — motif : {{ reason }}",
     "LINE_REASON_VALUE": "Motif : {{ reason }}",
+    "QUANTITY_REASON_VALUE": "Quantité modifiée — motif : {{ reason }}",
     "LEDGER_LOAD_FAILED": "Les remises et avoirs de cette facture n’ont pas pu être lus. Rouvrez-la avant d’en accorder un autre.",
     "STILL_READING": "La facture est encore en cours de lecture. Réessayez dans un instant.",
     "CHANGED_MEANWHILE": "Cette facture a changé depuis son affichage. Elle est montrée telle qu’elle est maintenant : vérifiez ses lignes et son total, puis recommencez.",

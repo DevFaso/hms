@@ -82,6 +82,7 @@ public class InvoiceItemMapper {
         dto.setPriceSource(source != null ? source.name() : null);
         dto.setTariffUnitPrice(tariffUnitPriceOf(item));
         dto.setOverrideReason(item.getOverrideReason());
+        dto.setQuantityReason(item.getQuantityReason());
         dto.setAddedByHand(item.isAddedByHand());
         dto.setState(com.example.hms.service.billing.InvoiceState.of(item));
         dto.setBilledTo(com.example.hms.service.billing.InvoiceState.billedTo(item.getBillingInvoice()));
@@ -105,6 +106,7 @@ public class InvoiceItemMapper {
     public static InvoiceItemResponseDTO forPatient(InvoiceItemResponseDTO line) {
         if (line != null) {
             line.setOverrideReason(null);
+            line.setQuantityReason(null);
             line.setTariffUnitPrice(null);
             line.setPriceSource(null);
             line.setAddedByHand(null);

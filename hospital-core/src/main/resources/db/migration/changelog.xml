@@ -4754,6 +4754,11 @@
         <sqlFile path="V753__dispense_recent_index.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V756 (review of #1829): why a line's quantity was changed, beside the reason of its price. Additive. -->
+    <changeSet id="V756-invoice-line-quantity-reason" author="hms-team" runOnChange="false">
+        <sqlFile path="V756__invoice_line_quantity_reason.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
     <!-- V770 (owner decision, lab): why a sample was collected before its order was entered, on the specimen and on
          the culture report. Additive. V747-V769 are reserved for branches in flight. -->
     <changeSet id="V770-lab-collected-before-order-reason" author="hms-team" runOnChange="false">

@@ -1498,7 +1498,8 @@ export class BillingComponent implements OnInit {
     if (!this.isTariffLine(item)) return 'BILLING.HAND_PRICE_REASON_VALUE';
     if (Number(item.tariffUnitPrice) !== Number(item.unitPrice))
       return 'BILLING.OVERRIDE_REASON_VALUE';
-    // Not marked: the quantity's reason, or a line typed before the mark existed (V744). Only its words are known.
+    // Not marked: a quantity's reason from before it had its own place (V756), or a line typed before the mark
+    // existed (V744). Only its words are known.
     return item.addedByHand === false
       ? 'BILLING.LINE_REASON_VALUE'
       : 'BILLING.ADDED_LINE_REASON_VALUE';

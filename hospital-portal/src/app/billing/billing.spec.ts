@@ -679,6 +679,28 @@ describe('BillingComponent', () => {
       expect(component.lineReasonKey(old)).toBe('BILLING.LINE_REASON_VALUE');
     });
 
+    it("a line shows its own reason and its quantity's, each under its name, and the same words once", () => {
+      const shown = (over: Partial<InvoiceItemResponse>): string[] => {
+        billingSpy.getInvoice.and.returnValue(of(draft));
+        billingSpy.getInvoiceItems.and.returnValue(of([{ ...posted, ...over }]));
+        component.viewInvoice(draft);
+        fixture.detectChanges();
+        return Array.from(
+          (fixture.nativeElement as HTMLElement).querySelectorAll(
+            '[data-testid^="line-override-"], [data-testid^="line-priced-reason-"], [data-testid^="line-quantity-reason-"]',
+          ),
+        ).map((el) => el.getAttribute('data-testid')!);
+      };
+      expect(shown({ overrideReason: 'Oublié', quantityReason: 'Fait deux fois' })).toEqual([
+        'line-priced-reason-line-1',
+        'line-quantity-reason-line-1',
+      ]);
+      expect(shown({ quantityReason: 'Fait deux fois' })).toEqual(['line-quantity-reason-line-1']);
+      expect(shown({ overrideReason: 'Double dose', quantityReason: 'Double dose' })).toEqual([
+        'line-priced-reason-line-1',
+      ]);
+    });
+
     it('the quantity of a line the system posted changes only with a reason; a typed one freely', () => {
       component.startEditLine(posted);
       component.editLineQuantity.set(2);

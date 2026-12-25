@@ -3499,6 +3499,7 @@
     "INSURER_WITHOUT_PLAN_DRAFT": "To share the invoice, choose a plan in the patient’s coverage before issuing it.",
     "ADDED_LINE_REASON_VALUE": "Line added by hand — reason: {{ reason }}",
     "LINE_REASON_VALUE": "Reason: {{ reason }}",
+    "QUANTITY_REASON_VALUE": "Quantity changed — reason: {{ reason }}",
     "LEDGER_LOAD_FAILED": "The discounts and credits of this invoice could not be read. Open it again before giving another one.",
     "STILL_READING": "The invoice is still being read. Try again in a moment.",
     "CHANGED_MEANWHILE": "This invoice changed since it was displayed. It is shown as it is now: check its lines and total, then try again.",

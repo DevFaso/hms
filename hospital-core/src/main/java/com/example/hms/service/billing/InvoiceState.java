@@ -44,7 +44,7 @@ public final class InvoiceState {
         return digest(line.getId(), on == null ? null : idOf(on.getPatient()), on == null ? null : idOf(on.getEncounter()),
             line.getItemDescription(), line.getTextCode(), line.getTextArgs(), line.getQuantity(),
             unscaled(line.getUnitPrice()), line.getItemCategory(), line.getCoverageCategory(), line.getPriceListItemId(),
-            unscaled(line.getTariffUnitPrice()), line.getOverrideReason());
+            unscaled(line.getTariffUnitPrice()), line.getOverrideReason(), line.getQuantityReason());
     }
 
     /** A draft (it has no discount or credit yet), with what the insurer would pay if it were issued now. */
