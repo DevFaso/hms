@@ -126,7 +126,18 @@ class OrderedProductFormTest {
         "Amoxicilline/acide clavulanique 500 mg/125 mg comprimé | Amoxicilline/acide clavulanique | true",
         "Amoxicilline/acide clavulanique 500 mg + 125 mg | Amoxicilline/acide clavulanique | true",
         // A word that is not known is never set aside.
-        "Paracétamol enfant 500 mg                   | Paracétamol                     | false",
+        "Paracétamol LP 500 mg                       | Paracétamol                     | false",
+        "Paracétamol retard 500 mg                   | Paracétamol                     | false",
+        "Paracétamol 500 mg + caféine matin et soir  | Paracétamol                     | false",
+        // Third review of #1819: who a product is for, what comes with it and when it is taken are no ingredient.
+        "Paracétamol enfant 500 mg                   | Paracétamol                     | true",
+        "Paracétamol adulte effervescent 500 mg      | Paracétamol                     | true",
+        "Paracétamol nourrisson 100 mg sécable       | Paracétamol                     | true",
+        "Paracétamol générique 500 mg                | Paracétamol                     | true",
+        "Ceftriaxone 1 g + solvant                   | Ceftriaxone                     | true",
+        "Paracétamol 500 mg matin et soir            | Paracétamol                     | true",
+        "Salbutamol 100 µg/bouffée                   | Salbutamol                      | true",
+        "Sulfaméthoxazole et triméthoprime 400/80 mg | Sulfaméthoxazole/triméthoprime  | true",
         "Ibuprofène 400 mg                           | Paracétamol                     | false",
     })
     void aNameListsExactlyTheIngredientsOfTheItemOrIsNotKnownTo(String name, String generic, boolean same) {
@@ -154,6 +165,34 @@ class OrderedProductFormTest {
         order.setMedicationName(name);
 
         assertThat(DispenseVerificationService.classify(order, lot, lot)).isEqualTo(expected);
+    }
+
+    /** Third review of #1819: a word that joins two ingredients names the item whose name joins them by a slash. */
+    @Test
+    void ingredientsJoinedByAWordNameTheItemJoinedByASlash() {
+        MedicationCatalogItem cotrimoxazole = item("Sulfaméthoxazole/triméthoprime",
+            "Sulfaméthoxazole/triméthoprime", "TABLET", "400/80", "mg");
+
+        assertThat(OrderedDrugIdentity.agrees("Sulfaméthoxazole et triméthoprime 400/80 mg", cotrimoxazole)).isTrue();
+        assertThat(OrderedDrugIdentity.agrees("Sulfamethoxazole and trimethoprim 400/80 mg", cotrimoxazole)).isTrue();
+        assertThat(OrderedDrugIdentity.agrees("Sulfaméthoxazole et codéine 400/80 mg", cotrimoxazole)).isFalse();
+        assertThat(OrderedDrugIdentity.agrees("Ibuprofène et triméthoprime", cotrimoxazole)).isFalse();
+        // A name is 255 characters at most; many times that is still read at once.
+        String long1 = "a et ".repeat(2_000) + "b";
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> OrderedDrugIdentity.agrees(long1, cotrimoxazole));
+    }
+
+    /** Third review of #1819: an order without an item is read less its named pack before the hand-over too. */
+    @Test
+    void anOrderWithoutAnItemIsReadLessItsPackBeforeTheHandOver() {
+        MedicationCatalogItem lot = item("Paracétamol", "Paracétamol", "TABLET", "250", "mg");
+        Prescription order = new Prescription();
+        order.setId(UUID.randomUUID());
+        order.setMedicationName("Paracétamol enfant 250 mg boîte de 16");
+
+        assertThat(DispenseVerificationService.classify(order, null, lot)).isEqualTo(DispensedProductMatch.PRESCRIBED);
+        order.setMedicationName("Paracétamol enfant 500 mg boîte de 16");
+        assertThat(DispenseVerificationService.classify(order, null, lot).mayBeDispensed(false)).isFalse();
     }
 
     /** Without an item, a strength that is not understood still matches no lot. */

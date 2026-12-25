@@ -2218,15 +2218,27 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                                               UUID hospitalId, boolean sameDrugEdit) {
         UUID linked = existing.getMedicationCatalogItemId();
         if (linked == null || sameDrugEdit || request.getMedicationCatalogItemId() != null
-                || request.getPickedCatalogItemId() != null || medicationCatalogItemRepository == null
-                // The prescriber saw the refusal on this item and saves the order from its name.
-                || Boolean.TRUE.equals(request.getCatalogPickGivenUp())) {
+                || request.getPickedCatalogItemId() != null || medicationCatalogItemRepository == null) {
             return;
         }
         medicationCatalogItemRepository.findByIdAndHospital_Id(linked, hospitalId)
             .filter(item -> !com.example.hms.service.pharmacy.OrderedDrugIdentity
                 .contradicts(request.getMedicationName(), item))
+            .filter(item -> !givenUpAfterItsRefusal(request, item, hospitalId))
             .ifPresent(item -> request.setPickedCatalogItemId(item.getId()));
+    }
+
+    /**
+     * The prescriber saw the refusal on this item and saves the order from its name ({@code catalogPickGivenUp}).
+     * Third review of #1819: only when the name really no longer agrees with the item, which is when that
+     * refusal is given. Sent with a name that agrees, the answer drops nothing: neither the link, nor the
+     * strength alert raised on it, nor a controlled item's safeguards.
+     */
+    private boolean givenUpAfterItsRefusal(PrescriptionRequestDTO request,
+            com.example.hms.model.medication.MedicationCatalogItem stored, UUID hospitalId) {
+        return Boolean.TRUE.equals(request.getCatalogPickGivenUp())
+            && !editedNameAgreesWith(request.getMedicationName(), stored,
+                catalogItemsNamed(request.getMedicationName(), hospitalId));
     }
 
     /**

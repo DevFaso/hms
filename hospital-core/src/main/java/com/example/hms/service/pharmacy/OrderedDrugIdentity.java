@@ -48,6 +48,21 @@ public final class OrderedDrugIdentity {
         if (item == null || typedName == null || typedName.isBlank()) {
             return false;
         }
+        if (namesAsWritten(typedName, item)) {
+            return true;
+        }
+        // Third review of #1819: « Sulfaméthoxazole et triméthoprime » names the item « Sulfaméthoxazole/
+        // triméthoprime »: a word that joins two ingredients is read as the slash is.
+        String joinedBySlashes = JOINED_BY_A_WORD.matcher(typedName).replaceAll("/");
+        return !joinedBySlashes.equals(typedName) && namesAsWritten(joinedBySlashes, item);
+    }
+
+    /** « et », « and », « y » between two words. Linear: one bounded look on each side, no repetition. */
+    private static final java.util.regex.Pattern JOINED_BY_A_WORD = java.util.regex.Pattern.compile(
+        "(?<=\\p{L}) (?:et|and|y) (?=\\p{L})",
+        java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+
+    private static boolean namesAsWritten(String typedName, MedicationCatalogItem item) {
         if (DispenseVerificationService.namesCatalogItem(typedName, item)) {
             return true;
         }
@@ -130,7 +145,19 @@ public final class OrderedDrugIdentity {
 
     private static final Set<String> JOINING_WORDS = Set.of("et", "and", "y", "avec", "with", "con");
     /** What a concentration is per, after a slash: no ingredient. */
-    private static final Set<String> MEASURES = Set.of("ml", "l", "cl", "g", "kg", "mg", "dose", "h", "j", "jour");
+    private static final Set<String> MEASURES = Set.of("ml", "l", "cl", "g", "kg", "mg", "dose", "h", "j", "jour",
+        "bouffee", "bouffees", "puff", "puffs", "flacon", "unite");
+    /**
+     * Third review of #1819: words that describe who or what a product is for, and words of a dosing or of what
+     * comes with the product, written in a name. Neither an ingredient nor a contradiction: « Paracétamol enfant
+     * 250 mg », « Ceftriaxone 1 g + solvant », « 500 mg matin et soir ». (« LP », « retard » are another product,
+     * and are not here.)
+     */
+    private static final Set<String> NOT_OF_THE_MEDICINE = Set.of(
+        "enfant", "enfants", "adulte", "adultes", "nourrisson", "nourrissons", "effervescent", "effervescents",
+        "effervescente", "effervescentes", "secable", "secables", "generique", "generiques",
+        "solvant", "solvent", "disolvente", "diluant", "matin", "midi", "soir", "nuit", "coucher",
+        "morning", "noon", "evening", "night", "manana", "tarde", "noche");
 
     /** The ingredient words a name writes before its first number, the words for a form left out. */
     private static Set<String> wordsBeforeTheStrength(String name) {
@@ -200,7 +227,7 @@ public final class OrderedDrugIdentity {
         Set<String> ingredients = new java.util.HashSet<>();
         for (String word : generic.split("[\\s+,/()\\-]+")) {
             if (word.isEmpty() || word.chars().anyMatch(Character::isDigit) || NOT_AN_INGREDIENT.contains(word)
-                    || (lessFormWords && OrderedProductForm.isFormWord(word))) {
+                    || (lessFormWords && (OrderedProductForm.isFormWord(word) || NOT_OF_THE_MEDICINE.contains(word)))) {
                 continue;
             }
             String spelled = spellingOfWord(word).replace("th", "t");

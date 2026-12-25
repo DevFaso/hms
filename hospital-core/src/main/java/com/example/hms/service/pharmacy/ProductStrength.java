@@ -134,7 +134,9 @@ public final class ProductStrength {
 
     /** The relation between the strength an order's text states and a catalogue item's. */
     public static Relation compare(String orderText, MedicationCatalogItem item) {
-        return compare(read(orderText), readItem(item));
+        // Review of #1819: an order's text is read less its named pack, as everywhere else: « Paracétamol enfant
+        // 250 mg boîte de 16 », written without an item, matched no lot of 250 mg.
+        return compare(read(withoutItsPack(orderText)), readItem(item));
     }
 
     private static Relation compare(Reading a, Reading b) {
@@ -388,28 +390,116 @@ public final class ProductStrength {
      * raised on it.
      *
      * <ul>
-     *   <li>{@code NOTHING_STATED}: the name states no strength. Nothing to compare.</li>
+     *   <li>{@code NOTHING_STATED}: the name states no strength, or the item records none (it cannot contradict
+     *       the name). Nothing to compare.</li>
      *   <li>{@code SAME}: the item's strength.</li>
      *   <li>{@code CONTRADICTS}: another strength or another form, both read in full: {@link #disagreement} finds
      *       it, and the alert shows both.</li>
      *   <li>{@code NOT_COMPARED}: the name states a strength and nothing says it is the item's: it is not
-     *       understood (« 1.000 mg », « 500 mg 16 cp »), the item's is not, the item records none (« Paracétamol
-     *       1 g » on an item with no strength: nothing says the item is the 1 g), or the two do not compare (an
-     *       amount against a concentration, a combination named by one figure). Never taken for agreement.</li>
+     *       understood (« 1.000 mg », « 40/240/5 », « 1 g 16 cp » on the 500 mg item), the item's is not, or the
+     *       two do not compare. Never taken for agreement.</li>
      * </ul>
+     *
+     * <p>Third review of #1819: {@code SAME} also covers the everyday names the strength alert lets through on
+     * purpose and a linked order has always been read with ({@link #writtenAsTheItemsStrength}): the item's
+     * strength beside a count of the pack, a bare number that is the item's amount, one figure of a combination,
+     * the amount of a concentration. Only here: {@link #read}, the alert and the dose readers are unchanged.
      */
     public enum EditedName { NOTHING_STATED, SAME, CONTRADICTS, NOT_COMPARED }
 
     /** {@link EditedName} of an order's name and the item picked before the name was edited. */
     public static EditedName editedNameOf(String orderName, MedicationCatalogItem item) {
-        if (read(withoutItsPack(orderName)).kind() == Kind.NONE) {
+        if (read(withoutItsPack(orderName)).kind() == Kind.NONE || readItem(item).kind() == Kind.NONE) {
             return EditedName.NOTHING_STATED;
         }
         return switch (compared(orderName, item).relation()) {
             case SAME -> EditedName.SAME;
             case OTHER_STRENGTH, OTHER_FORM -> EditedName.CONTRADICTS;
-            case UNKNOWN -> EditedName.NOT_COMPARED;
+            case UNKNOWN -> writtenAsTheItemsStrength(orderName, item, true)
+                ? EditedName.SAME : EditedName.NOT_COMPARED;
         };
+    }
+
+    /** The words a pack is counted in, after its number: « 16 cp », « 30 comprimés », « 1 flacon ». */
+    private static final String COUNT_WORD = "(?:comprim\\p{L}{1,3}|cps|cpr|cp|tablets?|tabs?|g\\p{L}lules?|capsules?"
+        + "|caps|sachets?|flacons?|ampoules?|suppositoires?|unit\\p{L}{1,2}|doses?)";
+    /**
+     * A count of the pack at the end of a name: « 16 cp », « (16 cp) », « , 16 cp », « x 30 », « x 16 cp »,
+     * « 1 flacon », « plaquette de 10 », or the volume of the bottle, « 60 ml ». Never after a slash (« 1000 mg /
+     * 2 tablets » may be what the amount is per). Bounded at every step, and tried once per position.
+     */
+    private static final Pattern TRAILING_COUNT = Pattern.compile(
+        "(?<![/\\d.,])(?<!/ ) ?[,(]? ?(?:(?<!\\p{L})x ?\\d{1,4}(?: ?" + COUNT_WORD + ")?"
+            + "|\\d{1,4} ?" + COUNT_WORD
+            + "|(?:plaquettes?|blisters?) (?:de |of )?\\d{1,4}(?: ?" + COUNT_WORD + ")?"
+            + "|\\d{1,4} ?(?:ml|cl|l)) ?\\)?$", FLAGS);
+    /** One number with no unit after it, nor a volume or a weight (« 500 ml » is no 500 mg). */
+    private static final Pattern BARE_NUMBER = Pattern.compile(
+        "(?<![\\w.,/])(" + NUMBER + ")(?![\\w.,/%])(?! ?(?:ml|cl|l|kg|g|mg|mcg|ui|iu)(?!\\p{L}))", FLAGS);
+
+    /**
+     * Third review of #1819: a name whose strength the alert does not compare with the item's, and which is
+     * all the same a way of writing the item's own strength. Each was let through on purpose before a pick was
+     * kept through a name edit, and an order linked under such a name has always been read with its item:
+     *
+     * <ul>
+     *   <li>the item's strength, then a count of the pack: « Paracétamol 500 mg 16 cp », « x 30 », « 1 flacon »,
+     *       « plaquette de 10 », « 120 mg/5 ml 60 ml » (not « 1000 mg / 2 tablets »);</li>
+     *   <li>one bare number that is the item's amount: « Paracétamol 500 » on 500 mg;</li>
+     *   <li>one figure that is one of a combination's amounts or their total: « Cotrimoxazole 480 mg » on
+     *       400/80 mg, « 500 mg » on 500/125 mg (the ingredients are judged apart);</li>
+     *   <li>a plain amount that is the amount of the item's concentration, with no word for another form:
+     *       « Amoxicilline 250 mg sirop » on 250 mg/5 mL.</li>
+     * </ul>
+     *
+     * Anything else is not: « 1.000 mg », « Paracétamol 1 g 16 cp » on the 500 mg item, « 40/240/5 ».
+     */
+    private static boolean writtenAsTheItemsStrength(String orderName, MedicationCatalogItem item, boolean withCount) {
+        Value ofItem = readItem(item).value();
+        if (ofItem == null) {
+            return false;
+        }
+        String text = normalize(withoutItsPack(orderName));
+        Value named = read(text).value();
+        if (named != null) {
+            return oneFigureOfTheItems(named, ofItem) || theAmountOfTheItemsConcentration(named, ofItem, orderName, item);
+        }
+        if (ofItem.perUnit() == null && ofItem.amounts().size() == 1) {
+            Matcher bare = BARE_NUMBER.matcher(text);
+            if (bare.find() && everyNumberTakenIn(text, bare.start(1), bare.end(1))
+                    && !AMBIGUOUS.matcher(bare.group(1)).find()) {
+                return number(bare.group(1)).compareTo(ofItem.amounts().get(0)) == 0;
+            }
+        }
+        if (!withCount) {
+            return false;
+        }
+        Matcher count = TRAILING_COUNT.matcher(text);
+        if (!count.find() || count.start() == 0) {
+            return false;
+        }
+        String lessCount = text.substring(0, count.start());
+        return read(lessCount).kind() == Kind.READ
+            && (compared(lessCount, item).relation() == NameRelation.SAME
+                || writtenAsTheItemsStrength(lessCount, item, false));
+    }
+
+    private static boolean oneFigureOfTheItems(Value named, Value ofItem) {
+        if (named.amounts().size() != 1 || ofItem.amounts().size() < 2 || !named.unit().equals(ofItem.unit())
+                || named.perUnit() != null || ofItem.perUnit() != null) {
+            return false;
+        }
+        BigDecimal figure = named.amounts().get(0);
+        BigDecimal total = ofItem.amounts().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        return total.compareTo(figure) == 0 || ofItem.amounts().stream().anyMatch(x -> x.compareTo(figure) == 0);
+    }
+
+    private static boolean theAmountOfTheItemsConcentration(Value named, Value ofItem, String orderName,
+                                                            MedicationCatalogItem item) {
+        return named.perUnit() == null && volume(ofItem.perUnit()) && named.amounts().size() == 1
+            && ofItem.amounts().size() == 1 && named.unit().equals(ofItem.unit())
+            && named.amounts().get(0).compareTo(ofItem.amounts().get(0)) == 0
+            && !OrderedProductForm.contradicts(orderName, item);
     }
 
     /** Whether the item's recorded form (else, with none recorded, its name) says a liquid. */
