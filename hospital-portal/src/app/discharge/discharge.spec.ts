@@ -187,6 +187,27 @@ describe('DischargeComponent — encounter picker label', () => {
     ).toBeFalse();
   });
 
+  it("a nurse's draft is taken over only under a staff record here (review of #1807)", () => {
+    Object.assign(component as unknown as Record<string, unknown>, {
+      staffId: null,
+      assignmentId: null,
+      hospitalId: 'h1',
+      canEditSummaries: true,
+    });
+    component.openEditSummary({
+      id: 's1',
+      patientId: 'p1',
+      encounterId: 'e1',
+      hospitalId: 'h1',
+      dischargingProviderId: 'nurse',
+      assignmentId: 'asg-nurse',
+      dischargeDate: '2026-12-01',
+      editableByCaller: true,
+      writtenByCaller: false,
+    } as DischargeSummary);
+    expect(component.showSummaryModal()).toBeFalse();
+  });
+
   it('finalizes, edits and deletes an own summary with no staff record in the session (review of #1807)', () => {
     const fixture = TestBed.createComponent(DischargeComponent);
     const cmp = fixture.componentInstance;

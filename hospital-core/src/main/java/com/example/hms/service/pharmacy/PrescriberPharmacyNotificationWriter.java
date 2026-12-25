@@ -105,7 +105,7 @@ public class PrescriberPharmacyNotificationWriter {
         }
         NotificationText text = message(prescription, key, event);
         // The service caps the stored French text to the column.
-        notificationService.createNotification(text.key(), text.args(), username, NOTIFICATION_TYPE);
+        notificationService.createNotification(text.key(), text.args(), username, NOTIFICATION_TYPE, prescriptionId);
         return true;
     }
 

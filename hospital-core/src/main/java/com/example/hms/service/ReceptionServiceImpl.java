@@ -1535,9 +1535,9 @@ public class ReceptionServiceImpl implements ReceptionService {
                 && CLINICAL_FLOW_ROLES.contains(assignment.getRole().getCode());
     }
 
-    /** The clinical roles the flow board's endpoint admits. */
+    /** The clinical roles the flow board's endpoint admits (a physician and a surgeon as doctors). */
     private static final java.util.Set<String> CLINICAL_FLOW_ROLES =
-        java.util.Set.of("ROLE_DOCTOR", "ROLE_NURSE", "ROLE_MIDWIFE");
+        java.util.Set.of("ROLE_DOCTOR", "ROLE_PHYSICIAN", "ROLE_SURGEON", "ROLE_NURSE", "ROLE_MIDWIFE");
 
     /** With no record at the hospital, the look-up answers their oldest: it says who they are, not what they are here. */
     private static boolean isOfAnotherHospital(Staff staff, UUID hospitalId) {

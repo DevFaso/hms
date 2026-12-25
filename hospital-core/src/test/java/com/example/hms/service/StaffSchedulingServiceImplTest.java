@@ -853,6 +853,28 @@ class StaffSchedulingServiceImplTest {
         assertThat(over.getEndDate()).isEqualTo(TODAY.minusDays(2));
     }
 
+    /** Review of #1820: the record has moved to another hospital since the leave was asked here. */
+    @Test
+    void approvingTheLeaveOfARecordThatHasMovedTakesThisHospitalsShiftsOnly() {
+        UUID here = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
+        actAt(here);
+        when(roleValidator.getCurrentUserId()).thenReturn(actor);
+        when(roleValidator.isHospitalAdmin(any(), eq(here))).thenReturn(true);
+        when(userRepository.findById(actor)).thenReturn(Optional.of(buildUser(actor, "admin@example.com")));
+        when(leaveRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        com.example.hms.model.StaffLeaveRequest leave = approvedLeave(here, buildUser(UUID.randomUUID(), "a@example.com"),
+            TODAY, TODAY.plusDays(2));
+        leave.setStatus(com.example.hms.enums.StaffLeaveStatus.PENDING);
+        leave.setStaff(buildStaff(UUID.randomUUID(), UUID.randomUUID()));
+
+        service.decideLeave(leave.getId(), new com.example.hms.payload.dto.StaffLeaveDecisionDTO(
+            com.example.hms.enums.StaffLeaveStatus.APPROVED, null), Locale.ENGLISH);
+
+        assertThat(leave.getStatus()).isEqualTo(com.example.hms.enums.StaffLeaveStatus.APPROVED);
+        verify(shiftRepository).findActiveShiftsBetween(leave.getStaff().getId(), here, TODAY, TODAY.plusDays(2));
+    }
+
     private com.example.hms.model.StaffLeaveRequest approvedLeave(UUID hospitalId, com.example.hms.model.User requester,
             LocalDate start, LocalDate end) {
         com.example.hms.model.StaffLeaveRequest leave = com.example.hms.model.StaffLeaveRequest.builder()
