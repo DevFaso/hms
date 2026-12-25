@@ -31,7 +31,7 @@ import {
   LabTestComponent,
 } from '../../services/lab.service';
 import { ToastService } from '../../core/toast.service';
-import { ProfileService } from '../../services/profile.service';
+import { ActingAssignmentService } from '../../shared/acting-assignment/acting-assignment.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { AuthService } from '../../auth/auth.service';
 import { HospitalScopeUrlService } from '../../core/hospital-scope-url.service';
@@ -111,7 +111,10 @@ export class LabResultsComponent implements OnInit {
   private readonly labService = inject(LabService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
-  private readonly profileService = inject(ProfileService);
+  /** R118 M-1: the assignment a result is saved with, read again after a failure. */
+  private readonly assignment = inject(ActingAssignmentService).reader(() =>
+    this.roleContext.effectiveHospitalIdForRequest(),
+  );
   private readonly roleContext = inject(RoleContextService);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
@@ -433,7 +436,9 @@ export class LabResultsComponent implements OnInit {
   private resultableOrders: LabOrderResponse[] = [];
   /** Successful saves invalidate the local new-result picker before its order snapshot refreshes. */
   private readonly ordersWithSavedResults = new Set<string>();
-  private activeAssignmentId = '';
+  private get activeAssignmentId(): string {
+    return this.assignment.id();
+  }
 
   /* ── CRUD signals ── */
   showModal = signal(false);
@@ -475,12 +480,7 @@ export class LabResultsComponent implements OnInit {
       );
       this.orders.set(this.pickableOrders());
     });
-    this.profileService.getAssignments().subscribe({
-      next: (assignments) => {
-        const active = assignments.find((a: { active: boolean }) => a.active);
-        if (active) this.activeAssignmentId = active.id;
-      },
-    });
+    this.assignment.read();
   }
 
   /**
@@ -708,8 +708,14 @@ export class LabResultsComponent implements OnInit {
   submitForm(): void {
     refuseFields(this.host.nativeElement, [], ['lr-orderId']);
     const selectedOrder = this.orders().find((o) => o.id === this.form.labOrderId);
-    this.form.assignmentId = this.activeAssignmentId;
+    this.form.assignmentId = this.assignment.require();
     this.form.patientId = selectedOrder?.patientId ?? this.form.patientId ?? '';
+    if (this.form.labOrderId && this.form.patientId && !this.form.assignmentId) {
+      // R118 M-1: only the assignment is missing (a failed read): it has just been read again,
+      // the form stays as typed, and the user is told to save once more.
+      this.toast.error(this.translate.instant('R118.ASSIGNMENT_NOT_LOADED'));
+      return;
+    }
     const panel = this.isPanelEntry();
     // QA D1095: a test with a unit takes its result in a unit (blank was saved as "0,40").
     if (!panel && !this.form.resultUnit?.trim() && this.selectedTestUnit()) {

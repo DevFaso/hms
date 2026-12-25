@@ -19742,7 +19742,8 @@
   "R118": {
     "START_WITHOUT_TRIAGE": "Start without triage",
     "START_WITHOUT_TRIAGE_TITLE": "Start the consultation without triage?",
-    "START_WITHOUT_TRIAGE_MESSAGE": "This patient has not been triaged: no triage level and no vital signs were recorded for this visit. The consultation starts now and the visit can then be ended and billed."
+    "START_WITHOUT_TRIAGE_MESSAGE": "This patient has not been triaged: no triage level and no vital signs were recorded for this visit. The consultation starts now and the visit can then be ended and billed.",
+    "ASSIGNMENT_NOT_LOADED": "Your assignment at this hospital has not loaded yet. It is being read again: submit once more in a moment. What you typed is kept. If this message stays, check the connection."
   },
   "TREATMENT_DURATION": {
     "HOUR_ONE": "{{count}} hour",

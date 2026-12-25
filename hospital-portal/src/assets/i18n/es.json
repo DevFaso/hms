@@ -19742,7 +19742,8 @@
   "R118": {
     "START_WITHOUT_TRIAGE": "Iniciar sin triaje",
     "START_WITHOUT_TRIAGE_TITLE": "¿Iniciar la consulta sin triaje?",
-    "START_WITHOUT_TRIAGE_MESSAGE": "Este paciente no ha pasado por el triaje: no se registró ningún nivel de triaje ni signos vitales para esta visita. La consulta empieza ahora y la visita podrá después terminarse y facturarse."
+    "START_WITHOUT_TRIAGE_MESSAGE": "Este paciente no ha pasado por el triaje: no se registró ningún nivel de triaje ni signos vitales para esta visita. La consulta empieza ahora y la visita podrá después terminarse y facturarse.",
+    "ASSIGNMENT_NOT_LOADED": "Su asignación en este hospital aún no se ha cargado. Se está leyendo de nuevo: envíe otra vez en un momento. Lo que escribió se conserva. Si este mensaje persiste, compruebe la conexión."
   },
   "TREATMENT_DURATION": {
     "HOUR_ONE": "{{count}} hora",

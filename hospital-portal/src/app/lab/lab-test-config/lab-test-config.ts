@@ -24,7 +24,7 @@ import {
   LabReflexRuleRequest,
 } from '../../services/lab.service';
 import { ToastService } from '../../core/toast.service';
-import { ProfileService } from '../../services/profile.service';
+import { ActingAssignmentService } from '../../shared/acting-assignment/acting-assignment.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { LAB_APPROVAL_QUEUE_ROLES } from '../../core/lab-navigation-access';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
@@ -115,7 +115,10 @@ export class LabTestConfigComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly enumLabels = inject(EnumLabelService);
-  private readonly profileService = inject(ProfileService);
+  /** R118 M-1: the assignment a definition is saved with (optional here), read again after a failure. */
+  private readonly assignment = inject(ActingAssignmentService).reader(() =>
+    this.roleContext.effectiveHospitalIdForRequest(),
+  );
   private readonly roleContext = inject(RoleContextService);
 
   /** GET /lab-reflex-rules backend role list (LAB_DIRECTOR/QUALITY_MANAGER 403 today). */
@@ -229,16 +232,13 @@ export class LabTestConfigComponent implements OnInit {
   editingRuleId = signal<string | null>(null);
   reflexForm = this.emptyReflexForm();
 
-  private activeAssignmentId = '';
+  private get activeAssignmentId(): string {
+    return this.assignment.id();
+  }
 
   ngOnInit(): void {
     this.loadDefinitions();
-    this.profileService.getAssignments().subscribe({
-      next: (assignments) => {
-        const active = assignments.find((a: { active: boolean }) => a.active);
-        if (active) this.activeAssignmentId = active.id;
-      },
-    });
+    this.assignment.read();
   }
 
   emptyDefForm(): LabTestDefinitionRequest {
