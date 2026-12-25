@@ -101,6 +101,8 @@ public class StaffInvitationService {
     static final String MSG_SENT = "staffInvitation.sent";
     static final String MSG_LIMIT_REACHED = "staffInvitation.limitReached";
     static final String MSG_BUSY = "staffInvitation.busy";
+    static final String MSG_ANSWER_BUSY = "staffInvitation.answerBusy";
+    static final String MSG_OTHER_PROFESSION = "staffInvitation.otherProfession";
     static final String MSG_ROLE_NOT_INVITABLE = "staffInvitation.role.notInvitable";
     static final String MSG_NOT_FOUND = "staffInvitation.notFound";
     static final String MSG_SENT_NOT_FOUND = "staffInvitation.sent.notFound";
@@ -266,10 +268,15 @@ public class StaffInvitationService {
         StaffInvitation invitation = openInvitationOfCaller(invitationId, now);
         UUID inviteeId = invitation.getInviteeUserId();
         requireSenderStillAdmin(invitation);
+        // One acceptance of a person at a time, before anything of theirs is read: two roles accepted together would
+        // each find them free.
+        if (!invitations.takeTurn(inviteeId)) {
+            throw new ConflictException(MSG_ANSWER_BUSY);
+        }
         // Asked again: they may have joined the hospital in another profession since the invitation.
         String roleCode = roleRepository.findById(invitation.getRoleId()).map(Role::getCode).orElse(null);
         if (activeInAnotherProfession(inviteeId, invitation.getHospitalId(), roleCode)) {
-            throw new ConflictException(MSG_SENDER_GONE);
+            throw new ConflictException(MSG_OTHER_PROFESSION);
         }
         UUID assignmentId = assignmentService.grantAcceptedStaffInvitation(inviteeId, invitation.getRoleId(),
             invitation.getHospitalId(), invitation.getInvitedByUserId());
@@ -477,10 +484,18 @@ public class StaffInvitationService {
      * specialization, printed on what they sign: a second profession is not added to it by an invitation.
      */
     private boolean activeInAnotherProfession(UUID userId, UUID hospitalId, String roleCode) {
-        return staffRepository.findByUserIdAndHospitalId(userId, hospitalId)
+        boolean byRecord = staffRepository.findByUserIdAndHospitalId(userId, hospitalId)
             .filter(staff -> staff.isActive() && holdsRoleNow(staff))
             .filter(staff -> !sameProfession(staff, roleCode))
             .isPresent();
+        // A role held here that the record is not made for counts as well.
+        return byRecord || assignmentRepository.findByUserId(userId).stream()
+            .filter(row -> Boolean.TRUE.equals(row.getActive()) && row.getHospital() != null
+                && hospitalId.equals(row.getHospital().getId()))
+            .map(row -> bare(roleCodeOf(row)))
+            .filter(held -> !held.isEmpty() && !PATIENT.equals(held) && !held.equals(bare(roleCode)))
+            .map(held -> StaffJobTitles.forRoleCode("ROLE_" + held))
+            .anyMatch(title -> title == null || title != StaffJobTitles.forRoleCode(roleCode));
     }
 
     /** The role the record was made for, or its title: a surgeon registered as a doctor comes back as one. */

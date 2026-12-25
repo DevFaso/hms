@@ -197,7 +197,9 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
         UUID sentBefore = invited();
         pharmacistAtB();
 
-        assertThat(send(doctorOfA, accept(sentBefore)).getStatus()).isEqualTo(409);
+        MockHttpServletResponse refused = send(doctorOfA, accept(sentBefore));
+        assertThat(refused.getStatus()).isEqualTo(409);
+        assertThat(refused.getContentAsString()).contains("avec une autre profession");
         ok(adminOfB, withdraw(sentBefore));
         ok(adminOfB, invitationTo(doctorOfA.user().getUsername()));
 
@@ -465,6 +467,47 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
         assertThat(send(otherAdmin, invitationTo(doctorOfA.user().getUsername())).getStatus())
             .as("answered like any other").isEqualTo(202);
         assertThat(JsonPath.<List<Object>>read(ok(doctorOfA, get("/me/staff-invitations")), "$")).hasSize(1);
+    }
+
+    /** Accepts the two invitations at the same moment: the answers, in order. */
+    private List<Integer> acceptedTogether(UUID one, UUID other) {
+        CountDownLatch together = new CountDownLatch(1);
+        List<CompletableFuture<Integer>> answers = java.util.stream.Stream.of(one, other).map(id ->
+            CompletableFuture.supplyAsync(() -> {
+                try {
+                    together.await(30, TimeUnit.SECONDS);
+                    return send(doctorOfA, accept(id)).getStatus();
+                } catch (Exception failed) {
+                    throw new IllegalStateException(failed);
+                }
+            }, task -> new Thread(task).start())).toList();
+        together.countDown();
+        return answers.stream().map(CompletableFuture::join).toList();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "with a record they had there earlier: {0}")
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    @DisplayName("race: two roles of two professions accepted at once: one is given")
+    void twoProfessionsAcceptedAtOnce(boolean formerRecord) throws Exception {
+        if (formerRecord) {
+            formerRecordAtB("PHARMACIST");
+        }
+        UUID asDoctor = invited();
+        ok(adminOfB, body(post(INVITATIONS), """
+            {"identifier":"%s","roleId":"%s"}
+            """.formatted(doctorOfA.user().getUsername(), roles.findByCode("ROLE_NURSE").orElseThrow().getId())));
+        UUID asNurse = jdbc.queryForObject("SELECT id FROM security.staff_invitations WHERE invitee_user_id = ? AND id <> ?",
+            UUID.class, doctorOfA.user().getId(), asDoctor);
+
+        assertThat(acceptedTogether(asDoctor, asNurse)).containsExactlyInAnyOrder(200, 409);
+
+        assertThat(activeRolesAtB()).isEqualTo(1);
+        UUID left = "PENDING".equals(stored(asDoctor)) ? asDoctor : asNurse;
+        assertThat(send(doctorOfA, accept(left)).getStatus()).as("nor afterwards").isEqualTo(409);
+        String role = jdbc.queryForObject("SELECT r.code FROM security.user_role_hospital_assignment a JOIN security.roles r "
+            + "ON r.id = a.role_id WHERE a.user_id = ? AND a.hospital_id = ? AND a.is_active", String.class,
+            doctorOfA.user().getId(), hospitalB.getId());
+        assertThat(recordAtB()).as("the record is of the role given").containsEntry("job_title", role.substring(5));
     }
 
     @Test
