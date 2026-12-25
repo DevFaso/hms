@@ -155,15 +155,47 @@ describe('WatchDataChecksComponent', () => {
     expect(el.textContent).toContain('WATCH.DATA.NO_HOSPITAL');
   });
 
-  it('shows 50+ and never a bare 50 when a check has more records than it lists', () => {
+  it('counts an invoice that breaks both billing rules as one wrong record', () => {
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', {
       WATCH: { DATA: { SUMMARY: { FOUND_TOO: 'Trouvés : {{ count }}.' } } },
     });
     translate.use('fr');
     const el = show([
-      found({ found: 50, more: true }),
-      found({ check: 'INVOICE_REFUNDED_ABOVE_RECEIVED', found: 1 }),
+      found({ found: 1, hospitals: [{ hospitalId: 'h-1', count: 1, recordIds: ['i-1'] }] }),
+      found({
+        check: 'INVOICE_REFUNDED_ABOVE_RECEIVED',
+        found: 2,
+        hospitals: [{ hospitalId: 'h-1', count: 2, recordIds: ['i-1', 'i-2'] }],
+      }),
+    ]);
+
+    expect(summary(el, 'BILLING')).toBe('Trouvés : 2.');
+    // Each rule still lists what it found.
+    const counts = Array.from(el.querySelectorAll('[data-testid="count"]')).map(
+      (count) => count.textContent,
+    );
+    expect(counts).toEqual(['1', '2']);
+  });
+
+  it('shows 50+ and never a bare 50 when a check has more records than it lists', () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', {
+      WATCH: { DATA: { SUMMARY: { FOUND_TOO: 'Trouvés : {{ count }}.' } } },
+    });
+    translate.use('fr');
+    const fifty = Array.from({ length: 50 }, (_, place) => `i-${place}`);
+    const el = show([
+      found({
+        found: 50,
+        more: true,
+        hospitals: [{ hospitalId: 'h-1', count: 50, recordIds: fifty }],
+      }),
+      found({
+        check: 'INVOICE_REFUNDED_ABOVE_RECEIVED',
+        found: 1,
+        hospitals: [{ hospitalId: 'h-1', count: 1, recordIds: ['i-other'] }],
+      }),
     ]);
 
     expect(summary(el, 'BILLING')).toBe('Trouvés : 51+.');

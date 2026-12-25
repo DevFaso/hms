@@ -62,8 +62,11 @@ public enum WatchDataCheck {
         "a.id, a.hospital.id"),
 
     /**
-     * A second open stay of one patient at one hospital: the later one of each pair, when it was recorded in the period
-     * (V91). The database refuses such a pair (V771) except where that index could not be built.
+     * A second open stay of one patient at one hospital: of each pair, the one recorded later, when it was recorded in
+     * the period (V91). The pair is ranked by when its stays were recorded, the column the period reads, and never by
+     * the admission time: that one can be typed in the past, which would make the stay just recorded the earlier of
+     * the pair and leave the pair unseen. The database refuses such a pair (V771) except where that index could not be
+     * built.
      */
     TWO_OPEN_STAYS(WatchAgentName.STAYS,
         "FROM Admission a WHERE a.createdAt >= :since AND a.status IN (com.example.hms.enums.AdmissionStatus.PENDING, "
@@ -73,8 +76,8 @@ public enum WatchDataCheck {
             + "AND b.id <> a.id AND b.status IN (com.example.hms.enums.AdmissionStatus.PENDING, "
             + "com.example.hms.enums.AdmissionStatus.ACTIVE, com.example.hms.enums.AdmissionStatus.ON_LEAVE, "
             + "com.example.hms.enums.AdmissionStatus.AWAITING_DISCHARGE) "
-            + "AND (b.admissionDateTime < a.admissionDateTime "
-            + "OR (b.admissionDateTime = a.admissionDateTime AND b.id < a.id))) ORDER BY a.createdAt DESC, a.id",
+            + "AND (b.createdAt < a.createdAt OR (b.createdAt = a.createdAt AND b.id < a.id))) "
+            + "ORDER BY a.createdAt DESC, a.id",
         "a.id, a.hospital.id"),
 
     /**

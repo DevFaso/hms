@@ -31,7 +31,7 @@ import { saveResponse } from '../../shared/download-file';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
-import { WatchDataChecksComponent, countOf } from './watch-data-checks';
+import { WatchDataChecksComponent, recordsFound } from './watch-data-checks';
 
 export const WATCH_REFRESH_MS = 5000;
 /** How long one sentence of the agents stays on the graph. */
@@ -211,18 +211,12 @@ export class WatchComponent {
     return agent.partlyUsed ? 'WATCH.STEP.PART_USED' : 'WATCH.STEP.ALL_GOOD';
   }
 
-  /** How many records the agent's data checks found: « 50+ » when a check has more than it lists; null for none. */
+  /** How many distinct records the agent's data checks found: « 50+ » when a check has more than it lists; null for none. */
   private dataFound(agent: WatchAgentName): string | null {
-    const found = (this.overview()?.dataChecks ?? []).filter(
-      (check) => check.agent === agent && check.state === 'FOUND',
+    const found = recordsFound(
+      (this.overview()?.dataChecks ?? []).filter((check) => check.agent === agent),
     );
-    const listed = found.reduce((sum, check) => sum + check.found, 0);
-    return listed
-      ? countOf(
-          listed,
-          found.some((check) => check.more),
-        )
-      : null;
+    return found.count ? found.shown : null;
   }
 
   /** In the order the server lists the functions. */

@@ -33,6 +33,7 @@ One card per agent: the sentence of each check (« what I check »), and what th
 | Checks not run | a check was never read, was read more than 3 rounds ago, could not be read, or checks something switched off on this server: nothing is known |
 
 A check lists 50 records at most. When it has more, every count that includes it reads « 50+ », never a bare 50.
+An agent's total counts each record once: an invoice that breaks both billing rules is one wrong record.
 
 A check line says one of: nothing found, wrong records, not run, could not be run, or « not run: what it checks is
 switched off on this server » (`OFF`). `MESSAGE_NOT_SENT` is `OFF` where `app.patient-notifications.enabled` is
@@ -50,7 +51,7 @@ works », with the same rule for « my requests succeed ».
 | `TRANSFUSED_ABOVE_THE_BAG` | Blood bank | the volume transfused is never above the volume of the bag | transfusions started in the period, index V775 |
 | `QC_ACCEPTED_AGAINST_ITS_OWN_RULE` | Laboratory | an accepted control run is not stored as beyond 3 deviations from its target (`OUTSIDE_3SD`) nor with a Westgard rejection rule (`1_3S`, `2_2S`, `R_4S`, `4_1S`) | runs dated in the period, `idx_qc_events_recorded_at` |
 | `DISCHARGED_BEFORE_ADMITTED` | Stays | a discharged stay's discharge time is not before its admission time | stays recorded in the period, `idx_admissions_created_at_desc` (V91) |
-| `TWO_OPEN_STAYS` | Stays | a patient has one open stay at most at one hospital; the later one of a pair is reported | stays recorded in the period, `idx_admissions_created_at_desc` (V91) |
+| `TWO_OPEN_STAYS` | Stays | a patient has one open stay at most at one hospital; of a pair, the one recorded later is reported (by when it was recorded, not by its admission time, which can be typed in the past) | stays recorded in the period, `idx_admissions_created_at_desc` (V91) |
 | `STOCK_BELOW_ZERO` | Pharmacy | a medicine's stock on hand at a pharmacy is not below zero | no period: a stock that went below zero long ago is still wrong and must stay on the page. The stock summaries (one row per medicine and pharmacy) are read whole |
 | `MESSAGE_NOT_SENT` | Patient messages | a message to a patient is not still waiting more than 15 minutes after it was due. Not read where sending is switched off | messages due in the period, `idx_pnd_dispatch` |
 

@@ -151,16 +151,24 @@ class WatchDataChecksIT {
     void theSecondOpenStayOfAPatientAtOneHospitalIsFound() {
         UUID second = UUID.randomUUID();
         UUID twice = UUID.randomUUID();
+        UUID secondBackdated = UUID.randomUUID();
+        UUID backdated = UUID.randomUUID();
         withoutParents(jdbc -> {
             // V771 refuses the pair; the check is for a database where that index could not be built.
             jdbc.execute("DROP INDEX IF EXISTS public.ux_admissions_one_open_per_patient_hospital");
             admission(jdbc, UUID.randomUUID(), UUID.randomUUID(), "ACTIVE", "now() - interval '2 days'", null);
             admission(jdbc, UUID.randomUUID(), twice, "ACTIVE", "now() - interval '40 days'", null);
+            recordedAt(jdbc, twice, "now() - interval '40 days'");
             admission(jdbc, UUID.randomUUID(), twice, "DISCHARGED", "now() - interval '9 days'",
                 "now() - interval '8 days'");
             admission(jdbc, second, twice, "PENDING", "now() - interval '1 day'", null);
+            // An open stay recorded 30 days ago, then a second one recorded today with an admission time typed 40
+            // days back: the one recorded today is the second of the pair, whatever admission time it carries.
+            admission(jdbc, UUID.randomUUID(), backdated, "ACTIVE", "now() - interval '30 days'", null);
+            recordedAt(jdbc, backdated, "now() - interval '30 days'");
+            admission(jdbc, secondBackdated, backdated, "ACTIVE", "now() - interval '40 days'", null);
 
-            assertThat(found(WatchDataCheck.TWO_OPEN_STAYS)).containsExactly(second);
+            assertThat(found(WatchDataCheck.TWO_OPEN_STAYS)).containsExactlyInAnyOrder(second, secondBackdated);
         });
     }
 
@@ -275,6 +283,11 @@ class WatchDataChecksIT {
             + "actual_discharge_date_time, chief_complaint, acuity_level, admission_type, status, created_at, updated_at) "
             + "VALUES (?, ?, ?, ?, " + admittedAt + ", " + (dischargedAt == null ? "NULL" : dischargedAt)
             + ", 'test', 'LEVEL_3_MAJOR', 'EMERGENCY', ?, now(), now())", id, patient, HOSPITAL, UUID.randomUUID(), status);
+    }
+
+    /** Dates the stays a patient has so far as recorded then: a stay is otherwise recorded now. */
+    private static void recordedAt(JdbcTemplate jdbc, UUID patient, String when) {
+        jdbc.update("UPDATE public.admissions SET created_at = " + when + " WHERE patient_id = ?", patient);
     }
 
     private static void stock(JdbcTemplate jdbc, UUID id, UUID pharmacy, int onHand) {

@@ -690,7 +690,8 @@ class LiquibaseSchemaIT {
     /**
      * V778: the watch agents' data checks read the invoices written in the last days every 5 minutes. The queries are
      * explained as they run, with their order and their cap and with sequential scans allowed, on a table of invoices
-     * most of which are older than the period: ordered by anything but the period, the cap makes PostgreSQL read them all.
+     * most of which are older than the period: the index of V778 is what PostgreSQL then chooses. The SQL is written
+     * here, not taken from the checks: that every check is ordered by its period is {@code WatchDataCheckGuardTest}'s.
      */
     @Test
     void v778RecentlyWrittenInvoicesAreReadThroughAnIndex() throws Exception {

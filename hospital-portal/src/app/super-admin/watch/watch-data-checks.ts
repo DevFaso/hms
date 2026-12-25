@@ -21,6 +21,24 @@ export function countOf(found: number, more: boolean): string {
   return more ? `${found}+` : `${found}`;
 }
 
+/**
+ * How many records the checks of one agent found: a record that breaks two rules is one wrong record, not two.
+ * « 50+ » when a check has more than it lists.
+ */
+export function recordsFound(checks: WatchDataCheckState[]): { count: number; shown: string } {
+  const found = checks.filter((check) => check.state === 'FOUND');
+  const ids = new Set(
+    found.flatMap((check) => check.hospitals.flatMap((hospital) => hospital.recordIds)),
+  );
+  return {
+    count: ids.size,
+    shown: countOf(
+      ids.size,
+      found.some((check) => check.more),
+    ),
+  };
+}
+
 interface AgentCard {
   agent: WatchAgentName;
   summary: DataSummary;
@@ -29,7 +47,7 @@ interface AgentCard {
    * but… » true. An agent nobody used today, or one that follows no request, cannot say it.
    */
   requestsFine: boolean;
-  /** Records found by all its checks: « 50+ » when a check has more than it lists, never a bare 50. */
+  /** Distinct records found by all its checks: « 50+ » when a check has more than it lists, never a bare 50. */
   found: string;
   checks: WatchDataCheckState[];
 }
@@ -56,21 +74,16 @@ export class WatchDataChecksComponent {
     const checks = this.checks();
     return [...new Set(checks.map((check) => check.agent))].map((agent) => {
       const own = checks.filter((check) => check.agent === agent);
-      const found = own
-        .filter((check) => check.state === 'FOUND')
-        .reduce((sum, check) => sum + check.found, 0);
+      const found = recordsFound(own);
       const unknown = own.some((check) => check.state !== 'FOUND' && check.state !== 'CLEAN');
       const followed = this.functions().filter((entry) => entry.agent === agent);
       return {
         agent,
-        summary: this.summaryOf(found, unknown),
+        summary: this.summaryOf(found.count, unknown),
         requestsFine:
           followed.some((entry) => entry.state === 'WORKING') &&
           !followed.some((entry) => entry.state === 'ISSUE' || entry.state === 'CHECKING'),
-        found: countOf(
-          found,
-          own.some((check) => check.state === 'FOUND' && check.more),
-        ),
+        found: found.shown,
         checks: own,
       };
     });

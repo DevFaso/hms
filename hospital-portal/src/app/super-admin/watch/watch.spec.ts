@@ -536,7 +536,13 @@ describe('WatchComponent', () => {
               ranAt: '2026-12-24T10:00:00',
               found: 50,
               more: true,
-              hospitals: [{ hospitalId: 'h-1', count: 50, recordIds: ['q-1'] }],
+              hospitals: [
+                {
+                  hospitalId: 'h-1',
+                  count: 50,
+                  recordIds: Array.from({ length: 50 }, (_, place) => `q-${place}`),
+                },
+              ],
             },
           ],
         }),
