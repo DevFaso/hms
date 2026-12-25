@@ -671,6 +671,9 @@ td:has(> .action-group) {
 }
 .action-group .action-link {
   flex: 0 0 32px;
+  // In the laptop grid a button is as wide as its 32 px column (it was 36 px, over its neighbour).
+  box-sizing: border-box;
+  width: 32px;
   justify-content: center;
 }
 
@@ -713,7 +716,10 @@ td:has(> .action-group) {
       }
     }
   }
-  @media (max-width: desktop-fit.$snug-max) {
+  // Re-check of #1824: none of this may stop where the list still has no room. With the long
+  // rows, one line of buttons and full insets need about 1220 px (1310 with the every-hospital
+  // column), which a screen leaves from 1760 px only (1377 px; 1217 at 1600, 1297 at 1680).
+  @media (max-width: 1759px) {
     .pharmacy-workspace div.data-table > table {
       > thead > tr > th {
         letter-spacing: 0;
@@ -723,7 +729,7 @@ td:has(> .action-group) {
       }
     }
     // The platform's view of every hospital has one column more, « Établissement »: there the
-    // strip keeps its two rows up to 1599 px and the text is a size smaller (863 px, of 897 at
+    // strip keeps its two rows up to 1759 px and the text is a size smaller (863 px, of 897 at
     // 1280 px and of 1057 at 1440 px; on one line it needed 1108 of 1057).
     .pharmacy-workspace div.data-table > table:has(> thead > tr > .col-hospital) {
       .action-group:not(:has(> .btn-primary)) {
@@ -734,6 +740,15 @@ td:has(> .action-group) {
       }
       > tbody > tr > td {
         font-size: 0.8125rem;
+      }
+    }
+  }
+  // Past `snug`, the cells of the list take three quarters of their full inset.
+  @media (min-width: #{desktop-fit.$snug-max + 1px}) and (max-width: 1759px) {
+    .pharmacy-workspace div.data-table > table {
+      > thead > tr > th,
+      > tbody > tr > td {
+        padding-inline: 12px;
       }
     }
   }

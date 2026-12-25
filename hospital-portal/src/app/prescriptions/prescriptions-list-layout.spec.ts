@@ -107,12 +107,12 @@ const VIEWS = ['one hospital', 'every hospital'] as const;
 const SCROLLS: Readonly<Record<(typeof VIEWS)[number], Record<Font, readonly number[]>>> = {
   'one hospital': {
     'the page font': [1024],
-    'a wider font': [1024, 1280, 1366, 1440, 1536],
+    'a wider font': [1024, 1280, 1366, 1440, 1536, 1600, 1680, 1760],
   },
   // One column more, « Établissement »: the platform's view.
   'every hospital': {
     'the page font': [1024],
-    'a wider font': [1024, 1280, 1366, 1440, 1920],
+    'a wider font': [1024, 1280, 1366, 1440, 1760, 1920],
   },
 };
 
@@ -187,7 +187,7 @@ describe('prescription list: every column is on screen at a laptop width (QA r11
   afterEach(() => closeScreens());
 
   for (const view of VIEWS) {
-    for (const screen of [1024, 1280, 1366, 1440, 1536, 1920]) {
+    for (const screen of [1024, 1280, 1366, 1440, 1536, 1600, 1680, 1760, 1920]) {
       for (const font of FONTS) {
         it(`${view}, ${screen} px, ${font}: the prescriber and the status are clear of the actions`, async () => {
           superAdmin.set(view === 'every hospital');
@@ -209,9 +209,11 @@ describe('prescription list: every column is on screen at a laptop width (QA r11
           const boxes = Array.from(strip.querySelectorAll('button')).map((button) =>
             button.getBoundingClientRect(),
           );
+          // No button is wider than its 32 px place, over its neighbour.
+          expect(Math.max(...boxes.map((box) => box.width))).toBeLessThanOrEqual(32.5);
           const tops = [...new Set(boxes.map((box) => Math.round(box.top)))];
           const lefts = [...new Set(boxes.map((box) => Math.round(box.left)))];
-          if (screen >= (view === 'every hospital' ? 1600 : 1440)) {
+          if (screen >= (view === 'every hospital' ? 1760 : 1440)) {
             expect(tops.length).withContext('one line of buttons').toBe(1);
           } else {
             expect(tops.length).withContext('two rows of buttons').toBe(2);

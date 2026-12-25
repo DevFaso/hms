@@ -158,6 +158,8 @@ test('QA r117: the shared rule runs past the 1280 px laptop, and the portal-wide
 // medicine and people's names one line of six buttons covered « Statut » at 1280 px. On a
 // laptop only (a max-width query), the strip may be two ordered rows of three: a fixed grid of
 // three 32 px columns, never `flex-wrap: wrap`, whose last line would be ragged. Nothing else.
+// Re-check of #1824: the every-hospital view, one column more, keeps the grid up to 1759 px;
+// stopped at 1599 px it needed 1310 of the 1217 px a 1600 px screen leaves.
 test('QA r117: a cap on a row of buttons comes with the wrap, and no blanket rule undoes a one-line strip', () => {
   const shared = readFileSync(join(SRC, SHARED), 'utf8');
   assert.match(
@@ -180,7 +182,7 @@ test('QA r117: a cap on a row of buttons comes with the wrap, and no blanket rul
       /\.action-group:not\(:has\(> \.btn-primary\)\) \{\s*@include rx-strip-grid;\s*\}/g,
     ),
   ];
-  assert.equal(uses.length, 2, 'the laptop strip, and the every-hospital view up to 1599 px');
+  assert.equal(uses.length, 2, 'the laptop strip, and the every-hospital view up to 1759 px');
   assert.equal(
     [...prescriptions.matchAll(/@include rx-strip-grid/g)].length,
     uses.length,
@@ -191,10 +193,7 @@ test('QA r117: a cap on a row of buttons comes with the wrap, and no blanket rul
     const query = before.slice(
       Math.max(before.lastIndexOf('@include desktop-fit.compact'), before.lastIndexOf('@media')),
     );
-    assert.match(
-      query,
-      /^(@include desktop-fit\.compact|@media \(max-width: desktop-fit\.\$snug-max\))/,
-    );
+    assert.match(query, /^(@include desktop-fit\.compact|@media \(max-width: 1759px\))/);
   }
   // No wrapping strip: `wrap` is for the inline confirmation alone.
   const wraps = [...prescriptions.matchAll(/\.action-group[^{]*\{[^}]*flex-wrap:\s*wrap/g)];

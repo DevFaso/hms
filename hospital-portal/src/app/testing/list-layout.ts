@@ -16,6 +16,9 @@ export const PAGE_WIDTH: Readonly<Record<number, number>> = {
   1366: 985,
   1440: 1059,
   1536: 1155,
+  1600: 1219,
+  1680: 1299,
+  1760: 1379,
   1920: 1539,
 };
 
