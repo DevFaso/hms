@@ -308,6 +308,7 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
             SELECT (jsonb_populate_record(p, jsonb_build_object('id', ?::text, 'status', 'DRAFT'))).*
             FROM clinical.prescriptions p WHERE p.id = ?
             """, draft, signed);
+        jdbc.update("UPDATE clinical.prescriptions SET status = 'SIGNED' WHERE id = ?", signed);
         jdbc.update("UPDATE security.user_role_hospital_assignment SET is_active = false WHERE user_id = ? AND hospital_id = ?",
             doctorOfA.user().getId(), hospitalB.getId());
 
