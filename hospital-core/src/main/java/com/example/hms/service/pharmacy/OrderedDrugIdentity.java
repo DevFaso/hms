@@ -260,7 +260,8 @@ public final class OrderedDrugIdentity {
             }
             String word = text.substring(i, end);
             i = end;
-            if (word.chars().anyMatch(Character::isDigit) || MEASURES.contains(word) || UNITS_AND_TIES.contains(word)
+            // A number begins with a digit (« 12h », « 5ml »); a word with one inside (« LP12h ») is a word.
+            if (Character.isDigit(word.charAt(0)) || MEASURES.contains(word) || UNITS_AND_TIES.contains(word)
                     || JOINING_WORDS.contains(word) || NOT_AN_INGREDIENT.contains(word)
                     || NOT_OF_THE_MEDICINE.contains(word) || OrderedProductForm.isFormWord(word)) {
                 continue;

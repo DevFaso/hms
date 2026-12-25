@@ -9780,7 +9780,8 @@ class PrescriptionServiceImplTest {
 
         assertThat(request.getMedicationCatalogItemId()).isNull();
         assertThat(request.getMedicationCode()).isNull();
-        r117Link_engineSaw(tablet, false);
+        // Ninth review of #1819: judged against the one item named all the same, as at the signature.
+        r117Link_engineSaw(tablet, true);
     }
 
     /** The one item named is still linked by a name that says nothing against it, with or without a strength. */
@@ -9964,6 +9965,8 @@ class PrescriptionServiceImplTest {
         "Morphine | Comprimé | 10 | mg | Comprimé LP | 10 | mg | Morphine 10 mg libération prolongée",
         "Morphine | Comprimé | 10 | mg | Solution injectable | 10 | mg/mL | Morphine 10 mg intraveineuse",
         "Morphine | Comprimé | 10 | mg | Solution injectable | 10 | mg/mL | Morphine 10 mg I.V.",
+        // Ninth review of #1819: a word with a digit inside is a word, not a number.
+        "Morphine | Comprimé | 10 | mg | Comprimé LP | 10 | mg | Morphine 10 mg LP12h",
     })
     void r117Link_aControlledPickIsNotKeptByAnEverydayReadingWhenTheNameStatesAnotherItem(String generic, String form,
             String strength, String unit, String otherForm, String otherStrength, String otherUnit, String name) {
@@ -10175,6 +10178,49 @@ class PrescriptionServiceImplTest {
                 o.catalogItem() == tablet && !o.productAmbiguous() && "IV".equals(o.route())));
     }
 
+    /**
+     * Ninth review of #1819: an order saved without its item after its pick was given up is judged at the save
+     * as at the signature: the one tablet its name names is its product, so the route alert is raised.
+     */
+    @Test
+    void r117Link_aGivenUpSaveIsJudgedAgainstTheOneItemItsNameNames() {
+        com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_item("Comprimé", "1", "g");
+        PrescriptionRequestDTO request = r117Link_typed("Paracétamol IV 1 g");
+        request.setRoute("IV");
+        request.setCatalogPickGivenUp(true);
+        catalogueHolds(tablet);
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isNull();
+        verify(cdsRuleEngine).evaluateProposedPrescription(eq(patient), eq(hospitalId),
+            org.mockito.ArgumentMatchers.argThat((com.example.hms.cdshooks.rules.CdsRuleEngine.ProposedOrder o) ->
+                o.catalogItem() == tablet && !o.productAmbiguous() && "IV".equals(o.route())));
+    }
+
+    /** The same on the edit of a signed order held for the pharmacist's clarification, which is not signed again. */
+    @Test
+    void r117Link_aGivenUpEditOfAnOrderHeldForClarificationIsJudgedAgainstTheOneItemItsNameNames() {
+        UUID prescriptionId = UUID.randomUUID();
+        com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_item("Comprimé", "1", "g");
+        PrescriptionRequestDTO request = buildRequest();
+        request.setMedicationName("Paracétamol IV 1 g");
+        request.setMedicationCode(null);
+        request.setRoute("IV");
+        request.setCatalogPickGivenUp(true);
+        Prescription existing = r117Link_linkedDraftBeingEdited(prescriptionId, tablet, true);
+        existing.setMedicationName("Paracétamol 1 g Comprimé");
+        existing.setStatus(com.example.hms.enums.PrescriptionStatus.PENDING_CLARIFICATION);
+        when(catalogRepo.findByIdAndHospital_Id(tablet.getId(), hospitalId)).thenReturn(Optional.of(tablet));
+
+        prescriptionService.updatePrescription(prescriptionId, request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isNull();
+        verify(cdsRuleEngine).evaluateProposedPrescription(eq(patient), eq(hospitalId),
+            org.mockito.ArgumentMatchers.argThat((com.example.hms.cdshooks.rules.CdsRuleEngine.ProposedOrder o) ->
+                o.catalogItem() == tablet && !o.productAmbiguous() && "IV".equals(o.route())));
+    }
+
     /** A strength that is read and differs still links the one match, so the alert is raised on it. */
     @Test
     void r117Link_aStrengthThatIsReadAndDiffersStillRaisesTheConflictOnTheOneMatch() {
@@ -10252,8 +10298,9 @@ class PrescriptionServiceImplTest {
 
         assertThat(request.getPickedCatalogItemId()).isNull();
         assertThat(request.getMedicationCatalogItemId()).isNull();
-        // The tablet is kept for the dose limits only: it is not the ordered product.
-        r117Link_engineSaw(tablet, false);
+        // Ninth review of #1819: without its link, the order is still judged against the one item its name
+        // names, as at the signature: its alerts are raised at the save.
+        r117Link_engineSaw(tablet, true);
     }
 
     /** The answer says nothing of an edit that keeps the name: the order keeps its item. */

@@ -1113,21 +1113,30 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         if (named.isEmpty()) {
             return SavedOrderItem.NONE;
         }
-        // Several items named and none linked: nothing says which is the product (applyCatalogPick links the
-        // one a name means when it is saved; an order stored without it was answered « without catalogue item »,
-        // or nothing chose one).
-        if (named.size() > 1) {
-            return new SavedOrderItem(strictestPediatricCeiling(named), true);
-        }
-        // An unlinked order whose name states another strength (or another form) than the one item it names was
-        // written without a catalogue item (applyCatalogPick): that item is kept for the dose limits, it is not
-        // the product. Eighth review of #1819: nothing else makes it another product at signature and at a
-        // renewal's approval; « Paracétamol IV 1 g » stored without its item is still judged against the one
-        // tablet it names, and its route alert is raised.
-        com.example.hms.model.medication.MedicationCatalogItem one = named.get(0);
-        boolean writtenWithoutIt = com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(
-            prescription.getMedicationName(), one) || namedInAnotherForm(prescription.getMedicationName(), one, false);
-        return new SavedOrderItem(one, writtenWithoutIt);
+        com.example.hms.model.medication.MedicationCatalogItem item = named.size() > 1 ? strictestPediatricCeiling(named) : named.get(0);
+        return new SavedOrderItem(item, standsForNoOneProduct(prescription.getMedicationName(), named, item));
+    }
+
+    /**
+     * Whether the item an order without a link is judged against is not its product, only what its dose limits
+     * are read from. One rule for the save, the signature and a renewal's approval (ninth review of #1819: the
+     * save called every order without an item id « ambiguous », so an order whose pick was given up lost the
+     * route alert the signature raises):
+     *
+     * <ul>
+     *   <li>several items named and none linked: nothing says which is the product;</li>
+     *   <li>the one item named, when the name states another strength than its own (the order was written
+     *       without it), or another form read from its strength.</li>
+     * </ul>
+     *
+     * Anything else written beside the one item's name (a route, a count, a word not understood) leaves it the
+     * product, as it always was: its route, strength and dose alerts are raised.
+     */
+    private static boolean standsForNoOneProduct(String name,
+            List<com.example.hms.model.medication.MedicationCatalogItem> named, com.example.hms.model.medication.MedicationCatalogItem item) {
+        return named.size() != 1
+            || com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(name, item)
+            || namedInAnotherForm(name, item, false);
     }
 
     /** The item a saved order is judged against; {@code ambiguous} when it stands for several the name matches. */
@@ -3877,7 +3886,10 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                 request.getTakeHome() != null ? request.getTakeHome() : edited != null && edited.isTakeHome(),
                 // QA R101-02: a typed name that matches several products links none (applyCatalogPick): the
                 // item kept for the dose limits is not the ordered product, and its form is not the order's.
-                catalogItem != null && request.getMedicationCatalogItemId() == null));
+                // Ninth review of #1819: judged by the rule the signature uses (standsForNoOneProduct).
+                catalogItem != null && request.getMedicationCatalogItemId() == null
+                    && standsForNoOneProduct(request.getMedicationName(),
+                        catalogItemsNamed(request.getMedicationName(), hospitalId), catalogItem)));
         if (advisories.isEmpty()) {
             return advisories;
         }
