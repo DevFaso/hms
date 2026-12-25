@@ -829,6 +829,44 @@ describe('PrescriptionsComponent — signing', () => {
         expect(component.form.pickedCatalogItemId).toBeNull();
       });
 
+      it('on an edit, the next save says the pick was given up, so the stored item is not the pick again', () => {
+        component.openEdit({
+          id: 'rx-1',
+          patientId: 'p-1',
+          medicationName: 'Paracétamol 500 mg',
+          medicationCatalogItemId: 'cat-500',
+          status: 'DRAFT',
+        } as never);
+        component.onMedicationNameChange('Paracétamol 500 mg sirop');
+        component.form.frequency = 'q8h';
+        component.form.quantity = 3;
+        prescriptionService.update.and.returnValue(throwError(() => refusal));
+        component.submitForm();
+        expect(prescriptionService.update.calls.mostRecent().args[1]).toEqual(
+          jasmine.objectContaining({ pickedCatalogItemId: 'cat-500' }),
+        );
+        expect(
+          prescriptionService.update.calls.mostRecent().args[1].catalogPickGivenUp,
+        ).toBeFalsy();
+
+        prescriptionService.update.and.returnValue(of({ id: 'rx-1' } as PrescriptionResponse));
+        component.submitForm();
+        const sent = prescriptionService.update.calls.mostRecent().args[1];
+        expect(sent.medicationName).toBe('Paracétamol 500 mg sirop');
+        expect(sent.pickedCatalogItemId ?? null).toBeNull();
+        expect(sent.medicationCatalogItemId ?? null).toBeNull();
+        expect(sent.catalogPickGivenUp).toBeTrue();
+      });
+
+      it('an item picked again takes the answer back', () => {
+        pickThenRename('Paracétamol sirop');
+        saveRefused();
+        expect(component.form.catalogPickGivenUp).toBeTrue();
+        component.catalogOptions.set([tablet]);
+        component.selectCatalogItem('cat-500');
+        expect(component.form.catalogPickGivenUp).toBeUndefined();
+      });
+
       it('saved again, the name goes alone', () => {
         pickThenRename('Paracétamol sirop');
         saveRefused();

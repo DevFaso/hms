@@ -106,6 +106,11 @@ public final class OrderedDrugIdentity {
      * item's own names read the same way; or the name cites a brand whose drug is the item's. Anything else is
      * not known to be the same medicine, and is not: a word this does not know (« enfant », a second ingredient)
      * is never set aside.
+     *
+     * <p>Review of #1819: an ingredient is written after the strength too (« Amoxicilline 500 mg gélule + acide
+     * clavulanique », « Paracétamol 500 mg + codéine »). Whatever follows a joining sign or word after the
+     * strength (+, /, et, and, y, avec) is read as the words before it are: a further ingredient, or a word
+     * not known, and neither is the item's.
      */
     public static boolean namesTheSameIngredients(String typedName, MedicationCatalogItem item) {
         if (item == null || typedName == null || typedName.isBlank()) {
@@ -120,8 +125,12 @@ public final class OrderedDrugIdentity {
                 return true;
             }
         }
-        return citedBrandIsThisDrug(typedName, item);
+        return citedBrandIsThisDrug(typedName, item) && wordsJoinedAfterTheStrength(typedName).isEmpty();
     }
+
+    private static final Set<String> JOINING_WORDS = Set.of("et", "and", "y", "avec", "with", "con");
+    /** What a concentration is per, after a slash: no ingredient. */
+    private static final Set<String> MEASURES = Set.of("ml", "l", "cl", "g", "kg", "mg", "dose", "h", "j", "jour");
 
     /** The ingredient words a name writes before its first number, the words for a form left out. */
     private static Set<String> wordsBeforeTheStrength(String name) {
@@ -133,7 +142,57 @@ public final class OrderedDrugIdentity {
         while (digit < text.length() && !Character.isDigit(text.charAt(digit))) {
             digit++;
         }
-        return ingredientsOf(text.substring(0, digit), true);
+        Set<String> words = new java.util.HashSet<>(ingredientsOf(text.substring(0, digit), true));
+        words.addAll(wordsJoinedAfterTheStrength(text.substring(digit)));
+        return words;
+    }
+
+    /**
+     * The words a text writes after the first joining sign or word that follows its strength; empty when it
+     * writes none there. A slash before a number or a measure (« /5 ml », « /dose ») is what the strength is per,
+     * and joins no ingredient; after a plus or a joining word, every word to the end is read. Read once, with no
+     * pattern.
+     */
+    private static Set<String> wordsJoinedAfterTheStrength(String name) {
+        if (name == null) {
+            return Set.of();
+        }
+        String text = DrugClassAllergy.normalize(ProductStrength.withoutItsPack(name));
+        int from = 0;
+        while (from < text.length() && !Character.isDigit(text.charAt(from))) {
+            from++;
+        }
+        Set<String> joined = new java.util.HashSet<>();
+        // 0: nothing joins what follows; 1: a slash does, until a number or a measure; 2: a plus or a word does.
+        int join = 0;
+        int i = from;
+        while (i < text.length()) {
+            char c = text.charAt(i);
+            if (!Character.isLetterOrDigit(c)) {
+                if (c == '+') {
+                    join = 2;
+                } else if (c == '/' && join != 2) {
+                    join = 1;
+                }
+                i++;
+                continue;
+            }
+            int end = i;
+            while (end < text.length() && Character.isLetterOrDigit(text.charAt(end))) {
+                end++;
+            }
+            String word = text.substring(i, end);
+            i = end;
+            boolean amount = word.chars().anyMatch(Character::isDigit) || MEASURES.contains(word);
+            if (JOINING_WORDS.contains(word)) {
+                join = 2;
+            } else if (amount && join == 1) {
+                join = 0;
+            } else if (!amount && join != 0) {
+                joined.addAll(ingredientsOf(word, true));
+            }
+        }
+        return joined;
     }
 
     private static Set<String> ingredientsOf(String genericName, boolean lessFormWords) {

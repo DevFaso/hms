@@ -2218,7 +2218,9 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                                               UUID hospitalId, boolean sameDrugEdit) {
         UUID linked = existing.getMedicationCatalogItemId();
         if (linked == null || sameDrugEdit || request.getMedicationCatalogItemId() != null
-                || request.getPickedCatalogItemId() != null || medicationCatalogItemRepository == null) {
+                || request.getPickedCatalogItemId() != null || medicationCatalogItemRepository == null
+                // The prescriber saw the refusal on this item and saves the order from its name.
+                || Boolean.TRUE.equals(request.getCatalogPickGivenUp())) {
             return;
         }
         medicationCatalogItemRepository.findByIdAndHospital_Id(linked, hospitalId)
@@ -4147,7 +4149,22 @@ public class PrescriptionServiceImpl implements PrescriptionService {
     private static boolean namedInAnotherForm(String name, com.example.hms.model.medication.MedicationCatalogItem item) {
         return !item.isControlled() && (com.example.hms.service.pharmacy.ProductStrength.relationOf(name, item)
             == com.example.hms.service.pharmacy.ProductStrength.NameRelation.OTHER_FORM
-            || com.example.hms.service.pharmacy.OrderedProductForm.contradicts(name, item));
+            || com.example.hms.service.pharmacy.OrderedProductForm.contradicts(name, item)
+            || notKnownToBeTheProduct(name, item));
+    }
+
+    /**
+     * Review of #1819: the one item a name names is not linked on its own either when the name lists other
+     * ingredients than the item's (« Paracétamol/caféine 500/65 mg » on the Paracétamol item), or states a
+     * strength nothing says is the item's (« Paracétamol 1.000 mg »; « Paracétamol 1 g » on an item that
+     * records no strength). A pick refused for it and then given up was linked again by the name alone, with no
+     * alert, and the pharmacy handed the item over. The order is written without an item, the item kept for
+     * the dose limits only.
+     */
+    private static boolean notKnownToBeTheProduct(String name, com.example.hms.model.medication.MedicationCatalogItem item) {
+        return !com.example.hms.service.pharmacy.OrderedDrugIdentity.namesTheSameIngredients(name, item)
+            || com.example.hms.service.pharmacy.ProductStrength.editedNameOf(name, item)
+                == com.example.hms.service.pharmacy.ProductStrength.EditedName.NOT_COMPARED;
     }
 
     /** The answer to the strength alert that writes the order without a catalogue item. */

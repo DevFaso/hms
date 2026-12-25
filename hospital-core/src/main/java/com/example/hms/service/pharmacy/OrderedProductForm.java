@@ -30,6 +30,8 @@ public final class OrderedProductForm {
 
     private static final Set<Kind> ANY_LIQUID = EnumSet.of(Kind.ORAL_LIQUID, Kind.INJECTABLE, Kind.DROPS);
     private static final Set<Kind> DROPS_OR_BY_MOUTH = EnumSet.of(Kind.DROPS, Kind.ORAL_LIQUID);
+    /** A powder is also what an injection is made from: « Ceftriaxone 1 g injectable » on a « Poudre » item. */
+    private static final Set<Kind> POWDER_OR_INJECTED = EnumSet.of(Kind.POWDER, Kind.INJECTABLE);
 
     /** A word that begins this way is a word for a form. Long stems only: a short one begins medicine names. */
     private static final List<Map.Entry<String, Set<Kind>>> STEMS = List.of(
@@ -92,12 +94,12 @@ public final class OrderedProductForm {
         Map.entry("lotion", EnumSet.of(Kind.ON_THE_SKIN)),
         Map.entry("sachet", EnumSet.of(Kind.POWDER)),
         Map.entry("sachets", EnumSet.of(Kind.POWDER)),
-        Map.entry("poudre", EnumSet.of(Kind.POWDER)),
-        Map.entry("poudres", EnumSet.of(Kind.POWDER)),
-        Map.entry("powder", EnumSet.of(Kind.POWDER)),
-        Map.entry("powders", EnumSet.of(Kind.POWDER)),
-        Map.entry("polvo", EnumSet.of(Kind.POWDER)),
-        Map.entry("polvos", EnumSet.of(Kind.POWDER)));
+        Map.entry("poudre", POWDER_OR_INJECTED),
+        Map.entry("poudres", POWDER_OR_INJECTED),
+        Map.entry("powder", POWDER_OR_INJECTED),
+        Map.entry("powders", POWDER_OR_INJECTED),
+        Map.entry("polvo", POWDER_OR_INJECTED),
+        Map.entry("polvos", POWDER_OR_INJECTED));
 
     /**
      * Whether the name says a form the item is not: both say one, and no kind of product is both. The item's

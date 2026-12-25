@@ -295,7 +295,9 @@ class OrderedStrengthAgreementRuleTest {
     @ParameterizedTest(name = "\"{0}\" on [{1} {2}]: {3}")
     @CsvSource(nullValues = "-", delimiter = '|', value = {
         "Paracétamol                       | 500    | mg | NOTHING_STATED",
-        "Paracétamol 500 mg                | -      | -  | NOTHING_STATED",
+        // Review of #1819: an item that records no strength is not known to be the one the name states.
+        "Paracétamol 500 mg                | -      | -  | NOT_COMPARED",
+        "Paracétamol                       | -      | -  | NOTHING_STATED",
         "Paracétamol 0,5 g                 | 500    | mg | SAME",
         "Paracétamol 1 g                   | 500    | mg | CONTRADICTS",
         "Paracétamol 1.000 mg              | 500    | mg | NOT_COMPARED",

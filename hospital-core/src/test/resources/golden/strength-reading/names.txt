@@ -189,3 +189,7 @@ Artéméther-luméfantrine 40/240
 Artéméther-luméfantrine 120/20
 Artéméther-luméfantrine 120/20 mg
 Artéméther-luméfantrine 20 mg/120 mg
+# Second review of #1819: an ingredient written after the strength.
+Amoxicilline 500 mg Gélule + acide clavulanique
+Paracétamol 500 mg + codéine
+Paracétamol 500 mg/codéine 30 mg

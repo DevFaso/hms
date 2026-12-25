@@ -317,6 +317,8 @@ export interface PrescriptionRequest {
    * new pick, or « prescribe without a catalogue item » ends it.
    */
   pickedCatalogItemId?: string | null;
+  /** The prescriber saw the refusal on the pick and saves the order from its name (an edit keeps no stored item). */
+  catalogPickGivenUp?: boolean;
   /** QA D757: the order goes home with the patient; every other stay order ends at discharge. */
   takeHome?: boolean;
   /**

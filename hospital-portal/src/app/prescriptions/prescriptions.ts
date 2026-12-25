@@ -1102,6 +1102,7 @@ export class PrescriptionsComponent implements OnInit {
     this.form.medicationName = this.catalogLabel(picked);
     this.form.medicationCatalogItemId = picked.id;
     this.form.pickedCatalogItemId = null;
+    this.form.catalogPickGivenUp = undefined;
     // QA R101-02: the route starts from the product (its recorded route, else its form), never on PO
     // for an injectable; an incompatible current route is cleared (review of #1671).
     this.form.route = defaultRouteForProduct(picked.form, picked.route, this.form.route);
@@ -1741,6 +1742,9 @@ export class PrescriptionsComponent implements OnInit {
           // picked again. Never dropped without this.
           if (this.pickRefused(err)) {
             this.form.pickedCatalogItemId = null;
+            // Said to the server on the next save: on an edit it would otherwise take the stored
+            // order's item for the pick again, and refuse the same save for ever.
+            this.form.catalogPickGivenUp = true;
             reason = `${reason} ${this.translate.instant('PRESCRIPTIONS.PICK_NO_LONGER_ON_ORDER')}`;
           }
           this.formError.set(reason);

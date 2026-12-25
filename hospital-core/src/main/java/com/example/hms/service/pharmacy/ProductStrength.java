@@ -388,20 +388,21 @@ public final class ProductStrength {
      * raised on it.
      *
      * <ul>
-     *   <li>{@code NOTHING_STATED}: the name states no strength, or the item states none. Nothing to compare.</li>
+     *   <li>{@code NOTHING_STATED}: the name states no strength. Nothing to compare.</li>
      *   <li>{@code SAME}: the item's strength.</li>
      *   <li>{@code CONTRADICTS}: another strength or another form, both read in full: {@link #disagreement} finds
      *       it, and the alert shows both.</li>
      *   <li>{@code NOT_COMPARED}: the name states a strength and nothing says it is the item's: it is not
-     *       understood (« 1.000 mg », « 500 mg 16 cp »), the item's is not, or the two do not compare (an amount
-     *       against a concentration, a combination named by one figure). Never taken for agreement.</li>
+     *       understood (« 1.000 mg », « 500 mg 16 cp »), the item's is not, the item records none (« Paracétamol
+     *       1 g » on an item with no strength: nothing says the item is the 1 g), or the two do not compare (an
+     *       amount against a concentration, a combination named by one figure). Never taken for agreement.</li>
      * </ul>
      */
     public enum EditedName { NOTHING_STATED, SAME, CONTRADICTS, NOT_COMPARED }
 
     /** {@link EditedName} of an order's name and the item picked before the name was edited. */
     public static EditedName editedNameOf(String orderName, MedicationCatalogItem item) {
-        if (read(withoutItsPack(orderName)).kind() == Kind.NONE || readItem(item).kind() == Kind.NONE) {
+        if (read(withoutItsPack(orderName)).kind() == Kind.NONE) {
             return EditedName.NOTHING_STATED;
         }
         return switch (compared(orderName, item).relation()) {

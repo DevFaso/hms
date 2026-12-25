@@ -84,6 +84,14 @@ public class PrescriptionRequestDTO {
      */
     private UUID pickedCatalogItemId;
 
+    /**
+     * Review of #1819: the prescriber was shown the refusal on {@link #pickedCatalogItemId} and saves the order
+     * from its name. On an edit, the item the stored order carries is then not taken for the pick again (the
+     * same refusal would return for ever): the order is resolved by its name, as a client that never knew the
+     * pick would have it. Says nothing on a request that states an item or a pick.
+     */
+    private Boolean catalogPickGivenUp;
+
     @Size(max = 100)
     private String dosage;
 
