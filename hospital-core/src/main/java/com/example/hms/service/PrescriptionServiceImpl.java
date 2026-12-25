@@ -4149,6 +4149,15 @@ public class PrescriptionServiceImpl implements PrescriptionService {
     private static boolean editedNameAgreesWith(String name,
             com.example.hms.model.medication.MedicationCatalogItem picked,
             List<com.example.hms.model.medication.MedicationCatalogItem> named) {
+        boolean controlled = picked.isControlled() || named.stream()
+            .anyMatch(com.example.hms.model.medication.MedicationCatalogItem::isControlled);
+        // Twelfth review of #1819, the rule for controlled medicines: a name edited after the pick that matches
+        // several items, one of them (or the pick) controlled, never keeps the pick. No comparison with the
+        // neighbours decides it (« sulfate » or a missing form made a neighbour look like another product): the
+        // exact item is asked for, as it always was.
+        if (controlled && named.size() > 1) {
+            return false;
+        }
         if (com.example.hms.service.pharmacy.OrderedDrugIdentity.contradicts(name, picked)
                 || !com.example.hms.service.pharmacy.OrderedDrugIdentity.namesTheSameIngredients(name, picked)
                 || com.example.hms.service.pharmacy.OrderedProductForm.contradicts(name, picked)) {
@@ -4162,8 +4171,6 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         if (!com.example.hms.service.pharmacy.OrderedDrugIdentity.everyWordIsOfThePick(name, picked, strengthRead)) {
             return false;
         }
-        boolean controlled = picked.isControlled() || named.stream()
-            .anyMatch(com.example.hms.model.medication.MedicationCatalogItem::isControlled);
         boolean theOnlyOneNamed = named.size() == 1 && picked.getId() != null
             && picked.getId().equals(named.get(0).getId());
         boolean agrees = switch (stated) {

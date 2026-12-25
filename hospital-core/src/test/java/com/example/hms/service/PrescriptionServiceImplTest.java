@@ -9653,21 +9653,24 @@ class PrescriptionServiceImplTest {
             .isInstanceOf(BusinessException.class).hasMessageContaining("controlled");
     }
 
-    /** A controlled item among those named: the pick stays, no other item is read from the name. */
+    /**
+     * Twelfth review of #1819: a controlled item among those named never keeps a pick on an edited name, even
+     * when the name only states another strength than the pick's: the exact item is asked for, as it always was.
+     */
     @Test
-    void r117Link_aPickAmongControlledItemsIsKeptAndNoOtherItemIsReadFromTheName() {
+    void r117Link_aPickAmongControlledItemsIsNotKeptOnAnEditedName() {
         com.example.hms.model.medication.MedicationCatalogItem picked = r117Link_tablet500();
         com.example.hms.model.medication.MedicationCatalogItem controlled = r117Link_item("Comprimé", "1", "g");
         controlled.setControlled(true);
         PrescriptionRequestDTO request = r117Link_typed("Paracétamol 1 g comprimé");
+        r117Link_withAQuantity(request);
         r117Link_picked(request, picked);
         catalogueHolds(picked, controlled);
 
-        prescriptionService.createPrescription(request, Locale.ENGLISH);
-
-        // Not refused as an ambiguous name (an item was picked), and not moved to the controlled 1 g item.
-        assertThat(request.getMedicationCatalogItemId()).isEqualTo(picked.getId());
-        r117Link_engineSaw(picked, true);
+        assertThatThrownBy(() -> prescriptionService.createPrescription(request, Locale.ENGLISH))
+            .isInstanceOf(BusinessException.class).hasMessageContaining("Several catalogue items match");
+        assertThat(request.getMedicationCatalogItemId()).isNull();
+        verify(prescriptionRepository, never()).save(any());
     }
 
     /** Review of #1819 (M1): another medicine typed over a pick is refused; the pick is not dropped without a word. */
@@ -9996,6 +9999,10 @@ class PrescriptionServiceImplTest {
         // A form word that is another item's own.
         "Morphine | Injectable SC | 10 | mg | Injectable IV | 10 | mg | Morphine 10 mg IV",
         "Morphine | Injectable | 10 | mg | Solution buvable | 10 | mg | Morphine 10 mg solution",
+        // Twelfth review of #1819: a controlled item among several never keeps a pick on an edited name, even
+        // the label of the pick with the word that sets it apart.
+        "Morphine | Comprimé LP | 10 | mg | Comprimé | 10 | mg | Morphine 10 mg Comprimé LP",
+        "Morphine | Comprimé | 10 | mg | Comprimé | 30 | mg | Morphine 30 mg Comprimé",
     })
     void r117Link_aControlledPickIsNotKeptByAnEverydayReadingWhenTheNameStatesAnotherItem(String generic, String form,
             String strength, String unit, String otherForm, String otherStrength, String otherUnit, String name) {
@@ -10004,11 +10011,12 @@ class PrescriptionServiceImplTest {
         com.example.hms.model.medication.MedicationCatalogItem other = r117Link_itemOf(generic, otherForm, otherStrength, otherUnit);
         other.setControlled(true);
         PrescriptionRequestDTO request = r117Link_typed(name);
+        r117Link_withAQuantity(request); // so that the refusal is the ambiguity's, never the missing quantity's
         r117Link_picked(request, picked);
         catalogueHolds(picked, other);
 
         assertThatThrownBy(() -> prescriptionService.createPrescription(request, Locale.ENGLISH))
-            .isInstanceOf(BusinessException.class).hasMessageContaining("controlled");
+            .isInstanceOf(BusinessException.class).hasMessageContaining("Several catalogue items match");
         assertThat(request.getMedicationCatalogItemId()).isNull();
         verify(prescriptionRepository, never()).save(any());
     }
@@ -10280,32 +10288,52 @@ class PrescriptionServiceImplTest {
         com.example.hms.model.medication.MedicationCatalogItem plain = r117Link_itemOf("Morphine", "Comprimé", "10", "mg");
         plain.setControlled(true);
         PrescriptionRequestDTO request = r117Link_typed("Morphine 10 mg");
+        r117Link_withAQuantity(request); // the refusal proved is the ambiguity's, not the missing quantity's
         r117Link_picked(request, lp);
         catalogueHolds(lp, plain);
 
         assertThatThrownBy(() -> prescriptionService.createPrescription(request, Locale.ENGLISH))
-            .isInstanceOf(BusinessException.class).hasMessageContaining("controlled");
+            .isInstanceOf(BusinessException.class).hasMessageContaining("Several catalogue items match");
+        assertThat(request.getMedicationCatalogItemId()).isNull();
         verify(prescriptionRepository, never()).save(any());
     }
 
-    /** The label of the LP item, with the word that sets it apart, stays on it beside the plain tablet. */
-    @Test
-    void r117Link_theLabelOfTheLpItemStaysOnItBesideThePlainTablet() {
-        com.example.hms.model.medication.MedicationCatalogItem lp = r117Link_itemOf("Morphine", "Comprimé LP", "10", "mg");
-        lp.setControlled(true);
-        com.example.hms.model.medication.MedicationCatalogItem plain = r117Link_itemOf("Morphine", "Comprimé", "10", "mg");
-        plain.setControlled(true);
-        PrescriptionRequestDTO request = r117Link_typed("Morphine 10 mg Comprimé LP");
+    /** A controlled order states its quantity: with one on the order, a refusal met is not the missing quantity's. */
+    private void r117Link_withAQuantity(PrescriptionRequestDTO request) {
         Prescription order = mappedOrder();
-        order.setQuantity(java.math.BigDecimal.TEN); // a controlled order states its quantity
+        order.setQuantity(java.math.BigDecimal.TEN);
         stubCreateContext(request, order);
-        r117Link_picked(request, lp);
-        catalogueHolds(lp, plain);
+    }
 
-        prescriptionService.createPrescription(request, Locale.ENGLISH);
+    /**
+     * Twelfth review of #1819: the neighbour is recorded under a shorter name, with no form, with no strength,
+     * or only at another strength, so that no comparison finds it « as good »: the rule does not compare.
+     */
+    @ParameterizedTest(name = "controlled {0} [{1} {2} mg] picked beside {3} [{4} {5} {6}], renamed \"{7}\": pick the exact item")
+    @org.junit.jupiter.params.provider.CsvSource(nullValues = "-", delimiter = '|', value = {
+        "Morphine sulfate | Comprimé LP | 10 | Morphine | Comprimé | 10 | mg | Morphine sulfate 10 mg Comprimé",
+        "Morphine sulfate | Comprimé LP | 10 | Morphine | Comprimé | 10 | mg | Morphine sulfate 10 mg",
+        "Tramadol chlorhydrate | Gélule LP | 100 | Tramadol | Gélule | 100 | mg | Tramadol chlorhydrate 100 mg gélule",
+        "Morphine sulfate | Comprimé LP | 10 | Morphine | - | 10 | mg | Morphine sulfate 10 mg Comprimé",
+        "Morphine sulfate | Comprimé LP | 10 | Morphine | Comprimé | - | - | Morphine sulfate 10 mg Comprimé",
+        "Morphine sulfate | Comprimé LP | 10 | Morphine | Comprimé | 10 | - | Morphine sulfate 10 mg Comprimé",
+        "Morphine sulfate | Comprimé LP | 10 | Morphine | Comprimé | 30 | mg | Morphine sulfate 10 mg Comprimé",
+    })
+    void r117Link_aControlledPickAmongSeveralIsNeverKeptOnAnEditedName(String generic, String form, String strength,
+            String otherGeneric, String otherForm, String otherStrength, String otherUnit, String name) {
+        com.example.hms.model.medication.MedicationCatalogItem picked = r117Link_itemOf(generic, form, strength, "mg");
+        picked.setControlled(true);
+        com.example.hms.model.medication.MedicationCatalogItem other = r117Link_itemOf(otherGeneric, otherForm, otherStrength, otherUnit);
+        other.setControlled(true);
+        PrescriptionRequestDTO request = r117Link_typed(name);
+        r117Link_withAQuantity(request);
+        r117Link_picked(request, picked);
+        catalogueHolds(picked, other);
 
-        assertThat(request.getMedicationCatalogItemId()).isEqualTo(lp.getId());
-        r117Link_engineSaw(lp, true);
+        assertThatThrownBy(() -> prescriptionService.createPrescription(request, Locale.ENGLISH))
+            .isInstanceOf(BusinessException.class).hasMessageContaining("Several catalogue items match");
+        assertThat(request.getMedicationCatalogItemId()).isNull();
+        verify(prescriptionRepository, never()).save(any());
     }
 
     /**
