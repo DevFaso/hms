@@ -69,6 +69,26 @@ class CounterSalePaperPrescriptionTest {
     }
 
     @Test
+    @DisplayName("Review of #1812: a blank character Unicode calls a letter (the Hangul fillers) is no prescriber")
+    void blankLettersAreNotAPrescriber() {
+        for (String blank : new String[] {"\u3164", "\uFFA0", "\u115F", "\u1160", "\u17B4\u17B5", "\u2800",
+            "\u3164\u200B\u3164"}) {
+            assertThatThrownBy(() -> CounterSalePaperPrescription.of(request(blank, TODAY, null), TODAY))
+                .as("prescriber made of %s", blank.codePoints().mapToObj(Integer::toHexString).toList())
+                .isInstanceOfSatisfying(FieldBusinessException.class, refused -> {
+                    assertThat(refused.getField()).isEqualTo("paperPrescriberName");
+                    assertThat(refused.getMessageKey())
+                        .isEqualTo("pharmacy.sale.paperPrescription.prescriberRequired");
+                });
+        }
+        // A reference made of them is no reference; a real Hangul name, or a name holding a filler, is a name.
+        assertThat(CounterSalePaperPrescription.of(request("\uAE40 \uBBFC\uC900", TODAY, "\u3164"), TODAY))
+            .isEqualTo(new CounterSalePaperPrescription("\uAE40 \uBBFC\uC900", TODAY, null));
+        assertThat(CounterSalePaperPrescription.of(request("Dr\u3164Exemple", TODAY, null), TODAY))
+            .isEqualTo(new CounterSalePaperPrescription("Dr\u3164Exemple", TODAY, null));
+    }
+
+    @Test
     @DisplayName("the prescriber and the reference are kept trimmed; the reference is optional; today's date is accepted")
     void statedPrescriptionIsKeptTrimmed() {
         assertThat(CounterSalePaperPrescription.of(request("  Dr Exemple ", TODAY, " CSPS 12 "), TODAY))

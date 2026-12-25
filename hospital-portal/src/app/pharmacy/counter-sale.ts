@@ -103,7 +103,9 @@ const SALE_FIELD_BY_KEY: Readonly<Record<string, string>> = {
  */
 function visibleText(value: string): string {
   const text = value.trim();
-  return /[\p{L}\p{N}]/u.test(text) ? text : '';
+  // Unicode calls a few blank characters letters (the Hangul fillers); the blank Braille pattern draws nothing.
+  const drawn = text.replace(/[\p{Default_Ignorable_Code_Point}\u2800]/gu, '');
+  return /[\p{L}\p{N}]/u.test(drawn) ? text : '';
 }
 
 /** One basket line, as the pharmacist edits it. */

@@ -780,5 +780,23 @@ describe('CounterSaleComponent', () => {
       expect(sentRequest().paperPrescriberName).toBe('Dr Exem\u200Bple');
       expect('paperPrescriberReference' in sentRequest()).toBeFalse();
     });
+
+    it('reads a prescriber made only of blank characters Unicode calls letters as missing', () => {
+      add('inv-war');
+      component.paperPrescriptionDate = '2026-12-20';
+      for (const blank of ['\u3164', '\uFFA0', '\u115F', '\u1160', '\u17B4\u17B5', '\u2800']) {
+        component.paperPrescriberName = blank;
+        component.submit();
+        expect(sales.createSale)
+          .withContext(blank.codePointAt(0)!.toString(16))
+          .not.toHaveBeenCalled();
+      }
+
+      component.paperPrescriberName = '\uAE40 \uBBFC\uC900';
+      component.paperPrescriberReference = '\u3164';
+      component.submit();
+      expect(sentRequest().paperPrescriberName).toBe('\uAE40 \uBBFC\uC900');
+      expect('paperPrescriberReference' in sentRequest()).toBeFalse();
+    });
   });
 });

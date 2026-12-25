@@ -83,9 +83,25 @@ record CounterSalePaperPrescription(String prescriberName, LocalDate prescriptio
      */
     private static String text(String value) {
         String trimmed = ClinicalOverrideReason.trim(value);
-        if (trimmed == null || trimmed.codePoints().noneMatch(Character::isLetterOrDigit)) {
+        if (trimmed == null || trimmed.codePoints().noneMatch(CounterSalePaperPrescription::readable)) {
             return null;
         }
         return trimmed;
+    }
+
+    /**
+     * A letter or a digit somebody can read. Unicode classes a few blank characters as letters (the Hangul
+     * fillers) and keeps others that draw nothing (the Khmer inherent vowels, the blank Braille pattern): a name
+     * made of them alone is still no name.
+     */
+    private static boolean readable(int codePoint) {
+        return Character.isLetterOrDigit(codePoint) && !drawsNothing(codePoint);
+    }
+
+    private static boolean drawsNothing(int codePoint) {
+        return switch (codePoint) {
+            case 0x115F, 0x1160, 0x3164, 0xFFA0, 0x17B4, 0x17B5, 0x2800 -> true;
+            default -> false;
+        };
     }
 }
