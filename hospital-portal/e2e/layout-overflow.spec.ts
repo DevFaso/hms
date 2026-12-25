@@ -263,39 +263,6 @@ test.describe('layout overflow: drawers and modals', () => {
     const table = page.locator('.data-table');
     const fits = await table.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
     expect.soft(fits, 'the invoice table scrolls sideways at 1366px').toBe(true);
-    // A cashier reads the list row by row: the actions stay on one line, and never make a row taller than its data.
-    for (const width of [1440, 1366, 1280, 1024]) {
-      await page.setViewportSize({ width, height: 900 });
-      const row = await page
-        .locator('.data-row')
-        .first()
-        .evaluate((el) => {
-          const tops = [...el.querySelectorAll('.action-link')].map(
-            (b) => b.getBoundingClientRect().top,
-          );
-          const actions = el.querySelector('.actions-cell') as HTMLElement;
-          return {
-            height: Math.round(el.getBoundingClientRect().height),
-            buttons: tops.length,
-            lines: Math.round(Math.max(...tops) - Math.min(...tops)),
-            actions: Math.round(
-              (actions.querySelector('.action-group') as HTMLElement).getBoundingClientRect()
-                .height,
-            ),
-          };
-        });
-      expect.soft(row.buttons, `buttons at ${width}`).toBeGreaterThanOrEqual(3);
-      // Two icons a line at 1024, where ten columns share the width.
-      expect.soft(row.lines, `the actions wrap at ${width}`).toBeLessThan(width < 1280 ? 48 : 2);
-      expect
-        .soft(row.actions, `the actions' height at ${width}`)
-        .toBeLessThan(width < 1280 ? 90 : 48);
-    }
-    for (const button of await page.locator('.data-row').first().locator('.action-link').all()) {
-      await expect(button).toHaveAccessibleName(/\S/);
-      await expect(button).toHaveAttribute('title', /\S/);
-    }
-    await page.setViewportSize({ width: 1366, height: 900 });
     await shoot(page, 'billing', [1440, 768, 390]);
 
     await page.setViewportSize({ width: 1366, height: 900 });

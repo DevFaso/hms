@@ -232,6 +232,10 @@ class DrugAllergyBrandEntryPointsTest {
         Map.entry("service/impl/NurseTaskServiceImpl.java", "QA D1563: the MAR list reads the order's link only to hand"
             + " it to CurrentAllergyRecheck, which decides through AllergyDrugIdentity"),
         Map.entry("service/pharmacy/InventoryServiceImpl.java", "a stock item, no order"),
+        Map.entry("service/pharmacy/RenewalSafetyChecks.java", "QA R117 RT-K: counts and names the patient's other"
+            + " running orders of the medicine a renewal is asked for, by the shared item, the code, the typed name"
+            + " AND OrderedDrugIdentity.agrees together; a match only ADDS a warning to the approval, it clears no"
+            + " check, and the dose, allergy and interaction checks of the approval are the signature's own"),
         Map.entry("service/pharmacy/InteractingDrug.java", "QA R117-D-01: the interaction list is read for the typed"
             + " name AND the item together, so an item the name does not name adds warnings and hides none"),
         Map.entry("service/pharmacy/PharmacySaleServiceImpl.java", "an over-the-counter sale line, no order"),

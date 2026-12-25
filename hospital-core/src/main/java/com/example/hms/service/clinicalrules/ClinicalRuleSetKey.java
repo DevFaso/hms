@@ -112,7 +112,9 @@ public enum ClinicalRuleSetKey {
     /** QA D6501 (2026-12-06): clinicians enter results only for bedside (point-of-care) tests; the rest is the laboratory's. */
     LAB_RESULT_ENTRY_POINT_OF_CARE(ClinicalRuleArea.LAB),
     /** QA r115 (2026-12-23): sedation, regional or general anaesthesia, or surgery starts with a consent or a reason. */
-    PROCEDURE_CONSENT_TO_START(ClinicalRuleArea.RECORDS);
+    PROCEDURE_CONSENT_TO_START(ClinicalRuleArea.RECORDS),
+    /** QA r117 (2026-12-24): a prescription-only medicine is sold at the counter against a recorded paper prescription. */
+    COUNTER_SALE_PAPER_PRESCRIPTION(ClinicalRuleArea.PRESCRIBING);
 
     private final ClinicalRuleArea area;
 

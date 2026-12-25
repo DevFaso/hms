@@ -193,6 +193,31 @@ describe('LabComponent — performing laboratory', () => {
     fixture.detectChanges();
   }
 
+  it('QA r117: orders that could not be read are not « no order »; a failed refresh keeps the rows', async () => {
+    await setup(['ROLE_LAB_SCIENTIST'], []);
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('lab-orders-empty')).not.toBeNull();
+
+    labService.listOrders.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    component.loadOrders();
+    fixture.detectChanges();
+    expect(shown('lab-orders-load-failed')).not.toBeNull();
+    expect(shown('lab-orders-empty')).toBeNull();
+
+    labService.listOrders.and.returnValue(of([order({ id: 'o-1' })]));
+    shown('lab-orders-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('lab-orders-load-failed')).toBeNull();
+    expect(component.orders().length).toBe(1);
+
+    labService.listOrders.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    component.loadOrders();
+    fixture.detectChanges();
+    expect(component.orders().length).toBe(1);
+    expect(shown('lab-orders-load-failed')!.textContent).toContain('COMMON.LIST_STALE');
+  });
+
   it('a specimen label is saved as a specimen label when the browser blocks its print tab', async () => {
     await setup(['ROLE_LAB_SCIENTIST'], []);
     const print = fixture.debugElement.injector.get(

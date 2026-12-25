@@ -398,9 +398,6 @@
     "ENTRIES": "Entrées",
     "ENTRY_REQUIRED": "Enregistrez au moins une observation.",
     "ENTRY_SAVED": "Entrée du partogramme enregistrée",
-    "OTHER_PATIENT_SAVED": "L’enregistrement lancé depuis le dossier précédent est terminé.",
-    "OTHER_PATIENT_SAVED_ACTION_NEEDED": "L’enregistrement lancé depuis le dossier précédent est terminé et son résultat demande une action immédiate. Rouvrez ce dossier.",
-    "OTHER_PATIENT_SAVE_FAILED": "L’enregistrement lancé depuis le dossier précédent a échoué. Rouvrez ce dossier pour vérifier et recommencer.",
     "ENTRY_SAVE_ERROR": "Échec de l’enregistrement de l’entrée du partogramme",
     "EPISODE_HISTORY": "Historique des épisodes",
     "EPISODE_STARTED": "Épisode de travail démarré",
@@ -420,6 +417,7 @@
     "LIQUOR_MEMBRANES_INTACT": "Membranes intactes",
     "LIVE_BIRTH": "Naissance vivante",
     "LOAD_ERROR": "Échec du chargement des données de travail",
+    "RECORD_READ_FAILED": "Le dossier n’a pas pu être relu. Ce qui est affiché n’est peut-être plus à jour.",
     "MATERNAL_CONDITION": "État maternel",
     "MATERNAL_VITALS": "Signes vitaux maternels",
     "MEMBRANE_ARTIFICIAL_RUPTURE": "Rupture artificielle",
@@ -1169,7 +1167,8 @@
       "LAB": "Laboratoire",
       "STAYS": "Hospitalisations",
       "BLOOD_BANK": "Banque de sang",
-      "SIGN_IN": "Connexion"
+      "SIGN_IN": "Connexion",
+      "MESSAGES": "Messages aux patients"
     },
     "FUNCTION": {
       "DISPENSING": "Dispensation",
@@ -1239,7 +1238,9 @@
       "PART_USED": "Ce qui a été utilisé aujourd’hui fonctionne ; personne n’a utilisé le reste.",
       "NOTED": "Bien noté.",
       "BROKE_ONCE": "Vérifié : la panne a eu lieu une fois, et une fois suffit pour l’enregistrer.",
-      "BURST_SEEN": "Vérifié : cela s’est produit, que cela se reproduise ou non."
+      "BURST_SEEN": "Vérifié : cela s’est produit, que cela se reproduise ou non.",
+      "DATA_FOUND": "Mes requêtes réussissent, mais une vérification des données a trouvé des enregistrements incorrects : {{ count }}.",
+      "DATA_FOUND_ONLY": "Une vérification des données a trouvé des enregistrements incorrects : {{ count }}."
     },
     "COLUMN": {
       "NUMBER": "N°",
@@ -1248,6 +1249,40 @@
       "ISSUE": "Problème",
       "OCCURRENCES": "Nombre de fois",
       "LAST_SEEN": "Vu la dernière fois"
+    },
+    "DATA": {
+      "TITLE": "Vérifications des données",
+      "INTRO": "Une requête peut réussir et laisser un enregistrement incorrect. Les agents relisent donc les enregistrements eux-mêmes, sans jamais rien corriger.",
+      "WHAT": "Ce que je vérifie",
+      "RAN_AT": "Dernière lecture :",
+      "HOSPITAL": "Établissement",
+      "NO_HOSPITAL": "Sans établissement",
+      "RECORDS": "Identifiants des enregistrements",
+      "MORE": "Il y en a d’autres : seuls les premiers sont listés.",
+      "PRIVACY": "Seuls des identifiants et des nombres sont affichés : aucun nom, aucun numéro de téléphone, aucun texte saisi.",
+      "SUMMARY": {
+        "CLEAN": "Toutes les vérifications ont été exécutées et n’ont rien trouvé.",
+        "FOUND": "Les requêtes réussissent, mais une vérification des données a trouvé des enregistrements incorrects : {{ count }}.",
+        "FOUND_TOO": "Une vérification des données a trouvé des enregistrements incorrects : {{ count }}.",
+        "NOT_RUN": "Vérifications non exécutées : l’état des données n’est pas connu."
+      },
+      "STATE": {
+        "NOT_RUN": "Non exécutée",
+        "FAILED": "N’a pas pu être exécutée",
+        "OFF": "Non exécutée : ce qu’elle vérifie est désactivé sur ce serveur",
+        "CLEAN": "Rien trouvé",
+        "FOUND": "Enregistrements incorrects"
+      }
+    },
+    "DATA_CHECK": {
+      "INVOICE_TOTAL_NOT_ITS_LINES": "Le total d’une facture émise est égal à la somme de ses lignes, moins ses remises, exonérations et avoirs.",
+      "INVOICE_REFUNDED_ABOVE_RECEIVED": "Le montant remboursé sur une facture ne dépasse jamais le montant reçu.",
+      "TRANSFUSED_ABOVE_THE_BAG": "Le volume transfusé ne dépasse jamais le volume de la poche.",
+      "QC_ACCEPTED_AGAINST_ITS_OWN_RULE": "Un contrôle qualité accepté n’est ni au-delà de 3 écarts-types de sa cible, ni rejeté par une règle de Westgard.",
+      "DISCHARGED_BEFORE_ADMITTED": "La sortie d’un séjour n’est jamais antérieure à son admission.",
+      "TWO_OPEN_STAYS": "Un patient n’a jamais deux séjours ouverts dans le même établissement.",
+      "STOCK_BELOW_ZERO": "Le stock d’un médicament n’est jamais négatif.",
+      "MESSAGE_NOT_SENT": "Un message à un patient ne reste pas en attente d’envoi plus de 15 minutes après l’heure prévue."
     }
   },
   "INTEGRATION_MESSAGES": {
@@ -1816,6 +1851,27 @@
     }
   },
   "REFILLS": {
+    "ORDER_TITLE": "Ordonnance d’origine",
+    "ORDER_DOSE": "Posologie",
+    "ORDER_DURATION": "Durée",
+    "ORDER_QUANTITY": "Quantité prescrite",
+    "ORDER_INSTRUCTIONS": "Consignes",
+    "ORDER_PRESCRIBED_AT": "Prescrite le",
+    "ORDER_LAST_DISPENSED": "Dernière délivrance",
+    "ORDER_NEVER_DISPENSED": "Aucune délivrance enregistrée",
+    "ORDER_REFILLS": "Renouvellements utilisés",
+    "ORDER_REFILLS_VALUE": "{{used}} sur {{allowed}}",
+    "ORDER_NOT_RECORDED": "Non renseigné",
+    "OTHER_ORDERS_ONE": "Le patient a {{count}} autre ordonnance en cours du même médicament.",
+    "OTHER_ORDERS_OTHER": "Le patient a {{count}} autres ordonnances en cours du même médicament.",
+    "VIEW_ORDERS": "Voir l’ordonnance d’origine et les autres ordonnances du patient",
+    "CHECKS_TITLE": "Alertes à lire avant d’approuver",
+    "CHECKS_BLOCKED": "Cette demande ne peut pas être approuvée tant que ce point n’est pas réglé sur l’ordonnance.",
+    "CHECKS_REASON": "Motif clinique de l’approbation malgré ces alertes",
+    "CHECKS_REASON_HINT": "Exigé pour approuver malgré ces alertes ; le patient ne le lit pas.",
+    "CHECKS_REASON_REQUIRED": "Indiquez un motif d’au moins 10 caractères.",
+    "CHECKS_DISMISS": "Ne pas approuver maintenant",
+    "ACTION_APPROVE_CONFIRM": "Confirmer l’approbation",
     "REJECT_CONFIRM": "Refuser cette demande de renouvellement ?",
     "QUEUE_TITLE": "Demandes de renouvellement",
     "STATUS_REQUESTED": "En attente",
@@ -2288,6 +2344,7 @@
       "ACTIVE": "État",
       "JOB_TITLE": "Fonction",
       "EMPLOYMENT_TYPE": "Type de contrat",
+      "HOSPITAL": "Hôpital",
       "SPECIALIZATION": "Spécialité",
       "DEPARTMENT": "Service",
       "ROLE": "Rôle",
@@ -2557,6 +2614,7 @@
       "APPOINTMENT_OVERBOOKED": "Rendez-vous ajouté hors des créneaux publiés",
       "REGISTRATION_DEACTIVATED": "Enregistrement du patient désactivé",
       "CDS_CRITICAL_OVERRIDDEN_AT_SIGNATURE": "Alerte critique d’aide à la décision outrepassée à la signature",
+      "RENEWAL_CHECKS_ACKNOWLEDGED": "Alertes d’aide à la décision confirmées à l’approbation d’un renouvellement",
       "DOSE_EXCEPTION_AT_SIGNATURE": "Exception de dose enregistrée à la signature",
       "SIGNATURE_EXCEPTION_ENDED": "Exception de signature terminée : la prescription a été modifiée",
       "URGENT_DOSE_EXCEPTION_AT_SIGNATURE": "Exception urgente de dose pédiatrique enregistrée à la signature",
@@ -2665,6 +2723,7 @@
       "ADMISSION_BED_RELEASED": "Lit {{bed}} libéré de l’hospitalisation {{admission}}",
       "PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED": "Revue de dose pédiatrique enregistrée",
       "PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED": "Dosage indiqué par le nom et par l’article du catalogue mis en accord",
+      "MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT": "Dose administrée malgré un écart de dosage entre le nom et l’article du catalogue",
       "PAYMENT_EVENT": "{{what}} : paiement {{payment}} sur la facture {{invoice}}",
       "STATUS_WAS": "{{what}} (était {{previous}})",
       "PLATFORM_SERVICE_UPDATED": "Service de plateforme modifié : {{details}}",
@@ -2759,6 +2818,7 @@
       "PHARMACY_PACK_SIZE_TERMS": "Conditionnement défini pour un article de stock : 1 « {{packUnit}} » = {{count}} « {{unit}} ». Motif : {{reason}}",
       "PHARMACY_PACK_SIZE_SET": "Conditionnement fixé sur un article d’inventaire",
       "PHARMACY_PRICE_CHANGED": "Prix de vente de la pharmacie modifié",
+      "PHARMACY_SALE_PAPER_PRESCRIPTION": "Vente au comptoir enregistrée sur ordonnance papier (lignes sur ordonnance : {{rx}} sur {{lines}})",
       "REVERSAL_EVENT": "{{what}} : contre-passation {{refund}} sur la facture {{invoice}}",
       "CASH_SESSION_EVENT": "{{what}} : caisse {{session}}",
       "INVOICE_LINE_QUANTITY_CHANGED": "Quantité de la ligne {{line}} du brouillon {{invoice}} modifiée à la main",
@@ -3315,6 +3375,12 @@
     "TOTAL_INVOICES": "Total factures",
     "TO_DATE": "Au",
     "UPDATED": "Facture mise à jour",
+    "ROW_ACTION": {
+      "VIEW": "Voir",
+      "PDF": "PDF",
+      "PAYMENT": "Paiement",
+      "SEND": "Envoyer"
+    },
     "VIEW_DETAILS_TITLE": "Voir le détail de la facture",
     "NO_RECORDS_HINT": "Aucune facture disponible.",
     "NUMBER_ASSIGNED_ON_SAVE": "Attribué automatiquement à l’enregistrement de la facture",
@@ -3420,6 +3486,7 @@
     "INSURER_WITHOUT_PLAN_DRAFT": "Pour partager la facture, choisissez une formule dans la couverture du patient avant de l’émettre.",
     "ADDED_LINE_REASON_VALUE": "Ligne ajoutée à la main — motif : {{ reason }}",
     "LINE_REASON_VALUE": "Motif : {{ reason }}",
+    "STILL_READING": "La facture est encore en cours de lecture. Réessayez dans un instant.",
     "CHANGED_MEANWHILE": "Cette facture a changé depuis son affichage. Elle est montrée telle qu’elle est maintenant : vérifiez ses lignes et son total, puis recommencez.",
     "CHANGE_REASON": "Quantité modifiée — motif",
     "QUANTITY_REASON_REQUIRED": "Indiquez pourquoi la quantité de cet acte est modifiée.",
@@ -3940,6 +4007,8 @@
     "REQUIRED": "Obligatoire",
     "RESET": "Réinitialiser",
     "RETRY": "Réessayer",
+    "LIST_LOAD_FAILED": "Cette liste n’a pas pu être chargée. Elle n’est pas forcément vide : réessayez.",
+    "LIST_STALE": "La dernière actualisation a échoué : cette liste n’est peut-être plus à jour.",
     "SAVE": "Enregistrer",
     "SAVE_CHANGES": "Enregistrer les modifications",
     "SAVING": "Enregistrement…",
@@ -4525,6 +4594,7 @@
     "SMS_FAILED": "Le SMS d’activation n’a pas pu être envoyé.",
     "SMS_NOT_CONFIGURED": "L’envoi de SMS est désactivé sur ce serveur — aucun SMS d’activation n’a été envoyé.",
     "SMS_RECIPIENT_NOT_ALLOWED": "Le SMS d’activation n’a pas été envoyé : cet environnement n’envoie de SMS qu’aux numéros de test autorisés, et ce numéro n’en fait pas partie. Remettez le code en main propre ou ajoutez le numéro à la liste de test.",
+    "SMS_UNCONFIRMED": "L’envoi du SMS d’activation n’est pas confirmé : le fournisseur n’a pas répondu. Vérifiez avec la personne ; si elle n’a rien reçu, remettez-lui le code en main propre.",
     "WELCOME_EMAIL_FAILED": "L’e-mail de bienvenue contenant les identifiants n’a pas pu être envoyé."
   },
   "DEPARTMENTS": {
@@ -6740,6 +6810,15 @@
     "NOT_YET_DUE": "Pas encore due",
     "COURSE_ENDED": "Traitement terminé",
     "CONTROLLED_SUBSTANCE": "Stupéfiant",
+    "STRENGTH_CONFLICT": {
+      "TITLE": "Dosage à confirmer",
+      "BODY": "Le nom de cette prescription indique {{named}}, son article du catalogue {{item}}. Contactez le prescripteur ou le pharmacien.",
+      "CONTROLLED": "C’est un médicament contrôlé : contactez le prescripteur ou le pharmacien avant de l’administrer.",
+      "TO_GIVE": "Pour enregistrer cette dose comme administrée maintenant, indiquez le dosage réellement administré et le motif. Le prescripteur est informé.",
+      "GIVEN_LABEL": "Dosage réellement administré (par exemple 500 mg)",
+      "REASON_LABEL": "Motif",
+      "FLAG": "Dosage : nom {{named}}, article {{item}}"
+    },
     "WITNESS": {
       "LABEL": "Témoin (second soignant)",
       "CHOOSE": "Choisir le témoin",
@@ -6782,8 +6861,8 @@
     "ALREADY_CONFIRMED_BODY_ORG": "Votre affectation en tant que {{role}} à {{organization}} a déjà été confirmée. Votre accès est actif.",
     "ASSIGNED_ROLE": "Rôle attribué",
     "CONFIRM_ACTIVATE": "Confirmer et activer",
-    "CONFIRM_HINT": "Cliquez pour confirmer et activer votre compte",
-    "CONFIRM_TITLE": "Confirmez votre compte",
+    "CONFIRM_HINT": "Le code confirme votre compte ou votre nouvelle affectation",
+    "CONFIRM_TITLE": "Confirmez votre invitation",
     "CONTINUE_TO_LOGIN": "Continuer vers la connexion",
     "COPIED": "Copié !",
     "COPY": "Copier",
@@ -6853,8 +6932,8 @@
     "ERR_CODE_FORMAT": "Le code comporte 6 chiffres.",
     "ERR_PHONE_CODE_INCORRECT": "Ce numéro et ce code ne correspondent pas. Vérifiez le SMS et réessayez.",
     "CREDENTIALS_REISSUED": "Ce mot de passe provisoire remplace tout mot de passe qui vous a été remis auparavant.",
-    "ENTER_CODE_TITLE": "Activer votre compte",
-    "ENTER_CODE_INTRO": "Saisissez le code à 6 chiffres reçu par SMS, par e-mail ou en main propre."
+    "ENTER_CODE_TITLE": "Confirmer votre invitation",
+    "ENTER_CODE_INTRO": "Saisissez le code à 6 chiffres reçu par SMS, par e-mail ou en main propre. Il active un nouveau compte, ou ajoute une affectation à votre compte existant ; l’établissement et le rôle s’affichent une fois le code vérifié."
   },
   "ORGANIZATIONS": {
     "CONTACT": "Contact",
@@ -8239,7 +8318,8 @@
         "MANUAL": "Saisie manuelle",
         "LABOR_PARTOGRAPH": "Travail (partogramme)",
         "POSTPARTUM": "Surveillance post-partum",
-        "NEWBORN_ASSESSMENT": "Évaluation du nouveau-né"
+        "NEWBORN_ASSESSMENT": "Évaluation du nouveau-né",
+        "TRANSFUSION_BASELINE": "Avant une transfusion"
       },
       "ENCOUNTER_TYPE": {
         "CONSULTATION": "Consultation",
@@ -8926,6 +9006,7 @@
         "PRESCRIPTION_SIGN_REAUTHENTICATION": "Réauthentification pour signer une ordonnance de stupéfiant",
         "PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED": "Revue de dose pédiatrique enregistrée",
         "PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED": "Conflit de dosage entre le nom et l’article du catalogue résolu",
+        "MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT": "Dose administrée malgré un écart de dosage",
         "ADMISSION_BED_RELEASED": "Lit d’hospitalisation libéré",
         "MAR_ALLERGY_ACKNOWLEDGED": "Conflit allergique franchi lors d’une administration",
         "DISPENSE_ALLERGY_ACKNOWLEDGED": "Conflit allergique franchi à la pharmacie",
@@ -8989,6 +9070,7 @@
         "PHARMACY_REFUND_PAID": "Remboursement pharmacie remis",
         "PHARMACY_REFUND_CANCELLED": "Remboursement pharmacie annulé",
         "PHARMACY_PRICE_CHANGED": "Prix de vente de la pharmacie modifié",
+        "PHARMACY_SALE_PAPER_PRESCRIPTION": "Vente au comptoir sur ordonnance papier",
         "PAYMENT_REVERSAL_REQUESTED": "Contre-passation demandée",
         "CASH_SESSION_CLOSED": "Caisse clôturée",
         "CASH_SESSION_REOPENED": "Caisse rouverte",
@@ -9554,6 +9636,7 @@
         "MEDICAL_HISTORY": "Antécédents médicaux",
         "MEDICATION_CATALOG": "Catalogue des médicaments",
         "MEDICATION_HISTORY": "Historique médicamenteux",
+        "MEDICATION_ADMINISTRATION": "Administration de médicament",
         "MICRO_CULTURE": "Mise en culture",
         "MLLP": "Émetteur HL7",
         "MORTALITY": "Déclaration de décès",
@@ -11589,6 +11672,11 @@
     "USER": "Utilisateur",
     "USERNAME": "Nom d’utilisateur",
     "USER_AND_HOSPITAL_REQUIRED": "L’utilisateur et l’hôpital sont obligatoires",
+    "MOVE_WARNING": "Attention : enregistrer déplacera cette fiche de {{from}} vers {{to}}. La personne ne travaillera plus à {{from}} : ses créneaux et ses rendez-vous à venir y seront repris par l’accueil.",
+    "MOVE_USE_ASSIGNMENTS": "Pour qu’elle travaille dans un second hôpital sans quitter le premier, ne déplacez pas la fiche : ajoutez-lui une affectation.",
+    "MOVE_ASSIGNMENTS_LINK": "Ouvrir « Administration des affectations »",
+    "MOVE_CONFIRM": "Je confirme le déplacement : la personne ne travaillera plus à {{from}}.",
+    "MOVE_CONFIRM_REQUIRED": "Confirmez le déplacement vers un autre hôpital avant d’enregistrer.",
     "VIEW_DEPARTMENT_DETAILS": "Voir les détails du service",
     "WEEKLY_SHIFTS": "Créneaux de travail hebdomadaires",
     "NO_DEPARTMENT_OPTION": "— Aucun service —",
@@ -12132,6 +12220,8 @@
     "error": "Échec de la sortie. Veuillez réessayer."
   },
   "DISCHARGE": {
+    "DATE_BEFORE_STAY": "La date de sortie ne peut pas être antérieure au début du séjour ({{date}}).",
+    "STAY_STARTED_ON": "Début du séjour : {{date}}",
     "WORKSPACE": "Coordination des sorties",
     "OVERVIEW": "Pilotage des sorties",
     "COUNTS_HELP": "Les indicateurs portent sur les demandes et les comptes rendus de sortie de cette liste, selon leurs filtres.",
@@ -12781,6 +12871,7 @@
     "READY_PREPARED_AS": "Préparé : {{product}}",
     "READY_SUBSTITUTED_FOR": "{{given}} est remis à la place de {{prescribed}} (prescrit)",
     "SUBSTITUTION_SAME_PRODUCT": "Ce lot est le produit prescrit : ce n’est pas une substitution. Choisissez dans la liste le lot du produit remis à la place, ou décochez « Substitution ».",
+    "SUBSTITUTION_NONE_OFFERED": "Ce lot est le produit prescrit : ce n’est pas une substitution. La liste ne propose aucun lot d’un produit de remplacement : décochez « Substitution ».",
     "SUPPLIER": "Fournisseur",
     "SUPPLIER_PLACEHOLDER": "ex. : CAMEG",
     "TARGET": "Cible",
@@ -12858,6 +12949,14 @@
     "UNITS": "unités",
     "BADGE_ESSENTIAL": "Essentiel",
     "BADGE_CONTROLLED": "Contrôlé",
+    "DISPENSING_CLASS": {
+      "LABEL": "Vente au comptoir",
+      "HINT": "Un médicament sur ordonnance n’est vendu au comptoir que si le vendeur enregistre l’ordonnance papier présentée. Une modification prend effet après validation.",
+      "FILTER_UNCLASSIFIED": "Non classés seulement",
+      "OVER_THE_COUNTER": "Vente libre",
+      "PRESCRIPTION_ONLY": "Sur ordonnance",
+      "UNCLASSIFIED": "Non classé"
+    },
     "FORM_OPTION": {
       "TABLET": "Comprimé",
       "CAPSULE": "Gélule",
@@ -13023,6 +13122,7 @@
         "rxnormCode": "Code RxNorm",
         "tallManName": "Nom en lettres différenciées",
         "controlled": "Stupéfiant ou substance contrôlée",
+        "dispensingClass": "Classe de délivrance (vente au comptoir)",
         "active": "Actif dans le catalogue",
         "category": "Catégorie",
         "essentialList": "Liste des médicaments essentiels",
@@ -13293,13 +13393,15 @@
       "SUBMIT": "Enregistrer le contrôle",
       "SAVED_ACCEPTED": "Contrôle enregistré et accepté.",
       "SAVED_REJECTED": "Contrôle enregistré comme rejeté. Les résultats de cette analyse sont bloqués.",
+      "SAVED_NOT_EVALUABLE": "Contrôle enregistré comme non évaluable : aucune cible n’est définie pour ce niveau. Si un contrôle rejeté retient les résultats de ce test, ce contrôle ne lèvera pas la retenue : définissez d’abord la cible, puis refaites le contrôle.",
+      "LOT_MISMATCH": "Ce lot ({{lot}}) n’est pas celui de la cible ({{target}}). Vérifiez le lot saisi ; une cible vaut pour le lot pour lequel elle a été définie.",
       "SAVE_FAILED": "Impossible d’enregistrer le contrôle.",
       "TESTS_LOAD_FAILED": "Impossible de charger la liste des analyses.",
       "DECISION_REQUIRED": "Indiquez si vous acceptez ou rejetez le contrôle."
     },
     "TARGET": {
       "CURRENT": "Cible : moyenne {{mean}}, ÉT {{sd}} (lot {{lot}})",
-      "NONE": "Aucune cible pour ce niveau : le contrôle est enregistré sans indicateur d’écart-type.",
+      "NONE": "Aucune cible pour ce niveau : le contrôle ne peut pas être jugé. Il sera enregistré comme non évaluable et ne comptera pas comme contrôle conforme. Demandez au directeur du laboratoire de définir la cible. Si un contrôle rejeté retient les résultats de ce test, ce contrôle ne lèvera pas la retenue : définissez d’abord la cible, puis refaites le contrôle.",
       "EDIT_TITLE": "Cible de ce niveau (biologiste responsable)",
       "MEAN": "Moyenne cible",
       "SD": "Écart-type cible",
@@ -13327,6 +13429,8 @@
       "DECISION": "Décision",
       "ACCEPTED": "Accepté",
       "REJECTED": "Rejeté",
+      "NOT_EVALUABLE": "Non évaluable",
+      "LOT_DIFFERS": "lot différent de celui de la cible ({{target}})",
       "RULE": "Règle de Westgard",
       "RULE_REJECTS": "{{rule}} (série rejetée)",
       "RULE_WARNING": "{{rule}} (avertissement)",
@@ -13971,6 +14075,10 @@
     "CALCULATE_RISK": "Calculer le risque",
     "MARK_REVIEWED": "Marquer comme revu",
     "BOARD_LOAD_ERROR": "Échec du chargement des antécédents maternels",
+    "LATE_SAVE_DONE": "Un enregistrement lancé depuis le dossier ou le formulaire que vous avez quitté est terminé.",
+    "LATE_SAVE_ACTION_NEEDED": "Un enregistrement lancé depuis le dossier ou le formulaire que vous avez quitté est terminé et son résultat demande une action immédiate. Rouvrez-le.",
+    "LATE_SAVE_FAILED": "Un enregistrement lancé depuis le dossier ou le formulaire que vous avez quitté a échoué. Rouvrez-le pour vérifier et recommencer.",
+    "LATE_SAVE_FORM_STALE": "Ce dossier vient d’être enregistré, et ce formulaire a été ouvert sur ses anciennes valeurs. Fermez le formulaire et rouvrez-le avant d’enregistrer.",
     "MARKED_REVIEWED": "Historique marqué comme revu",
     "REVIEW_ERROR": "Échec du marquage comme revu",
     "RISK_CALCULATED": "Score de risque recalculé",
@@ -14635,6 +14743,10 @@
     "UPDATED": "Affectation mise à jour",
     "SAVE_ERROR": "Échec de l’enregistrement de l’affectation",
     "REGENERATED": "Code régénéré",
+    "CODE_IN_PERSON": "Aucun message d’activation n’est parti. Remettez le code en main propre : icône œil de la ligne, puis « Afficher le code d’activation ».",
+    "CODE_IN_PERSON_REGISTRAR": "Aucun message d’activation n’est parti. Seule la personne qui a créé cette affectation ({{name}}) peut afficher le code d’activation pour le remettre en main propre.",
+    "HOLDER_HIDDEN": "Invitation en attente",
+    "HOLDER_HIDDEN_HINT": "Nom affiché une fois l’invitation acceptée",
     "ACTION_ERROR": "L’action a échoué",
     "NOTIFICATION_SENT": "Notification envoyée",
     "DEACTIVATED": "Affectation désactivée",
@@ -15819,6 +15931,37 @@
     "RUNNING_INCOMPATIBLE": "L’épreuve de compatibilité de la poche {{unit}}, en cours de transfusion, est revenue incompatible. La poche n’a pas été arrêtée : le clinicien décide.",
     "RUNNING_INCOMPATIBLE_SHORT": "Épreuve de compatibilité incompatible en cours de transfusion : le clinicien décide",
     "CROSSMATCH_LAPSED": "réservation expirée",
+    "CROSSMATCH_REDO": "À refaire",
+    "CROSSMATCH_REDO_ACTION": "Refaire l’épreuve",
+    "CROSSMATCH_REDO_BLOCKS": "L’épreuve de compatibilité est à refaire avant toute délivrance ou pose.",
+    "CROSSMATCH_REDO_REASON": {
+      "PATIENT_GROUP_CHANGED": "groupe du patient corrigé depuis",
+      "ANTIBODY_FOUND": "anticorps trouvés depuis"
+    },
+    "ADMIN_VOLUME_MAX": "Plus de 0 et au plus {{max}} mL.",
+    "ADMIN_VOLUME_INVALID": "Le volume transfusé doit être supérieur à 0 et au plus égal à {{max}} mL.",
+    "IDENTITY_METHOD": {
+      "WRISTBAND_SCAN": "Bracelet scanné",
+      "WRISTBAND_READ": "Bracelet lu et comparé",
+      "STATED_IDENTITY": "Identité déclarée par le patient et comparée au dossier"
+    },
+    "BEDSIDE": {
+      "PATIENT": "Patient à transfuser",
+      "UNIT": "Poche à poser",
+      "DATE_OF_BIRTH": "Date de naissance",
+      "RECORD_NUMBER": "Numéro de dossier",
+      "GROUP_UNKNOWN": "Non déterminé",
+      "PRODUCT": "Produit",
+      "EXPIRY": "Péremption",
+      "CONFIRM": "J’ai comparé, au lit du patient, son identité et son groupe avec ceux de la poche"
+    },
+    "BASELINE_VITALS": {
+      "TITLE": "Constantes avant la pose",
+      "MISSING_WARNING": "Aucune constante saisie. La pose reste possible, mais la transfusion portera la mention « constantes avant la pose non saisies ».",
+      "MISSING_FLAG": "Constantes avant la pose non saisies",
+      "OUT_OF_BOUNDS": "Une valeur saisie est hors des limites possibles. Corrigez-la ou videz le champ.",
+      "PRESSURE_SWAPPED": "La pression diastolique doit être inférieure à la pression systolique."
+    },
     "METHOD": "Méthode",
     "INCOMPAT_REASON": "Motif",
     "ISSUE": "Délivrer",
@@ -15864,7 +16007,6 @@
     "VERIFIER": "Second contrôleur",
     "VERIFIER_HINT": "Un infirmier, une sage-femme ou un médecin de l’établissement, au lit du patient avec vous. Ne peut pas être vous.",
     "VERIFICATION_METHOD": "Méthode de vérification",
-    "VERIFICATION_METHOD_DEFAULT": "Scan du bracelet",
     "REPORT_REACTION": "Déclarer une réaction",
     "REACTION_HINT": "Déclarer une réaction arrête la transfusion et met l’unité en quarantaine.",
     "REACTION_TYPE": "Réaction",
@@ -16246,6 +16388,7 @@
     "PATIENT_SCAN_PLACEHOLDER": "Bracelet",
     "PHARMACIST_BLOCKED_BODY": "Cette dose ne peut pas être enregistrée comme administrée tant qu’un pharmacien n’a pas vérifié la prescription. Suspendez la dose et contactez la pharmacie — « Suspendue », « Refusée » et « Manquée » restent enregistrables.",
     "PHARMACIST_BLOCKED_TITLE": "En attente de vérification pharmacien",
+    "PHARMACIST_BLOCKED_STRENGTH": "Un pharmacien ne peut pas vérifier cette prescription tant que son nom et son article du catalogue indiquent deux dosages. Demandez d’abord au prescripteur de corriger la prescription ; d’ici là, enregistrez la dose comme suspendue.",
     "PHARMACIST_PENDING_CHIP": "Attente pharmacie",
     "ALLERGY_ADVISORY_CHIP": "Alerte allergie",
     "ALLERGY_ADVISORY_TITLE": "Réaction croisée possible avec une allergie documentée",
@@ -16983,7 +17126,9 @@
     "WITNESS_QUANTITY": "la quantité prélevée ou jetée n’est pas un nombre",
     "WITNESS_EXCEEDS": "la quantité jetée dépasse la quantité prélevée",
     "REASON": "Indiquez le motif.",
-    "WITNESS": "Choisissez le témoin (un second soignant de cet établissement)."
+    "WITNESS": "Choisissez le témoin (un second soignant de cet établissement).",
+    "STRENGTH_GIVEN": "Indiquez le dosage réellement administré sous la forme d’une quantité et de son unité, par exemple 500 mg.",
+    "STRENGTH_REASON": "Indiquez le motif de l’administration malgré l’écart de dosage (au moins 10 caractères)."
   },
   "INLINE_FORM": {
     "DISCARD_ASK": "Abandonner le texte saisi ?",
@@ -17015,7 +17160,9 @@
     "REASON": "Motif :",
     "OVERRIDE": "Motif de la dérogation aux cinq vérifications :",
     "BY": "par {{name}}",
-    "WITNESS": "Témoin :"
+    "WITNESS": "Témoin :",
+    "STRENGTH_CONFLICT": "Écart de dosage",
+    "NOTE": "Note :"
   },
   "ORDER_REVIEW": {
     "TITLE": "Prescriptions à revoir après un décès contesté",
@@ -18299,6 +18446,11 @@
           "DONE": "Règles cliniques validées : {{count}} / {{total}}",
           "TODO": "Règles cliniques validées : {{count}} / {{total}}. Imprimez le dossier de signature pour le médecin-chef, puis enregistrez chaque signature."
         },
+        "MEDICINE_CLASSES": {
+          "TITLE": "Médicaments classés pour le comptoir",
+          "DONE": "Médicaments de votre établissement classés (vente libre ou sur ordonnance) : {{count}} / {{total}}. Les médicaments de la liste nationale sont classés par la plateforme.",
+          "TODO": "Médicaments de votre établissement classés (vente libre ou sur ordonnance) : {{count}} / {{total}}. Dans le catalogue, cochez « Non classés seulement » et classez chaque médicament de votre établissement. Les médicaments de la liste nationale sont classés par la plateforme."
+        },
         "LAB_TESTS": {
           "TITLE": "Examens de laboratoire",
           "DONE": "Examens prescriptibles : {{count}}",
@@ -18984,13 +19136,28 @@
   "PHARMACY_SALE": {
     "NAV": "Vente au comptoir",
     "TITLE": "Vente au comptoir",
-    "SUBTITLE": "Vendez des médicaments sans ordonnance à un client de passage. La vente est enregistrée dans votre caisse de la pharmacie.",
+    "SUBTITLE": "Vendez des médicaments à un client de passage : librement pour les médicaments en vente libre, sur présentation de l’ordonnance papier pour les médicaments sur ordonnance. La vente est enregistrée dans votre caisse de la pharmacie.",
     "SUBTITLE_READ_ONLY": "Consultation seule : ventes du jour. La vente revient au pharmacien.",
     "PHARMACIES_FAILED": "Les pharmacies n’ont pas pu être chargées.",
     "PICKER_TITLE": "Articles",
     "SEARCH_LABEL": "Rechercher un article",
     "SEARCH_PLACEHOLDER": "Nom ou code du médicament",
     "CONTROLLED_HIDDEN": "Les médicaments contrôlés ne sont pas vendus au comptoir : ils sont délivrés sur ordonnance.",
+    "PAPER_RX": {
+      "BADGE": "Sur ordonnance",
+      "UNCLASSIFIED": "classification non définie",
+      "TITLE": "Ordonnance papier",
+      "REQUIRED_HINT": "Le panier contient un médicament sur ordonnance : enregistrez l’ordonnance papier présentée par le client.",
+      "OPTIONAL_HINT": "Si le client présente une ordonnance papier, enregistrez-la ici (facultatif).",
+      "ONE_PER_SALE": "Une seule ordonnance par vente : pour des médicaments de deux ordonnances, faites deux ventes.",
+      "PRESCRIBER": "Nom du prescripteur",
+      "DATE": "Date de l’ordonnance",
+      "REFERENCE": "Structure ou numéro d’ordre du prescripteur",
+      "PRESCRIBER_REQUIRED": "Saisissez le nom du prescripteur inscrit sur l’ordonnance papier.",
+      "DATE_REQUIRED": "Saisissez la date inscrite sur l’ordonnance papier.",
+      "DATE_FUTURE": "La date de l’ordonnance papier ne peut pas être dans le futur.",
+      "RECEIPT_LABEL": "Ordonnance papier"
+    },
     "ITEMS_FAILED": "Le stock de la pharmacie n’a pas pu être chargé.",
     "NO_ITEMS": "Aucun article de cette pharmacie ne peut être vendu au comptoir (aucun n’est à la fois actif, non contrôlé et en stock).",
     "NO_MATCH": "Aucun article en stock ne correspond à cette recherche.",

@@ -82,7 +82,7 @@ public final class ClinicianBookings {
         ZoneRules here = HospitalTime.zoneOf((Hospital) row[6]).getRules();
         // An hour their clock shows twice is taken both times: which one was meant is not recorded.
         Instant began = LocalDateTime.of(date, from).atZone(theirs).toInstant();
-        Instant ended = LocalDateTime.of(date, until).atZone(theirs).withLaterOffsetAtOverlap().toInstant();
+        Instant ended = endOf(LocalDateTime.of(date, until), theirs);
         LocalDateTime start = LocalDateTime.ofInstant(began, here.getOffset(began));
         // The end is not part of the visit: read on the clock of the moment before it, so one that ends as this clock
         // goes back ends at 03:00, not at the 02:00 it becomes.
@@ -99,5 +99,14 @@ public final class ClinicianBookings {
         all.add(Appointment.timeTaken(day,
             start.toLocalDate().isBefore(day) ? LocalTime.MIN : start.toLocalTime(),
             end.toLocalDate().isAfter(day) ? LocalTime.MAX : end.toLocalTime(), (AppointmentStatus) row[4]));
+    }
+
+    /**
+     * The instant a visit ends on its own clock. In the hour shown twice, the later one, read from the moment before
+     * the end: a visit that ends as that hour begins is over before it, not an hour later.
+     */
+    private static Instant endOf(LocalDateTime until, ZoneId zone) {
+        return zone.getRules().getValidOffsets(until).size() < 2 ? until.atZone(zone).toInstant()
+            : until.minusNanos(1).atZone(zone).withLaterOffsetAtOverlap().toInstant().plusNanos(1);
     }
 }

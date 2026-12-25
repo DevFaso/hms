@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { PharmacyClaimsComponent } from './pharmacy-claims';
 import { PharmacyClaimResponse, PharmacyService } from '../services/pharmacy.service';
@@ -51,6 +51,24 @@ describe('PharmacyClaimsComponent', () => {
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
+
+  it('QA r117: claims that could not be read are not « no claim »; « Réessayer » reads them again', async () => {
+    const el = await render([]);
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('claims-empty')).not.toBeNull();
+
+    pharmacy.listClaimsByHospital.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    fixture.componentInstance.load();
+    fixture.detectChanges();
+    expect(shown('claims-load-failed')).not.toBeNull();
+    expect(shown('claims-empty')).toBeNull();
+
+    pharmacy.listClaimsByHospital.and.returnValue(of({ data: { content: [] } }) as never);
+    shown('claims-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('claims-load-failed')).toBeNull();
+    expect(shown('claims-empty')).not.toBeNull();
+  });
 
   it('R116-P1-02: sending a claim asks first; cancelling sends nothing', async () => {
     const el = await render([claim({ patientName: 'Awa Test' })]);

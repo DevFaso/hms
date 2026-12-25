@@ -285,6 +285,12 @@ public enum AuditEventType {
      * prescriber reconciled them: which of the three ways, and both strengths.
      */
     PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED,
+    /**
+     * Owner decision 2026-12-24: a nurse gave a dose of an order whose name and catalogue item state two
+     * strengths, on a documented reason: the order, the item, both strengths, the strength given and whether the
+     * medicine is controlled. The reason itself stays on the dose.
+     */
+    MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT,
     PHARMACY_DEACTIVATED,
     MTM_REVIEW_STARTED,
     MTM_INTERVENTION_RECORDED,
@@ -479,6 +485,8 @@ public enum AuditEventType {
     PHARMACY_REFUND_CANCELLED,
     /** Review of #1239 (V311): a pharmacy's selling price set or changed, with the reason (price history). */
     PHARMACY_PRICE_CHANGED,
+    /** QA r117 (V779): a counter sale recorded against a paper prescription (ids and counts, no name). */
+    PHARMACY_SALE_PAPER_PRESCRIPTION,
     /** Policy 2026-11-20 (V347): a clinician released a minor's sensitive result to a verified parent or guardian (ids and category only). */
     SENSITIVE_RESULT_RELEASED_TO_PROXY,
     /** Policy 2026-11-20 (V347): staff verified that the holder of a family-access grant is the patient's parent or guardian. */

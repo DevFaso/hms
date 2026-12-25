@@ -5,6 +5,29 @@ import { Observable, map, of, catchError } from 'rxjs';
 export type RefillStatus =
   'REQUESTED' | 'PAUSED' | 'APPROVED' | 'DENIED' | 'DISPENSED' | 'CANCELLED';
 
+/**
+ * QA R117 RT-K: the original order of an open request, for the prescriber who decides it. The server
+ * sends it to a prescriber's queue only (never to the pharmacy's view, never on a decided request).
+ */
+export interface RenewalOrderContext {
+  dosage?: string | null;
+  doseUnit?: string | null;
+  route?: string | null;
+  frequency?: string | null;
+  duration?: string | null;
+  quantity?: number | null;
+  quantityUnit?: string | null;
+  instructions?: string | null;
+  /** When the order was signed (written, for an order with no signature time). */
+  prescribedAt?: string | null;
+  /** The last fill handed over; null when none is known. */
+  lastDispensedAt?: string | null;
+  refillsAllowed?: number | null;
+  refillsUsed?: number | null;
+  /** Other running orders of the same medicine the patient has at this hospital. */
+  otherActiveOrders?: number | null;
+}
+
 export interface RefillRequest {
   id: string;
   prescriptionId: string;
@@ -33,10 +56,19 @@ export interface RefillRequest {
   writtenRefillLeft?: boolean;
   /** The server answered a pharmacist: the card shows the pharmacy's steps, never a decision. */
   pharmacyView?: boolean;
+  /** QA R117 RT-K: the original order, on a prescriber's open request. */
+  order?: RenewalOrderContext | null;
 }
 
 export interface RefillDecisionRequest {
   providerNotes?: string;
+  /**
+   * QA R117 RT-K: the token of the decision-support findings the approval was shown (the server answers
+   * a first approval with them); sent back so the approval passes only on those very findings.
+   */
+  checksToken?: string;
+  /** The clinical reason a critical finding is approved with; kept on the order. */
+  checksReason?: string;
 }
 
 interface ApiWrapper<T> {
@@ -90,7 +122,10 @@ export class RefillApprovalService {
   }
 
   /** Defers a decision. The backend requires `providerNotes` here — it relays them to the patient. */
-  pause(refillId: string, decision: Required<RefillDecisionRequest>): Observable<RefillRequest> {
+  pause(
+    refillId: string,
+    decision: Required<Pick<RefillDecisionRequest, 'providerNotes'>>,
+  ): Observable<RefillRequest> {
     return this.http
       .put<ApiWrapper<RefillRequest>>(`${this.base}/${refillId}/pause`, decision)
       .pipe(map((r) => r.data));

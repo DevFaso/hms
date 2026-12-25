@@ -108,8 +108,17 @@
           }
         </select>
       </div>
-      @if (!dispensesLoading() && dispenses().length === 0) {
-        <p class="field-hint">{{ 'PHARMACY_CHECKOUT.NO_DISPENSES' | translate }}</p>
+      @if (dispensesLoadFailed()) {
+        <!-- QA r117: a failed read is not « nothing to collect ». -->
+        <app-list-load-failed
+          data-testid="dispenses-load-failed"
+          [retrying]="dispensesLoading()"
+          (retry)="loadDispenses()"
+        />
+      } @else if (!dispensesLoading() && dispenses().length === 0) {
+        <p class="field-hint" data-testid="dispenses-empty">
+          {{ 'PHARMACY_CHECKOUT.NO_DISPENSES' | translate }}
+        </p>
       }
       @if (dispense(); as d) {
         <div class="dispense-summary">

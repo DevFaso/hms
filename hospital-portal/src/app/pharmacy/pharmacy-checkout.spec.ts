@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { typeKeys } from '../shared/forms/number-entry.testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { Observable, of } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { PharmacyCheckoutComponent } from './pharmacy-checkout';
 import { PharmacyService } from '../services/pharmacy.service';
 import { AuthService } from '../auth/auth.service';
@@ -74,6 +74,27 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
     c.pickDispense('d-1');
     return c;
   }
+
+  it('QA r117: fills that could not be read are not « nothing to collect »; « Réessayer » reads them again', () => {
+    const c = create(3600);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('dispenses-load-failed')).toBeNull();
+
+    svc.listDispensesByPharmacy.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    c.loadDispenses();
+    fixture.detectChanges();
+    expect(c.dispenses()).toEqual([]);
+    expect(shown('dispenses-load-failed')).not.toBeNull();
+    expect(shown('dispenses-empty')).toBeNull();
+
+    svc.listDispensesByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+    shown('dispenses-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('dispenses-load-failed')).toBeNull();
+    expect(shown('dispenses-empty')).not.toBeNull();
+  });
 
   it('refuses payment when the hospital denies money writes', () => {
     const c = create(3600, false);

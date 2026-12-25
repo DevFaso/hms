@@ -23,6 +23,7 @@ class LabQcReleaseGateTest {
 
     private LabQcEventRepository repository;
     private LabQcReleaseGate gate;
+    private com.example.hms.repository.LabQcTargetRepository targets;
     private LabOrder order;
     private UUID hospitalId;
     private UUID testId;
@@ -30,7 +31,8 @@ class LabQcReleaseGateTest {
     @BeforeEach
     void setUp() {
         repository = mock(LabQcEventRepository.class);
-        gate = new LabQcReleaseGate(repository);
+        targets = mock(com.example.hms.repository.LabQcTargetRepository.class);
+        gate = new LabQcReleaseGate(repository, targets);
         hospitalId = UUID.randomUUID();
         testId = UUID.randomUUID();
         Hospital hospital = new Hospital();
@@ -40,7 +42,7 @@ class LabQcReleaseGateTest {
         order = new LabOrder();
         order.setHospital(hospital);
         order.setLabTestDefinition(test);
-        when(repository.findFirstByHospitalIdAndTestDefinition_IdAndQcLevelOrderByRecordedAtDescCreatedAtDesc(
+        when(repository.findFirstByHospitalIdAndTestDefinition_IdAndQcLevelAndEvaluableTrueOrderByRecordedAtDescCreatedAtDesc(
             any(), any(), any())).thenReturn(Optional.empty());
     }
 
@@ -49,7 +51,7 @@ class LabQcReleaseGateTest {
     }
 
     private void latest(LabQcEventLevel level, LabQcEvent event) {
-        when(repository.findFirstByHospitalIdAndTestDefinition_IdAndQcLevelOrderByRecordedAtDescCreatedAtDesc(
+        when(repository.findFirstByHospitalIdAndTestDefinition_IdAndQcLevelAndEvaluableTrueOrderByRecordedAtDescCreatedAtDesc(
             hospitalId, testId, level)).thenReturn(Optional.of(event));
     }
 
@@ -109,5 +111,42 @@ class LabQcReleaseGateTest {
         assertThat(gate.isBlocked(null)).isFalse();
         order.setLabTestDefinition(null);
         assertThat(gate.isBlocked(order)).isFalse();
+    }
+
+    /**
+     * QA r117: the gate reads the latest run that could be JUDGED. A control recorded with no target is not one:
+     * the query leaves it out (EvaluableTrue), so it neither lifts the hold of the rejected run before it nor
+     * holds the results of a laboratory that never set targets.
+     */
+    @Test
+    void r117_theGateReadsOnlyTheRunsThatCouldBeJudged() {
+        LabQcEvent rejected = run(false);
+        latest(LabQcEventLevel.LOW_CONTROL, rejected);
+
+        assertThat(gate.blockingRun(order)).containsSame(rejected);
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.atLeastOnce())
+            .findFirstByHospitalIdAndTestDefinition_IdAndQcLevelAndEvaluableTrueOrderByRecordedAtDescCreatedAtDesc(
+                hospitalId, testId, LabQcEventLevel.LOW_CONTROL);
+        org.mockito.Mockito.verifyNoMoreInteractions(repository);
+    }
+
+    /**
+     * Review of #1813: a rerun at a level with no target cannot be judged and so lifts no hold. The gate says
+     * when that is the case, so the refusal can name the step that does: set the target, then rerun.
+     */
+    @Test
+    void r117_aBlockingRunWhoseLevelHasNoTargetNeedsTheTargetFirst() {
+        LabQcEvent rejected = run(false);
+        rejected.setHospitalId(hospitalId);
+        rejected.setTestDefinition(order.getLabTestDefinition());
+        rejected.setQcLevel(LabQcEventLevel.LOW_CONTROL);
+        org.mockito.Mockito.when(targets.findByHospitalIdAndTestDefinition_IdAndQcLevel(hospitalId, testId,
+            LabQcEventLevel.LOW_CONTROL)).thenReturn(Optional.empty());
+        assertThat(gate.needsTargetFirst(rejected)).isTrue();
+
+        org.mockito.Mockito.when(targets.findByHospitalIdAndTestDefinition_IdAndQcLevel(hospitalId, testId,
+            LabQcEventLevel.LOW_CONTROL)).thenReturn(Optional.of(new com.example.hms.model.LabQcTarget()));
+        assertThat(gate.needsTargetFirst(rejected)).isFalse();
+        assertThat(gate.needsTargetFirst(null)).isFalse();
     }
 }

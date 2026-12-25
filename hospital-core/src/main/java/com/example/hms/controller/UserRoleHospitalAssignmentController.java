@@ -79,7 +79,16 @@ public class UserRoleHospitalAssignmentController {
     public ResponseEntity<UserRoleHospitalAssignmentResponseDTO> createAssignment(
             @Valid @RequestBody UserRoleHospitalAssignmentRequestDTO requestDTO) {
         log.info("🛠 Creating assignment for user {}", requestDTO.getUserId());
-        return ResponseEntity.ok(assignmentService.assignRole(requestDTO));
+        // QA r117: the invitation goes out AFTER_COMMIT on this thread; its outcomes are drained
+        // so the creator reads whether the code went anywhere, as after a regeneration.
+        com.example.hms.utility.ActivationDeliveryTracker.open();
+        try {
+            UserRoleHospitalAssignmentResponseDTO dto = assignmentService.assignRole(requestDTO);
+            dto.setActivationDelivery(com.example.hms.utility.ActivationDeliveryTracker.close());
+            return ResponseEntity.ok(dto);
+        } finally {
+            com.example.hms.utility.ActivationDeliveryTracker.close();
+        }
     }
 
     @Operation(summary = "Update an existing assignment")

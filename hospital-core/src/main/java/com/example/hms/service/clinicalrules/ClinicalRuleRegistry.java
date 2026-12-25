@@ -251,8 +251,11 @@ public final class ClinicalRuleRegistry {
             "cdshooks.rules.DuplicateMedicationOrderRule"),
         rule(ClinicalRuleSetKey.ORDERED_DRUG_IDENTITY, DATE_2026_12_05,
             "cdshooks.rules.OrderedDrugIdentityRule"),
-        rule(ClinicalRuleSetKey.ORDERED_STRENGTH_AGREEMENT, "2026-12-24.1",
-            "cdshooks.rules.OrderedStrengthAgreementRule"),
+        // 2026-12-24 (.2): the same conflict at the bedside. A dose of such an order is given only on the nurse's
+        // documented reason and the strength given, audited and told to the prescriber for each dose. A controlled
+        // or co-signed order still waits for a pharmacist's verification, which the conflict prevents.
+        rule(ClinicalRuleSetKey.ORDERED_STRENGTH_AGREEMENT, "2026-12-24.2",
+            "cdshooks.rules.OrderedStrengthAgreementRule", "service.emar.StrengthConflictAtBedside"),
         rule(ClinicalRuleSetKey.ROUTE_FORM_CONSISTENCY, "2026-12-14.1",
             "cdshooks.rules.RouteFormConsistencyRule"),
         rule(ClinicalRuleSetKey.VITAL_SIGN_LIMITS, DATE_2026_12_05,
@@ -277,7 +280,12 @@ public final class ClinicalRuleRegistry {
         // QA r115 (platform decision 2026-12-23): sedation, regional or general anaesthesia, or surgery starts with a
         // recorded consent or a documented reason; every other act is unchanged.
         rule(ClinicalRuleSetKey.PROCEDURE_CONSENT_TO_START, "2026-12-23.1",
-            "service.support.ProcedureConsentToStart"));
+            "service.support.ProcedureConsentToStart"),
+        // QA r117 (platform decision 2026-12-24): a medicine classified prescription-only is sold at the counter
+        // only against the paper prescription the seller records; unclassified and over-the-counter medicines are
+        // sold as before, controlled ones never. Which medicines are which is each pharmacist's classification.
+        rule(ClinicalRuleSetKey.COUNTER_SALE_PAPER_PRESCRIPTION, "2026-12-24.1",
+            "service.pharmacy.CounterSalePaperPrescription"));
 
     private static final Map<ClinicalRuleSetKey, ClinicalRuleSet> BY_KEY = index();
 

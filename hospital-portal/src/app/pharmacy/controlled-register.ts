@@ -36,6 +36,7 @@ import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { earliestPeriodStart, latestPeriodEnd } from '../shared/forms/date-rules';
 import { showDate } from '../shared/forms/date-text';
 import { saveBlob } from '../shared/download-file';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 /** The period's two date inputs. */
 const REGISTER_PERIOD_IDS = ['register-from', 'register-to'];
 /** The longest period the server reads, both ends counted (`ControlledDrugRegisterService.MAX_DAYS`). */
@@ -59,6 +60,7 @@ function localIsoDate(d: Date): string {
   selector: 'app-controlled-register',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     DateFieldDirective,
     PharmacyEyebrowComponent,
     HospitalOfPipe,
@@ -84,6 +86,9 @@ export class ControlledRegisterComponent implements OnInit {
 
   readonly pharmacies = signal<PharmacyResponse[]>([]);
   readonly pharmaciesLoaded = signal(false);
+  /** QA r117: the pharmacies could not be read; said as such with a retry, never as « no pharmacy ». */
+  readonly pharmaciesLoadFailed = signal(false);
+  readonly pharmaciesLoading = signal(false);
   /** The pharmacy's controlled items, for the drug filter. */
   readonly controlledItems = signal<InventoryItemResponse[]>([]);
   readonly register = signal<ControlledRegister | null>(null);
@@ -102,17 +107,27 @@ export class ControlledRegisterComponent implements OnInit {
     const today = new Date();
     this.to = localIsoDate(today);
     this.from = localIsoDate(new Date(today.getFullYear(), today.getMonth(), 1));
+    this.loadPharmacies();
+  }
+
+  loadPharmacies(): void {
+    this.pharmaciesLoading.set(true);
     // QA D1347: every pharmacy (all pages), not the first 100.
     allRows((page, size) => this.svc.listStores(page, size)).subscribe({
       next: (list) => {
         this.pharmacies.set(list);
         this.pharmaciesLoaded.set(true);
+        this.pharmaciesLoadFailed.set(false);
+        this.pharmaciesLoading.set(false);
         if (list.length > 0) {
           this.selectedPharmacyId = list[0].id;
           this.onPharmacyChange();
         }
       },
-      error: () => this.pharmaciesLoaded.set(true),
+      error: () => {
+        this.pharmaciesLoadFailed.set(true);
+        this.pharmaciesLoading.set(false);
+      },
     });
   }
 

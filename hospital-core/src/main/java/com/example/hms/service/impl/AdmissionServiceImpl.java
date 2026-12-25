@@ -255,6 +255,9 @@ public class AdmissionServiceImpl implements AdmissionService {
         admission.setStatus(AdmissionStatus.ACTIVE);
         admission.setAcuityLevel(request.getAcuityLevel());
         admission.setAdmissionDateTime(request.getAdmissionDateTime());
+        // QA R117 RT-K: an expected end is never before the admission it is about.
+        com.example.hms.service.support.StayTimeRule.requireEndNotBeforeStart("expectedDischargeDateTime",
+            request.getExpectedDischargeDateTime(), request.getAdmissionDateTime());
         admission.setExpectedDischargeDateTime(request.getExpectedDischargeDateTime());
         admission.setChiefComplaint(request.getChiefComplaint());
         admission.setPrimaryDiagnosisCode(request.getPrimaryDiagnosisCode());
@@ -347,6 +350,9 @@ public class AdmissionServiceImpl implements AdmissionService {
 
         applyRoomBed(admission, request.getRoomBed());
         if (request.getAcuityLevel() != null) admission.setAcuityLevel(request.getAcuityLevel());
+        // QA R117 RT-K: an expected end is never before the admission it is about.
+        com.example.hms.service.support.StayTimeRule.requireEndNotBeforeStart("expectedDischargeDateTime",
+            request.getExpectedDischargeDateTime(), admission.getAdmissionDateTime());
         if (request.getExpectedDischargeDateTime() != null) admission.setExpectedDischargeDateTime(request.getExpectedDischargeDateTime());
         if (request.getAdmissionNotes() != null) admission.setAdmissionNotes(request.getAdmissionNotes());
         // QA D1672: the corrected complaint was dropped behind a 200.

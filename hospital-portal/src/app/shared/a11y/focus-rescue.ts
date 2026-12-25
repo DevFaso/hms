@@ -57,6 +57,18 @@
  *
  * The dialog directives hand their opener to {@link awaitReturn} when it is
  * not on the page as they close (focus-return.ts `restoreFocus`).
+ *
+ * QA r117 RT-G defect 1 (the focus trap of a refused date): a control the
+ * reader LEAVES (Tab, a click on the next field) is not a control that was
+ * lost. A field that draws its message as it is left (the shared date and
+ * time fields, any `(blur)` handler that changes the page) woke the observer
+ * between the `blur` and the `focus` of the next field, while the document's
+ * active element is the body: the rescue read that as "focus fell" and put
+ * focus back in the field being left, so the next keystrokes went into the
+ * date. A `blur` of a control that is still on the page and still enabled is
+ * the reader (or a screen) moving on: the rescue stays out until the move has
+ * ended ({@link leaving}). A control that blurs because it was disabled or
+ * removed is still rescued as before.
  */
 
 import { topLayerHost } from './overlay-stack';
@@ -71,6 +83,12 @@ let installedOn: Document | null = null;
 /** The element focus was moved to as a stand-in (a surviving ancestor), until anything else takes focus. */
 let standIn: HTMLElement | null = null;
 let observer: MutationObserver | null = null;
+/**
+ * The control focus is leaving on purpose (QA r117): it blurred while still on
+ * the page and enabled. Until the move ends (the next focus, or the end of the
+ * task) the rescue does nothing: focus is on its way somewhere, not lost.
+ */
+let leaving: HTMLElement | null = null;
 const listeners: [string, EventListener, boolean][] = [];
 
 /**
@@ -335,6 +353,7 @@ function standInFrom(doc: Document, places: HTMLElement[]): HTMLElement | null {
 function onFocusIn(event: Event): void {
   const target = event.target;
   if (!(target instanceof HTMLElement) || target === target.ownerDocument.body) return;
+  leaving = null;
   if (target !== standIn) {
     standIn = null;
     // Focus went somewhere on purpose (the reader, a screen, the twin itself).
@@ -355,6 +374,25 @@ function onFocusIn(event: Event): void {
 
 function stopAwaiting(): void {
   awaited = null;
+}
+
+/**
+ * QA r117: `blur` comes first (before `focusout`, before the observer's
+ * callback for anything a blur handler changed), so this is where a move is
+ * told apart from a loss. Read at the event itself: a control disabled or
+ * removed a moment ago is already disabled or off the page here.
+ */
+function onBlur(event: Event): void {
+  const target = event.target;
+  if (!(target instanceof HTMLElement) || !target.isConnected || isDisabled(target)) return;
+  leaving = target;
+  setTimeout(() => {
+    if (leaving !== target) return;
+    leaving = null;
+    // Left to the page, and gone with its own blur (an inline editor that
+    // closes when left): nothing took focus, so it is rescued now.
+    if (!target.isConnected) rescueFocus(target.ownerDocument);
+  }, 0);
 }
 
 function onFocusOut(event: Event): void {
@@ -411,7 +449,7 @@ export function focusFell(doc: Document = document): boolean {
 
 /** Runs after the page changed: rescues focus that fell to the body. */
 export function rescueFocus(doc: Document = document): void {
-  if (!armed) return;
+  if (!armed || leaving !== null) return;
   // QA D1283: the lost control is back (its list reloaded): focus returns to
   // it; or the place its panel named has appeared: a better stand-in.
   if (awaited && focusFell(doc)) {
@@ -462,6 +500,7 @@ export function installFocusRescue(doc: Document = document): void {
     listeners.push([type, fn, true]);
   };
   add('focusin', onFocusIn);
+  add('blur', onBlur);
   add('focusout', onFocusOut);
   // The reader acting (a click, a key) ends any wait for a lost control.
   add('pointerdown', stopAwaiting);
@@ -495,4 +534,5 @@ export function uninstallFocusRescue(): void {
   heldKey = null;
   awaited = null;
   armed = false;
+  leaving = null;
 }

@@ -140,6 +140,8 @@ export class EnumLabelService implements OnDestroy {
       LABOR_PARTOGRAPH: 'Labour (partograph)',
       POSTPARTUM: 'Postpartum check',
       NEWBORN_ASSESSMENT: 'Newborn assessment',
+      // QA r117: the vital signs taken before a blood unit is started.
+      TRANSFUSION_BASELINE: 'Before a transfusion',
     },
 
     /* ── Encounter / visit types ──────────────────────────── */

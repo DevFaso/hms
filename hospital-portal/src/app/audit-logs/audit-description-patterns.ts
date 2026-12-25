@@ -1965,6 +1965,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Strength stated by the name and by the catalogue item reconciled$/,
   },
   {
+    // A dose given on the nurse's reason although the order's name and item state two strengths.
+    key: 'AUDIT.DESC.MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT',
+    re: /^Dose given despite a strength conflict between the name and the catalogue item$/,
+  },
+  {
     // QA D1096: the paediatric dose review an order needed before signing.
     key: 'AUDIT.DESC.PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED',
     re: /^Paediatric dose review recorded$/,
@@ -2204,6 +2209,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: [],
   },
   {
+    // QA R117 RT-K: the alerts a prescriber confirmed when approving a renewal (ids and counts in the details).
+    key: 'AUDIT.DESC.RENEWAL_CHECKS_ACKNOWLEDGED',
+    re: /^Decision-support findings acknowledged at the approval of a renewal$/,
+    params: [],
+  },
+  {
     key: 'AUDIT.DESC.SIGNATURE_EXCEPTION_ENDED',
     re: /^Signature exception ended: what is ordered was changed$/,
     params: [],
@@ -2397,6 +2408,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.PHARMACY_PRICE_CHANGED',
     re: /^Pharmacy selling price changed$/,
     params: [],
+  },
+  // QA r117: a counter sale recorded against a paper prescription (counts only, no name).
+  {
+    key: 'AUDIT.DESC.PHARMACY_SALE_PAPER_PRESCRIPTION',
+    re: /^Counter sale recorded against a paper prescription: (\d+) prescription-only line\(s\) of (\d+)$/,
+    params: ['rx', 'lines'],
   },
   // QA D2702 (V309): a payment reversal asked for, then paid out through the refund approval (ids only).
   {

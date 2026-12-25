@@ -92,7 +92,7 @@ class SwallowedNestedTransactionGuardTest {
         "service/impl/GeneralReferralServiceImpl.java: AppointmentRepository.save", 1, REPO_WRITE,
         "service/PatientSnapshotServiceImpl.java: AdmissionRepository.findByPatientIdOrderByAdmissionDateTimeDesc", 1, REPO_READ,
         "service/ResultReviewServiceImpl.java: EncounterNoteRepository.findByHospital_IdAndRequiresCosignTrueAndCosignedAtIsNullAndSignedAtIsNotNullOrderBySignedAtAsc", 1, REPO_READ,
-        "service/ResultReviewServiceImpl.java: NotificationRepository.findByRecipientUsernameAndTypeAndReadFalseOrderByCreatedAtDesc", 1, REPO_READ,
+        "service/ResultReviewServiceImpl.java: NotificationRepository.findUnreadPrescriptionNotices", 1, REPO_READ,
         "service/ReceptionServiceImpl.java: UserRepository.findByUsername", 1, REPO_READ,
         "service/OwnAccountPhoneService.java: PhoneVerificationService.notifyPreviousNumber", 1,
             "old-number notice runs inside TransactionCallbacks.afterCommit: the change has committed, its failure is logged and cannot undo it",

@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { of, Subject, takeUntil } from 'rxjs';
+import { of, Subject, takeUntil, throwError } from 'rxjs';
 
 import { PharmacyReconciliationComponent } from './pharmacy-reconciliation';
 import { PharmacyMoneyService, PharmacyRefund } from '../services/pharmacy-money.service';
@@ -47,6 +47,24 @@ describe('PharmacyReconciliationComponent (QA R101-18)', () => {
     }).compileComponents();
     fixture = TestBed.createComponent(PharmacyReconciliationComponent);
     fixture.detectChanges();
+  });
+
+  it('QA r117: pharmacies that could not be read are not « no pharmacy »; « Réessayer » reads them again', () => {
+    money.reconciliationPharmacies.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    const failed = TestBed.createComponent(PharmacyReconciliationComponent);
+    failed.detectChanges();
+    const el = failed.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('pharmacies-load-failed')).not.toBeNull();
+    expect(shown('no-pharmacy-hint')).toBeNull();
+
+    money.reconciliationPharmacies.and.returnValue(
+      of({ data: [{ pharmacyId: 'p-1', pharmacyName: 'Pharmacie centrale' }] }) as never,
+    );
+    shown('pharmacies-load-failed')!.querySelector('button')!.click();
+    failed.detectChanges();
+    expect(shown('pharmacies-load-failed')).toBeNull();
+    expect(failed.componentInstance.pharmacies().length).toBe(1);
   });
 
   it('r101 review: a page opened just after midnight, the clock built before it, opens on the new day', () => {
