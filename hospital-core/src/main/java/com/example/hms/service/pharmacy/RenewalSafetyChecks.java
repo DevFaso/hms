@@ -347,7 +347,7 @@ public class RenewalSafetyChecks {
 
     /**
      * Ids, digests and counts only, as the prescription's own override audit (the row is not encrypted, and its
-     * readers are not all clinicians): the reason's digest and length, never its text.
+     * readers are not all clinicians): the reason's digest, never its text nor its length.
      */
     private void auditAfterCommit(UUID requestId, Prescription order, UUID approverUserId, List<CdsCard> found,
                                   String token, String reason) {
@@ -360,8 +360,7 @@ public class RenewalSafetyChecks {
             + ",\"findings\":" + found.size() + ",\"criticalAlerts\":" + critical
             + ",\"heldAlerts\":" + held
             + ",\"checksToken\":\"" + token + "\",\"reasonDigest\":"
-            + (reason == null ? "null" : "\"" + digest(reason) + "\"")
-            + ",\"reasonLength\":" + (reason == null ? 0 : reason.length()) + "}";
+            + (reason == null ? "null" : "\"" + digest(reason) + "\"") + "}";
         TransactionCallbacks.afterCommit(() -> {
             try {
                 audit.logEvent(AuditEventRequestDTO.builder()

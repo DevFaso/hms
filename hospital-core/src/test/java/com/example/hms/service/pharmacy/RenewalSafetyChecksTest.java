@@ -184,8 +184,8 @@ class RenewalSafetyChecksTest {
         ArgumentCaptor<AuditEventRequestDTO> event = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(audit).logEvent(event.capture());
         assertThat(String.valueOf(event.getValue().getDetails())).contains("\"criticalAlerts\":1")
-            .contains("\"refillRequestId\":\"" + requestId + "\"").contains("\"reasonLength\":" + REASON.length())
-            .doesNotContain(REASON);
+            .contains("\"refillRequestId\":\"" + requestId + "\"").contains("\"reasonDigest\":\"")
+            .doesNotContain("reasonLength").doesNotContain(REASON);
     }
 
     @Test
