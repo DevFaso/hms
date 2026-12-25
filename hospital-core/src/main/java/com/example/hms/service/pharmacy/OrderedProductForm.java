@@ -67,6 +67,11 @@ public final class OrderedProductForm {
         Map.entry("caps", EnumSet.of(Kind.CAPSULE)),
         Map.entry("suppo", EnumSet.of(Kind.SUPPOSITORY)),
         Map.entry("inj", EnumSet.of(Kind.INJECTABLE)),
+        // The way it is given says the injectable: « Morphine IV 10 mg » is not the tablet.
+        Map.entry("im", EnumSet.of(Kind.INJECTABLE)),
+        Map.entry("iv", EnumSet.of(Kind.INJECTABLE)),
+        Map.entry("ivd", EnumSet.of(Kind.INJECTABLE)),
+        Map.entry("sc", EnumSet.of(Kind.INJECTABLE)),
         Map.entry("ampul", EnumSet.of(Kind.INJECTABLE)),
         Map.entry("ampule", EnumSet.of(Kind.INJECTABLE)),
         Map.entry("goutte", DROPS_OR_BY_MOUTH),

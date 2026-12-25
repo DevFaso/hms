@@ -9459,6 +9459,8 @@ class PrescriptionServiceImplTest {
         // Second review of #1819 (H-A): an ingredient written after the strength.
         "Amoxicilline | Gélule | 500 | mg | Amoxicilline 500 mg Gélule + acide clavulanique | Amoxicilline | Gélule | 250 | mg",
         "Paracétamol | Comprimé | 500 | mg | Paracétamol 500 mg + codéine | - | - | - | -",
+        // Sixth review of #1819: the way it is given is a word for another form than the tablet's.
+        "Diclofénac | Comprimé | 75 | mg | Diclofénac IM 75 mg | - | - | - | -",
     })
     void r117Link_aNameThatNoLongerAgreesWithThePickIsRefusedOnIt(String generic, String form, String strength,
             String unit, String name, String otherGeneric, String otherForm, String otherStrength, String otherUnit) {
@@ -9884,6 +9886,10 @@ class PrescriptionServiceImplTest {
         // Fifth review of #1819: the other item written with its bottle after the strength.
         "Morphine | Sirop | 10 | mg/5 mL | Solution injectable | 10 | mg/mL | Morphine 10 mg 1 ml",
         "Morphine | Solution injectable | 10 | mg/mL | Sirop | 10 | mg/5 mL | Morphine 10 mg 5 ml",
+        // Sixth review of #1819: the way it is given says the injectable, not the tablet that was picked.
+        "Morphine | Comprimé | 10 | mg | Solution injectable | 10 | mg/mL | Morphine IV 10 mg",
+        "Morphine | Comprimé | 10 | mg | Solution injectable | 10 | mg/mL | Morphine SC 10 mg",
+        "Morphine | Comprimé | 10 | mg | Solution injectable | 10 | mg/mL | Morphine 10 mg IV",
     })
     void r117Link_aControlledPickIsNotKeptByAnEverydayReadingWhenTheNameStatesAnotherItem(String generic, String form,
             String strength, String unit, String otherForm, String otherStrength, String otherUnit, String name) {
@@ -9972,6 +9978,8 @@ class PrescriptionServiceImplTest {
         "Cotrimoxazole forte 960 mg | Cotrimoxazole | Comprimé | 800/160 | mg | -",
         "Gentamicine IM 80 mg | Gentamicine | Solution injectable | 40 | mg/mL | -",
         "Paracétamol IV 1 g/100 ml | Paracétamol | Solution pour perfusion | 10 | mg/mL | -",
+        "Ceftriaxone IV 1 g | Ceftriaxone | Poudre pour injection | 1 | g | -",
+        "Ceftriaxone 1 g IM | Ceftriaxone | Poudre pour injection | 1 | g | -",
     })
     void r117Link_aNameTypedAloneWithNoPickIsLinkedToItsOneMatchAsItAlwaysWas(String name, String generic,
             String form, String strength, String unit, String brand) {
@@ -10010,6 +10018,26 @@ class PrescriptionServiceImplTest {
 
         assertThat(request.getMedicationCatalogItemId()).isEqualTo(picked.getId());
         r117Link_engineSaw(picked, true);
+    }
+
+    /** Sixth review of #1819: the way it is given agrees with a picked injectable, controlled or not. */
+    @Test
+    void r117Link_theWayItIsGivenStaysOnAPickedInjectable() {
+        com.example.hms.model.medication.MedicationCatalogItem ampoule = r117Link_itemOf("Morphine", "Solution injectable", "10", "mg/mL");
+        ampoule.setControlled(true);
+        com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_itemOf("Morphine", "Comprimé", "10", "mg");
+        tablet.setControlled(true);
+        PrescriptionRequestDTO request = r117Link_typed("Morphine IV 10 mg");
+        Prescription order = mappedOrder();
+        order.setQuantity(java.math.BigDecimal.TEN); // a controlled order states its quantity
+        stubCreateContext(request, order);
+        r117Link_picked(request, ampoule);
+        catalogueHolds(ampoule, tablet);
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(ampoule.getId());
+        r117Link_engineSaw(ampoule, true);
     }
 
     /** A strength that is read and differs still links the one match, so the alert is raised on it. */

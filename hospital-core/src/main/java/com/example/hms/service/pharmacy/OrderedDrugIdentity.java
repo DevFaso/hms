@@ -158,8 +158,9 @@ public final class OrderedDrugIdentity {
         "effervescente", "effervescentes", "secable", "secables", "generique", "generiques",
         "solvant", "solvent", "disolvente", "diluant", "matin", "midi", "soir", "nuit", "coucher",
         "morning", "noon", "evening", "night", "manana", "tarde", "noche",
-        // Fifth review of #1819: the double strength, and the way a medicine is given.
-        "forte", "fort", "im", "iv", "ivd", "sc");
+        // Fifth review of #1819: the double strength. (The way a medicine is given, « IV », « IM », is a word
+        // for its form: OrderedProductForm.)
+        "forte", "fort");
 
     /** The ingredient words a name writes before its first number, the words for a form left out. */
     private static Set<String> wordsBeforeTheStrength(String name) {
