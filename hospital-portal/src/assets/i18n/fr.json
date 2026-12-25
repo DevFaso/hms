@@ -8237,7 +8237,8 @@
         "MANUAL": "Saisie manuelle",
         "LABOR_PARTOGRAPH": "Travail (partogramme)",
         "POSTPARTUM": "Surveillance post-partum",
-        "NEWBORN_ASSESSMENT": "Évaluation du nouveau-né"
+        "NEWBORN_ASSESSMENT": "Évaluation du nouveau-né",
+        "TRANSFUSION_BASELINE": "Avant une transfusion"
       },
       "ENCOUNTER_TYPE": {
         "CONSULTATION": "Consultation",
@@ -13291,13 +13292,15 @@
       "SUBMIT": "Enregistrer le contrôle",
       "SAVED_ACCEPTED": "Contrôle enregistré et accepté.",
       "SAVED_REJECTED": "Contrôle enregistré comme rejeté. Les résultats de cette analyse sont bloqués.",
+      "SAVED_NOT_EVALUABLE": "Contrôle enregistré comme non évaluable : aucune cible n’est définie pour ce niveau. Si un contrôle rejeté retient les résultats de ce test, ce contrôle ne lèvera pas la retenue : définissez d’abord la cible, puis refaites le contrôle.",
+      "LOT_MISMATCH": "Ce lot ({{lot}}) n’est pas celui de la cible ({{target}}). Vérifiez le lot saisi ; une cible vaut pour le lot pour lequel elle a été définie.",
       "SAVE_FAILED": "Impossible d’enregistrer le contrôle.",
       "TESTS_LOAD_FAILED": "Impossible de charger la liste des analyses.",
       "DECISION_REQUIRED": "Indiquez si vous acceptez ou rejetez le contrôle."
     },
     "TARGET": {
       "CURRENT": "Cible : moyenne {{mean}}, ÉT {{sd}} (lot {{lot}})",
-      "NONE": "Aucune cible pour ce niveau : le contrôle est enregistré sans indicateur d’écart-type.",
+      "NONE": "Aucune cible pour ce niveau : le contrôle ne peut pas être jugé. Il sera enregistré comme non évaluable et ne comptera pas comme contrôle conforme. Demandez au directeur du laboratoire de définir la cible. Si un contrôle rejeté retient les résultats de ce test, ce contrôle ne lèvera pas la retenue : définissez d’abord la cible, puis refaites le contrôle.",
       "EDIT_TITLE": "Cible de ce niveau (biologiste responsable)",
       "MEAN": "Moyenne cible",
       "SD": "Écart-type cible",
@@ -13325,6 +13328,8 @@
       "DECISION": "Décision",
       "ACCEPTED": "Accepté",
       "REJECTED": "Rejeté",
+      "NOT_EVALUABLE": "Non évaluable",
+      "LOT_DIFFERS": "lot différent de celui de la cible ({{target}})",
       "RULE": "Règle de Westgard",
       "RULE_REJECTS": "{{rule}} (série rejetée)",
       "RULE_WARNING": "{{rule}} (avertissement)",
@@ -15821,6 +15826,37 @@
     "RUNNING_INCOMPATIBLE": "L’épreuve de compatibilité de la poche {{unit}}, en cours de transfusion, est revenue incompatible. La poche n’a pas été arrêtée : le clinicien décide.",
     "RUNNING_INCOMPATIBLE_SHORT": "Épreuve de compatibilité incompatible en cours de transfusion : le clinicien décide",
     "CROSSMATCH_LAPSED": "réservation expirée",
+    "CROSSMATCH_REDO": "À refaire",
+    "CROSSMATCH_REDO_ACTION": "Refaire l’épreuve",
+    "CROSSMATCH_REDO_BLOCKS": "L’épreuve de compatibilité est à refaire avant toute délivrance ou pose.",
+    "CROSSMATCH_REDO_REASON": {
+      "PATIENT_GROUP_CHANGED": "groupe du patient corrigé depuis",
+      "ANTIBODY_FOUND": "anticorps trouvés depuis"
+    },
+    "ADMIN_VOLUME_MAX": "Plus de 0 et au plus {{max}} mL.",
+    "ADMIN_VOLUME_INVALID": "Le volume transfusé doit être supérieur à 0 et au plus égal à {{max}} mL.",
+    "IDENTITY_METHOD": {
+      "WRISTBAND_SCAN": "Bracelet scanné",
+      "WRISTBAND_READ": "Bracelet lu et comparé",
+      "STATED_IDENTITY": "Identité déclarée par le patient et comparée au dossier"
+    },
+    "BEDSIDE": {
+      "PATIENT": "Patient à transfuser",
+      "UNIT": "Poche à poser",
+      "DATE_OF_BIRTH": "Date de naissance",
+      "RECORD_NUMBER": "Numéro de dossier",
+      "GROUP_UNKNOWN": "Non déterminé",
+      "PRODUCT": "Produit",
+      "EXPIRY": "Péremption",
+      "CONFIRM": "J’ai comparé, au lit du patient, son identité et son groupe avec ceux de la poche"
+    },
+    "BASELINE_VITALS": {
+      "TITLE": "Constantes avant la pose",
+      "MISSING_WARNING": "Aucune constante saisie. La pose reste possible, mais la transfusion portera la mention « constantes avant la pose non saisies ».",
+      "MISSING_FLAG": "Constantes avant la pose non saisies",
+      "OUT_OF_BOUNDS": "Une valeur saisie est hors des limites possibles. Corrigez-la ou videz le champ.",
+      "PRESSURE_SWAPPED": "La pression diastolique doit être inférieure à la pression systolique."
+    },
     "METHOD": "Méthode",
     "INCOMPAT_REASON": "Motif",
     "ISSUE": "Délivrer",
@@ -15866,7 +15902,6 @@
     "VERIFIER": "Second contrôleur",
     "VERIFIER_HINT": "Un infirmier, une sage-femme ou un médecin de l’établissement, au lit du patient avec vous. Ne peut pas être vous.",
     "VERIFICATION_METHOD": "Méthode de vérification",
-    "VERIFICATION_METHOD_DEFAULT": "Scan du bracelet",
     "REPORT_REACTION": "Déclarer une réaction",
     "REACTION_HINT": "Déclarer une réaction arrête la transfusion et met l’unité en quarantaine.",
     "REACTION_TYPE": "Réaction",

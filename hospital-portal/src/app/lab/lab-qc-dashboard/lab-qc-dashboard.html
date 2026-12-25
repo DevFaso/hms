@@ -141,7 +141,18 @@
               >
             }
           } @else if (qcTestId()) {
-            <span class="muted">{{ 'LAB_QC.TARGET.NONE' | translate }}</span>
+            <!-- QA r117: 90 against an expected 40 was accepted here with no warning. -->
+            <span
+              class="qc-flag qc-flag-warn"
+              role="alert"
+              data-testid="qc-not-evaluable-warning"
+              >{{ 'LAB_QC.TARGET.NONE' | translate }}</span
+            >
+          }
+          @if (lotMismatch(); as lots) {
+            <span class="qc-flag qc-flag-warn" role="status" data-testid="qc-lot-mismatch">{{
+              'LAB_QC.RECORD.LOT_MISMATCH' | translate: lots
+            }}</span>
           }
         </div>
 
@@ -375,16 +386,24 @@
                 <td>{{ row.totalEvents }}</td>
                 <td>{{ row.failedEvents }}</td>
                 <td>
-                  <span
-                    class="badge"
-                    [class.pass]="row.failedEvents === 0"
-                    [class.fail]="row.failedEvents > 0"
-                  >
-                    {{
-                      (row.totalEvents > 0 ? (row.failedEvents / row.totalEvents) * 100 : 0)
-                        | measure: '%'
-                    }}
-                  </span>
+                  <!-- QA r117: over the judged controls only; none judged is a dash, never a green 0 %. -->
+                  @let failureRate = qcFailureRate(row);
+                  @if (failureRate === null) {
+                    <span
+                      class="badge"
+                      [attr.data-testid]="'qc-failure-rate-' + row.testDefinitionId"
+                      >{{ '—' }}</span
+                    >
+                  } @else {
+                    <span
+                      class="badge"
+                      [class.pass]="row.failedEvents === 0"
+                      [class.fail]="row.failedEvents > 0"
+                      [attr.data-testid]="'qc-failure-rate-' + row.testDefinitionId"
+                    >
+                      {{ failureRate | measure: '%' }}
+                    </span>
+                  }
                 </td>
                 <td>
                   {{
@@ -470,7 +489,19 @@
                                   }}
                                 </td>
                                 <td>{{ run.measuredValue | localeNumber }}</td>
-                                <td>{{ run.lotNumber || '—' }}</td>
+                                <td>
+                                  {{ run.lotNumber || '—' }}
+                                  @if (run.lotMismatch) {
+                                    <span
+                                      class="qc-rule qc-rule-warning"
+                                      data-testid="qc-run-lot-differs"
+                                      >{{
+                                        'LAB_QC.RUNS.LOT_DIFFERS'
+                                          | translate: { target: run.targetLotNumber }
+                                      }}</span
+                                    >
+                                  }
+                                </td>
                                 <td>{{ run.recordedByDisplay || '—' }}</td>
                                 <td>
                                   {{
@@ -498,16 +529,24 @@
                                   }
                                 </td>
                                 <td>
-                                  <span
-                                    class="badge"
-                                    [class.pass]="run.passed"
-                                    [class.fail]="!run.passed"
-                                  >
-                                    {{
-                                      (run.passed ? 'LAB_QC.RUNS.ACCEPTED' : 'LAB_QC.RUNS.REJECTED')
-                                        | translate
-                                    }}
-                                  </span>
+                                  @if (run.evaluable === false) {
+                                    <span class="badge" data-testid="qc-run-not-evaluable">
+                                      {{ 'LAB_QC.RUNS.NOT_EVALUABLE' | translate }}
+                                    </span>
+                                  } @else {
+                                    <span
+                                      class="badge"
+                                      [class.pass]="run.passed"
+                                      [class.fail]="!run.passed"
+                                    >
+                                      {{
+                                        (run.passed
+                                          ? 'LAB_QC.RUNS.ACCEPTED'
+                                          : 'LAB_QC.RUNS.REJECTED'
+                                        ) | translate
+                                      }}
+                                    </span>
+                                  }
                                 </td>
                               </tr>
                             }

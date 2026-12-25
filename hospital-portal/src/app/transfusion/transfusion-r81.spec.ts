@@ -189,6 +189,8 @@ describe('TransfusionComponent — r81 (D4141 second check, D4178 return of an i
       { userId: 'user-2', displayName: 'Aminata Sawadogo', confirmationMethod: 'PASSWORD' },
     ]);
     component.hangForm.verifiedByUserId = 'user-2';
+    component.hangForm.verificationMethod = 'WRISTBAND_READ';
+    component.hangForm.identityConfirmed = true;
     component.hangForm.verifierSecret = 'Her-Own-Password-1';
 
     component.submitHang();
@@ -216,6 +218,8 @@ describe('TransfusionComponent — r81 (D4141 second check, D4178 return of an i
       })),
     );
     component.hangForm.verifiedByUserId = 'user-2';
+    component.hangForm.verificationMethod = 'WRISTBAND_READ';
+    component.hangForm.identityConfirmed = true;
     component.hangForm.verifierSecret = 'a guess';
 
     component.submitHang();
@@ -458,6 +462,8 @@ describe('TransfusionComponent — r81 (D4141 second check, D4178 return of an i
       fixture.detectChanges();
       expect(shownIn('[aria-labelledby="transfusion-dialog-5-title"]')).not.toBeNull();
       component.hangForm.verifiedByUserId = 'user-2';
+      component.hangForm.verificationMethod = 'WRISTBAND_READ';
+      component.hangForm.identityConfirmed = true;
       component.hangForm.verifierSecret = '123456';
       expect(component.hangIncomplete()).withContext('never a block').toBeFalse();
     });

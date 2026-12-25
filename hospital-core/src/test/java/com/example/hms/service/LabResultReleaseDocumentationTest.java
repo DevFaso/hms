@@ -192,6 +192,27 @@ class LabResultReleaseDocumentationTest {
         verify(labResultRepository, never()).save(any());
     }
 
+    /** QA r117 (review of #1813): with no target at the blocking level a rerun lifts nothing; the refusal says what does. */
+    @Test
+    void r117_theHoldOfALevelWithNoTargetNamesTheTargetAsTheNextStep() {
+        gradedAs("NORMAL");
+        LabQcEvent rejected = LabQcEvent.builder().passed(false).build();
+        rejected.setId(UUID.randomUUID());
+        when(qcReleaseGate.blockingRun(result.getLabOrder())).thenReturn(Optional.of(rejected));
+        LabResultReleaseRequestDTO noReason = LabResultReleaseRequestDTO.builder()
+            .workflowVersion(result.getWorkflowVersion()).build();
+
+        assertThatThrownBy(() -> service.releaseLabResult(result.getId(), false, false, noReason, Locale.ENGLISH))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                ex -> assertThat(ex.getMessageKey()).isEqualTo("lab.qc.releaseBlocked"));
+
+        when(qcReleaseGate.needsTargetFirst(rejected)).thenReturn(true);
+        assertThatThrownBy(() -> service.releaseLabResult(result.getId(), false, false, noReason, Locale.ENGLISH))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                ex -> assertThat(ex.getMessageKey()).isEqualTo("lab.qc.releaseBlockedNoTarget"));
+        verify(labResultRepository, never()).save(any());
+    }
+
     @Test
     void rejectedQcCannotBeOverriddenWithAShortReason() {
         gradedAs("NORMAL");

@@ -28,6 +28,13 @@ public interface LabQcEventRepository extends JpaRepository<LabQcEvent, UUID> {
         UUID hospitalId, UUID testDefinitionId, com.example.hms.enums.LabQcEventLevel qcLevel);
 
     /**
+     * QA r117: the same, among the runs that could be judged. A control recorded with no target is not a
+     * conforming control: it neither holds results nor lifts the hold of the rejected run before it.
+     */
+    java.util.Optional<LabQcEvent> findFirstByHospitalIdAndTestDefinition_IdAndQcLevelAndEvaluableTrueOrderByRecordedAtDescCreatedAtDesc(
+        UUID hospitalId, UUID testDefinitionId, com.example.hms.enums.LabQcEventLevel qcLevel);
+
+    /**
      * The controls of one test at one level on one analyzer at a hospital recorded up to a moment, newest first:
      * the sequence the Westgard multirules read (LabQcWestgardRules). The analyzer is filtered here, before the
      * page cuts the list, so another analyzer's controls never push this one's out of reach.
@@ -69,15 +76,17 @@ public interface LabQcEventRepository extends JpaRepository<LabQcEvent, UUID> {
 
     /**
      * Aggregated QC stats per test definition for a given hospital.
-     * Returns: [testDefinitionId, testName, totalEvents, passedEvents, failedEvents, lastEventDate]
+     * Returns: [testDefinitionId, testName, totalEvents, passedEvents, failedEvents, lastEventDate,
+     * notEvaluableEvents]. A control that could not be judged (QA r117) is neither passed nor failed.
      */
     @Query("""
         SELECT e.testDefinition.id,
                e.testDefinition.name,
                COUNT(e),
                SUM(CASE WHEN e.passed = true THEN 1 ELSE 0 END),
-               SUM(CASE WHEN e.passed = false THEN 1 ELSE 0 END),
-               MAX(e.recordedAt)
+               SUM(CASE WHEN e.passed = false AND e.evaluable = true THEN 1 ELSE 0 END),
+               MAX(e.recordedAt),
+               SUM(CASE WHEN e.evaluable = false THEN 1 ELSE 0 END)
           FROM LabQcEvent e
          WHERE e.hospitalId = :hospitalId
            AND e.testDefinition IS NOT NULL
@@ -94,8 +103,9 @@ public interface LabQcEventRepository extends JpaRepository<LabQcEvent, UUID> {
                e.testDefinition.name,
                COUNT(e),
                SUM(CASE WHEN e.passed = true THEN 1 ELSE 0 END),
-               SUM(CASE WHEN e.passed = false THEN 1 ELSE 0 END),
-               MAX(e.recordedAt)
+               SUM(CASE WHEN e.passed = false AND e.evaluable = true THEN 1 ELSE 0 END),
+               MAX(e.recordedAt),
+               SUM(CASE WHEN e.evaluable = false THEN 1 ELSE 0 END)
           FROM LabQcEvent e
          WHERE e.testDefinition IS NOT NULL
          GROUP BY e.testDefinition.id, e.testDefinition.name
