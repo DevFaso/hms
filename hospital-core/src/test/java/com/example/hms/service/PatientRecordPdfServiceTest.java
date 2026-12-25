@@ -584,6 +584,28 @@ class PatientRecordPdfServiceTest {
         assertThat(textOf(pdf)).contains("pdf.record.allergies.summary Penicillin");
     }
 
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: allergies withheld by the patient's opt-out are never printed as none recorded")
+    void withheldAllergiesAreSaidNotPrintedAsNone() throws Exception {
+        echoKeys();
+        ChartReviewDTO emptyChart = ChartReviewDTO.builder().build();
+        PatientStoryboardDTO nothingShown = PatientStoryboardDTO.builder().allergies(List.of()).allergiesWithheld(true).build();
+        String text = textOf(PatientRecordPdfService.write(nothingShown, emptyChart, null,
+            PdfLabels.of(messageSource, Locale.FRENCH)));
+        int section = text.indexOf("pdf.record.section.allergies");
+        String allergies = text.substring(section, text.indexOf("pdf.record.section.", section + 1));
+        assertThat(allergies).contains("pdf.record.allergies.withheld").doesNotContain("pdf.record.none");
+
+        PatientStoryboardDTO oneShown = PatientStoryboardDTO.builder().allergiesWithheld(true)
+            .allergies(List.of(PatientStoryboardDTO.AllergySummaryDTO.builder().allergenDisplay("Latex").build())).build();
+        assertThat(textOf(PatientRecordPdfService.write(oneShown, emptyChart, null, PdfLabels.of(messageSource, Locale.FRENCH))))
+            .contains("pdf.record.allergies.withheld", "Latex");
+
+        PatientStoryboardDTO notWithheld = PatientStoryboardDTO.builder().allergies(List.of()).build();
+        assertThat(textOf(PatientRecordPdfService.write(notWithheld, emptyChart, null, PdfLabels.of(messageSource, Locale.FRENCH))))
+            .doesNotContain("pdf.record.allergies.withheld");
+    }
+
     /** QA D2260 (r63): an addendum prints under its note, dated and signed, in the reader's language. */
     @Test
     void aNotesAddendumIsPrintedUnderIt_D2260() throws Exception {

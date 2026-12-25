@@ -219,6 +219,14 @@ public class PatientRecordPdfService {
                                        PdfLabels t) throws IOException {
         pages.heading(t.get("pdf.record.section.allergies"));
         boolean noStructured = storyboard.getAllergies() == null || storyboard.getAllergies().isEmpty();
+        // QA r117 (review of #1833): the patient declined record sharing and another hospital's allergy rows
+        // are withheld here. That is never "none recorded": the notice is printed, alone when nothing else is.
+        if (storyboard.isAllergiesWithheld()) {
+            pages.wrapped(t.get("pdf.record.allergies.withheld"));
+            if (noStructured) {
+                return;
+            }
+        }
         if (noStructured && allergySummary != null && !allergySummary.isBlank()) {
             // D85: a record whose allergies exist only as the registration
             // summary text (not yet backfilled into rows) must not print "none".

@@ -61,6 +61,6 @@ public class PatientAllergyRequestDTO {
      * an edit makes a current allergy stop counting; the row is then deactivated with this reason,
      * its author and the time, as the deactivation keeps them.
      */
-    @Size(max = 512)
+    @Size(max = 500)
     private String reason;
 }

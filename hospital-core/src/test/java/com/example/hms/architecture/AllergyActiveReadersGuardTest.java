@@ -78,6 +78,9 @@ class AllergyActiveReadersGuardTest {
         Map.entry("service/PatientRecordPdfService.java",
             new Reader("findByPatient_Id(patientId).isEmpty()", "asks only whether any row exists: when one does, the derived summary"
                 + " text is not printed and the storyboard's rows (listed above) decide")),
+        Map.entry("service/allergy/AllergySummaryReconcileWorker.java",
+            new Reader("findByPatient_Id(patientId).isEmpty()", "the one-off summary repair asks only whether any row exists,"
+                + " then rewrites the summary through PatientAllergySummarySync, listed above")),
         Map.entry("service/allergy/AllergySharingVisibility.java",
             new Reader("repository.findVisibleAt", "the shared read itself: every row, for the callers above")));
 
@@ -190,7 +193,10 @@ class AllergyActiveReadersGuardTest {
         try (Stream<Path> files = Files.walk(ROOT)) {
             for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
                 String rel = ROOT.relativize(file).toString().replace('\\', '/');
-                if (rel.equals("repository/PatientAllergyRepository.java")) {
+                // The one-off summary repair lists the PATIENTS whose stored summary may name a row that no
+                // longer counts (its own test reads it); it never answers "the patient's allergies".
+                if (rel.equals("repository/PatientAllergyRepository.java")
+                    || rel.equals("service/allergy/AllergySummaryReconcile.java")) {
                     continue;
                 }
                 String code = SourceScan.stripComments(Files.readString(file, StandardCharsets.UTF_8));

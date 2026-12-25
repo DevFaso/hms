@@ -133,6 +133,12 @@
                   } @else {
                     {{ (a.active === false ? 'COMMON.INACTIVE' : 'COMMON.ACTIVE') | translate }}
                   }
+                  <!-- Review of #1833: said on the row, so nobody expects an alert from it. -->
+                  @if (a.active === false || a.countsAsCurrent === false) {
+                    <div class="deactivation-note" [attr.data-testid]="'allergy-no-alert-' + a.id">
+                      {{ 'CHART.ALLERGY_NO_ALERT' | translate }}
+                    </div>
+                  }
                   <!-- QA D1242: the reason the server requires is shown where the row is read. -->
                   @if (a.active === false && (a.deactivationReason || a.deactivatedAt)) {
                     <div
@@ -859,6 +865,24 @@
             <input id="allergy-onset" appDateField [(ngModel)]="allergyForm.onsetDate" />
           </div>
         </div>
+        <!-- Review of #1833: an inactive allergy raises no alert whatever its status. It comes back
+             only by this box, never silently: it may have been deactivated for another reason. -->
+        @if (editingAllergyId() && editedAllergyInactive) {
+          <div class="field" data-testid="allergy-reactivate-field">
+            <small id="allergy-inactive-note">{{
+              'CHART.ALLERGY_INACTIVE_NOTE' | translate
+            }}</small>
+            <label class="row-check">
+              <input
+                type="checkbox"
+                id="allergy-reactivate"
+                aria-describedby="allergy-inactive-note"
+                [(ngModel)]="allergyReactivate"
+              />
+              {{ 'CHART.ALLERGY_REACTIVATE' | translate }}
+            </label>
+          </div>
+        }
         <!-- QA r117 (RT-N): this status ends the allergy's alerts, so it takes the reason a
              deactivation takes; the server refuses the change without it. -->
         @if (allergyNeedsStatusReason()) {
