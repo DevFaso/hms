@@ -238,7 +238,7 @@ class InBasketServiceImplTest {
             com.example.hms.security.context.HospitalContextHolder.setContext(
                 com.example.hms.security.context.HospitalContext.builder()
                     .principalUserId(userId)
-                    .permittedHospitalIds(java.util.Set.of(hospitalId, acting))
+                    .permittedHospitalIds(new java.util.HashSet<>(java.util.List.of(hospitalId, acting)))
                     .activeHospitalId(acting)
                     .headerOverridden(true)
                     .build());

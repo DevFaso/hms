@@ -237,7 +237,9 @@ class FamilyHistoryServiceImplTest {
         UUID actingHospitalId = UUID.randomUUID();
         Hospital acting = new Hospital(); acting.setId(actingHospitalId);
         PatientFamilyHistory elsewhere = new PatientFamilyHistory(); elsewhere.setHospital(hospital);
+        elsewhere.setId(UUID.randomUUID());
         PatientFamilyHistory here = new PatientFamilyHistory(); here.setHospital(acting);
+        here.setId(UUID.randomUUID());
         com.example.hms.security.context.HospitalContextHolder.setContext(
             com.example.hms.security.context.HospitalContext.builder()
                 .principalUserId(reader)

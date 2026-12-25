@@ -242,8 +242,9 @@ class SelectedHospitalListScopeGuardTest {
 
     @Test
     void aCallerOfTwoHospitalsWhoNamedNoneReadsTheStaffOfBoth() {
-        // The session carries a default hospital, but the caller selected nothing.
-        HospitalContextHolder.setContext(staffOfBothHospitals().toBuilder().activeHospitalId(HOSPITAL_A).build());
+        // The caller selected nothing: the context the auth filters build for several workplaces and no header.
+        HospitalContextHolder.setContext(staffOfBothHospitals().toBuilder()
+            .scopeRefusal(com.example.hms.security.tenant.ActingScope.Reason.AMBIGUOUS).build());
 
         assertThat(staffHospitals()).containsExactlyInAnyOrder(HOSPITAL_A.toString(), HOSPITAL_B.toString());
     }
