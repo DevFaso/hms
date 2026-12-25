@@ -192,6 +192,29 @@ describe('invoice list: every column is on screen at a laptop width (QA r117 RT-
       });
     }
   }
+  // Five named actions made a row up to 261 px tall (1280 px) for 59 px of data: a cashier saw three invoices a screen.
+  for (const screen of [1024, 1280, 1366, 1440, 1536, 1920]) {
+    it(`${screen} px: a row's named actions stay short, and say their full name`, async () => {
+      fixture.detectChanges();
+      await showInScreen(host, screen);
+      const row = host.querySelector<HTMLElement>('.data-table tbody tr.data-row')!;
+      const buttons = Array.from(row.querySelectorAll<HTMLElement>('.action-group button'));
+      expect(buttons.length).toBe(MAX_ROW_ACTIONS);
+      for (const button of buttons) {
+        const shown = button.innerText.trim();
+        expect(shown)
+          .withContext('a name anybody can read')
+          .toMatch(/\p{L}{3}/u);
+        // Said aloud, the button still answers to the name shown (WCAG 2.5.3).
+        const full = button.getAttribute('aria-label')!;
+        expect(full.toLowerCase()).toContain(shown.toLowerCase());
+        expect(button.title).toBe(full);
+        expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
+      }
+      const actions = row.querySelector<HTMLElement>('.action-group')!.getBoundingClientRect();
+      expect(actions.height).withContext('height of the five actions').toBeLessThanOrEqual(120);
+    });
+  }
   // A cross-hospital list has a tenth column (« Établissement »): the tightest case there is.
   // QA r117 (RT-K): it fitted at 1024 px and not at 1440, where the compact rules had stopped
   // and the named actions took their full width: « Statut » was under « Actions ». Every width.

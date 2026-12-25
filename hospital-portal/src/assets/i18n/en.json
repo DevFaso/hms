@@ -3375,6 +3375,12 @@
     "TOTAL_INVOICES": "Total Invoices",
     "TO_DATE": "To",
     "UPDATED": "Invoice updated",
+    "ROW_ACTION": {
+      "VIEW": "View",
+      "PDF": "PDF",
+      "PAYMENT": "Payment",
+      "SEND": "Email"
+    },
     "VIEW_DETAILS_TITLE": "View invoice details",
     "NO_RECORDS_HINT": "No billing records available.",
     "NUMBER_ASSIGNED_ON_SAVE": "Assigned automatically when the invoice is saved",

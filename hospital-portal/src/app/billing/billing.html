@@ -439,7 +439,7 @@
                     [attr.aria-label]="'BILLING.VIEW_DETAILS_TITLE' | translate"
                   >
                     <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
-                    {{ 'BILLING.VIEW_DETAILS_TITLE' | translate }}
+                    {{ 'BILLING.ROW_ACTION.VIEW' | translate }}
                   </button>
                   <button
                     class="action-link"
@@ -448,7 +448,7 @@
                     [attr.aria-label]="'BILLING.DOWNLOAD_PDF' | translate"
                   >
                     <span class="material-symbols-outlined" aria-hidden="true">picture_as_pdf</span>
-                    {{ 'BILLING.DOWNLOAD_PDF' | translate }}
+                    {{ 'BILLING.ROW_ACTION.PDF' | translate }}
                   </button>
                   @if (canPayInvoice(inv)) {
                     <button
@@ -458,7 +458,7 @@
                       [attr.aria-label]="'BILLING.RECORD_PAYMENT' | translate"
                     >
                       <span class="material-symbols-outlined" aria-hidden="true">payments</span>
-                      {{ 'BILLING.RECORD_PAYMENT' | translate }}
+                      {{ 'BILLING.ROW_ACTION.PAYMENT' | translate }}
                     </button>
                   }
                   @if (canEmail && inv.status !== 'DRAFT' && inv.status !== 'CANCELLED') {
@@ -469,7 +469,7 @@
                       [attr.aria-label]="'BILLING.EMAIL_INVOICE' | translate"
                     >
                       <span class="material-symbols-outlined" aria-hidden="true">email</span>
-                      {{ 'BILLING.EMAIL_INVOICE' | translate }}
+                      {{ 'BILLING.ROW_ACTION.SEND' | translate }}
                     </button>
                   }
                   @if (canEdit) {

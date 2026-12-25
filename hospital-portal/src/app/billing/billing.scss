@@ -561,6 +561,22 @@
   }
 }
 
+/* A cashier reads the list row by row, and five named actions made a row up to 260 px tall for 59 px of data.
+   In the list each has a short name (« Paiement »); its full name is its tooltip and what a screen reader says.
+   The name says what the button does, so it has no decorative icon; a button keeps 24 px to press. */
+.data-table .action-link .material-symbols-outlined {
+  display: none;
+}
+@media (min-width: 769px) {
+  .data-table .action-group {
+    gap: 0;
+  }
+  .data-table .action-link {
+    min-height: 24px;
+    padding-block: 0;
+  }
+}
+
 /* QA D2462 / D2321 (r64): at a 1024 laptop the ten invoice columns share
    ~714 px; a date and an amount may take two lines so Payé, Solde and Statut
    stay on screen instead of under the sticky actions column (amounts keep
@@ -568,13 +584,6 @@
 @include desktop-fit.compact {
   .data-table .date-cell {
     white-space: normal;
-  }
-  /* The row actions carry their names now, which widened the Actions column
-     past the ~714 px a 1024 laptop leaves (Statut went under it). The name
-     says what the button does, so its decorative icon gives way here (the
-     global compact rule above already sets the cell inset). */
-  .data-table .action-link .material-symbols-outlined {
-    display: none;
   }
   /* A payment reference (« OM-R53RF-782086 ») breaks rather than pushing the
      drawer's Statut column out of its card. */
@@ -595,7 +604,7 @@
    sideways and the pinned « Actions » column sat over « Statut » (at 1280 px: 904 px for 897).
    While the hospital column is shown, a squeeze runs at every desktop width from 1280 px (the
    page is never wider than ~1280 px, so a larger screen gives the list little more room):
-   tighter cell insets, a day on two lines and action names without their decorative icon.
+   tighter cell insets and a day on two lines (the action names have no icon at any width).
    Squeezed, the list needs 820 px (860 from 1440 px). A one-hospital list is not changed.
    Guarded by billing-list-layout.spec.ts (the list of several hospitals, at each width). */
 @media (min-width: 1280px) {
@@ -614,9 +623,6 @@
     > tbody > tr > td.date-cell {
       white-space: normal;
       min-width: 40px;
-    }
-    .action-link .material-symbols-outlined {
-      display: none;
     }
   }
 }
