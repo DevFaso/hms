@@ -122,6 +122,8 @@ class CancelVoidReasonGuardTest {
             "InsurerClaimReasonRequestDTO.reason (@NotBlank) -> service/billing/claim/InsurerClaimsPostgresIT#theBordereauFromDraftToSent");
         HANDLERS.put("POST /billing-invoices/insurer-claims/payments/{paymentId}/reverse",
             "InsurerClaimReasonRequestDTO.reason (@NotBlank) -> controller/InsurerClaimAccessTest#incompleteMoneyRequestsAreRefusedAtTheEdge");
+        HANDLERS.put("POST /staff-invitations/{id}/withdraw",
+            "NOT A VOID: takes back an invitation nobody has accepted; nothing was granted, who withdrew it is kept, and a new one can be sent");
         HANDLERS.put("POST /billing-invoices/insurer-claims/write-offs/{writeOffId}/cancel",
             "NOT A VOID: withdraws a write-off request not yet decided; nothing was written off and the amount is owed by the payer as before");
         HANDLERS.put("DELETE /billing-invoices/insurer-claims/batches/{batchId}",

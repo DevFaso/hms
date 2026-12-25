@@ -94,8 +94,6 @@ public class StaffInvitationService {
 
     /** Rows read per round of the expiry sweep; the sweep runs rounds until none is left. */
     static final int EXPIRY_BATCH = 200;
-    /** The in-app notification type of an invitation. */
-    public static final String NOTIFICATION_TYPE = "STAFF_INVITATION";
 
     static final String MSG_SENT = "staffInvitation.sent";
     static final String MSG_LIMIT_REACHED = "staffInvitation.limitReached";

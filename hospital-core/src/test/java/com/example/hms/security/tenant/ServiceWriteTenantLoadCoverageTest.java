@@ -115,6 +115,10 @@ class ServiceWriteTenantLoadCoverageTest {
         // itself; the sweep only decides whether to send and never returns the rows to a caller.
         entry("ScheduledReportService.hospitalZone#findHospitalTimeZoneById", "QA D4703 (r82): the time zone of the"
             + " report definition's own hospital, by the id of a definition already held (scoped load or the sweep)"),
+        entry("StaffInvitationNotifier.claim#findById", "V755 sweep: the invitation it claimed, with its hospital, role"
+            + " and invited account; nothing is returned to a caller"),
+        entry("StaffInvitationService.ensureStaffRecordHere#findById", "V755: the assignment this same acceptance has"
+            + " just created at the inviting hospital, by the invited person acting from elsewhere"),
         entry("PatientNotificationDispatchService.recordOutcome#findById", "V312 sweep: the ledger row it claimed"),
         entry("FiveRightsVerificationService.catalogItemOf#findById", "QA D3302: the id is the order's own"
             + " medicationCatalogItemId, never a request value; the MAR row was tenant-checked by its caller, and the"

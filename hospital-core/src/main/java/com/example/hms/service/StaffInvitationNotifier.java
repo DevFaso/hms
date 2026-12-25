@@ -39,6 +39,8 @@ import java.util.UUID;
 public class StaffInvitationNotifier {
 
     static final String NOTICE_KEY = "staffInvitation.notice";
+    /** The in-app notification type of an invitation. */
+    static final String NOTIFICATION_TYPE = "STAFF_INVITATION";
     static final int BATCH = 100;
 
     private final StaffInvitationRepository invitations;
@@ -108,8 +110,9 @@ public class StaffInvitationNotifier {
             .orElse("");
         String roleCode = roleRepository.findById(invitation.getRoleId()).map(Role::getCode).orElse("");
         String bare = roleCode.toUpperCase(Locale.ROOT).startsWith("ROLE_") ? roleCode.substring(5) : roleCode;
+        String roleKey = "email.role.label." + bare.toUpperCase(Locale.ROOT);
         Notice notice = new Notice(id, user.getUsername(), user.getEmail(), user.getPhoneNumber(), hospitalName,
-            "email.role.label." + bare.toUpperCase(Locale.ROOT), humanise(bare));
+            roleKey, humanise(bare));
         notifyInPortal(notice);
         return notice;
     }
@@ -121,7 +124,7 @@ public class StaffInvitationNotifier {
         Object role = messageSource.getMessage(notice.roleKey(), null, null, EmailService.DEFAULT_RECIPIENT_LOCALE) != null
             ? NotificationLocalizer.key(notice.roleKey()) : notice.roleFallback();
         notificationService.createNotification(NOTICE_KEY, new Object[]{notice.hospitalName(), role}, notice.username(),
-            StaffInvitationService.NOTIFICATION_TYPE, notice.invitationId());
+            NOTIFICATION_TYPE, notice.invitationId());
     }
 
     private void deliver(Notice notice) {
