@@ -204,9 +204,17 @@ class ExistingAccountLookupGuardTest {
         assertThat(Pattern.compile("\\breturn\\b").matcher(invite).results().count())
             .as("invite answers in one place").isEqualTo(1);
         assertThat(invite).contains("return new MessageResponse(MessageUtil.resolve(MSG_SENT));");
-        int lookup = invite.indexOf("eligibleInvitee(");
-        assertThat(invite.lastIndexOf("throw ")).as("every refusal of invite comes before the account lookup")
-            .isLessThan(lookup);
+        assertThat(invite).as("invite looks nothing up itself: it answers what attempt decided")
+            .contains("attempt(request)").doesNotContain("eligibleInvitee(", "accountLookup");
+        // The one refusal it reads from there is the sender's limit, decided before the lookup.
+        String attempt = body(invitations, "private Attempt attempt(");
+        int lookup = attempt.indexOf("eligibleInvitee(");
+        assertThat(lookup).as("the account is looked up in attempt").isPositive();
+        assertThat(attempt.lastIndexOf("throw ")).as("every refusal comes before the account lookup").isLessThan(lookup);
+        assertThat(attempt.indexOf("return new Attempt(adminId, hospitalId, null,"))
+            .as("the limit is decided before the account lookup").isPositive().isLessThan(lookup);
+        assertThat(attempt.substring(lookup)).as("after it there is one way out, the same whatever it found")
+            .containsOnlyOnce("return ").contains("return new Attempt(adminId, hospitalId, saved.getId(), details);");
         assertThat(callers("accountLookup.find", "service/support/AccountIdentifierLookup.java"))
             .as("the exact-identifier lookup's callers each hold what they found")
             .containsOnlyKeys("service/ExistingAccountPatientRegistrationService.java",

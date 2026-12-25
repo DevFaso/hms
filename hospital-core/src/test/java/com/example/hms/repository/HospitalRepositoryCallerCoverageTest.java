@@ -99,7 +99,7 @@ class HospitalRepositoryCallerCoverageTest {
         entry("CashSessionReports.hospitalName#findById", LABEL + " (billing plan PR 10: the acting hospital named on the till PDF)"),
         entry("CashSessionReports.journalCsv#findById", LABEL + " (billing plan PR 10: the acting hospital's clock for the journal times)"),
         entry("StaffInvitationNotifier.claim#findById", LABEL + " (V755: the hospital named in an invitation's notice)"),
-        entry("StaffInvitationService.invite#findById", "V755: the hospital the admin acts at (requirePinned), never a"
+        entry("StaffInvitationService.attempt#findById", "V755: the hospital the admin acts at (requirePinned), never a"
             + " request's; refused when closed"),
         entry("StaffInvitationService.toReceivedView#findById", LABEL + " (V755: the hospital named to the person it invites)"),
         entry("UserRoleHospitalAssignmentServiceImpl.grantAcceptedStaffInvitation#findById", "V755: the hospital of an"

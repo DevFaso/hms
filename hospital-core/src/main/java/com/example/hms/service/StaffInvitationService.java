@@ -141,10 +141,8 @@ public class StaffInvitationService {
      */
     public MessageResponse invite(StaffInvitationRequestDTO request) {
         // The journal is written once the invitation's own transaction is over, on a connection of its own.
-        Attempt attempt = new TransactionTemplate(transactionManager).execute(status -> attempt(request));
-        if (attempt == null) {
-            throw new IllegalStateException("The invitation gave no answer");
-        }
+        Attempt attempt = java.util.Objects.requireNonNull(
+            new TransactionTemplate(transactionManager).execute(status -> attempt(request)));
         if (attempt.invitationId() == null) {
             audit(AuditEventType.STAFF_INVITATION_SENT, AuditStatus.FAILURE, attempt.adminId(), attempt.hospitalId(),
                 null, "Staff invitation refused: the sender's invitation limit is reached", attempt.details());
