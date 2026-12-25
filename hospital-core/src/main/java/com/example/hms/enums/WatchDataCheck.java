@@ -9,7 +9,8 @@ package com.example.hms.enums;
  * set that is small by nature. A check bounded by a period reads the latest first, so its cap stops the read through
  * the period's index instead of walking every row. {@code :overdue} is the time before which a message should have
  * left, {@code :reviewDue} the time before which a closed till should have been reviewed, {@code :codeExpired} the
- * time before which an invitation's code was sent for it to be dead now. Nothing is ever corrected.
+ * time before which an invitation's code was sent for it to be dead now, {@code :dayAgo} and {@code :yesterday} a day
+ * back. Nothing is ever corrected.
  * {@code WatchDataCheckGuardTest} holds every check to this.
  *
  * <p>A check that picks one record of a pair ranks the pair by the column its period reads: ranked by another one, a
@@ -137,8 +138,10 @@ public enum WatchDataCheck {
         "t.id, t.hospital.id"),
 
     /**
-     * A dose recorded as given with nobody named as having given it, or with no time. Doses due in the period, through
-     * the index on when a dose is due. A dose held, refused or missed is not read.
+     * A dose recorded as given with nobody named as having given it. A given dose is always saved with its time; the
+     * giver is left out when the account that recorded it has no staff record at that hospital, so one found usually
+     * points at that account. A dose given with no time, which no path writes, would be found too. Doses due in the
+     * period, through the index on when a dose is due. A dose held, refused or missed is not read.
      */
     DOSE_GIVEN_WITHOUT_GIVER_OR_TIME(WatchAgentName.STAYS,
         "FROM MedicationAdministrationRecord m WHERE m.scheduledTime >= :since "
@@ -147,13 +150,30 @@ public enum WatchDataCheck {
         "m.id, m.hospital.id"),
 
     /**
-     * A staff record still active although the access it stands for was taken away for good: its assignment is
-     * inactive and holds no code that could bring it back. An invitation still waiting for its code (inactive, code
-     * kept) is not read: that staff member has simply not started. Reads every staff record whenever it was written:
-     * access taken away long ago with the record left active is as wrong today.
+     * A person no longer active for new work who still has work left at their hospital: a free slot to come, an active
+     * weekly template, a scheduled shift, or an open visit not yet flagged for reassignment. It is the product's own
+     * rule ({@code StaffRepository.findNoLongerActiveWithWorkLeft}): « no longer active » is the staff record off, its
+     * account off or deleted, or its assignment off, and a deactivation hands that work over at once, with a catch-up
+     * every six hours for the paths that skipped it. One found is work neither has taken. A person switched off whose
+     * work was handed over is as it should be and is not reported; nor is an invitation still waiting with no work
+     * planned. Reads the staff records that are off, whenever they were switched off, and for each its work from
+     * yesterday on ({@code :dayAgo}, {@code :yesterday}: no hospital's clock is ahead of the cut).
      */
-    STAFF_ACTIVE_WITHOUT_ACCESS(WatchAgentName.SIGN_IN,
-        "FROM Staff s JOIN s.assignment a WHERE s.active = true AND a.active = false AND a.confirmationCode IS NULL "
+    STAFF_GONE_WITH_WORK_LEFT(WatchAgentName.SIGN_IN,
+        "FROM Staff s LEFT JOIN s.user u LEFT JOIN s.assignment g "
+            + "WHERE (s.active = false OR (u IS NOT NULL AND (u.isActive = false OR u.isDeleted = true)) "
+            + "OR (g IS NOT NULL AND g.active = false)) "
+            + "AND (EXISTS (SELECT 1 FROM AppointmentSlot l WHERE l.staff.id = s.id AND l.hospital.id = s.hospital.id "
+            + "AND l.startAt > :dayAgo AND l.status IN (com.example.hms.enums.SlotStatus.OPEN, "
+            + "com.example.hms.enums.SlotStatus.HELD)) "
+            + "OR EXISTS (SELECT 1 FROM SessionTemplate t WHERE t.staff.id = s.id AND t.hospital.id = s.hospital.id "
+            + "AND t.active = true) "
+            + "OR EXISTS (SELECT 1 FROM StaffShift h WHERE h.staff.id = s.id AND h.hospital.id = s.hospital.id "
+            + "AND h.status = com.example.hms.enums.StaffShiftStatus.SCHEDULED AND h.shiftDate >= :yesterday) "
+            + "OR EXISTS (SELECT 1 FROM Appointment a WHERE a.staff.id = s.id AND a.hospital.id = s.hospital.id "
+            + "AND a.needsReassignment = false AND a.status IN (com.example.hms.enums.AppointmentStatus.SCHEDULED, "
+            + "com.example.hms.enums.AppointmentStatus.CONFIRMED, com.example.hms.enums.AppointmentStatus.PENDING, "
+            + "com.example.hms.enums.AppointmentStatus.RESCHEDULED) AND a.appointmentDate >= :yesterday)) "
             + "ORDER BY s.id",
         "s.id, s.hospital.id"),
 
@@ -173,7 +193,8 @@ public enum WatchDataCheck {
      * A fill that gives more than it was asked for, or more than its whole prescription allows. The second is compared
      * only where both are counted in the same unit (the fill's own unit, or its count in the order's unit when the
      * order is written in packs), and with one unit of margin: a fill may round what is left up to a whole unit. What
-     * several fills give together is not added up. A cancelled fill is not read. Fills recorded in the period.
+     * several fills give together is not added up. The prescription is read as it is today: nothing stored says what
+     * it allowed when the fill was made, so a fill within an order that was reduced afterwards is reported. A cancelled fill is not read. Fills recorded in the period.
      */
     DISPENSED_ABOVE_PRESCRIBED(WatchAgentName.PHARMACY,
         "FROM Dispense d JOIN d.pharmacy p JOIN d.prescription x WHERE d.createdAt >= :since "
@@ -192,7 +213,8 @@ public enum WatchDataCheck {
      * the laboratory (the performing hospital, else the ordering one) and not the instrument, which a result does not
      * carry; a culture or a test with an expected answer takes no control and is not read. A run that could not be
      * judged (recorded with no target) is neither a rejected run nor an accepted one, here as for the gate. Only orders
-     * recorded in the period are looked at, through their index. Runs dated in the period.
+     * recorded in the period are looked at, through their index. Runs dated in the period. The costliest of the
+     * checks: about two seconds on a heavy synthetic load, under the ten the runner allows.
      */
     RESULT_RELEASED_AFTER_REJECTED_QC(WatchAgentName.LAB,
         "FROM LabQcEvent q WHERE q.recordedAt >= :since AND q.passed = false AND q.evaluable = true "
@@ -207,17 +229,22 @@ public enum WatchDataCheck {
         "q.id, q.hospitalId"),
 
     /**
-     * An invitation whose code is held to have left by SMS (the mark that stops it being sent again) while the last
-     * word on that SMS is that it failed, and nobody has dealt with it: the person waits for a code that did not
-     * arrive. An invitation already active, a failure followed by a newer code, and one resolved (code shown at the
-     * desk, account activated) are not read. Attempts made in the period.
+     * An activation SMS the provider accepted and the operator then reported as impossible to deliver, for an invitation
+     * still waiting on the code that SMS carried: the product holds it as sent, and the person waits for a code that
+     * did not arrive. Not read: an invitation already active or withdrawn, one given a newer code since, one whose
+     * later SMS was accepted, and one dealt with since (code shown at the desk, account activated). The record named is
+     * the delivery receipt. SMS accepted in the period, through the receipts' index (state, accepted).
      */
-    ACTIVATION_SMS_SENT_YET_FAILED(WatchAgentName.SIGN_IN,
-        "FROM ActivationDeliveryState s WHERE s.attemptedAt >= :since AND s.channel = 'SMS' AND s.outcome = 'FAILED' "
-            + "AND s.resolvedAt IS NULL AND EXISTS (SELECT 1 FROM UserRoleHospitalAssignment a WHERE a.id = s.assignmentId "
-            + "AND a.active = false AND a.activationSmsAcceptedAt IS NOT NULL "
-            + "AND a.activationSmsAcceptedAt >= a.confirmationSentAt) ORDER BY s.attemptedAt DESC, s.id",
-        "s.id, s.hospitalId"),
+    ACTIVATION_SMS_NOT_DELIVERED(WatchAgentName.SIGN_IN,
+        "FROM SmsDeliveryReceipt r WHERE r.acceptedAt >= :since AND r.purpose = 'ACTIVATION' "
+            + "AND r.state = com.example.hms.enums.platform.SmsDeliveryState.DELIVERY_IMPOSSIBLE "
+            + "AND EXISTS (SELECT 1 FROM UserRoleHospitalAssignment a WHERE a.id = r.assignmentId AND a.active = false "
+            + "AND a.confirmationCode IS NOT NULL AND a.confirmationSentAt <= r.acceptedAt) "
+            + "AND NOT EXISTS (SELECT 1 FROM SmsDeliveryReceipt n WHERE n.assignmentId = r.assignmentId "
+            + "AND n.purpose = 'ACTIVATION' AND n.acceptedAt > r.acceptedAt) "
+            + "AND NOT EXISTS (SELECT 1 FROM ActivationDeliveryState d WHERE d.assignmentId = r.assignmentId "
+            + "AND d.resolvedAt >= r.acceptedAt) ORDER BY r.acceptedAt DESC, r.id",
+        "r.id, r.hospitalId"),
 
     /**
      * Information: a staff invitation still waiting although its code is dead ({@code :codeExpired}: sent more than 48

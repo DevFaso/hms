@@ -262,18 +262,31 @@ class WatchDataChecksIT {
     }
 
     @Test
-    void anActiveStaffRecordWhoseAccessWasTakenAwayIsFound() {
-        UUID wrong = UUID.randomUUID();
+    void aPersonNoLongerActiveWhoStillHasWorkLeftIsFound() {
+        UUID accessOff = UUID.randomUUID();
+        UUID recordOff = UUID.randomUUID();
         withoutParents(jdbc -> {
             UUID role = role(jdbc, "ROLE_NURSE");
-            // Works here; invited and not started yet (the code can still bring the access on); gone with the record off.
-            staff(jdbc, UUID.randomUUID(), true, assignment(jdbc, role, true, null, null, null, null));
-            staff(jdbc, UUID.randomUUID(), true,
-                assignment(jdbc, role, false, "123456", "now() - interval '30 days'", null, null));
-            staff(jdbc, UUID.randomUUID(), false, assignment(jdbc, role, false, null, null, null, null));
-            staff(jdbc, wrong, true, assignment(jdbc, role, false, null, "now() - interval '300 days'", null, null));
+            // Works here, with a shift tomorrow.
+            UUID works = UUID.randomUUID();
+            staff(jdbc, works, true, assignment(jdbc, role, true, null, null, null, null));
+            shift(jdbc, works, "SCHEDULED", "current_date + 1");
+            // An administrator switched the assignment off (inactive, no code left) and the work was handed over: the
+            // staff record stays on, the shift to come is cancelled, and only past work is left. As it should be.
+            UUID handedOver = UUID.randomUUID();
+            staff(jdbc, handedOver, true, assignment(jdbc, role, false, null, "now() - interval '300 days'", null, null));
+            shift(jdbc, handedOver, "CANCELLED", "current_date + 1");
+            shift(jdbc, handedOver, "SCHEDULED", "current_date - 20");
+            // A new hire who typed wrong codes: the code is gone, never verified, no work planned. Still an invitation.
+            staff(jdbc, UUID.randomUUID(), true, assignment(jdbc, role, false, null, "now() - interval '1 day'", null, null));
+            // The same switched-off assignment, with a shift to come nobody took over.
+            staff(jdbc, accessOff, true, assignment(jdbc, role, false, null, "now() - interval '300 days'", null, null));
+            shift(jdbc, accessOff, "SCHEDULED", "current_date + 1");
+            // The staff record itself switched off, with a shift to come.
+            staff(jdbc, recordOff, false, assignment(jdbc, role, true, null, null, null, null));
+            shift(jdbc, recordOff, "SCHEDULED", "current_date + 3");
 
-            assertThat(found(WatchDataCheck.STAFF_ACTIVE_WITHOUT_ACCESS)).containsExactly(wrong);
+            assertThat(found(WatchDataCheck.STAFF_GONE_WITH_WORK_LEFT)).containsExactlyInAnyOrder(accessOff, recordOff);
         });
     }
 
@@ -397,33 +410,43 @@ class WatchDataChecksIT {
     }
 
     @Test
-    void anActivationSmsHeldAsSentWhoseLastWordIsAFailureIsFound() {
+    void anActivationSmsTheOperatorCouldNotDeliverIsFound() {
         UUID wrong = UUID.randomUUID();
         withoutParents(jdbc -> {
+            LocalDateTime now = LocalDateTime.now();
             UUID role = role(jdbc, "ROLE_NURSE");
-            String sent = "now() - interval '3 hours'";
-            String accepted = "now() - interval '2 hours'";
-            // Left and arrived, as far as anyone knows.
-            delivery(jdbc, UUID.randomUUID(), assignment(jdbc, role, false, "123456", sent, null, accepted), "SMS", "SENT",
-                false);
-            // Failed and never held as sent: the product knows, and sends again when asked.
-            delivery(jdbc, UUID.randomUUID(), assignment(jdbc, role, false, "123456", sent, null, null), "SMS", "FAILED",
-                false);
-            // Held as sent for an older code; the failure is of the newer one.
-            delivery(jdbc, UUID.randomUUID(),
-                assignment(jdbc, role, false, "123456", "now() - interval '1 hour'", null, accepted), "SMS", "FAILED", false);
-            // Failed, and dealt with: the code was shown at the desk.
-            delivery(jdbc, UUID.randomUUID(), assignment(jdbc, role, false, "123456", sent, null, accepted), "SMS", "FAILED",
-                true);
-            // Failed after all, but the person is in: the account is active.
-            delivery(jdbc, UUID.randomUUID(), assignment(jdbc, role, true, null, sent, "now()", accepted), "SMS", "FAILED",
-                false);
-            // The e-mail failed; the SMS is not concerned.
-            delivery(jdbc, UUID.randomUUID(), assignment(jdbc, role, false, "123456", sent, null, accepted), "EMAIL",
-                "FAILED", false);
-            delivery(jdbc, wrong, assignment(jdbc, role, false, "123456", sent, null, accepted), "SMS", "FAILED", false);
+            // Every time of this case on the clock Hibernate stores, so that an hour apart is an hour apart.
+            String sent = at(now.minusHours(3));
+            // Accepted and delivered; accepted, no word since.
+            receipt(jdbc, UUID.randomUUID(), assignment(jdbc, role, false, "123456", sent, null, null),
+                "DELIVERED_TO_TERMINAL", now.minusHours(2), "ACTIVATION");
+            receipt(jdbc, UUID.randomUUID(), assignment(jdbc, role, false, "123456", sent, null, null), "ACCEPTED",
+                now.minusHours(2), "ACTIVATION");
+            // Not delivered, but the person is in all the same; or the invitation was withdrawn.
+            receipt(jdbc, UUID.randomUUID(), assignment(jdbc, role, true, null, sent, at(now), null), "DELIVERY_IMPOSSIBLE",
+                now.minusHours(2), "ACTIVATION");
+            receipt(jdbc, UUID.randomUUID(), assignment(jdbc, role, false, null, sent, null, null), "DELIVERY_IMPOSSIBLE",
+                now.minusHours(2), "ACTIVATION");
+            // Not delivered, and a newer code was sent since.
+            receipt(jdbc, UUID.randomUUID(), assignment(jdbc, role, false, "123456", at(now.minusHours(1)), null, null),
+                "DELIVERY_IMPOSSIBLE", now.minusHours(2), "ACTIVATION");
+            // Not delivered, and the same code was sent again and accepted.
+            UUID sentAgain = assignment(jdbc, role, false, "123456", sent, null, null);
+            receipt(jdbc, UUID.randomUUID(), sentAgain, "DELIVERY_IMPOSSIBLE", now.minusHours(2), "ACTIVATION");
+            receipt(jdbc, UUID.randomUUID(), sentAgain, "ACCEPTED", now.minusHours(1), "ACTIVATION");
+            // Not delivered, and dealt with: the code was shown at the desk.
+            UUID shown = assignment(jdbc, role, false, "123456", sent, null, null);
+            receipt(jdbc, UUID.randomUUID(), shown, "DELIVERY_IMPOSSIBLE", now.minusHours(2), "ACTIVATION");
+            delivery(jdbc, UUID.randomUUID(), shown, "SMS", "FAILED", true);
+            jdbc.update("UPDATE security.activation_delivery_state SET resolved_at = " + at(now.minusMinutes(30))
+                + " WHERE assignment_id = ?", shown);
+            // Another kind of SMS.
+            receipt(jdbc, UUID.randomUUID(), assignment(jdbc, role, false, "123456", sent, null, null),
+                "DELIVERY_IMPOSSIBLE", now.minusHours(2), "OTHER");
+            receipt(jdbc, wrong, assignment(jdbc, role, false, "123456", sent, null, null), "DELIVERY_IMPOSSIBLE",
+                now.minusHours(2), "ACTIVATION");
 
-            assertThat(found(WatchDataCheck.ACTIVATION_SMS_SENT_YET_FAILED)).containsExactly(wrong);
+            assertThat(found(WatchDataCheck.ACTIVATION_SMS_NOT_DELIVERED)).containsExactly(wrong);
         });
     }
 
@@ -664,6 +687,21 @@ class WatchDataChecksIT {
             id, UUID.randomUUID(), HOSPITAL, assignment, active, id.toString().substring(0, 20));
     }
 
+    private static void shift(JdbcTemplate jdbc, UUID staff, String status, String day) {
+        jdbc.update("INSERT INTO hospital.staff_shifts (id, staff_id, hospital_id, scheduled_by_user_id, shift_date, "
+            + "start_time, end_time, shift_type, status, published, created_at, updated_at) VALUES (?, ?, ?, ?, " + day
+            + ", '08:00', '16:00', 'FLEX', ?, true, now(), now())", UUID.randomUUID(), staff, HOSPITAL, UUID.randomUUID(),
+            status);
+    }
+
+    private static void receipt(JdbcTemplate jdbc, UUID id, UUID assignment, String state, LocalDateTime acceptedAt,
+                                String purpose) {
+        jdbc.update("INSERT INTO platform.sms_delivery_receipts (id, provider, provider_message_id, purpose, hospital_id, "
+            + "assignment_id, state, accepted_at, state_changed_at, receipt_count, created_at, updated_at) "
+            + "VALUES (?, 'TEST', ?, ?, ?, ?, ?, ?, ?, 1, now(), now())", id, id.toString(), purpose, HOSPITAL, assignment,
+            state, stored(acceptedAt), stored(acceptedAt));
+    }
+
     private static UUID till(JdbcTemplate jdbc, UUID id, String status, String closedAt, int round) {
         jdbc.update("INSERT INTO billing.cash_sessions (id, hospital_id, cashier_user_id, till, business_date, status, "
             + "opened_at, close_round, closed_at) VALUES (?, ?, ?, 'BILLING', current_date - 3, ?, now() - interval '4 days', "
@@ -739,6 +777,11 @@ class WatchDataChecksIT {
         jdbc.update("INSERT INTO clinical.medication_catalog_items (id, hospital_id, code, name_fr, generic_name, active, "
             + "strength, created_at, updated_at) VALUES (?, ?, ?, 'test', 'test', ?, ?, now(), now())", id, HOSPITAL,
             id.toString().substring(0, 20), active, strength);
+    }
+
+    /** That time as SQL, on the clock Hibernate stores. */
+    private static String at(LocalDateTime time) {
+        return "TIMESTAMP '" + stored(time).withNano(0) + "'";
     }
 
     /** Hibernate keeps times in UTC (hibernate.jdbc.time_zone); a plain insert has to do the same. */

@@ -45,7 +45,7 @@ class WatchDataCheckGuardTest {
     /** Checks no period can bound, each with the set that bounds it instead. Add one only with such a reason. */
     private static final Map<WatchDataCheck, String> BOUNDED_BY_A_SMALL_SET = Map.of(
         WatchDataCheck.STOCK_BELOW_ZERO, "every stock summary, one row per medicine and pharmacy: an old negative stock stays",
-        WatchDataCheck.STAFF_ACTIVE_WITHOUT_ACCESS, "every staff record, one row per person and hospital: an old one stays",
+        WatchDataCheck.STAFF_GONE_WITH_WORK_LEFT, "the staff records switched off, and for each its work from yesterday on",
         WatchDataCheck.MEDICINE_WITHOUT_STRENGTH, "the medicine catalogue, a list of medicines and not of events");
 
     @Test
