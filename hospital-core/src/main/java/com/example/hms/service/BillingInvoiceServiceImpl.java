@@ -295,13 +295,15 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         }
     }
 
-    /** The visit's paid copays, in id order: the order a visit closed unseen locks them in. */
+    /**
+     * The visit's paid copays, in the order a visit closed unseen locks them in: PostgreSQL's, which is the order of
+     * the ids as text (UUID.compareTo puts the ids from 8 to f before the others).
+     */
     private List<BillingInvoice> paidCopaysOf(BillingInvoice target) {
         List<BillingInvoice> copays = invoiceRepository
             .findByEncounter_IdAndCheckInCopayTrueAndStatus(target.getEncounter().getId(), InvoiceStatus.PAID);
         return copays == null ? List.of() : copays.stream()
-            .sorted(java.util.Comparator.comparing(BillingInvoice::getId,
-                java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()))).toList();
+            .sorted(java.util.Comparator.comparing(copay -> String.valueOf(copay.getId()))).toList();
     }
 
     /** The copay, locked and re-read, when it may be credited to the target; else null. */

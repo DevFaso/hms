@@ -3889,20 +3889,22 @@ class BillingInvoiceServiceImplTest {
         BillingInvoice second = BillingInvoice.builder().patient(pair[1].getPatient()).encounter(pair[1].getEncounter())
             .totalAmount(new BigDecimal("1000")).amountPaid(new BigDecimal("1000"))
             .status(InvoiceStatus.PAID).checkInCopay(true).build();
-        pair[1].setId(UUID.fromString("00000000-0000-0000-0000-000000000002"));
+        pair[1].setId(UUID.fromString("90000000-0000-0000-0000-000000000000"));
         second.setId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+        List<UUID> locked = new java.util.ArrayList<>();
         for (BillingInvoice copay : List.of(pair[1], second)) {
             when(invoiceRepository.findById(copay.getId())).thenReturn(Optional.of(copay));
-            when(invoiceRepository.findLockedById(copay.getId())).thenReturn(Optional.of(copay));
+            when(invoiceRepository.findLockedById(copay.getId())).thenAnswer(call -> {
+                locked.add(copay.getId());
+                return Optional.of(copay);
+            });
         }
         when(invoiceRepository.findByEncounter_IdAndCheckInCopayTrueAndStatus(pair[0].getEncounter().getId(),
             InvoiceStatus.PAID)).thenReturn(List.of(pair[1], second));
 
         billingInvoiceService.creditCheckInCopays(pair[0].getId());
 
-        org.mockito.InOrder order = org.mockito.Mockito.inOrder(invoiceRepository);
-        order.verify(invoiceRepository).findLockedById(second.getId());
-        order.verify(invoiceRepository).findLockedById(pair[1].getId());
+        assertEquals(List.of(second.getId(), pair[1].getId()), locked);
         assertEquals(0, new BigDecimal("3500").compareTo(pair[0].getAmountPaid()));
     }
 
