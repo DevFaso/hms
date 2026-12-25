@@ -80,6 +80,20 @@ public class Prescription extends WorkOfStaff {
         foreignKey = @ForeignKey(name = "fk_rx_staff"))
     private Staff staff;
 
+    /**
+     * V757: the licence and the specialization this order was signed with, copied from the prescriber's record before it
+     * is taken up again in another profession. Read only when {@link #prescriberCredentialsKeptAt} is set: until then
+     * the record still says them. Written by {@code keepSigningCredentials} alone: a save of the order never clears them.
+     */
+    @Column(name = "prescriber_license_number", length = 100, updatable = false)
+    private String prescriberLicenseNumber;
+
+    @Column(name = "prescriber_specialization", length = 100, updatable = false)
+    private String prescriberSpecialization;
+
+    @Column(name = "prescriber_credentials_kept_at", updatable = false)
+    private LocalDateTime prescriberCredentialsKeptAt;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "encounter_id", nullable = false,
         foreignKey = @ForeignKey(name = "fk_rx_encounter"))

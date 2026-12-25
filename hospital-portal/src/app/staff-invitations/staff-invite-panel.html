@@ -1,0 +1,168 @@
+@if (canInvite()) {
+  <section class="staff-invite" data-testid="staff-invite-panel">
+    <div class="staff-invite__bar">
+      <button
+        type="button"
+        class="btn-secondary"
+        data-testid="staff-invite-open"
+        (click)="openDialog()"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">forward_to_inbox</span>
+        {{ 'STAFF_INVITE.OPEN' | translate }}
+      </button>
+      <button
+        type="button"
+        class="btn-link"
+        data-testid="staff-invite-sent-toggle"
+        [attr.aria-expanded]="sentOpen()"
+        (click)="toggleSent()"
+      >
+        {{ 'STAFF_INVITE.SENT_TITLE' | translate }}
+      </button>
+    </div>
+
+    @if (sentOpen()) {
+      <div class="staff-invite__sent" data-testid="staff-invite-sent">
+        @if (sentLoading()) {
+          <p class="hint-text">{{ 'COMMON.LOADING' | translate }}</p>
+        } @else if (sentError()) {
+          <p class="hint-text" role="alert">{{ 'STAFF_INVITE.SENT_ERROR' | translate }}</p>
+        } @else if (sent().length === 0) {
+          <p class="hint-text">{{ 'STAFF_INVITE.SENT_EMPTY' | translate }}</p>
+        } @else {
+          <p class="hint-text">{{ 'STAFF_INVITE.SENT_NOTE' | translate }}</p>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'STAFF_INVITE.ROLE' | translate }}</th>
+                  <th scope="col">{{ 'STAFF_INVITE.DEPARTMENT' | translate }}</th>
+                  <th scope="col">{{ 'STAFF_INVITE.SENT_ON' | translate }}</th>
+                  <th scope="col">{{ 'STAFF_INVITE.EXPIRES_ON' | translate }}</th>
+                  <th scope="col">{{ 'STAFF_INVITE.STATE' | translate }}</th>
+                  <th scope="col">{{ 'COMMON.ACTIONS' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of sent(); track row.id) {
+                  <tr>
+                    <td>{{ row.roleName || row.roleCode || '' | roleLabel }}</td>
+                    <td>{{ row.departmentName || '—' }}</td>
+                    <td>{{ row.createdAt | serverTime | dateTime }}</td>
+                    <td>{{ row.expiresAt | serverTime | dateTime }}</td>
+                    <td>
+                      <span class="status-badge" [attr.data-status]="row.status">
+                        {{ statusKey(row.status) | translate }}
+                      </span>
+                      @if (row.acceptedByName) {
+                        <span class="staff-invite__who"> · {{ row.acceptedByName }}</span>
+                      }
+                    </td>
+                    <td>
+                      @if (row.status === 'PENDING') {
+                        <button
+                          type="button"
+                          class="btn-link"
+                          data-testid="staff-invite-withdraw"
+                          [disabled]="withdrawing()"
+                          (click)="withdraw(row)"
+                        >
+                          {{ 'STAFF_INVITE.WITHDRAW' | translate }}
+                        </button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    }
+  </section>
+
+  @if (open()) {
+    <div class="modal-backdrop" tabindex="-1" (click)="close()" (keydown.escape)="close()">
+      <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        tabindex="-1"
+        appModalDialog
+        aria-labelledby="staff-invite-dialog-title"
+        (click)="$event.stopPropagation()"
+        (keydown.escape)="close(); $event.stopPropagation()"
+      >
+        <h2 id="staff-invite-dialog-title">{{ 'STAFF_INVITE.TITLE' | translate }}</h2>
+        <p class="hint-text">{{ 'STAFF_INVITE.INTRO' | translate }}</p>
+        <p class="hint-text">{{ 'STAFF_INVITE.FORMER_MEMBER' | translate }}</p>
+        <label class="form-field">
+          <span>{{ 'STAFF_INVITE.IDENTIFIER' | translate }} *</span>
+          <input
+            appFormControl
+            required
+            type="text"
+            autocomplete="off"
+            id="staff-invite-identifier"
+            data-testid="staff-invite-identifier"
+            [ngModel]="identifier()"
+            (ngModelChange)="identifier.set($event)"
+            [placeholder]="'STAFF_INVITE.IDENTIFIER_HINT' | translate"
+          />
+        </label>
+        <label class="form-field">
+          <span>{{ 'STAFF_INVITE.ROLE' | translate }} *</span>
+          <select
+            appFormControl
+            required
+            id="staff-invite-role"
+            data-testid="staff-invite-role"
+            [ngModel]="roleId()"
+            (ngModelChange)="roleId.set($event)"
+          >
+            <option value="">—</option>
+            @for (r of roles(); track r.id) {
+              <option [value]="r.id">{{ r.name | roleLabel }}</option>
+            }
+          </select>
+        </label>
+        <label class="form-field">
+          <span>{{ 'STAFF_INVITE.DEPARTMENT' | translate }}</span>
+          <select
+            appFormControl
+            id="staff-invite-department"
+            data-testid="staff-invite-department"
+            [ngModel]="departmentId()"
+            (ngModelChange)="departmentId.set($event)"
+          >
+            <option value="">—</option>
+            @for (d of departmentOptions(); track d.id) {
+              <option [value]="d.id">{{ d.name }}</option>
+            }
+          </select>
+        </label>
+        @if (answer(); as message) {
+          <p class="staff-invite__answer" role="status" data-testid="staff-invite-answer">
+            {{ message }}
+          </p>
+        }
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" (click)="close()">
+            {{ 'COMMON.CLOSE' | translate }}
+          </button>
+          <button
+            appSubmitGuard
+            submitGuardRequired
+            type="button"
+            class="btn-primary"
+            data-testid="staff-invite-submit"
+            [disabled]="saving()"
+            (click)="submit()"
+          >
+            {{ 'STAFF_INVITE.SEND' | translate }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+}

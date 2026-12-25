@@ -206,7 +206,7 @@ public class OrdonnancePdfService {
             pdf.field(label(locale, "pdf.ordonnance.date"),
                     prescribedOn == null ? null : date.format(prescribedOn), 11f);
             writePatient(pdf, rx, locale, date);
-            pdf.field(label(locale, "pdf.ordonnance.prescriber"), prescriberLine(rx.getStaff(), locale), 11f);
+            pdf.field(label(locale, "pdf.ordonnance.prescriber"), prescriberLine(rx, locale), 11f);
             pdf.space(6f);
             pdf.rule();
             pdf.space(4f);
@@ -354,12 +354,19 @@ public class OrdonnancePdfService {
         return full != null ? full : staff.getUser().getUsername();
     }
 
-    /** The name, then the speciality and the licence number when the staff record has them. */
-    private static String prescriberLine(Staff staff, Locale locale) {
+    /**
+     * The name, then the speciality and the licence number: those the order was signed with when it keeps them (V757,
+     * the prescriber has changed profession since), else the staff record's.
+     */
+    private static String prescriberLine(Prescription rx, Locale locale) {
+        Staff staff = rx.getStaff();
         if (staff == null) {
             return null;
         }
-        return joinNonBlank(" - ", prescriberName(staff), specializationLabel(staff.getSpecialization(), locale), staff.getLicenseNumber());
+        boolean kept = rx.getPrescriberCredentialsKeptAt() != null;
+        return joinNonBlank(" - ", prescriberName(staff),
+            specializationLabel(kept ? rx.getPrescriberSpecialization() : staff.getSpecialization(), locale),
+            kept ? rx.getPrescriberLicenseNumber() : staff.getLicenseNumber());
     }
 
     /** Known catalogue codes are labels; an entered free-text specialty stays intact. */

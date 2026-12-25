@@ -98,6 +98,12 @@ class HospitalRepositoryCallerCoverageTest {
             + " the hospital a catalogue version already belongs to (the version's own, never a request field); writes and lists nothing"),
         entry("CashSessionReports.hospitalName#findById", LABEL + " (billing plan PR 10: the acting hospital named on the till PDF)"),
         entry("CashSessionReports.journalCsv#findById", LABEL + " (billing plan PR 10: the acting hospital's clock for the journal times)"),
+        entry("StaffInvitationNotifier.claim#findById", LABEL + " (V755: the hospital named in an invitation's notice)"),
+        entry("StaffInvitationService.attempt#findById", "V755: the hospital the admin acts at (requirePinned), never a"
+            + " request's; refused when closed"),
+        entry("StaffInvitationService.toReceivedView#findById", LABEL + " (V755: the hospital named to the person it invites)"),
+        entry("UserRoleHospitalAssignmentServiceImpl.grantAcceptedStaffInvitation#findById", "V755: the hospital of an"
+            + " invitation its person accepts; refused when closed (requireOpenForAssignment)"),
         entry("PatientNotificationRenderer.prepare#findById", LABEL + " (V312: the hospital named in a patient SMS / email)"),
         entry("AuthBootstrapServiceImpl.resolveCurrentSession#findById", LABEL + " (the caller's own primary facility)"),
         entry("MorbidityAnalyticsServiceImpl.hospitalView#findById", LABEL),

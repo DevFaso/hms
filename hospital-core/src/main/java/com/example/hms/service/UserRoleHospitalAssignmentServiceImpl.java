@@ -379,6 +379,47 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         return toDtoWithLinks(assignment);
     }
 
+    @Override
+    public UUID grantAcceptedStaffInvitation(UUID userId, UUID roleId, UUID hospitalId, UUID invitedByUserId) {
+        Locale locale = LocaleContextHolder.getLocale();
+        User user = userRepository.findById(userId).orElseThrow(UserRoleHospitalAssignmentServiceImpl::holderNotFound);
+        Role role = roleRepository.findById(roleId)
+            .orElseThrow(() -> new ResourceNotFoundException(MSG_ROLE_NOT_FOUND, roleId));
+        Hospital hospital = hospitalRepository.findById(hospitalId)
+            .orElseThrow(() -> new ResourceNotFoundException(MSG_HOSPITAL_NOT_FOUND, hospitalId));
+        String roleCode = getRoleCode(role);
+        // Decided when the invitation was sent, asked again: an invitation never carries an admin or patient role.
+        requireNotPatientGrant(roleCode);
+        if (UserAccountAccess.ADMIN_ROLES.contains(stripRolePrefix(roleCode))) {
+            throw new AccessDeniedException("Access denied");
+        }
+        facilityAssignmentGuard.requireCompatible(roleCode, hospital);
+        FacilityAssignmentGuard.requireOpenForAssignment(hospital);
+        facilityAssignmentGuard.requireSingleFacilityKind(user, roleCode, hospital, null);
+        checkExistingAssignment(user, role, hospital, locale);
+
+        LocalDateTime now = LocalDateTime.now();
+        UserRoleHospitalAssignment assignment = UserRoleHospitalAssignment.builder()
+            .user(user)
+            .hospital(hospital)
+            .role(role)
+            .startDate(LocalDate.now())
+            .active(true)
+            .build();
+        assignment.setAssignmentCode(generateAssignCode(user, hospital));
+        // No code: the person accepted from their own signed-in account, which is what a confirmed code proves.
+        assignment.setConfirmationCode(null);
+        assignment.setConfirmationVerifiedAt(now);
+        assignment.setRegisteredBy(invitedByUserId == null ? null : userRepository.findById(invitedByUserId).orElse(null));
+        UserRoleHospitalAssignment saved = assignmentRepository.save(assignment);
+        syncLegacyRole(user, role);
+        // After the commit: the audit's own transaction cannot see the row before, and would file it at no hospital.
+        com.example.hms.utility.TransactionCallbacks.afterCommit(() -> recordAssignmentConfirmationAudit(saved, user));
+        log.info("✅ Assignment '{}' created from an accepted staff invitation (role '{}', hospital {})",
+            saved.getId(), roleCode, hospital.getId());
+        return saved.getId();
+    }
+
     /**
      * @param adminRequest true for the {@code /assignments} writes (single,
      *                     multi-scope, bulk): the caller may grant only what

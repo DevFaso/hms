@@ -138,6 +138,7 @@ class DeceasedPatientCareGuardTest {
         AdmissionOrderSet#apply | a stay the death closed refuses it (requireOpen)
         AdvanceDirective#update,revoke | an existing document, late documentation
         Appointment#deleteAppointment | removes a visit
+        StaffInvitation#invite,accept,decline,withdraw | a staff role at a hospital, no patient
         Appointment#runReminderSweep | the sweep already skips the deceased
         PatientNotificationDelivery#retry | requeues a notice about care given before; the sweep skips a deceased patient (PATIENT_DECEASED)
         Appointment#searchAppointments | a read over POST

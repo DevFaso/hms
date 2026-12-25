@@ -1155,4 +1155,52 @@ class AssignmentGrantScopeTest {
             verify(roleRepository, never()).deleteById(any());
         }
     }
+
+    /** V755: the row an accepted invitation from another hospital creates. */
+    @org.junit.jupiter.api.Nested
+    @DisplayName("V755: an accepted staff invitation")
+    class AcceptedStaffInvitation {
+
+        @Test
+        @DisplayName("creates a live, confirmed row at the inviting hospital, sends nothing and asks for no code")
+        void createsAConfirmedRowWithoutAnInvitationMessage() {
+            org.mockito.ArgumentCaptor<UserRoleHospitalAssignment> saved =
+                org.mockito.ArgumentCaptor.forClass(UserRoleHospitalAssignment.class);
+            service.grantAcceptedStaffInvitation(assignee.getId(), nurse.getId(), hospitalB.getId(), callerId);
+            verify(assignmentRepository).save(saved.capture());
+            UserRoleHospitalAssignment row = saved.getValue();
+            assertThat(row.getHospital()).isSameAs(hospitalB);
+            assertThat(row.getRole()).isSameAs(nurse);
+            assertThat(row.getUser()).isSameAs(assignee);
+            assertThat(row.getActive()).isTrue();
+            assertThat(row.getConfirmationVerifiedAt()).isNotNull();
+            assertThat(row.getConfirmationCode()).isNull();
+            verify(eventPublisher, never()).publishEvent(any());
+            verify(facilityAssignmentGuard).requireSingleFacilityKind(assignee, "ROLE_NURSE", hospitalB, null);
+        }
+
+        @Test
+        @DisplayName("never an admin or patient role, whatever the invitation says")
+        void neverAnAdminOrPatientRole() {
+            Role patient = role("ROLE_PATIENT");
+            when(roleRepository.findById(patient.getId())).thenReturn(Optional.of(patient));
+            assertThatThrownBy(() -> service.grantAcceptedStaffInvitation(assignee.getId(), hospitalAdmin.getId(),
+                hospitalB.getId(), callerId)).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+            assertThatThrownBy(() -> service.grantAcceptedStaffInvitation(assignee.getId(), superAdmin.getId(),
+                hospitalB.getId(), callerId)).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+            assertThatThrownBy(() -> service.grantAcceptedStaffInvitation(assignee.getId(), patient.getId(),
+                hospitalB.getId(), callerId)).isInstanceOf(com.example.hms.exception.BusinessException.class);
+            verify(assignmentRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("an existing row of that role at that hospital is a conflict, nothing saved")
+        void duplicateIsAConflict() {
+            when(assignmentRepository.existsByUserIdAndHospitalIdAndRoleId(assignee.getId(), hospitalB.getId(),
+                nurse.getId())).thenReturn(true);
+            assertThatThrownBy(() -> service.grantAcceptedStaffInvitation(assignee.getId(), nurse.getId(),
+                hospitalB.getId(), callerId)).isInstanceOf(ConflictException.class);
+            verify(assignmentRepository, never()).save(any());
+        }
+    }
 }

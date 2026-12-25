@@ -86,6 +86,8 @@ class SuperAdminClinicalWriteGuardTest {
         Map.entry("NotificationController", "the caller's own notifications"),
         Map.entry("InBasketController", "the caller's own in-basket read and acknowledge marks"),
         Map.entry("MeController", "the caller's own alert acknowledgement"),
+        Map.entry("StaffInvitationController#accept", "the caller's own invitation answer: a staff role, no clinical record"),
+        Map.entry("StaffInvitationController#decline", "the caller's own invitation answer: a staff role, no clinical record"),
         Map.entry("NurseTaskController#markInboxRead", "the caller's own inbox read mark"),
         Map.entry("FileUploadController#uploadProfileImage", "the caller's own profile image"),
         Map.entry("FileUploadController#deleteProfileImage", "the caller's own profile image"),

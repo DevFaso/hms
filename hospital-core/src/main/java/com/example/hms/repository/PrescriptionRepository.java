@@ -708,4 +708,16 @@ public interface PrescriptionRepository extends JpaRepository<Prescription, UUID
         @Param("prescriptionIds") Collection<UUID> prescriptionIds,
         @Param("handedOver") Collection<com.example.hms.enums.DispenseStatus> handedOver,
         @Param("released") Collection<com.example.hms.enums.RefillStatus> released);
+
+    /**
+     * V757: copies the prescriber's licence and specialization onto the orders they have signed, before their record
+     * changes profession. An order not signed yet, or already holding what it was signed with, is left alone.
+     */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query("UPDATE Prescription rx SET rx.prescriberLicenseNumber = :licence, rx.prescriberSpecialization = :specialization, "
+        + "rx.prescriberCredentialsKeptAt = :at WHERE rx.staff.id = :staffId AND rx.prescriberCredentialsKeptAt IS NULL "
+        + "AND rx.status NOT IN (com.example.hms.enums.PrescriptionStatus.DRAFT, "
+        + "com.example.hms.enums.PrescriptionStatus.PENDING_SIGNATURE)")
+    int keepSigningCredentials(@Param("staffId") UUID staffId, @Param("licence") String licence,
+                               @Param("specialization") String specialization, @Param("at") java.time.LocalDateTime at);
 }

@@ -1,0 +1,41 @@
+// V755: the « Invite from another facility » action and the invitations this hospital sent.
+.staff-invite {
+  margin: 0 0 16px;
+
+  &__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+
+  &__sent {
+    margin-top: 12px;
+  }
+
+  &__who {
+    overflow-wrap: anywhere;
+  }
+
+  &__answer {
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: var(--surface-muted, #f1f5f9);
+    overflow-wrap: anywhere;
+  }
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.btn-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--primary);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}

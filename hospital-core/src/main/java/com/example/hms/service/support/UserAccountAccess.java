@@ -222,6 +222,18 @@ public class UserAccountAccess {
     }
 
     /**
+     * The hospitals whose assignments of {@code target} the caller may read; empty when all of them. An admin reads
+     * the roles held at the hospitals they administer, never those a person holds at another one.
+     */
+    public Optional<Set<UUID>> readableAssignmentHospitals(User target) {
+        Caller caller = caller();
+        if (caller.superAdmin() || (target != null && target.getId().equals(caller.id()))) {
+            return Optional.empty();
+        }
+        return Optional.of(administeredHospitals(caller));
+    }
+
+    /**
      * QA D838: may the caller read the details of the target's staff profile
      * held at {@code hospitalId} (hospital, job title, employment type)? Self;
      * a super-admin; or an admin of THAT hospital. {@link #canView} admits a

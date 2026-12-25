@@ -241,6 +241,14 @@ final class ComputedKeys {
         // role.notHeld names the role by its label (#1096 review), for any role a check asks for.
         r.put("com/example/hms/utility/RoleValidator.java|\"email.role.label.\" + bare",
             new Open("any role code supplied to a check, including X-Role-Code via ActingContext and PatientInsuranceServiceImpl; resolveOrNull falls back to the code when no label exists"));
+        site(r, d, "com/example/hms/service/StaffInvitationNotifier.java|String roleKey = \"email.role.label.\" + bare.toUpperCase(Locale.ROOT)",
+            "StaffInvitationNotifier.java|email.role.label.");
+        r.put("com/example/hms/service/StaffInvitationNotifier.java|notice.roleKey()",
+            new Open("the role label built by the claim just above (its own computed site); read with a fallback name"));
+        r.put("com/example/hms/service/StaffInvitationNotifier.java|notice.roleKey() #2",
+            new Open("the role label built by the claim just above (its own computed site); read with a fallback name"));
+        r.put("com/example/hms/service/StaffInvitationNotifier.java|notice.roleKey() #3",
+            new Open("the role label built by the claim just above (its own computed site); read with a fallback name"));
         r.put("com/example/hms/service/ImagingCriticalNotificationService.java|message.key()",
             new Open("a NotificationText built by the service; each NotificationText.of / key(...) call is a literal site of its own"));
         // QA D4952: the escalation's notice is the step's own (cover, médecin-chef), built as message is.
@@ -787,6 +795,7 @@ final class ComputedKeys {
 
         // ---- per role ----------------------------------------------------------------------
         r.put("EmailServiceImpl.java|email.role.label.", () -> prefixed("email.role.label.", bareRoleCodes(), ""));
+        r.put("StaffInvitationNotifier.java|email.role.label.", () -> prefixed("email.role.label.", bareRoleCodes(), ""));
         r.put("UserRoleHospitalAssignmentServiceImpl.java|email.role.label.",
             () -> prefixed("email.role.label.", bareRoleCodes(), ""));
         // QA r117: the COPY_* suffixes sendActivationCopies chooses from ("" is the « sent » copy).

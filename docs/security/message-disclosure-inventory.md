@@ -88,6 +88,7 @@ its text from templates listed here, never from a bell's text.
 | `sms.staff.criticalImaging` | patient's initials | `ImagingCriticalNotificationService` | **Fixed (K4)**: was study, impression and full name |
 | `sms.staff.criticalImaging.escalation` | patient's initials | `ImagingCriticalNotificationService` | **Fixed (K4)**: same |
 | `sms.staff.questionnaire` | patient's initials | `ProScreeningEscalationService` | **Fixed (K4)**: named the instrument (a depression or suicide-risk screen) and the full name |
+| `sms.staffInvitation` | inviting hospital, role label | `StaffInvitationNotifier` | OK: no person, no patient, no link |
 | `sms.staff.questionnaire.escalation` | patient's initials | `ProScreeningEscalationService` | **Fixed (K4)**: same |
 | `sms.staff.urgentAlert` | patient's initials | `UrgentEscalationSupport` (the clinicians a step of the urgent-alert ladder adds: the covering clinician, the médecin-chef) | OK: names no alert, no study, no questionnaire and no value |
 
@@ -194,6 +195,7 @@ CSV of aggregate counts. Recipients: the addresses on the report's definition.
 | `email.change.notice.*` | OK: the new address masked |
 | `email.change.inuse.*` | OK |
 | `email.username.reminder.*` | OK |
+| `email.staffInvitation.*` | OK: inviting hospital and role label only, no person or patient |
 
 ## Links
 
