@@ -31,6 +31,7 @@ import { saveResponse } from '../../shared/download-file';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
+import { WatchDataChecksComponent, recordsFound } from './watch-data-checks';
 
 export const WATCH_REFRESH_MS = 5000;
 /** How long one sentence of the agents stays on the graph. */
@@ -126,6 +127,7 @@ interface Step {
     DateTimePipe,
     KeyLabelPipe,
     ServerTimePipe,
+    WatchDataChecksComponent,
   ],
   templateUrl: './watch.html',
   styleUrl: './watch.scss',
@@ -207,6 +209,14 @@ export class WatchComponent {
       return 'WATCH.STEP.NOTHING_SEEN';
     }
     return agent.partlyUsed ? 'WATCH.STEP.PART_USED' : 'WATCH.STEP.ALL_GOOD';
+  }
+
+  /** How many distinct records the agent's data checks found: « 50+ » when a check has more than it lists; null for none. */
+  private dataFound(agent: WatchAgentName): string | null {
+    const found = recordsFound(
+      (this.overview()?.dataChecks ?? []).filter((check) => check.agent === agent),
+    );
+    return found.count ? found.shown : null;
   }
 
   /** In the order the server lists the functions. */
@@ -304,7 +314,19 @@ export class WatchComponent {
       });
       const top = findings.filter((finding) => finding.agent === agent.name).sort(byUrgency)[0];
       if (!top) {
-        return [line(agent.name, this.quietKey(agent)), line('MAIN', 'WATCH.STEP.NOTED')];
+        // Requests that all succeed do not make the records right: an agent whose data check found some says so. Only
+        // an agent whose functions were used today can add that its requests succeed.
+        const found = this.dataFound(agent.name);
+        return [
+          found
+            ? line(
+                agent.name,
+                agent.state === 'WORKING' ? 'WATCH.STEP.DATA_FOUND' : 'WATCH.STEP.DATA_FOUND_ONLY',
+                { params: { count: found } },
+              )
+            : line(agent.name, this.quietKey(agent)),
+          line('MAIN', 'WATCH.STEP.NOTED'),
+        ];
       }
       return this.steps(top).map((step) =>
         line(step.speaker === 'MAIN' ? 'MAIN' : agent.name, step.textKey, {

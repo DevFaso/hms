@@ -1167,7 +1167,8 @@
       "LAB": "Laboratorio",
       "STAYS": "Hospitalizaciones",
       "BLOOD_BANK": "Banco de sangre",
-      "SIGN_IN": "Inicio de sesión"
+      "SIGN_IN": "Inicio de sesión",
+      "MESSAGES": "Mensajes a pacientes"
     },
     "FUNCTION": {
       "DISPENSING": "Dispensación",
@@ -1237,7 +1238,9 @@
       "PART_USED": "Lo que se usó hoy funciona; nadie ha usado lo demás.",
       "NOTED": "Anotado.",
       "BROKE_ONCE": "Comprobado: falló una vez, y una vez basta para registrarlo.",
-      "BURST_SEEN": "Comprobado: ocurrió, se repita o no."
+      "BURST_SEEN": "Comprobado: ocurrió, se repita o no.",
+      "DATA_FOUND": "Mis solicitudes funcionan, pero una verificación de datos encontró registros incorrectos: {{ count }}.",
+      "DATA_FOUND_ONLY": "Una verificación de datos encontró registros incorrectos: {{ count }}."
     },
     "COLUMN": {
       "NUMBER": "N.º",
@@ -1246,6 +1249,40 @@
       "ISSUE": "Problema",
       "OCCURRENCES": "Veces",
       "LAST_SEEN": "Visto por última vez"
+    },
+    "DATA": {
+      "TITLE": "Verificaciones de datos",
+      "INTRO": "Una solicitud puede funcionar y dejar un registro incorrecto. Por eso los agentes leen los propios registros, sin corregir nunca nada.",
+      "WHAT": "Lo que verifico",
+      "RAN_AT": "Última lectura:",
+      "HOSPITAL": "Establecimiento",
+      "NO_HOSPITAL": "Sin establecimiento",
+      "RECORDS": "Identificadores de los registros",
+      "MORE": "Hay más: solo se muestran los primeros.",
+      "PRIVACY": "Solo se muestran identificadores y cantidades: ningún nombre, ningún número de teléfono, ningún texto escrito.",
+      "SUMMARY": {
+        "CLEAN": "Todas las verificaciones se ejecutaron y no encontraron nada.",
+        "FOUND": "Las solicitudes funcionan, pero una verificación de datos encontró registros incorrectos: {{ count }}.",
+        "FOUND_TOO": "Una verificación de datos encontró registros incorrectos: {{ count }}.",
+        "NOT_RUN": "Verificaciones no ejecutadas: no se conoce el estado de los datos."
+      },
+      "STATE": {
+        "NOT_RUN": "No ejecutada",
+        "FAILED": "No se pudo ejecutar",
+        "OFF": "No ejecutada: lo que verifica está desactivado en este servidor",
+        "CLEAN": "Nada encontrado",
+        "FOUND": "Registros incorrectos"
+      }
+    },
+    "DATA_CHECK": {
+      "INVOICE_TOTAL_NOT_ITS_LINES": "El total de una factura emitida es igual a la suma de sus líneas, menos sus descuentos, exoneraciones y notas de crédito.",
+      "INVOICE_REFUNDED_ABOVE_RECEIVED": "El importe reembolsado de una factura nunca supera el importe recibido.",
+      "TRANSFUSED_ABOVE_THE_BAG": "El volumen transfundido nunca supera el volumen de la bolsa.",
+      "QC_ACCEPTED_AGAINST_ITS_OWN_RULE": "Un control de calidad aceptado no está más allá de 3 desviaciones estándar de su objetivo ni rechazado por una regla de Westgard.",
+      "DISCHARGED_BEFORE_ADMITTED": "El alta de una hospitalización nunca es anterior a su ingreso.",
+      "TWO_OPEN_STAYS": "Un paciente nunca tiene dos hospitalizaciones abiertas en el mismo establecimiento.",
+      "STOCK_BELOW_ZERO": "Las existencias de un medicamento nunca son negativas.",
+      "MESSAGE_NOT_SENT": "Un mensaje a un paciente no queda pendiente de envío más de 15 minutos después de la hora prevista."
     }
   },
   "INTEGRATION_MESSAGES": {
@@ -2688,6 +2725,7 @@
       "ADMISSION_BED_RELEASED": "Cama {{bed}} liberada de la hospitalización {{admission}}",
       "PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED": "Revisión de dosis pediátrica registrada",
       "PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED": "Concentración indicada por el nombre y por el artículo del catálogo puesta de acuerdo",
+      "MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT": "Dosis administrada a pesar de una discrepancia de concentración entre el nombre y el artículo del catálogo",
       "PAYMENT_EVENT": "{{what}}: pago {{payment}} en la factura {{invoice}}",
       "STATUS_WAS": "{{what}} (estaba {{previous}})",
       "PLATFORM_SERVICE_UPDATED": "Servicio de plataforma modificado: {{details}}",
@@ -6766,6 +6804,15 @@
     "NOT_YET_DUE": "Aún no corresponde",
     "COURSE_ENDED": "Tratamiento terminado",
     "CONTROLLED_SUBSTANCE": "Estupefaciente",
+    "STRENGTH_CONFLICT": {
+      "TITLE": "Concentración por confirmar",
+      "BODY": "El nombre de esta prescripción indica {{named}}, su artículo del catálogo {{item}}. Contacte con el prescriptor o el farmacéutico.",
+      "CONTROLLED": "Es un medicamento controlado: contacte con el prescriptor o el farmacéutico antes de administrarlo.",
+      "TO_GIVE": "Para registrar esta dosis como administrada ahora, indique la concentración realmente administrada y el motivo. Se informa al prescriptor.",
+      "GIVEN_LABEL": "Concentración realmente administrada (por ejemplo 500 mg)",
+      "REASON_LABEL": "Motivo",
+      "FLAG": "Concentración: nombre {{named}}, artículo {{item}}"
+    },
     "WITNESS": {
       "LABEL": "Testigo (segundo profesional)",
       "CHOOSE": "Elegir al testigo",
@@ -8987,6 +9034,7 @@
         "PRESCRIPTION_SIGN_REAUTHENTICATION": "Reautenticación para firmar una receta de estupefaciente",
         "PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED": "Revisión de dosis pediátrica registrada",
         "PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED": "Conflicto de concentración entre el nombre y el artículo del catálogo resuelto",
+        "MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT": "Dosis administrada a pesar de una discrepancia de concentración",
         "ADMISSION_BED_RELEASED": "Cama de hospitalización liberada",
         "MAR_ALLERGY_ACKNOWLEDGED": "Conflicto alérgico superado en una administración",
         "DISPENSE_ALLERGY_ACKNOWLEDGED": "Conflicto alérgico superado en la farmacia",
@@ -9615,6 +9663,7 @@
         "MEDICAL_HISTORY": "Antecedentes médicos",
         "MEDICATION_CATALOG": "Catálogo de medicamentos",
         "MEDICATION_HISTORY": "Historial de medicación",
+        "MEDICATION_ADMINISTRATION": "Administración de medicamento",
         "MICRO_CULTURE": "Cultivo",
         "MLLP": "Emisor HL7",
         "MORTALITY": "Registro de defunción",
@@ -16323,6 +16372,7 @@
     "PATIENT_SCAN_PLACEHOLDER": "Pulsera",
     "PHARMACIST_BLOCKED_BODY": "Esta dosis no puede registrarse como administrada hasta que un farmacéutico haya verificado la prescripción. Suspenda la dosis y contacte con la farmacia — «Suspendida», «Rechazada» y «Omitida» siguen siendo registrables.",
     "PHARMACIST_BLOCKED_TITLE": "Pendiente de verificación farmacéutica",
+    "PHARMACIST_BLOCKED_STRENGTH": "Un farmacéutico no puede verificar esta prescripción mientras su nombre y su artículo del catálogo indiquen dos concentraciones. Pida primero al prescriptor que corrija la prescripción; mientras tanto, registre la dosis como suspendida.",
     "PHARMACIST_PENDING_CHIP": "Espera farmacia",
     "ALLERGY_ADVISORY_CHIP": "Alerta de alergia",
     "ALLERGY_ADVISORY_TITLE": "Posible reacción cruzada con una alergia documentada",
@@ -17060,7 +17110,9 @@
     "WITNESS_QUANTITY": "la cantidad extraída o desechada no es un número",
     "WITNESS_EXCEEDS": "la cantidad desechada supera la cantidad extraída",
     "REASON": "Indique el motivo.",
-    "WITNESS": "Elija el testigo (un segundo profesional de este establecimiento)."
+    "WITNESS": "Elija el testigo (un segundo profesional de este establecimiento).",
+    "STRENGTH_GIVEN": "Indique la concentración realmente administrada como una cantidad y su unidad, por ejemplo 500 mg.",
+    "STRENGTH_REASON": "Indique el motivo de la administración a pesar de la discrepancia (al menos 10 caracteres)."
   },
   "INLINE_FORM": {
     "DISCARD_ASK": "¿Descartar el texto escrito?",
@@ -17092,7 +17144,9 @@
     "REASON": "Motivo:",
     "OVERRIDE": "Motivo de la excepción a los cinco correctos:",
     "BY": "por {{name}}",
-    "WITNESS": "Testigo:"
+    "WITNESS": "Testigo:",
+    "STRENGTH_CONFLICT": "Discrepancia de concentración",
+    "NOTE": "Nota:"
   },
   "ORDER_REVIEW": {
     "TITLE": "Órdenes por revisar tras un fallecimiento impugnado",
