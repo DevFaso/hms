@@ -1117,7 +1117,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         // the product.
         com.example.hms.model.medication.MedicationCatalogItem one = named.get(0);
         boolean writtenWithoutIt = com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(
-            prescription.getMedicationName(), one) || namedInAnotherForm(prescription.getMedicationName(), one);
+            prescription.getMedicationName(), one) || namedInAnotherForm(prescription.getMedicationName(), one, true);
         return new SavedOrderItem(one, writtenWithoutIt);
     }
 
@@ -4013,8 +4013,11 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         // reading the name, the order stays without one (the one item a name names is judged as it always was).
         // Review of #1819: nor on a later edit that keeps the name of an order stored without an item: answered
         // « without catalogue item » against one strength, it was linked to the item of the strength it names.
+        // Fourth review of #1819: nor when the pick was refused and given up; the order is then written from its
+        // name, without an item, as the prescriber was told.
+        boolean withoutItsItem = writtenWithoutItem || Boolean.TRUE.equals(request.getCatalogPickGivenUp());
         com.example.hms.model.medication.MedicationCatalogItem one =
-            named.size() > 1 && (asksNoCatalogItem(request) || writtenWithoutItem)
+            named.size() > 1 && (asksNoCatalogItem(request) || withoutItsItem)
                 ? null : theOneItemTheNameMeans(named, request.getMedicationName());
         if (one == null) {
             return strictestPediatricCeiling(named);
@@ -4025,7 +4028,8 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         // savedOrderItem makes of the stored order; a controlled item is linked, as it always is.
         boolean keptWithoutItem = writtenWithoutItem && !one.isControlled()
             && com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(request.getMedicationName(), one);
-        if (!declinesLinkTo(request, one) && !keptWithoutItem && !namedInAnotherForm(request.getMedicationName(), one)) {
+        if (!declinesLinkTo(request, one) && !keptWithoutItem
+                && !namedInAnotherForm(request.getMedicationName(), one, withoutItsItem)) {
             request.setMedicationCatalogItemId(one.getId());
             return one;
         }
@@ -4116,11 +4120,34 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             .anyMatch(com.example.hms.model.medication.MedicationCatalogItem::isControlled);
         boolean theOnlyOneNamed = named.size() == 1 && picked.getId() != null
             && picked.getId().equals(named.get(0).getId());
-        return switch (com.example.hms.service.pharmacy.ProductStrength.editedNameOf(name, picked)) {
+        com.example.hms.service.pharmacy.ProductStrength.EditedName stated =
+            com.example.hms.service.pharmacy.ProductStrength.editedNameOf(name, picked);
+        if (stated != com.example.hms.service.pharmacy.ProductStrength.EditedName.CONTRADICTS
+                && anotherItemIsNamedByItsStrength(name, picked, named)) {
+            return false;
+        }
+        return switch (stated) {
             case SAME, CONTRADICTS -> true;
             case NOTHING_STATED -> !controlled || theOnlyOneNamed;
             case NOT_COMPARED -> false;
         };
+    }
+
+    /**
+     * Fourth review of #1819: the name agrees with the pick by an everyday reading only (the amount of its
+     * concentration, a count after its strength, or the pick records no strength), while it states in full the
+     * strength of another item it names: « Morphine 10 mg » over the 10 mg/5 mL syrup, beside the 10 mg tablet;
+     * « Paracétamol 1 g » over an item with no strength, beside the 1 g one. Nothing says the pick is the one.
+     */
+    private static boolean anotherItemIsNamedByItsStrength(String name,
+            com.example.hms.model.medication.MedicationCatalogItem picked,
+            List<com.example.hms.model.medication.MedicationCatalogItem> named) {
+        com.example.hms.service.pharmacy.ProductStrength.NameRelation same =
+            com.example.hms.service.pharmacy.ProductStrength.NameRelation.SAME;
+        return com.example.hms.service.pharmacy.ProductStrength.relationOf(name, picked) != same
+            && named.stream().anyMatch(other -> other != picked
+                && (other.getId() == null || !other.getId().equals(picked.getId()))
+                && com.example.hms.service.pharmacy.ProductStrength.relationOf(name, other) == same);
     }
 
     /**
@@ -4158,11 +4185,12 @@ public class PrescriptionServiceImpl implements PrescriptionService {
      * read at the name's own concentration. A controlled item is linked, as it always is: its link carries its
      * safeguards.
      */
-    private static boolean namedInAnotherForm(String name, com.example.hms.model.medication.MedicationCatalogItem item) {
+    private static boolean namedInAnotherForm(String name, com.example.hms.model.medication.MedicationCatalogItem item,
+                                              boolean withoutItsItem) {
         return !item.isControlled() && (com.example.hms.service.pharmacy.ProductStrength.relationOf(name, item)
             == com.example.hms.service.pharmacy.ProductStrength.NameRelation.OTHER_FORM
             || com.example.hms.service.pharmacy.OrderedProductForm.contradicts(name, item)
-            || notKnownToBeTheProduct(name, item));
+            || notKnownToBeTheProduct(name, item, withoutItsItem));
     }
 
     /**
@@ -4172,10 +4200,16 @@ public class PrescriptionServiceImpl implements PrescriptionService {
      * records no strength). A pick refused for it and then given up was linked again by the name alone, with no
      * alert, and the pharmacy handed the item over. The order is written without an item, the item kept for
      * the dose limits only.
+     *
+     * <p>Fourth review of #1819: a strength that is not compared unlinks only an order written without its item
+     * ({@code withoutItsItem}: the pick was given up, or the stored order has none). Typed with no pick, the one
+     * item named is linked as it always was (« Lévothyroxine 100 », « Gentamicine 80 mg » on 40 mg/mL): the
+     * names written every day are more than any list of them.
      */
-    private static boolean notKnownToBeTheProduct(String name, com.example.hms.model.medication.MedicationCatalogItem item) {
+    private static boolean notKnownToBeTheProduct(String name, com.example.hms.model.medication.MedicationCatalogItem item,
+                                                  boolean withoutItsItem) {
         return !com.example.hms.service.pharmacy.OrderedDrugIdentity.namesTheSameIngredients(name, item)
-            || com.example.hms.service.pharmacy.ProductStrength.editedNameOf(name, item)
+            || withoutItsItem && com.example.hms.service.pharmacy.ProductStrength.editedNameOf(name, item)
                 == com.example.hms.service.pharmacy.ProductStrength.EditedName.NOT_COMPARED;
     }
 

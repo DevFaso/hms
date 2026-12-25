@@ -422,17 +422,24 @@ public final class ProductStrength {
 
     /** The words a pack is counted in, after its number: « 16 cp », « 30 comprimés », « 1 flacon ». */
     private static final String COUNT_WORD = "(?:comprim\\p{L}{1,3}|cps|cpr|cp|tablets?|tabs?|g\\p{L}lules?|capsules?"
-        + "|caps|sachets?|flacons?|ampoules?|suppositoires?|unit\\p{L}{1,2}|doses?)";
+        + "|caps|sachets?|ampoules?|suppositoires?|unit\\p{L}{1,2}|doses?)";
     /**
      * A count of the pack at the end of a name: « 16 cp », « (16 cp) », « , 16 cp », « x 30 », « x 16 cp »,
-     * « 1 flacon », « plaquette de 10 », or the volume of the bottle, « 60 ml ». Never after a slash (« 1000 mg /
-     * 2 tablets » may be what the amount is per). Bounded at every step, and tried once per position.
+     * « plaquette de 10 ». Never after a slash (« 1000 mg / 2 tablets » may be what the amount is per). Bounded
+     * at every step, and tried once per position.
      */
     private static final Pattern TRAILING_COUNT = Pattern.compile(
         "(?<![/\\d.,])(?<!/ ) ?[,(]? ?(?:(?<!\\p{L})x ?\\d{1,4}(?: ?" + COUNT_WORD + ")?"
             + "|\\d{1,4} ?" + COUNT_WORD
             + "|(?:plaquettes?|blisters?) (?:de |of )?\\d{1,4}(?: ?" + COUNT_WORD + ")?"
-            + "|\\d{1,4} ?(?:ml|cl|l)) ?\\)?$", FLAGS);
+            + ") ?\\)?$", FLAGS);
+    /**
+     * The bottle at the end of a name: its volume, « 60 ml », or « 1 flacon ». A count of the pack only on an
+     * item held in a volume ({@link #heldInAVolume}): fourth review of #1819, « Diazépam 10 mg 2 ml » and
+     * « 10 mg 1 flacon » over the 10 mg tablet name the ampoule, not the tablet.
+     */
+    private static final Pattern TRAILING_BOTTLE = Pattern.compile(
+        "(?<![/\\d.,])(?<!/ ) ?[,(]? ?(?:(?<!\\p{L})x ?)?\\d{1,4} ?(?:ml|cl|l|flacons?) ?\\)?$", FLAGS);
     /** One number with no unit after it, nor a volume or a weight (« 500 ml » is no 500 mg). */
     private static final Pattern BARE_NUMBER = Pattern.compile(
         "(?<![\\w.,/])(" + NUMBER + ")(?![\\w.,/%])(?! ?(?:ml|cl|l|kg|g|mg|mcg|ui|iu)(?!\\p{L}))", FLAGS);
@@ -475,13 +482,21 @@ public final class ProductStrength {
             return false;
         }
         Matcher count = TRAILING_COUNT.matcher(text);
-        if (!count.find() || count.start() == 0) {
+        if (!count.find() && heldInAVolume(ofItem, item)) {
+            count = TRAILING_BOTTLE.matcher(text);
+        }
+        if (!count.find(0) || count.start() == 0) {
             return false;
         }
         String lessCount = text.substring(0, count.start());
         return read(lessCount).kind() == Kind.READ
             && (compared(lessCount, item).relation() == NameRelation.SAME
                 || writtenAsTheItemsStrength(lessCount, item, false));
+    }
+
+    /** An item whose strength is per volume, a volume or a percentage, or whose form says a liquid. */
+    private static boolean heldInAVolume(Value ofItem, MedicationCatalogItem item) {
+        return volume(ofItem.perUnit()) || volume(ofItem.unit()) || "%".equals(ofItem.unit()) || aLiquid(item);
     }
 
     private static boolean oneFigureOfTheItems(Value named, Value ofItem) {

@@ -324,6 +324,11 @@ class OrderedStrengthAgreementRuleTest {
         "Paracétamol 1000 mg/2 cp          | 1      | g  | NOT_COMPARED",
         "Paracétamol 250                   | 500    | mg | NOT_COMPARED",
         "Paracétamol 500 ml                | 500    | mg | NOT_COMPARED",
+        // Fourth review of #1819: a bottle is a count of the pack only on an item held in a volume.
+        "Diazépam 10 mg 2 ml               | 10     | mg | NOT_COMPARED",
+        "Diazépam 10 mg 1 flacon           | 10     | mg | NOT_COMPARED",
+        "Diazépam 10 mg x 2 flacons        | 10     | mg | NOT_COMPARED",
+        "Chlorhexidine 0,2 % 1 flacon      | 0,2    | %  | SAME",
         "Paracétamol 500 mg 16             | 500    | mg | NOT_COMPARED",
         "Paracétamol 500 mg 16 cp 3        | 500    | mg | NOT_COMPARED",
         "Cotrimoxazole 400 mg 20 cp et 80  | 400/80 | mg | NOT_COMPARED",
