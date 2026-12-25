@@ -4754,6 +4754,12 @@
         <sqlFile path="V753__dispense_recent_index.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V755 (owner decision 2026-12-22): a hospital admin invites a person who already holds a staff account at
+         another hospital; only the person's acceptance creates the assignment. Additive. -->
+    <changeSet id="V755-staff-invitations" author="hms-team" runOnChange="false">
+        <sqlFile path="V755__staff_invitations.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
     <!-- V770 (owner decision, lab): why a sample was collected before its order was entered, on the specimen and on
          the culture report. Additive. V747-V769 are reserved for branches in flight. -->
     <changeSet id="V770-lab-collected-before-order-reason" author="hms-team" runOnChange="false">
@@ -4813,12 +4819,4 @@
         <sqlFile path="V779__medication_dispensing_class_and_paper_prescription.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
-
-    <!-- V755 (owner decision 2026-12-22): a hospital admin invites a person who already holds a staff account at
-         another hospital; only the person's acceptance creates the assignment. Additive. -->
-    <changeSet id="V755-staff-invitations" author="hms-team" runOnChange="false">
-        <sqlFile path="V755__staff_invitations.sql" relativeToChangelogFile="true"
-                 splitStatements="true" stripComments="true"/>
-    </changeSet>
-
 </databaseChangeLog>
