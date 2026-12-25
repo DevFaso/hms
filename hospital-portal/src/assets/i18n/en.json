@@ -398,9 +398,6 @@
     "ENTRIES": "Entries",
     "ENTRY_REQUIRED": "Record at least one observation.",
     "ENTRY_SAVED": "Partograph entry saved",
-    "OTHER_PATIENT_SAVED": "The save started from the previous record is complete.",
-    "OTHER_PATIENT_SAVED_ACTION_NEEDED": "The save started from the previous record is complete, and its result needs attention now. Open that record again.",
-    "OTHER_PATIENT_SAVE_FAILED": "The save started from the previous record failed. Open that record again to check and retry.",
     "ENTRY_SAVE_ERROR": "Failed to save partograph entry",
     "EPISODE_HISTORY": "Episode history",
     "EPISODE_STARTED": "Labor episode started",
@@ -420,6 +417,7 @@
     "LIQUOR_MEMBRANES_INTACT": "Membranes intact",
     "LIVE_BIRTH": "Live birth",
     "LOAD_ERROR": "Failed to load labor data",
+    "RECORD_READ_FAILED": "The record could not be read again. What is shown may be out of date.",
     "MATERNAL_CONDITION": "Maternal condition",
     "MATERNAL_VITALS": "Maternal vitals",
     "MEMBRANE_ARTIFICIAL_RUPTURE": "Artificial rupture",
@@ -1169,7 +1167,8 @@
       "LAB": "Laboratory",
       "STAYS": "Hospital stays",
       "BLOOD_BANK": "Blood bank",
-      "SIGN_IN": "Sign-in"
+      "SIGN_IN": "Sign-in",
+      "MESSAGES": "Patient messages"
     },
     "FUNCTION": {
       "DISPENSING": "Dispensing",
@@ -1239,7 +1238,9 @@
       "PART_USED": "What was used today is working; nobody has used the rest.",
       "NOTED": "Noted.",
       "BROKE_ONCE": "Checked: it broke once, and once is enough to record it.",
-      "BURST_SEEN": "Checked: it happened, whether or not it happens again."
+      "BURST_SEEN": "Checked: it happened, whether or not it happens again.",
+      "DATA_FOUND": "My requests succeed, but a data check found wrong records: {{ count }}.",
+      "DATA_FOUND_ONLY": "A data check found wrong records: {{ count }}."
     },
     "COLUMN": {
       "NUMBER": "No.",
@@ -1248,6 +1249,40 @@
       "ISSUE": "Issue",
       "OCCURRENCES": "Times seen",
       "LAST_SEEN": "Last seen"
+    },
+    "DATA": {
+      "TITLE": "Data checks",
+      "INTRO": "A request can succeed and leave a wrong record. So the agents read the records themselves, and never correct anything.",
+      "WHAT": "What I check",
+      "RAN_AT": "Last read:",
+      "HOSPITAL": "Facility",
+      "NO_HOSPITAL": "No facility",
+      "RECORDS": "Record identifiers",
+      "MORE": "There are more: only the first ones are listed.",
+      "PRIVACY": "Only identifiers and counts are shown: no name, no phone number, no typed text.",
+      "SUMMARY": {
+        "CLEAN": "Every check ran and found nothing.",
+        "FOUND": "Requests succeed, but a data check found wrong records: {{ count }}.",
+        "FOUND_TOO": "A data check found wrong records: {{ count }}.",
+        "NOT_RUN": "Checks not run: the state of the data is not known."
+      },
+      "STATE": {
+        "NOT_RUN": "Not run",
+        "FAILED": "Could not be run",
+        "OFF": "Not run: what it checks is switched off on this server",
+        "CLEAN": "Nothing found",
+        "FOUND": "Wrong records"
+      }
+    },
+    "DATA_CHECK": {
+      "INVOICE_TOTAL_NOT_ITS_LINES": "The total of an issued invoice equals the sum of its lines, less its discounts, waivers and credit notes.",
+      "INVOICE_REFUNDED_ABOVE_RECEIVED": "The amount refunded on an invoice is never above the amount received.",
+      "TRANSFUSED_ABOVE_THE_BAG": "The transfused volume is never above the volume of the bag.",
+      "QC_ACCEPTED_AGAINST_ITS_OWN_RULE": "An accepted quality control run is neither beyond 3 standard deviations from its target nor rejected by a Westgard rule.",
+      "DISCHARGED_BEFORE_ADMITTED": "A stay’s discharge is never before its admission.",
+      "TWO_OPEN_STAYS": "A patient never has two open stays at the same facility.",
+      "STOCK_BELOW_ZERO": "The stock of a medicine is never below zero.",
+      "MESSAGE_NOT_SENT": "A message to a patient does not stay waiting to be sent more than 15 minutes after it was due."
     }
   },
   "INTEGRATION_MESSAGES": {
@@ -1816,6 +1851,27 @@
     }
   },
   "REFILLS": {
+    "ORDER_TITLE": "Original prescription",
+    "ORDER_DOSE": "Dosage",
+    "ORDER_DURATION": "Duration",
+    "ORDER_QUANTITY": "Quantity prescribed",
+    "ORDER_INSTRUCTIONS": "Instructions",
+    "ORDER_PRESCRIBED_AT": "Prescribed on",
+    "ORDER_LAST_DISPENSED": "Last dispensed",
+    "ORDER_NEVER_DISPENSED": "No dispensing recorded",
+    "ORDER_REFILLS": "Refills used",
+    "ORDER_REFILLS_VALUE": "{{used}} of {{allowed}}",
+    "ORDER_NOT_RECORDED": "Not recorded",
+    "OTHER_ORDERS_ONE": "The patient has {{count}} other running prescription of the same medicine.",
+    "OTHER_ORDERS_OTHER": "The patient has {{count}} other running prescriptions of the same medicine.",
+    "VIEW_ORDERS": "View the original prescription and the patient’s other prescriptions",
+    "CHECKS_TITLE": "Alerts to read before approving",
+    "CHECKS_BLOCKED": "This request cannot be approved until this is settled on the prescription.",
+    "CHECKS_REASON": "Clinical reason for approving despite these alerts",
+    "CHECKS_REASON_HINT": "Required to approve despite these alerts; the patient does not read it.",
+    "CHECKS_REASON_REQUIRED": "Give a reason of at least 10 characters.",
+    "CHECKS_DISMISS": "Do not approve now",
+    "ACTION_APPROVE_CONFIRM": "Confirm the approval",
     "REJECT_CONFIRM": "Refuse this refill request?",
     "QUEUE_TITLE": "Refill requests",
     "STATUS_REQUESTED": "Pending",
@@ -2290,6 +2346,7 @@
       "ACTIVE": "Status",
       "JOB_TITLE": "Job title",
       "EMPLOYMENT_TYPE": "Employment type",
+      "HOSPITAL": "Hospital",
       "SPECIALIZATION": "Specialization",
       "DEPARTMENT": "Department",
       "ROLE": "Role",
@@ -2559,6 +2616,7 @@
       "APPOINTMENT_OVERBOOKED": "Appointment overbooked outside the published slots",
       "REGISTRATION_DEACTIVATED": "Patient registration deactivated",
       "CDS_CRITICAL_OVERRIDDEN_AT_SIGNATURE": "Critical decision-support alert overridden at signature",
+      "RENEWAL_CHECKS_ACKNOWLEDGED": "Decision-support alerts acknowledged at the approval of a renewal",
       "DOSE_EXCEPTION_AT_SIGNATURE": "Dose exception recorded at signature",
       "SIGNATURE_EXCEPTION_ENDED": "Signature exception ended: what is ordered was changed",
       "URGENT_DOSE_EXCEPTION_AT_SIGNATURE": "Urgent paediatric dose exception recorded at signature",
@@ -2667,6 +2725,7 @@
       "ADMISSION_BED_RELEASED": "Bed {{bed}} released from admission {{admission}}",
       "PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED": "Paediatric dose review recorded",
       "PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED": "Strength stated by the name and by the catalogue item reconciled",
+      "MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT": "Dose given despite a strength conflict between the name and the catalogue item",
       "PAYMENT_EVENT": "{{what}}: payment {{payment}} on invoice {{invoice}}",
       "STATUS_WAS": "{{what}} (was {{previous}})",
       "PLATFORM_SERVICE_UPDATED": "Platform service updated: {{details}}",
@@ -3420,6 +3479,7 @@
     "INSURER_WITHOUT_PLAN_DRAFT": "To share the invoice, choose a plan in the patient’s coverage before issuing it.",
     "ADDED_LINE_REASON_VALUE": "Line added by hand — reason: {{ reason }}",
     "LINE_REASON_VALUE": "Reason: {{ reason }}",
+    "STILL_READING": "The invoice is still being read. Try again in a moment.",
     "CHANGED_MEANWHILE": "This invoice changed since it was displayed. It is shown as it is now: check its lines and total, then try again.",
     "CHANGE_REASON": "Quantity changed — reason",
     "QUANTITY_REASON_REQUIRED": "Say why the quantity of this act is changed.",
@@ -3940,6 +4000,8 @@
     "REQUIRED": "Required",
     "RESET": "Reset",
     "RETRY": "Retry",
+    "LIST_LOAD_FAILED": "This list could not be loaded. It is not necessarily empty: try again.",
+    "LIST_STALE": "The last refresh failed: this list may be out of date.",
     "SAVE": "Save",
     "SAVE_CHANGES": "Save Changes",
     "SAVING": "Saving…",
@@ -4525,6 +4587,7 @@
     "SMS_FAILED": "The activation SMS could not be delivered.",
     "SMS_NOT_CONFIGURED": "SMS sending is disabled on this server — no activation SMS was sent.",
     "SMS_RECIPIENT_NOT_ALLOWED": "The activation SMS was not sent: this environment only texts approved test numbers, and this number is not one of them. Give the code in person or add the number to the test list.",
+    "SMS_UNCONFIRMED": "The activation SMS is not confirmed as sent: the provider did not answer. Check with the person; if nothing arrived, hand the code over in person.",
     "WELCOME_EMAIL_FAILED": "The welcome email with login details could not be delivered."
   },
   "DEPARTMENTS": {
@@ -6740,6 +6803,15 @@
     "NOT_YET_DUE": "Not yet due",
     "COURSE_ENDED": "Course ended",
     "CONTROLLED_SUBSTANCE": "Controlled substance",
+    "STRENGTH_CONFLICT": {
+      "TITLE": "Strength to confirm",
+      "BODY": "The name of this order states {{named}}, its catalogue item {{item}}. Contact the prescriber or the pharmacist.",
+      "CONTROLLED": "This is a controlled medicine: contact the prescriber or the pharmacist before giving it.",
+      "TO_GIVE": "To record this dose as given now, state the strength actually given and the reason. The prescriber is told.",
+      "GIVEN_LABEL": "Strength actually given (for example 500 mg)",
+      "REASON_LABEL": "Reason",
+      "FLAG": "Strength: name {{named}}, item {{item}}"
+    },
     "WITNESS": {
       "LABEL": "Witness (second clinician)",
       "CHOOSE": "Choose the witness",
@@ -6782,8 +6854,8 @@
     "ALREADY_CONFIRMED_BODY_ORG": "Your assignment as {{role}} at {{organization}} was already confirmed. Your access is active.",
     "ASSIGNED_ROLE": "Assigned Role",
     "CONFIRM_ACTIVATE": "Confirm & Activate",
-    "CONFIRM_HINT": "Click to confirm and activate your account",
-    "CONFIRM_TITLE": "Confirm Your Account",
+    "CONFIRM_HINT": "The code confirms your account or your new assignment",
+    "CONFIRM_TITLE": "Confirm your invitation",
     "CONTINUE_TO_LOGIN": "Continue to Login",
     "COPIED": "Copied!",
     "COPY": "Copy",
@@ -6853,8 +6925,8 @@
     "ERR_CODE_FORMAT": "The code has 6 digits.",
     "ERR_PHONE_CODE_INCORRECT": "This number and code do not match. Check the SMS and try again.",
     "CREDENTIALS_REISSUED": "This temporary password replaces any password you were given before.",
-    "ENTER_CODE_TITLE": "Activate your account",
-    "ENTER_CODE_INTRO": "Enter the 6-digit code you received by SMS, by e-mail or in person."
+    "ENTER_CODE_TITLE": "Confirm your invitation",
+    "ENTER_CODE_INTRO": "Enter the 6-digit code you received by SMS, by e-mail or in person. It activates a new account, or adds an assignment to your existing account; the facility and the role are shown once the code is verified."
   },
   "ORGANIZATIONS": {
     "CONTACT": "Contact",
@@ -8273,7 +8345,8 @@
         "MANUAL": "Manual entry",
         "LABOR_PARTOGRAPH": "Labour (partograph)",
         "POSTPARTUM": "Postpartum check",
-        "NEWBORN_ASSESSMENT": "Newborn assessment"
+        "NEWBORN_ASSESSMENT": "Newborn assessment",
+        "TRANSFUSION_BASELINE": "Before a transfusion"
       },
       "ENCOUNTER_TYPE": {
         "CONSULTATION": "Consultation",
@@ -8960,6 +9033,7 @@
         "PRESCRIPTION_SIGN_REAUTHENTICATION": "Re-authentication to sign a controlled-drug prescription",
         "PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED": "Paediatric dose review recorded",
         "PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED": "Strength conflict between name and catalogue item resolved",
+        "MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT": "Dose given despite a strength conflict",
         "ADMISSION_BED_RELEASED": "Inpatient bed released",
         "MAR_ALLERGY_ACKNOWLEDGED": "Allergy conflict passed at a dose",
         "DISPENSE_ALLERGY_ACKNOWLEDGED": "Allergy conflict passed at the pharmacy",
@@ -9588,6 +9662,7 @@
         "MEDICAL_HISTORY": "Medical history",
         "MEDICATION_CATALOG": "Medication catalogue",
         "MEDICATION_HISTORY": "Medication history",
+        "MEDICATION_ADMINISTRATION": "Medication administration",
         "MICRO_CULTURE": "Culture",
         "MLLP": "HL7 sender",
         "MORTALITY": "Death record",
@@ -11589,6 +11664,11 @@
     "USER": "User",
     "USERNAME": "Username",
     "USER_AND_HOSPITAL_REQUIRED": "User and hospital are required",
+    "MOVE_WARNING": "Warning: saving will move this record from {{from}} to {{to}}. The person will no longer work at {{from}}: their slots and upcoming appointments there are handed over to reception.",
+    "MOVE_USE_ASSIGNMENTS": "To have them work at a second hospital without leaving the first, do not move the record: add an assignment instead.",
+    "MOVE_ASSIGNMENTS_LINK": "Open “Assignment administration”",
+    "MOVE_CONFIRM": "I confirm the move: the person will no longer work at {{from}}.",
+    "MOVE_CONFIRM_REQUIRED": "Confirm the move to another hospital before saving.",
     "VIEW_DEPARTMENT_DETAILS": "View Department Details",
     "WEEKLY_SHIFTS": "Weekly Shifts",
     "NO_DEPARTMENT_OPTION": "— No department —",
@@ -12132,6 +12212,8 @@
     "error": "Check-out failed. Please try again."
   },
   "DISCHARGE": {
+    "DATE_BEFORE_STAY": "The discharge date cannot be earlier than the start of the stay ({{date}}).",
+    "STAY_STARTED_ON": "Stay started on {{date}}",
     "WORKSPACE": "Discharge coordination",
     "OVERVIEW": "Discharge workspace",
     "COUNTS_HELP": "Counts cover the currently loaded approval and summary filters.",
@@ -12781,6 +12863,7 @@
     "READY_PREPARED_AS": "Prepared: {{product}}",
     "READY_SUBSTITUTED_FOR": "{{given}} is handed over in place of {{prescribed}} (prescribed)",
     "SUBSTITUTION_SAME_PRODUCT": "This lot is the product prescribed: this is not a substitution. Choose the lot of the product given in its place from the list, or untick \"Substitution\".",
+    "SUBSTITUTION_NONE_OFFERED": "This lot is the product prescribed: this is not a substitution. The list offers no lot of a replacement product: untick \"Substitution\".",
     "SUPPLIER": "Supplier",
     "SUPPLIER_PLACEHOLDER": "e.g., CAMEG",
     "TARGET": "Target",
@@ -13293,13 +13376,15 @@
       "SUBMIT": "Record the run",
       "SAVED_ACCEPTED": "QC run recorded and accepted.",
       "SAVED_REJECTED": "QC run recorded as rejected. Results for this test are held.",
+      "SAVED_NOT_EVALUABLE": "Control recorded as not evaluable: no target is set for this level. If a rejected control is holding this test’s results, this control will not lift the hold: set the target first, then rerun the control.",
+      "LOT_MISMATCH": "This lot ({{lot}}) is not the lot of the target ({{target}}). Check the lot entered; a target holds for the lot it was set for.",
       "SAVE_FAILED": "Could not record the QC run.",
       "TESTS_LOAD_FAILED": "Could not load the list of tests.",
       "DECISION_REQUIRED": "Choose whether to accept or reject the run."
     },
     "TARGET": {
       "CURRENT": "Target: mean {{mean}}, SD {{sd}} (lot {{lot}})",
-      "NONE": "No target set for this level: the run is recorded without an SD flag.",
+      "NONE": "No target for this level: the control cannot be judged. It will be recorded as not evaluable and will not count as a conforming control. Ask the laboratory director to set the target. If a rejected control is holding this test’s results, this control will not lift the hold: set the target first, then rerun the control.",
       "EDIT_TITLE": "Target for this level (lab director)",
       "MEAN": "Target mean",
       "SD": "Target SD",
@@ -13327,6 +13412,8 @@
       "DECISION": "Decision",
       "ACCEPTED": "Accepted",
       "REJECTED": "Rejected",
+      "NOT_EVALUABLE": "Not evaluable",
+      "LOT_DIFFERS": "lot differs from the target’s ({{target}})",
       "RULE": "Westgard rule",
       "RULE_REJECTS": "{{rule}} (run rejected)",
       "RULE_WARNING": "{{rule}} (warning)",
@@ -13971,6 +14058,10 @@
     "CALCULATE_RISK": "Calculate risk",
     "MARK_REVIEWED": "Mark reviewed",
     "BOARD_LOAD_ERROR": "Failed to load maternal histories",
+    "LATE_SAVE_DONE": "A save started from the record or form you left is complete.",
+    "LATE_SAVE_ACTION_NEEDED": "A save started from the record or form you left is complete, and its result needs attention now. Open it again.",
+    "LATE_SAVE_FAILED": "A save started from the record or form you left failed. Open it again to check and retry.",
+    "LATE_SAVE_FORM_STALE": "This record has just been saved, and this form was opened on its earlier values. Close the form and open it again before saving.",
     "MARKED_REVIEWED": "History marked as reviewed",
     "REVIEW_ERROR": "Failed to mark as reviewed",
     "RISK_CALCULATED": "Risk score recalculated",
@@ -14635,6 +14726,10 @@
     "UPDATED": "Assignment updated",
     "SAVE_ERROR": "Failed to save the assignment",
     "REGENERATED": "Code regenerated",
+    "CODE_IN_PERSON": "No activation message went out. Hand the code over in person: the eye icon on the row, then “Show the activation code”.",
+    "CODE_IN_PERSON_REGISTRAR": "No activation message went out. Only the person who created this assignment ({{name}}) can show the activation code to hand it over in person.",
+    "HOLDER_HIDDEN": "Pending invitation",
+    "HOLDER_HIDDEN_HINT": "Name shown once the invitation is accepted",
     "ACTION_ERROR": "The action failed",
     "NOTIFICATION_SENT": "Notification sent",
     "DEACTIVATED": "Assignment deactivated",
@@ -15819,6 +15914,37 @@
     "RUNNING_INCOMPATIBLE": "A crossmatch result came back incompatible for unit {{unit}}, which is running. The bag has not been stopped: the clinician decides.",
     "RUNNING_INCOMPATIBLE_SHORT": "Crossmatch incompatible while running: the clinician decides",
     "CROSSMATCH_LAPSED": "reservation lapsed",
+    "CROSSMATCH_REDO": "To be redone",
+    "CROSSMATCH_REDO_ACTION": "Repeat the crossmatch",
+    "CROSSMATCH_REDO_BLOCKS": "The crossmatch must be repeated before the unit is issued or hung.",
+    "CROSSMATCH_REDO_REASON": {
+      "PATIENT_GROUP_CHANGED": "patient group corrected since",
+      "ANTIBODY_FOUND": "antibodies found since"
+    },
+    "ADMIN_VOLUME_MAX": "More than 0 and at most {{max}} mL.",
+    "ADMIN_VOLUME_INVALID": "The volume given must be more than 0 and at most {{max}} mL.",
+    "IDENTITY_METHOD": {
+      "WRISTBAND_SCAN": "Wristband scanned",
+      "WRISTBAND_READ": "Wristband read and compared",
+      "STATED_IDENTITY": "Identity stated by the patient and compared with the record"
+    },
+    "BEDSIDE": {
+      "PATIENT": "Patient to transfuse",
+      "UNIT": "Unit to hang",
+      "DATE_OF_BIRTH": "Date of birth",
+      "RECORD_NUMBER": "Record number",
+      "GROUP_UNKNOWN": "Not determined",
+      "PRODUCT": "Product",
+      "EXPIRY": "Expiry",
+      "CONFIRM": "At the bedside, I compared the patient’s identity and group with those of the unit"
+    },
+    "BASELINE_VITALS": {
+      "TITLE": "Vital signs before the start",
+      "MISSING_WARNING": "No vital sign entered. The unit can still be started, but the transfusion will read “vital signs before the start not entered”.",
+      "MISSING_FLAG": "Vital signs before the start not entered",
+      "OUT_OF_BOUNDS": "A value entered is outside the possible limits. Correct it or empty the field.",
+      "PRESSURE_SWAPPED": "The diastolic pressure must be lower than the systolic pressure."
+    },
     "METHOD": "Method",
     "INCOMPAT_REASON": "Reason",
     "ISSUE": "Issue",
@@ -15864,7 +15990,6 @@
     "VERIFIER": "Second checker",
     "VERIFIER_HINT": "A nurse, a midwife or a doctor of the hospital, at the bedside with you. Cannot be you.",
     "VERIFICATION_METHOD": "Verification method",
-    "VERIFICATION_METHOD_DEFAULT": "Wristband scan",
     "REPORT_REACTION": "Report reaction",
     "REACTION_HINT": "Reporting a reaction stops the transfusion and quarantines the unit.",
     "REACTION_TYPE": "Reaction",
@@ -16246,6 +16371,7 @@
     "PATIENT_SCAN_PLACEHOLDER": "Wristband",
     "PHARMACIST_BLOCKED_BODY": "This dose cannot be recorded as given until a pharmacist has verified the prescription. Hold the dose and contact the pharmacy — Hold, Refused and Missed can still be recorded.",
     "PHARMACIST_BLOCKED_TITLE": "Awaiting pharmacist verification",
+    "PHARMACIST_BLOCKED_STRENGTH": "A pharmacist cannot verify this order while its name and its catalogue item state two strengths. Ask the prescriber to correct the order first; until then, record the dose as held.",
     "PHARMACIST_PENDING_CHIP": "Pharmacy hold",
     "ALLERGY_ADVISORY_CHIP": "Allergy advisory",
     "ALLERGY_ADVISORY_TITLE": "Possible cross-reactivity with a documented allergy",
@@ -16983,7 +17109,9 @@
     "WITNESS_QUANTITY": "the quantity drawn or discarded is not a number",
     "WITNESS_EXCEEDS": "the quantity discarded is more than the quantity drawn",
     "REASON": "Give the reason.",
-    "WITNESS": "Choose the witness (a second clinician of this hospital)."
+    "WITNESS": "Choose the witness (a second clinician of this hospital).",
+    "STRENGTH_GIVEN": "State the strength actually given as an amount and its unit, for example 500 mg.",
+    "STRENGTH_REASON": "Give the reason for giving the dose despite the strength conflict (at least 10 characters)."
   },
   "INLINE_FORM": {
     "DISCARD_ASK": "Discard what you have typed?",
@@ -17015,7 +17143,9 @@
     "REASON": "Reason:",
     "OVERRIDE": "Five-rights override reason:",
     "BY": "by {{name}}",
-    "WITNESS": "Witness:"
+    "WITNESS": "Witness:",
+    "STRENGTH_CONFLICT": "Strength conflict",
+    "NOTE": "Note:"
   },
   "ORDER_REVIEW": {
     "TITLE": "Orders to review after a disputed death",

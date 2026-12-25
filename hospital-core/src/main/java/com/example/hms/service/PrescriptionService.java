@@ -104,6 +104,41 @@ public interface PrescriptionService {
         com.example.hms.payload.dto.prescription.AllergyConflictReviewRequestDTO request);
 
     /**
+     * QA R117 RT-K: what the signature of an order already saved would hold now, read by the signature's own
+     * gates, for a caller that releases the order again under its own tenant and authorship checks (a renewal's
+     * approval). A hard stop is refused here as the signature refuses it, with the same message.
+     *
+     * @param releaserUserId who would release the order (the signer's place in the second-person review)
+     */
+    SignatureHolds holdsAtSignatureOfSavedOrder(com.example.hms.model.Prescription prescription, UUID releaserUserId);
+
+    /**
+     * What a signature holds on a saved order: its cards as the signature reads them (a card with
+     * {@code needsReasonAtSignature()} is released only with a reason given now, a route mismatch not
+     * acknowledged included), and where the second person's dose review stands.
+     */
+    record SignatureHolds(java.util.List<com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard> cards,
+                          DoseReview doseReview) {
+    }
+
+    /** Where the second person's review of a dose stands for whoever releases the order. */
+    enum DoseReview {
+        /** No card asks for a review, and the order carries no such requirement. */
+        NOT_NEEDED,
+        /** Recorded by somebody other than the releaser. */
+        RECORDED,
+        /** Recorded by the releaser: two judgments are needed, this is one. */
+        RECORDED_BY_RELEASER,
+        /** Not recorded; every card asking for it admits the signature's urgent exception. */
+        OPEN_URGENT_ADMITTED,
+        /** Not recorded, and nothing but the review releases the order. */
+        OPEN
+    }
+
+    /** Whether this caller may record the review of an order's allergy conflict (Policy 4), as the review checks it. */
+    boolean mayReviewAllergyConflict(com.example.hms.model.Prescription prescription, UUID callerId);
+
+    /**
      * The prescription list, hospital-scoped.
      *
      * @param statuses gap G12 — restrict the page to these {@code PrescriptionStatus}

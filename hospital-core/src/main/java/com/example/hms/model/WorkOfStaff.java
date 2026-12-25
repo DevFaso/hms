@@ -12,7 +12,7 @@ import java.util.UUID;
  * Review of #1807: work a staff record did at a hospital (an order, a visit, an appointment, an act). The record is of
  * that hospital when it is written on the work. It can be moved to another one later, and the work stays where it was
  * done, under who did it: asking again on every update refused each of them (a pharmacist's check, a dispense, a
- * result, a check-in) with a 500.
+ * result, a check-in, a shift cancelled) with a 500.
  *
  * <p>So an update accepts exactly what the row was read with, the same record at the same place; a record written on it
  * since must be of the hospital, as on a new row.

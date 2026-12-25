@@ -112,6 +112,11 @@ class InBasketRecipientGuardTest {
         Map.entry("CurrentAllergyRecheck.java", union(
             rolesOf(constant(TransfusionController.class, "PRESCRIBER")),
             rolesOf(constant(TransfusionController.class, "BEDSIDE")))),
+        // Provisional rule 2026-12-24: a dose given despite a strength conflict, told to the same readers as the
+        // allergy conflict: the order's prescriber, its signer and the encounter's clinician.
+        Map.entry("StrengthConflictAtBedside.java", union(
+            rolesOf(constant(TransfusionController.class, "PRESCRIBER")),
+            rolesOf(constant(TransfusionController.class, "BEDSIDE")))),
         // Provisional platform rule: a closed visit's unsigned note, for its author only, who wrote it as one
         // of the roles the note endpoint admits.
         Map.entry("UnsignedNoteFollowUp.java", noteAuthors()),

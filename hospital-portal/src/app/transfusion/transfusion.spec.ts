@@ -153,6 +153,118 @@ describe('TransfusionComponent', () => {
     component = TestBed.createComponent(TransfusionComponent).componentInstance;
   });
 
+  describe('review of #1822: another filter, and late answers', () => {
+    const refused = () => throwError(() => ({ status: 504 }));
+
+    it('requests: a failed read of another status drops the rows; the same status keeps them', () => {
+      component.loadRequests();
+      expect(component.requests().length).toBe(1);
+
+      txSpy.listRequests.and.returnValue(refused());
+      component.loadRequests();
+      expect(component.requests().length).toBe(1);
+      expect(component.requestsLoadFailed()).toBeTrue();
+
+      component.onRequestStatusFilter('COMPLETED');
+      expect(component.requests()).toEqual([]);
+      expect(component.requestsLoadFailed()).toBeTrue();
+    });
+
+    it('units: a failed read of another status drops the rows', () => {
+      component.loadUnits();
+      expect(component.units().length).toBe(1);
+      txSpy.listUnits.and.returnValue(refused());
+      component.onUnitStatusFilter('ISSUED');
+      expect(component.units()).toEqual([]);
+      expect(component.unitsLoadFailed()).toBeTrue();
+    });
+
+    it('a filter change does not show the rows a failed refresh kept, while the new read is on its way', () => {
+      component.loadRequests();
+      txSpy.listRequests.and.returnValue(refused());
+      component.loadRequests();
+      expect(component.requests().length).toBe(1);
+      const pending = new Subject<never>();
+      txSpy.listRequests.and.returnValue(pending);
+      component.onRequestStatusFilter('COMPLETED');
+      expect(component.requests()).toEqual([]);
+      expect(component.requestsLoadFailed()).toBeFalse();
+      expect(component.loading()).toBeTrue();
+
+      component.loadUnits();
+      txSpy.listUnits.and.returnValue(refused());
+      component.loadUnits();
+      expect(component.units().length).toBe(1);
+      txSpy.listUnits.and.returnValue(new Subject<never>());
+      component.onUnitStatusFilter('ISSUED');
+      expect(component.units()).toEqual([]);
+      expect(component.unitsLoadFailed()).toBeFalse();
+    });
+
+    it('requests: an older answer landing late changes nothing', () => {
+      const older = new Subject<never>();
+      const newer = new Subject<never>();
+      txSpy.listRequests.and.returnValues(older, newer);
+      component.loadRequests();
+      component.loadRequests();
+      newer.error({ status: 504 });
+      older.next([mockRequest()] as never);
+      older.complete();
+      expect(component.requestsLoadFailed()).toBeTrue();
+      expect(component.requests()).toEqual([]);
+      expect(component.loading()).toBeFalse();
+
+      // An older failure does not mark the newer rows as out of date, nor stop their spinner.
+      const failing = new Subject<never>();
+      const pending = new Subject<never>();
+      txSpy.listRequests.and.returnValues(failing, pending);
+      component.loadRequests();
+      component.loadRequests();
+      failing.error({ status: 504 });
+      expect(component.loading()).toBeTrue();
+      pending.next([mockRequest()] as never);
+      pending.complete();
+      expect(component.requestsLoadFailed()).toBeFalse();
+      expect(component.requests().length).toBe(1);
+    });
+  });
+
+  it('QA r117: requests and units that could not be read are not « none »; « Réessayer » reads them again', () => {
+    txSpy.listRequests.and.returnValue(throwError(() => ({ status: 504 })));
+    txSpy.listUnits.and.returnValue(throwError(() => ({ status: 504 })));
+    const fixture = TestBed.createComponent(TransfusionComponent);
+    const c = fixture.componentInstance;
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('requests-load-failed')).not.toBeNull();
+    expect(shown('requests-empty')).toBeNull();
+
+    txSpy.listRequests.and.returnValue(of([]));
+    shown('requests-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('requests-load-failed')).toBeNull();
+    expect(shown('requests-empty')).not.toBeNull();
+
+    c.tab.set('units');
+    c.loadUnits();
+    fixture.detectChanges();
+    expect(c.unitsLoadFailed()).toBeTrue();
+    expect(shown('units-load-failed')).not.toBeNull();
+    expect(shown('units-empty')).toBeNull();
+
+    // A failed refresh keeps the units on screen, said to be possibly out of date.
+    txSpy.listUnits.and.returnValue(of([mockUnit()]));
+    shown('units-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('units-load-failed')).toBeNull();
+    txSpy.listUnits.and.returnValue(throwError(() => ({ status: 504 })));
+    c.loadUnits();
+    fixture.detectChanges();
+    expect(c.units().length).toBe(1);
+    expect(shown('units-load-failed')!.textContent).toContain('COMMON.LIST_STALE');
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
   });
@@ -954,6 +1066,8 @@ describe('TransfusionComponent: a transfusion in progress (QA CX-008)', () => {
 
     component.hangForm.verifiedByUserId = 'user-2';
     // QA D4141: the colleague named confirms with their own factor (transfusion-r81.spec.ts).
+    component.hangForm.verificationMethod = 'WRISTBAND_READ';
+    component.hangForm.identityConfirmed = true;
     component.hangForm.verifierSecret = 'Her-Own-Password-1';
     component.submitHang();
     expect(txSpy.startAdministration).toHaveBeenCalledWith(

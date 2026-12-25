@@ -1965,6 +1965,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Strength stated by the name and by the catalogue item reconciled$/,
   },
   {
+    // A dose given on the nurse's reason although the order's name and item state two strengths.
+    key: 'AUDIT.DESC.MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT',
+    re: /^Dose given despite a strength conflict between the name and the catalogue item$/,
+  },
+  {
     // QA D1096: the paediatric dose review an order needed before signing.
     key: 'AUDIT.DESC.PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED',
     re: /^Paediatric dose review recorded$/,
@@ -2201,6 +2206,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   {
     key: 'AUDIT.DESC.CDS_CRITICAL_OVERRIDDEN_AT_SIGNATURE',
     re: /^Critical decision-support alert overridden at signature$/,
+    params: [],
+  },
+  {
+    // QA R117 RT-K: the alerts a prescriber confirmed when approving a renewal (ids and counts in the details).
+    key: 'AUDIT.DESC.RENEWAL_CHECKS_ACKNOWLEDGED',
+    re: /^Decision-support findings acknowledged at the approval of a renewal$/,
     params: [],
   },
   {

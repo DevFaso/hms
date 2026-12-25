@@ -28,4 +28,15 @@ public class RefillDecisionRequestDTO {
      */
     @Size(max = 1000)
     private String pharmacistNote;
+
+    /**
+     * QA R117 RT-K: the token of the decision-support findings an approval was shown (a first approval answers
+     * with them); the approval passes only while the findings are still those. Ignored on any other step.
+     */
+    @Size(max = 200)
+    private String checksToken;
+
+    /** QA R117 RT-K: the clinical reason a critical finding is approved with; kept on the order, not shown to the patient. */
+    @Size(max = 500)
+    private String checksReason;
 }

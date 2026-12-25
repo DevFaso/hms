@@ -306,6 +306,13 @@ final class ComputedKeys {
             "SecurityRuleGovernanceServiceImpl.java|security.template.");
         site(r, d, "com/example/hms/service/UserRoleHospitalAssignmentServiceImpl.java|\"users.assignment.reference.\" + entity",
             "UserRoleHospitalAssignmentServiceImpl.java|users.assignment.reference.");
+        // QA r117: the registrar's and the hospital's copies, one per outcome of the person's message.
+        site(r, d, "com/example/hms/service/UserRoleHospitalAssignmentServiceImpl.java|\"sms.activation.registrar\" + outcome",
+            "UserRoleHospitalAssignmentServiceImpl.java|sms.activation.registrar");
+        site(r, d, "com/example/hms/service/UserRoleHospitalAssignmentServiceImpl.java|\"sms.activation.registrar.platform\" + outcome",
+            "UserRoleHospitalAssignmentServiceImpl.java|sms.activation.registrar.platform");
+        site(r, d, "com/example/hms/service/UserRoleHospitalAssignmentServiceImpl.java|\"sms.activation.hospital\" + outcome",
+            "UserRoleHospitalAssignmentServiceImpl.java|sms.activation.hospital");
         site(r, d, "com/example/hms/service/UserRoleHospitalAssignmentServiceImpl.java|\"email.role.label.\" + bare",
             "UserRoleHospitalAssignmentServiceImpl.java|email.role.label.");
         site(r, d, "com/example/hms/service/UserRoleHospitalAssignmentServiceImpl.java|\"onboarding.checklist.\" + owner + \".\" + (i + 1)",
@@ -782,6 +789,12 @@ final class ComputedKeys {
         r.put("EmailServiceImpl.java|email.role.label.", () -> prefixed("email.role.label.", bareRoleCodes(), ""));
         r.put("UserRoleHospitalAssignmentServiceImpl.java|email.role.label.",
             () -> prefixed("email.role.label.", bareRoleCodes(), ""));
+        // QA r117: the COPY_* suffixes sendActivationCopies chooses from ("" is the « sent » copy).
+        for (String copy : List.of("sms.activation.registrar", "sms.activation.registrar.platform",
+                "sms.activation.hospital")) {
+            r.put("UserRoleHospitalAssignmentServiceImpl.java|" + copy,
+                () -> prefixed(copy, List.of("", ".notSent", ".unconfirmed", ".byEmail"), ""));
+        }
         r.put("UserRoleHospitalAssignmentServiceImpl.java|role.description.",
             () -> prefixed("role.description.", seededRoles().keySet(), ""));
         r.put("UserRoleHospitalAssignmentServiceImpl.java|onboarding.checklist.", ComputedKeys::checklistKeys);

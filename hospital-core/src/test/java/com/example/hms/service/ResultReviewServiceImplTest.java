@@ -503,8 +503,8 @@ class ResultReviewServiceImplTest {
                 .read(false)
                 .recipientUsername("dr.awa")
                 .build();
-        when(notificationRepository.findByRecipientUsernameAndTypeAndReadFalseOrderByCreatedAtDesc(
-                "dr.awa", "PHARMACY_EVENT")).thenReturn(List.of(fill));
+        when(notificationRepository.findUnreadPrescriptionNotices(
+                eq("dr.awa"), eq(userId), eq("PHARMACY_EVENT"), any())).thenReturn(List.of(fill));
 
         List<ClinicalInboxItemDTO> result = service.getInboxItems(userId);
 
@@ -538,8 +538,8 @@ class ResultReviewServiceImplTest {
                 .createdAt(LocalDateTime.now())
                 .recipientUsername("dr.awa")
                 .build();
-        when(notificationRepository.findByRecipientUsernameAndTypeAndReadFalseOrderByCreatedAtDesc(
-                "dr.awa", "PHARMACY_EVENT")).thenReturn(List.of(keyed));
+        when(notificationRepository.findUnreadPrescriptionNotices(
+                eq("dr.awa"), eq(userId), eq("PHARMACY_EVENT"), any())).thenReturn(List.of(keyed));
 
         ClinicalInboxItemDTO item = service.getInboxItems(userId).stream()
                 .filter(i -> "PHARMACY_EVENT".equals(i.getCategory())).findFirst().orElseThrow();

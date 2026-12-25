@@ -347,6 +347,7 @@ public class StaffServiceImpl implements StaffService {
             .orElseThrow(() -> new ResourceNotFoundException(HOSPITAL_NOT_FOUND_KEY, dto.getHospitalName()));
 
         requireHospitalScope(hospital.getId(), locale);
+        requireConfirmedHospitalMove(existingStaff, hospital, dto);
 
         // Review of #1734 (privacy): the department and role are checked before the account too.
         Department department = null;
@@ -430,6 +431,24 @@ public class StaffServiceImpl implements StaffService {
 
         handleHeadOfDepartmentUpdates(dto, existingStaff, department);
         return staffMapper.toStaffDTO(updatedStaff);
+    }
+
+    /**
+     * QA r117 (RT-J): an edit that names another hospital moves the record, and the person stops working at
+     * the hospital it leaves (their slots, templates and coming visits are handed over there). The form used
+     * to do it on a plain « save ». It now takes the caller's explicit word; a second hospital is a role
+     * assignment, never a move. Checked once the caller is known to have access to both hospitals, so the
+     * refusal names nothing they could not already read. An edit that keeps the hospital never comes here.
+     */
+    private static void requireConfirmedHospitalMove(Staff existingStaff, Hospital target, StaffRequestDTO dto) {
+        Hospital current = existingStaff.getHospital();
+        if (current == null || current.getId() == null || current.getId().equals(target.getId())) {
+            return;
+        }
+        if (!Boolean.TRUE.equals(dto.getConfirmHospitalMove())) {
+            throw new com.example.hms.exception.FieldBusinessException("hospitalName",
+                "staff.hospital.moveNotConfirmed", current.getName(), target.getName());
+        }
     }
 
     /** One record per person and hospital (V743): a second one, or one moved here beside it, is refused on the person. */
@@ -594,10 +613,13 @@ public class StaffServiceImpl implements StaffService {
     }
 
     /** QA r111 P3-06: the staff fields an edit can change, as the audit row compares them. No contact field. */
-    private record StaffAuditSnapshot(Object jobTitle, Object employmentType, String specialization, String department,
-                                      String role, Boolean active, Object startDate, Object endDate) {
+    private record StaffAuditSnapshot(String hospital, Object jobTitle, Object employmentType, String specialization,
+                                      String department, String role, Boolean active, Object startDate,
+                                      Object endDate) {
         static StaffAuditSnapshot of(Staff staff) {
-            return new StaffAuditSnapshot(staff.getJobTitle(), staff.getEmploymentType(), staff.getSpecialization(),
+            // QA r117: the hospital too, so a record moved to another hospital reads « hospital: A → B ».
+            return new StaffAuditSnapshot(staff.getHospital() != null ? staff.getHospital().getName() : null,
+                staff.getJobTitle(), staff.getEmploymentType(), staff.getSpecialization(),
                 staff.getDepartment() != null ? staff.getDepartment().getName() : null,
                 staff.getAssignment() != null && staff.getAssignment().getRole() != null
                     ? staff.getAssignment().getRole().getCode() : null,
@@ -606,6 +628,7 @@ public class StaffServiceImpl implements StaffService {
 
         java.util.List<java.util.Map<String, String>> changesTo(StaffAuditSnapshot after) {
             java.util.List<java.util.Map<String, String>> changes = com.example.hms.security.audit.AdminAuditDetail.changes();
+            com.example.hms.security.audit.AdminAuditDetail.change(changes, "hospital", hospital, after.hospital);
             com.example.hms.security.audit.AdminAuditDetail.change(changes, "jobTitle", jobTitle, after.jobTitle);
             com.example.hms.security.audit.AdminAuditDetail.change(changes, "employmentType", employmentType, after.employmentType);
             com.example.hms.security.audit.AdminAuditDetail.change(changes, "specialization", specialization, after.specialization);

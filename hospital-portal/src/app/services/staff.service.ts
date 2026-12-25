@@ -101,6 +101,11 @@ export interface StaffUpsertRequest {
   employmentType?: string;
   startDate?: string;
   roleName?: string;
+  /**
+   * QA r117: an update that names another hospital moves the person out of the one they leave;
+   * the server refuses it without this explicit confirmation.
+   */
+  confirmHospitalMove?: boolean;
 }
 
 export interface LabStaffRoleUpdateRequest {

@@ -90,4 +90,13 @@ public class StaffRequestDTO {
 
     @Schema(description = "Role to assign (provide roleName)")
     private String roleName;
+
+    /**
+     * QA r117 (RT-J): an update that names another hospital than the record's MOVES the person: they
+     * stop working at the hospital they leave. It is refused unless the caller states it, here.
+     * Ignored on a create and on an update that keeps the hospital.
+     */
+    @Schema(description = "Update only: true to confirm that the record moves to another hospital "
+        + "(the person stops working at the one it leaves). A second hospital is a role assignment, not a move.")
+    private Boolean confirmHospitalMove;
 }

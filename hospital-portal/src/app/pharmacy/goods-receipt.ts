@@ -46,10 +46,12 @@ import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.compo
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { textMatches } from '../shared/person-search';
 import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 @Component({
   selector: 'app-goods-receipt',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     NumberEntryDirective,
     DateFieldDirective,
     DateTimePipe,
@@ -118,12 +120,28 @@ export class GoodsReceiptComponent implements OnInit {
   form = this.emptyForm();
   /** QA D655: colleagues who may witness the receipt of a controlled substance. */
   witnessCandidates = signal<StockWitnessCandidate[]>([]);
+  /** QA r117: the witnesses could not be read; said as such, never as « nobody can witness ». */
+  readonly witnessLoadFailed = signal(false);
+  readonly witnessLoading = signal(false);
 
   ngOnInit(): void {
     this.loadPharmacies();
+    this.loadWitnessCandidates();
+  }
+
+  loadWitnessCandidates(): void {
+    this.witnessLoading.set(true);
     this.svc.listWitnessCandidates().subscribe({
-      next: (res) => this.witnessCandidates.set(res?.data ?? []),
-      error: () => this.witnessCandidates.set([]),
+      next: (res) => {
+        this.witnessCandidates.set(res?.data ?? []);
+        this.witnessLoadFailed.set(false);
+        this.witnessLoading.set(false);
+      },
+      error: () => {
+        this.witnessCandidates.set([]);
+        this.witnessLoadFailed.set(true);
+        this.witnessLoading.set(false);
+      },
     });
   }
 
@@ -324,6 +342,8 @@ export class GoodsReceiptComponent implements OnInit {
       witnessedBy: this.needsWitness() ? this.form.witnessedBy : undefined,
       inPacks: this.hasPackSize() && this.receivedIn === 'PACKS',
     };
+    // load-failure-ok: a receipt; its refusal is said below, and the lots are read again by
+    // loadRecentLots, which has its own failure state.
     this.svc.receiveStock(req).subscribe({
       next: () => {
         this.toast.success(this.translate.instant('PHARMACY.LOT_RECEIVED'));
