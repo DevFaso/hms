@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 
 import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
@@ -7,6 +7,19 @@ import { FormControlStyleDirective } from '../../shared/forms/form-control-style
 export interface StrengthConflictAnswer {
   strengthGiven: string;
   reason: string;
+  /**
+   * The two strengths the block showed when the nurse began to answer. Her answer is to that pair:
+   * it is what the block keeps showing while she fills it in, and what is sent back with the dose.
+   */
+  shown?: StrengthConflictShown;
+}
+
+/** The two strengths of a conflict, as the reader reads them and as they are written for no reader. */
+export interface StrengthConflictShown {
+  strengthInName: string | null;
+  strengthOfCatalogItem: string | null;
+  strengthInNameToken: string;
+  strengthOfCatalogItemToken: string;
 }
 
 /** The server's minimum for a clinical reason (ClinicalOverrideReason): ten characters that are not spaces. */
@@ -82,7 +95,7 @@ export function isOneStrength(text: string | null | undefined): boolean {
   if (!ONE_STRENGTH.test(plain) || statesAnAmountPerALargerMass(plain)) return false;
   // As the server: a number that reads two ways ("1.000", "2,500") and amounts in two units
   // ("500 mg/400 UI") are not understood, so they are not taken.
-  if (/[1-9]\d{0,2}[.,]\d{3}(?!\d)/u.test(plain)) return false;
+  if (/[1-9]\d{0,2}[.,]\d{3}/u.test(plain)) return false;
   const amounts = plain.replace(PER_AT_THE_END, '');
   const units = new Set((amounts.match(A_UNIT) ?? []).map(kindOfUnit));
   if (units.size !== 1) return false;
@@ -92,20 +105,18 @@ export function isOneStrength(text: string | null | undefined): boolean {
 
 /** The request fields the server names when it refuses a GIVEN dose for the strength conflict. */
 const REFUSED_FIELDS = ['strengthConflictReason', 'strengthGiven'];
+/** The request field the server names when the order no longer states the pair the nurse was shown. */
+const CHANGED_FIELDS = ['strengthSeenInName'];
 
-/**
- * The server's reason when `err` is its refusal of a GIVEN dose for a strength conflict, else null.
- * A conflict that appeared after the list was read (the order or its item was changed) is first
- * seen here: the screen then shows the two fields with this message, not a toast alone.
- */
-export function strengthConflictRefusal(err: unknown): string | null {
+/** The server's reason when `err` is a 400 on one of `fields`, else null. */
+function refusalOn(err: unknown, fields: string[]): string | null {
   if ((err as { status?: unknown } | null)?.status !== 400) return null;
   const body = (err as { error?: unknown }).error as
     | { field?: unknown; fieldErrors?: Record<string, unknown> | null; message?: unknown }
     | null
     | undefined;
   if (!body || typeof body !== 'object') return null;
-  for (const field of REFUSED_FIELDS) {
+  for (const field of fields) {
     const onField = body.fieldErrors?.[field];
     if (typeof onField === 'string' && onField.trim()) return onField.trim();
     if (body.field === field && typeof body.message === 'string' && body.message.trim()) {
@@ -115,10 +126,59 @@ export function strengthConflictRefusal(err: unknown): string | null {
   return null;
 }
 
+/**
+ * The server's reason when it refused a GIVEN dose because the order changed since the nurse read
+ * it: it states another pair of strengths now, or none. Nothing was recorded. The screen drops the
+ * answer, reads the order again and shows these words; the nurse reads the order and confirms again.
+ */
+export function strengthChangedRefusal(err: unknown): string | null {
+  return refusalOn(err, CHANGED_FIELDS);
+}
+
+/**
+ * The server's reason when `err` is its refusal of a GIVEN dose for a strength conflict, else null.
+ * A conflict that appeared after the list was read (the order or its item was changed) is first
+ * seen here: the screen then shows the two fields with this message, not a toast alone.
+ */
+export function strengthConflictRefusal(err: unknown): string | null {
+  return refusalOn(err, REFUSED_FIELDS);
+}
+
 /** The dose's row, as far as the strength conflict reads it (the MAR task, or the bedside check's answer). */
 export interface StrengthConflictSubject {
   strengthConflict?: boolean;
   controlledSubstance?: boolean;
+  strengthInName?: string | null;
+  strengthOfCatalogItem?: string | null;
+  strengthInNameToken?: string | null;
+  strengthOfCatalogItemToken?: string | null;
+}
+
+/** The pair a row shows, when it says which one it is; null for a row that does not. */
+export function strengthConflictShownBy(
+  subject: StrengthConflictSubject | null | undefined,
+): StrengthConflictShown | null {
+  const named = subject?.strengthInNameToken;
+  const item = subject?.strengthOfCatalogItemToken;
+  if (!subject?.strengthConflict || !named || !item) return null;
+  return {
+    strengthInName: subject.strengthInName ?? null,
+    strengthOfCatalogItem: subject.strengthOfCatalogItem ?? null,
+    strengthInNameToken: named,
+    strengthOfCatalogItemToken: item,
+  };
+}
+
+/**
+ * The pair an answer the nurse has begun is held to: the one she was shown when she began. While
+ * anything is typed, the block keeps showing that pair, whatever a list read again says since; the
+ * server then says whether the order still states it. Null when nothing is typed.
+ */
+export function strengthConflictHeld(
+  answer: StrengthConflictAnswer | null | undefined,
+): StrengthConflictShown | null {
+  if (!answer?.shown) return null;
+  return answer.strengthGiven.trim() || answer.reason.trim() ? answer.shown : null;
 }
 
 /**
@@ -128,22 +188,44 @@ export interface StrengthConflictSubject {
 export function strengthConflictGap(
   subject: StrengthConflictSubject | null | undefined,
   answer: StrengthConflictAnswer | null,
-): 'STRENGTH_GIVEN' | 'STRENGTH_REASON' | null {
+): 'STRENGTH_PAIR' | 'STRENGTH_GIVEN' | 'STRENGTH_REASON' | null {
   if (!subject?.strengthConflict) return null;
+  // The answer is to a pair the nurse was shown when she began it. Without one there is nothing to
+  // answer yet (the order is being read again), and an answer that has none is never given one after.
+  const typed = !!answer && (answer.strengthGiven.trim() !== '' || answer.reason.trim() !== '');
+  if (typed ? !strengthConflictHeld(answer) : !strengthConflictShownBy(subject)) {
+    return 'STRENGTH_PAIR';
+  }
   if (!answer || !isOneStrength(answer.strengthGiven)) return 'STRENGTH_GIVEN';
   if ((answer.reason.match(/\S/gu) ?? []).length < REASON_MINIMUM) return 'STRENGTH_REASON';
   return null;
 }
 
-/** The request fields of the answer; none when the order has no conflict. */
+/**
+ * The request fields of the answer, with the pair the nurse was shown when she began to answer;
+ * none when the order has no conflict. The pair is the answer's own and no other: one read since is
+ * never attached to an answer already typed.
+ */
 export function strengthConflictFields(
   subject: StrengthConflictSubject | null | undefined,
   answer: StrengthConflictAnswer | null,
-): { strengthGiven?: string; strengthConflictReason?: string } {
+): {
+  strengthGiven?: string;
+  strengthConflictReason?: string;
+  strengthSeenInName?: string;
+  strengthSeenOfCatalogItem?: string;
+} {
   if (!subject?.strengthConflict || !answer) return {};
+  const shown = strengthConflictHeld(answer);
   return {
     strengthGiven: answer.strengthGiven.trim(),
     strengthConflictReason: answer.reason.trim(),
+    ...(shown
+      ? {
+          strengthSeenInName: shown.strengthInNameToken,
+          strengthSeenOfCatalogItem: shown.strengthOfCatalogItemToken,
+        }
+      : {}),
   };
 }
 
@@ -184,6 +266,11 @@ export function strengthConflictFields(
         </p>
       }
       <p class="strength-conflict__body">{{ 'NURSE.STRENGTH_CONFLICT.TO_GIVE' | translate }}</p>
+      @if (!pairKnown()) {
+        <p class="strength-conflict__body" data-testid="strength-conflict-reading">
+          {{ 'NURSE.STRENGTH_CONFLICT.READING' | translate }}
+        </p>
+      }
       <label [for]="inputId() + '-given'">
         {{ 'NURSE.STRENGTH_CONFLICT.GIVEN_LABEL' | translate }} *
       </label>
@@ -197,6 +284,7 @@ export function strengthConflictFields(
         [id]="inputId() + '-given'"
         data-server-field="strengthGiven"
         data-testid="strength-conflict-given"
+        [disabled]="!pairKnown()"
         [value]="answer()?.strengthGiven ?? ''"
         (input)="setGiven($any($event.target).value)"
       />
@@ -213,6 +301,7 @@ export function strengthConflictFields(
         [id]="inputId() + '-reason'"
         data-server-field="strengthConflictReason"
         data-testid="strength-conflict-reason"
+        [disabled]="!pairKnown()"
         [value]="answer()?.reason ?? ''"
         (input)="setReason($any($event.target).value)"
       ></textarea>
@@ -253,6 +342,9 @@ export class StrengthConflictAckComponent {
   readonly inputId = input.required<string>();
   readonly strengthInName = input<string | null | undefined>(null);
   readonly strengthOfCatalogItem = input<string | null | undefined>(null);
+  /** The same two strengths written for no reader: which pair this block shows. */
+  readonly strengthInNameToken = input<string | null | undefined>(null);
+  readonly strengthOfCatalogItemToken = input<string | null | undefined>(null);
   /** A controlled medicine: one more line of warning above the two fields. */
   readonly controlled = input(false);
   /** The server's own words when it refused the dose for the conflict (shown as they came). */
@@ -263,10 +355,41 @@ export class StrengthConflictAckComponent {
   readonly answerChange = output<StrengthConflictAnswer>();
 
   protected setGiven(value: string): void {
-    this.answerChange.emit({ strengthGiven: value, reason: this.answer()?.reason ?? '' });
+    this.emit({ strengthGiven: value, reason: this.answer()?.reason ?? '' });
   }
 
   protected setReason(value: string): void {
-    this.answerChange.emit({ strengthGiven: this.answer()?.strengthGiven ?? '', reason: value });
+    this.emit({ strengthGiven: this.answer()?.strengthGiven ?? '', reason: value });
+  }
+
+  /** The pair this block shows, when it says which one it is. */
+  private readonly shownNow = computed(() =>
+    strengthConflictShownBy({
+      strengthConflict: true,
+      strengthInName: this.strengthInName(),
+      strengthOfCatalogItem: this.strengthOfCatalogItem(),
+      strengthInNameToken: this.strengthInNameToken(),
+      strengthOfCatalogItemToken: this.strengthOfCatalogItemToken(),
+    }),
+  );
+
+  /**
+   * Whether there is a pair to answer: the one of the answer already begun, or the one shown now.
+   * Until then (the order is being read again) nothing is typed: an answer is never begun before
+   * its pair is on the screen.
+   */
+  protected readonly pairKnown = computed(
+    () => !!strengthConflictHeld(this.answer()) || !!this.shownNow(),
+  );
+
+  /**
+   * The answer with the pair it is to: its own when it is already begun, the one shown now when it
+   * begins here. Text typed with no pair is never given one afterwards.
+   */
+  private emit(answer: StrengthConflictAnswer): void {
+    const before = this.answer();
+    const begun = !!before && (before.strengthGiven.trim() !== '' || before.reason.trim() !== '');
+    const shown = begun ? strengthConflictHeld(before) : this.shownNow();
+    this.answerChange.emit(shown ? { ...answer, shown } : answer);
   }
 }

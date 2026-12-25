@@ -348,6 +348,11 @@ class OrderedStrengthAgreementGuardTest {
         // refusal, so the flag is read after the reason is found missing and throws nothing of its own.
         assertThat(rule.indexOf("conflict.controlled()")).isGreaterThan(rule.indexOf("reason == null"));
         assertThat(rule).doesNotContain("if (conflict.controlled())");
+        // Review: the answer is to the pair the nurse was shown. One the order no longer states is refused,
+        // and an answer with no conflict left is refused too, never dropped.
+        assertThat(rule).contains("answer.saw(conflict.strengths())")
+            .contains("nurse.mar.strengthConflict.noLongerStated")
+            .contains("nurse.mar.strengthConflict.changed");
         // The audit keeps ids and strengths: never the nurse's free text.
         assertThat(body(bedside, "public void recordAfterCommit(")).doesNotContain("ack.reason()")
             // One notice per dose: the notice's reference is the dose given, never the order alone.

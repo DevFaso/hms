@@ -1,5 +1,6 @@
 package com.example.hms.repository;
 
+import com.example.hms.enums.MedicationDispensingClass;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.medication.MedicationCatalogItem;
 import org.junit.jupiter.api.BeforeEach;
@@ -97,6 +98,39 @@ class MedicationCatalogAccentSearchTest {
     @CsvSource({"%", "_", "zzz"})
     void aWildcardTypedIsMatchedLiterally(String typed) {
         assertThat(repository.searchByHospital(hospitalId, typed, PageRequest.of(0, 20)).getContent()).isEmpty();
+    }
+
+    /** Review of #1812: the « unclassified only » filter narrows within the scope, the owner and the search. */
+    @Test
+    void theDispensingClassFilterCombinesWithTheOwnerAndTheSearch() {
+        Hospital other = entityManager.persist(Hospital.builder()
+            .name("Hospital MCS B").code("MCS-B").city("Ville").state("Region").country("Pays")
+            .address("2 Main St").email("mcs-b@facility.test").active(true).build());
+        item(other, "Paracétamol 1 g", "Paracétamol", null, "N02BE01");
+        entityManager.persist(MedicationCatalogItem.builder().hospital(entityManager.find(Hospital.class, hospitalId))
+            .nameFr("Paracétamol codéiné").genericName("Paracétamol + codéine").atcCode("N02AJ06").form("TABLET")
+            .active(true).dispensingClass(MedicationDispensingClass.PRESCRIPTION_ONLY).build());
+        entityManager.flush();
+        entityManager.clear();
+        PageRequest page = PageRequest.of(0, 20);
+        MedicationDispensingClass unclassified = MedicationDispensingClass.UNCLASSIFIED;
+
+        // The search: the classified entry and the other hospital's are left out.
+        assertThat(names(repository.searchActiveByDispensingClass(hospitalId, unclassified, null, "paracet", page)
+            .getContent())).containsExactly("Paracétamol 500 mg");
+        // The owner: the national list only, or the hospital's own only.
+        assertThat(names(repository.searchActiveByDispensingClass(hospitalId, unclassified, "NATIONAL", null, page)
+            .getContent())).containsExactly("Céfixime 200 mg");
+        assertThat(names(repository.searchActiveByDispensingClass(hospitalId, unclassified, "HOSPITAL", " ", page)
+            .getContent())).containsExactly("Amoxicilline 500 mg", "Artéméther + Luméfantrine 20/120 mg",
+                "Co-trimoxazole  480 mg", "Paracétamol 500 mg");
+        assertThat(names(repository.searchActiveByDispensingClass(hospitalId,
+            MedicationDispensingClass.PRESCRIPTION_ONLY, null, null, page).getContent()))
+            .containsExactly("Paracétamol codéiné");
+
+        // The onboarding step counts what the hospital's administrator can classify: its own, never the national list.
+        assertThat(repository.countActiveOwnedBy(hospitalId)).isEqualTo(5);
+        assertThat(repository.countActiveOwnedByAndDispensingClass(hospitalId, unclassified)).isEqualTo(4);
     }
 
     private static List<String> names(List<MedicationCatalogItem> items) {

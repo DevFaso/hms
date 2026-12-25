@@ -2409,6 +2409,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Pharmacy selling price changed$/,
     params: [],
   },
+  // QA r117: a counter sale recorded against a paper prescription (counts only, no name).
+  {
+    key: 'AUDIT.DESC.PHARMACY_SALE_PAPER_PRESCRIPTION',
+    re: /^Counter sale recorded against a paper prescription: (\d+) prescription-only line\(s\) of (\d+)$/,
+    params: ['rx', 'lines'],
+  },
   // QA D2702 (V309): a payment reversal asked for, then paid out through the refund approval (ids only).
   {
     key: 'AUDIT.DESC.REVERSAL_EVENT',

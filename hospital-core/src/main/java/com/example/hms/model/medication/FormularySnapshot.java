@@ -1,5 +1,6 @@
 package com.example.hms.model.medication;
 
+import com.example.hms.enums.MedicationDispensingClass;
 import com.example.hms.enums.SensitivityCategory;
 
 import java.util.ArrayList;
@@ -10,8 +11,9 @@ import java.util.Objects;
  * Go-live D2 (V385): a medication catalogue entry as one version carries it, stored as JSON on
  * {@link MedicationCatalogVersion}.
  *
- * <p>The first eleven components are what prescribing and dispensing read: they are the approved content, and
- * reach the catalogue row only through {@link MedicationCatalogApprovedWrite}. {@code category},
+ * <p>The first eleven components and the last ({@code dispensingClass}, V779) are what prescribing and
+ * dispensing read: they are the approved content, and reach the catalogue row only through
+ * {@link MedicationCatalogApprovedWrite}. {@code category},
  * {@code essentialList}, {@code description} and {@code sensitivityCategory} are carried for a NEW entry only
  * (the row does not exist yet); on an entry already in the catalogue they are edited directly and a version
  * never overwrites them. The price is not here: it is not on the catalogue entry at all.
@@ -32,7 +34,13 @@ public record FormularySnapshot(
     String category,
     boolean essentialList,
     String description,
-    SensitivityCategory sensitivityCategory) {
+    SensitivityCategory sensitivityCategory,
+    MedicationDispensingClass dispensingClass) {
+
+    /** A version written before V779 carries no dispensing class: it is the unclassified entry. */
+    public FormularySnapshot {
+        dispensingClass = MedicationDispensingClass.orUnclassified(dispensingClass);
+    }
 
     /** The entry as the catalogue holds it now. */
     public static FormularySnapshot of(MedicationCatalogItem item) {
@@ -40,7 +48,7 @@ public record FormularySnapshot(
             text(item.getAtcCode()), text(item.getForm()), text(item.getStrength()), text(item.getStrengthUnit()),
             text(item.getRxnormCode()), text(item.getTallManName()), text(item.getRoute()), item.isControlled(),
             item.isActive(), text(item.getCategory()), item.isEssentialList(), text(item.getDescription()),
-            item.getSensitivityCategory());
+            item.getSensitivityCategory(), item.getDispensingClass());
     }
 
     /** A blank is no value: « » and null are the same entry. */
@@ -67,6 +75,9 @@ public record FormularySnapshot(
         if (controlled != other.controlled) {
             changed.add("controlled");
         }
+        if (dispensingClass != other.dispensingClass) {
+            changed.add("dispensingClass");
+        }
         if (active != other.active) {
             changed.add("active");
         }
@@ -83,7 +94,7 @@ public record FormularySnapshot(
     public FormularySnapshot withActive(boolean nowActive) {
         return new FormularySnapshot(nameFr, genericName, brandName, atcCode, form, strength, strengthUnit,
             rxnormCode, tallManName, route, controlled, nowActive, category, essentialList, description,
-            sensitivityCategory);
+            sensitivityCategory, dispensingClass);
     }
 
     /** Whether the name already writes {@code text}, whatever the case and the spacing. */

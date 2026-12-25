@@ -106,8 +106,10 @@ import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import {
   StrengthConflictAckComponent,
   StrengthConflictAnswer,
+  strengthChangedRefusal,
   strengthConflictFields,
   strengthConflictGap,
+  strengthConflictHeld,
   strengthConflictRefusal,
 } from './strength-conflict-ack/strength-conflict-ack.component';
 import {
@@ -755,6 +757,19 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     this.doseWaste.set(null);
     this.strengthAnswer.set(null);
     this.strengthRefusal.set(null);
+    this.strengthChanged.set(null);
+  }
+
+  /**
+   * The server refused the dose because its order changed since the prompt read it (another pair of
+   * strengths, or none any more): the dose, and the server's words. Nothing was recorded.
+   */
+  readonly strengthChanged = signal<{ taskId: string; message: string } | null>(null);
+
+  /** The server's words of {@link strengthChanged} for the open Give prompt. */
+  promptStrengthChanged(): string | null {
+    const changed = this.strengthChanged();
+    return changed && changed.taskId === this.reasonPrompt()?.taskId ? changed.message : null;
   }
 
   /** What the nurse typed under the strength warning of the Give prompt. */
@@ -772,6 +787,16 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     // Not asked of a dose the pharmacist's verification still holds: the server refuses that dose.
     if (this.promptAwaitsPharmacist()) return null;
     const task = this.medications().find((m) => m.id === prompt.taskId);
+    // An answer the nurse has begun is to the pair she was shown: the block stays, with that pair,
+    // whatever the list read again says since (the 60-second refresh). The server says if it changed.
+    const held = strengthConflictHeld(this.strengthAnswer());
+    if (held) {
+      return {
+        ...(task ?? ({ id: prompt.taskId } as NurseMedicationTask)),
+        strengthConflict: true,
+        ...held,
+      };
+    }
     if (task?.strengthConflict) return task;
     // Refused by the server for a conflict that appeared after the list was read: asked all the same.
     const refused = this.strengthRefusal();
@@ -781,6 +806,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
       strengthConflict: true,
       strengthInName: null,
       strengthOfCatalogItem: null,
+      strengthInNameToken: null,
+      strengthOfCatalogItemToken: null,
     };
   }
 
@@ -1159,9 +1186,22 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         this.earlyDose.set(null);
         // The order's strengths conflict and the prompt did not ask (or asked less): the two fields are
         // shown at once, with the server's words; the toast says it too.
+        // Only for the prompt that was sent: another dose's prompt opened since keeps what was typed in it.
+        const stillOpen = this.reasonPrompt() === prompt;
         const strength = strengthConflictRefusal(err);
-        if (strength && prompt.action === 'GIVEN') {
+        if (strength && prompt.action === 'GIVEN' && stillOpen) {
           this.strengthRefusal.set({ taskId: prompt.taskId, message: strength });
+          // The list is read again: the block then shows both strengths, and says which pair it is.
+          this.loadFast$().subscribe();
+        }
+        // The order changed since the prompt read it: the answer was to a pair it no longer states.
+        // Nothing of it is kept; the prompt says so in the server's words and reads the order again.
+        const changed = strengthChangedRefusal(err);
+        if (changed && prompt.action === 'GIVEN' && stillOpen) {
+          this.strengthAnswer.set(null);
+          this.strengthRefusal.set(null);
+          this.strengthChanged.set({ taskId: prompt.taskId, message: changed });
+          this.loadFast$().subscribe();
         }
         this.toast.error(this.actionError(err));
         // QA D1392: the order changed since this list was read (withdrawn by the
@@ -1182,6 +1222,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     this.witnessUserId.set(null);
     this.witnessConfirmed.set(false);
     this.doseWaste.set(null);
+    this.strengthChanged.set(null);
   }
 
   /* ── QA D6008: opened from the patient record ───────────── */

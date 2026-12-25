@@ -210,7 +210,8 @@ class MedicationCatalogVersionServiceTest {
         FormularySnapshot live = FormularySnapshot.of(item);
         return new FormularySnapshot(live.nameFr(), live.genericName(), live.brandName(), live.atcCode(), live.form(),
             strength, live.strengthUnit(), live.rxnormCode(), live.tallManName(), live.route(), controlled,
-            live.active(), live.category(), live.essentialList(), live.description(), live.sensitivityCategory());
+            live.active(), live.category(), live.essentialList(), live.description(), live.sensitivityCategory(),
+            live.dispensingClass());
     }
 
     private static DoseLimitSnapshot paracetamolLimits() {
@@ -250,6 +251,37 @@ class MedicationCatalogVersionServiceTest {
         assertThat(item.getStrength()).isEqualTo("1000");
         assertThat(item.isControlled()).isTrue();
         assertThat(item.getFormularyApprovedVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void aProposedDispensingClassTakesEffectOnlyWhenAnotherPersonApprovesIt() {
+        // QA r117 (V779): the class is approved content, as the controlled flag.
+        FormularySnapshot live = FormularySnapshot.of(item);
+        FormularySnapshot proposed = new FormularySnapshot(live.nameFr(), live.genericName(), live.brandName(),
+            live.atcCode(), live.form(), live.strength(), live.strengthUnit(), live.rxnormCode(), live.tallManName(),
+            live.route(), live.controlled(), live.active(), live.category(), live.essentialList(),
+            live.description(), live.sensitivityCategory(),
+            com.example.hms.enums.MedicationDispensingClass.PRESCRIPTION_ONLY);
+        actingAs(admin);
+        MedicationCatalogVersion version = service.proposeFormulary(item, proposed, "Liste I");
+
+        assertThat(item.getDispensingClass()).isEqualTo(com.example.hms.enums.MedicationDispensingClass.UNCLASSIFIED);
+
+        actingAs(pharmacist);
+        MedicationCatalogVersionResponseDTO approved = service.approve(version.getId(), null);
+
+        assertThat(approved.getChangedFields()).containsExactly("dispensingClass");
+        assertThat(item.getDispensingClass())
+            .isEqualTo(com.example.hms.enums.MedicationDispensingClass.PRESCRIPTION_ONLY);
+    }
+
+    @Test
+    void aVersionWrittenBeforeTheDispensingClassReadsAsUnclassified() {
+        FormularySnapshot old = MedicationCatalogVersionService.readFormulary(
+            "{\"nameFr\":\"Paracétamol\",\"genericName\":\"Paracetamol\",\"controlled\":false,\"active\":true,"
+                + "\"essentialList\":false}");
+
+        assertThat(old.dispensingClass()).isEqualTo(com.example.hms.enums.MedicationDispensingClass.UNCLASSIFIED);
     }
 
     @Test
@@ -332,7 +364,7 @@ class MedicationCatalogVersionServiceTest {
     void aNewEntryIsInTheCatalogueOnlyOnceApproved() {
         actingAs(admin);
         FormularySnapshot proposed = new FormularySnapshot("Amoxicilline", "Amoxicillin", null, "J01CA04", "CAPSULE",
-            "500", "mg", null, null, "ORAL", false, true, "Antibiotique", true, "LNME", null);
+            "500", "mg", null, null, "ORAL", false, true, "Antibiotique", true, "LNME", null, null);
         MedicationCatalogVersion version = service.proposeNewEntry(hospital, proposed, "Ajout au formulaire");
 
         assertThat(version.getCatalogItemId()).isNull();
@@ -361,7 +393,7 @@ class MedicationCatalogVersionServiceTest {
 
     private static FormularySnapshot cefixime(String name, String strength, String unit) {
         return new FormularySnapshot(name, "Cefixime", null, null, "TABLET", strength, unit, null, null, "ORAL",
-            false, true, null, false, null, null);
+            false, true, null, false, null, null, null);
     }
 
     /** The catalogue the hospital sees: {@code [id, nameFr, form, strength, strengthUnit, active, hospitalId]}. */
@@ -775,7 +807,7 @@ class MedicationCatalogVersionServiceTest {
         when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(true);
         when(roleValidator.requireActiveHospitalId()).thenReturn(null);
         FormularySnapshot proposed = new FormularySnapshot("Artésunate", "Artesunate", null, "P01BE03", "INJECTION",
-            "60", "mg", null, null, "IV", false, true, null, true, null, null);
+            "60", "mg", null, null, "IV", false, true, null, true, null, null, null);
 
         actingAs(firstSuperAdmin);
         MedicationCatalogVersion version = service.proposeNewEntry(null, proposed, "LNME 2024");
@@ -802,7 +834,7 @@ class MedicationCatalogVersionServiceTest {
 
     private FormularySnapshot artesunate() {
         return new FormularySnapshot("Artésunate", "Artesunate", null, "P01BE03", "INJECTION",
-            "60", "mg", null, null, "IV", false, true, null, true, null, null);
+            "60", "mg", null, null, "IV", false, true, null, true, null, null, null);
     }
 
     @Test

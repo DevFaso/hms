@@ -81,6 +81,12 @@ export interface NurseMedicationTask {
   strengthConflict?: boolean;
   strengthInName?: string | null;
   strengthOfCatalogItem?: string | null;
+  /**
+   * The same two strengths written for no particular reader: sent back with the nurse's answer, so
+   * the server knows which pair she was shown.
+   */
+  strengthInNameToken?: string | null;
+  strengthOfCatalogItemToken?: string | null;
   /** Existing when a recorded death was disputed: a prescriber reviews it first. */
   heldForReview?: boolean;
   id: string;
@@ -193,6 +199,12 @@ export interface MarVerificationResponse {
   strengthConflict?: boolean;
   strengthInName?: string | null;
   strengthOfCatalogItem?: string | null;
+  /**
+   * The same two strengths written for no particular reader: sent back with the nurse's answer, so
+   * the server knows which pair she was shown.
+   */
+  strengthInNameToken?: string | null;
+  strengthOfCatalogItemToken?: string | null;
 }
 
 export interface NurseOrderTask {
@@ -444,6 +456,9 @@ export interface MedicationAdministrationRequest {
   strengthConflictReason?: string;
   /** With `strengthConflictReason`: the strength actually given, as the label reads. */
   strengthGiven?: string;
+  /** With the answer: the two strengths the nurse was shown (`strengthInNameToken`, `strengthOfCatalogItemToken`). */
+  strengthSeenInName?: string;
+  strengthSeenOfCatalogItem?: string;
 }
 
 @Injectable({ providedIn: 'root' })
