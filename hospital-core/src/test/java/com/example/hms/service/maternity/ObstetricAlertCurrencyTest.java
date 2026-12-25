@@ -83,6 +83,42 @@ class ObstetricAlertCurrencyTest {
         return row(ObstetricAlertEscalationService.SOURCE_PARTOGRAPH, source.getId(), "FETAL_HEART_RATE");
     }
 
+    // ---- R118 M-3: the labour transfer notice ----
+
+    @Mock private com.example.hms.repository.LaborEpisodeRepository laborEpisodeRepository;
+
+    private ObstetricAlertEscalation transferRow(String alertType, LaborStatus episodeStatus) {
+        UUID episodeId = UUID.randomUUID();
+        currency.setLaborEpisodeRepository(laborEpisodeRepository);
+        org.mockito.Mockito.lenient().when(laborEpisodeRepository.findStatusById(episodeId))
+            .thenReturn(Optional.ofNullable(episodeStatus));
+        return row(ObstetricAlertEscalationService.SOURCE_TRANSFER, episodeId, alertType);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = LaborStatus.class, mode =
+        org.junit.jupiter.params.provider.EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    void transferNoticeStopsOnceTheReceivedLabourIsOver(LaborStatus ended) {
+        assertThat(currency.noLongerUrgent(transferRow("TRANSFER_IN", ended))).isTrue();
+    }
+
+    @Test
+    void transferNoticeStandsWhileTheReceivedLabourIsActive() {
+        assertThat(currency.noLongerUrgent(transferRow("TRANSFER_IN", LaborStatus.ACTIVE))).isFalse();
+    }
+
+    @Test
+    void transferNoticeStandsWhenItsEpisodeCannotBeRead() {
+        assertThat(currency.noLongerUrgent(transferRow("TRANSFER_IN", null))).isFalse();
+    }
+
+    @Test
+    void departureWithoutHandoverIsClosedByAPersonOnly() {
+        // Raised on an episode that is already closed: its status says nothing about whether anybody learnt it.
+        assertThat(currency.noLongerUrgent(transferRow("LEFT_WITHOUT_HANDOVER", LaborStatus.LEFT_WITHOUT_HANDOVER)))
+            .isFalse();
+    }
+
     @Test
     void laterNormalPartographEntryResolves() {
         LaborEpisode ep = episode(LaborStatus.ACTIVE);

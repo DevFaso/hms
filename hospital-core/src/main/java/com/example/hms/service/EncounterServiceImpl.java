@@ -3796,7 +3796,12 @@ public class EncounterServiceImpl implements EncounterService {
         if (current == EncounterStatus.IN_PROGRESS) {
             return encounterMapper.toEncounterResponseDTO(encounter);
         }
-        if (current != EncounterStatus.WAITING_FOR_PHYSICIAN) {
+        // QA r118 (M-4), provisional: a patient who is here and not yet seen (arrived, in triage, or
+        // triaged and waiting) can be taken by the clinician who may start the visit. A walk-in nobody
+        // had triaged could be examined, given a signed note and a prescription, yet never started,
+        // so never ended and never billed. Starting without a triage records none: the triage time
+        // stays empty, and the tracker event says which status the visit was started from.
+        if (current == null || !current.isWaitingForCare()) {
             throw new BusinessException("encounter.start.wrongStatus", EncounterStatus.labelOf(current));
         }
 

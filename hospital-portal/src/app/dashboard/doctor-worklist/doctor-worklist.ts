@@ -19,6 +19,8 @@ import { Subscription } from 'rxjs';
 import { DoctorWorklistItem } from '../../services/dashboard.service';
 import { UrgentAlertsService } from '../../services/urgent-alerts.service';
 import { RoleContextService } from '../../core/role-context.service';
+import { isStartableVisit, visitStatusOfWorklist } from '../../core/encounter-start';
+import { UntriagedStartService } from '../../core/untriaged-start.service';
 import { UrgentAlertMarkComponent } from '../../shared/urgent-alerts/urgent-alert-mark.component';
 import { URGENT_ALERT_READER_ROLES } from '../../shared/urgent-alerts/urgent-alert-age';
 
@@ -45,6 +47,7 @@ type WorklistTab = 'ALL' | 'WAITING' | 'IN_PROGRESS' | 'CONSULTS' | 'COMPLETED';
 })
 export class DoctorWorklistComponent implements OnInit, OnDestroy {
   private readonly translate = inject(TranslateService);
+  private readonly untriagedStart = inject(UntriagedStartService);
   private readonly urgentAlerts = inject(UrgentAlertsService);
   private readonly roleContext = inject(RoleContextService);
 
@@ -218,8 +221,16 @@ export class DoctorWorklistComponent implements OnInit, OnDestroy {
     return map[status] ?? '';
   }
 
-  requestStartEncounter(encounterId: string): void {
-    this.encounterStarted.emit(encounterId);
+  /** QA r118 (M-4): a patient who is here and not yet seen, triaged or not. */
+  canStart(worklistStatus: string | null | undefined): boolean {
+    return isStartableVisit(visitStatusOfWorklist(worklistStatus));
+  }
+
+  requestStartEncounter(encounterId: string, worklistStatus?: string | null): void {
+    // A visit started before its triage records none; the clinician confirms it.
+    this.untriagedStart.start(visitStatusOfWorklist(worklistStatus), () =>
+      this.encounterStarted.emit(encounterId),
+    );
   }
 
   getInitials(name: string): string {

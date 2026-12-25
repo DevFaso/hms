@@ -36,7 +36,7 @@ import {
   EncounterResponse,
   isClosedEncounterStatus,
 } from '../services/encounter.service';
-import { ProfileService } from '../services/profile.service';
+import { ActingAssignmentService } from '../shared/acting-assignment/acting-assignment.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
@@ -170,7 +170,17 @@ export class LabComponent implements OnInit {
   private readonly roleContext = inject(RoleContextService);
   private readonly auth = inject(AuthService);
   private readonly capabilities = inject(ActingCapabilitiesService);
-  private readonly profileService = inject(ProfileService);
+  /**
+   * R118 M-1: the assignment an order is sent with. Read again after a failure, and given to a
+   * form that was opened before it arrived (the visit's « Demander des analyses » opens the form
+   * while the page is still loading).
+   */
+  private readonly assignment = inject(ActingAssignmentService).reader(
+    () => this.roleContext.effectiveHospitalIdForRequest(),
+    (id) => {
+      if (this.form && !this.form.assignmentId) this.form.assignmentId = id;
+    },
+  );
   private readonly printService = inject(PrintLabelService);
   /** Review of #1729: the specimens of another order let the previous order's label go. */
   private readonly documentContext = inject(DocumentContextService);
@@ -229,7 +239,21 @@ export class LabComponent implements OnInit {
   labTestDefs = signal<LabTestDefinition[]>([]);
   /** Laboratories an order can be sent to (B1); empty until a provider opens the page. */
   performingLabs = signal<PerformingLab[]>([]);
-  private activeAssignmentId = '';
+  private get activeAssignmentId(): string {
+    return this.assignment.id();
+  }
+
+  /**
+   * R118 M-1: an order is never sent without its assignment (the server refuses it, and the form
+   * used to stay refused until the page was reloaded). Not known yet: it is read again now, the
+   * form stays as typed, and the user is told to submit again.
+   */
+  private hasAssignment(): boolean {
+    if (!this.form.assignmentId) this.form.assignmentId = this.assignment.require();
+    if (this.form.assignmentId) return true;
+    this.toast.error(this.translate.instant('R118.ASSIGNMENT_NOT_LOADED'));
+    return false;
+  }
 
   // Patient picker
   patientQuery = signal('');
@@ -569,12 +593,7 @@ export class LabComponent implements OnInit {
         error: () => this.performingLabs.set([]),
       });
     }
-    this.profileService.getAssignments().subscribe({
-      next: (assignments) => {
-        const active = assignments.find((a) => a.active);
-        if (active) this.activeAssignmentId = active.id;
-      },
-    });
+    this.assignment.read();
   }
 
   /** `/lab?order=<id>`: the order to open once the list has loaded (read once). */
@@ -939,6 +958,7 @@ export class LabComponent implements OnInit {
    */
   submitForm(): void {
     if (this.writeInFlight || this.batchRunning()) return;
+    if (!this.hasAssignment()) return;
     if (!this.editing() && this.additionalTestIds().length) {
       this.prepareMultipleOrders();
       return;

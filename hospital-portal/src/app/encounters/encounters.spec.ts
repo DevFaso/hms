@@ -23,6 +23,7 @@ import { StaffService, StaffResponse } from '../services/staff.service';
 import { DepartmentLookupService } from '../services/department-lookup.service';
 import { PatientService, PatientResponse } from '../services/patient.service';
 import { ToastService } from '../core/toast.service';
+import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
@@ -437,6 +438,47 @@ describe('EncountersComponent', () => {
     auth.getUserId.and.returnValue('u-doctor');
     expect(component.canStartEncounter({ ...waiting, staffUserId: null })).toBeTrue();
     expect(component.canStartEncounter({ ...waiting, staffUserId: 'u-other' })).toBeFalse();
+  });
+
+  it('QA r118 (M-4): a doctor starts a walk-in nobody triaged, once they confirm it has no triage', async () => {
+    const auth = TestBed.inject(AuthService) as jasmine.SpyObj<AuthService>;
+    auth.hasAnyRole.and.returnValue(true);
+    const ask = spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(true);
+    for (const status of ['ARRIVED', 'TRIAGE'] as const) {
+      const walkIn = { id: 'e9', status } as EncounterResponse;
+      expect(component.canStartEncounter(walkIn)).withContext(status).toBeTrue();
+      encounterSpy.startEncounter.calls.reset();
+      encounterSpy.startEncounter.and.returnValue(
+        of({ ...walkIn, status: 'IN_PROGRESS' } as EncounterResponse),
+      );
+
+      component.startEncounter(walkIn);
+      expect(encounterSpy.startEncounter)
+        .withContext('not before the answer')
+        .not.toHaveBeenCalled();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(encounterSpy.startEncounter).toHaveBeenCalledOnceWith('e9');
+      expect(component.selectedEncounter()?.status).toBe('IN_PROGRESS');
+    }
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(
+      component.canStartEncounter({ id: 'e9', status: 'SCHEDULED' } as EncounterResponse),
+    ).toBeFalse();
+  });
+
+  it('QA r118 (M-4): declining the question starts nothing', async () => {
+    const auth = TestBed.inject(AuthService) as jasmine.SpyObj<AuthService>;
+    auth.hasAnyRole.and.returnValue(true);
+    spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(false);
+    encounterSpy.startEncounter.calls.reset();
+
+    component.startEncounter({ id: 'e9', status: 'ARRIVED' } as EncounterResponse);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(encounterSpy.startEncounter).not.toHaveBeenCalled();
   });
 
   it('lets a doctor start a waiting encounter (D96)', () => {

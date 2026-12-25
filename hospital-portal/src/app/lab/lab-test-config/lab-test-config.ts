@@ -24,7 +24,7 @@ import {
   LabReflexRuleRequest,
 } from '../../services/lab.service';
 import { ToastService } from '../../core/toast.service';
-import { ProfileService } from '../../services/profile.service';
+import { ActingAssignmentService } from '../../shared/acting-assignment/acting-assignment.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { LAB_APPROVAL_QUEUE_ROLES } from '../../core/lab-navigation-access';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
@@ -115,7 +115,45 @@ export class LabTestConfigComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly enumLabels = inject(EnumLabelService);
-  private readonly profileService = inject(ProfileService);
+  /**
+   * R118 M-1: the assignment a definition is saved with, read again after a failure and handed
+   * to a form that was opened before it arrived. It is what ties a definition to a hospital for
+   * a platform administrator: without it the server saves the definition for every hospital.
+   */
+  private readonly assignment = inject(ActingAssignmentService).reader(
+    () => this.roleContext.effectiveHospitalIdForRequest(),
+    (id) => {
+      if (this.defForm && !this.defForm.assignmentId) this.defForm.assignmentId = id;
+    },
+    true,
+  );
+
+  /**
+   * R118 M-1 (review of #1838): the assignment is taken when the definition is SENT, not when
+   * the form was opened. A platform administrator working in one hospital whose assignment
+   * could not be read is refused the creation: sent without it, the definition would be global.
+   * The read is asked again and the form stays as typed.
+   */
+  private assignmentForSubmit(): boolean {
+    const platformAdmin = this.roleContext.isSuperAdmin();
+    if (platformAdmin && !this.roleContext.effectiveHospitalIdForRequest()) {
+      // Every-hospital view: a definition for every hospital names no assignment (the server
+      // refuses a hospital-less one).
+      this.defForm.assignmentId = undefined;
+      return true;
+    }
+    const id = this.assignment.require();
+    this.defForm.assignmentId = id || undefined;
+    if (id || this.editingDefCrud() || !platformAdmin) return true;
+    this.toast.error(
+      this.translate.instant(
+        this.assignment.known()
+          ? 'R118.NO_ASSIGNMENT_AT_HOSPITAL'
+          : 'R118.ASSIGNMENT_NEEDED_FOR_HOSPITAL',
+      ),
+    );
+    return false;
+  }
   private readonly roleContext = inject(RoleContextService);
 
   /** GET /lab-reflex-rules backend role list (LAB_DIRECTOR/QUALITY_MANAGER 403 today). */
@@ -229,16 +267,13 @@ export class LabTestConfigComponent implements OnInit {
   editingRuleId = signal<string | null>(null);
   reflexForm = this.emptyReflexForm();
 
-  private activeAssignmentId = '';
+  private get activeAssignmentId(): string {
+    return this.assignment.id();
+  }
 
   ngOnInit(): void {
     this.loadDefinitions();
-    this.profileService.getAssignments().subscribe({
-      next: (assignments) => {
-        const active = assignments.find((a: { active: boolean }) => a.active);
-        if (active) this.activeAssignmentId = active.id;
-      },
-    });
+    this.assignment.read();
   }
 
   emptyDefForm(): LabTestDefinitionRequest {
@@ -503,6 +538,7 @@ export class LabTestConfigComponent implements OnInit {
 
   submitDefForm(): void {
     refuseFields(this.host.nativeElement, [], DEF_CONTROL_IDS, '');
+    if (!this.assignmentForSubmit()) return;
     this.savingDef.set(true);
     // QA D6501: a culture or a grouping is never a bedside test (the server refuses the pair).
     const body = this.withSensitivity({

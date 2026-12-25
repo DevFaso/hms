@@ -48,6 +48,9 @@ describe('LabComponent — performing laboratory', () => {
   let auth: jasmine.SpyObj<AuthService>;
   let scope: RoleContextStub;
   let toast: jasmine.SpyObj<ToastService>;
+  let profileService: jasmine.SpyObj<ProfileService>;
+  /** R118 M-1: what GET /me/assignments answers when the page opens (set before `setup`). */
+  let assignmentsAtOpen: () => ReturnType<ProfileService['getAssignments']>;
 
   const labs: PerformingLab[] = [
     { id: LAB_B, name: 'Central Laboratory B', code: 'LABB' },
@@ -142,10 +145,10 @@ describe('LabComponent — performing laboratory', () => {
     patientService.getById.and.returnValue(
       of({ id: query['patientId'] ?? 'none', firstName: 'Awa', lastName: 'O' } as PatientResponse),
     );
-    const profileService = jasmine.createSpyObj<ProfileService>('ProfileService', [
-      'getAssignments',
-    ]);
-    profileService.getAssignments.and.returnValue(of([]));
+    profileService = jasmine.createSpyObj<ProfileService>('ProfileService', ['getAssignments']);
+    profileService.getAssignments.and.callFake(
+      assignmentsAtOpen ?? (() => of([{ id: 'assign-1', active: true }])),
+    );
     toast = jasmine.createSpyObj<ToastService>('ToastService', [
       'success',
       'error',
@@ -762,6 +765,59 @@ describe('LabComponent — performing laboratory', () => {
 
     expect(encounters.list).toHaveBeenCalledWith(jasmine.objectContaining({ patientId: 'p-1' }));
     expect(component.patientEncounters().map((e) => e.id)).toEqual(['e-new', 'e-old']);
+  });
+
+  describe('R118 M-1: the order form after a failed read of the assignments', () => {
+    afterEach(() => {
+      assignmentsAtOpen = undefined as never;
+    });
+
+    it('is not refused until a reload: the next submit reads again and the order is sent', async () => {
+      assignmentsAtOpen = () => throwError(() => ({ status: 0 }));
+      await setup(['ROLE_DOCTOR'], []);
+      component.openCreate();
+      component.form.clinicalIndication = 'typed before the failure';
+
+      // The read is still failing: nothing is sent, the user is told, the form stays as typed.
+      component.submitForm();
+      expect(labService.createOrder).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalledWith('R118.ASSIGNMENT_NOT_LOADED');
+      expect(component.showModal()).toBeTrue();
+      expect(component.form.clinicalIndication).toBe('typed before the failure');
+
+      // The network is back: no reload, the same form is sent with the assignment.
+      profileService.getAssignments.and.returnValue(of([{ id: 'assign-9', active: true }]));
+      component.submitForm();
+      expect(labService.createOrder).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          assignmentId: 'assign-9',
+          clinicalIndication: 'typed before the failure',
+        }),
+      );
+    });
+
+    it('gives a form opened before the answer arrived its assignment', async () => {
+      const late = new Subject<{ id: string; active: boolean }[]>();
+      assignmentsAtOpen = () => late.asObservable();
+      await setup(['ROLE_DOCTOR'], []);
+      component.openCreate();
+      expect(component.form.assignmentId).toBe('');
+
+      late.next([{ id: 'assign-late', active: true }]);
+      late.complete();
+      expect(component.form.assignmentId).toBe('assign-late');
+    });
+
+    it('sends the assignment held at the acting hospital, not the first active one', async () => {
+      assignmentsAtOpen = () =>
+        of([
+          { id: 'assign-elsewhere', hospitalId: 'another-hospital', active: true },
+          { id: 'assign-here', hospitalId: HOSPITAL_A, active: true },
+        ]);
+      await setup(['ROLE_DOCTOR'], []);
+      component.openCreate();
+      expect(component.form.assignmentId).toBe('assign-here');
+    });
   });
 
   it('does not fetch the laboratories for a user who cannot place orders', async () => {

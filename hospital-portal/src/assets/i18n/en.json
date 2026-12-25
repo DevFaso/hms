@@ -4953,6 +4953,9 @@
     },
     "START": "Start visit",
     "STARTED": "Visit started",
+    "START_UNTRIAGED_TITLE": "Start without triage?",
+    "START_UNTRIAGED_MESSAGE": "Triage of this patient has not been completed. You can start the visit now; whatever was recorded so far is kept, and vital signs can still be recorded during the visit.",
+    "START_UNTRIAGED_CONFIRM": "Start the visit",
     "CHECK_OUT": "Check out",
     "NOT_FOUND": "Encounter not found",
     "NOTE_EARLIER_ENTRIES": "Earlier entries of this stay",
@@ -19744,6 +19747,11 @@
       "ORDER_LAB": "Order lab tests for this visit",
       "ORDER_IMAGING": "Order imaging for this visit"
     }
+  },
+  "R118": {
+    "ASSIGNMENT_NOT_LOADED": "Your assignment at this hospital has not loaded yet. It is being read again: submit once more in a moment. What you typed is kept. If this message stays, check the connection.",
+    "ASSIGNMENT_NEEDED_FOR_HOSPITAL": "Your assignment at this hospital could not be read, so this definition would be saved for every hospital. It is being read again: submit once more in a moment. What you typed is kept. To create a definition for every hospital, leave the hospital view first.",
+    "NO_ASSIGNMENT_AT_HOSPITAL": "You hold no assignment at this hospital, so this definition would be saved for every hospital. To create a definition for every hospital, leave the hospital view first. What you typed is kept."
   },
   "TREATMENT_DURATION": {
     "HOUR_ONE": "{{count}} hour",
