@@ -238,4 +238,78 @@ describe('SessionScopeService', () => {
     expect(roleContext.permittedHospitalIds).toEqual([]);
     expect(roleContext.activeHospitalId).toBeNull();
   });
+
+  describe('one role at several hospitals (QA r118, Y-1)', () => {
+    const names = [
+      { id: h1, name: 'Hospital 1' },
+      { id: h2, name: 'Hospital 2' },
+    ];
+
+    beforeEach(() => {
+      sessionStorage.removeItem('hms.chosenHospital');
+      roleContext.forgetChosenHospital();
+    });
+    afterEach(() => sessionStorage.removeItem('hms.chosenHospital'));
+
+    it('offers the hospitals the session works at, and owes a choice', () => {
+      service.applyBootstrap(bootstrap({ permittedHospitalIds: [h1, h2], workHospitals: names }));
+
+      expect(roleContext.hospitalChoices()).toEqual(names);
+      expect(roleContext.hospitalChoicePending()).toBeTrue();
+      expect(stored?.workHospitals).toEqual(names);
+    });
+
+    it('never offers a hospital outside the permitted set, whatever the answer lists', () => {
+      service.applyBootstrap(
+        bootstrap({
+          permittedHospitalIds: [h1, h2],
+          workHospitals: [...names, { id: h3, name: 'Not theirs' }],
+        }),
+      );
+
+      expect(roleContext.hospitalChoices()).toEqual(names);
+      expect(roleContext.chooseHospital(h3)).toBeFalse();
+    });
+
+    it('a re-hydration keeps the chosen hospital, not the primary one', () => {
+      service.applyBootstrap(bootstrap({ permittedHospitalIds: [h1, h2], workHospitals: names }));
+      roleContext.chooseHospital(h2);
+
+      service.applyBootstrap(bootstrap({ permittedHospitalIds: [h1, h2], workHospitals: names }));
+
+      expect(roleContext.activeHospitalId).toBe(h2);
+      expect(roleContext.hospitalChoicePending()).toBeFalse();
+    });
+
+    it('a choice the session no longer permits is forgotten, and the scope falls back', () => {
+      service.applyBootstrap(bootstrap({ permittedHospitalIds: [h1, h2], workHospitals: names }));
+      roleContext.chooseHospital(h2);
+
+      service.applyBootstrap(bootstrap({ permittedHospitalIds: [h1], workHospitals: [names[0]] }));
+
+      expect(roleContext.activeHospitalId).toBe(h1);
+      expect(roleContext.chosenHospitalId).toBeNull();
+      expect(roleContext.hospitalChoices()).toEqual([]);
+    });
+
+    it('a hospital the server refused leaves the choice too', () => {
+      service.applyBootstrap(bootstrap({ permittedHospitalIds: [h1, h2], workHospitals: names }));
+      roleContext.chooseHospital(h2);
+
+      service.forgetHospital(h2);
+
+      expect(roleContext.chosenHospitalId).toBeNull();
+      expect(roleContext.activeHospitalId).toBeNull();
+      expect(roleContext.workHospitals).toEqual([names[0]]);
+    });
+
+    it('the stored profile stands in with the same hospitals when the server cannot be asked', () => {
+      service.applyBootstrap(bootstrap({ permittedHospitalIds: [h1, h2], workHospitals: names }));
+      roleContext.setWorkHospitals([]);
+
+      service.applyStoredProfile();
+
+      expect(roleContext.hospitalChoices()).toEqual(names);
+    });
+  });
 });

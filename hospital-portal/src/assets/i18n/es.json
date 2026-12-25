@@ -5077,6 +5077,12 @@
     "RESENT": "Si hay una cuenta con estos datos de contacto pendiente de activación, se ha solicitado un nuevo enlace o código. Revise sus mensajes.",
     "BACK_TO_LOGIN": "Volver al inicio de sesión"
   },
+  "HOSPITAL_CHOICE": {
+    "TITLE": "Elija el establecimiento donde trabaja ahora",
+    "HINT": "Tiene una función en varios establecimientos. Todo lo que consulta y registra pertenece al que elija. Puede pasar a otro desde el menú de su perfil.",
+    "SWITCH_HEADING": "Trabajar en otro establecimiento",
+    "SWITCH_NOTE": "La página se recarga: guarde antes lo que esté introduciendo."
+  },
   "HOSPITAL_SCOPE": {
     "PREVIOUS_WRITE_SAVED": "El cambio se guardó en el hospital seleccionado al enviarlo. Vuelva a ese hospital para verlo.",
     "PREVIOUS_WRITE_FAILED": "El cambio enviado para el hospital seleccionado anteriormente falló. Vuelva a ese hospital para intentarlo de nuevo.",
@@ -19789,7 +19795,7 @@
       "EXPIRES": "Vence el",
       "ACCEPT": "Aceptar",
       "DECLINE": "Rechazar",
-      "ACCEPTED": "Invitación aceptada. Cambie de función o vuelva a iniciar sesión para trabajar en este establecimiento.",
+      "ACCEPTED": "Invitación aceptada. Para trabajar en este establecimiento, elíjalo en el menú de su perfil (arriba a la derecha). Si no aparece, vuelva a iniciar sesión y elija la función recibida.",
       "DECLINED": "Invitación rechazada. Nada cambió en su cuenta y no se informa al establecimiento.",
       "ANSWER_ERROR": "No se pudo guardar su respuesta. Inténtelo de nuevo."
     }

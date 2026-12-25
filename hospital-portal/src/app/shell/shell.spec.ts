@@ -381,6 +381,36 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
     });
   });
 
+  it('QA r118 (Y-1): a doctor at two hospitals owes a choice, then is offered the other one in the profile menu', () => {
+    const a = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Hospital A' };
+    const b = { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'Hospital B' };
+    sessionStorage.removeItem('hms.chosenHospital');
+    const { component } = createComponent({
+      activeRole: 'ROLE_DOCTOR',
+      roles: ['ROLE_DOCTOR'],
+      wildcardPermission: false,
+    });
+    const roleContext = TestBed.inject(RoleContextService);
+    roleContext.forgetChosenHospital();
+    roleContext.setWorkHospitals([a, b]);
+    roleContext.activeHospitalId = a.id;
+    const shell = component as unknown as {
+      hospitalChoicePending: () => boolean;
+      otherHospitals: () => { id: string; name: string }[];
+      activeHospitalName: () => string | null;
+      chooseHospital: (id: string) => void;
+    };
+
+    expect(shell.hospitalChoicePending()).toBeTrue();
+
+    shell.chooseHospital(a.id);
+
+    expect(shell.hospitalChoicePending()).toBeFalse();
+    expect(shell.activeHospitalName()).toBe('Hospital A');
+    expect(shell.otherHospitals()).toEqual([b]);
+    sessionStorage.removeItem('hms.chosenHospital');
+  });
+
   it('starts with the drawer closed on a phone, so it does not cover the topbar (D116)', () => {
     spyOn(globalThis, 'matchMedia').and.callFake(
       (q: string) => ({ matches: q === '(max-width: 768px)' }) as MediaQueryList,

@@ -3,6 +3,13 @@ import { Injectable, signal, computed } from '@angular/core';
 import { expandRoleEquivalents, roleSatisfies } from './role-equivalence';
 
 const HELD_ROLES_KEY = 'hms.heldRoles';
+const CHOSEN_HOSPITAL_KEY = 'hms.chosenHospital';
+
+/** A hospital the session works at, as the session bootstrap names it. */
+export interface WorkHospital {
+  id: string;
+  name: string;
+}
 
 @Injectable({ providedIn: 'root' })
 export class RoleContextService {
@@ -97,6 +104,101 @@ export class RoleContextService {
     this.setHeldRoles([]);
     this._refusedRoles.set(null);
     this.superAdminScopeChosen = false;
+    this._workHospitals.set([]);
+    this.forgetChosenHospital();
+  }
+
+  /**
+   * QA r118 (Y-1): somebody holding ONE role at several hospitals (a doctor
+   * invited by a second hospital) signs in without a role picker, since there
+   * is one role, and was given the first hospital with no way to the other.
+   * The server accepts each of them as `X-Hospital-Id` and refuses any other.
+   *
+   * `_workHospitals` — the hospitals the session works at, as the session
+   *   bootstrap lists them (never the token, never a URL).
+   * `_chosenHospitalId` — the one the person picked, kept for the tab so a
+   *   reload stays there; honoured only while the session still lists it
+   *   (SessionScopeService.applyScope). A convenience, never an authorization
+   *   input: the server decides on every request.
+   */
+  private readonly _workHospitals = signal<WorkHospital[]>([]);
+  private readonly _chosenHospitalId = signal<string | null>(
+    RoleContextService.readChosenHospital(),
+  );
+
+  /** The hospitals offered to a person who works at several; empty for everybody else. */
+  readonly hospitalChoices = computed<WorkHospital[]>(() => {
+    const hospitals = this._workHospitals();
+    // A super-admin scopes with the chip; a single hospital is no choice.
+    return hospitals.length > 1 && !this.isSuperAdmin() ? hospitals : [];
+  });
+
+  /** A choice is owed: several hospitals, and none of them picked in this tab yet. */
+  readonly hospitalChoicePending = computed(() => {
+    const choices = this.hospitalChoices();
+    const chosen = this._chosenHospitalId();
+    return choices.length > 0 && !choices.some((hospital) => hospital.id === chosen);
+  });
+
+  /** The name of the hospital the session acts at, when the bootstrap named it. */
+  readonly activeHospitalName = computed(() => {
+    const active = this._activeHospitalId();
+    return this._workHospitals().find((hospital) => hospital.id === active)?.name ?? null;
+  });
+
+  /** Every hospital the session works at, as the bootstrap named them. */
+  get workHospitals(): WorkHospital[] {
+    return this._workHospitals();
+  }
+
+  get chosenHospitalId(): string | null {
+    return this._chosenHospitalId();
+  }
+
+  setWorkHospitals(hospitals: WorkHospital[]): void {
+    this._workHospitals.set(hospitals.filter((hospital) => !!hospital?.id));
+  }
+
+  /**
+   * The person picks the hospital they act at. Only one the session lists is
+   * accepted; anything else changes nothing (and the server would refuse it).
+   *
+   * @returns whether the acting hospital changed
+   */
+  chooseHospital(hospitalId: string): boolean {
+    if (!this.hospitalChoices().some((hospital) => hospital.id === hospitalId)) {
+      return false;
+    }
+    const changed = this._activeHospitalId() !== hospitalId;
+    this._chosenHospitalId.set(hospitalId);
+    try {
+      sessionStorage.setItem(CHOSEN_HOSPITAL_KEY, hospitalId);
+    } catch {
+      // Storage blocked: the choice holds until the page is reloaded.
+    }
+    if (changed) {
+      this.scopeRevision++;
+      this._activeHospitalId.set(hospitalId);
+    }
+    return changed;
+  }
+
+  /** The chosen hospital is no longer the session's: the next bootstrap asks again. */
+  forgetChosenHospital(): void {
+    this._chosenHospitalId.set(null);
+    try {
+      sessionStorage.removeItem(CHOSEN_HOSPITAL_KEY);
+    } catch {
+      // Storage blocked: nothing was kept.
+    }
+  }
+
+  private static readChosenHospital(): string | null {
+    try {
+      return sessionStorage.getItem(CHOSEN_HOSPITAL_KEY) || null;
+    } catch {
+      return null;
+    }
   }
 
   /**

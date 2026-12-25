@@ -5077,6 +5077,12 @@
     "RESENT": "Si un compte attend son activation avec ces coordonnées, un nouveau lien ou code a été demandé. Consultez vos messages.",
     "BACK_TO_LOGIN": "Retour à la connexion"
   },
+  "HOSPITAL_CHOICE": {
+    "TITLE": "Choisissez l’établissement où vous travaillez maintenant",
+    "HINT": "Vous avez un rôle dans plusieurs établissements. Tout ce que vous consultez et enregistrez appartient à celui que vous choisissez. Vous pouvez passer à un autre depuis le menu de votre profil.",
+    "SWITCH_HEADING": "Travailler dans un autre établissement",
+    "SWITCH_NOTE": "La page se recharge : enregistrez d’abord votre saisie en cours."
+  },
   "HOSPITAL_SCOPE": {
     "PREVIOUS_WRITE_SAVED": "La modification a été enregistrée dans l’hôpital sélectionné lors de l’envoi. Revenez à cet hôpital pour la consulter.",
     "PREVIOUS_WRITE_FAILED": "La modification envoyée pour l’hôpital précédemment sélectionné a échoué. Revenez à cet hôpital pour réessayer.",
@@ -19789,7 +19795,7 @@
       "EXPIRES": "Expire le",
       "ACCEPT": "Accepter",
       "DECLINE": "Refuser",
-      "ACCEPTED": "Invitation acceptée. Changez de rôle ou reconnectez-vous pour travailler dans cet établissement.",
+      "ACCEPTED": "Invitation acceptée. Pour travailler dans cet établissement, choisissez-le dans le menu de votre profil (en haut à droite). S’il n’y figure pas, reconnectez-vous et choisissez le rôle reçu.",
       "DECLINED": "Invitation refusée. Rien n’a changé sur votre compte, et l’établissement n’en est pas informé.",
       "ANSWER_ERROR": "Votre réponse n’a pas pu être enregistrée. Réessayez."
     }

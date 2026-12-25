@@ -827,6 +827,40 @@ $sidebar-active-text: #23b79c; // 6.2:1 on the active row
   color: var(--text-secondary);
 }
 
+.pm-section {
+  margin: 0;
+  padding: 0.5rem 1rem 0.125rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.pm-hospitals {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pm-note {
+  margin: 0;
+  padding: 0.125rem 1rem 0.5rem;
+  font-size: 0.6875rem;
+  color: var(--text-secondary);
+}
+
+.hospital-choice__hint {
+  margin: 0;
+}
+
+.hospital-choice__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
 .profile-menu hr {
   border: none;
   border-top: 1px solid #f1f5f9;

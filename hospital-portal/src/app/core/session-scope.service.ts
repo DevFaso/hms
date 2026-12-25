@@ -97,6 +97,9 @@ export class SessionScopeService {
     this.roleContext.setProviderUser(bootstrap.providerUser === true);
     this.roleContext.markSessionResolved();
     const permitted = (bootstrap.permittedHospitalIds ?? []).filter((id) => !!id);
+    // QA r118 (Y-1): the hospitals to choose among are the session's own, never more.
+    const workHospitals = (bootstrap.workHospitals ?? []).filter((h) => permitted.includes(h.id));
+    this.roleContext.setWorkHospitals(workHospitals);
     this.applyScope(permitted, bootstrap.primaryHospitalId ?? null);
     this.roleContext.markSuperAdminGlobalDefaults();
 
@@ -121,6 +124,7 @@ export class SessionScopeService {
       primaryHospitalId: bootstrap.primaryHospitalId,
       primaryHospitalName: bootstrap.primaryHospitalName,
       hospitalIds: permitted,
+      workHospitals,
     };
     this.auth.setUserProfile(profile);
   }
@@ -137,10 +141,11 @@ export class SessionScopeService {
       this.roleContext.setRoles(roles);
     }
     const profile = this.auth.getUserProfile();
-    this.applyScope(
-      (profile?.hospitalIds ?? []).filter((id) => !!id),
-      profile?.primaryHospitalId ?? null,
+    const permitted = (profile?.hospitalIds ?? []).filter((id) => !!id);
+    this.roleContext.setWorkHospitals(
+      (profile?.workHospitals ?? []).filter((h) => permitted.includes(h.id)),
     );
+    this.applyScope(permitted, profile?.primaryHospitalId ?? null);
     this.roleContext.markSuperAdminGlobalDefaults();
   }
 
@@ -160,6 +165,12 @@ export class SessionScopeService {
     if (this.roleContext.activeHospitalId === hospitalId) {
       this.roleContext.activeHospitalId = null;
     }
+    if (this.roleContext.chosenHospitalId === hospitalId) {
+      this.roleContext.forgetChosenHospital();
+    }
+    this.roleContext.setWorkHospitals(
+      this.roleContext.workHospitals.filter((h) => h.id !== hospitalId),
+    );
     if (this.roleContext.selectedHospitalId() === hospitalId) {
       this.roleContext.enableGlobalView();
     }
@@ -176,15 +187,24 @@ export class SessionScopeService {
 
   /**
    * The permitted set and the active hospital, in this order of preference:
-   * the only permitted hospital; the primary when it is permitted (or nothing
-   * is listed); the current active hospital when still permitted; the first
-   * permitted; none.
+   * the hospital the person chose in this tab, while the session still lists
+   * it (QA r118, Y-1: a reload or a re-hydration never moves somebody back to
+   * their first hospital); the only permitted hospital; the primary when it is
+   * permitted (or nothing is listed); the current active hospital when still
+   * permitted; the first permitted; none.
    */
   applyScope(permitted: string[], primary: string | null): void {
     this.roleContext.setPermittedHospitalIds(permitted);
     const current = this.roleContext.activeHospitalId;
+    const chosen = this.roleContext.chosenHospitalId;
+    if (chosen && !permitted.includes(chosen)) {
+      // Not this session's any more (a role ended, another person in the tab).
+      this.roleContext.forgetChosenHospital();
+    }
     let active: string | null;
-    if (permitted.length === 1) {
+    if (chosen && permitted.includes(chosen)) {
+      active = chosen;
+    } else if (permitted.length === 1) {
       active = permitted[0];
     } else if (primary && (permitted.length === 0 || permitted.includes(primary))) {
       active = primary;
