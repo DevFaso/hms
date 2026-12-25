@@ -892,10 +892,17 @@ class InsurerClaimsPostgresIT {
             + "ON s.id = l.share_id WHERE l.batch_id = ?", String.class, batch)).containsExactly("OPEN");
         assertThat(money(claimed, batch, moved.invoice())).as("the other payer's bordereau").isZero();
 
-        // Already sent to the payer: the draft is not issued, and says why.
+        // Already sent to the payer, and still what the draft stores: issued with it, as it was sent.
         batches.submit(batch, InsurerClaimBatchSubmitRequestDTO.builder().submittedOn(TODAY.minusDays(40)).build());
         jdbc.update("UPDATE billing.billing_invoices SET status = 'DRAFT' WHERE id = ?", left.invoice());
         UUID invoice = left.invoice();
+        issueAgain(invoice);
+        assertThat(jdbc.queryForList("SELECT status FROM billing.invoice_payer_shares WHERE invoice_id = ? AND status <> 'CANCELLED'",
+            String.class, invoice)).containsExactly("CLAIMED");
+        assertThat(money("SELECT payer_share_total FROM billing.billing_invoices WHERE id = ?", invoice)).isEqualByComparingTo(before);
+
+        // The draft stores none of it: the patient would be billed what the payer is asked too.
+        jdbc.update("UPDATE billing.billing_invoices SET status = 'DRAFT', payer_share_total = 0 WHERE id = ?", invoice);
         assertThatThrownBy(() -> issueAgain(invoice)).hasMessageContaining("le brouillon ne peut pas être émis");
     }
 

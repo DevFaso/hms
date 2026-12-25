@@ -281,10 +281,21 @@ public class InvoiceCoverageService {
      * invoice is issued with the share its lines give. The caller then calls {@link #followReplacement}. Empty for any
      * other draft.
      *
-     * @throws ConflictException when the payer has already been sent the share or paid it
+     * <p>A share the payer has already been sent, or paid, is not taken off: the invoice is issued with it when it is
+     * still what the invoice stores, less what the payer refused.
+     *
+     * @throws ConflictException when the payer has already been sent the share or paid it, and the invoice stores another
      */
     public List<InvoicePayerShare> takeOffDraft(BillingInvoice invoice, UUID actorId) {
         if (invoice.getHospital() == null || invoice.getId() == null) {
+            return List.of();
+        }
+        List<InvoicePayerShare> live = shareRepository.findByInvoiceIdAndHospitalIdAndStatusIn(invoice.getId(),
+            invoice.getHospital().getId(), LIVE);
+        BigDecimal standing = live.stream().map(share -> nonNull(share.getAmount()).subtract(nonNull(share.getRejectedAmount())))
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (!live.isEmpty() && live.stream().noneMatch(share -> share.getStatus() == PayerShareStatus.OPEN)
+                && standing.compareTo(InvoiceBalance.payerShareOf(invoice)) == 0) {
             return List.of();
         }
         return cancelLive(invoice, actorId, "billing.payerShare.issueOnceClaimed",
