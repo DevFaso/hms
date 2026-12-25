@@ -19,7 +19,7 @@ import { TranslatePipe } from '@ngx-translate/core';
     <span class="material-symbols-outlined" aria-hidden="true">{{
       stale() ? 'sync_problem' : 'error'
     }}</span>
-    <p>{{ (stale() ? 'COMMON.LIST_STALE' : 'COMMON.LIST_LOAD_FAILED') | translate }}</p>
+    <p>{{ (stale() ? staleKey() : 'COMMON.LIST_LOAD_FAILED') | translate }}</p>
     <!-- The button stays while the retry is on its way (aria-disabled, never removed or
          disabled): the keyboard focus that pressed it is still on it when the answer lands. -->
     <button
@@ -102,6 +102,12 @@ import { TranslatePipe } from '@ngx-translate/core';
 export class ListLoadFailedComponent {
   /** Rows of an earlier, successful read are still on screen under this notice. */
   readonly stale = input(false);
+  /**
+   * What the stale notice says. The default vouches for the rows as an earlier answer to the same
+   * question; a list that shows rows of another question (the list from before a search that
+   * could not be read) says that instead.
+   */
+  readonly staleKey = input('COMMON.LIST_STALE');
   /** The one-line shape, for a failure inside a form (a picker's options that did not load). */
   readonly compact = input(false);
   /** The retry is on its way: the button says so and ignores a second press. */

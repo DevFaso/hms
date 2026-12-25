@@ -154,6 +154,11 @@ export class PharmacyCheckoutComponent implements OnInit {
   selectedPharmacyId = signal('');
   dispenses = signal<DispenseResponse[]>([]);
   dispensesLoading = signal(false);
+  /** The pharmacy directory could not be read: no pharmacy, so no dispense was ever asked for. */
+  readonly pharmaciesLoadFailed = signal(false);
+  readonly pharmaciesLoading = signal(false);
+  /** A lookup answered: only then can the till say there is nothing to collect. */
+  readonly dispensesAnswered = signal(false);
   /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
   readonly dispensesLoadFailed = signal(false);
   /** Only the latest read's answer is applied; an older one landing late changes nothing. */
@@ -209,16 +214,27 @@ export class PharmacyCheckoutComponent implements OnInit {
     this.loadPharmacies();
   }
 
-  private loadPharmacies(): void {
+  loadPharmacies(): void {
+    this.pharmaciesLoading.set(true);
     // QA D1347: every pharmacy (all pages), not the first 100.
     allRows((page, size) => this.svc.listStores(page, size)).subscribe({
       next: (list) => {
         this.pharmacies.set(list);
+        this.pharmaciesLoadFailed.set(false);
+        this.pharmaciesLoading.set(false);
         if (list.length > 0) {
           this.selectPharmacy(list[0].id);
+        } else {
+          // The directory answered and holds no pharmacy: nothing to collect is the truth.
+          this.dispensesAnswered.set(true);
         }
       },
-      error: () => this.toast.error(this.translate.instant('PHARMACY.PHARMACIES_LOAD_FAILED')),
+      error: () => {
+        // Without a pharmacy no dispense is asked for: this is the failure the till must show.
+        this.pharmaciesLoadFailed.set(true);
+        this.pharmaciesLoading.set(false);
+        this.toast.error(this.translate.instant('PHARMACY.PHARMACIES_LOAD_FAILED'));
+      },
     });
   }
 
@@ -300,6 +316,7 @@ export class PharmacyCheckoutComponent implements OnInit {
       this.dispenses.set([]);
       return;
     }
+    this.dispensesAnswered.set(false);
     this.dispensesLoading.set(true);
     // QA D1347: every dispense of the pharmacy (all pages), not the 50 newest:
     // an older unpaid dispense was never offered at the till.
@@ -312,6 +329,7 @@ export class PharmacyCheckoutComponent implements OnInit {
           rows.filter((d) => d.status !== 'CANCELLED' && (d.paid !== true || topUpDue(d) !== null)),
         );
         this.dispensesLoadFailed.set(false);
+        this.dispensesAnswered.set(true);
         this.dispensesLoading.set(false);
       },
       error: () => {

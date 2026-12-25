@@ -64,6 +64,11 @@ public class StrengthConflictAtBedside {
     public static final String REASON_FIELD = "strengthConflictReason";
     /** The request field of the strength actually given. */
     public static final String GIVEN_FIELD = "strengthGiven";
+    /**
+     * The request field of the pair the nurse was shown. A refusal that names it says the order no longer
+     * states that pair: the screen reads the order again and asks again, with nothing kept of the answer.
+     */
+    public static final String SEEN_FIELD = "strengthSeenInName";
     /** The longest strength a nurse states ("500 mg", "120 mg/5 ml"). */
     public static final int GIVEN_MAX = 60;
 
@@ -104,6 +109,32 @@ public class StrengthConflictAtBedside {
     public record Acknowledgement(OrderStrengthConflict conflict, String strengthGiven, String reason) {
     }
 
+    /**
+     * What a request states about the conflict: the reason, the strength given, and the two strengths the nurse
+     * was shown, written for no particular reader ({@link ProductStrength.Disagreement#namedPlain()}).
+     */
+    public record Stated(String reason, String strengthGiven, String seenInName, String seenOfCatalogItem) {
+
+        /** Nothing stated at all: the request of a dose whose screen showed no conflict. */
+        boolean nothing() {
+            return blank(reason) && blank(strengthGiven) && blank(seenInName) && blank(seenOfCatalogItem);
+        }
+
+        /** Whether the pair shown is this one; a pair not sent is no pair. */
+        boolean saw(ProductStrength.Disagreement now) {
+            return !blank(seenInName) && !blank(seenOfCatalogItem)
+                && seenInName.strip().equals(now.namedPlain()) && seenOfCatalogItem.strip().equals(now.ofItemPlain());
+        }
+
+        boolean sawAPair() {
+            return !blank(seenInName) || !blank(seenOfCatalogItem);
+        }
+
+        private static boolean blank(String text) {
+            return text == null || text.isBlank();
+        }
+    }
+
     /** The conflicts of a whole MAR, by order id, in the reader's language: one catalogue read per hospital. */
     public Map<UUID, ProductStrength.Disagreement> conflictsOf(Collection<Prescription> orders) {
         return productCheck.strengthConflictsOf(orders);
@@ -116,19 +147,34 @@ public class StrengthConflictAtBedside {
 
     /**
      * The rule on a dose being recorded. Null when nothing is asked: the dose is not GIVEN, or the order's name
-     * and item agree. Otherwise the acknowledgement to keep, or a refusal naming the field that is missing.
+     * and item agree and the request states nothing of a conflict. Otherwise the acknowledgement to keep, or a
+     * refusal naming the field that is missing.
+     *
+     * <p>The acknowledgement is of the pair the nurse was shown, and of no other. The order is read again here,
+     * and it may have been corrected, or changed, since her screen read it: an answer to a pair the order no
+     * longer states is refused ({@link #SEEN_FIELD}) and she reads the order again. Nothing is recorded against
+     * a pair she did not see, and an answer is never dropped in silence.
      */
-    public Acknowledgement requireAcknowledged(Prescription rx, MedicationAdministrationStatus status,
-                                               String reason, String strengthGiven) {
+    public Acknowledgement requireAcknowledged(Prescription rx, MedicationAdministrationStatus status, Stated stated) {
         if (status != MedicationAdministrationStatus.GIVEN || rx == null) {
             return null;
         }
+        Stated answer = stated == null ? new Stated(null, null, null, null) : stated;
         OrderStrengthConflict conflict = productCheck.strengthConflictDetailOf(rx).orElse(null);
         if (conflict == null) {
+            if (!answer.nothing()) {
+                // The order or its item was corrected after the nurse answered: she is told, and confirms again.
+                throw new FieldBusinessException(SEEN_FIELD, "nurse.mar.strengthConflict.noLongerStated");
+            }
             return null;
         }
         String named = conflict.strengths().named();
         String ofItem = conflict.strengths().ofItem();
+        if (answer.sawAPair() && !answer.saw(conflict.strengths())) {
+            throw new FieldBusinessException(SEEN_FIELD, "nurse.mar.strengthConflict.changed", named, ofItem);
+        }
+        String reason = answer.reason();
+        String strengthGiven = answer.strengthGiven();
         // One line: the dose keeps the acknowledgement on one line of its notes, and a reason typed on several
         // lines is all of it.
         reason = onOneLine(reason);
@@ -151,6 +197,10 @@ public class StrengthConflictAtBedside {
         // the text typed, so nothing else written in the field reaches the record, the notice or the audit.
         String read = DispenseVerificationService.strengthStated(given).orElseThrow(() ->
             new FieldBusinessException(GIVEN_FIELD, "nurse.mar.strengthConflict.givenUnreadable", named, ofItem));
+        if (!answer.saw(conflict.strengths())) {
+            // A full answer that does not say which pair it answers (the screen had not read the two strengths).
+            throw new FieldBusinessException(SEEN_FIELD, "nurse.mar.strengthConflict.changed", named, ofItem);
+        }
         return new Acknowledgement(conflict, read, ClinicalOverrideReason.trim(reason));
     }
 

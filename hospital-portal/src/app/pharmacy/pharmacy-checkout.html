@@ -108,14 +108,21 @@
           }
         </select>
       </div>
-      @if (dispensesLoadFailed()) {
+      @if (pharmaciesLoadFailed()) {
+        <!-- The pharmacy directory failed: no dispense was asked for, so nothing is known. -->
+        <app-list-load-failed
+          data-testid="checkout-pharmacies-load-failed"
+          [retrying]="pharmaciesLoading()"
+          (retry)="loadPharmacies()"
+        />
+      } @else if (dispensesLoadFailed()) {
         <!-- QA r117: a failed read is not « nothing to collect ». -->
         <app-list-load-failed
           data-testid="dispenses-load-failed"
           [retrying]="dispensesLoading()"
           (retry)="loadDispenses()"
         />
-      } @else if (!dispensesLoading() && dispenses().length === 0) {
+      } @else if (dispensesAnswered() && !dispensesLoading() && dispenses().length === 0) {
         <p class="field-hint" data-testid="dispenses-empty">
           {{ 'PHARMACY_CHECKOUT.NO_DISPENSES' | translate }}
         </p>

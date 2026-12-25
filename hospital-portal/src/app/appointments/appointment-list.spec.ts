@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
-import { Subject, of } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 
 import { AppointmentListComponent } from './appointment-list';
 import { AppointmentResponse, AppointmentService } from '../services/appointment.service';
@@ -62,6 +62,83 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
     component = fixture.componentInstance;
     fixture.detectChanges();
   });
+
+  it('QA r117: a list that could not be read says so with « Réessayer », never « no appointment »', () => {
+    list.and.returnValue(throwError(() => ({ status: 504 })));
+    const failing = TestBed.createComponent(AppointmentListComponent);
+    failing.detectChanges();
+    const el = failing.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('appointments-load-failed')).not.toBeNull();
+    expect(shown('appointments-empty')).toBeNull();
+    expect(el.querySelector('.page-subtitle')?.textContent).not.toContain('0');
+
+    list.and.returnValue(of([appt('a1', 'Patient A')]));
+    shown('appointments-load-failed')!.querySelector('button')!.click();
+    failing.detectChanges();
+    expect(shown('appointments-load-failed')).toBeNull();
+    expect(failing.componentInstance.filtered().map((a) => a.id)).toEqual(['a1']);
+
+    // An answer with nothing is the empty state.
+    list.and.returnValue(of([]));
+    failing.componentInstance.loadAppointments();
+    failing.detectChanges();
+    expect(shown('appointments-empty')).not.toBeNull();
+  });
+
+  it('QA r117: a search the server refused is not « no appointment »; « Réessayer » stays, busy, until the answer lands', fakeAsync(() => {
+    let search$ = new Subject<AppointmentResponse[]>();
+    list.and.callFake((filters?: { search?: string }) =>
+      filters?.search ? search$ : of([appt('a1', 'Patient A')]),
+    );
+    component.loadAppointments();
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    const header = (): string => el.querySelector('.page-subtitle')?.textContent ?? '';
+
+    component.onSearchChange('zzz');
+    tick(300);
+    fixture.detectChanges();
+    // On its way: the page's own matches (none) are not yet the answer.
+    expect(component.searching()).toBeTrue();
+    expect(shown('appointments-empty')).toBeNull();
+    expect(header()).not.toContain('APPOINTMENTS.APPT_COUNT');
+
+    search$.error({ status: 504 });
+    fixture.detectChanges();
+    expect(component.filtered()).toEqual([]);
+    expect(shown('appointments-load-failed')).not.toBeNull();
+    expect(shown('appointments-empty')).toBeNull();
+    // Only the search failed: the header still does not count 0 appointments.
+    expect(header()).not.toContain('APPOINTMENTS.APPT_COUNT');
+
+    search$ = new Subject<AppointmentResponse[]>();
+    const retry = shown('appointments-load-failed')!.querySelector('button')!;
+    retry.click();
+    tick(300);
+    fixture.detectChanges();
+    // The retry is in flight: the failure block stays with a busy button, never the empty state.
+    expect(shown('appointments-load-failed')).not.toBeNull();
+    expect(retry.getAttribute('aria-busy')).toBe('true');
+    expect(shown('appointments-empty')).toBeNull();
+    expect(header()).not.toContain('APPOINTMENTS.APPT_COUNT');
+
+    search$.next([appt('a9', 'Patient Z')]);
+    search$.complete();
+    fixture.detectChanges();
+    expect(shown('appointments-load-failed')).toBeNull();
+    expect(component.filtered().map((a) => a.id)).toEqual(['a9']);
+    expect(header()).toContain('APPOINTMENTS.APPT_COUNT');
+
+    // A search that answers with nothing is the empty state.
+    search$ = new Subject<AppointmentResponse[]>();
+    component.onSearchChange('none');
+    tick(300);
+    search$.next([]);
+    fixture.detectChanges();
+    expect(component.searching()).toBeFalse();
+    expect(shown('appointments-empty')).not.toBeNull();
+  }));
 
   it('shows both date filters when the list first opens', () => {
     expect(fixture.nativeElement.querySelector('#apptDateFrom')).not.toBeNull();

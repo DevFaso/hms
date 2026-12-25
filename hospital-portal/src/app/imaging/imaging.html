@@ -536,7 +536,7 @@
         data-testid="imaging-reports-load-failed"
         [stale]="reports().length > 0"
         [retrying]="reportsLoading()"
-        (retry)="loadReports()"
+        (retry)="retryReports()"
       />
     }
     @if (reportsLoading() && !reportsLoadFailed()) {
@@ -1865,8 +1865,14 @@
                 <app-list-load-failed
                   data-testid="img-visits-load-failed"
                   [compact]="true"
+                  [retrying]="orderVisitsLoading()"
                   (retry)="retryOrderVisits()"
                 />
+              } @else if (orderVisitsLoading()) {
+                <span class="field-label">{{ 'IMAGING.ORDER_VISIT' | translate }}</span>
+                <p class="field-hint" role="status" data-testid="img-visits-loading">
+                  {{ 'COMMON.LOADING' | translate }}
+                </p>
               } @else {
                 <span class="field-label">{{ 'IMAGING.ORDER_VISIT' | translate }}</span>
                 <p class="field-hint" data-testid="img-no-open-visit">

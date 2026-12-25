@@ -120,6 +120,15 @@
     </div>
   </div>
 
+  @if (loadFailed()) {
+    <!-- A failed read left the tab blank under its filters: it says so, with a Retry. -->
+    <app-list-load-failed
+      data-testid="incompat-load-failed"
+      [stale]="releases().length > 0"
+      [retrying]="loading()"
+      (retry)="loadReleases()"
+    />
+  }
   @if (!loading() && !loadFailed() && releases().length === 0) {
     <div class="empty-state" data-testid="incompat-empty">
       <span class="material-symbols-outlined empty-icon" aria-hidden="true">task_alt</span>

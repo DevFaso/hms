@@ -26,6 +26,7 @@ import { refusalReason, refusedFieldReasons } from '../../shared/refusal-reason'
 import { refuseFields } from '../../shared/forms/invalid-fields';
 import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
+import { ListLoadFailedComponent } from '../../shared/list-load-failed/list-load-failed.component';
 
 /**
  * Releases despite an incompatible crossmatch (V381, owner decision 2026-11-26, option B): the hospital's
@@ -40,6 +41,7 @@ import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive'
   selector: 'app-incompatible-releases',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     CommonModule,
     FormsModule,
     TranslateModule,
@@ -79,6 +81,10 @@ export class IncompatibleReleasesComponent implements OnInit {
 
   loading = signal(false);
   loadFailed = signal(false);
+  /** Only the latest read's answer is applied. */
+  private releasesRequest = 0;
+  /** The filter the rows on screen answer. */
+  private releasesOpenOnly: boolean | null = null;
   protocol = signal<IncompatibleReleaseProtocol | null>(null);
   releases = signal<IncompatibleReleaseDecision[]>([]);
   openOnly = signal(true);
@@ -108,14 +114,21 @@ export class IncompatibleReleasesComponent implements OnInit {
   }
 
   loadReleases(): void {
+    const request = ++this.releasesRequest;
+    const openOnly = this.openOnly();
     this.loading.set(true);
-    this.loadFailed.set(false);
-    this.transfusion.listIncompatibleReleases(this.openOnly()).subscribe({
+    this.transfusion.listIncompatibleReleases(openOnly).subscribe({
       next: (rows) => {
+        if (request !== this.releasesRequest) return;
         this.releases.set(rows);
+        this.releasesOpenOnly = openOnly;
+        this.loadFailed.set(false);
         this.loading.set(false);
       },
       error: () => {
+        if (request !== this.releasesRequest) return;
+        // The rows of the other filter are not this one's; the same filter's stay, as stale.
+        if (openOnly !== this.releasesOpenOnly) this.releases.set([]);
         this.loading.set(false);
         this.loadFailed.set(true);
         this.toast.error(this.translate.instant('TRANSFUSION.LOAD_ERROR'));
