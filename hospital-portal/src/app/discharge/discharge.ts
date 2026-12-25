@@ -38,7 +38,7 @@ import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { DischargeOpenAlertsComponent } from '../shared/discharge-open-alerts/discharge-open-alerts.component';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { AuthorshipService } from '../shared/authorship.service';
-import { refusalReason } from '../shared/refusal-reason';
+import { refusalReason, refusedFieldReasons } from '../shared/refusal-reason';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { missingRequiredMessage } from '../shared/required-fields';
@@ -742,6 +742,25 @@ export class DischargeComponent implements OnInit {
     this.showSummaryModal.set(false);
   }
 
+  /**
+   * QA R117 RT-K: the day the summarised stay (or visit) began, as `yyyy-MM-dd`: the earliest discharge
+   * day the server takes, bound on the date field as its `min`. A summary edited to a day before the
+   * admission was saved with « Résumé mis à jour ». The day is the server's own (the first ten characters
+   * of its wall-clock time), because that is the day the server compares the discharge day with. Null
+   * until the visit is chosen and its list has loaded; the server refuses on the field all the same.
+   */
+  summaryStayStart(): string | null {
+    const id = this.summaryForm.encounterId;
+    const started = id ? this.patientEncounters().find((e) => e.id === id)?.encounterDate : null;
+    return started && /^\d{4}-\d{2}-\d{2}/.test(started) ? started.slice(0, 10) : null;
+  }
+
+  /** `yyyy-MM-dd` shown as `dd/MM/yyyy`, as the date field writes a day. */
+  private static shownDay(day: string): string {
+    const [year, month, date] = day.split('-');
+    return `${date}/${month}/${year}`;
+  }
+
   submitSummary(): void {
     const fieldIds = ['summary-patient', 'summary-encounter', 'summary-date', 'summary-diagnosis'];
     refuseFields(this.host.nativeElement, [], fieldIds);
@@ -775,6 +794,17 @@ export class DischargeComponent implements OnInit {
       );
       return;
     }
+    // QA R117 RT-K: a stored day under the field's `min` is not refused by the field itself (only a day
+    // typed now is), so the save checks it too and says so on the field.
+    const stayStart = this.summaryStayStart();
+    if (endsBeforeStart(stayStart, form.dischargeDate)) {
+      const message = this.translate.instant('DISCHARGE.DATE_BEFORE_STAY', {
+        date: DischargeComponent.shownDay(stayStart!),
+      });
+      refuseFields(this.host.nativeElement, ['summary-date'], fieldIds, message);
+      this.toast.error(message);
+      return;
+    }
     form.hospitalId = this.hospitalId!;
     if (!this.editingSummaryId()) {
       form.dischargingProviderId = this.staffId!;
@@ -796,6 +826,14 @@ export class DischargeComponent implements OnInit {
         this.reloadSummariesAfterChange();
       },
       error: (err: unknown) => {
+        // QA R117 RT-K: a day the server refuses (before the admission) is marked on the date field.
+        const refused = refusedFieldReasons(err, {
+          dischargeDate: 'summary-date',
+          dischargeTime: 'summary-date',
+        });
+        if (refused.length > 0) {
+          refuseFields(this.host.nativeElement, ['summary-date'], fieldIds, refused[0][1]);
+        }
         // QA D1111: the server's localized reason (a second request, a colleague's
         // record…), the generic text only when it gives none.
         this.toast.error(

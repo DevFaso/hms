@@ -2204,6 +2204,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: [],
   },
   {
+    // QA R117 RT-K: the alerts a prescriber confirmed when approving a renewal (ids and counts in the details).
+    key: 'AUDIT.DESC.RENEWAL_CHECKS_ACKNOWLEDGED',
+    re: /^Decision-support findings acknowledged at the approval of a renewal$/,
+    params: [],
+  },
+  {
     key: 'AUDIT.DESC.SIGNATURE_EXCEPTION_ENDED',
     re: /^Signature exception ended: what is ordered was changed$/,
     params: [],

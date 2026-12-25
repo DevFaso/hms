@@ -1006,6 +1006,13 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             ? routeAcknowledgementKey(item, prescription.getRoute()) : null);
     }
 
+    /** QA R117 RT-K: the gates of {@link #signPrescription}, in its order, for a renewal's approval. */
+    @Override
+    public SignatureHolds holdsAtSignatureOfSavedOrder(Prescription prescription, UUID releaserUserId) {
+        List<CdsCard> cards = holdRouteMismatchNotAcknowledged(prescription, refuseHardStopAtSigning(prescription));
+        return new SignatureHolds(cards, doseReviewState(prescription, cards, releaserUserId));
+    }
+
     /** The decision-support cards for an order already saved, against the catalogue item behind it. */
     private List<CdsCard> evaluateSavedOrder(Prescription prescription) {
         UUID hospitalId = prescription.getHospital() != null ? prescription.getHospital().getId() : null;
@@ -1163,22 +1170,36 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         if (requiresDoseReview(cards)) {
             prescription.setPediatricDoseReviewRequired(true);
         }
-        if (!prescription.isPediatricDoseReviewRequired()) {
-            return null;
+        UUID signerUserId = signer.getUser() != null ? signer.getUser().getId() : null;
+        DoseReview state = doseReviewState(prescription, cards, signerUserId);
+        if (state == DoseReview.OPEN_URGENT_ADMITTED && request != null
+                && Boolean.TRUE.equals(request.getUrgentDoseException())) {
+            return requireUrgentReason(prescription, cards, signer, request);
         }
-        if (prescription.getPediatricDoseReviewedAt() == null) {
-            if (request != null && Boolean.TRUE.equals(request.getUrgentDoseException()) && urgentExceptionAdmitted(cards)) {
-                return requireUrgentReason(prescription, cards, signer, request);
-            }
+        if (state == DoseReview.OPEN || state == DoseReview.OPEN_URGENT_ADMITTED) {
             // Committed, not rolled back: the flag set above must outlive the refusal (QA D1142).
             throw new com.example.hms.exception.PediatricDoseReviewRequiredException();
         }
-        com.example.hms.model.User reviewer = prescription.getPediatricDoseReviewedBy();
-        UUID signerUserId = signer.getUser() != null ? signer.getUser().getId() : null;
-        if (reviewer != null && reviewer.getId() != null && reviewer.getId().equals(signerUserId)) {
+        if (state == DoseReview.RECORDED_BY_RELEASER) {
             throw new BusinessException("prescription.pediatricReview.reviewerCannotSign");
         }
         return null;
+    }
+
+    /**
+     * Where the second person's dose review stands for whoever releases the order: one reading for the
+     * signature and for a renewal's approval (QA R117 RT-K), so the two cannot hold different things.
+     */
+    static DoseReview doseReviewState(Prescription prescription, List<CdsCard> cards, UUID releaserUserId) {
+        if (!requiresDoseReview(cards) && !prescription.isPediatricDoseReviewRequired()) {
+            return DoseReview.NOT_NEEDED;
+        }
+        if (prescription.getPediatricDoseReviewedAt() == null) {
+            return urgentExceptionAdmitted(cards) ? DoseReview.OPEN_URGENT_ADMITTED : DoseReview.OPEN;
+        }
+        com.example.hms.model.User reviewer = prescription.getPediatricDoseReviewedBy();
+        return reviewer != null && reviewer.getId() != null && reviewer.getId().equals(releaserUserId)
+            ? DoseReview.RECORDED_BY_RELEASER : DoseReview.RECORDED;
     }
 
     /**
@@ -1493,6 +1514,14 @@ public class PrescriptionServiceImpl implements PrescriptionService {
      * prescriber role. A nurse, a midwife or a pharmacist never by role alone.
      */
     private void requireAllergyReviewer(Prescription prescription, UUID callerId) {
+        if (!mayReviewAllergyConflict(prescription, callerId)) {
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException(
+                com.example.hms.utility.MessageUtil.resolveOrRaw("allergy.review.forbidden"));
+        }
+    }
+
+    @Override
+    public boolean mayReviewAllergyConflict(Prescription prescription, UUID callerId) {
         UUID hospitalId = prescription.getHospital() != null ? prescription.getHospital().getId() : null;
         Staff prescriber = prescription.getStaff();
         boolean physician = callerId != null && hospitalId != null
@@ -1501,10 +1530,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             && callerId.equals(prescriber.getUser().getId())
             && roleValidator.hasAnyAuthority("DOCTOR")
             && !roleValidator.draftsForPhysicianSignature(callerId, hospitalId);
-        if (!physician && !ownOrder) {
-            throw new com.example.hms.exception.ClientSafeAccessDeniedException(
-                com.example.hms.utility.MessageUtil.resolveOrRaw("allergy.review.forbidden"));
-        }
+        return physician || ownOrder;
     }
 
     private com.example.hms.payload.dto.prescription.AllergyConflictDTO allergyConflictOf(Prescription prescription) {

@@ -80,6 +80,9 @@ class RefillApprovalServiceImplTest {
 
     @Spy private java.time.Clock clock = java.time.Clock.systemDefaultZone();
 
+    /** QA R117 RT-K: the checks of an approval, and the order shown to the prescriber. */
+    @Mock private com.example.hms.service.pharmacy.RenewalSafetyChecks renewalChecks;
+
     @InjectMocks private RefillApprovalServiceImpl service;
 
     private UUID userId;
@@ -238,6 +241,87 @@ class RefillApprovalServiceImplTest {
         assertThat(result.getStatus()).isEqualTo("APPROVED");
         assertThat(result.getProviderNotes()).isEqualTo("Approved — pick up by Friday");
         verify(notificationService).created(anyString(), eq("alice.patient"), eq("MEDICATION_REFILL"));
+    }
+
+    @Test
+    @DisplayName("QA R117 RT-K: an approval runs the prescribing checks, with what the prescriber sent back, before any fill is released")
+    void anApprovalRunsThePrescribingChecksFirst() {
+        stubStaffResolution();
+        RefillRequest pending = pendingRefill();
+        when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pending));
+        when(refillRequestRepository.save(any(RefillRequest.class))).thenAnswer(inv -> inv.getArgument(0));
+        RefillDecisionRequestDTO decision = RefillDecisionRequestDTO.builder()
+                .checksToken("renewal:abc").checksReason("Bénéfice supérieur au risque, surveillance prévue").build();
+
+        service.approve(auth, refillId, decision);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(renewalChecks, prescriptionRepository);
+        order.verify(renewalChecks).requirePassed(refillId, prescription, userId, "renewal:abc",
+                "Bénéfice supérieur au risque, surveillance prévue");
+        order.verify(prescriptionRepository).save(prescription);
+    }
+
+    @Test
+    @DisplayName("QA R117 RT-K: findings not acknowledged refuse the approval: the request stays open and no fill is released")
+    void findingsNotAcknowledgedLeaveTheRequestOpen() {
+        stubStaffResolution();
+        RefillRequest pending = pendingRefill();
+        when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pending));
+        org.mockito.Mockito.doThrow(new com.example.hms.cdshooks.CdsCriticalBlockException("read these first", List.of(),
+                com.example.hms.service.pharmacy.RenewalSafetyChecks.FIELD))
+            .when(renewalChecks).requirePassed(eq(refillId), eq(prescription), eq(userId), any(), any());
+
+        assertThatThrownBy(() -> service.approve(auth, refillId, new RefillDecisionRequestDTO()))
+                .isInstanceOf(com.example.hms.cdshooks.CdsCriticalBlockException.class);
+
+        assertThat(pending.getStatus()).isEqualTo(RefillStatus.REQUESTED);
+        assertThat(prescription.getStatus()).isEqualTo(PrescriptionStatus.DISPENSED);
+        assertThat(prescription.getRefillsUsed()).isZero();
+        verify(prescriptionRepository, never()).save(any());
+        verify(refillRequestRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("QA R117 RT-K: a refusal or a hold runs no prescribing check")
+    void aRefusalOrAHoldRunsNoCheck() {
+        stubStaffResolution();
+        when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pendingRefill()));
+        when(refillRequestRepository.save(any(RefillRequest.class))).thenAnswer(inv -> inv.getArgument(0));
+        RefillDecisionRequestDTO decision = RefillDecisionRequestDTO.builder().providerNotes("À revoir en consultation").build();
+
+        service.pause(auth, refillId, decision);
+        service.reject(auth, refillId, decision);
+
+        verify(renewalChecks, never()).requirePassed(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("QA R117 RT-K: the prescriber's open request carries the original order; a decided one and the pharmacy's view do not")
+    void theOriginalOrderIsShownToThePrescriberOfAnOpenRequestOnly() {
+        stubStaffResolution();
+        com.example.hms.payload.dto.prescription.RenewalOrderContextDTO context =
+            com.example.hms.payload.dto.prescription.RenewalOrderContextDTO.builder()
+                .dosage("500 mg").frequency("2 fois par jour").otherActiveOrders(1).build();
+        when(renewalChecks.contextOf(eq(prescription), any())).thenReturn(context);
+        RefillRequest open = pendingRefill();
+        RefillRequest decided = pendingRefill();
+        decided.setStatus(RefillStatus.DENIED);
+        Pageable pageable = PageRequest.of(0, 10);
+        when(refillRequestRepository.findByPrescription_Staff_Id(eq(staffId), any(), eq(pageable)))
+                .thenReturn(new PageImpl<>(List.of(open, decided)));
+
+        List<MedicationRefillResponseDTO> rows = service.listForProvider(auth, null, pageable).getContent();
+        assertThat(rows.get(0).getOrder()).isSameAs(context);
+        assertThat(rows.get(1).getOrder()).as("a decided request").isNull();
+
+        when(roleValidator.hasAnyAuthority("PHARMACIST")).thenReturn(true);
+        when(roleValidator.hasAnyAuthority("DOCTOR", "NURSE", "MIDWIFE")).thenReturn(false);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(prescribingHospitalId);
+        when(refillRequestRepository.findByPrescription_Hospital_Id(prescribingHospitalId, pageable))
+                .thenReturn(new PageImpl<>(List.of(open)));
+        assertThat(service.listForProvider(auth, null, pageable).getContent().get(0).getOrder())
+                .as("the pharmacy's view of the queue").isNull();
+        verify(renewalChecks, org.mockito.Mockito.times(1)).contextOf(any(), any());
     }
 
     @Test
@@ -788,6 +872,8 @@ class RefillApprovalServiceImplTest {
                 .isInstanceOf(BusinessException.class)
                 .matches(e -> "patient.refill.approveNotRefillable".equals(((com.example.hms.exception.BusinessException) e).getMessageKey()));
 
+        // Review of #1814: no alert is shown, and no reason asked, for an order refused whatever the answer.
+        verify(renewalChecks, never()).requirePassed(any(), any(), any(), any(), any());
         // The whole point: never leave a request APPROVED with nothing behind it.
         assertThat(pending.getStatus()).isEqualTo(RefillStatus.REQUESTED);
         verify(refillRequestRepository, never()).save(any(RefillRequest.class));

@@ -104,6 +104,30 @@ class AdmissionStayTimeRuleTest {
         assertThat(stay.endNotBeforeAdmission(admittedAt)).contains(admittedAt);
         assertThat(stay.endNotBeforeAdmission(admittedAt.minusHours(1))).isEmpty();
     }
+
+    @Test
+    @DisplayName("QA R117 RT-K: a typed end before the start is refused on its field; the same day, a later one and a missing value are not")
+    void aTypedEndIsNeverBeforeTheStart() {
+        LocalDateTime admittedAt = LocalDateTime.of(2026, 12, 20, 14, 30);
+        assertThatThrownBy(() -> StayTimeRule.requireEndNotBeforeStart("dischargeDate",
+                admittedAt.toLocalDate().minusDays(1), admittedAt))
+            .isInstanceOf(FieldBusinessException.class)
+            .satisfies(e -> assertThat(((FieldBusinessException) e).getField()).isEqualTo("dischargeDate"));
+        assertThatThrownBy(() -> StayTimeRule.requireEndNotBeforeStart("dischargeTime",
+                admittedAt.minusMinutes(1), admittedAt))
+            .isInstanceOf(FieldBusinessException.class);
+        assertThatCode(() -> StayTimeRule.requireEndNotBeforeStart("dischargeDate",
+            admittedAt.toLocalDate(), admittedAt)).doesNotThrowAnyException();
+        assertThatCode(() -> StayTimeRule.requireEndNotBeforeStart("dischargeDate",
+            admittedAt.toLocalDate().plusDays(4), admittedAt)).doesNotThrowAnyException();
+        assertThatCode(() -> StayTimeRule.requireEndNotBeforeStart("dischargeTime", admittedAt, admittedAt))
+            .doesNotThrowAnyException();
+        assertThatCode(() -> StayTimeRule.requireEndNotBeforeStart("dischargeDate", (java.time.LocalDate) null, admittedAt))
+            .doesNotThrowAnyException();
+        assertThatCode(() -> StayTimeRule.requireEndNotBeforeStart("dischargeTime", admittedAt, (LocalDateTime) null))
+            .doesNotThrowAnyException();
+    }
+
     /**
      * Review of #1802. A zone-less time is read everywhere against the server's own clock and zone: the
      * shared {@code @NotInClinicalFuture} validator, {@code LocalDateTime.now()} for every time the server

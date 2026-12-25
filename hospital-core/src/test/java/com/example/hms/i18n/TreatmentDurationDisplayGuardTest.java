@@ -65,6 +65,9 @@ class TreatmentDurationDisplayGuardTest {
             "parseDurationDays(d.getPrescription().getDuration())", "parses the course length for the reminder")),
         Map.entry("MedicationCourseStatus.java", Map.of(
             "String duration = prescription.getDuration();", "parses the course's end date")),
+        Map.entry("RenewalSafetyChecks.java", Map.of(
+            ".duration(order.getDuration())", "the renewal card DTO's data (QA R117 RT-K): the portal shows it "
+                + "through its treatmentDuration pipe")),
         Map.entry("PatientSafeView.java", Map.of(
             ".duration(source.getDuration())", "the prescription DTO's data, copied onto the patient's copy: the portal "
                 + "and the apps show it through their own duration labels")),
