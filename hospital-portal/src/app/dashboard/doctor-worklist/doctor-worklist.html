@@ -128,12 +128,14 @@
             </div>
           }
           <div class="wl-actions">
-            @if (item.encounterId && item.encounterStatus === 'WAITING') {
+            @if (item.encounterId && canStart(item.encounterStatus)) {
+              <!-- QA r118 (M-4): from arrival on, triaged or not (core/encounter-start). -->
               <button
                 class="wl-action-btn wl-start-btn"
+                data-testid="worklist-start"
                 [attr.aria-label]="'DASHBOARD.START_ENCOUNTER' | translate"
                 [title]="'DASHBOARD.START_ENCOUNTER' | translate"
-                (click)="requestStartEncounter(item.encounterId)"
+                (click)="requestStartEncounter(item.encounterId, item.encounterStatus)"
               >
                 <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
               </button>

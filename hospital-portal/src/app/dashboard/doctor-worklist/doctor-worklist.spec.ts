@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { provideRouter } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { DoctorWorklistComponent } from './doctor-worklist';
@@ -191,6 +192,30 @@ describe('DoctorWorklistComponent', () => {
       const spy = spyOn(component.encounterStarted, 'emit');
       component.requestStartEncounter('enc-123');
       expect(spy).toHaveBeenCalledWith('enc-123');
+    });
+
+    it('QA r118 (M-4): offers the start from arrival on, triaged or not, and never once the patient is seen', () => {
+      expect(component.canStart('CHECKED_IN')).toBeTrue();
+      expect(component.canStart('TRIAGE')).toBeTrue();
+      expect(component.canStart('WAITING')).toBeTrue();
+      expect(component.canStart('IN_PROGRESS')).toBeFalse();
+      expect(component.canStart('SCHEDULED')).toBeFalse();
+      expect(component.canStart('COMPLETED')).toBeFalse();
+    });
+
+    it('QA r118 (M-4): a start that skips the triage is emitted only once the doctor confirms', async () => {
+      const emitted = spyOn(component.encounterStarted, 'emit');
+      const ask = spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(true);
+
+      component.requestStartEncounter('enc-1', 'CHECKED_IN');
+      expect(emitted).not.toHaveBeenCalled();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(emitted).toHaveBeenCalledOnceWith('enc-1');
+
+      component.requestStartEncounter('enc-2', 'WAITING');
+      expect(emitted).toHaveBeenCalledWith('enc-2');
+      expect(ask).toHaveBeenCalledTimes(1);
     });
   });
 });

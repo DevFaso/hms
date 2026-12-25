@@ -1878,6 +1878,57 @@ class EncounterServiceImplTest {
                 .hasMessageContaining("Cannot start an encounter in status Completed");
     }
 
+    /** QA r118 (M-4): a walk-in nobody triaged is started by the clinician, from the status it is in. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = EncounterStatus.class,
+        names = {"ARRIVED", "TRIAGE", "WAITING_FOR_PHYSICIAN"})
+    void startEncounter_aPatientWhoIsHereAndNotYetSeenIsStarted_r118(EncounterStatus waiting) {
+        UUID encounterId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        Hospital hospital = new Hospital();
+        hospital.setId(hospitalId);
+        Encounter encounter = new Encounter();
+        encounter.setId(encounterId);
+        encounter.setStatus(waiting);
+        encounter.setHospital(hospital);
+
+        when(encounterRepository.findById(encounterId)).thenReturn(Optional.of(encounter));
+        when(encounterRepository.save(any(Encounter.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(encounterMapper.toEncounterResponseDTO(any(Encounter.class))).thenReturn(new EncounterResponseDTO());
+
+        service.startEncounter(encounterId, "doctor1", false, hospitalId);
+
+        assertThat(encounter.getStatus()).isEqualTo(EncounterStatus.IN_PROGRESS);
+        assertThat(encounter.getTriageTimestamp())
+            .as("starting a visit records no triage that was not done").isNull();
+        verify(trackerEventPublisher).publishStatusTransition(encounter, waiting.name(),
+            EncounterStatus.IN_PROGRESS.name());
+    }
+
+    /** A visit whose patient has not arrived, or that is past the waiting room, is not started. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = EncounterStatus.class,
+        names = {"SCHEDULED", "AWAITING_RESULTS", "READY_FOR_DISCHARGE", "COMPLETED", "CANCELLED",
+            "LEFT_WITHOUT_BEING_SEEN"})
+    void startEncounter_notWaitingForCare_isRefused_r118(EncounterStatus other) {
+        UUID encounterId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        Hospital hospital = new Hospital();
+        hospital.setId(hospitalId);
+        Encounter encounter = new Encounter();
+        encounter.setId(encounterId);
+        encounter.setStatus(other);
+        encounter.setHospital(hospital);
+        when(encounterRepository.findById(encounterId)).thenReturn(Optional.of(encounter));
+
+        assertThatThrownBy(() -> service.startEncounter(encounterId, "doctor1", false, hospitalId))
+            .isInstanceOf(BusinessException.class)
+            .extracting(e -> ((BusinessException) e).getMessageKey())
+            .isEqualTo("encounter.start.wrongStatus");
+        assertThat(encounter.getStatus()).isEqualTo(other);
+        verify(encounterRepository, never()).save(any(Encounter.class));
+    }
+
     @Test
     void startEncounter_notFound_throws() {
         UUID encounterId = UUID.randomUUID();
