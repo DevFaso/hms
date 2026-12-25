@@ -19739,6 +19739,11 @@
       "ORDER_IMAGING": "Order imaging for this visit"
     }
   },
+  "R118": {
+    "START_WITHOUT_TRIAGE": "Start without triage",
+    "START_WITHOUT_TRIAGE_TITLE": "Start the consultation without triage?",
+    "START_WITHOUT_TRIAGE_MESSAGE": "This patient has not been triaged: no triage level and no vital signs were recorded for this visit. The consultation starts now and the visit can then be ended and billed."
+  },
   "TREATMENT_DURATION": {
     "HOUR_ONE": "{{count}} hour",
     "HOUR_OTHER": "{{count}} hours",

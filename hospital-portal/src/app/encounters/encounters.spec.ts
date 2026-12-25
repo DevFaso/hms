@@ -439,6 +439,50 @@ describe('EncountersComponent', () => {
     expect(component.canStartEncounter({ ...waiting, staffUserId: 'u-other' })).toBeFalse();
   });
 
+  it('R118 M-4: a walk-in nobody triaged is started without triage, after a confirmation', () => {
+    const auth = TestBed.inject(AuthService) as jasmine.SpyObj<AuthService>;
+    auth.hasAnyRole.and.returnValue(true);
+    for (const status of ['ARRIVED', 'TRIAGE'] as const) {
+      const untriaged = { id: 'e-walkin', status } as EncounterResponse;
+      // The plain start stays the triaged visit's; before, nothing at all was offered here.
+      expect(component.canStartEncounter(untriaged)).toBeFalse();
+      expect(component.canStartWithoutTriage(untriaged)).toBeTrue();
+
+      encounterSpy.startEncounter.calls.reset();
+      encounterSpy.startEncounter.and.returnValue(
+        of({ ...untriaged, status: 'IN_PROGRESS' } as EncounterResponse),
+      );
+      component.askStartWithoutTriage(untriaged);
+      expect(encounterSpy.startEncounter).not.toHaveBeenCalled();
+      expect(component.startingWithoutTriage()).toEqual(untriaged);
+
+      component.confirmStartWithoutTriage(untriaged);
+      expect(encounterSpy.startEncounter).toHaveBeenCalledOnceWith('e-walkin', true);
+      expect(component.startingWithoutTriage()).toBeNull();
+      expect(component.selectedEncounter()?.status).toBe('IN_PROGRESS');
+    }
+    // Not arrived, already seen, or closed: never offered.
+    for (const status of ['SCHEDULED', 'WAITING_FOR_PHYSICIAN', 'IN_PROGRESS', 'COMPLETED']) {
+      expect(
+        component.canStartWithoutTriage({ id: 'e-x', status } as EncounterResponse),
+      ).toBeFalse();
+    }
+  });
+
+  it('R118 M-4: starting without triage follows the same per-visit rule as the plain start', () => {
+    const auth = TestBed.inject(AuthService) as jasmine.SpyObj<AuthService>;
+    auth.hasAnyRole.and.returnValue(true);
+    const walkIn = { id: 'e-walkin', status: 'ARRIVED', staffUserId: 'u-other' };
+    auth.getUserId.and.returnValue('u-doctor');
+    expect(component.canStartWithoutTriage(walkIn as EncounterResponse)).toBeFalse();
+    component.askStartWithoutTriage(walkIn as EncounterResponse);
+    expect(component.startingWithoutTriage()).toBeNull();
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    expect(
+      component.canStartWithoutTriage({ ...walkIn, staffUserId: null } as EncounterResponse),
+    ).toBeFalse();
+  });
+
   it('lets a doctor start a waiting encounter (D96)', () => {
     const auth = TestBed.inject(AuthService) as jasmine.SpyObj<AuthService>;
     auth.hasAnyRole.and.returnValue(true);

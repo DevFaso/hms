@@ -665,8 +665,16 @@ export class EncounterService {
     return this.http.post<EncounterResponse>(`${this.baseUrl}/${encounterId}/close-unseen`, req);
   }
 
-  startEncounter(encounterId: string): Observable<EncounterResponse> {
-    return this.http.post<EncounterResponse>(`${this.baseUrl}/${encounterId}/start`, {});
+  /**
+   * R118 M-4: `withoutTriage` is the clinician saying she sees a patient nobody triaged (ARRIVED,
+   * TRIAGE); the server refuses a plain start of such a visit.
+   */
+  startEncounter(encounterId: string, withoutTriage = false): Observable<EncounterResponse> {
+    return this.http.post<EncounterResponse>(
+      `${this.baseUrl}/${encounterId}/start`,
+      {},
+      withoutTriage ? { params: { withoutTriage: 'true' } } : {},
+    );
   }
 
   completeTriage(encounterId: string): Observable<EncounterResponse> {

@@ -1878,6 +1878,79 @@ class EncounterServiceImplTest {
                 .hasMessageContaining("Cannot start an encounter in status Completed");
     }
 
+    // ---- R118 M-4: a walk-in nobody triaged could be written on, and never started, ended or billed ----
+
+    private Encounter untriagedVisit(UUID encounterId, UUID hospitalId, EncounterStatus status) {
+        Hospital hospital = new Hospital();
+        hospital.setId(hospitalId);
+        Encounter encounter = new Encounter();
+        encounter.setId(encounterId);
+        encounter.setStatus(status);
+        encounter.setHospital(hospital);
+        when(encounterRepository.findById(encounterId)).thenReturn(Optional.of(encounter));
+        return encounter;
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = EncounterStatus.class, names = {"ARRIVED", "TRIAGE"})
+    void startWithoutTriage_startsAVisitNobodyTriaged(EncounterStatus untriaged) {
+        UUID encounterId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        Encounter encounter = untriagedVisit(encounterId, hospitalId, untriaged);
+        when(encounterRepository.save(any(Encounter.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(encounterMapper.toEncounterResponseDTO(any(Encounter.class))).thenReturn(new EncounterResponseDTO());
+
+        service.startEncounterWithoutTriage(encounterId, "doctor1", false, hospitalId, false);
+
+        assertThat(encounter.getStatus()).isEqualTo(EncounterStatus.IN_PROGRESS);
+        verify(encounterRepository).save(encounter);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = EncounterStatus.class, names = {"ARRIVED", "TRIAGE"})
+    void plainStart_ofAVisitNobodyTriaged_isRefusedWithBothWaysForward(EncounterStatus untriaged) {
+        UUID encounterId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        Encounter encounter = untriagedVisit(encounterId, hospitalId, untriaged);
+
+        assertThatThrownBy(() -> service.startEncounter(encounterId, "doctor1", false, hospitalId))
+            .isInstanceOf(BusinessException.class)
+            .extracting(e -> ((BusinessException) e).getMessageKey())
+            .isEqualTo("encounter.start.notTriaged");
+        assertThat(encounter.getStatus()).isEqualTo(untriaged);
+        verify(encounterRepository, never()).save(any(Encounter.class));
+    }
+
+    /** Saying « without triage » opens nothing else: a visit not yet arrived, or already closed, stays refused. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = EncounterStatus.class, names = {"SCHEDULED",
+        "AWAITING_RESULTS", "READY_FOR_DISCHARGE", "COMPLETED", "CANCELLED", "LEFT_WITHOUT_BEING_SEEN"})
+    void startWithoutTriage_opensNoOtherStatus(EncounterStatus other) {
+        UUID encounterId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        Encounter encounter = untriagedVisit(encounterId, hospitalId, other);
+
+        assertThatThrownBy(() -> service.startEncounterWithoutTriage(encounterId, "doctor1", false, hospitalId, false))
+            .isInstanceOf(BusinessException.class)
+            .extracting(e -> ((BusinessException) e).getMessageKey())
+            .isEqualTo("encounter.start.wrongStatus");
+        assertThat(encounter.getStatus()).isEqualTo(other);
+    }
+
+    /** The caller rules are the plain start's: a midwife leads only the visits booked with her (QA D1015). */
+    @Test
+    void startWithoutTriage_keepsTheAssignedClinicianRule() {
+        UUID encounterId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        Encounter encounter = untriagedVisit(encounterId, hospitalId, EncounterStatus.ARRIVED);
+
+        assertThatThrownBy(() -> service.startEncounterWithoutTriage(encounterId, "midwife1", false, hospitalId, true))
+            .isInstanceOf(BusinessException.class)
+            .extracting(e -> ((BusinessException) e).getMessageKey())
+            .isEqualTo("encounter.start.notAssignedClinician");
+        assertThat(encounter.getStatus()).isEqualTo(EncounterStatus.ARRIVED);
+    }
+
     @Test
     void startEncounter_notFound_throws() {
         UUID encounterId = UUID.randomUUID();

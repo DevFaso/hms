@@ -448,6 +448,18 @@
                 {{ 'ENCOUNTERS.START' | translate }}
               </button>
             }
+            @if (canStartWithoutTriage(enc)) {
+              <!-- R118 M-4: a walk-in nobody triaged is started by the clinician who sees it. -->
+              <button
+                class="btn-secondary"
+                data-testid="encounter-start-without-triage"
+                [disabled]="transitioning()"
+                (click)="askStartWithoutTriage(enc)"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+                {{ 'R118.START_WITHOUT_TRIAGE' | translate }}
+              </button>
+            }
             @if (canCheckOut(enc)) {
               <button class="btn-primary" [disabled]="transitioning()" (click)="openCheckout(enc)">
                 <span class="material-symbols-outlined" aria-hidden="true">logout</span>
@@ -1181,6 +1193,21 @@
     [encounter]="enc"
     (dismissed)="showCertificateDialog.set(false)"
   />
+}
+
+<!-- R118 M-4: starting a consultation for a patient nobody triaged asks first. -->
+@if (startingWithoutTriage(); as untriaged) {
+  <app-confirm-dialog
+    titleKey="R118.START_WITHOUT_TRIAGE_TITLE"
+    messageKey="R118.START_WITHOUT_TRIAGE_MESSAGE"
+    confirmKey="R118.START_WITHOUT_TRIAGE"
+    dismissKey="COMMON.BACK"
+    tone="primary"
+    (confirmed)="confirmStartWithoutTriage(untriaged)"
+    (cancelled)="startingWithoutTriage.set(null)"
+  >
+    <p>{{ untriaged.patientName }}</p>
+  </app-confirm-dialog>
 }
 
 <!-- QA D954: close a visit nobody has seen (left without being seen, or cancelled). -->

@@ -30,6 +30,18 @@ export function mayStartVisit(
 }
 
 /**
+ * R118 M-4: a patient who is here and was not triaged (EncounterServiceImpl.STARTABLE_WITHOUT_TRIAGE).
+ * The clinician could write and sign a note and a prescription on such a visit and then neither
+ * start nor end it, so it stayed open and unbilled. Whoever may start the visit may start it
+ * « without triage », after confirming; SCHEDULED is not here (the patient has not arrived).
+ */
+const UNTRIAGED_STATUSES: ReadonlySet<string> = new Set(['ARRIVED', 'TRIAGE']);
+
+export function isUntriagedVisit(status: string | null | undefined): boolean {
+  return !!status && UNTRIAGED_STATUSES.has(status);
+}
+
+/**
  * QA D1099 (round 19): who may end an examination in progress ("Terminer
  * l'examen", "Prêt pour la sortie" and "Sortie" from IN_PROGRESS), the mirror
  * of who starts it, as the server rules (EncounterClosureRules.requireExaminingClinician):

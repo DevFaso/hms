@@ -19739,6 +19739,11 @@
       "ORDER_IMAGING": "Demander une imagerie pour cette consultation"
     }
   },
+  "R118": {
+    "START_WITHOUT_TRIAGE": "Démarrer sans triage",
+    "START_WITHOUT_TRIAGE_TITLE": "Démarrer la consultation sans triage ?",
+    "START_WITHOUT_TRIAGE_MESSAGE": "Ce patient n’a pas été trié : aucun niveau de triage ni signe vital n’a été enregistré pour cette consultation. Elle démarre maintenant et pourra ensuite être terminée et facturée."
+  },
   "TREATMENT_DURATION": {
     "HOUR_ONE": "{{count}} heure",
     "HOUR_OTHER": "{{count}} heures",
