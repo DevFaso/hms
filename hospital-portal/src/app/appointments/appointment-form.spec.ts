@@ -28,7 +28,14 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
   let patients: jasmine.SpyObj<PatientService>;
   let fixture: ComponentFixture<AppointmentFormComponent>;
 
-  function create(params: Record<string, string>): AppointmentFormComponent {
+  function create(
+    params: Record<string, string>,
+    scope: { permitted: string[]; active: string | null; superAdmin: boolean } = {
+      permitted: ['h-1'],
+      active: 'h-1',
+      superAdmin: false,
+    },
+  ): AppointmentFormComponent {
     patients = jasmine.createSpyObj<PatientService>('PatientService', ['list', 'getById']);
     patients.list.and.returnValue(of([]));
     patients.getById.and.returnValue(
@@ -78,9 +85,10 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
           // A midwife scoped to one hospital; the form writes the active
           // hospital back, so this stand-in keeps it writable.
           useValue: {
-            permittedHospitalIds: ['h-1'],
-            activeHospitalId: 'h-1',
+            permittedHospitalIds: scope.permitted,
+            activeHospitalId: scope.active,
             isReceptionist: () => false,
+            isSuperAdmin: () => scope.superAdmin,
           },
         },
       ],
@@ -112,6 +120,21 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
     } finally {
       jasmine.clock().uninstall();
     }
+  });
+
+  it('QA r118 (Y-1): staff with a role at two hospitals book at the one they act at, with no hospital dropdown', () => {
+    const component = create({}, { permitted: ['h-1', 'h-2'], active: 'h-2', superAdmin: false });
+
+    expect(component.lockedHospitalId).toBe('h-2');
+    expect(component.form.hospitalId).toBe('h-2');
+    expect(TestBed.inject(HospitalService).list).not.toHaveBeenCalled();
+  });
+
+  it('a super-admin, who belongs to no hospital, still picks one in the form', () => {
+    const component = create({}, { permitted: [], active: null, superAdmin: true });
+
+    expect(component.lockedHospitalId).toBeNull();
+    expect(TestBed.inject(HospitalService).list).toHaveBeenCalled();
   });
 
   it('fills the patient, the day, the time and the antenatal reason', () => {

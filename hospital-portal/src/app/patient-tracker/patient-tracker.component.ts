@@ -70,7 +70,13 @@ export interface TrackerColumn {
 
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
-import { isNeverSeenVisit, mayEndExamination, mayStartVisit } from '../core/encounter-start';
+import {
+  isNeverSeenVisit,
+  isStartableVisit,
+  mayEndExamination,
+  mayStartVisit,
+} from '../core/encounter-start';
+import { UntriagedStartService } from '../core/untriaged-start.service';
 import { refusalReason } from '../shared/refusal-reason';
 
 import { isFrontDeskOnly } from '../patients/patient-chart/chart-access';
@@ -141,6 +147,7 @@ export class PatientTrackerComponent implements OnInit, OnDestroy {
     return this.auth.hasAnyRole(['ROLE_DOCTOR', 'ROLE_NURSE', 'ROLE_MIDWIFE']);
   }
   private readonly encounterService = inject(EncounterService);
+  private readonly untriagedStart = inject(UntriagedStartService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
 
@@ -395,7 +402,7 @@ export class PatientTrackerComponent implements OnInit, OnDestroy {
     });
   }
 
-  /* ── Start — WAITING_FOR_PHYSICIAN → IN_PROGRESS (QA D1015) ─── */
+  /* ── Start — a patient who is here and not yet seen → IN_PROGRESS (QA D1015, r118 M-4) ─── */
   get canStartVisit(): boolean {
     // The role the user acts in, not every role held (D997 class).
     return this.canOffer('startVisit');
@@ -407,7 +414,8 @@ export class PatientTrackerComponent implements OnInit, OnDestroy {
    * then refused her the ones not booked with her.
    */
   canStartItem(item: PatientTrackerItem): boolean {
-    if (!this.canStartVisit) return false;
+    // QA r118 (M-4): triaged or not, while nobody has seen the patient (core/encounter-start).
+    if (!this.canStartVisit || !isStartableVisit(item.currentStatus)) return false;
     return mayStartVisit(
       {
         superAdmin: this.roleContext.isSuperAdmin(),
@@ -442,6 +450,11 @@ export class PatientTrackerComponent implements OnInit, OnDestroy {
   startInProgress = signal(false);
 
   startVisit(item: PatientTrackerItem): void {
+    // QA r118 (M-4): a visit started before its triage records none; the clinician confirms it.
+    this.untriagedStart.start(item.currentStatus, () => this.sendStart(item));
+  }
+
+  private sendStart(item: PatientTrackerItem): void {
     this.startInProgress.set(true);
     this.encounterService.startEncounter(item.encounterId).subscribe({
       next: () => {

@@ -39,6 +39,9 @@ import java.util.Optional;
  *       alert a corrected outcome took off the record (provisional, 2026-11-14).</li>
  *   <li>A newborn's Apgar alert stops once that baby is a confirmed stillbirth
  *       (provisional, 2026-11-14).</li>
+ *   <li>Labour transfer (R118 M-3): the notice « her labour was transferred here » stops once the episode it
+ *       announces is no longer active at the receiving hospital (delivered, closed, handed on). The notice of a
+ *       departure without a handover is closed by a person only.</li>
  *   <li>An adult HIGH NEWS2 (QA D3862): a later complete vital set of the
  *       patient at the hospital scored below HIGH.</li>
  *   <li>A newborn's finding on a vital set, an adult's urgent hypertension and a maternal early warning
@@ -80,6 +83,7 @@ public class ObstetricAlertCurrency {
             case ObstetricAlertEscalationService.SOURCE_NEWBORN -> newbornResolved(row);
             case ObstetricAlertEscalationService.SOURCE_POSTPARTUM -> postpartumResolved(row);
             case ObstetricAlertEscalationService.SOURCE_DELIVERY -> deliveryResolved(row);
+            case ObstetricAlertEscalationService.SOURCE_TRANSFER -> transferredLabourOver(row);
             case ObstetricAlertEscalationService.SOURCE_NEWS2 -> news2Resolved(row);
             case ObstetricAlertEscalationService.SOURCE_NEWBORN_VITAL_SIGN -> vitalSets != null
                 && vitalSets.newbornFindingResolved(row.getSourceId(), row.getPatientId(), row.getHospitalId(),
@@ -97,14 +101,47 @@ public class ObstetricAlertCurrency {
     }
 
     /**
-     * QA D4103 (r81): the sources with no record that could say the alert is over. A labour transfer's notice and
-     * a severe transfusion reaction rest on an event, not on a value somebody can measure again: only a person
-     * closes them. Every other source of the ladder has its rule in {@link #noLongerUrgent}
+     * QA D4103 (r81): the sources with no record that could say the alert is over. A severe transfusion reaction
+     * rests on an event, not on a value somebody can measure again: only a person closes it. (R118 M-3: a labour
+     * transfer's notice left this list; the episode it announces is its record.) Every other source of the ladder
+     * has its rule in {@link #noLongerUrgent}
      * ({@code UrgentAlertClosingRuleGuardTest}: a new source must be given a rule, or be listed here with its
      * reason).
      */
     public static final java.util.Set<String> CLOSED_BY_A_PERSON_ONLY = java.util.Set.of(
-        ObstetricAlertEscalationService.SOURCE_TRANSFER, ObstetricAlertEscalationService.SOURCE_TRANSFUSION_REACTION);
+        ObstetricAlertEscalationService.SOURCE_TRANSFUSION_REACTION);
+
+    /** The alert type of the notice a receiving hospital gets for a labour handed to it. */
+    public static final String TRANSFER_IN = "TRANSFER_IN";
+
+    /** R118 M-3: the labour episodes, read for a transfer notice (setter-injected; absent, the notice stands). */
+    private com.example.hms.repository.LaborEpisodeRepository laborEpisodeRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setLaborEpisodeRepository(com.example.hms.repository.LaborEpisodeRepository laborEpisodeRepository) {
+        this.laborEpisodeRepository = laborEpisodeRepository;
+    }
+
+    /**
+     * R118 M-3: « her labour was transferred here » kept climbing to the covering clinician and the médecin-chef
+     * after the receiving hospital had delivered and discharged her. The notice announces one episode (its source)
+     * and asks for her care to be recorded in it: once that episode is no longer active (delivered, closed, handed
+     * on to another hospital) there is nothing left to take over, and the notice is closed by the record, as a
+     * partograph alert of an ended labour is.
+     *
+     * <p>While the episode is active the notice stands until somebody acknowledges it. The other notice of this
+     * source, a departure without a handover, is raised on an episode that is already closed and tells the hospital
+     * she left: no record there shows that anybody learnt it, so only a person closes it. An episode that cannot
+     * be read keeps the notice standing.
+     */
+    private boolean transferredLabourOver(ObstetricAlertEscalation row) {
+        if (laborEpisodeRepository == null || !TRANSFER_IN.equals(row.getAlertType())) {
+            return false;
+        }
+        return laborEpisodeRepository.findStatusById(row.getSourceId())
+            .map(status -> status != LaborStatus.ACTIVE)
+            .orElse(false);
+    }
 
     /** QA D4103: the alerts raised from a vital set (setter-injected; absent, such an alert stands). */
     private com.example.hms.service.vitals.VitalSetAlertCurrency vitalSets;

@@ -26,7 +26,7 @@ import {
 } from '../services/discharge.service';
 import { EncounterService, EncounterResponse } from '../services/encounter.service';
 import { PatientService, PatientResponse } from '../services/patient.service';
-import { ProfileService } from '../services/profile.service';
+import { ActingAssignmentService } from '../shared/acting-assignment/acting-assignment.service';
 import { AdmissionService } from '../services/admission.service';
 import { AuthService, isOwnStaffRecord } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -79,7 +79,11 @@ export class DischargeComponent implements OnInit {
   private readonly authorship = inject(AuthorshipService);
   private readonly encounterService = inject(EncounterService);
   private readonly patientService = inject(PatientService);
-  private readonly profileService = inject(ProfileService);
+  /** R118 M-1: the assignment a discharge step is sent with, read again after a failure. */
+  private readonly assignment = inject(ActingAssignmentService).reader(
+    () => this.hospitalId,
+    (id) => (this.assignmentId = id),
+  );
   private readonly admissionService = inject(AdmissionService);
   private readonly auth = inject(AuthService);
   private readonly roleContext = inject(RoleContextService);
@@ -301,16 +305,7 @@ export class DischargeComponent implements OnInit {
   }
 
   private resolveAssignment(): void {
-    this.profileService.getAssignments().subscribe({
-      next: (assignments) => {
-        const match =
-          assignments.find((a) => a.hospitalId === this.hospitalId) ?? assignments[0] ?? null;
-        this.assignmentId = match?.id ?? null;
-      },
-      error: () => {
-        this.assignmentId = null;
-      },
-    });
+    this.assignment.read();
   }
 
   /** Local-timezone yyyy-MM-dd (toISOString would shift the date around midnight). */
@@ -1013,6 +1008,18 @@ export class DischargeComponent implements OnInit {
   /* ── Helpers ── */
 
   private requireStaffContext(needsAssignment = false): boolean {
+    if (
+      this.staffId &&
+      this.hospitalId &&
+      needsAssignment &&
+      !this.assignmentId &&
+      !this.assignment.require()
+    ) {
+      // R118 M-1: only the assignment is missing (a failed read): it is read again now, and
+      // the user is told to try again instead of being refused until a reload.
+      this.toast.error(this.translate.instant('R118.ASSIGNMENT_NOT_LOADED'));
+      return false;
+    }
     if (!this.staffId || !this.hospitalId || (needsAssignment && !this.assignmentId)) {
       this.toast.error(this.translate.instant('DISCHARGE.NO_STAFF_CONTEXT'));
       return false;

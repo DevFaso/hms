@@ -1,4 +1,43 @@
 /**
+ * QA r118 (M-4): which visits can be started, the server's rule
+ * (EncounterServiceImpl.startEncounter, EncounterStatus.WAITING_FOR_CARE): the
+ * patient is here and no clinician has seen them yet. Every surface offered
+ * « Démarrer » only after triage, so a walk-in nobody had triaged could be
+ * examined, given a signed note and a prescription, and never started: the
+ * visit could not be ended either, and stayed unbilled. Every surface that
+ * starts a visit asks this one rule (scripts/lib/visit-start-surfaces.test.mjs).
+ */
+const STARTABLE_STATUSES: ReadonlySet<string> = new Set([
+  'ARRIVED',
+  'TRIAGE',
+  'WAITING_FOR_PHYSICIAN',
+]);
+
+export function isStartableVisit(status: string | null | undefined): boolean {
+  return !!status && STARTABLE_STATUSES.has(status);
+}
+
+/** Starting this visit skips its triage: the clinician is asked to confirm (UntriagedStartService). */
+export function startSkipsTriage(status: string | null | undefined): boolean {
+  return isStartableVisit(status) && status !== 'WAITING_FOR_PHYSICIAN';
+}
+
+/**
+ * The doctor's worklist names the same three statuses in its own words
+ * (DoctorWorklistServiceImpl.mapEncounterStatus): CHECKED_IN is ARRIVED and
+ * WAITING is WAITING_FOR_PHYSICIAN.
+ */
+const WORKLIST_STATUS: Readonly<Record<string, string>> = {
+  CHECKED_IN: 'ARRIVED',
+  TRIAGE: 'TRIAGE',
+  WAITING: 'WAITING_FOR_PHYSICIAN',
+};
+
+export function visitStatusOfWorklist(worklistStatus: string | null | undefined): string | null {
+  return (worklistStatus && WORKLIST_STATUS[worklistStatus]) || null;
+}
+
+/**
  * QA D1085: who may start (pick up) a visit waiting for a clinician. One rule
  * for every surface that offers "Démarrer", mirroring the server:
  * EncounterController#startEncounter and EncounterServiceImpl.startEncounter.

@@ -356,6 +356,9 @@ class AuthBootstrapServiceImplTest {
 
             assertThat(result.getPermittedHospitalIds()).containsExactly(HOSPITAL_ID, other);
             assertThat(result.getPrimaryHospitalId()).isEqualTo(HOSPITAL_ID);
+            assertThat(result.getWorkHospitals())
+                .as("a patient works nowhere: no hospital to choose")
+                .isEmpty();
         }
     }
 
@@ -414,6 +417,30 @@ class AuthBootstrapServiceImplTest {
             assertThat(result.getStaffId()).isNull();
             assertThat(result.getStaffRoleCode()).isNull();
             assertThat(result.getDepartmentId()).isNull();
+        }
+
+        @Test
+        @DisplayName("r118 Y-1: one role at two hospitals: both are offered by name, and no other")
+        void oneRoleAtTwoHospitalsOffersBoth() {
+            UUID second = UUID.randomUUID();
+            UUID treatedAt = UUID.randomUUID();
+            account(activeAssignment(HOSPITAL_ID, "ROLE_DOCTOR"), activeAssignment(second, "ROLE_DOCTOR"),
+                activeAssignment(adminHospital, "ROLE_HOSPITAL_ADMIN"), activeAssignment(treatedAt, "ROLE_PATIENT"));
+            Hospital b = new Hospital();
+            b.setId(second);
+            b.setName("Hospital B");
+            when(hospitalRepository.findById(HOSPITAL_ID)).thenReturn(Optional.of(hospital));
+            when(hospitalRepository.findAllById(List.of(HOSPITAL_ID, second))).thenReturn(List.of(b, hospital));
+
+            SessionBootstrapResponseDTO result = service.resolveCurrentSession("john.doe", java.util.Set.of("ROLE_DOCTOR"));
+
+            assertThat(result.getPermittedHospitalIds()).containsExactly(HOSPITAL_ID, second);
+            assertThat(result.getWorkHospitals())
+                .as("the hospitals of the doctor rows, in their order; not the one administered in another "
+                    + "role, not the one where they are a patient")
+                .containsExactly(
+                    new SessionBootstrapResponseDTO.HospitalRef(HOSPITAL_ID, "General Hospital"),
+                    new SessionBootstrapResponseDTO.HospitalRef(second, "Hospital B"));
         }
 
         @Test

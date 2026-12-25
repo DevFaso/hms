@@ -138,7 +138,8 @@ public interface EncounterService {
     AfterVisitSummaryDTO getAfterVisitSummary(UUID encounterId);
 
     /**
-     * Doctor picks up a WAITING_FOR_PHYSICIAN encounter and transitions it to IN_PROGRESS.
+     * The clinician picks up a patient who is here and not yet seen (ARRIVED, TRIAGE or
+     * WAITING_FOR_PHYSICIAN) and the encounter becomes IN_PROGRESS.
      */
     default EncounterResponseDTO startEncounter(UUID encounterId, String actorUsername,
                                                  boolean isSuperAdmin, UUID callerHospitalId) {

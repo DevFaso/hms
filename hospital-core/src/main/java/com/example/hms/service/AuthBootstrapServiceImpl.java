@@ -109,6 +109,14 @@ public class AuthBootstrapServiceImpl implements AuthBootstrapService {
                     .orElse(null);
         }
 
+        // QA r118 (Y-1): somebody working at several hospitals in one role chooses the one they act at;
+        // the portal offers these, by name. Only a session that works somewhere is offered a choice,
+        // and only among the hospitals of its own rows: the same set the resolver accepts as
+        // X-Hospital-Id, never a wider one.
+        List<SessionBootstrapResponseDTO.HospitalRef> workHospitals = worksSomewhere
+                ? workHospitals(permittedHospitalIds)
+                : List.of();
+
         // Staff profile (optional): the account's staff record, when it is this session's
         // (SessionStaffRecord); every one of the account when no session narrows it. The account has
         // one record per hospital (V743): the portal is given each of the session's, and names the
@@ -179,6 +187,7 @@ public class AuthBootstrapServiceImpl implements AuthBootstrapService {
                 .primaryHospitalId(primaryHospitalId)
                 .primaryHospitalName(primaryHospitalName)
                 .permittedHospitalIds(permittedHospitalIds)
+                .workHospitals(workHospitals)
                 .staffId(staffId)
                 .staffRecords(sessionRecords.stream()
                         .filter(s -> s.getHospital() != null)
@@ -190,6 +199,20 @@ public class AuthBootstrapServiceImpl implements AuthBootstrapService {
                 .patientId(patientId)
                 .lastOidcLoginAt(lastOidcLoginAt)
                 .build();
+    }
+
+    /** The session's hospitals with their names, in the order of {@code hospitalIds}. */
+    private List<SessionBootstrapResponseDTO.HospitalRef> workHospitals(List<UUID> hospitalIds) {
+        if (hospitalIds.isEmpty()) {
+            return List.of();
+        }
+        java.util.Map<UUID, String> names = new java.util.HashMap<>();
+        hospitalRepository.findAllById(hospitalIds)
+                .forEach(hospital -> names.put(hospital.getId(), hospital.getName()));
+        return hospitalIds.stream()
+                .filter(names::containsKey)
+                .map(id -> new SessionBootstrapResponseDTO.HospitalRef(id, names.get(id)))
+                .toList();
     }
 
     /** PATIENT, with or without the ROLE_ prefix. */

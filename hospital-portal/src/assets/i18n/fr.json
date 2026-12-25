@@ -4953,6 +4953,9 @@
     },
     "START": "Commencer la consultation",
     "STARTED": "Consultation commencée",
+    "START_UNTRIAGED_TITLE": "Démarrer sans triage ?",
+    "START_UNTRIAGED_MESSAGE": "Le triage de ce patient n’est pas terminé. Vous pouvez démarrer la consultation maintenant ; ce qui a déjà été saisi est conservé, et les constantes pourront encore être saisies pendant la consultation.",
+    "START_UNTRIAGED_CONFIRM": "Démarrer la consultation",
     "CHECK_OUT": "Sortie du patient",
     "NOT_FOUND": "Consultation introuvable",
     "NOTE_EARLIER_ENTRIES": "Entrées précédentes de ce séjour",
@@ -5076,6 +5079,12 @@
     "RESEND": "Renvoyer l’activation",
     "RESENT": "Si un compte attend son activation avec ces coordonnées, un nouveau lien ou code a été demandé. Consultez vos messages.",
     "BACK_TO_LOGIN": "Retour à la connexion"
+  },
+  "HOSPITAL_CHOICE": {
+    "TITLE": "Choisissez l’établissement où vous travaillez maintenant",
+    "HINT": "Vous avez un rôle dans plusieurs établissements. Tout ce que vous consultez et enregistrez appartient à celui que vous choisissez. Vous pouvez passer à un autre depuis le menu de votre profil.",
+    "SWITCH_HEADING": "Travailler dans un autre établissement",
+    "SWITCH_NOTE": "La page se recharge : enregistrez d’abord votre saisie en cours."
   },
   "HOSPITAL_SCOPE": {
     "PREVIOUS_WRITE_SAVED": "La modification a été enregistrée dans l’hôpital sélectionné lors de l’envoi. Revenez à cet hôpital pour la consulter.",
@@ -19739,6 +19748,11 @@
       "ORDER_IMAGING": "Demander une imagerie pour cette consultation"
     }
   },
+  "R118": {
+    "ASSIGNMENT_NOT_LOADED": "Votre affectation dans cet hôpital n’est pas encore chargée. Elle est relue en ce moment : validez de nouveau dans un instant. Votre saisie est conservée. Si ce message persiste, vérifiez la connexion.",
+    "ASSIGNMENT_NEEDED_FOR_HOSPITAL": "Votre affectation dans cet hôpital n’a pas pu être lue : cette définition serait enregistrée pour tous les hôpitaux. Elle est relue en ce moment : validez de nouveau dans un instant. Votre saisie est conservée. Pour créer une définition pour tous les hôpitaux, quittez d’abord la vue de l’hôpital.",
+    "NO_ASSIGNMENT_AT_HOSPITAL": "Vous n’avez pas d’affectation dans cet hôpital : cette définition serait enregistrée pour tous les hôpitaux. Pour créer une définition pour tous les hôpitaux, quittez d’abord la vue de l’hôpital. Votre saisie est conservée."
+  },
   "TREATMENT_DURATION": {
     "HOUR_ONE": "{{count}} heure",
     "HOUR_OTHER": "{{count}} heures",
@@ -19789,7 +19803,7 @@
       "EXPIRES": "Expire le",
       "ACCEPT": "Accepter",
       "DECLINE": "Refuser",
-      "ACCEPTED": "Invitation acceptée. Changez de rôle ou reconnectez-vous pour travailler dans cet établissement.",
+      "ACCEPTED": "Invitation acceptée. Pour travailler dans cet établissement, choisissez-le dans le menu de votre profil (en haut à droite). S’il n’y figure pas, reconnectez-vous et choisissez le rôle reçu.",
       "DECLINED": "Invitation refusée. Rien n’a changé sur votre compte, et l’établissement n’en est pas informé.",
       "ANSWER_ERROR": "Votre réponse n’a pas pu être enregistrée. Réessayez."
     }

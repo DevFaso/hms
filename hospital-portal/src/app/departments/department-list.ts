@@ -192,8 +192,12 @@ export class DepartmentListComponent implements OnInit {
             next: (assignments) => {
               const active = assignments.filter((a) => a.active && a.hospitalId);
               if (active.length > 0) {
-                const hId = active[0].hospitalId!;
-                const hName = active[0].hospitalName ?? 'Assigned Hospital';
+                // Review of #1837: the hospital the session acts at when it is among them;
+                // the first row only when the session has none yet.
+                const acting = this.roleContext.activeHospitalId;
+                const here = active.find((a) => a.hospitalId === acting) ?? active[0];
+                const hId = here.hospitalId!;
+                const hName = here.hospitalName ?? 'Assigned Hospital';
                 this.roleContext.activeHospitalId = hId;
                 this.roleContext.setPermittedHospitalIds(
                   active.map((a) => a.hospitalId!).filter((v, i, arr) => arr.indexOf(v) === i),
