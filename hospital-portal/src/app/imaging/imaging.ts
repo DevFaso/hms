@@ -1946,7 +1946,9 @@ export class ImagingComponent implements OnInit {
       // A hospital that did not answer is named, never shown as "no reports".
       const failed = answers.filter((a) => a.failed).map((a) => a.hospital.name);
       if (failed.length === answers.length) {
-        // QA r117: no hospital answered: the whole read failed, and says so.
+        // QA r117: no hospital answered: the whole read failed, and says so, beside the names of
+        // the hospitals that did not answer.
+        this.reportsFailedHospitals.set(failed);
         this.reportsRefused(request, view);
         return;
       }
