@@ -21,9 +21,23 @@ class HospitalScopeUtilsTest {
             .activeHospitalId(active)
             .build();
 
-        Set<UUID> scope = HospitalScopeUtils.resolveScope(ctx);
+        // Acting at a hospital: that one alone is read and managed; the caller's workplaces stay theirs.
+        assertThat(HospitalScopeUtils.resolveScope(ctx)).containsExactly(active);
+        assertThat(HospitalScopeUtils.isHospitalAccessible(ctx, h1)).isFalse();
+        assertThat(HospitalScopeUtils.heldHospitals(ctx)).contains(h1, h2, active);
+    }
 
-        assertThat(scope).contains(h1, h2, active);
+    @Test
+    void resolveScope_severalHospitalsAndNoneSelected() {
+        UUID h1 = UUID.randomUUID();
+        UUID h2 = UUID.randomUUID();
+
+        HospitalContext ctx = HospitalContext.builder()
+            .permittedHospitalIds(Set.of(h1, h2))
+            .scopeRefusal(com.example.hms.security.tenant.ActingScope.Reason.AMBIGUOUS)
+            .build();
+
+        assertThat(HospitalScopeUtils.resolveScope(ctx)).containsExactlyInAnyOrder(h1, h2);
     }
 
     @Test

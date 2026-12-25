@@ -607,7 +607,8 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         if (isSuperAdmin(user)) {
             return;
         }
-        if (hospitalId == null || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
+        if (hospitalId == null || com.example.hms.security.tenant.TenantOwnership.actsAtAnotherHospitalThan(hospitalId)
+                || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
                 user.getId(), hospitalId, Set.of(ROLE_LAB_DIRECTOR))) {
             throw new com.example.hms.exception.ClientSafeAccessDeniedException(
                 com.example.hms.utility.MessageUtil.resolveOrRaw("lab.definition.sensitivityDirectorOnly"));
@@ -622,7 +623,8 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         if (isSuperAdmin(user)) {
             return;
         }
-        if (hospitalId == null || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
+        if (hospitalId == null || com.example.hms.security.tenant.TenantOwnership.actsAtAnotherHospitalThan(hospitalId)
+                || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
                 user.getId(), hospitalId, Set.of(ROLE_LAB_DIRECTOR))) {
             throw new com.example.hms.exception.ClientSafeAccessDeniedException(
                 com.example.hms.utility.MessageUtil.resolveOrRaw("lab.definition.pointOfCareDirectorOnly"));
@@ -823,7 +825,10 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         if (isSuperAdmin(currentUser)) {
             return;
         }
-        if (hospitalId == null || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
+        // The role is held at the definition's hospital AND the request acts there.
+        if (hospitalId == null
+                || com.example.hms.security.tenant.TenantOwnership.actsAtAnotherHospitalThan(hospitalId)
+                || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
                 currentUser.getId(), hospitalId, HOSPITAL_MANAGE_ROLES)) {
             throw new AccessDeniedException("Unauthorized to manage lab tests for this hospital.");
         }
@@ -1154,6 +1159,8 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
             return;
         }
         if (isGlobalDefinition(definition)
+            || com.example.hms.security.tenant.TenantOwnership.actsAtAnotherHospitalThan(
+                definition.getHospital().getId())
             || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
                 user.getId(), definition.getHospital().getId(), roles)) {
             throw new AccessDeniedException("Insufficient role to perform this approval action.");

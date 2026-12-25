@@ -876,4 +876,77 @@ class BreakGlassServiceImplTest {
         s.setId(UUID.randomUUID());
         return s;
     }
+
+    // ------------------------------------------------- acting at another hospital
+
+    @Nested
+    @DisplayName("an administrator of two hospitals acts on a session at the hospital it was declared at")
+    class ActingAtAnotherHospital {
+
+        private final UUID otherHospitalId = UUID.randomUUID();
+
+        @AfterEach
+        void clearScope() {
+            com.example.hms.security.context.HospitalContextHolder.clear();
+        }
+
+        private void actingAt(UUID acting) {
+            com.example.hms.security.context.HospitalContextHolder.setContext(
+                com.example.hms.security.context.HospitalContext.builder()
+                    .principalUserId(userId)
+                    .permittedHospitalIds(java.util.Set.of(hospitalId, otherHospitalId))
+                    .activeHospitalId(acting)
+                    .headerOverridden(true)
+                    .build());
+        }
+
+        private BreakGlassSession sessionOfAColleague() {
+            User colleague = new User();
+            colleague.setId(UUID.randomUUID());
+            BreakGlassSession session = liveSession();
+            session.setUser(colleague);
+            return session;
+        }
+
+        private void administersTheSessionsHospital() {
+            when(userRepository.findByUsernameIgnoreCase("dr.alice")).thenReturn(Optional.of(caller));
+            when(assignmentRepository.findFirstByUserIdAndRole_CodeIgnoreCaseAndActiveTrue(userId, "ROLE_SUPER_ADMIN"))
+                .thenReturn(Optional.empty());
+            lenient().when(assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
+                eq(userId), eq(hospitalId), eq(BreakGlassServiceImpl.ADMIN_REVOKE_ROLES))).thenReturn(true);
+        }
+
+        @Test
+        @DisplayName("acting at the other hospital: review, revoke and the register are refused, nothing is saved")
+        void refusedWhileActingAtTheOtherHospital() {
+            administersTheSessionsHospital();
+            BreakGlassSession session = sessionOfAColleague();
+            UUID sessionId = session.getId();
+            when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+            actingAt(otherHospitalId);
+            com.example.hms.payload.dto.BreakGlassReviewRequestDTO review =
+                org.mockito.Mockito.mock(com.example.hms.payload.dto.BreakGlassReviewRequestDTO.class);
+            org.springframework.data.domain.Pageable page = org.springframework.data.domain.PageRequest.of(0, 10);
+
+            assertThatThrownBy(() -> service.review(sessionId, review)).isInstanceOf(UnauthorizedAccessException.class);
+            assertThatThrownBy(() -> service.revoke(sessionId, null)).isInstanceOf(UnauthorizedAccessException.class);
+            assertThatThrownBy(() -> service.listForHospital(hospitalId, page))
+                .isInstanceOf(UnauthorizedAccessException.class);
+            verify(sessionRepository, never()).save(any());
+            assertThat(session.getRevokedAt()).isNull();
+        }
+
+        @Test
+        @DisplayName("acting at the session's hospital: the administrator revokes it")
+        void allowedAtTheSessionsHospital() {
+            administersTheSessionsHospital();
+            BreakGlassSession session = sessionOfAColleague();
+            when(sessionRepository.findById(session.getId())).thenReturn(Optional.of(session));
+            actingAt(hospitalId);
+
+            service.revoke(session.getId(), null);
+
+            assertThat(session.getRevokedAt()).isNotNull();
+        }
+    }
 }

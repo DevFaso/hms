@@ -268,6 +268,38 @@ class CrossHospitalWriteSecurityIT extends BaseIT {
         assertThat(own.getStatus()).isEqualTo(UltrasoundOrderStatus.CANCELLED);
     }
 
+    @Test
+    @DisplayName("a doctor of A and B acting at B: A's ultrasound order is a missing id, and a body naming A is refused")
+    void aDoctorOfBothHospitalsActingAtBDoesNotWriteAtA() throws Exception {
+        accounts.assign(doctor, hospitalB, "DOCTOR");
+        Function<MockHttpServletRequestBuilder, MvcResult> atB = request -> {
+            try {
+                return mockMvc.perform(request.with(csrf())
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + doctorAtA)
+                    .header("X-Hospital-Id", hospitalB.toString())).andReturn();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+
+        // A's order, cancelled while acting at B: the same answer as an id that matches no row.
+        when(ultrasoundOrderRepository.findById(rowId)).thenReturn(Optional.of(ultrasoundOrderAt(hospitalA)));
+        MvcResult ofA = atB.apply(post("/ultrasound/orders/{id}/cancel", rowId).param("cancellationReason", "Examen plus indiqué"));
+        when(ultrasoundOrderRepository.findById(rowId)).thenReturn(Optional.empty());
+        MvcResult missing = atB.apply(post("/ultrasound/orders/{id}/cancel", rowId).param("cancellationReason", "Examen plus indiqué"));
+        assertThat(ofA.getResponse().getStatus()).isEqualTo(404);
+        assertThat(errorShape(ofA, rowId)).isEqualTo(errorShape(missing, rowId));
+
+        // A body naming A does not move the request to A, though the doctor works there too.
+        MvcResult createAtA = atB.apply(post("/ultrasound/orders").contentType(MediaType.APPLICATION_JSON)
+            .content(json(Map.of("patientId", registeredAtBoth.getId(), "hospitalId", hospitalA,
+                "scanType", UltrasoundScanType.GROWTH_SCAN))));
+        assertThat(createAtA.getResponse().getStatus()).as(createAtA.getResponse().getContentAsString()).isEqualTo(403);
+        assertThat(objectMapper.readTree(createAtA.getResponse().getContentAsString()).path("reason").asText())
+            .isEqualTo("OTHER_HOSPITAL");
+        verify(ultrasoundOrderRepository, never()).save(any());
+    }
+
     // ── consultations ──────────────────────────────────────────────────────
 
     @Test

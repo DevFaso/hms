@@ -141,6 +141,12 @@ public final class HospitalContextRequestOverrides {
         return path.equals(PATIENT_PORTAL_PATH) || path.startsWith(PATIENT_PORTAL_PATH + "/");
     }
 
+    /** True when the request being served is on the patient portal ({@link #PATIENT_PORTAL_PATH}). */
+    public static boolean onPatientPortal() {
+        HttpServletRequest request = currentRequest();
+        return request != null && isPatientPortalPath(request);
+    }
+
     private static HttpServletRequest currentRequest() {
         return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
             ? attributes.getRequest() : null;

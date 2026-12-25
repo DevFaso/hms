@@ -196,13 +196,32 @@ public class RoleValidator {
         return expandCodes(base);
     }
 
+    /**
+     * True when {@code userId} is the caller and the request acts at a hospital other than
+     * {@code hospitalId}: a role they hold at {@code hospitalId} does not count on this request
+     * ({@link com.example.hms.security.tenant.TenantOwnership#actsAtAnotherHospitalThan}). The
+     * roles of anyone else (a signer named in a body, a colleague) are read as they are.
+     */
+    private static boolean callerActsElsewhere(UUID userId, UUID hospitalId) {
+        return userId != null
+            && userId.equals(com.example.hms.security.context.HospitalContextHolder.getContextOrEmpty()
+                .getPrincipalUserId())
+            && com.example.hms.security.tenant.TenantOwnership.actsAtAnotherHospitalThan(hospitalId);
+    }
+
     private boolean hasAnyCode(UUID userId, UUID hospitalId, String baseCode) {
+        if (callerActsElsewhere(userId, hospitalId)) {
+            return false;
+        }
         return assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
             userId, hospitalId, expandCodesForDb(baseCode));
     }
 
     /** Any of several base codes, in ONE query (the repository takes the whole set). */
     private boolean hasAnyCode(UUID userId, UUID hospitalId, String... baseCodes) {
+        if (callerActsElsewhere(userId, hospitalId)) {
+            return false;
+        }
         var wanted = new HashSet<String>();
         for (var base : baseCodes) wanted.addAll(expandCodesForDb(base));
         return assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(userId, hospitalId, wanted);
@@ -298,7 +317,8 @@ public class RoleValidator {
      * {@code roleCodes} (bare or {@code ROLE_}-prefixed). One query; false for no user, no hospital or no role.
      */
     public boolean holdsAnyRoleAt(UUID userId, UUID hospitalId, java.util.Collection<String> roleCodes) {
-        if (userId == null || hospitalId == null || roleCodes == null || roleCodes.isEmpty()) {
+        if (userId == null || hospitalId == null || roleCodes == null || roleCodes.isEmpty()
+            || callerActsElsewhere(userId, hospitalId)) {
             return false;
         }
         var wanted = new HashSet<String>();

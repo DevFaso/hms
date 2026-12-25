@@ -462,7 +462,9 @@ public class ActingScopeResolver {
      * <p>Once the scope has been read by another consumer, or narrowed
      * already, a narrow to a DIFFERENT hospital throws
      * {@link IllegalStateException}; naming the hospital already acted at is
-     * a no-op.
+     * a no-op. A caller already acting at a hospital (selected, or the only one where they
+     * work) who names another one they hold is refused with {@code OTHER_HOSPITAL}
+     * ({@link #actsAtAnotherHospital}): they switch hospital first.
      *
      * @param requestedHospitalId the hospital named; {@code null} returns {@link #current()}
      */
@@ -483,6 +485,12 @@ public class ActingScopeResolver {
             HospitalContextHolder.seal();
             return scopeOf(context);
         }
+        if (actsAtAnotherHospital(context)) {
+            // One request, one hospital: the one the caller selected (or the only one where they
+            // work) is not replaced by an id the request carries.
+            recordRefusal(context, requestedHospitalId, ActingScope.Reason.OTHER_HOSPITAL, ActingScope.Source.REQUESTED);
+            return new ActingScope.Refused(ActingScope.Reason.OTHER_HOSPITAL);
+        }
         if (HospitalContextHolder.isSealed() || HospitalContextHolder.isNarrowed()) {
             throw new IllegalStateException("The hospital scope of this request was already "
                 + (HospitalContextHolder.isNarrowed() ? "narrowed" : "read")
@@ -497,6 +505,19 @@ public class ActingScopeResolver {
                 SuperAdminAuthorities.reconcileAt(authentication, narrowed));
         }
         return new ActingScope.Pinned(requestedHospitalId, ActingScope.Source.REQUESTED);
+    }
+
+    /**
+     * True when the request already acts at a hospital that an id it carries may not replace:
+     * a caller other than a verified super-admin (who may name any hospital) and other than a
+     * patient-only caller (bounded by ownership), pinned to a hospital, outside the patient
+     * portal (where the caller acts on their own record at whichever hospital holds it).
+     * A caller of several hospitals who selected none is not pinned: the id then names the
+     * hospital acted at, as before.
+     */
+    public static boolean actsAtAnotherHospital(HospitalContext context) {
+        return !context.isSuperAdmin() && !context.isPatientOwned() && context.pinnedHospitalId() != null
+            && !HospitalContextRequestOverrides.onPatientPortal();
     }
 
     /**
@@ -554,8 +575,9 @@ public class ActingScopeResolver {
     }
 
     /**
-     * The hospitals the repository filter reads (design §3.3): a pinned
-     * super-admin's pin, otherwise the caller's live permitted hospitals —
+     * The hospitals the repository filter reads (design §3.3): the hospital
+     * the request is pinned to; for a caller of several hospitals who selected
+     * none (and on the patient portal), the caller's live permitted hospitals —
      * never an organisation (Q6, option A). A context built by hand with only
      * an acting hospital (a worker thread) reads that one. Global view is the
      * caller's to test first ({@link HospitalContext#isGlobalView()}); for it
@@ -565,6 +587,12 @@ public class ActingScopeResolver {
         if (context.isSuperAdmin()) {
             UUID pinned = context.pinnedHospitalId();
             return pinned == null ? Set.of() : Set.of(pinned);
+        }
+        if (actsAtAnotherHospital(context)) {
+            // The hospital acted at, and no other one the caller holds: what a colleague who
+            // works only there reads. Another hospital's rows are reached through the sharing
+            // rule (RecordAccessPolicy), never through the caller's other assignments.
+            return Set.of(pinnedHospitalIdOf(context));
         }
         if (!context.getPermittedHospitalIds().isEmpty()) {
             return workingHospitalIds(context);
@@ -612,6 +640,8 @@ public class ActingScopeResolver {
                 "Access Denied: You do not have an active role in the requested hospital.";
             case AMBIGUOUS ->
                 "Select a hospital: you work at several and this request named none (X-Hospital-Id).";
+            case OTHER_HOSPITAL ->
+                "This request belongs to another hospital than the one you are working at. Switch hospital first.";
             case NO_LOCAL_USER ->
                 "Access Denied: this sign-in is not linked to a local account.";
             case NO_HOSPITAL ->

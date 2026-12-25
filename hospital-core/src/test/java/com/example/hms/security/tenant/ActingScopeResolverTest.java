@@ -384,9 +384,14 @@ class ActingScopeResolverTest {
             produce(A.toString(), at(A, "ROLE_DOCTOR"), at(B, "ROLE_DOCTOR"));
             resolver.current();
             assertThat(resolver.narrowTo(A)).isEqualTo(new ActingScope.Pinned(A, ActingScope.Source.HEADER));
+
+            // Several hospitals, none selected, and the scope already read: a narrow now is the error.
+            produce(null, at(A, "ROLE_DOCTOR"), at(B, "ROLE_DOCTOR"));
+            resolver.current();
             assertThatThrownBy(() -> resolver.narrowTo(B)).isInstanceOf(IllegalStateException.class);
 
-            produce(null, at(A, "ROLE_DOCTOR"), at(B, "ROLE_DOCTOR"));
+            // A super-admin may name any hospital, but still only once per request.
+            produce(null, superAdmin());
             assertThat(resolver.narrowTo(B)).isEqualTo(new ActingScope.Pinned(B, ActingScope.Source.REQUESTED));
             assertThatThrownBy(() -> resolver.narrowTo(A)).isInstanceOf(IllegalStateException.class);
         }
@@ -468,6 +473,9 @@ class ActingScopeResolverTest {
             produce(null, at(A, "ROLE_DOCTOR"), at(B, "ROLE_DOCTOR"));
             HospitalContext staff = HospitalContextHolder.getContextOrEmpty();
             assertThat(ActingScopeResolver.readableHospitalIds(staff)).containsExactlyInAnyOrder(A, B);
+            produce(B.toString(), at(A, "ROLE_DOCTOR"), at(B, "ROLE_DOCTOR"));
+            assertThat(ActingScopeResolver.readableHospitalIds(HospitalContextHolder.getContextOrEmpty()))
+                .as("acting at B: B alone, as a colleague who works only at B").containsExactly(B);
             assertThat(staff.getPermittedOrganizationIds()).as("kept for the lifecycle gate only").containsExactly(ORG);
         }
 
@@ -628,6 +636,104 @@ class ActingScopeResolverTest {
             } finally {
                 org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("a caller who works at two hospitals acts at the one selected")
+    class ActingAtOneOfTwoHospitals {
+
+        private void serving(String method, String path) {
+            MockHttpServletRequest request = new MockHttpServletRequest(method, "/api" + path);
+            request.setContextPath("/api");
+            org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                new org.springframework.web.context.request.ServletRequestAttributes(request));
+        }
+
+        @AfterEach
+        void reset() {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+
+        @Test
+        @DisplayName("acting at B, an id naming A is refused (OTHER_HOSPITAL), audited, and the scope stays B")
+        void anIdNamingTheOtherHospitalIsRefused() {
+            serving("POST", "/encounters");
+            produce(B.toString(), at(A, "ROLE_DOCTOR"), at(B, "ROLE_DOCTOR"));
+
+            assertThat(resolver.narrowTo(A)).isEqualTo(new ActingScope.Refused(ActingScope.Reason.OTHER_HOSPITAL));
+
+            verify(audit).recordRefusal(USER, "someone", A, ActingScope.Reason.OTHER_HOSPITAL,
+                ActingScope.Source.REQUESTED);
+            assertThat(resolver.current()).isEqualTo(new ActingScope.Pinned(B, ActingScope.Source.HEADER));
+            assertThat(resolver.narrowTo(B)).isEqualTo(new ActingScope.Pinned(B, ActingScope.Source.HEADER));
+        }
+
+        @Test
+        @DisplayName("the refusal is a 403 for the controller adapter, never a silent null scope")
+        void theAdapterRefuses() {
+            serving("GET", "/staff");
+            produce(B.toString(), at(A, "ROLE_DOCTOR"), at(B, "ROLE_DOCTOR"));
+            ControllerAuthUtils utils = new ControllerAuthUtils(resolver);
+
+            assertThatThrownBy(() -> utils.resolveHospitalScope(null, A, false))
+                .isInstanceOf(HospitalScopeRefusedException.class)
+                .extracting(e -> ((HospitalScopeRefusedException) e).getReason())
+                .isEqualTo("OTHER_HOSPITAL");
+        }
+
+        @Test
+        @DisplayName("none selected: the id names the hospital acted at, once; a second, different id is refused")
+        void withNoneSelectedTheIdChooses() {
+            serving("POST", "/encounters");
+            produce(null, at(A, "ROLE_DOCTOR"), at(B, "ROLE_DOCTOR"));
+
+            assertThat(resolver.narrowTo(A)).isEqualTo(new ActingScope.Pinned(A, ActingScope.Source.REQUESTED));
+            assertThat(resolver.narrowTo(B)).isEqualTo(new ActingScope.Refused(ActingScope.Reason.OTHER_HOSPITAL));
+            assertThat(ActingScopeResolver.readableHospitalIds(HospitalContextHolder.getContextOrEmpty()))
+                .containsExactly(A);
+        }
+
+        @Test
+        @DisplayName("a super-admin who selected B may still name A")
+        void aSuperAdminNamesAnyHospital() {
+            serving("GET", "/staff");
+            produce(null, superAdmin());
+
+            assertThat(resolver.narrowTo(A)).isEqualTo(new ActingScope.Pinned(A, ActingScope.Source.REQUESTED));
+        }
+
+        @Test
+        @DisplayName("what is read: the hospital acted at alone; every hospital held only while none is selected")
+        void whatIsRead() {
+            serving("GET", "/patients");
+            produce(B.toString(), at(A, "ROLE_DOCTOR"), at(B, "ROLE_DOCTOR"));
+            HospitalContext atB = HospitalContextHolder.getContextOrEmpty();
+            assertThat(ActingScopeResolver.readableHospitalIds(atB)).containsExactly(B);
+            assertThat(com.example.hms.service.support.HospitalScopeUtils.resolveScope(atB)).containsExactly(B);
+            assertThat(com.example.hms.service.support.HospitalScopeUtils.isHospitalAccessible(atB, A)).isFalse();
+            assertThat(com.example.hms.service.support.HospitalScopeUtils.heldHospitals(atB))
+                .as("their own workplaces are still both theirs").containsExactlyInAnyOrder(A, B);
+            assertThat(TenantOwnership.actsAtAnotherHospitalThan(A)).isTrue();
+            assertThat(TenantOwnership.actsAtAnotherHospitalThan(B)).isFalse();
+
+            produce(null, at(A, "ROLE_DOCTOR"), at(B, "ROLE_DOCTOR"));
+            HospitalContext unselected = HospitalContextHolder.getContextOrEmpty();
+            assertThat(ActingScopeResolver.readableHospitalIds(unselected)).containsExactlyInAnyOrder(A, B);
+            assertThat(com.example.hms.service.support.HospitalScopeUtils.resolveScope(unselected))
+                .containsExactlyInAnyOrder(A, B);
+            assertThat(TenantOwnership.actsAtAnotherHospitalThan(A)).isFalse();
+        }
+
+        @Test
+        @DisplayName("on the patient portal a doctor of B reaches their own record at A, where they are a patient")
+        void thePatientPortalKeepsTheCallersOwnHospitals() {
+            serving("GET", "/me/patient/appointments");
+            produce(null, at(B, "ROLE_DOCTOR"), at(A, "ROLE_PATIENT"));
+            HospitalContext context = HospitalContextHolder.getContextOrEmpty();
+
+            assertThat(ActingScopeResolver.readableHospitalIds(context)).containsExactlyInAnyOrder(A, B);
+            assertThat(resolver.narrowTo(A)).isEqualTo(new ActingScope.Pinned(A, ActingScope.Source.REQUESTED));
         }
     }
 }

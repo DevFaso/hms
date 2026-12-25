@@ -53,6 +53,19 @@ public final class TenantOwnership {
     }
 
     /**
+     * True when this request acts at a hospital ({@link ActingScopeResolver#actsAtAnotherHospital})
+     * that is not {@code ownerHospitalId}: for a check that reads the caller's role at the ROW's
+     * hospital. A caller who works at both holds that role, yet is acting elsewhere. False for a
+     * verified super-admin, a patient-only caller, a caller of several hospitals who selected
+     * none, and outside a request.
+     */
+    public static boolean actsAtAnotherHospitalThan(UUID ownerHospitalId) {
+        com.example.hms.security.context.HospitalContext context = HospitalContextHolder.getContextOrEmpty();
+        return ActingScopeResolver.actsAtAnotherHospital(context)
+            && !ActingScopeResolver.pinnedHospitalIdOf(context).equals(ownerHospitalId);
+    }
+
+    /**
      * QA r41: the hospital a READ of a patient's own records is confined to. As
      * {@link #actingHospitalIdOrNullForGlobal()}, except that a patient reading their own
      * records (a patient-owned scope, e.g. the portal's care team) is not confined to one
