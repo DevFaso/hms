@@ -1438,6 +1438,7 @@ export class BillingComponent implements OnInit {
 
   closeDetail(): void {
     this.formRead?.unsubscribe();
+    this.itemsRead?.unsubscribe();
     this.closeLineRows();
     this.selectedInvoice.set(null);
     this.items.set([]);
@@ -1548,14 +1549,23 @@ export class BillingComponent implements OnInit {
     focusWhenRendered(this.host.nativeElement, `[data-testid="line-edit-${CSS.escape(lineId)}"]`);
   }
 
+  /** The read of the open invoice's lines; a later one replaces it. */
+  private itemsRead?: Subscription;
+
+  /**
+   * The lines of the open invoice. Review of #1829: after a write answered late the open one may be another patient's:
+   * nothing is read, or shown, for an invoice that is not on screen.
+   */
   private loadItems(invoiceId: string, focusLineId?: string): void {
+    if (this.selectedInvoice()?.id !== invoiceId) return;
+    this.itemsRead?.unsubscribe();
     this.itemsLoading.set(true);
     this.orderRemovals.set([]);
-    this.billingService.getCancelledOrderRemovals(invoiceId).subscribe({
+    this.itemsRead = this.billingService.getCancelledOrderRemovals(invoiceId).subscribe({
       next: (rows) => this.orderRemovals.set(rows ?? []),
       error: () => this.orderRemovals.set([]),
     });
-    this.billingService.getInvoiceItems(invoiceId).subscribe({
+    const lines$ = this.billingService.getInvoiceItems(invoiceId).subscribe({
       next: (lines) => {
         this.items.set(lines ?? []);
         this.itemsLoading.set(false);
@@ -1567,6 +1577,7 @@ export class BillingComponent implements OnInit {
         this.toast.error(this.translate.instant('BILLING.ITEMS_LOAD_FAILED'));
       },
     });
+    this.itemsRead.add(lines$);
   }
 
   /** PR 10 review (QA D2703): why a line is typed by hand on a visit's invoice. */
@@ -1926,7 +1937,8 @@ export class BillingComponent implements OnInit {
    */
   private refreshSelected(invoiceId: string, focusLineId?: string): void {
     this.loadItems(invoiceId, focusLineId);
-    this.detailRead?.unsubscribe();
+    // Another invoice may be open by now: its own read goes on, and only the row of this one is refreshed.
+    if (this.selectedInvoice()?.id === invoiceId) this.detailRead?.unsubscribe();
     this.billingService.getInvoice(invoiceId).subscribe({
       next: (updated) => {
         if (this.selectedInvoice()?.id === updated.id) {
@@ -1950,17 +1962,22 @@ export class BillingComponent implements OnInit {
   /* ── Payments ledger ── */
 
   private loadPayments(invoiceId: string): void {
+    if (this.selectedInvoice()?.id !== invoiceId) return;
     this.billingService.listPayments(invoiceId).subscribe({
       next: (rows) => {
         if (this.selectedInvoice()?.id === invoiceId) this.payments.set(rows ?? []);
       },
-      error: () => this.payments.set([]),
+      error: () => {
+        if (this.selectedInvoice()?.id === invoiceId) this.payments.set([]);
+      },
     });
   }
 
   private applyUpdated(updated: BillingInvoiceResponse): void {
-    this.detailRead?.unsubscribe();
-    if (this.selectedInvoice()?.id === updated.id) this.selectedInvoice.set(updated);
+    if (this.selectedInvoice()?.id === updated.id) {
+      this.detailRead?.unsubscribe();
+      this.selectedInvoice.set(updated);
+    }
     this.invoices.update((list) => list.map((i) => (i.id === updated.id ? updated : i)));
     this.refreshStats();
     this.applyFilter();
