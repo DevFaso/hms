@@ -107,6 +107,8 @@ class ClinicalRuleRegistryGuardTest {
         Map.entry("payload/dto/PatientVitalSignResponseDTO.java", "service.vitals.MaternalEarlyWarningRules"),
         Map.entry("payload/dto/PrescriptionRequestDTO.java", "service.impl.RefillApprovalServiceImpl"),
         Map.entry("payload/dto/SignPrescriptionRequestDTO.java", "cdshooks.rules.PediatricDoseRule"),
+        Map.entry("payload/dto/pharmacy/PharmacySaleRequestDTO.java", "service.pharmacy.CounterSalePaperPrescription"),
+        Map.entry("service/pharmacy/PharmacySaleServiceImpl.java", "service.pharmacy.CounterSalePaperPrescription"),
         Map.entry("payload/dto/TriageSubmissionRequestDTO.java", "service.vitals.SevereHypertension"),
         Map.entry("payload/dto/TriageSubmissionResponseDTO.java", "service.vitals.SevereHypertension"),
         Map.entry("payload/dto/billing/HospitalBillingPolicyDTO.java", "service.billing.ConsultationChargeSource"),

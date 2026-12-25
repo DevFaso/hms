@@ -74,7 +74,7 @@ public class MedicationCatalogItemServiceImpl implements MedicationCatalogItemSe
         FormularySnapshot proposed = new FormularySnapshot(dto.getNameFr(), dto.getGenericName(), dto.getBrandName(),
             dto.getAtcCode(), dto.getForm(), dto.getStrength(), dto.getStrengthUnit(), dto.getRxnormCode(),
             dto.getTallManName(), dto.getRoute(), dto.isControlled(), dto.isActive(), dto.getCategory(),
-            dto.isEssentialList(), dto.getDescription(), dto.getSensitivityCategory());
+            dto.isEssentialList(), dto.getDescription(), dto.getSensitivityCategory(), dto.getDispensingClass());
         MedicationCatalogVersion version = versionService.proposeNewEntry(hospital, proposed, dto.getChangeReason());
         log.info("Proposed new medication catalog item, version {} awaiting approval", version.getId());
         return versionService.toDto(version);
@@ -176,6 +176,16 @@ public class MedicationCatalogItemServiceImpl implements MedicationCatalogItemSe
 
     @Override
     @Transactional(readOnly = true)
+    public Page<MedicationCatalogItemResponseDTO> listByDispensingClass(UUID hospitalId,
+            com.example.hms.enums.MedicationDispensingClass dispensingClass, MedicationCatalogScope owner,
+            String query, Pageable pageable) {
+        // A null scope is the verified super-admin's global view, as on list and search.
+        return withPending(catalogRepository.searchActiveByDispensingClass(hospitalId, dispensingClass,
+            owner == null ? null : owner.name(), query, pageable));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Page<MedicationCatalogItemResponseDTO> listByCategory(UUID hospitalId, String category, Pageable pageable) {
         // A null scope is the verified super-admin's global view, as on list and search.
         Page<MedicationCatalogItem> page = hospitalId == null
@@ -206,7 +216,9 @@ public class MedicationCatalogItemServiceImpl implements MedicationCatalogItemSe
             // The editor does not carry the tall-man name: left out, it stays.
             dto.getTallManName() != null ? dto.getTallManName() : existing.getTallManName(),
             dto.getRoute(), dto.isControlled(), dto.isActive(), live.category(), live.essentialList(),
-            live.description(), live.sensitivityCategory());
+            live.description(), live.sensitivityCategory(),
+            // QA r117: left out (a client that predates the field), the class in force stays.
+            dto.getDispensingClass() != null ? dto.getDispensingClass() : live.dispensingClass());
         if (!proposed.clinicalDifferences(live).isEmpty()) {
             versionService.proposeFormulary(existing, proposed, dto.getChangeReason());
         }

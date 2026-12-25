@@ -24,6 +24,8 @@ public class MedicationCatalogItemMapper {
                 .category(entity.getCategory())
                 .essentialList(entity.isEssentialList())
                 .controlled(entity.isControlled())
+                .dispensingClass(com.example.hms.enums.MedicationDispensingClass.orUnclassified(
+                    entity.getDispensingClass()))
                 .sensitivityCategory(entity.getSensitivityCategory())
                 .pediatricMaxDoseMgPerKg(entity.getPediatricMaxDoseMgPerKg())
                 .pediatricMaxDailyMgPerKg(entity.getPediatricMaxDailyMgPerKg())

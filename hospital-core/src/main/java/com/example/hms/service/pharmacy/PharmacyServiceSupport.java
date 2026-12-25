@@ -135,6 +135,32 @@ class PharmacyServiceSupport {
         });
     }
 
+    /**
+     * QA r117: a counter sale recorded against a paper prescription, written once the sale is committed. The
+     * trail says which sale and how many of its lines needed the prescription; no name is written.
+     */
+    void logCounterSalePaperPrescriptionAfterCommit(UUID saleId, long prescriptionOnlyLines, int lines,
+                                                    UUID hospitalId) {
+        AuditEventRequestDTO event = AuditEventRequestDTO.builder()
+                .userId(roleValidator.getCurrentUserId())
+                .hospitalId(hospitalId)
+                .eventType(AuditEventType.PHARMACY_SALE_PAPER_PRESCRIPTION)
+                .eventDescription("Counter sale recorded against a paper prescription: " + prescriptionOnlyLines
+                        + " prescription-only line(s) of " + lines)
+                .status(AuditStatus.SUCCESS)
+                .resourceId(String.valueOf(saleId))
+                .entityType("PHARMACY_SALE")
+                .build();
+        TransactionCallbacks.afterCommit(() -> {
+            try {
+                auditEventLogService.logEvent(event);
+            } catch (RuntimeException e) {
+                log.warn("Paper-prescription audit not written for sale {}: {}", saleId,
+                        e.getClass().getSimpleName());
+            }
+        });
+    }
+
     /** The hospital this request acts at; null for a super-admin in global view. Never refuses an audit row. */
     private UUID actingHospitalOrNull() {
         try {

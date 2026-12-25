@@ -23,6 +23,8 @@ export interface MedicationCatalogItemRequest {
   category?: string;
   essentialList?: boolean;
   controlled?: boolean;
+  /** QA r117: approved content, as `controlled`. Left out, the server keeps the class in force. */
+  dispensingClass?: MedicationDispensingClass;
   description?: string;
   /** Policy 2026-11-20: the medicine's sensitive category. Left out, the server keeps the current one. */
   sensitivityCategory?: SensitivityCategory;
@@ -44,12 +46,26 @@ export interface MedicationCatalogItemRequest {
 export type MedicationCatalogScope = 'HOSPITAL' | 'NATIONAL';
 
 /**
+ * QA r117 (V779): how a medicine may leave the pharmacy counter. Every entry starts UNCLASSIFIED;
+ * a PRESCRIPTION_ONLY one is sold only against a paper prescription recorded on the sale.
+ */
+export type MedicationDispensingClass = 'OVER_THE_COUNTER' | 'PRESCRIPTION_ONLY' | 'UNCLASSIFIED';
+
+export const MEDICATION_DISPENSING_CLASSES: readonly MedicationDispensingClass[] = [
+  'UNCLASSIFIED',
+  'OVER_THE_COUNTER',
+  'PRESCRIPTION_ONLY',
+];
+
+/**
  * QA r82 D5152: what the catalogue list is narrowed to. NATIONAL: the national list only;
  * HOSPITAL: the hospitals' own entries (one hospital's with `hospitalId`).
  */
 export interface MedicationCatalogOwnerFilter {
   owner?: MedicationCatalogScope | null;
   hospitalId?: string | null;
+  /** QA r117: only the entries of this dispensing class, within the owner filter and the search. */
+  dispensingClass?: MedicationDispensingClass | null;
 }
 
 /** Round 18 (QA D935): one weight band; min inclusive, max exclusive (null: no upper bound). */
@@ -93,6 +109,8 @@ export interface MedicationCatalogItemResponse {
   category?: string;
   essentialList: boolean;
   controlled: boolean;
+  /** QA r117: over the counter, prescription only, or unclassified (also when absent). */
+  dispensingClass?: MedicationDispensingClass;
   /** Policy 2026-11-20: the sensitive category this medicine reveals; null for none. */
   sensitivityCategory?: SensitivityCategory | null;
   /** QA D935: mg per kg per dose, or null when the catalogue holds no ceiling. */
@@ -162,6 +180,8 @@ export interface FormularySnapshot {
   tallManName?: string | null;
   route?: string | null;
   controlled?: boolean;
+  /** QA r117: the dispensing class the version proposes. */
+  dispensingClass?: MedicationDispensingClass | null;
   active?: boolean;
   category?: string | null;
   essentialList?: boolean;
@@ -305,6 +325,8 @@ export interface InventoryItemResponse {
   active: boolean;
   /** QA D157: a controlled substance; a manual movement of it needs a witness. */
   controlled?: boolean;
+  /** QA r117: the counter asks for the paper prescription of a PRESCRIPTION_ONLY medicine. */
+  dispensingClass?: MedicationDispensingClass;
   /** QA D2674: units of `unit` in one pack, once the item is counted in units; absent otherwise. */
   unitsPerPack?: number | null;
   /** QA D2674: the pack's name ("plaquette"). */
@@ -1229,6 +1251,7 @@ export class PharmacyService {
     let out = params;
     if (filter?.owner) out = out.set('owner', filter.owner);
     if (filter?.hospitalId) out = out.set('hospitalId', filter.hospitalId);
+    if (filter?.dispensingClass) out = out.set('dispensingClass', filter.dispensingClass);
     return out;
   }
 

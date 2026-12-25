@@ -80,6 +80,49 @@ public interface MedicationCatalogItemRepository extends JpaRepository<Medicatio
     Page<MedicationCatalogItem> findActivePage(@Param("hospitalId") UUID hospitalId, Pageable pageable);
 
     /**
+     * QA r117 (V779): the active catalogue as {@link #findActivePage} reads it (the hospital's own entries and the
+     * national list; every tenant's for the super-admin's global view), narrowed to one dispensing class, so that
+     * a pharmacist works through the entries nobody classified yet. The owner filter and the search box narrow it
+     * further, as they narrow the list: {@code owner} is {@code NATIONAL}, {@code HOSPITAL} or {@code ANY}, and a
+     * blank search matches every row. Nothing here widens the scope.
+     */
+    default Page<MedicationCatalogItem> searchActiveByDispensingClass(
+            UUID hospitalId, com.example.hms.enums.MedicationDispensingClass dispensingClass, String owner,
+            String search, Pageable pageable) {
+        return searchActiveByDispensingClassAndPattern(hospitalId, dispensingClass, owner == null ? "ANY" : owner,
+            searchPattern(search), pageable);
+    }
+
+    @Query("SELECT m FROM MedicationCatalogItem m WHERE m.active = true "
+         + "AND m.dispensingClass = :dispensingClass "
+         + "AND (:hospitalId IS NULL OR m.hospital IS NULL OR m.hospital.id = :hospitalId) "
+         + "AND (:owner = 'ANY' OR (:owner = 'NATIONAL' AND m.hospital IS NULL) "
+         + "OR (:owner = 'HOSPITAL' AND m.hospital IS NOT NULL)) "
+         + "AND " + SEARCH_MATCH + " ORDER BY LOWER(m.nameFr)")
+    Page<MedicationCatalogItem> searchActiveByDispensingClassAndPattern(
+        @Param("hospitalId") UUID hospitalId,
+        @Param("dispensingClass") com.example.hms.enums.MedicationDispensingClass dispensingClass,
+        @Param("owner") String owner,
+        @Param("pattern") String pattern,
+        Pageable pageable);
+
+    /**
+     * QA r117: the active entries a hospital's administrator can classify: the hospital's own. The national list
+     * is the platform's to classify, so it is not counted against the hospital.
+     */
+    @Query("SELECT COUNT(m) FROM MedicationCatalogItem m WHERE m.active = true AND m.hospital.id = :hospitalId")
+    long countActiveOwnedBy(@Param("hospitalId") UUID hospitalId);
+
+    /** QA r117: of {@link #countActiveOwnedBy}, those still in {@code dispensingClass}. */
+    @Query("""
+        SELECT COUNT(m) FROM MedicationCatalogItem m
+        WHERE m.active = true AND m.dispensingClass = :dispensingClass AND m.hospital.id = :hospitalId
+        """)
+    long countActiveOwnedByAndDispensingClass(
+        @Param("hospitalId") UUID hospitalId,
+        @Param("dispensingClass") com.example.hms.enums.MedicationDispensingClass dispensingClass);
+
+    /**
      * QA r82 D5152: the active catalogue as {@link #findActivePage} reads it, narrowed to one owner: {@code NATIONAL}
      * the national list only, {@code HOSPITAL} the hospitals' own entries only (one hospital's when
      * {@code hospitalId} is set, every hospital's in global view). The super-admin's global view filters by it.
