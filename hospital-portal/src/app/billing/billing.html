@@ -745,7 +745,14 @@
                 </ul>
               </div>
             }
-            @if (itemsLoading()) {
+            @if (itemsLoadFailed()) {
+              <app-list-load-failed
+                data-testid="invoice-lines-failed"
+                [compact]="true"
+                [retrying]="itemsLoading()"
+                (retry)="retryItems()"
+              />
+            } @else if (itemsLoading()) {
               <p class="field-hint">{{ 'COMMON.LOADING' | translate }}</p>
             } @else if (items().length === 0) {
               <p class="field-hint">{{ 'BILLING.NO_LINES' | translate }}</p>
@@ -962,6 +969,17 @@
                               [attr.data-testid]="'line-priced-reason-' + it.id"
                             >
                               {{ lineReasonKey(it) | translate: { reason: it.overrideReason } }}
+                            </div>
+                          }
+                          @if (it.quantityReason) {
+                            <div
+                              class="cell-secondary"
+                              [attr.data-testid]="'line-quantity-reason-' + it.id"
+                            >
+                              {{
+                                'BILLING.QUANTITY_REASON_VALUE'
+                                  | translate: { reason: it.quantityReason }
+                              }}
                             </div>
                           }
                         </td>
@@ -1360,7 +1378,16 @@
 
           <div class="lines-section payments-section">
             <h3>{{ 'BILLING.PAYMENTS' | translate }}</h3>
-            @if (payments().length === 0) {
+            @if (paymentsLoadFailed()) {
+              <app-list-load-failed
+                data-testid="invoice-payments-failed"
+                [compact]="true"
+                [retrying]="paymentsLoading()"
+                (retry)="retryPayments()"
+              />
+            } @else if (paymentsLoading() && payments().length === 0) {
+              <p class="field-hint">{{ 'COMMON.LOADING' | translate }}</p>
+            } @else if (payments().length === 0) {
               <p class="field-hint">{{ 'BILLING.NO_PAYMENTS' | translate }}</p>
             } @else {
               <table class="lines-table" data-invoice-detail>

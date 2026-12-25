@@ -41,10 +41,12 @@ public final class InvoiceState {
     public static String of(InvoiceItem line) {
         // Whose bill it is on: the same line, once its draft is given another patient or visit, is another charge.
         BillingInvoice on = line.getBillingInvoice();
-        return digest(line.getId(), on == null ? null : idOf(on.getPatient()), on == null ? null : idOf(on.getEncounter()),
+        String shown = digest(line.getId(), on == null ? null : idOf(on.getPatient()), on == null ? null : idOf(on.getEncounter()),
             line.getItemDescription(), line.getTextCode(), line.getTextArgs(), line.getQuantity(),
             unscaled(line.getUnitPrice()), line.getItemCategory(), line.getCoverageCategory(), line.getPriceListItemId(),
             unscaled(line.getTariffUnitPrice()), line.getOverrideReason());
+        // V756: a line with no quantity reason reads as it did, on a page opened before the reason had its own place too.
+        return line.getQuantityReason() == null ? shown : digest(shown, line.getQuantityReason());
     }
 
     /** A draft (it has no discount or credit yet), with what the insurer would pay if it were issued now. */

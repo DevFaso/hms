@@ -1990,7 +1990,7 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   {
     // Billing-money plan PR 7: a payer's share of an invoice applied, replaced, cancelled or decided (ids only).
     key: 'AUDIT.DESC.PAYER_SHARE_EVENT',
-    re: /^(Payer share applied|Payer share applied after a credit note|Payer share replaced after a credit note|Payer share cancelled with its invoice|Payer share claimed|Payer share paid|Payer share rejected): share (\S+) on invoice (\S+)$/,
+    re: /^(Payer share applied|Payer share applied after a credit note|Payer share replaced after a credit note|Payer share cancelled with its invoice|Payer share left on a draft cancelled at issue|Payer share claimed|Payer share paid|Payer share rejected): share (\S+) on invoice (\S+)$/,
     params: ['what', 'share', 'invoice'],
     localise: { what: 'phrase:PAYER_SHARE_EVENT' },
   },

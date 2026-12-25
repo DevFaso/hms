@@ -4760,6 +4760,11 @@
         <sqlFile path="V755__staff_invitations.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V756 (review of #1829): why a line's quantity was changed, beside the reason of its price. Additive. -->
+    <changeSet id="V756-invoice-line-quantity-reason" author="hms-team" runOnChange="false">
+        <sqlFile path="V756__invoice_line_quantity_reason.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
     <!-- V757 (review of #1834): the licence and the specialization a prescription was signed with, kept when its
          prescriber's record is taken up again in another profession. Additive. -->
     <changeSet id="V757-prescription-kept-credentials" author="hms-team" runOnChange="false">

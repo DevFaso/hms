@@ -4286,6 +4286,24 @@ class BillingInvoiceServiceImplTest {
 
     /** Another invoice uses up the ceiling after the screen's split was checked: a second preview would pass for it. */
     @Test
+    void aShareLeftOnADraftIsTakenOffThenAppliedThenFollowedByItsBordereau() {
+        BillingInvoice invoice = draftSplit("5600", "5600");
+        com.example.hms.service.billing.InvoiceCoverageService coverage =
+            mock(com.example.hms.service.billing.InvoiceCoverageService.class);
+        List<com.example.hms.model.InvoicePayerShare> left = List.of(new com.example.hms.model.InvoicePayerShare());
+        when(coverage.takeOffDraft(eq(invoice), any())).thenReturn(left);
+        billingInvoiceService.setCoverageService(coverage);
+
+        billingInvoiceService.updateInvoice(invoice.getId(), editOf().status(InvoiceStatus.SENT)
+            .confirmUnpricedLines(true).unpricedLinesReason("Ligne offerte").build(), Locale.FRENCH);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(coverage);
+        order.verify(coverage).takeOffDraft(eq(invoice), any());
+        order.verify(coverage).applyAtIssue(eq(invoice), any());
+        order.verify(coverage).followReplacement(left, invoice);
+    }
+
+    @Test
     void theSplitShownIsComputedOnce() {
         BillingInvoice invoice = draftSplit("5600", "1000");
         com.example.hms.service.billing.InvoiceCoverageService coverage =

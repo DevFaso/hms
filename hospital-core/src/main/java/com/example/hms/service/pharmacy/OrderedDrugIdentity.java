@@ -48,6 +48,21 @@ public final class OrderedDrugIdentity {
         if (item == null || typedName == null || typedName.isBlank()) {
             return false;
         }
+        if (namesAsWritten(typedName, item)) {
+            return true;
+        }
+        // Third review of #1819: « Sulfaméthoxazole et triméthoprime » names the item « Sulfaméthoxazole/
+        // triméthoprime »: a word that joins two ingredients is read as the slash is.
+        String joinedBySlashes = JOINED_BY_A_WORD.matcher(typedName).replaceAll("/");
+        return !joinedBySlashes.equals(typedName) && namesAsWritten(joinedBySlashes, item);
+    }
+
+    /** « et », « and », « y » between two words. Linear: one bounded look on each side, no repetition. */
+    private static final java.util.regex.Pattern JOINED_BY_A_WORD = java.util.regex.Pattern.compile(
+        "(?<=\\p{L}) (?:et|and|y) (?=\\p{L})",
+        java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+
+    private static boolean namesAsWritten(String typedName, MedicationCatalogItem item) {
         if (DispenseVerificationService.namesCatalogItem(typedName, item)) {
             return true;
         }
@@ -93,10 +108,239 @@ public final class OrderedDrugIdentity {
      * dropped. "Amoxicilline 500 mg + Acide clavulanique 125 mg" and "Amoxicillin/clavulanic acid" read alike.
      */
     static Set<String> ingredientsOf(String genericName) {
+        return ingredientsOf(genericName, false);
+    }
+
+    /**
+     * QA R117-RT-G (review of #1819): whether the typed name lists exactly the ingredients of this item, no more
+     * and no fewer. {@link #agrees} only says the two do not contradict each other: « Amoxicilline/acide
+     * clavulanique 500 mg » agrees with the plain Amoxicilline item, and « Paracétamol/codéine » with the
+     * Paracétamol one, because the item's name is the first part of each.
+     *
+     * <p>The words the name writes before its strength, less the words for a form, are those of one of the
+     * item's own names read the same way; or the name cites a brand whose drug is the item's. Anything else is
+     * not known to be the same medicine, and is not: a word this does not know (« enfant », a second ingredient)
+     * is never set aside.
+     *
+     * <p>Review of #1819: an ingredient is written after the strength too (« Amoxicilline 500 mg gélule + acide
+     * clavulanique », « Paracétamol 500 mg + codéine »). Whatever follows a joining sign or word after the
+     * strength (+, /, et, and, y, avec) is read as the words before it are: a further ingredient, or a word
+     * not known, and neither is the item's.
+     */
+    public static boolean namesTheSameIngredients(String typedName, MedicationCatalogItem item) {
+        if (item == null || typedName == null || typedName.isBlank()) {
+            return false;
+        }
+        Set<String> typed = wordsBeforeTheStrength(typedName);
+        if (typed.isEmpty()) {
+            return false;
+        }
+        for (String own : new String[] {item.getGenericName(), item.getBrandName(), item.getNameFr()}) {
+            if (typed.equals(wordsBeforeTheStrength(own))) {
+                return true;
+            }
+        }
+        return citedBrandIsThisDrug(typedName, item) && wordsJoinedAfterTheStrength(typedName).isEmpty();
+    }
+
+    private static final Set<String> JOINING_WORDS = Set.of("et", "and", "y", "avec", "with", "con");
+    /** What a concentration is per, after a slash: no ingredient. */
+    private static final Set<String> MEASURES = Set.of("ml", "l", "cl", "g", "kg", "mg", "dose", "h", "j", "jour",
+        "bouffee", "bouffees", "puff", "puffs", "flacon", "unite");
+    /**
+     * Third review of #1819: words that describe who or what a product is for, and words of a dosing or of what
+     * comes with the product, written in a name. Neither an ingredient nor a contradiction: « Paracétamol enfant
+     * 250 mg », « Ceftriaxone 1 g + solvant », « 500 mg matin et soir ». (« LP », « retard » are another product,
+     * and are not here.)
+     */
+    private static final Set<String> NOT_OF_THE_MEDICINE = Set.of(
+        "enfant", "enfants", "adulte", "adultes", "nourrisson", "nourrissons", "effervescent", "effervescents",
+        "effervescente", "effervescentes", "secable", "secables", "generique", "generiques",
+        "solvant", "solvent", "disolvente", "diluant", "matin", "midi", "soir", "nuit", "coucher",
+        "morning", "noon", "evening", "night", "manana", "tarde", "noche",
+        // Fifth review of #1819: the double strength. (The way a medicine is given, « IV », « IM », is a word
+        // for its form: OrderedProductForm.)
+        "forte", "fort",
+        // What a tablet is coated with or how it is taken apart says nothing of the medicine.
+        "pellicule", "pellicules", "pelliculee", "pelliculees", "dispersible", "dispersibles");
+
+    /** The ingredient words a name writes before its first number, the words for a form left out. */
+    private static Set<String> wordsBeforeTheStrength(String name) {
+        if (name == null) {
+            return Set.of();
+        }
+        String text = ProductStrength.withoutItsPack(name);
+        int digit = 0;
+        while (digit < text.length() && !Character.isDigit(text.charAt(digit))) {
+            digit++;
+        }
+        Set<String> words = new java.util.HashSet<>(ingredientsOf(text.substring(0, digit), true));
+        words.addAll(wordsJoinedAfterTheStrength(text.substring(digit)));
+        return words;
+    }
+
+    /**
+     * The words a text writes after the first joining sign or word that follows its strength; empty when it
+     * writes none there. A slash before a number or a measure (« /5 ml », « /dose ») is what the strength is per,
+     * and joins no ingredient; after a plus or a joining word, every word to the end is read. Read once, with no
+     * pattern.
+     */
+    private static Set<String> wordsJoinedAfterTheStrength(String name) {
+        if (name == null) {
+            return Set.of();
+        }
+        String text = DrugClassAllergy.normalize(ProductStrength.withoutItsPack(name));
+        int from = 0;
+        while (from < text.length() && !Character.isDigit(text.charAt(from))) {
+            from++;
+        }
+        Set<String> joined = new java.util.HashSet<>();
+        // 0: nothing joins what follows; 1: a slash does, until a number or a measure; 2: a plus or a word does.
+        int join = 0;
+        int i = from;
+        while (i < text.length()) {
+            char c = text.charAt(i);
+            if (!Character.isLetterOrDigit(c)) {
+                if (c == '+') {
+                    join = 2;
+                } else if (c == '/' && join != 2) {
+                    join = 1;
+                }
+                i++;
+                continue;
+            }
+            int end = i;
+            while (end < text.length() && Character.isLetterOrDigit(text.charAt(end))) {
+                end++;
+            }
+            String word = text.substring(i, end);
+            i = end;
+            boolean amount = word.chars().anyMatch(Character::isDigit) || MEASURES.contains(word);
+            if (JOINING_WORDS.contains(word)) {
+                join = 2;
+            } else if (amount && join == 1) {
+                join = 0;
+            } else if (!amount && join != 0) {
+                joined.addAll(ingredientsOf(word, true));
+            }
+        }
+        return joined;
+    }
+
+    /** Units an amount is written in. */
+    private static final Set<String> UNITS = Set.of("mg", "g", "kg", "mcg", "ug", "\u00b5g", "\u03bcg", "ui", "iu",
+        "mui", "meq", "mmol", "ml", "cl", "l");
+    /** Words that only tie other words together, and name nothing. */
+    private static final Set<String> TIES = Set.of("et", "and", "y", "de", "du", "des", "pour", "par", "en", "a",
+        "acide", "acid", "acido");
+
+    /**
+     * Tenth review of #1819, the rule for a pick kept through a name edit: EVERY word of the edited name is
+     * accounted for, or the pick is refused in sight. Nine rounds showed that no list of harmless words is
+     * right word by word (« forte » over the 480 mg item beside the 960 mg one, « pelliculé » over a syrup), so
+     * none is used here. A word is accounted for when it is:
+     *
+     * <ul>
+     *   <li>a word of the item's own generic, brand or French name or of its recorded form, as written or in
+     *       the spelling form the medicine is compared in;</li>
+     *   <li>one of the item's own strength figures or units;</li>
+     *   <li>a number or a unit, when the strength comparison read the name's strength in full
+     *       ({@code strengthRead}: the item's own, or a contradiction the alert shows);</li>
+     *   <li>a word that only ties others together;</li>
+     *   <li>a word for a form that is a form of the item ({@link OrderedProductForm#formWordAgrees}).</li>
+     * </ul>
+     *
+     * A word that describes or qualifies (forte, pelliculé, enfant, LP, matin) is accounted for only as a word
+     * of the item's own names or form. Read once, with no pattern.
+     */
+    public static boolean everyWordIsOfThePick(String typedName, MedicationCatalogItem item, boolean strengthRead) {
+        if (typedName == null || item == null) {
+            return false;
+        }
+        String text = DrugClassAllergy.normalize(typedName);
+        Set<String> own = wordsOf(item.getGenericName(), item.getBrandName(), item.getNameFr(), item.getForm());
+        Set<String> ownSpelled = new java.util.HashSet<>();
+        for (String word : own) {
+            ownSpelled.addAll(ingredientsOf(word, false));
+        }
+        Set<String> figures = wordsOf(item.getStrength(), item.getStrengthUnit());
+        int i = 0;
+        while (i < text.length()) {
+            if (!Character.isLetterOrDigit(text.charAt(i))) {
+                i++;
+                continue;
+            }
+            int end = i;
+            while (end < text.length() && Character.isLetterOrDigit(text.charAt(end))) {
+                end++;
+            }
+            String word = text.substring(i, end);
+            i = end;
+            if (figures.contains(word) || TIES.contains(word) || own.contains(word)) {
+                continue;
+            }
+            boolean ofAStrength = word.chars().allMatch(Character::isDigit) || UNITS.contains(word);
+            if (ofAStrength) {
+                if (strengthRead) {
+                    continue;
+                }
+                return false;
+            }
+            Set<String> spelled = ingredientsOf(word, false);
+            if (!spelled.isEmpty() && ownSpelled.containsAll(spelled)) {
+                continue;
+            }
+            if (!OrderedProductForm.formWordAgrees(word, item)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Eleventh review of #1819: a word for a form that the name writes, that is no word of the pick's own names
+     * or form, and that IS a word of another item the name matches (« IV » over « Injectable SC » beside
+     * « Injectable IV », « crème » over « Pommade » beside « Crème »). A loose form word may fit the pick's kind
+     * of product, and it names the other item: the pick is not kept on it.
+     */
+    public static boolean aFormWordIsAnotherItemsOwn(String typedName, MedicationCatalogItem picked,
+                                                     java.util.Collection<MedicationCatalogItem> others) {
+        if (typedName == null || picked == null || others == null || others.isEmpty()) {
+            return false;
+        }
+        Set<String> own = wordsOf(picked.getGenericName(), picked.getBrandName(), picked.getNameFr(), picked.getForm());
+        for (String word : wordsOf(typedName)) {
+            if (!OrderedProductForm.isFormWord(word) || own.contains(word)) {
+                continue;
+            }
+            for (MedicationCatalogItem other : others) {
+                if (wordsOf(other.getGenericName(), other.getBrandName(), other.getNameFr(), other.getForm())
+                        .contains(word)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static Set<String> wordsOf(String... texts) {
+        Set<String> words = new java.util.HashSet<>();
+        for (String text : texts) {
+            for (String word : DrugClassAllergy.normalize(text).split("[^\\p{L}\\p{N}]+")) {
+                if (!word.isEmpty()) {
+                    words.add(word);
+                }
+            }
+        }
+        return words;
+    }
+
+    private static Set<String> ingredientsOf(String genericName, boolean lessFormWords) {
         String generic = DrugClassAllergy.normalize(genericName);
         Set<String> ingredients = new java.util.HashSet<>();
         for (String word : generic.split("[\\s+,/()\\-]+")) {
-            if (word.isEmpty() || word.chars().anyMatch(Character::isDigit) || NOT_AN_INGREDIENT.contains(word)) {
+            if (word.isEmpty() || word.chars().anyMatch(Character::isDigit) || NOT_AN_INGREDIENT.contains(word)
+                    || (lessFormWords && (OrderedProductForm.isFormWord(word) || NOT_OF_THE_MEDICINE.contains(word)))) {
                 continue;
             }
             String spelled = spellingOfWord(word).replace("th", "t");

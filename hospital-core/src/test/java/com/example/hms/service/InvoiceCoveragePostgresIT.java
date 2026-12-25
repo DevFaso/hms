@@ -368,6 +368,26 @@ class InvoiceCoveragePostgresIT {
     }
 
     @Test
+    @DisplayName("review of #1829: a draft an old race left with its share is issued with the share its lines give now")
+    void aDraftLeftWithAShareIsIssuedAgain() {
+        UUID id = draftBc2(null);
+        assertThat(issue(id)).isEqualByComparingTo("5600");
+        // As the race left it: a DRAFT again, a line taken off, the share of all its lines still standing.
+        jdbc.update("DELETE FROM billing.invoice_items WHERE billing_invoice_id = ? AND item_description = 'Radio thorax'", id);
+        jdbc.update("UPDATE billing.billing_invoices SET status = 'DRAFT', total_amount = 3500 WHERE id = ?", id);
+
+        String seen = inTx(() -> com.example.hms.service.billing.InvoiceState.ofDraft(
+            invoices.findById(id).orElseThrow(), coverage));
+        inTx(() -> billing.updateInvoice(id, com.example.hms.payload.dto.BillingInvoiceRequestDTO.builder()
+            .invoiceDate(SERVICE_DAY).dueDate(SERVICE_DAY.plusDays(30)).status(InvoiceStatus.SENT).seenState(seen).build(),
+            java.util.Locale.FRENCH));
+
+        assertThat(jdbc.queryForList("SELECT status || ' ' || amount::int FROM billing.invoice_payer_shares WHERE invoice_id = ?",
+            String.class, id)).containsExactlyInAnyOrder("CANCELLED 5600", "OPEN 1600");
+        assertThat(column("payer_share_total", id)).isEqualByComparingTo("1600");
+    }
+
+    @Test
     @DisplayName("V306 constraints: whole francs, a rejection names its reason, a decision names its decider, one live share")
     void theDatabaseHoldsTheRules() {
         UUID invoice = draftBc2(UUID.randomUUID());

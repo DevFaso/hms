@@ -180,9 +180,10 @@ class PatientFacingUnfinishedContentGuardTest {
         Map.entry("service/impl/ImmunizationServiceImpl.java", new Rule(".filter(ImmunizationServiceImpl::isLiveRecord)",
             "round 54: a dose removed or marked ENTERED_IN_ERROR reached the portal, the apps and the summary")),
         Map.entry("service/allergy/PatientAllergySummarySync.java",
-            new Rule("AllergyVerificationStatus.ENTERED_IN_ERROR",
-                "round 54: the allergy summary the portal and the apps show leaves out an entered-in-error allergy")),
-        Map.entry("service/AfterVisitSummarySections.java", new Rule("AllergyVerificationStatus.ENTERED_IN_ERROR",
+            new Rule(".filter(PatientAllergy::countsAsCurrent)",
+                "round 54: the allergy summary the portal and the apps show leaves out an entered-in-error allergy"
+                    + " (r117: through the shared predicate, which AllergyActiveReadersGuardTest pins)")),
+        Map.entry("service/AfterVisitSummarySections.java", new Rule(".filter(PatientAllergy::countsAsCurrent)",
             "the after-visit summary's allergies")),
         Map.entry("repository/PatientUploadedDocumentRepository.java", new Rule("DeletedAtIsNull",
             "a deleted document is not listed")));

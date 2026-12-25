@@ -373,6 +373,24 @@ class PatientStoryboardServiceImplTest {
         return p;
     }
 
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.EnumSource(value = AllergyVerificationStatus.class, names = {"REFUTED", "ENTERED_IN_ERROR"})
+    @org.junit.jupiter.api.DisplayName("QA r117 RT-N: a refuted or entered-in-error allergy is not on the banner and raises no severe flag")
+    void anAllergyThatIsNotCurrentIsOffTheBanner(AllergyVerificationStatus status) {
+        PatientAllergy mild = allergy("Sulfa", AllergySeverity.MILD, true);
+        PatientAllergy notCurrent = allergy("Penicillin", AllergySeverity.LIFE_THREATENING, true);
+        notCurrent.setVerificationStatus(status);
+        when(allergyRepo.findVisibleAt(eq(PATIENT_ID), any())).thenReturn(List.of(mild, notCurrent));
+
+        PatientStoryboardDTO dto = service.getStoryboard(PATIENT_ID, HOSPITAL_ID);
+
+        assertThat(dto.getAllergies()).extracting(a -> a.getAllergenDisplay()).containsExactly("Sulfa");
+
+        notCurrent.setVerificationStatus(AllergyVerificationStatus.CONFIRMED);
+        assertThat(service.getStoryboard(PATIENT_ID, HOSPITAL_ID).getAllergies())
+            .extracting(a -> a.getAllergenDisplay()).containsExactly("Penicillin", "Sulfa");
+    }
+
     private PatientAllergy allergy(String display, AllergySeverity severity, boolean active) {
         PatientAllergy a = new PatientAllergy();
         a.setId(UUID.randomUUID());

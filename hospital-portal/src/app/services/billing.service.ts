@@ -217,6 +217,8 @@ export interface InvoiceItemResponse {
   tariffUnitPrice?: number | null;
   /** Why the price-list price was overridden, as typed. */
   overrideReason?: string | null;
+  /** Why its quantity was last changed, as typed. */
+  quantityReason?: string | null;
   /** QA D2434: the payer's part of this line ("Part assureur"); 0 when no payer covers it. */
   payerShareAmount?: number;
   /** QA D2434: the line total less the payer's part ("Part patient"). */
