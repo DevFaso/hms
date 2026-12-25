@@ -214,7 +214,7 @@ class PrescriptionClarificationIT extends BaseIT {
         // G6: the after-commit writer ran on this thread once the request's
         // transaction committed — the row exists, addressed to the prescriber.
         List<Notification> forDoctor = notificationRepository
-            .findUnreadPrescriptionNotices(doctorUser.getUsername(), "PHARMACY_EVENT", stored.getHospital().getId());
+            .findUnreadPrescriptionNotices(doctorUser.getUsername(), doctorUser.getId(), "PHARMACY_EVENT", stored.getHospital().getId());
         assertThat(forDoctor).hasSize(1);
         assertThat(forDoctor.get(0).getSubjectId()).isEqualTo(prescription.getId());
         assertThat(forDoctor.get(0).getMessage())

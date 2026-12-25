@@ -543,7 +543,11 @@ class StaffRecordPerHospitalPostgresIT {
     }
 
     private java.util.List<UUID> shownAt(String username, UUID hospital) {
-        return notices.findUnreadPrescriptionNotices(username, "PHARMACY_EVENT", hospital).stream()
+        return shownTo(person, username, hospital);
+    }
+
+    private java.util.List<UUID> shownTo(UUID account, String username, UUID hospital) {
+        return notices.findUnreadPrescriptionNotices(username, account, "PHARMACY_EVENT", hospital).stream()
             .map(com.example.hms.model.Notification::getId).toList();
     }
 
@@ -558,24 +562,24 @@ class StaffRecordPerHospitalPostgresIT {
         notice(username, null);
         notice("somebody-else", here);
 
-        assertThat(shownAt(username, hospitalA)).as("nothing says which hospital the old one is of").containsExactly(ofA);
+        assertThat(shownAt(username, hospitalA)).containsExactly(ofA);
         assertThat(shownAt(username, hospitalB)).containsExactly(ofB);
         assertThat(shownAt(username, hospital())).isEmpty();
     }
 
     @Test
-    @DisplayName("review of #1807: a notice written before it named its prescription stays shown to who prescribes at one "
-        + "hospital only")
-    void anOldPharmacyNoticeOfAOneHospitalPrescriber() {
+    @DisplayName("review of #1820: a notice is its prescriber's: not of whoever has taken their login since, and one that "
+        + "names no prescription is in the bell alone")
+    void aPharmacyNoticeIsItsPrescribers() {
         String username = users.findById(person).orElseThrow().getUsername();
-        plant("clinical", "prescriptions", java.util.Map.of("staff_id", atA, "hospital_id", hospitalA));
-        UUID old = notice(username, null);
+        UUID theirs = notice(username, plant("clinical", "prescriptions", java.util.Map.of("staff_id", atA, "hospital_id", hospitalA)));
+        notice(username, null);
+        UUID newcomer = account();
+        plant("clinical", "prescriptions", java.util.Map.of("staff_id", record(newcomer, hospitalA, "LIC-N" + tag(newcomer), 1),
+            "hospital_id", hospitalA));
 
-        assertThat(shownAt(username, hospitalA)).containsExactly(old);
-        String nothingPrescribed = "sans-ordonnance";
-        notice(nothingPrescribed, null);
-        assertThat(shownAt(nothingPrescribed, hospitalA)).as("nothing says it is of here").isEmpty();
-        assertThat(shownAt(username, hospitalB)).as("their only prescriptions are at A").isEmpty();
+        assertThat(shownAt(username, hospitalA)).containsExactly(theirs);
+        assertThat(shownTo(newcomer, username, hospitalA)).as("the login is theirs now, the notice is not").isEmpty();
     }
 
     @Autowired private StaffShiftRepository shifts;

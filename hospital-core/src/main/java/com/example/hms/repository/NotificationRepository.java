@@ -45,24 +45,20 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
     long countByRecipientUsernameAndReadFalse(String recipientUsername);
 
     /**
-     * A prescriber's unread notices of one type about their prescriptions AT {@code hospitalId}, newest first — the
-     * clinical inbox's pharmacy section (gap G6). Review of #1807: read by account alone, they showed the patients and
-     * medicines of another hospital. A notice names its prescription; one written before that names none, and is this
-     * hospital's only when every prescription of theirs is of it; otherwise it is in their bell alone.
+     * A person's unread notices of one type about THEIR prescriptions at {@code hospitalId}, newest first — the clinical
+     * inbox's pharmacy section (gap G6). Reviews of #1807 and #1820: read by login alone, they showed the patients and
+     * medicines of another hospital, or of whoever held that login before. A notice names its prescription; one written
+     * before that says neither whose nor where, and is in the bell alone.
      */
     @Query("""
         SELECT n FROM Notification n
          WHERE n.recipientUsername = :username AND n.type = :type AND n.read = false
-           AND (EXISTS (SELECT p.id FROM Prescription p WHERE p.id = n.subjectId AND p.hospital.id = :hospitalId)
-             OR (n.subjectId IS NULL
-                  AND EXISTS (SELECT m.id FROM Prescription m
-                       WHERE m.staff.user.username = :username AND m.hospital.id = :hospitalId)
-                  AND NOT EXISTS (SELECT o.id FROM Prescription o
-                  WHERE o.staff.user.username = :username AND o.hospital.id <> :hospitalId)))
+           AND EXISTS (SELECT p.id FROM Prescription p
+                WHERE p.id = n.subjectId AND p.hospital.id = :hospitalId AND p.staff.user.id = :userId)
          ORDER BY n.createdAt DESC
         """)
-    List<Notification> findUnreadPrescriptionNotices(@Param("username") String username, @Param("type") String type,
-                                                     @Param("hospitalId") UUID hospitalId);
+    List<Notification> findUnreadPrescriptionNotices(@Param("username") String username, @Param("userId") UUID userId,
+                                                     @Param("type") String type, @Param("hospitalId") UUID hospitalId);
 
     long countByReadFalseAndCreatedAtBefore(LocalDateTime timestamp);
 }
