@@ -311,5 +311,124 @@ describe('SessionScopeService', () => {
 
       expect(roleContext.hospitalChoices()).toEqual(names);
     });
+
+    // Review of #1837: an SSO user who switched hospital was sent back to the picker on every
+    // reload. Only the server's answer may forget a choice; a stand-in profile never does.
+    describe('a stand-in profile never forgets the choice (review of #1837)', () => {
+      const answer = () => bootstrap({ permittedHospitalIds: [h1, h2], workHospitals: names });
+      /** What OidcAuthService stores on every reload: the claims, with no hospital list. */
+      const claimsOnly = (): LoginUserProfile => ({
+        id: 'sub-1',
+        username: 'nurse.one',
+        email: 'nurse@example.test',
+        roles: ['ROLE_NURSE'],
+        active: true,
+        primaryHospitalId: h1,
+      });
+      const standIns: Record<string, () => LoginUserProfile | null> = {
+        'the claims-only profile of an SSO reload': claimsOnly,
+        'a claims-only profile naming no hospital': () => ({
+          ...claimsOnly(),
+          primaryHospitalId: undefined,
+        }),
+        'no stored profile at all': () => null,
+        'a stored profile with an empty list': () => ({ ...claimsOnly(), hospitalIds: [] }),
+      };
+
+      for (const [label, standIn] of Object.entries(standIns)) {
+        it(`${label}: the reload stays at the chosen hospital, before and after the answer`, () => {
+          service.applyBootstrap(answer());
+          roleContext.chooseHospital(h2);
+
+          stored = standIn();
+          service.applyStoredProfile();
+
+          expect(roleContext.chosenHospitalId).withContext('the choice is kept').toBe(h2);
+          expect(sessionStorage.getItem('hms.chosenHospital')).toBe(h2);
+          expect(roleContext.activeHospitalId).withContext('and acted at').toBe(h2);
+
+          service.applyBootstrap(answer());
+
+          expect(roleContext.activeHospitalId).toBe(h2);
+          expect(roleContext.hospitalChoicePending()).withContext('no picker again').toBeFalse();
+        });
+      }
+
+      it('the server cannot be asked: the fallback keeps the choice', () => {
+        service.applyBootstrap(answer());
+        roleContext.chooseHospital(h2);
+        stored = claimsOnly();
+        auth.sessionBootstrap.and.returnValue(throwError(() => new Error('offline')));
+
+        service.hydrate().subscribe();
+
+        expect(roleContext.chosenHospitalId).toBe(h2);
+        expect(roleContext.activeHospitalId).toBe(h2);
+      });
+
+      it('a stand-in that lists hospitals, and not the chosen one, keeps the choice without acting at it', () => {
+        service.applyBootstrap(answer());
+        roleContext.chooseHospital(h2);
+
+        stored = { ...claimsOnly(), hospitalIds: [h1] };
+        service.applyStoredProfile();
+
+        expect(roleContext.chosenHospitalId).withContext('not the stand-in’s to forget').toBe(h2);
+        expect(roleContext.activeHospitalId).withContext('not acted at meanwhile').toBe(h1);
+
+        service.applyBootstrap(answer());
+        expect(roleContext.activeHospitalId).withContext('the server lists it').toBe(h2);
+      });
+
+      it('the server’s answer still forgets a choice it no longer lists, after a stand-in too', () => {
+        service.applyBootstrap(answer());
+        roleContext.chooseHospital(h2);
+        stored = claimsOnly();
+        service.applyStoredProfile();
+
+        service.applyBootstrap(
+          bootstrap({ permittedHospitalIds: [h1], workHospitals: [names[0]] }),
+        );
+
+        expect(roleContext.chosenHospitalId).toBeNull();
+        expect(roleContext.activeHospitalId).toBe(h1);
+      });
+
+      it('a sign-in response that does not list the choice forgets it (authoritative by default)', () => {
+        service.applyBootstrap(answer());
+        roleContext.chooseHospital(h2);
+
+        service.applyScope([h1], h1);
+
+        expect(roleContext.chosenHospitalId).toBeNull();
+        expect(roleContext.activeHospitalId).toBe(h1);
+      });
+
+      it('an emptied session (a support session starting) acts at no hospital, chosen or not', () => {
+        service.applyBootstrap(answer());
+        roleContext.chooseHospital(h2);
+
+        service.applyScope([], null);
+
+        expect(roleContext.chosenHospitalId).toBeNull();
+        expect(roleContext.activeHospitalId).toBeNull();
+      });
+
+      it('another person on screen (sign-out, a support session started or stopped) starts with no choice', () => {
+        const sessionEnd = TestBed.inject(SessionEndService);
+        for (const end of [() => sessionEnd.end(), () => sessionEnd.changeIdentity()]) {
+          service.applyBootstrap(answer());
+          roleContext.chooseHospital(h2);
+
+          end();
+          stored = claimsOnly();
+          service.applyStoredProfile();
+
+          expect(roleContext.chosenHospitalId).toBeNull();
+          expect(sessionStorage.getItem('hms.chosenHospital')).toBeNull();
+          expect(roleContext.activeHospitalId).withContext('the stand-in’s own hospital').toBe(h1);
+        }
+      });
+    });
   });
 });

@@ -33,6 +33,12 @@ export class SessionScopeService {
   private readonly roleContext = inject(RoleContextService);
   private readonly sessionEnd = inject(SessionEndService);
 
+  constructor() {
+    // QA r118 (Y-1): the chosen hospital is one person's. A sign-out, or a support session
+    // starting or stopping, puts somebody else on screen: their scope starts with no choice.
+    this.sessionEnd.identityEnded$.subscribe(() => this.roleContext.forgetChosenHospital());
+  }
+
   /**
    * Ask the server and apply what it says. When it cannot be asked the stored
    * profile stands in and the stream emits null, so callers can fall back to a
@@ -145,7 +151,9 @@ export class SessionScopeService {
     this.roleContext.setWorkHospitals(
       (profile?.workHospitals ?? []).filter((h) => permitted.includes(h.id)),
     );
-    this.applyScope(permitted, profile?.primaryHospitalId ?? null);
+    // Review of #1837: a stand-in, not an answer. The profile may be claims only (an SSO
+    // reload: no hospital list at all) or simply older than the choice.
+    this.applyScope(permitted, profile?.primaryHospitalId ?? null, 'provisional');
     this.roleContext.markSuperAdminGlobalDefaults();
   }
 
@@ -192,17 +200,35 @@ export class SessionScopeService {
    * their first hospital); the only permitted hospital; the primary when it is
    * permitted (or nothing is listed); the current active hospital when still
    * permitted; the first permitted; none.
+   *
+   * `answer` says who is speaking (review of #1837). `authoritative`: the
+   * server just stated the scope (the session bootstrap, a sign-in or MFA
+   * response) or the session is being emptied on purpose; only then is a
+   * choice the list does not carry forgotten. `provisional`: a stand-in until
+   * the server answers (the stored profile, or an SSO reload's claims-only
+   * profile, which carries no hospital list). A stand-in never forgets the
+   * choice: an SSO user who switched hospital was sent back to the picker on
+   * every reload. While the stand-in lists nothing the choice stays the
+   * acting hospital (the server refuses it if it is no longer assigned, and
+   * the refusal forgets it); when it lists hospitals and not this one, the
+   * choice is kept but not acted at until the server has spoken.
    */
-  applyScope(permitted: string[], primary: string | null): void {
+  applyScope(
+    permitted: string[],
+    primary: string | null,
+    answer: 'authoritative' | 'provisional' = 'authoritative',
+  ): void {
     this.roleContext.setPermittedHospitalIds(permitted);
     const current = this.roleContext.activeHospitalId;
     const chosen = this.roleContext.chosenHospitalId;
-    if (chosen && !permitted.includes(chosen)) {
+    const listed = !!chosen && permitted.includes(chosen);
+    if (chosen && !listed && answer === 'authoritative') {
       // Not this session's any more (a role ended, another person in the tab).
       this.roleContext.forgetChosenHospital();
     }
+    const scopeUnknown = answer === 'provisional' && permitted.length === 0;
     let active: string | null;
-    if (chosen && permitted.includes(chosen)) {
+    if (chosen && (listed || scopeUnknown)) {
       active = chosen;
     } else if (permitted.length === 1) {
       active = permitted[0];
