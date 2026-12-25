@@ -151,6 +151,23 @@ public class PharmacySale extends BaseEntity {
     @Column(name = "cash_session_id")
     private java.util.UUID cashSessionId;
 
+    /**
+     * QA r117 (V779): the paper prescription the sale was made against, as the seller read it: who prescribed.
+     * Required when a line is a prescription-only medicine; null on a sale with none stated.
+     */
+    @Size(max = 200)
+    @Column(name = "paper_prescriber_name", length = 200)
+    private String paperPrescriberName;
+
+    /** QA r117 (V779): the date written on the paper prescription. */
+    @Column(name = "paper_prescription_date")
+    private java.time.LocalDate paperPrescriptionDate;
+
+    /** QA r117 (V779): the prescriber's facility or licence number, when the prescription shows one. */
+    @Size(max = 120)
+    @Column(name = "paper_prescriber_reference", length = 120)
+    private String paperPrescriberReference;
+
     @OneToMany(mappedBy = "sale", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @Builder.Default
     private List<SaleLine> lines = new ArrayList<>();

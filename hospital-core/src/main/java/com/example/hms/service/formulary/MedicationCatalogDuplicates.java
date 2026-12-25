@@ -72,7 +72,7 @@ public class MedicationCatalogDuplicates {
                 : catalogue.identityOfEntriesVisibleAt(hospitalId)) {
             FormularySnapshot identity = new FormularySnapshot((String) row[1], null, null, null, (String) row[2],
                 (String) row[3], (String) row[4], null, null, null, false, Boolean.TRUE.equals(row[5]), null, false,
-                null, null);
+                null, null, null);
             entries.add(new Entry((UUID) row[0], null, identity, Keys.of(identity),
                 Boolean.TRUE.equals(row[5]) ? "IN_CATALOGUE" : "WITHDRAWN", row[6] == null, null, null));
         }

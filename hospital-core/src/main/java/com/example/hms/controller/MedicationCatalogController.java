@@ -107,7 +107,7 @@ public class MedicationCatalogController {
             @RequestParam(required = false) MedicationCatalogScope scope) {
         com.example.hms.model.medication.FormularySnapshot proposed =
             new com.example.hms.model.medication.FormularySnapshot(nameFr, null, null, null, form, strength,
-                strengthUnit, null, null, null, false, true, null, false, null, null);
+                strengthUnit, null, null, null, false, true, null, false, null, null, null);
         return ResponseEntity.ok(versionService.similarEntries(proposed, excludeId, scope));
     }
 
@@ -179,8 +179,14 @@ public class MedicationCatalogController {
             @RequestParam(required = false) UUID hospitalId,
             // QA r82 D5152: NATIONAL lists the national list only, HOSPITAL the hospitals' own entries only.
             @RequestParam(required = false) MedicationCatalogScope owner,
+            // QA r117: UNCLASSIFIED lists the entries nobody classified yet, within the owner filter when one is set.
+            @RequestParam(required = false) com.example.hms.enums.MedicationDispensingClass dispensingClass,
             Pageable pageable,
             Authentication auth) {
+        if (dispensingClass != null) {
+            return ResponseEntity.ok(catalogService.listByDispensingClass(resolveCatalogScope(auth, hospitalId),
+                dispensingClass, owner, null, pageable));
+        }
         return ResponseEntity.ok(catalogService.listByHospital(resolveCatalogScope(auth, hospitalId), owner,
             pageable));
     }
@@ -193,8 +199,14 @@ public class MedicationCatalogController {
             @RequestParam(required = false) UUID hospitalId,
             @RequestParam String q,
             @RequestParam(required = false) MedicationCatalogScope owner,
+            // Review of #1812: the « unclassified only » filter and the search box narrow together.
+            @RequestParam(required = false) com.example.hms.enums.MedicationDispensingClass dispensingClass,
             Pageable pageable,
             Authentication auth) {
+        if (dispensingClass != null) {
+            return ResponseEntity.ok(catalogService.listByDispensingClass(resolveCatalogScope(auth, hospitalId),
+                dispensingClass, owner, q, pageable));
+        }
         // QA D922: the hospital is the caller's acting scope, as on list. The
         // portal never sent hospitalId, so every search answered 400 (the
         // catalogue page's search box and the prescribing form's picker), and

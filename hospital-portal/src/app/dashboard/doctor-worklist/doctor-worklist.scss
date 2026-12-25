@@ -8,22 +8,15 @@
   overflow: hidden;
 }
 
+// r117 (style budget: this sheet carries dashboard.scss, 50 kB allowed): for the .card-* classes,
+// what dashboard.scss already says with the same values is not said again here (the layout of
+// .card-head and .card-title-group, the icon's size, the title's margin, the link's underline).
+// The .wl-* lines taken out with them were not such duplicates: they restated a browser default.
 .card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 20px;
   border-bottom: 1px solid #e2e8f0;
 }
 
-.card-title-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .card-title-icon {
-  font-size: 20px;
   color: var(--primary);
 }
 
@@ -31,7 +24,6 @@
   font-size: 15px;
   font-weight: 600;
   color: #0f172a;
-  margin: 0;
 }
 
 .count-badge {
@@ -47,7 +39,6 @@
   font-size: 13px;
   font-weight: 500;
   color: var(--primary);
-  text-decoration: none;
   &:hover {
     text-decoration: underline;
   }
@@ -131,8 +122,13 @@
 
 .wl-row {
   display: flex;
+  // QA r117: at 1280 px the worklist column is narrower than one row (patient, room, complaint,
+  // status, wait, alerts and up to five actions), and the card clips what runs past it: the last
+  // actions were cut off. The row wraps at every width, so the actions drop to a second line,
+  // still right-aligned, instead of leaving the card.
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
   padding: 12px 20px;
   border-bottom: 1px solid #f1f5f9;
   border-left: 3px solid transparent;
@@ -172,6 +168,8 @@
   color: inherit;
   text-align: start;
   cursor: pointer;
+  // r117: a patient alone on a line, and wider than the card, wraps inside the card.
+  min-width: 0;
 }
 
 .wl-avatar {
@@ -355,7 +353,6 @@
   }
 
   .wl-row {
-    flex-wrap: wrap;
     gap: 8px;
   }
 }

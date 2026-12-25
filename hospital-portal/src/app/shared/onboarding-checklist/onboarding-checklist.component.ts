@@ -38,6 +38,8 @@ export const ONBOARDING_STEP_ROUTES: Readonly<Record<OnboardingStep, string>> = 
   PAYERS: '/billing/organismes',
   // V356: « Règles cliniques et validation », where the admin records each sign-off.
   CLINICAL_RULES: '/clinical-rules',
+  // QA r117: the catalogue, where each medicine is classified (filter « non classé »).
+  MEDICINE_CLASSES: '/medication-catalog',
 };
 
 interface ChecklistRow {

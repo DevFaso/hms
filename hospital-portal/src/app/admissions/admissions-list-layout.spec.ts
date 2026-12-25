@@ -20,10 +20,13 @@ import { PrescriptionService } from '../services/prescription.service';
 import { StaffService } from '../services/staff.service';
 import { roleContextStub } from '../testing/role-context.stub';
 import {
+  Font,
   FONTS,
   leastWidth,
   listLayoutProblems,
+  partedUnits,
   showInScreen,
+  splitWords,
   useFont,
 } from '../testing/list-layout';
 import { closeScreens, openScreen } from '../testing/screen-frame';
@@ -84,6 +87,17 @@ const MAX_ROW_ACTIONS = 6;
  * pinned « Actions » column covered « Statut » (and the date). Measured as the browser lays it
  * out, in a screen of the reported width (testing/screen-frame.ts).
  */
+/**
+ * Since QA r117 a word is never cut to make a list fit (« Paracétamo / l 500 mg »), so the room a
+ * list needs follows the width of its words. Where that is more than the screen leaves, the list
+ * scrolls sideways under its pinned last column, its words whole. These are the widths, by font,
+ * where that is known and accepted; everywhere else the list must fit.
+ */
+const SCROLLS: Readonly<Record<Font, readonly number[]>> = {
+  'the page font': [],
+  'a wider font': [1024],
+};
+
 describe('admissions list: « Statut » is never under « Actions » (QA r117 defect 5)', () => {
   let fixture: ComponentFixture<AdmissionsComponent>;
   let host: HTMLElement;
@@ -158,14 +172,24 @@ describe('admissions list: « Statut » is never under « Actions » (QA r117 de
         const open = table.querySelector<HTMLTableRowElement>('tbody tr.data-row')!;
         expect(open.querySelectorAll('.action-group button').length).toBe(MAX_ROW_ACTIONS);
 
-        // The list's least width is under its box whatever the font: the room comes from the
-        // data columns' floors, in pixels.
-        const least = leastWidth(scroller);
-        expect(least)
-          .withContext('least width of the list')
-          .toBeLessThanOrEqual(scroller.clientWidth);
-        expect(listLayoutProblems(scroller)).toEqual([]);
-        expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth + 1);
+        // QA r117: no word is cut over two lines and no number has left its unit, in any font.
+        expect(splitWords(scroller.querySelector('tbody')!)).toEqual([]);
+        expect(partedUnits(scroller)).toEqual([]);
+        // « Modéré » (QA r117: « Modéré / e » at 1280 and 1366 px) is on one line.
+        const acuity = Array.from(table.querySelectorAll<HTMLElement>('.acuity-cell')).map(
+          (cell) => cell.textContent?.trim() ?? '',
+        );
+        expect(acuity.some((label) => label.includes('Modéré')))
+          .withContext(acuity.join(' | '))
+          .toBeTrue();
+
+        if (!SCROLLS[font].includes(screen)) {
+          expect(leastWidth(scroller))
+            .withContext('least width of the list')
+            .toBeLessThanOrEqual(scroller.clientWidth);
+          expect(listLayoutProblems(scroller)).toEqual([]);
+          expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth + 1);
+        }
 
         const status = open.querySelector<HTMLElement>('.status-badge')!;
         expect(status.textContent?.trim()).toBe('Actif');

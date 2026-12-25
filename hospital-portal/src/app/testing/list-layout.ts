@@ -16,6 +16,9 @@ export const PAGE_WIDTH: Readonly<Record<number, number>> = {
   1366: 985,
   1440: 1059,
   1536: 1155,
+  1600: 1219,
+  1680: 1299,
+  1760: 1379,
   1920: 1539,
 };
 
@@ -49,11 +52,25 @@ export async function showInScreen(host: HTMLElement, screen: number): Promise<D
 export const FONTS = ['the page font', 'a wider font'] as const;
 export type Font = (typeof FONTS)[number];
 
-/** Widens the text of `doc` for the « wider font » pass; nothing for the page font. */
+/**
+ * Sets the width of the text of `doc`.
+ *
+ * « The page font » is Inter, which the portal loads from the network and a spec does not: a
+ * spec's text is in the fallback font of the machine it runs on (narrower than Inter on
+ * Windows, wider on Linux). Since QA r117 a word is never cut to make a list fit
+ * (`desktop-fit.absorb`), so whether a list fits follows the width of its words: the page-font
+ * pass spaces the glyphs so that a sample of the lists' own words is as wide as it is in Inter
+ * ({@link PAGE_FONT_SAMPLE_WIDTH}), on every machine. « A wider font » is a fifth of an em per
+ * glyph on top of the machine's font, as before.
+ */
 export function useFont(doc: Document, font: Font): void {
-  if (font === 'the page font') return;
   const style = doc.createElement('style');
-  style.textContent = '* { letter-spacing: 0.2em !important; }';
+  if (font === 'the page font') {
+    const spacing = (PAGE_FONT_SAMPLE_WIDTH - fontSampleWidth(doc)) / (FONT_SAMPLE.length * 16);
+    style.textContent = `* { letter-spacing: ${Math.round(spacing * 10000) / 10000}em !important; }`;
+  } else {
+    style.textContent = '* { letter-spacing: 0.2em !important; }';
+  }
   doc.head.appendChild(style);
 }
 
@@ -118,6 +135,76 @@ export function brokenPieces(cell: Element): string[] {
       return new Set(tops).size > 1;
     })
     .map((node) => (node.textContent ?? '').trim());
+}
+
+const FONT_SAMPLE = 'Paracétamol Amoxicilline Partiellement payée Établissement 0123456789';
+/** The width of {@link FONT_SAMPLE} at 16 px in Inter, the page's font (measured in the app). */
+const PAGE_FONT_SAMPLE_WIDTH = 552.7;
+
+/** The width of {@link FONT_SAMPLE} at 16 px in the font the specs run in, in `doc`. */
+function fontSampleWidth(doc: Document): number {
+  const probe = doc.createElement('span');
+  probe.textContent = FONT_SAMPLE;
+  probe.style.cssText =
+    'position:absolute;visibility:hidden;white-space:nowrap;font-size:16px;letter-spacing:0';
+  doc.body.appendChild(probe);
+  const width = probe.getBoundingClientRect().width;
+  probe.remove();
+  return width;
+}
+
+/**
+ * QA r117 (dev, 1440 px): « Paracétamo / l 500 mg ». The words under `root` that are cut over
+ * two lines, each as `« start | rest »`. A word is a run of text between spaces (ordinary or
+ * no-break) and zero-width break opportunities; a line may end after a hyphen or a slash, so
+ * the pieces on each side of those are looked at one by one. Asked of the rendered text
+ * itself (one rectangle per line a piece takes), whatever the font. Text hidden by a line
+ * clamp or `display: none` has no rectangle and is not looked at.
+ */
+export function splitWords(root: Element): string[] {
+  const doc = root.ownerDocument;
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const split: string[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    // An icon is a ligature name, not text; a reference is one token that may take two lines
+    // (`desktop-fit.absorb-token`: the cell says so with `data-token`).
+    if (node.parentElement?.closest('.material-symbols-outlined, [data-token]')) continue;
+    const text = node.textContent ?? '';
+    // A piece ends at a space, a zero-width break, or just after « - » or « / ».
+    for (const match of text.matchAll(/[^\s\u00a0\u200b/-]+[/-]*|[/-]+/g)) {
+      const range = doc.createRange();
+      range.setStart(node, match.index);
+      range.setEnd(node, match.index + match[0].length);
+      const tops = Array.from(range.getClientRects())
+        .filter((rect) => rect.width > 0)
+        .map((rect) => Math.round(rect.top));
+      if (new Set(tops).size > 1) split.push(`« ${match[0]} » in « ${text.trim().slice(0, 40)} »`);
+    }
+  }
+  return split;
+}
+
+/**
+ * A number and its unit that are on two lines (« 500 » / « mg »), in the text under `root`.
+ * The unit follows its number after a no-break space (shared/pipes/medicine-wrap.pipe.ts).
+ */
+export function partedUnits(root: Element): string[] {
+  const doc = root.ownerDocument;
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const parted: string[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.textContent ?? '';
+    for (const match of text.matchAll(/\d[\d\u00a0]*\u00a0[^\s\u200b/]+/g)) {
+      const range = doc.createRange();
+      range.setStart(node, match.index);
+      range.setEnd(node, match.index + match[0].length);
+      const tops = Array.from(range.getClientRects())
+        .filter((rect) => rect.width > 0)
+        .map((rect) => Math.round(rect.top));
+      if (new Set(tops).size > 1) parted.push(match[0]);
+    }
+  }
+  return parted;
 }
 
 /**

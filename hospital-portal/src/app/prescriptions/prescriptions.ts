@@ -85,6 +85,7 @@ import { ListEscapeDirective, stopEscapeAtOpenList } from '../shared/a11y/list-e
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
 import { MedicationRoutePipe } from '../shared/pipes/medication-route.pipe';
+import { MedicineWrapPipe } from '../shared/pipes/medicine-wrap.pipe';
 import { PartnerSmsConsentComponent } from '../shared/partner-sms-consent/partner-sms-consent.component';
 import {
   PartnerSmsConsentForm,
@@ -292,6 +293,7 @@ const RX_DURATION_IDS = ['rx-duration', 'rx-duration-unit'];
     RangePagerComponent,
     CountUnitPipe,
     MedicationRoutePipe,
+    MedicineWrapPipe,
     PartnerSmsConsentComponent,
   ],
   templateUrl: './prescriptions.html',
