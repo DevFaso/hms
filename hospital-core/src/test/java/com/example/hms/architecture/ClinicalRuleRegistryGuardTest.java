@@ -216,7 +216,9 @@ class ClinicalRuleRegistryGuardTest {
      */
     private static final Map<ClinicalRuleSetKey, String> VERSION_OF_THE_LAST_CHANGE = Map.of(
         // QA R117-J-10: an order still waiting for its medicine is treatment only once some was handed over.
-        ClinicalRuleSetKey.MALARIA_FEVER_WORKUP, "2026-12-24.1");
+        ClinicalRuleSetKey.MALARIA_FEVER_WORKUP, "2026-12-24.1",
+        // Owner decision 2026-12-24: the strength conflict also asks at the bedside (the nurse's acknowledgement).
+        ClinicalRuleSetKey.ORDERED_STRENGTH_AGREEMENT, "2026-12-24.2");
 
     @Test
     @DisplayName("a rule set whose behaviour changed carries the version of that change, not the one before")

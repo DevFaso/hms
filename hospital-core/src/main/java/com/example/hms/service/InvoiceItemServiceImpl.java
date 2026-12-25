@@ -106,7 +106,8 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         requireLineTotalInRange(dto.getUnitPrice(), dto.getQuantity());
         BillingInvoice invoice = invoiceToWrite(dto.getBillingInvoiceId(), BILLING_INVOICE_NOT_FOUND_KEY,
             dto.getBillingInvoiceId());
-        com.example.hms.service.billing.InvoiceState.requireSeen(dto.getSeenState(), invoice, coverageService);
+        com.example.hms.service.billing.InvoiceState.requireSeen(dto.getSeenState(),
+            () -> com.example.hms.service.billing.InvoiceState.ofDraft(invoice, coverageService));
         UserRoleHospitalAssignment assignment = resolveAssignment(dto.getAssignmentId(), invoice);
         Treatment related = resolveRelatedService(dto.getRelatedServiceId(), invoice);
 

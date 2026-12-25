@@ -54,6 +54,16 @@ public class MarVerificationResponseDTO implements com.example.hms.payload.dto.p
      */
     private com.example.hms.payload.dto.prescription.AllergyReviewStateDTO allergyReview;
 
+    /**
+     * Owner decision 2026-12-24: true when the order's name states another strength than its catalogue item;
+     * {@link #strengthInName} and {@link #strengthOfCatalogItem} then say both, in the reader's language. A GIVEN
+     * dose of such an order needs the nurse's documented reason and the strength given. A controlled or co-signed
+     * order is asked the same, and still waits for a pharmacist's verification, which the conflict prevents.
+     */
+    private boolean strengthConflict;
+    private String strengthInName;
+    private String strengthOfCatalogItem;
+
     @Override
     public void setAllergyCards(List<com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard> cards) {
         this.cdsAdvisories = cards;

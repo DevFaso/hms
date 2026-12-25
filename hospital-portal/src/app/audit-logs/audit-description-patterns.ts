@@ -1965,6 +1965,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Strength stated by the name and by the catalogue item reconciled$/,
   },
   {
+    // A dose given on the nurse's reason although the order's name and item state two strengths.
+    key: 'AUDIT.DESC.MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT',
+    re: /^Dose given despite a strength conflict between the name and the catalogue item$/,
+  },
+  {
     // QA D1096: the paediatric dose review an order needed before signing.
     key: 'AUDIT.DESC.PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED',
     re: /^Paediatric dose review recorded$/,
