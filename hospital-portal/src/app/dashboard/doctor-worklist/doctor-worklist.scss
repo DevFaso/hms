@@ -178,7 +178,8 @@
   color: inherit;
   text-align: start;
   cursor: pointer;
-  // r117: the patient may shrink (a long name wraps inside it) before the row has to wrap.
+  // r117: a line of the row is filled by the unshrunk widths, so this does not delay the wrap;
+  // it lets a patient who is alone on a line, and wider than the card, wrap inside the card.
   flex: 0 1 auto;
   min-width: 0;
 }

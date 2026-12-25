@@ -49,6 +49,18 @@ const ROWS: LabResultResponse[] = [
     patientFullName: 'Awa FICTIF-R117',
     labTestName: 'Glycémie',
   }),
+  // Review of #1824: the widest row there is. A STAT result that has waited more than an hour
+  // (a chip that is a whole sentence), sent by an analyser (its message id, « Préliminaire »),
+  // with a rejected quality control holding its release.
+  result({
+    id: 'r4',
+    enteredByUserId: 'someone-else',
+    orderPriority: 'STAT',
+    createdAt: '2026-01-05T09:10:00',
+    sourceMessageControlId: 'MSG-20260105-000123',
+    observationResultStatus: 'P',
+    qcHold: { runId: 'run-1', qcLevel: 'N2', recordedAt: null, recordedBy: null, sdFlag: '1-3s' },
+  }),
 ];
 
 /**
@@ -57,7 +69,8 @@ const ROWS: LabResultResponse[] = [
  * correction » ran past the edge, and the row without buttons did not line up with the others.
  * Measured in a screen of each width (testing/screen-frame.ts), in French and in the page font.
  * (Not in the wider font of the invoice list's spec: these columns have no pixel floors yet, so
- * how little room they need still follows the reader's font; the list has 100 px to spare.)
+ * how little room they need still follows the reader's font; the list has 100 px to spare.
+ * Not at 1024 px either: the list still needs 738 px there and has ~656, see the stylesheet.)
  */
 describe('release worklist: the list fits a laptop (QA r117 RT-L 4)', () => {
   let fixture: ComponentFixture<LabReleaseWorklistComponent>;
@@ -114,6 +127,14 @@ describe('release worklist: the list fits a laptop (QA r117 RT-L 4)', () => {
       // One row offers both actions; the reader's own result says why it offers none.
       const row = (id: string) => scroller.querySelector(`[data-testid="release-row-${id}"]`)!;
       expect(rows.length).toBe(ROWS.length);
+      const overdue = row('r4');
+      expect(overdue.querySelector('[data-testid="release-stat-waiting-r4"]')?.textContent).toBe(
+        fr.LAB_RELEASE.STAT_WAITING,
+      );
+      expect(overdue.querySelector('[data-testid="release-qc-hold-r4"]')).not.toBeNull();
+      expect(overdue.querySelector('[data-testid="release-status-r4"]')?.textContent).toContain(
+        fr.LAB_RELEASE.STATUS_PRELIMINARY,
+      );
       expect(row('r1').querySelectorAll('td.actions-cell button').length).toBe(2);
       expect(row('r2').querySelector('td.actions-cell .no-action')?.textContent?.trim()).toBe(
         fr.LAB_RELEASE.SECOND_REVIEWER,

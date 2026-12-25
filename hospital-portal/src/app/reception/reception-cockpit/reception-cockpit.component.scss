@@ -534,16 +534,14 @@
 /* QA r117: the eight worklists of the desk on a laptop. On one line they need more than the
    ~850 px a 1280 px screen leaves (« À réaffecter » and « Nouveau-nés à enregistrer » were out
    of view there, the last one at 1366 px too) and a thin scrollbar was the only sign of them.
-   From a tablet up the bar wraps onto a second line, so every worklist is in view and under the
-   Tab key without scrolling. A phone keeps the one-line bar that scrolls in place with its
-   fading edge (styles.scss, D4085): eight tabs would take five lines there. */
-@media (min-width: 641px) {
-  .tab-bar {
-    flex-wrap: wrap;
-    overflow-x: visible;
-    overflow-y: visible;
-    row-gap: 8px;
-  }
+   The bar wraps onto a second line at every width, so every worklist is in view and under the
+   Tab key without scrolling. (Up to 768 px every tab bar already wrapped: _page-common.scss,
+   r104. This is the same rule for the desk's bar on a tablet, a laptop and a desktop.) */
+.tab-bar {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  overflow-y: visible;
+  row-gap: 8px;
 }
 .filter-bar {
   padding: 18px 22px;

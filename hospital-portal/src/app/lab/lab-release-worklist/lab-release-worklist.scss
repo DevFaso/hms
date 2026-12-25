@@ -455,7 +455,10 @@
   /* QA r117: no floor. The list kept 60rem (960 px) at every desktop width, more than the ~850 px
      a 1280 px screen leaves it (and the ~935 px of a 1366 px one): it scrolled sideways, the
      pinned « Actions » column sat over the result date and « Renvoyer pour correction » was cut.
-     The columns wrap instead (rules below), so the list fits its box; under 1024 px it is cards. */
+     The columns wrap instead (rules below), so the list fits its box from a 1280 px screen up
+     (it needs 738 px at its widest row; 841 are left at 1280). Not yet on a 1024-class laptop:
+     a 1024 px screen leaves the list ~656 px, so there, and until the screen leaves it 738 px,
+     it still scrolls under its pinned last column (by 82 px at most). Under 1024 px it is cards. */
   min-width: 0;
 
   /* D4162 (e): a word is never broken inside a header or a chip; a long value breaks only when it
@@ -477,6 +480,15 @@
   .qc-hold-tag {
     white-space: nowrap;
     overflow-wrap: normal;
+  }
+
+  /* QA r117 (review of #1824): one chip is a sentence (« STAT en attente depuis plus d'une heure
+     (seuil provisoire) », 328 px on one line). Kept on one line it set the width of « Analyse »,
+     and a list with one overdue STAT result scrolled under « Actions » again. It wraps at its
+     spaces, as a block of its own under the test's name; the short chips stay on one line. */
+  .priority-badge.priority-notice {
+    white-space: normal;
+    border-radius: 10px;
   }
 
   th:last-child,
@@ -513,8 +525,9 @@
   /* On a laptop (1280 to 1440 px wide screens, and 1536) the cells sit closer and a header of
      two words takes two lines; a header word and a chip are still never broken (D4162 e). A
      patient's name, a test's name and an order number may break inside a word, but only when
-     the list would otherwise not fit (a wider font than the page's): measured in French, the
-     list needs 740 px of the 841 a 1280 px screen leaves, so in the page font nothing breaks. */
+     the list would otherwise not fit (a wider font than the page's, or a 1024-class laptop):
+     measured in French, the list needs 738 px of the 841 a 1280 px screen leaves, so there
+     nothing breaks in the page font. */
   @media (min-width: 1024px) and (max-width: 1599px) {
     th,
     td {
