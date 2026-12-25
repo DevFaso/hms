@@ -1351,6 +1351,9 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         if (cancelling) {
             coverageService.cancelWithInvoice(invoice, roleValidator.getCurrentUserId());
         } else if (issuing) {
+            // Review of #1829: a draft holds no insurer share. One left on it (put back to DRAFT by a race fixed since)
+            // is cancelled and computed again: standing, it differed from the screen and refused every issue.
+            coverageService.cancelWithInvoice(invoice, roleValidator.getCurrentUserId());
             coverageService.applyAtIssue(invoice, roleValidator.getCurrentUserId());
             invoice.setStatus(com.example.hms.utility.InvoiceBalance.settledStatusOf(invoice));
         }

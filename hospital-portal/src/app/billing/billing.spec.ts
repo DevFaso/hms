@@ -21,6 +21,7 @@ import {
   InvoiceItemResponse,
   InvoiceMailRecipientOptions,
   InvoicePage,
+  PaymentRow,
 } from '../services/billing.service';
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
@@ -583,6 +584,36 @@ describe('BillingComponent', () => {
       component.submitAdjustment();
       expect(billingSpy.addAdjustment).not.toHaveBeenCalled();
       expect(component.showAdjustmentForm()).toBeFalse();
+    });
+
+    it("an invoice opened over another never shows the other patient's payments, late or left there", () => {
+      const payment = { id: 'pay-1', amount: 500 } as unknown as PaymentRow;
+      const other = { ...draft, id: 'inv-2' };
+      const late = new Subject<PaymentRow[]>();
+      billingSpy.getInvoice.and.callFake((id: string) => of(id === 'inv-2' ? other : draft));
+      billingSpy.listPayments.and.returnValue(of([payment]));
+      component.viewInvoice(draft);
+      expect(component.payments().length).toBe(1);
+      billingSpy.listPayments.and.returnValue(late);
+      component.viewInvoice(other);
+      expect(component.payments()).toEqual([]);
+      billingSpy.listPayments.and.returnValue(of([]));
+      component.viewInvoice(draft);
+      late.next([payment]);
+      expect(component.payments()).toEqual([]);
+    });
+
+    it("an invoice that is now another patient's is said once, and its lines are read once", () => {
+      billingSpy.getInvoice.and.returnValue(of({ ...draft, billedTo: 'awa' }));
+      component.viewInvoice(draft);
+      const moved = { ...draft, patientId: 'binta', billedTo: 'binta', state: 'now' };
+      billingSpy.getInvoice.and.returnValue(of(moved));
+      billingSpy.getInvoiceItems.calls.reset();
+      toastSpy.error.calls.reset();
+      component.openEdit({ ...draft, billedTo: 'awa' });
+      expect(toastSpy.error).toHaveBeenCalledTimes(1);
+      expect(billingSpy.getInvoiceItems).toHaveBeenCalledTimes(1);
+      expect(component.selectedInvoice()?.billedTo).toBe('binta');
     });
 
     it('a discount form closed and opened again after another reading starts empty', () => {

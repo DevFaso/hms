@@ -911,12 +911,13 @@ export class BillingComponent implements OnInit {
           then(current);
           return;
         }
-        this.toast.error(this.translate.instant('BILLING.CHANGED_MEANWHILE'));
-        if (this.selectedInvoice()?.id === current.id) {
-          this.showOpenInvoice(current);
+        const open = this.selectedInvoice()?.id === current.id;
+        // Now another patient's bill, it says so and reads its lines itself.
+        if (!open || !this.showOpenInvoice(current)) {
+          this.toast.error(this.translate.instant('BILLING.CHANGED_MEANWHILE'));
           this.loadItems(current.id);
-          this.loadAdjustments(current.id, current.state ?? null);
         }
+        this.loadAdjustments(current.id, current.state ?? null);
         this.invoices.update((list) => list.map((i) => (i.id === current.id ? current : i)));
         this.refreshStats();
         this.applyFilter();
@@ -1412,6 +1413,9 @@ export class BillingComponent implements OnInit {
     this.selectedInvoice.set(inv);
     this.resetNewItem();
     if (this.canEditLines(inv)) this.ensurePriceList();
+    // Review of #1829: opened over another invoice, this one never shows that patient's lines or payments meanwhile.
+    this.items.set([]);
+    this.payments.set([]);
     this.loadItems(inv.id);
     this.loadPayments(inv.id);
     this.resetAdjustment();
@@ -1422,17 +1426,18 @@ export class BillingComponent implements OnInit {
 
   /**
    * The open invoice as it was just read. Review of #1823: when it is now another patient's (or visit's) bill, whatever
-   * was being typed was meant for the other one: every form closes, and the lines are read again.
+   * was being typed was meant for the other one: every form closes, and the lines are read again. True when it did.
    */
-  private showOpenInvoice(read: BillingInvoiceResponse): void {
+  private showOpenInvoice(read: BillingInvoiceResponse): boolean {
     const shown = this.selectedInvoice();
     this.selectedInvoice.set(read);
-    if (!shown || !billedToAnother(shown, read)) return;
+    if (!shown || !billedToAnother(shown, read)) return false;
     this.closeLineRows();
     this.resetNewItem();
     this.resetAdjustment();
     this.toast.error(this.translate.instant('BILLING.CHANGED_MEANWHILE'));
     this.loadItems(read.id);
+    return true;
   }
 
   /** An open line row belongs to the panel it was opened in: what was typed there never waits for another opening. */
@@ -1969,9 +1974,13 @@ export class BillingComponent implements OnInit {
 
   /* ── Payments ledger ── */
 
+  /** The read of the open invoice's payments; a later one replaces it. */
+  private paymentsRead?: Subscription;
+
   private loadPayments(invoiceId: string): void {
     if (this.selectedInvoice()?.id !== invoiceId) return;
-    this.billingService.listPayments(invoiceId).subscribe({
+    this.paymentsRead?.unsubscribe();
+    this.paymentsRead = this.billingService.listPayments(invoiceId).subscribe({
       next: (rows) => {
         if (this.selectedInvoice()?.id === invoiceId) this.payments.set(rows ?? []);
       },
