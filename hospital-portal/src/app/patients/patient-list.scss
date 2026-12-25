@@ -290,17 +290,10 @@ select {
     font-size: 0.8125rem;
   }
 }
-.data-table td.name-cell {
-  display: table-cell;
+// r117: the cell is `patient-name`; the shared flex `name-cell` is the box inside it.
+.data-table td.patient-name {
   min-width: 230px;
-  .avatar-sm {
-    display: inline-flex;
-    vertical-align: middle;
-    margin-right: 10px;
-  }
   .name-stack {
-    display: inline-flex;
-    vertical-align: middle;
     max-width: 250px;
     overflow-wrap: anywhere;
   }

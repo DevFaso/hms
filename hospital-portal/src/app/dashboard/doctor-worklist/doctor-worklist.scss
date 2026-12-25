@@ -131,8 +131,14 @@
 
 .wl-row {
   display: flex;
+  // QA r117: at 1280 px the worklist column is narrower than one row (patient, room, complaint,
+  // status, wait, alerts and up to five actions), and the card clips what runs past it: the last
+  // actions were cut off. The row wraps at every width, so the actions drop to a second line,
+  // still right-aligned, instead of leaving the card.
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
+  min-width: 0;
   padding: 12px 20px;
   border-bottom: 1px solid #f1f5f9;
   border-left: 3px solid transparent;
@@ -172,6 +178,9 @@
   color: inherit;
   text-align: start;
   cursor: pointer;
+  // r117: the patient may shrink (a long name wraps inside it) before the row has to wrap.
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .wl-avatar {
@@ -191,6 +200,7 @@
   display: flex;
   flex-direction: column;
   min-width: 120px;
+  overflow-wrap: anywhere;
 }
 
 .wl-name {
@@ -312,6 +322,8 @@
   display: flex;
   gap: 4px;
   margin-left: auto;
+  // r117: the actions never shrink or clip: when they do not fit they take the next line whole.
+  flex-shrink: 0;
 }
 
 .wl-action-btn {
@@ -355,7 +367,6 @@
   }
 
   .wl-row {
-    flex-wrap: wrap;
     gap: 8px;
   }
 }
