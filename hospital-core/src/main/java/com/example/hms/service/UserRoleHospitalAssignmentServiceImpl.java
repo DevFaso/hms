@@ -303,6 +303,17 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         this.activationDeliveryLedger = activationDeliveryLedger;
     }
 
+    /**
+     * QA r117: the boundary of the one best-effort read of the invitation's SMS step
+     * ({@link #welcomeMailQueued}). Setter-injected and optional like the ledger it reads.
+     */
+    private com.example.hms.service.support.IsolatedReads isolatedReads;
+
+    @Autowired(required = false)
+    void setIsolatedReads(com.example.hms.service.support.IsolatedReads isolatedReads) {
+        this.isolatedReads = isolatedReads;
+    }
+
     @Autowired(required = false)
     void setSmsDeliveryReceipts(com.example.hms.service.sms.SmsDeliveryReceiptService smsDeliveryReceipts) {
         this.smsDeliveryReceipts = smsDeliveryReceipts;
@@ -4156,17 +4167,21 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     /**
      * Whether the welcome mail that carries this invitation's code was accepted into the outbox,
      * as the registration recorded it (UserServiceImpl.recordWelcomeActivationDelivery). No row,
-     * or no ledger, is « not queued »: a copy never promises a mail nobody recorded. Read inside
-     * the caller's transaction, ids and stored outcomes only.
+     * or no ledger, is « not queued »: a copy never promises a mail nobody recorded. Ids and stored
+     * outcomes only. The read is best effort, in its own read-only transaction (IsolatedReads): when
+     * it fails, the copies say « not sent » and the person's SMS still goes out, instead of the whole
+     * step failing with the read. Without the helper (hand-built tests) it is read directly.
      */
     private boolean welcomeMailQueued(UUID assignmentId) {
         if (activationDeliveryLedger == null || assignmentId == null) {
             return false;
         }
-        List<com.example.hms.payload.dto.ActivationDeliveryStateDTO> rows =
-            activationDeliveryLedger.latestFor(Set.of(assignmentId)).get(assignmentId);
-        if (rows == null) {
-            return false;
+        List<com.example.hms.payload.dto.ActivationDeliveryStateDTO> rows = new ArrayList<>();
+        if (isolatedReads != null) {
+            isolatedReads.attempt("welcome mail outcome", () -> rows.addAll(
+                activationDeliveryLedger.latestFor(Set.of(assignmentId)).getOrDefault(assignmentId, List.of())));
+        } else {
+            rows.addAll(activationDeliveryLedger.latestFor(Set.of(assignmentId)).getOrDefault(assignmentId, List.of()));
         }
         for (com.example.hms.payload.dto.ActivationDeliveryStateDTO row : rows) {
             if (NotificationDeliveryStatusDTO.CHANNEL_EMAIL.equals(row.getChannel())) {

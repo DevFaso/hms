@@ -1074,6 +1074,42 @@ class UserRoleHospitalAssignmentServiceImplTest {
             any(), any(), any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
     }
 
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: welcome path, the ledger cannot be read: the person's SMS still goes and the copies say NOT sent")
+    void r117_welcomePath_ledgerReadFails_theSmsStillGoesAndTheCopiesSayNotSent() {
+        welcomeCoveredInvitation();
+        var ledger = ledger();
+        when(ledger.latestFor(any())).thenThrow(new org.springframework.dao.QueryTimeoutException("ledger"));
+        // The real helper, on a transaction manager that does nothing: it owns the failure of the read.
+        service.setIsolatedReads(new com.example.hms.service.support.IsolatedReads(
+            mock(org.springframework.transaction.PlatformTransactionManager.class)));
+        doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+            .when(smsService).sendTracked(eq("+22670123456"), anyString());
+
+        service.sendNotifications(assignment.getId(), true);
+
+        verify(ledger).latestFor(Set.of(assignment.getId()));
+        verify(smsService).sendTracked(eq("+22670123456"), anyString());
+        verify(smsService).send("+22699999999", "sms.activation.registrar.notSent");
+        verify(smsService).send("+22625300000", "sms.activation.hospital.notSent");
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117: welcome path, read through the isolated helper: a queued mail still makes the copies say by e-mail")
+    void r117_welcomePath_isolatedRead_seesTheQueuedMail() {
+        welcomeCoveredInvitation();
+        welcomeMailRecorded(com.example.hms.model.ActivationDeliveryState.OUTCOME_QUEUED);
+        service.setIsolatedReads(new com.example.hms.service.support.IsolatedReads(
+            mock(org.springframework.transaction.PlatformTransactionManager.class)));
+        doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+            .when(smsService).sendTracked(eq("+22670123456"), anyString());
+
+        service.sendNotifications(assignment.getId(), true);
+
+        verify(smsService).send("+22699999999", "sms.activation.registrar.byEmail");
+        verify(smsService).send("+22625300000", "sms.activation.hospital.byEmail");
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"QUEUED", "FAILED"})
     @org.junit.jupiter.api.DisplayName("QA r117: welcome path, SMS accepted: the copies say sent, once, whatever became of the mail")

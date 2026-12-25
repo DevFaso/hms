@@ -3152,6 +3152,39 @@ class UserServiceImplTest {
                 });
         }
 
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+        @DisplayName("QA r117: the welcome mail's after-commit step records its REAL result in the ledger, per invitation")
+        void theWelcomeCallbackRecordsTheMailResultInTheLedger(boolean queued) {
+            // The invitation's SMS step reads this row to word the registrar's and the hospital's copies.
+            var ledger = org.mockito.Mockito.mock(com.example.hms.service.activation.ActivationDeliveryLedger.class);
+            userService.setActivationDeliveryLedger(ledger);
+            stubCreation(superAdminRole);
+            UserRoleHospitalAssignment withCodes = new UserRoleHospitalAssignment();
+            withCodes.setId(UUID.randomUUID());
+            withCodes.setRole(superAdminRole);
+            withCodes.setAssignmentCode("ASSIGN-R117");
+            withCodes.setConfirmationCode("123456");
+            when(assignmentRepository.findFirstByUserIdAndHospitalIdAndRoleId(any(), any(), any()))
+                .thenReturn(Optional.of(withCodes));
+            lenient().when(assignmentLinkService.buildProfileCompletionUrl(any())).thenReturn("https://x/a");
+            if (!queued) {
+                // The mail could not be queued, on a deployment that does send mail.
+                lenient().when(emailService.deliversRealEmail()).thenReturn(true);
+                org.mockito.Mockito.doThrow(new IllegalStateException("outbox"))
+                    .when(emailService).sendAdminWelcomeEmail(any(), any(), any(), org.mockito.ArgumentMatchers.<List<EmailService.WelcomeRole>>any());
+            }
+
+            userService.createUserWithRolesAndHospital(request("ROLE_SUPER_ADMIN", "a@hospital.bf", "70202020"));
+
+            org.mockito.ArgumentCaptor<String> target = org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(ledger, times(1)).record(org.mockito.ArgumentMatchers.eq(withCodes.getId()), any(), any(),
+                org.mockito.ArgumentMatchers.eq("EMAIL"), org.mockito.ArgumentMatchers.eq(queued ? "QUEUED" : "FAILED"),
+                org.mockito.ArgumentMatchers.isNull(), target.capture());
+            // Masked: the ledger never sees the full address.
+            assertThat(target.getValue()).isNotEqualTo("a@hospital.bf").contains("*");
+        }
+
         @Test
         @DisplayName("a username already taken is retried until a free one is found")
         void generatedUsernameAvoidsCollisions() {
