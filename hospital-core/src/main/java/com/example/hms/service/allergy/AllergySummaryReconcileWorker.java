@@ -28,6 +28,8 @@ public class AllergySummaryReconcileWorker {
         IN_SYNC,
         /** The patient has no allergy row: the text is the registration's own and is left alone. */
         NO_ROWS,
+        /** The legacy import has not processed this patient's free text yet: it is not a summary, and is left alone. */
+        NOT_IMPORTED_YET,
         /** No patient with that id. */
         MISSING
     }
@@ -35,6 +37,7 @@ public class AllergySummaryReconcileWorker {
     private final PatientRepository patientRepository;
     private final PatientAllergyRepository allergyRepository;
     private final PatientAllergySummarySync summarySync;
+    private final LegacyAllergyImportLedger ledger;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Outcome reconcileOne(UUID patientId) {
@@ -48,6 +51,9 @@ public class AllergySummaryReconcileWorker {
             return Outcome.NO_ROWS;
         }
         String before = patient.getAllergies();
+        if (before != null && !before.isBlank() && !ledger.isDone(patientId)) {
+            return Outcome.NOT_IMPORTED_YET;
+        }
         String after = summarySync.refresh(patient);
         return Objects.equals(before, after) ? Outcome.IN_SYNC : Outcome.REWRITTEN;
     }

@@ -256,6 +256,11 @@ export interface PatientAllergyRequest {
    * entered in error; the allergy is then deactivated with this reason.
    */
   reason?: string;
+  /**
+   * Review of #1833: the stated intent to reactivate an inactive allergy. The server refuses
+   * `active: true` on an inactive row without it (a dialog opened before the row was deactivated).
+   */
+  reactivate?: boolean;
 }
 
 export type ProblemStatus = 'ACTIVE' | 'RESOLVED' | 'INACTIVE' | 'RECURRENCE';

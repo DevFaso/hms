@@ -3,7 +3,7 @@ import { provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { PatientChartComponent } from './patient-chart.component';
 import { PatientAllergy, PatientProblem, PatientService } from '../../services/patient.service';
@@ -287,6 +287,7 @@ describe('PatientChartComponent — allergy actions (QA D527)', () => {
     save.click();
     expect(service.updateAllergy).toHaveBeenCalledTimes(1);
     expect(sent().active).toBeTrue();
+    expect(sent().reactivate).toBeTrue();
     expect(sent().verificationStatus).toBe('CONFIRMED');
     expect(sent().reason).toBeUndefined();
     expect(success).toHaveBeenCalledWith('CHART.ALLERGY_REACTIVATED');
@@ -319,6 +320,47 @@ describe('PatientChartComponent — allergy actions (QA D527)', () => {
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="allergy-reactivate-field"]')).toBeNull();
     expect(el.querySelector('[data-testid="allergy-no-alert-al-hosp-b"]')).toBeNull();
+  });
+
+  it('review of #1833: an edit refused because the allergy was deactivated meanwhile closes the dialog and reloads', async () => {
+    const shown = { ...allergy(HOSPITAL_A), countsAsCurrent: true } as PatientAllergy;
+    const { fixture } = setup({
+      role: 'ROLE_DOCTOR',
+      hospitalId: HOSPITAL_A,
+      registrations: [{ id: 'r1', hospitalId: HOSPITAL_A, active: true }],
+      allergies: [shown],
+    });
+    const service = TestBed.inject(PatientService) as jasmine.SpyObj<PatientService>;
+    service.updateAllergy = jasmine.createSpy('updateAllergy').and.returnValue(
+      throwError(() => ({
+        status: 400,
+        error: { message: 'Désactivée entre-temps', field: 'active' },
+      })),
+    );
+    const error = (TestBed.inject(ToastService) as jasmine.SpyObj<ToastService>).error;
+    const el = fixture.nativeElement as HTMLElement;
+
+    (el.querySelector('tbody .action-link') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    // Meanwhile another clinician deactivated the row; the next read shows it.
+    service.listAllergies.and.returnValue(
+      of({ items: [{ ...shown, active: false, countsAsCurrent: false }], withheld: false }),
+    );
+    service.listAllergies.calls.reset();
+    (el.querySelector('.modal-actions .btn-primary') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const sent = service.updateAllergy.calls.mostRecent().args[2];
+    expect(sent.active).toBeTrue();
+    expect(sent.reactivate)
+      .withContext('no stated reactivation from an unticked dialog')
+      .toBeUndefined();
+    expect(error).toHaveBeenCalledWith('Désactivée entre-temps');
+    expect(fixture.componentInstance.showAllergyModal()).toBeFalse();
+    expect(service.listAllergies).toHaveBeenCalledTimes(1);
+    expect(el.querySelector(`[data-testid="allergy-no-alert-${shown.id}"]`)).not.toBeNull();
   });
 
   it('a pharmacist (who cannot read registrations) keeps the role gate alone', () => {

@@ -2085,6 +2085,14 @@ public class PatientServiceImpl implements PatientService {
             throw new FieldBusinessException("active", "patient.r25.allergyDeactivateNeedsReason");
         }
         boolean reactivated = Boolean.TRUE.equals(request.getActive()) && !allergy.isActive();
+        // Review of #1833: active:true on an inactive row is also what a dialog opened before
+        // someone else deactivated the allergy sends with an unrelated edit. Applying it would
+        // undo that deactivation and erase its reason, author and time. Reactivation is stated
+        // (reactivate:true); without it the whole edit is refused and nothing is saved, so the
+        // user sees the row as it is now.
+        if (reactivated && !Boolean.TRUE.equals(request.getReactivate())) {
+            throw new FieldBusinessException("active", "patient.r117.allergyDeactivatedMeanwhile");
+        }
         if (reactivated) {
             allergy.setDeactivationReason(null);
             allergy.setDeactivatedAt(null);

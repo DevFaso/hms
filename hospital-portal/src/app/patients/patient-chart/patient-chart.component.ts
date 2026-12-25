@@ -820,6 +820,7 @@ export class PatientChartComponent implements OnInit, OnChanges {
       onsetDate: this.allergyForm.onsetDate || undefined,
       reason: stopsCounting ? this.allergyStatusReason.trim() : undefined,
       active: this.editedAllergyInactive ? reactivates : this.allergyForm.active,
+      reactivate: reactivates ? true : undefined,
     };
     const id = this.editingAllergyId();
     const op = id
@@ -838,6 +839,14 @@ export class PatientChartComponent implements OnInit, OnChanges {
       error: (err: unknown) => {
         this.toast.error(refusalReason(err) ?? this.translate.instant('CHART.ALLERGY_SAVE_ERROR'));
         this.allergySaving.set(false);
+        // Review of #1833: the server refused the edit over the row's active state: someone
+        // deactivated or reactivated it while this dialog was open. The dialog shows a state
+        // that is no longer true, so it closes and the list is read again.
+        const refused = (err as { error?: { field?: unknown } } | null)?.error?.field;
+        if (id && refused === 'active') {
+          this.closeAllergyModal();
+          this.loadAllergies();
+        }
       },
     });
   }

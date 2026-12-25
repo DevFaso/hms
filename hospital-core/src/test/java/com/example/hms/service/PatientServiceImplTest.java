@@ -1629,14 +1629,17 @@ class PatientServiceImplTest {
 
         com.example.hms.payload.dto.PatientAllergyRequestDTO asItIs =
             allergyEdit(com.example.hms.enums.AllergyVerificationStatus.ENTERED_IN_ERROR, true, "Encore une raison");
+        asItIs.setReactivate(true);
         assertThatThrownBy(() -> patientService.updatePatientAllergy(patientId, hospitalId, allergyId, requesterUserId, asItIs))
             .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
             .extracting("messageKey").isEqualTo("patient.r117.allergyReactivateNeedsStatus");
         verify(patientAllergyRepository, never()).save(any());
 
         allergy.setActive(false);
-        patientService.updatePatientAllergy(patientId, hospitalId, allergyId, requesterUserId,
-            allergyEdit(com.example.hms.enums.AllergyVerificationStatus.CONFIRMED, true, null));
+        com.example.hms.payload.dto.PatientAllergyRequestDTO reopen =
+            allergyEdit(com.example.hms.enums.AllergyVerificationStatus.CONFIRMED, true, null);
+        reopen.setReactivate(true);
+        patientService.updatePatientAllergy(patientId, hospitalId, allergyId, requesterUserId, reopen);
 
         assertThat(allergy.countsAsCurrent()).as("it raises its alerts again").isTrue();
         assertThat(allergy.getDeactivationReason()).isNull();
@@ -1661,6 +1664,69 @@ class PatientServiceImplTest {
         patientService.updatePatientAllergy(patientId, hospitalId, allergyId, requesterUserId,
             allergyEdit(com.example.hms.enums.AllergyVerificationStatus.CONFIRMED, true, null));
         assertThat(allergy.countsAsCurrent()).isTrue();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1833: a stale edit (active:true, no stated reactivation) of a row deactivated meanwhile is refused whole")
+    void aStaleEditDoesNotReactivateAnAllergyDeactivatedMeanwhile() {
+        UUID allergyId = UUID.randomUUID();
+        UUID deactivatedBy = UUID.randomUUID();
+        java.time.LocalDateTime deactivatedAt = java.time.LocalDateTime.of(2026, 12, 20, 9, 30);
+        com.example.hms.model.PatientAllergy allergy = storedAllergy(allergyId, false);
+        allergy.setVerificationStatus(com.example.hms.enums.AllergyVerificationStatus.CONFIRMED);
+        allergy.setReaction("Urticaire");
+        allergy.setDeactivationReason("Test de provocation négatif");
+        allergy.setDeactivatedAt(deactivatedAt);
+        allergy.setDeactivatedByUserId(deactivatedBy);
+        UUID requesterUserId = editorOf(allergy);
+
+        // The dialog was opened while the row was active: it still says active, with another reaction.
+        for (Boolean stated : new Boolean[] {null, Boolean.FALSE}) {
+            com.example.hms.payload.dto.PatientAllergyRequestDTO stale =
+                allergyEdit(com.example.hms.enums.AllergyVerificationStatus.CONFIRMED, true, null);
+            stale.setReaction("Œdème");
+            stale.setReactivate(stated);
+            assertThatThrownBy(() -> patientService.updatePatientAllergy(patientId, hospitalId, allergyId, requesterUserId, stale))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .extracting("messageKey").isEqualTo("patient.r117.allergyDeactivatedMeanwhile");
+        }
+        verify(patientAllergyRepository, never()).save(any());
+        assertThat(allergy.isActive()).isFalse();
+        assertThat(allergy.getReaction()).as("no other field of the edit was applied").isEqualTo("Urticaire");
+        assertThat(allergy.getDeactivationReason()).isEqualTo("Test de provocation négatif");
+        assertThat(allergy.getDeactivatedAt()).isEqualTo(deactivatedAt);
+        assertThat(allergy.getDeactivatedByUserId()).isEqualTo(deactivatedBy);
+
+        // Stated, the same edit reactivates it.
+        com.example.hms.payload.dto.PatientAllergyRequestDTO reopen =
+            allergyEdit(com.example.hms.enums.AllergyVerificationStatus.CONFIRMED, true, null);
+        reopen.setReactivate(true);
+        patientService.updatePatientAllergy(patientId, hospitalId, allergyId, requesterUserId, reopen);
+        assertThat(allergy.countsAsCurrent()).isTrue();
+        assertThat(allergy.getDeactivationReason()).isNull();
+        verify(patientAllergyRepository).save(allergy);
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1833, the mirror: a stale edit (active:false) of a row reactivated meanwhile does not deactivate it")
+    void aStaleEditDoesNotDeactivateAnAllergyReactivatedMeanwhile() {
+        UUID allergyId = UUID.randomUUID();
+        com.example.hms.model.PatientAllergy allergy = storedAllergy(allergyId, true);
+        allergy.setVerificationStatus(com.example.hms.enums.AllergyVerificationStatus.CONFIRMED);
+        UUID requesterUserId = UUID.randomUUID();
+        Staff staff = new Staff();
+        staff.setId(UUID.randomUUID());
+        when(staffRepository.findByUserIdAndHospitalId(requesterUserId, hospitalId)).thenReturn(Optional.of(staff));
+
+        // The dialog was opened on the inactive row, box unticked: active:false, reactivate absent.
+        com.example.hms.payload.dto.PatientAllergyRequestDTO stale =
+            allergyEdit(com.example.hms.enums.AllergyVerificationStatus.CONFIRMED, false, null);
+        assertThatThrownBy(() -> patientService.updatePatientAllergy(patientId, hospitalId, allergyId, requesterUserId, stale))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo("patient.r25.allergyDeactivateNeedsReason");
+        assertThat(allergy.isActive()).isTrue();
+        assertThat(allergy.countsAsCurrent()).isTrue();
+        verify(patientAllergyRepository, never()).save(any());
     }
 
     @Test

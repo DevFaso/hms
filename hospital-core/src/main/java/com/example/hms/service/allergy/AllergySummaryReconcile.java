@@ -29,7 +29,9 @@ import java.util.UUID;
  * so the set is the rows that existed before, plus the rare entry created directly under one of
  * those statuses. Idempotent: a summary already in line with the rows is not written, so a later
  * start reads the same few patients and changes nothing. A patient with no row is never a candidate
- * and the worker leaves such a text alone. One transaction per patient; a failure is logged with
+ * and the worker leaves such a text alone. A patient whose free text the legacy import has not
+ * processed yet is not a candidate either, in the query and again in the worker, whichever of the
+ * two start-up passes runs first: that text is not a summary and may name allergens no row holds. One transaction per patient; a failure is logged with
  * the patient id only and never blocks the start. This is the one query on allergy rows outside
  * their repository, and it selects patient ids for this repair, never "the patient's allergies".
  */
@@ -41,7 +43,12 @@ public class AllergySummaryReconcile {
 
     static final String CANDIDATES_SQL =
         "SELECT DISTINCT a.patient_id FROM clinical.patient_allergies a"
-            + " WHERE a.active = true AND a.verification_status IN ('REFUTED', 'ENTERED_IN_ERROR')";
+            + " WHERE a.active = true AND a.verification_status IN ('REFUTED', 'ENTERED_IN_ERROR')"
+            // Free text the legacy import has not processed yet is not a derived summary: it may name
+            // allergens no row holds. Such a patient waits for the import (its ledger, V315).
+            + " AND NOT EXISTS (SELECT 1 FROM clinical.patients p WHERE p.id = a.patient_id"
+            + " AND p.allergies IS NOT NULL AND p.allergies <> ''"
+            + " AND NOT EXISTS (SELECT 1 FROM clinical.patient_allergy_legacy_imports l WHERE l.patient_id = p.id))";
 
     private final JdbcTemplate jdbcTemplate;
     private final AllergySummaryReconcileWorker worker;

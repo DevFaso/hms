@@ -33,7 +33,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DataJpaTest
 @ActiveProfiles("test")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@Import({AllergySummaryReconcile.class, AllergySummaryReconcileWorker.class, PatientAllergySummarySync.class})
+@Import({AllergySummaryReconcile.class, AllergySummaryReconcileWorker.class, PatientAllergySummarySync.class,
+    LegacyAllergyImportLedger.class})
 @DisplayName("r117: a stored allergy summary that names a row which no longer counts is rewritten once")
 class AllergySummaryReconcileTest {
 
@@ -44,6 +45,7 @@ class AllergySummaryReconcileTest {
     @Autowired private HospitalRepository hospitalRepository;
     @Autowired private UserRepository userRepository;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private LegacyAllergyImportLedger ledger;
 
     private com.example.hms.security.crypto.EncryptionKeyRing ringBefore;
 
@@ -101,6 +103,27 @@ class AllergySummaryReconcileTest {
         assertThat(storedSummary(currentRows)).isEqualTo("Latex");
     }
 
+    @Test
+    @DisplayName("free text the legacy import has not processed yet is not replaced, whichever pass runs first")
+    void textNotImportedYetIsLeftForTheImport() {
+        Hospital hospital = hospital();
+        Patient waiting = patient(hospital, "Arachide, Penicillin");
+        jdbc.update("DELETE FROM clinical.patient_allergy_legacy_imports WHERE patient_id = ?", waiting.getId());
+        allergy(waiting, hospital, "Penicillin", true, AllergyVerificationStatus.REFUTED);
+
+        assertThat(candidates()).doesNotContain(waiting.getId());
+        reconcile.pass();
+        assertThat(worker.reconcileOne(waiting.getId()))
+            .isEqualTo(AllergySummaryReconcileWorker.Outcome.NOT_IMPORTED_YET);
+        assertThat(storedSummary(waiting)).isEqualTo("Arachide, Penicillin");
+
+        // Once the import has processed the patient, the text is a summary and is reconciled.
+        ledger.markDone(waiting.getId(), LegacyAllergyTextBackfillWorker.Outcome.NOTHING_NEW, 0);
+        assertThat(candidates()).contains(waiting.getId());
+        reconcile.pass();
+        assertThat(storedSummary(waiting)).isNull();
+    }
+
     private List<UUID> candidates() {
         return jdbc.query(AllergySummaryReconcile.CANDIDATES_SQL, (rs, i) -> rs.getObject(1, UUID.class));
     }
@@ -129,8 +152,10 @@ class AllergySummaryReconcileTest {
             .firstName("Summary").lastName("Patient").dateOfBirth(LocalDate.now().minusYears(30))
             .gender("FEMALE").phoneNumberPrimary("6" + Math.abs(n.hashCode())).email("sp" + n + "@example.test")
             .hospitalId(hospital.getId()).user(user).build());
-        // The summary as an earlier allergy write left it, written straight to the column.
+        // The summary as an earlier allergy write left it, written straight to the column,
+        // for a patient the legacy import has already processed.
         jdbc.update("UPDATE clinical.patients SET allergies = ? WHERE id = ?", storedText, saved.getId());
+        ledger.markDone(saved.getId(), LegacyAllergyTextBackfillWorker.Outcome.ALREADY_DONE, 0);
         return saved;
     }
 

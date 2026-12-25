@@ -63,4 +63,10 @@ public class PatientAllergyRequestDTO {
      */
     @Size(max = 500)
     private String reason;
+
+    /**
+     * Review of #1833: the stated intent to reactivate an inactive allergy. {@code active: true} alone
+     * is what a dialog opened before someone else deactivated the row still sends, so it is refused.
+     */
+    private Boolean reactivate;
 }
