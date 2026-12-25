@@ -1,3 +1,4 @@
+@use '../../shared/styles/desktop-fit';
 .waitlist-panel {
   padding: 0;
 }
@@ -88,7 +89,7 @@
 
   /* QA D2462 (r64): below 1280 px the reason wraps in full instead of taking
      a fixed 180 px, so Motif and Statut stay on screen at a 1024 laptop. */
-  @media (max-width: 1279px) {
+  @include desktop-fit.compact {
     max-width: none;
     white-space: normal;
   }

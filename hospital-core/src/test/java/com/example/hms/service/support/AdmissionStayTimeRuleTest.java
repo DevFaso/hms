@@ -12,8 +12,11 @@ import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.LocalDateTime;
+import java.util.TimeZone;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -123,5 +126,54 @@ class AdmissionStayTimeRuleTest {
             .doesNotThrowAnyException();
         assertThatCode(() -> StayTimeRule.requireEndNotBeforeStart("dischargeTime", admittedAt, (LocalDateTime) null))
             .doesNotThrowAnyException();
+    }
+
+    /**
+     * Review of #1802. A zone-less time is read everywhere against the server's own clock and zone: the
+     * shared {@code @NotInClinicalFuture} validator, {@code LocalDateTime.now()} for every time the server
+     * writes, the shared {@code Clock} bean. The stay rules keep to that one source, so whatever zone the
+     * server runs in, the time the server stamps on a stay is never refused as future by the rule that
+     * judges it, and a stay the server opens now can be closed now. Reading the admission time alone in
+     * another zone (UTC, say) would break exactly this on a server that is not in UTC: these run west and
+     * east of it.
+     */
+    @ParameterizedTest(name = "server zone {0}")
+    @ValueSource(strings = {"America/Los_Angeles", "Asia/Kolkata", "Pacific/Auckland"})
+    @DisplayName("In a server zone west or east of UTC, the stay rules and the times the server writes agree")
+    void theStayRulesAndTheServersOwnTimesAgreeInAnyServerZone(String zone) {
+        TimeZone original = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone(zone));
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            Validator validator = factory.getValidator();
+            LocalDateTime now = LocalDateTime.now();
+            LocalDateTime withinLead = now.plus(NotInClinicalFutureValidator.CLOCK_SKEW).minusMinutes(2);
+            LocalDateTime beyondLead = now.plus(NotInClinicalFutureValidator.CLOCK_SKEW).plusMinutes(2);
+
+            // The time the server would write is accepted; the tolerance is ten minutes, not the zone's offset.
+            assertThat(StayTimeRule.opensInFuture(now)).isFalse();
+            assertThat(StayTimeRule.opensInFuture(withinLead)).isFalse();
+            assertThat(StayTimeRule.opensInFuture(beyondLead)).isTrue();
+            assertThat(StayTimeRule.opensInFuture(now.minusHours(1))).isFalse();
+
+            // The request's own check says the same of the same value.
+            AdmissionRequestDTO request = new AdmissionRequestDTO();
+            for (LocalDateTime value : new LocalDateTime[] {now, withinLead, beyondLead, now.minusHours(1)}) {
+                request.setAdmissionDateTime(value);
+                assertThat(validator.validateProperty(request, "admissionDateTime").isEmpty())
+                    .as("the request and the rule on %s", value)
+                    .isEqualTo(!StayTimeRule.opensInFuture(value));
+            }
+
+            // A stay the server opened now is closed now, at a time not before its admission.
+            Admission stay = new Admission();
+            stay.setStatus(AdmissionStatus.ACTIVE);
+            stay.setAdmissionDateTime(now);
+            stay.discharge(DischargeDisposition.HOME, "summary", "rest", null);
+            assertThat(stay.getStatus()).isEqualTo(AdmissionStatus.DISCHARGED);
+            assertThat(stay.getActualDischargeDateTime()).isAfterOrEqualTo(now);
+            assertThat(stay.getActualDischargeDateTime()).isBefore(now.plusMinutes(5));
+        } finally {
+            TimeZone.setDefault(original);
+        }
     }
 }

@@ -725,6 +725,43 @@ class ReceptionServiceImplTest {
             assertThat(board.getArrived()).isEmpty();
         }
 
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.EnumSource(value = EncounterStatus.class,
+            names = {"ARRIVED", "TRIAGE", "WAITING_FOR_PHYSICIAN"})
+        @DisplayName("QA r117: a booked visit shown « Arrivé » carries its wait in each waiting status, like a walk-in")
+        void aBookedVisitWaitsInEveryWaitingStatus(EncounterStatus waiting) {
+            Appointment appt = makeAppointment(AppointmentStatus.CONFIRMED);
+            Encounter visit = makeEncounter(waiting, appt);
+            lenient().when(visit.getArrivalTimestamp()).thenReturn(LocalDateTime.now().minusMinutes(50));
+            when(appointmentRepo.findByHospital_IdAndAppointmentDate(hospitalId, today))
+                    .thenReturn(List.of(appt));
+            when(encounterRepo.findByAppointmentIdIn(any())).thenReturn(List.of(visit));
+            when(encounterRepo.findWalkInsForHospitalAndPeriod(eq(hospitalId), any(), any()))
+                    .thenReturn(Collections.emptyList());
+            stubEmptyInsuranceAndInvoices();
+
+            ReceptionQueueItemDTO row = service.getQueue(today, hospitalId, "ALL", null, null).get(0);
+
+            assertThat(row.getStatus()).isEqualTo("ARRIVED");
+            assertThat(row.getWaitMinutes()).isBetween(50, 51);
+        }
+
+        @Test
+        @DisplayName("QA r117: a booked visit being seen is not waiting")
+        void aBookedVisitBeingSeenDoesNotWait() {
+            Appointment appt = makeAppointment(AppointmentStatus.CONFIRMED);
+            Encounter visit = makeEncounter(EncounterStatus.IN_PROGRESS, appt);
+            lenient().when(visit.getArrivalTimestamp()).thenReturn(LocalDateTime.now().minusMinutes(50));
+            when(appointmentRepo.findByHospital_IdAndAppointmentDate(hospitalId, today))
+                    .thenReturn(List.of(appt));
+            when(encounterRepo.findByAppointmentIdIn(any())).thenReturn(List.of(visit));
+            when(encounterRepo.findWalkInsForHospitalAndPeriod(eq(hospitalId), any(), any()))
+                    .thenReturn(Collections.emptyList());
+            stubEmptyInsuranceAndInvoices();
+
+            assertThat(service.getQueue(today, hospitalId, "ALL", null, null).get(0).getWaitMinutes()).isZero();
+        }
+
         @Test
         @DisplayName("round 13: an appointment whose visit was left without being seen reads LEFT_WITHOUT_BEING_SEEN, not the appointment's CANCELLED")
         void anAppointmentLeftWithoutBeingSeen() {

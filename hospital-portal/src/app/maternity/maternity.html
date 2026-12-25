@@ -487,17 +487,8 @@
       <span>{{ 'CARE_DASH.PAGE_FILTERS' | translate }}</span>
     </div>
     @if (referralSearch() || referralStatus() || referralUrgency() || overdueOnly()) {
-      <button
-        type="button"
-        class="btn-secondary"
-        (click)="
-          referralSearch.set('');
-          referralStatus.set('');
-          referralUrgency.set('');
-          overdueOnly.set(false)
-        "
-      >
-        {{ 'COMMON.CLEAR' | translate }}
+      <button type="button" class="btn-secondary" (click)="clearReferralFilters()">
+        {{ 'COMMON.CLEAR_FILTERS' | translate }}
       </button>
     }
     @if (referralsLoading()) {
