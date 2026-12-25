@@ -297,6 +297,32 @@ public final class OrderedDrugIdentity {
         return true;
     }
 
+    /**
+     * Eleventh review of #1819: a word for a form that the name writes, that is no word of the pick's own names
+     * or form, and that IS a word of another item the name matches (« IV » over « Injectable SC » beside
+     * « Injectable IV », « crème » over « Pommade » beside « Crème »). A loose form word may fit the pick's kind
+     * of product, and it names the other item: the pick is not kept on it.
+     */
+    public static boolean aFormWordIsAnotherItemsOwn(String typedName, MedicationCatalogItem picked,
+                                                     java.util.Collection<MedicationCatalogItem> others) {
+        if (typedName == null || picked == null || others == null || others.isEmpty()) {
+            return false;
+        }
+        Set<String> own = wordsOf(picked.getGenericName(), picked.getBrandName(), picked.getNameFr(), picked.getForm());
+        for (String word : wordsOf(typedName)) {
+            if (!OrderedProductForm.isFormWord(word) || own.contains(word)) {
+                continue;
+            }
+            for (MedicationCatalogItem other : others) {
+                if (wordsOf(other.getGenericName(), other.getBrandName(), other.getNameFr(), other.getForm())
+                        .contains(word)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private static Set<String> wordsOf(String... texts) {
         Set<String> words = new java.util.HashSet<>();
         for (String text : texts) {

@@ -9526,6 +9526,12 @@ class PrescriptionServiceImplTest {
         "Paracétamol | Comprimé | 500 | mg | Paracétamol 500 mg comprimé pelliculé | Paracétamol | Gélule | 500 | mg",
         "Paracétamol | Comprimé | 500 | mg | Paracétamol 500 mg matin et soir | - | - | - | -",
         "Paracétamol | Comprimé | 500 | mg | Efferalgan 1 g | - | - | - | -",
+        // Eleventh review of #1819: a form word that is another item's own, or a pick that lost what set it apart.
+        "Ceftriaxone | Injectable IM | 1 | g | Ceftriaxone 1 g IV | Ceftriaxone | Injectable IV | 1 | g",
+        "Bétaméthasone | Pommade | 0,05 | % | Bétaméthasone 0,05 % crème | Bétaméthasone | Crème | 0,05 | %",
+        "Paracétamol | Sirop | 120 | mg/5 mL | Paracétamol gouttes | Paracétamol | Gouttes | 100 | mg/mL",
+        "Metformine | Comprimé LP | 500 | mg | Metformine 500 mg comprimé | Metformine | Comprimé | 500 | mg",
+        "Amoxicilline | Poudre pour suspension | 250 | mg | Amoxicilline 250 mg injectable | Amoxicilline | Injectable | 250 | mg",
     })
     void r117Link_aNameThatNoLongerAgreesWithThePickIsRefusedOnIt(String generic, String form, String strength,
             String unit, String name, String otherGeneric, String otherForm, String otherStrength, String otherUnit) {
@@ -9979,6 +9985,17 @@ class PrescriptionServiceImplTest {
         "Morphine | Comprimé | 10 | mg | Solution injectable | 10 | mg/mL | Morphine 10 mg I.V.",
         // Ninth review of #1819: a word with a digit inside is a word, not a number.
         "Morphine | Comprimé | 10 | mg | Comprimé LP | 10 | mg | Morphine 10 mg LP12h",
+        // Eleventh review of #1819: the word that set the pick apart was deleted; the plain item is named as well.
+        "Morphine | Comprimé LP | 10 | mg | Comprimé | 10 | mg | Morphine 10 mg Comprimé",
+        "Morphine | Comprimé LP | 10 | mg | Comprimé | 10 | mg | Morphine 10 mg",
+        "Morphine | Comprimé LP | 10 | mg | Comprimé | 10 | mg | Morphine 10 mg cp",
+        "Morphine | Comprimé à libération prolongée | 30 | mg | Comprimé | 30 | mg | Morphine 30 mg comprimé",
+        "Tramadol | Gélule LP | 100 | mg | Gélule | 100 | mg | Tramadol 100 mg gélule",
+        // And the plain item beside the LP one, as it always was.
+        "Morphine | Comprimé | 10 | mg | Comprimé LP | 10 | mg | Morphine 10 mg",
+        // A form word that is another item's own.
+        "Morphine | Injectable SC | 10 | mg | Injectable IV | 10 | mg | Morphine 10 mg IV",
+        "Morphine | Injectable | 10 | mg | Solution buvable | 10 | mg | Morphine 10 mg solution",
     })
     void r117Link_aControlledPickIsNotKeptByAnEverydayReadingWhenTheNameStatesAnotherItem(String generic, String form,
             String strength, String unit, String otherForm, String otherStrength, String otherUnit, String name) {
@@ -10247,6 +10264,70 @@ class PrescriptionServiceImplTest {
 
         assertThat(request.getMedicationCatalogItemId()).isEqualTo(tablet.getId());
         r117Link_engineSaw(tablet, true);
+    }
+
+    /** Eleventh review of #1819: the word that sets the pick apart is only in its French name, or only in its brand. */
+    @ParameterizedTest(name = "a controlled LP item (LP in its {0}) picked beside the plain tablet, renamed \"Morphine 10 mg\": pick the exact item")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"name", "brand"})
+    void r117Link_aControlledPickThatLostWhatSetItApartIsNotKept(String where) {
+        com.example.hms.model.medication.MedicationCatalogItem lp = r117Link_itemOf("Morphine", "Comprimé", "10", "mg");
+        lp.setControlled(true);
+        if ("name".equals(where)) {
+            lp.setNameFr("Morphine LP");
+        } else {
+            lp.setBrandName("Skenan LP");
+        }
+        com.example.hms.model.medication.MedicationCatalogItem plain = r117Link_itemOf("Morphine", "Comprimé", "10", "mg");
+        plain.setControlled(true);
+        PrescriptionRequestDTO request = r117Link_typed("Morphine 10 mg");
+        r117Link_picked(request, lp);
+        catalogueHolds(lp, plain);
+
+        assertThatThrownBy(() -> prescriptionService.createPrescription(request, Locale.ENGLISH))
+            .isInstanceOf(BusinessException.class).hasMessageContaining("controlled");
+        verify(prescriptionRepository, never()).save(any());
+    }
+
+    /** The label of the LP item, with the word that sets it apart, stays on it beside the plain tablet. */
+    @Test
+    void r117Link_theLabelOfTheLpItemStaysOnItBesideThePlainTablet() {
+        com.example.hms.model.medication.MedicationCatalogItem lp = r117Link_itemOf("Morphine", "Comprimé LP", "10", "mg");
+        lp.setControlled(true);
+        com.example.hms.model.medication.MedicationCatalogItem plain = r117Link_itemOf("Morphine", "Comprimé", "10", "mg");
+        plain.setControlled(true);
+        PrescriptionRequestDTO request = r117Link_typed("Morphine 10 mg Comprimé LP");
+        Prescription order = mappedOrder();
+        order.setQuantity(java.math.BigDecimal.TEN); // a controlled order states its quantity
+        stubCreateContext(request, order);
+        r117Link_picked(request, lp);
+        catalogueHolds(lp, plain);
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(lp.getId());
+        r117Link_engineSaw(lp, true);
+    }
+
+    /**
+     * A label the prescriber did not touch is sent as the order's item, not as a pick (the portal moves it to
+     * {@code pickedCatalogItemId} only once the name is typed in): it is the order's item whatever else the
+     * name matches.
+     */
+    @Test
+    void r117Link_anUntouchedLabelIsTheOrdersItemWhateverElseItsNameMatches() {
+        com.example.hms.model.medication.MedicationCatalogItem plain = r117Link_itemOf("Morphine", "Comprimé", "10", "mg");
+        plain.setControlled(true);
+        PrescriptionRequestDTO request = r117Link_typed("Morphine 10 mg Comprimé");
+        Prescription order = mappedOrder();
+        order.setQuantity(java.math.BigDecimal.TEN);
+        stubCreateContext(request, order);
+        request.setMedicationCatalogItemId(plain.getId());
+        when(catalogRepo.findByIdAndHospital_Id(plain.getId(), hospitalId)).thenReturn(Optional.of(plain));
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(plain.getId());
+        r117Link_engineSaw(plain, true);
     }
 
     /** A strength that is read and differs still links the one match, so the alert is raised on it. */

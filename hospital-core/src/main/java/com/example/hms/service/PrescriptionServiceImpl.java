@@ -4166,11 +4166,57 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             .anyMatch(com.example.hms.model.medication.MedicationCatalogItem::isControlled);
         boolean theOnlyOneNamed = named.size() == 1 && picked.getId() != null
             && picked.getId().equals(named.get(0).getId());
-        return switch (stated) {
+        boolean agrees = switch (stated) {
             case SAME, CONTRADICTS -> true;
             case NOTHING_STATED -> !controlled || theOnlyOneNamed;
             case NOT_COMPARED -> false;
         };
+        return agrees && !anotherNamedItemIsMeantAsWell(name, picked, named, stated);
+    }
+
+    /**
+     * Eleventh review of #1819, the other direction of the pick rule: every word of the name is the pick's, and
+     * the name may still have LOST the word that set the pick apart (« LP » deleted over the LP tablet, beside
+     * the plain one), or write a form word that is another item's. Among several items the name matches:
+     *
+     * <ul>
+     *   <li>the pick is kept only when it is the only one that agrees with the name; another item that passes
+     *       the same checks (medicine, ingredients, form, every word its own, a strength that is its own or
+     *       not stated) refuses it. Not when the name states another strength than the pick's: the strength
+     *       alert is then raised on the pick, in sight, with its ways out;</li>
+     *   <li>a form word of the name that is no word of the pick and is a word of another item refuses it.</li>
+     * </ul>
+     *
+     * The caller turns the refusal into the one a controlled item among them has always had.
+     */
+    private static boolean anotherNamedItemIsMeantAsWell(String name, com.example.hms.model.medication.MedicationCatalogItem picked,
+            List<com.example.hms.model.medication.MedicationCatalogItem> named,
+            com.example.hms.service.pharmacy.ProductStrength.EditedName stated) {
+        List<com.example.hms.model.medication.MedicationCatalogItem> others = named.stream()
+            .filter(other -> other != picked && (other.getId() == null || !other.getId().equals(picked.getId())))
+            .toList();
+        if (others.isEmpty()) {
+            return false;
+        }
+        if (com.example.hms.service.pharmacy.OrderedDrugIdentity.aFormWordIsAnotherItemsOwn(name, picked, others)) {
+            return true;
+        }
+        return stated != com.example.hms.service.pharmacy.ProductStrength.EditedName.CONTRADICTS
+            && others.stream().anyMatch(other -> agreesInEveryWord(name, other));
+    }
+
+    /** The checks a pick passes to be kept, for another item: its medicine, form, words, and a strength that is its own or not stated. */
+    private static boolean agreesInEveryWord(String name, com.example.hms.model.medication.MedicationCatalogItem item) {
+        if (com.example.hms.service.pharmacy.OrderedDrugIdentity.contradicts(name, item)
+                || !com.example.hms.service.pharmacy.OrderedDrugIdentity.namesTheSameIngredients(name, item)
+                || com.example.hms.service.pharmacy.OrderedProductForm.contradicts(name, item)) {
+            return false;
+        }
+        com.example.hms.service.pharmacy.ProductStrength.EditedName stated =
+            com.example.hms.service.pharmacy.ProductStrength.editedNameOf(name, item);
+        boolean same = stated == com.example.hms.service.pharmacy.ProductStrength.EditedName.SAME;
+        return (same || stated == com.example.hms.service.pharmacy.ProductStrength.EditedName.NOTHING_STATED)
+            && com.example.hms.service.pharmacy.OrderedDrugIdentity.everyWordIsOfThePick(name, item, same);
     }
 
     /**
