@@ -1,6 +1,7 @@
 import { focusFell } from '../shared/a11y/focus-rescue';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { MinorReadOnlyBannerComponent } from '../patient-portal/minor-read-only-banner.component';
+import { StaffInvitationsBannerComponent } from '../staff-invitations/staff-invitations-banner';
 import { HospitalNetworkWorkspaceComponent } from '../shared/hospital-network-workspace/hospital-network-workspace';
 import { EMPI_MATCHER_ROLES, EmpiStatusService } from '../reception/empi-status.service';
 import {
@@ -115,6 +116,7 @@ import { UnbrokenIdsPipe } from '../shared/identifiers/unbroken-ids.pipe';
     ModalDialogDirective,
     DrawerDialogDirective,
     MinorReadOnlyBannerComponent,
+    StaffInvitationsBannerComponent,
   ],
   templateUrl: './shell.html',
   changeDetection: ChangeDetectionStrategy.Eager,

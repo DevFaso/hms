@@ -32,6 +32,8 @@ const ENDING_CLICK =
 
 /** Sites whose decision is not the author's, and why (file :: handler). */
 const NOT_AUTHOR_OWNED = {
+  'staff-invitations/staff-invite-panel.html :: withdraw(row)':
+    'an invitation the hospital sent, not a clinical record: any administrator of the hospital takes it back, above all when its sender has left',
   'pharmacy/medication-catalog-approvals.html :: withdraw(version)':
     'already per row on the author: offered only where the server answers ownProposal (go-live D2, MedicationCatalogVersionService.withdraw refuses anyone else)',
   'lab/lab.html :: openVoid(order)':
@@ -169,6 +171,8 @@ test('QA D1081: an action that ends a clinical record is offered per row on the 
  * are not orders are listed with their reason.
  */
 const NOT_AN_ORDER = {
+  'staff-invitations/staff-invite-panel.html :: withdraw(row)':
+    'an invitation to join the staff, not an order (offered only while PENDING)',
   'pharmacy/medication-catalog-approvals.html :: withdraw(version)':
     'a proposed version of the medication catalogue awaiting approval, not an order (offered only while PENDING_APPROVAL)',
   'appointments/appointment-detail.html :: openCancelConfirm':

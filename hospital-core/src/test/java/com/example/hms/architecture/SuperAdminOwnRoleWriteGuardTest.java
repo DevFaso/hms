@@ -281,6 +281,8 @@ class SuperAdminOwnRoleWriteGuardTest {
         Map.entry("MeController", OWN),
         Map.entry("NotificationController", OWN),
         Map.entry("NurseTaskController#markInboxRead", OWN),
+        Map.entry("StaffInvitationController#accept", OWN + ": the invitee answers their own invitation; a support session is refused"),
+        Map.entry("StaffInvitationController#decline", OWN + ": the invitee answers their own invitation; a support session is refused"),
         Map.entry("LoginPreferenceController", OWN_PATIENT),
         Map.entry("MobilePushDeviceController", OWN_PATIENT),
         Map.entry("OwnAccountPhoneController", OWN_PATIENT),

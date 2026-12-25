@@ -1,0 +1,58 @@
+@if (invitations().length > 0) {
+  <section
+    class="staff-invitations"
+    data-testid="staff-invitations-banner"
+    [attr.aria-label]="'STAFF_INVITE.BANNER.TITLE' | translate"
+  >
+    @for (inv of invitations(); track inv.id) {
+      <div class="staff-invitations__item" data-testid="staff-invitation">
+        <span class="material-symbols-outlined staff-invitations__icon" aria-hidden="true"
+          >mark_email_unread</span
+        >
+        <div class="staff-invitations__body">
+          <p class="staff-invitations__text">
+            {{
+              'STAFF_INVITE.BANNER.TEXT'
+                | translate
+                  : {
+                      hospital: inv.hospitalName || '',
+                      role: (inv.roleName || inv.roleCode || '' | roleLabel),
+                    }
+            }}
+            @if (inv.departmentName) {
+              <span>
+                {{
+                  'STAFF_INVITE.BANNER.DEPARTMENT' | translate: { department: inv.departmentName }
+                }}</span
+              >
+            }
+          </p>
+          <p class="staff-invitations__meta">
+            {{ 'STAFF_INVITE.BANNER.EXPIRES' | translate }}
+            {{ inv.expiresAt | serverTime | dateTime }}
+          </p>
+        </div>
+        <div class="staff-invitations__actions">
+          <button
+            type="button"
+            class="btn-primary"
+            data-testid="staff-invitation-accept"
+            [disabled]="busyId() !== null"
+            (click)="accept(inv)"
+          >
+            {{ 'STAFF_INVITE.BANNER.ACCEPT' | translate }}
+          </button>
+          <button
+            type="button"
+            class="btn-secondary"
+            data-testid="staff-invitation-decline"
+            [disabled]="busyId() !== null"
+            (click)="decline(inv)"
+          >
+            {{ 'STAFF_INVITE.BANNER.DECLINE' | translate }}
+          </button>
+        </div>
+      </div>
+    }
+  </section>
+}

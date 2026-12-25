@@ -544,6 +544,10 @@
         @if (patientView()) {
           <app-minor-read-only-banner />
         }
+        <!-- V755: invitations from another facility to join its staff, answered by the person here. -->
+        @if (!patientView()) {
+          <app-staff-invitations-banner />
+        }
         @if (hospitalPlan(); as plan) {
           <details class="hospital-plan" [open]="hasPlanOverage(plan)">
             <summary>

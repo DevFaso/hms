@@ -83,6 +83,7 @@ class MessageDisclosureGuardTest {
         Map.entry("sms.appointment.reminder", 2),
         Map.entry("sms.message.required", -1),
         Map.entry("sms.partner.autoRejected", 0),
+        Map.entry("sms.staffInvitation", 1),
         Map.entry("sms.partner.heldForReview", 0),
         Map.entry("sms.partner.medicationFallback", -1),
         // K4-M3 rule (c): the reference and the line (medicine, strength, form, quantity), nothing about the

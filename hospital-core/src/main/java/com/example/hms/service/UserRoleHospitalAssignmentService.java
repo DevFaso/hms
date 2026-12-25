@@ -39,6 +39,20 @@ public interface UserRoleHospitalAssignmentService {
     UserRoleHospitalAssignmentResponseDTO assignRoleOnAccountCreation(UserRoleHospitalAssignmentRequestDTO requestDTO);
 
     /**
+     * V755: the assignment an invitation from another hospital gives once its invited person ACCEPTED it, signed in
+     * to their own account. For {@code StaffInvitationService} only, which has checked that the caller is the
+     * invited person and that the invitation is open; never call it from a controller.
+     *
+     * <p>Created live and confirmed (the person consented, so no registrar code and no invitation message), after
+     * the same facility, archive, single-facility-kind and duplicate checks as any other assignment. A patient or
+     * admin role is refused whatever the invitation says.
+     *
+     * @return the id of the new assignment
+     */
+    java.util.UUID grantAcceptedStaffInvitation(java.util.UUID userId, java.util.UUID roleId, java.util.UUID hospitalId,
+                                                java.util.UUID invitedByUserId);
+
+    /**
      * Update an existing assignment.
      */
     UserRoleHospitalAssignmentResponseDTO updateAssignment(UUID id, UserRoleHospitalAssignmentRequestDTO dto);

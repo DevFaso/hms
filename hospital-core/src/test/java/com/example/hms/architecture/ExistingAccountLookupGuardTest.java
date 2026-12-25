@@ -143,10 +143,17 @@ class ExistingAccountLookupGuardTest {
             assertThat(body(service, entry)).as(entry + " creates through createAssignment as an admin request")
                 .containsPattern("createAssignment\\([^;]*,\\s*true\\)");
         }
-        // Outside the service no row is built by hand, but in the dev seeder.
-        assertThat(callers("UserRoleHospitalAssignment.builder", "mapper/UserRoleHospitalAssignmentMapper.java"))
+        // Outside the service no row is built by hand, but in the dev seeder; inside it, by hand only for an
+        // invitation its person accepted (V755, held below by theInvitationIsTheOnlyWayPastTheHolderCheck).
+        Map<String, Integer> builders = callers("UserRoleHospitalAssignment.builder",
+            "mapper/UserRoleHospitalAssignmentMapper.java");
+        assertThat(builders)
             .as("a new place that builds assignment rows must go through the holder check")
-            .containsOnlyKeys("bootstrap/DevSyntheticDataSeeder.java");
+            .containsOnlyKeys("bootstrap/DevSyntheticDataSeeder.java", "service/UserRoleHospitalAssignmentServiceImpl.java")
+            .containsEntry("service/UserRoleHospitalAssignmentServiceImpl.java", 1);
+        assertThat(body(service, "public UUID grantAcceptedStaffInvitation("))
+            .as("the one hand-built row of the service is the accepted invitation's")
+            .contains("UserRoleHospitalAssignment.builder()");
         assertThat(callers("new UserRoleHospitalAssignment", "model/UserRoleHospitalAssignment.java"))
             .as("nor with its constructor").isEmpty();
         // A re-invitation (update, new code, resend, reveal, confirm) is held to the holder too.
@@ -165,5 +172,51 @@ class ExistingAccountLookupGuardTest {
             .contains("toListingPage(assignmentRepository.findAll(specification, pageable), reach)");
         assertThat(body(service, "private Specification<UserRoleHospitalAssignment> buildAssignmentSpec("))
             .contains("matchesSearch(trimmedSearch,\n                    reach.hospitals(), reach.patientHospitals())");
+    }
+
+    /**
+     * V755 (owner decision 2026-12-22): the one way an account outside a hospital admin's reach gets a role at the
+     * admin's hospital is an invitation its person ACCEPTS from their own account. The admin's request names the
+     * account by an exact identifier and answers one constant sentence, whatever matched; the row is created only
+     * from the invitee's acceptance of their own open invitation; the admin's list never names a person who has
+     * not accepted.
+     */
+    @Test
+    @DisplayName("V755: the invitation its person accepts is the only way past the holder check, and it reveals nothing")
+    void theInvitationIsTheOnlyWayPastTheHolderCheck() throws IOException {
+        assertThat(callers("grantAcceptedStaffInvitation", "service/UserRoleHospitalAssignmentServiceImpl.java"))
+            .as("only the invitee's acceptance creates a row from an invitation")
+            .containsOnlyKeys("service/UserRoleHospitalAssignmentService.java", "service/StaffInvitationService.java")
+            .containsEntry("service/StaffInvitationService.java", 1);
+        String invitations = read("service/StaffInvitationService.java");
+        String accept = body(invitations, "public StaffInvitationReceivedDTO accept(");
+        assertThat(accept.indexOf("openInvitationOfCaller(invitationId, now)"))
+            .as("the acceptance is the caller's own open invitation, checked before the row is created")
+            .isPositive()
+            .isLessThan(accept.indexOf("assignmentService.grantAcceptedStaffInvitation("));
+        String own = body(invitations, "private StaffInvitation openInvitationOfCaller(");
+        assertThat(own).contains("ImpersonationContextHolder.isImpersonating()")
+            .contains("invitations.findForAnswer(invitationId, me)")
+            .contains("invitation.isOpenAt(now)");
+
+        // The admin's request: one answer, whatever the lookup found; nothing it found is returned.
+        String invite = body(invitations, "public MessageResponse invite(");
+        assertThat(Pattern.compile("\\breturn\\b").matcher(invite).results().count())
+            .as("invite answers in one place").isEqualTo(1);
+        assertThat(invite).contains("return new MessageResponse(MessageUtil.resolve(MSG_SENT));");
+        int lookup = invite.indexOf("eligibleInvitee(");
+        assertThat(invite.lastIndexOf("throw ")).as("every refusal of invite comes before the account lookup")
+            .isLessThan(lookup);
+        assertThat(callers("accountLookup.find", "service/support/AccountIdentifierLookup.java"))
+            .as("the exact-identifier lookup's callers each hold what they found")
+            .containsOnlyKeys("service/ExistingAccountPatientRegistrationService.java",
+                "service/recordaccess/GuardianAccessService.java", "service/StaffInvitationService.java");
+
+        // The admin's list names the person only once they accepted.
+        String sentView = body(invitations, "private StaffInvitationSentDTO toSentView(");
+        assertThat(sentView).contains("invitation.getStatus() == StaffInvitationStatus.ACCEPTED");
+        assertThat(read("payload/dto/assignment/StaffInvitationSentDTO.java"))
+            .as("no invitee id, e-mail, phone or username in the admin's view")
+            .doesNotContain("inviteeUserId", "email", "phone", "username");
     }
 }

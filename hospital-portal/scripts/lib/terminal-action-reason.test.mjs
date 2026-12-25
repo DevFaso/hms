@@ -55,6 +55,10 @@ const TERMINAL = /\/(?:cancel|close|void|revoke|discontinue|withdraw|reject|deac
 /** Sites that end a record legitimately without a reason, each with why. */
 const PINS = new Map([
   [
+    'services/staff-invitation.service.ts::/staff-invitations/{}/withdraw',
+    'an invitation nobody has accepted: nothing was granted, a new one can be sent, and who withdrew it is kept',
+  ],
+  [
     'services/insurer-claims.service.ts::/billing-invoices/insurer-claims/write-offs/{}/cancel',
     'a write-off request taken back before any decision: nothing was written off and no amount moves; the requester or finance withdraws it, and a refusal or an approval takes its reason',
   ],
