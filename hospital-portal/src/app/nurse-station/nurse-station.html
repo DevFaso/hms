@@ -1613,11 +1613,17 @@
             }
           </div>
         }
+        <!-- The order changed since the prompt read it: the server's words, and nothing recorded. -->
+        @if (promptStrengthChanged(); as changed) {
+          <p role="alert" data-testid="give-prompt-strength-changed">{{ changed }}</p>
+        }
         @if (promptStrengthConflict(); as conflict) {
           <app-strength-conflict-ack
             inputId="mar-strength"
             [strengthInName]="conflict.strengthInName"
             [strengthOfCatalogItem]="conflict.strengthOfCatalogItem"
+            [strengthInNameToken]="conflict.strengthInNameToken"
+            [strengthOfCatalogItemToken]="conflict.strengthOfCatalogItemToken"
             [controlled]="!!conflict.controlledSubstance"
             [serverMessage]="promptStrengthRefusal()"
             [answer]="strengthAnswer()"

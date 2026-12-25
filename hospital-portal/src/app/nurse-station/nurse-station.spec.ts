@@ -1876,6 +1876,120 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(component.promptStrengthConflict()).toBeNull();
     });
 
+    describe('a strength conflict: the answer is to the pair the nurse was shown', () => {
+      const conflicting = {
+        id: 'rx-para',
+        medication: 'Paracétamol 1 g',
+        strengthConflict: true,
+        strengthInName: '1 000 mg',
+        strengthOfCatalogItem: '500 mg',
+        strengthInNameToken: '1000 mg',
+        strengthOfCatalogItemToken: '500 mg',
+      };
+
+      function type(selector: string, value: string): void {
+        const field: HTMLInputElement = fixture.nativeElement.querySelector(selector);
+        field.value = value;
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        fixture.detectChanges();
+      }
+
+      it('the list read again does not take away a block being filled in, nor what was typed', () => {
+        nurseServiceSpy.administerMedication.and.returnValue(of({} as any));
+        fixture.detectChanges();
+        component.medications.set([conflicting as any]);
+        component.administerMedication('rx-para');
+        component.reasonText.set('Pas de scanner au chevet');
+        fixture.detectChanges();
+        type('#mar-strength-given', '500 mg');
+
+        // The 60-second refresh: the order was corrected, its row states no conflict any more.
+        component.medications.set([
+          {
+            ...conflicting,
+            strengthConflict: false,
+            strengthInName: null,
+            strengthOfCatalogItem: null,
+            strengthInNameToken: null,
+            strengthOfCatalogItemToken: null,
+          } as any,
+        ]);
+        fixture.detectChanges();
+
+        const given: HTMLInputElement = fixture.nativeElement.querySelector('#mar-strength-given');
+        expect(given).withContext('the block is still there').toBeTruthy();
+        expect(given.value).toBe('500 mg');
+        expect(component.promptStrengthConflict()?.strengthInName).toBe('1 000 mg');
+        type('#mar-strength-reason', 'Seuls des 500 mg disponibles');
+        component.confirmHoldRefuse();
+
+        // Sent with the pair she answered: the server says the order changed, nothing is dropped.
+        expect(nurseServiceSpy.administerMedication).toHaveBeenCalledWith('rx-para', {
+          status: 'GIVEN',
+          overrideReason: 'Pas de scanner au chevet',
+          strengthGiven: '500 mg',
+          strengthConflictReason: 'Seuls des 500 mg disponibles',
+          strengthSeenInName: '1000 mg',
+          strengthSeenOfCatalogItem: '500 mg',
+        });
+      });
+
+      it('a block not yet filled in follows the list read again', () => {
+        fixture.detectChanges();
+        component.medications.set([conflicting as any]);
+        component.administerMedication('rx-para');
+        fixture.detectChanges();
+
+        component.medications.set([{ ...conflicting, strengthConflict: false } as any]);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('#mar-strength-given')).toBeNull();
+      });
+
+      it('the order changed since: the answer is dropped, the prompt says so and reads the list again', () => {
+        nurseServiceSpy.administerMedication.and.returnValue(
+          throwError(() => ({
+            status: 400,
+            error: { fieldErrors: { strengthSeenInName: 'La prescription a changé. Relisez.' } },
+          })),
+        );
+        fixture.detectChanges();
+        const readAgain = spyOn(component, 'loadFast$').and.returnValue(of(undefined));
+        component.medications.set([conflicting as any]);
+        component.administerMedication('rx-para');
+        component.reasonText.set('Pas de scanner au chevet');
+        fixture.detectChanges();
+        type('#mar-strength-given', '500 mg');
+        type('#mar-strength-reason', 'Seuls des 500 mg disponibles');
+
+        component.confirmHoldRefuse();
+        fixture.detectChanges();
+
+        expect(component.strengthAnswer()).toBeNull();
+        expect(readAgain).toHaveBeenCalled();
+        expect(component.reasonPrompt()).withContext('the prompt stays open').not.toBeNull();
+        expect(
+          fixture.nativeElement.querySelector('[data-testid="give-prompt-strength-changed"]')
+            ?.textContent,
+        ).toContain('La prescription a changé');
+        // The list read again shows the pair as it is now; the two fields are empty.
+        component.medications.set([
+          {
+            ...conflicting,
+            strengthOfCatalogItem: '250 mg',
+            strengthOfCatalogItemToken: '250 mg',
+          } as any,
+        ]);
+        fixture.detectChanges();
+        const given: HTMLInputElement = fixture.nativeElement.querySelector('#mar-strength-given');
+        expect(given.value).toBe('');
+        expect(component.promptStrengthConflict()?.strengthOfCatalogItemToken).toBe('250 mg');
+        // Forgotten when another prompt opens.
+        component.administerMedication('rx-para');
+        expect(component.promptStrengthChanged()).toBeNull();
+      });
+    });
+
     it('a strength conflict the server is first to see: the prompt asks at once, with its words', () => {
       nurseServiceSpy.administerMedication.and.returnValue(
         throwError(() => ({

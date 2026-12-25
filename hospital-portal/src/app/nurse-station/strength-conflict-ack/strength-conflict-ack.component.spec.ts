@@ -5,9 +5,12 @@ import {
   StrengthConflictAckComponent,
   StrengthConflictAnswer,
   isOneStrength,
+  strengthChangedRefusal,
   strengthConflictFields,
   strengthConflictGap,
+  strengthConflictHeld,
   strengthConflictRefusal,
+  strengthConflictShownBy,
 } from './strength-conflict-ack.component';
 
 describe('strength conflict at the bedside', () => {
@@ -50,6 +53,9 @@ describe('strength conflict at the bedside', () => {
       '1.000 mg',
       '2,500 mg',
       '62,500 mg',
+      // Three decimals then more: still a number the server reads two ways.
+      '1.2345 mg',
+      '1,2500 mg',
       '500 mg/400 UI',
       '500 mg + 400 UI',
       // Per nothing, and an amount "per" a larger mass, which reads two ways.
@@ -224,6 +230,96 @@ describe('strength conflict at the bedside', () => {
     expect(
       strengthConflictGap(order, { strengthGiven: '500 mg', reason: 'abcde fghij' }),
     ).toBeNull();
+  });
+
+  describe('the answer is to the pair the nurse was shown', () => {
+    const pair = {
+      strengthInName: '1 000 mg',
+      strengthOfCatalogItem: '500 mg',
+      strengthInNameToken: '1000 mg',
+      strengthOfCatalogItemToken: '500 mg',
+    };
+
+    function shownWithPair() {
+      const fixture = TestBed.createComponent(StrengthConflictAckComponent);
+      fixture.componentRef.setInput('inputId', 'dose-strength');
+      for (const [name, value] of Object.entries(pair)) fixture.componentRef.setInput(name, value);
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    it('the answer carries the pair shown when it was begun, and keeps it', () => {
+      const fixture = shownWithPair();
+      const host = fixture.nativeElement as HTMLElement;
+      const answers: StrengthConflictAnswer[] = [];
+      fixture.componentInstance.answerChange.subscribe((answer) => answers.push(answer));
+      const given = host.querySelector<HTMLInputElement>('#dose-strength-given')!;
+
+      given.value = '500 mg';
+      given.dispatchEvent(new Event('input'));
+      expect(answers.at(-1)).toEqual({ strengthGiven: '500 mg', reason: '', shown: pair });
+
+      // The block is handed another pair while the answer is being typed: the answer keeps its own.
+      fixture.componentRef.setInput('answer', answers.at(-1));
+      fixture.componentRef.setInput('strengthOfCatalogItemToken', '250 mg');
+      fixture.detectChanges();
+      given.value = '500 mg ';
+      given.dispatchEvent(new Event('input'));
+      expect(answers.at(-1)?.shown).toEqual(pair);
+
+      // Emptied, the answer is begun again, to the pair shown then.
+      fixture.componentRef.setInput('answer', { strengthGiven: '', reason: ' ', shown: pair });
+      fixture.detectChanges();
+      given.value = '2';
+      given.dispatchEvent(new Event('input'));
+      expect(answers.at(-1)?.shown?.strengthOfCatalogItemToken).toBe('250 mg');
+    });
+
+    it('an answer begun holds its pair; an empty one holds none', () => {
+      expect(strengthConflictHeld({ strengthGiven: '5', reason: '', shown: pair })).toEqual(pair);
+      expect(strengthConflictHeld({ strengthGiven: '', reason: 'x', shown: pair })).toEqual(pair);
+      expect(strengthConflictHeld({ strengthGiven: ' ', reason: '', shown: pair })).toBeNull();
+      expect(strengthConflictHeld({ strengthGiven: '500 mg', reason: 'x' })).toBeNull();
+      expect(strengthConflictHeld(null)).toBeNull();
+    });
+
+    it('a row says its pair only when it states both, written for no reader', () => {
+      expect(strengthConflictShownBy({ strengthConflict: true, ...pair })).toEqual(pair);
+      expect(
+        strengthConflictShownBy({ strengthConflict: true, ...pair, strengthInNameToken: null }),
+      ).toBeNull();
+      expect(strengthConflictShownBy({ strengthConflict: false, ...pair })).toBeNull();
+    });
+
+    it('the pair is sent back with the answer: the one answered, else the one on the screen', () => {
+      const answer = { strengthGiven: '500 mg', reason: 'Rupture du dosage prescrit' };
+      const row = { strengthConflict: true, ...pair };
+      expect(strengthConflictFields(row, answer)).toEqual({
+        strengthGiven: '500 mg',
+        strengthConflictReason: 'Rupture du dosage prescrit',
+        strengthSeenInName: '1000 mg',
+        strengthSeenOfCatalogItem: '500 mg',
+      });
+      // The row shows another pair now; the answer was to the first.
+      const later = { ...row, strengthOfCatalogItemToken: '250 mg' };
+      expect(
+        strengthConflictFields(later, { ...answer, shown: pair }).strengthSeenOfCatalogItem,
+      ).toBe('500 mg');
+      expect(strengthConflictFields(later, answer).strengthSeenOfCatalogItem).toBe('250 mg');
+    });
+
+    it('reads the refusal of an order that changed, and no other refusal', () => {
+      const refusal = (status: number, error: unknown) => ({ status, error });
+      const changed = refusal(400, { fieldErrors: { strengthSeenInName: ' Relisez. ' } });
+      expect(strengthChangedRefusal(changed)).toBe('Relisez.');
+      expect(strengthConflictRefusal(changed)).toBeNull();
+      expect(
+        strengthChangedRefusal(refusal(400, { fieldErrors: { strengthGiven: 'x' } })),
+      ).toBeNull();
+      expect(
+        strengthChangedRefusal(refusal(409, { fieldErrors: { strengthSeenInName: 'x' } })),
+      ).toBeNull();
+    });
   });
 
   it('sends the two fields only for an order that has the conflict', () => {

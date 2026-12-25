@@ -35,8 +35,10 @@ import { isServerTimeToday } from '../../shared/date-utils';
 import {
   StrengthConflictAckComponent,
   StrengthConflictAnswer,
+  strengthChangedRefusal,
   strengthConflictFields,
   strengthConflictGap,
+  strengthConflictHeld,
   strengthConflictRefusal,
 } from '../strength-conflict-ack/strength-conflict-ack.component';
 import {
@@ -239,9 +241,21 @@ export class EmarComponent implements OnInit, OnDestroy {
   protected readonly strengthConflict = computed(() => {
     const task = this.activeTask();
     if (!task) return null;
-    // The bedside check's answer when a check was made, a conflict or none: it is the later reading.
-    const source = this.verification() ?? task;
     const refused = this.strengthRefusal();
+    // An answer the nurse has begun is to the pair she was shown: the block stays, with that pair,
+    // whatever is read since. The server says if the order no longer states it.
+    const held = strengthConflictHeld(this.strengthAnswer());
+    if (held) {
+      return {
+        strengthConflict: true,
+        controlledSubstance: !!task.controlledSubstance,
+        ...held,
+        refused,
+      };
+    }
+    // The bedside check's answer when a check was made, a conflict or none: it is the later reading.
+    // After a refusal the list was read again, and that is the later one.
+    const source = this.strengthReadAgain() ? task : (this.verification() ?? task);
     if (!source.strengthConflict && !refused) return null;
     return {
       strengthConflict: true,
@@ -250,9 +264,20 @@ export class EmarComponent implements OnInit, OnDestroy {
       strengthOfCatalogItem: source.strengthConflict
         ? (source.strengthOfCatalogItem ?? null)
         : null,
+      strengthInNameToken: source.strengthConflict ? (source.strengthInNameToken ?? null) : null,
+      strengthOfCatalogItemToken: source.strengthConflict
+        ? (source.strengthOfCatalogItemToken ?? null)
+        : null,
       refused,
     };
   });
+  /** The open dose was read again from the list after a refusal: later than its bedside check. */
+  private readonly strengthReadAgain = signal(false);
+  /**
+   * The server refused the open dose because its order changed since the screen read it (another
+   * pair of strengths, or none any more): its own words. Nothing was recorded.
+   */
+  protected readonly strengthChanged = signal<string | null>(null);
   /** The server refused the open dose for a conflict the screen had not shown: its own words. */
   protected readonly strengthRefusal = signal<string | null>(null);
   /** Why the strength conflict holds a GIVEN dose, as a SUBMIT_GUARD key; null when it does not. */
@@ -383,6 +408,8 @@ export class EmarComponent implements OnInit, OnDestroy {
     this.doseWaste.set(null);
     this.strengthAnswer.set(null);
     this.strengthRefusal.set(null);
+    this.strengthChanged.set(null);
+    this.strengthReadAgain.set(false);
     this.verification.set(null);
     this.scannerError.set(null);
     this.stopScanner();
@@ -468,6 +495,7 @@ export class EmarComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (resp) => {
           if (this.activeTask()?.id !== taskIdAtCall) return;
+          this.strengthReadAgain.set(false);
           this.verification.set(resp);
           this.verifyInFlight.set(false);
           if (resp.allPassed) {
@@ -657,7 +685,20 @@ export class EmarComponent implements OnInit, OnDestroy {
           // The order's strengths conflict and the screen did not ask (or asked less): the two fields
           // are shown at once, with the server's words.
           const strength = strengthConflictRefusal(err);
-          if (strength) this.strengthRefusal.set(strength);
+          if (strength) {
+            this.strengthRefusal.set(strength);
+            // The dose is read again: the block then shows both strengths, and says which pair it is.
+            this.readOpenDoseAgain(taskId);
+          }
+          // The order changed since the screen read it: the answer was to a pair it no longer
+          // states. Nothing of it is kept; the screen says so and reads the dose again.
+          const changed = strengthChangedRefusal(err);
+          if (changed) {
+            this.strengthAnswer.set(null);
+            this.strengthRefusal.set(null);
+            this.strengthChanged.set(changed);
+            this.readOpenDoseAgain(taskId);
+          }
           // QA D233: a five-rights refusal carries its reason; show it.
           this.toast.error(
             this.serverReason(err) ?? this.translate.instant('EMAR.TOAST.ADMINISTER_FAILED'),
@@ -671,6 +712,28 @@ export class EmarComponent implements OnInit, OnDestroy {
    * withdrew it): no dose was recorded and no retry can help. The panel closes,
    * says why where it stood, and the queue is read again without that order.
    */
+  /**
+   * The open dose as the list says it now, without closing it or touching what was scanned or
+   * typed: after a refusal for its strengths, which the order or its item may have changed.
+   */
+  private readOpenDoseAgain(taskId: string): void {
+    this.nurseTaskService
+      .getMedicationMAR({ status: 'PENDING' })
+      .pipe(takeUntil(this.destroyed$))
+      .subscribe({
+        next: (rows) => {
+          // Only the open dose is read from it: the list on the screen is read by its own loader.
+          const fresh = rows.find((row) => row.id === taskId);
+          if (fresh && this.activeTask()?.id === taskId) {
+            this.activeTask.set(fresh);
+            this.strengthReadAgain.set(true);
+          }
+        },
+        // The next attempt is refused again with the server's words; nothing is recorded meanwhile.
+        error: () => undefined,
+      });
+  }
+
   private closeOnOrderChange(err: HttpErrorResponse): boolean {
     if (err.status !== 409) return false;
     this.closeTask();
