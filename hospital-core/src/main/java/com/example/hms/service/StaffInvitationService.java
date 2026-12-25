@@ -2,6 +2,7 @@ package com.example.hms.service;
 
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
+import com.example.hms.enums.JobTitle;
 import com.example.hms.enums.StaffInvitationStatus;
 import com.example.hms.exception.BusinessException;
 import com.example.hms.exception.ClientSafeAccessDeniedException;
@@ -150,7 +151,7 @@ public class StaffInvitationService {
         UUID departmentId = request.departmentId() == null ? null : requireDepartmentOf(hospitalId,
             request.departmentId()).getId();
 
-        invitations.queueSender(adminId);
+        invitations.queue(adminId);
         LocalDateTime now = LocalDateTime.now();
         if (invitations.countByInvitedByUserIdAndCreatedAtAfter(adminId, now.minusHours(1)) >= MAX_PER_HOUR
                 || invitations.countByInvitedByUserIdAndCreatedAtAfter(adminId, now.minusDays(1)) >= MAX_PER_DAY) {
@@ -160,6 +161,8 @@ public class StaffInvitationService {
             throw new BusinessException(MSG_LIMIT_REACHED);
         }
 
+        // Two admins inviting the same person to the same role at once: the second finds the first's invitation open.
+        invitations.queue(hospitalId);
         UUID inviteeId = eligibleInvitee(request.identifier(), hospital, role, adminId, now)
             .map(User::getId)
             .orElse(null);
@@ -425,7 +428,11 @@ public class StaffInvitationService {
         }
         staff.setActive(true);
         staff.setAssignment(assignment);
-        staff.setJobTitle(StaffJobTitles.forRoleCode(roleCodeOf(assignment)));
+        JobTitle title = StaffJobTitles.forRoleCode(roleCodeOf(assignment));
+        if (staff.getJobTitle() != title) {
+            forgetProfession(staff);
+        }
+        staff.setJobTitle(title);
         staff.setStartDate(LocalDate.now());
         staff.setEndDate(null);
         staff.setDepartment(departmentOf(invitation).orElse(null));
@@ -434,6 +441,20 @@ public class StaffInvitationService {
             staff.setName(name);
         }
         staffRepository.save(staff);
+    }
+
+    /**
+     * Review of #1834: somebody back in another profession. The licence and the specialization of the former one would
+     * be printed on their prescriptions and price their consultations: the hospital records the new ones.
+     */
+    private static void forgetProfession(Staff staff) {
+        staff.setSpecialization(null);
+        staff.setLicenseNumber(null);
+        staff.setLicenseExpiryDate(null);
+        staff.setLicenseIssuingAuthority(null);
+        staff.setLicenseVerifiedAt(null);
+        staff.setLicenseVerifiedBy(null);
+        staff.setLicenseAlertStage(null);
     }
 
     /** The department chosen in the invitation, while it is one of the inviting hospital. */

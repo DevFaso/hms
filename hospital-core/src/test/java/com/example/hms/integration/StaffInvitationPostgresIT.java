@@ -191,21 +191,48 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
         assertThat(asSent(id)).containsEntry("status", "ACCEPTED");
     }
 
-    @Test
-    @DisplayName("a record they left at the hospital earlier is taken up again, never a second one")
-    void aFormerRecordIsTakenUpAgain() throws Exception {
+    /** Their record at B from an earlier time, ended, with the licence and the specialization of {@code title}. */
+    private UUID formerRecordAtB(String title) {
         UUID former = UUID.randomUUID();
         jdbc.update("""
             INSERT INTO hospital.staff (id, user_id, hospital_id, assignment_id, active, employment_type, job_title,
-                end_date, created_at, updated_at)
-            VALUES (?, ?, ?, ?, false, 'FULL_TIME', 'NURSE', current_date - 30, now(), now())
-            """, former, doctorOfA.user().getId(), hospitalB.getId(), assignmentOf(adminOfB));
+                end_date, specialization, license_number, license_expiry_date, license_issuing_authority,
+                license_verified_at, license_verified_by, created_at, updated_at)
+            VALUES (?, ?, ?, ?, false, 'FULL_TIME', ?, current_date - 30, 'CARDIOLOGY', ?, current_date + 300, 'Ordre',
+                now(), ?, now(), now())
+            """, former, doctorOfA.user().getId(), hospitalB.getId(), assignmentOf(adminOfB), title, "LIC-" + tag,
+            adminOfB.user().getId());
+        return former;
+    }
+
+    private Map<String, Object> recordAtB() {
+        return jdbc.queryForMap("SELECT id, active, job_title, end_date, specialization, license_number, "
+            + "license_expiry_date, license_issuing_authority, license_verified_at, license_verified_by "
+            + "FROM hospital.staff WHERE user_id = ? AND hospital_id = ?", doctorOfA.user().getId(), hospitalB.getId());
+    }
+
+    @Test
+    @DisplayName("a record they left at the hospital earlier is taken up again, without the licence of another profession")
+    void aFormerRecordIsTakenUpAgain() throws Exception {
+        UUID former = formerRecordAtB("NURSE");
 
         ok(doctorOfA, accept(invited()));
 
-        assertThat(jdbc.queryForMap("SELECT id, active, job_title, end_date FROM hospital.staff WHERE user_id = ? "
-            + "AND hospital_id = ?", doctorOfA.user().getId(), hospitalB.getId())).containsEntry("id", former)
-            .containsEntry("active", true).containsEntry("job_title", "DOCTOR").containsEntry("end_date", null);
+        Map<String, Object> now = recordAtB();
+        assertThat(now).containsEntry("id", former).containsEntry("active", true).containsEntry("job_title", "DOCTOR");
+        assertThat(now).extracting("end_date", "specialization", "license_number", "license_expiry_date",
+            "license_issuing_authority", "license_verified_at", "license_verified_by").containsOnlyNulls();
+    }
+
+    @Test
+    @DisplayName("somebody back in the same profession keeps the licence and the specialization recorded there")
+    void theSameProfessionKeepsItsLicence() throws Exception {
+        formerRecordAtB("DOCTOR");
+
+        ok(doctorOfA, accept(invited()));
+
+        assertThat(recordAtB()).containsEntry("active", true).containsEntry("license_number", "LIC-" + tag)
+            .containsEntry("specialization", "CARDIOLOGY");
     }
 
     // ── on whose authority ───────────────────────────────────────────────
@@ -305,6 +332,52 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
         assertThat(statuses).filteredOn(status -> status == 202).hasSize(StaffInvitationService.MAX_PER_HOUR);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM security.staff_invitations WHERE hospital_id = ?",
             Integer.class, hospitalB.getId())).isEqualTo(StaffInvitationService.MAX_PER_HOUR);
+    }
+
+    @Test
+    @DisplayName("race: two administrators inviting the same person at once leave one invitation to answer")
+    void twoAdministratorsAtOnce() throws Exception {
+        com.example.hms.model.User second = user("xh.admin2", "Admin");
+        assign(second, hospitalB, StaffRole.ADMIN.code);
+        idleSessions.touch(second.getId());
+        Staff otherAdmin = new Staff(StaffRole.ADMIN, second, hospitalB,
+            token(second.getUsername(), second.getId(), hospitalB.getId(), "HOSPITAL_ADMIN"));
+        CountDownLatch counted = new CountDownLatch(1);
+        CountDownLatch mayCommit = new CountDownLatch(1);
+        // The first is being saved: it holds the hospital's turn, and its row is not visible yet.
+        CompletableFuture<Void> first = CompletableFuture.runAsync(() ->
+            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                invitations.queue(hospitalB.getId());
+                jdbc.update("""
+                    INSERT INTO security.staff_invitations (id, hospital_id, role_id, invited_by_user_id, invitee_user_id,
+                        status, expires_at, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, 'PENDING', now() + interval '7 days', now(), now())
+                    """, UUID.randomUUID(), hospitalB.getId(), roles.findByCode("ROLE_DOCTOR").orElseThrow().getId(),
+                    adminOfB.user().getId(), doctorOfA.user().getId());
+                counted.countDown();
+                try {
+                    mayCommit.await(60, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+        assertThat(counted.await(30, TimeUnit.SECONDS)).isTrue();
+        CompletableFuture<Integer> answer = CompletableFuture.supplyAsync(() -> {
+            try {
+                return send(otherAdmin, invitationTo(doctorOfA.user().getUsername())).getStatus();
+            } catch (Exception failed) {
+                throw new IllegalStateException(failed);
+            }
+        });
+        try {
+            assertThatThrownBy(() -> answer.get(2, TimeUnit.SECONDS)).as("it waits").isInstanceOf(TimeoutException.class);
+        } finally {
+            mayCommit.countDown();
+        }
+        first.get(30, TimeUnit.SECONDS);
+
+        assertThat(answer.get(30, TimeUnit.SECONDS)).as("answered like any other").isEqualTo(202);
+        assertThat(JsonPath.<List<Object>>read(ok(doctorOfA, get("/me/staff-invitations")), "$")).hasSize(1);
     }
 
     @Test

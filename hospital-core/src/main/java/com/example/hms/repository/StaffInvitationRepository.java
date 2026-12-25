@@ -41,12 +41,13 @@ public interface StaffInvitationRepository extends JpaRepository<StaffInvitation
     Optional<StaffInvitation> findForWithdrawal(@Param("id") UUID id, @Param("hospitalId") UUID hospitalId);
 
     /**
-     * One admin's invitations one at a time, until the transaction ends: two sent at once would both read the count
-     * before either is in it. 732104323 is this lock's own number, beside 732104321 and 732104322.
+     * The invitations of one admin, or of one hospital, one at a time until the transaction ends: two sent at once
+     * would both read the count, or the invitations already open, before either is in them. The admin first, then the
+     * hospital, always. 732104323 is this lock's own number, beside 732104321 and 732104322.
      */
-    @Query(value = "select cast(pg_advisory_xact_lock(732104323, hashtext(cast(:adminId as text))) as text)",
+    @Query(value = "select cast(pg_advisory_xact_lock(732104323, hashtext(cast(:senderOrHospital as text))) as text)",
         nativeQuery = true)
-    String queueSender(@Param("adminId") UUID adminId);
+    String queue(@Param("senderOrHospital") UUID senderOrHospital);
 
     /** The rate limit: how many invitations this admin sent since {@code since}, matched or not. */
     long countByInvitedByUserIdAndCreatedAtAfter(UUID invitedByUserId, LocalDateTime since);
