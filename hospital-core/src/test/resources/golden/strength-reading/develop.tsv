@@ -1,4 +1,4 @@
-# What origin/develop at e8fe281f8 reads, written by StrengthReadingGoldenTest run on it. Never edited by hand.
+# What origin/develop at 22283cc02 reads, written by StrengthReadingGoldenTest run on it. Never edited by hand.
 N	Paracétamol	mg=-; cp on 500 mg=500.0,1000.0,1500.0; cp on 1 g=1000.0,2000.0,3000.0; cp on no item=-,-,-; conflict 500 mg=-; conflict 1 g=-; conflict 500/125 mg=-; conflict 120 mg/5 mL=-; conflict no item=-; mg per mL on syrup=24; 5 ml on syrup=120.0; 5 ml on no item=-; mg per mL on 500 mg=-; 5 ml on 500 mg=-
 N	Paracétamol comprimé	mg=-; cp on 500 mg=500.0,1000.0,1500.0; cp on 1 g=1000.0,2000.0,3000.0; cp on no item=-,-,-; conflict 500 mg=-; conflict 1 g=-; conflict 500/125 mg=-; conflict 120 mg/5 mL=-; conflict no item=-; mg per mL on syrup=24; 5 ml on syrup=120.0; 5 ml on no item=-; mg per mL on 500 mg=-; 5 ml on 500 mg=-
 N	Paracétamol 500 mg	mg=500; cp on 500 mg=500.0,1000.0,1500.0; cp on 1 g=-,-,-; cp on no item=500.0,1000.0,1500.0; conflict 500 mg=-; conflict 1 g=500 mg against 1000 mg; conflict 500/125 mg=-; conflict 120 mg/5 mL=-; conflict no item=-; mg per mL on syrup=-; 5 ml on syrup=-; 5 ml on no item=-; mg per mL on 500 mg=-; 5 ml on 500 mg=-
@@ -184,6 +184,11 @@ N	Sulfaméthoxazole/triméthoprime 200/40 mg/5 ml	mg=-; cp on 500 mg=500.0,1000.
 N	Triméthoprime/sulfaméthoxazole 40/200 mg/5 ml	mg=-; cp on 500 mg=500.0,1000.0,1500.0; cp on 1 g=1000.0,2000.0,3000.0; cp on no item=-,-,-; conflict 500 mg=-; conflict 1 g=-; conflict 500/125 mg=-; conflict 120 mg/5 mL=-; conflict no item=-; mg per mL on syrup=-; 5 ml on syrup=-; 5 ml on no item=-; mg per mL on 500 mg=-; 5 ml on 500 mg=-
 N	Sulfaméthoxazole/triméthoprime 400/80 mg	mg=-; cp on 500 mg=-,-,-; cp on 1 g=-,-,-; cp on no item=-,-,-; conflict 500 mg=400/80 mg against 500 mg; conflict 1 g=400/80 mg against 1000 mg; conflict 500/125 mg=400/80 mg against 500/125 mg; conflict 120 mg/5 mL=-; conflict no item=-; mg per mL on syrup=-; 5 ml on syrup=-; 5 ml on no item=-; mg per mL on 500 mg=-; 5 ml on 500 mg=-
 N	Cotrimoxazole 480 mg	mg=480; cp on 500 mg=-,-,-; cp on 1 g=-,-,-; cp on no item=480.0,960.0,1440.0; conflict 500 mg=480 mg against 500 mg; conflict 1 g=480 mg against 1000 mg; conflict 500/125 mg=480 mg against 500/125 mg; conflict 120 mg/5 mL=-; conflict no item=-; mg per mL on syrup=-; 5 ml on syrup=-; 5 ml on no item=-; mg per mL on 500 mg=-; 5 ml on 500 mg=-
+N	Artéméther-luméfantrine 20/120	mg=-; cp on 500 mg=500.0,1000.0,1500.0; cp on 1 g=1000.0,2000.0,3000.0; cp on no item=-,-,-; conflict 500 mg=-; conflict 1 g=-; conflict 500/125 mg=-; conflict 120 mg/5 mL=-; conflict no item=-; mg per mL on syrup=-; 5 ml on syrup=-; 5 ml on no item=-; mg per mL on 500 mg=-; 5 ml on 500 mg=-
+N	Artéméther-luméfantrine 40/240	mg=-; cp on 500 mg=500.0,1000.0,1500.0; cp on 1 g=1000.0,2000.0,3000.0; cp on no item=-,-,-; conflict 500 mg=-; conflict 1 g=-; conflict 500/125 mg=-; conflict 120 mg/5 mL=-; conflict no item=-; mg per mL on syrup=-; 5 ml on syrup=-; 5 ml on no item=-; mg per mL on 500 mg=-; 5 ml on 500 mg=-
+N	Artéméther-luméfantrine 120/20	mg=-; cp on 500 mg=500.0,1000.0,1500.0; cp on 1 g=1000.0,2000.0,3000.0; cp on no item=-,-,-; conflict 500 mg=-; conflict 1 g=-; conflict 500/125 mg=-; conflict 120 mg/5 mL=-; conflict no item=-; mg per mL on syrup=-; 5 ml on syrup=-; 5 ml on no item=-; mg per mL on 500 mg=-; 5 ml on 500 mg=-
+N	Artéméther-luméfantrine 120/20 mg	mg=-; cp on 500 mg=-,-,-; cp on 1 g=-,-,-; cp on no item=-,-,-; conflict 500 mg=120/20 mg against 500 mg; conflict 1 g=120/20 mg against 1000 mg; conflict 500/125 mg=120/20 mg against 500/125 mg; conflict 120 mg/5 mL=-; conflict no item=-; mg per mL on syrup=-; 5 ml on syrup=-; 5 ml on no item=-; mg per mL on 500 mg=-; 5 ml on 500 mg=-
+N	Artéméther-luméfantrine 20 mg/120 mg	mg=-; cp on 500 mg=-,-,-; cp on 1 g=-,-,-; cp on no item=-,-,-; conflict 500 mg=20/120 mg against 500 mg; conflict 1 g=20/120 mg against 1000 mg; conflict 500/125 mg=20/120 mg against 500/125 mg; conflict 120 mg/5 mL=-; conflict no item=-; mg per mL on syrup=-; 5 ml on syrup=-; 5 ml on no item=-; mg per mL on 500 mg=-; 5 ml on 500 mg=-
 D	1 cp	tablet 20 kg=500.0; tablet 70 kg=500.0; syrup 20 kg=-; no item 20 kg=-; no weight=500.0
 D	2 cp	tablet 20 kg=1000.0; tablet 70 kg=1000.0; syrup 20 kg=-; no item 20 kg=-; no weight=1000.0
 D	3 cp	tablet 20 kg=1500.0; tablet 70 kg=1500.0; syrup 20 kg=-; no item 20 kg=-; no weight=1500.0
@@ -358,3 +363,19 @@ I	Paracétamol | Paracétamol 1 g 8 cp | - | - | - | Paracétamol 500 mg	item re
 I	Paracétamol | Paracétamol 1.000 mg | - | - | - | Paracétamol 500 mg	item reads=-; conflict=-
 I	Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline 125/500 mg boîte de 16 | - | - | - | Amoxicilline/acide clavulanique 500/125 mg	item reads=-; conflict=-
 I	Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline 125/500 mg boîte de 16 | - | - | - | Amoxicilline/acide clavulanique 125/500 mg	item reads=-; conflict=-
+I	Artéméther-luméfantrine | Artéméther-luméfantrine | 20/120 | mg | - | Artéméther-luméfantrine 20/120	item reads=20/120 mg; conflict=-
+I	Artéméther-luméfantrine | Artéméther-luméfantrine | 20/120 | mg | - | Artéméther-luméfantrine 40/240	item reads=20/120 mg; conflict=-
+I	Artéméther-luméfantrine | Artéméther-luméfantrine | 20/120 | mg | - | Artéméther-luméfantrine 120/20	item reads=20/120 mg; conflict=-
+I	Artéméther-luméfantrine | Artéméther-luméfantrine | 20/120 | mg | - | Artéméther-luméfantrine 120/20 mg	item reads=20/120 mg; conflict=-
+I	Artéméther-luméfantrine | Artéméther-luméfantrine | 20/120 | mg | - | Artéméther-luméfantrine 20 mg/120 mg	item reads=20/120 mg; conflict=-
+I	Artéméther-luméfantrine | Artéméther-luméfantrine | 20/120 | mg | - | Artéméther-luméfantrine 20/120 mg	item reads=20/120 mg; conflict=-
+I	Artéméther/luméfantrine | Artéméther/luméfantrine | 20/120 | mg | Coartem | Coartem 20/120	item reads=20/120 mg; conflict=-
+I	Artéméther/luméfantrine | Artéméther/luméfantrine | 20/120 | mg | Coartem | Coartem 40/240	item reads=20/120 mg; conflict=-
+I	Artéméther/luméfantrine | Artéméther/luméfantrine | 20/120 | mg | Coartem | Coartem 120/20	item reads=20/120 mg; conflict=-
+I	Artéméther/luméfantrine | Artéméther/luméfantrine | 20/120 | mg | Coartem | Coartem 20/120/6	item reads=20/120 mg; conflict=-
+I	Artéméther/luméfantrine | Artéméther/luméfantrine | 20/120 | mg | Coartem | Coartem 20/120 B/24	item reads=20/120 mg; conflict=-
+I	Co-trimoxazole | Co-trimoxazole | 400/80 | mg | - | Co-trimoxazole 400/80	item reads=400/80 mg; conflict=-
+I	Co-trimoxazole | Co-trimoxazole | 400/80 | mg | - | Co-trimoxazole 80/400 mg	item reads=400/80 mg; conflict=-
+I	Sulfaméthoxazole/triméthoprime | Sulfaméthoxazole/triméthoprime | 400/80 | mg | - | Co-trimoxazole 80/400 mg	item reads=400/80 mg; conflict=-
+I	Paracétamol | Paracétamol | 500 | mg | - | Paracétamol 500	item reads=500 mg; conflict=-
+I	Paracétamol | Paracétamol sirop | 120 | mg/5 mL | - | Paracétamol 120/5	item reads=120 mg/5 ml; conflict=-

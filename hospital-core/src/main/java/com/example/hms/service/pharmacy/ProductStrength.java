@@ -216,6 +216,11 @@ public final class ProductStrength {
      * no concentration to contradict. A volume of « Paracétamol 120 mg/5 mL sirop » is then a volume of the liquid
      * the name describes, read at the name's own concentration: left unread, 50 mL (1200 mg) passed every limit.
      * With a name that states no concentration, such an item still gives none.
+     *
+     * <p>Review of #1819: not when the item is itself a liquid recorded with a plain amount (a syrup whose
+     * strength field says « 250 mg »). Nothing says what that amount is per: « Amoxicilline 125 mg/5 ml » on it
+     * may be a bottle of 250 mg/5 ml, and 10 ml read at the name's concentration is half the dose. It stays
+     * unread, as it was, and the order is told its dose could not be checked.
      */
     public static Optional<BigDecimal> milligramsPerMillilitre(MedicationCatalogItem item, String orderName) {
         Reading named = read(withoutItsPack(orderName));
@@ -235,7 +240,7 @@ public final class ProductStrength {
         if (named.kind() == Kind.NONE) {
             return stated;
         }
-        if (ofItem.value().perUnit() == null && ofItem.value().amounts().size() == 1) {
+        if (ofItem.value().perUnit() == null && ofItem.value().amounts().size() == 1 && !aLiquid(item)) {
             return perMillilitre(named);
         }
         // Both state a strength: the same one, or the same concentration written another way (24 mg/ml, or
@@ -278,8 +283,9 @@ public final class ProductStrength {
      * item. This is not « no strength read »: both are read in full, and they are shown.
      *
      * <p>A contradiction refuses a signature, so it is found only where nothing else explains the difference. Empty
-     * when either side states no strength or one that is not understood (a bare « Doliprane 1000 », « Coartem
-     * 20/120 », a pack count), when the two are the same strength written another way (g and mg, a decimal comma,
+     * when either side states no strength or one that is not understood (a bare « Doliprane 1000 », a pack
+     * count; review of #1819: the amounts of a combination written alone, « Coartem 20/120 », are read in the
+     * unit of an item that states as many, {@link #amountsWrittenWithoutTheirUnit}), when the two are the same strength written another way (g and mg, a decimal comma,
      * « 24 mg/mL » and « 120 mg/5 mL », the amounts of a combination in another order), when they are not in the
      * same unit, when one is an amount and the other a concentration (« 250 mg » of a syrup may be what one
      * spoonful holds), and when one names a combination by a single figure that is one of its amounts or their
@@ -325,8 +331,12 @@ public final class ProductStrength {
     }
 
     private static Compared compared(String orderName, MedicationCatalogItem item) {
-        Value named = read(withoutItsPack(orderName)).value();
+        String lessPack = withoutItsPack(orderName);
+        Value named = read(lessPack).value();
         Value ofItem = readItem(item).value();
+        if (named == null && ofItem != null) {
+            named = amountsWrittenWithoutTheirUnit(lessPack, ofItem);
+        }
         if (named == null || ofItem == null) {
             return new Compared(named, ofItem, NameRelation.UNKNOWN);
         }
@@ -340,6 +350,74 @@ public final class ProductStrength {
                 ? NameRelation.OTHER_FORM : NameRelation.UNKNOWN;
         };
         return new Compared(inOrder, ofItem, relation);
+    }
+
+    /** The amounts of a combination written with no unit, « 20/120 »: two to five numbers and nothing after. */
+    private static final Pattern WITHOUT_UNIT = Pattern.compile(
+        "(?<![\\w.,/])(" + NUMBER + "(?:\\s{0,3}+/\\s{0,3}+" + NUMBER + "){1,4}+)(?![\\w.,/%])", FLAGS);
+
+    /**
+     * Review of #1819: a combination named by its amounts alone, « Artéméther-luméfantrine 20/120 », as boxes
+     * and prescribers write it. Against an item that states as many plain amounts, they are read in the item's
+     * unit, so « 40/240 » on the 20/120 mg item is the contradiction it is and « 20/120 » is the item's own
+     * strength. Only for the comparison with an item: a text alone is read as before ({@link #read}), and no
+     * dose is counted with a unit nobody wrote. Null when the text is anything else: a number besides the
+     * group, a number that reads two ways, another count of amounts, an item that states a concentration.
+     */
+    private static Value amountsWrittenWithoutTheirUnit(String lessPack, Value ofItem) {
+        if (lessPack == null || ofItem.perUnit() != null || ofItem.amounts().size() < 2) {
+            return null;
+        }
+        String text = normalize(lessPack);
+        Matcher group = WITHOUT_UNIT.matcher(text);
+        if (!group.find() || !everyNumberTakenIn(text, group.start(), group.end())
+                || AMBIGUOUS.matcher(group.group(1)).find()) {
+            return null;
+        }
+        java.util.List<BigDecimal> amounts = new java.util.ArrayList<>();
+        for (String written : group.group(1).split("/")) {
+            amounts.add(number(written.trim()));
+        }
+        return amounts.size() == ofItem.amounts().size()
+            ? new Value(java.util.List.copyOf(amounts), ofItem.unit(), null, null) : null;
+    }
+
+    /**
+     * Review of #1819: what the strength in a name edited after an item was picked says of that item, for the
+     * prescription service: whether the pick can stay on the order, and whether the strength alert will be
+     * raised on it.
+     *
+     * <ul>
+     *   <li>{@code NOTHING_STATED}: the name states no strength, or the item states none. Nothing to compare.</li>
+     *   <li>{@code SAME}: the item's strength.</li>
+     *   <li>{@code CONTRADICTS}: another strength or another form, both read in full: {@link #disagreement} finds
+     *       it, and the alert shows both.</li>
+     *   <li>{@code NOT_COMPARED}: the name states a strength and nothing says it is the item's: it is not
+     *       understood (« 1.000 mg », « 500 mg 16 cp »), the item's is not, or the two do not compare (an amount
+     *       against a concentration, a combination named by one figure). Never taken for agreement.</li>
+     * </ul>
+     */
+    public enum EditedName { NOTHING_STATED, SAME, CONTRADICTS, NOT_COMPARED }
+
+    /** {@link EditedName} of an order's name and the item picked before the name was edited. */
+    public static EditedName editedNameOf(String orderName, MedicationCatalogItem item) {
+        if (read(withoutItsPack(orderName)).kind() == Kind.NONE || readItem(item).kind() == Kind.NONE) {
+            return EditedName.NOTHING_STATED;
+        }
+        return switch (compared(orderName, item).relation()) {
+            case SAME -> EditedName.SAME;
+            case OTHER_STRENGTH, OTHER_FORM -> EditedName.CONTRADICTS;
+            case UNKNOWN -> EditedName.NOT_COMPARED;
+        };
+    }
+
+    /** Whether the item's recorded form (else, with none recorded, its name) says a liquid. */
+    private static boolean aLiquid(MedicationCatalogItem item) {
+        if (item == null) {
+            return false;
+        }
+        String itemForm = item.getForm() == null || item.getForm().isBlank() ? item.getNameFr() : item.getForm();
+        return FormWords.of(itemForm) == FormWords.LIQUID;
     }
 
     /**
@@ -366,12 +444,13 @@ public final class ProductStrength {
     }
 
     /**
-     * What the words of a form, or of a name, plainly say: a solid counted one by one, or not. A closed list read
-     * word by word with no pattern (linear in the length of the text). A text that also holds a word for a liquid
-     * (« comprimé pour solution injectable », « capsule buvable ») says nothing.
+     * What the words of a form, or of a name, plainly say: a solid counted one by one, a liquid, or neither. A
+     * closed list read word by word with no pattern (linear in the length of the text). A text that holds a word
+     * for a liquid is a liquid, whatever else it holds (« comprimé pour solution injectable », « capsule
+     * buvable »): never a counted solid.
      */
     private enum FormWords {
-        SOLID, NOT_SAID;
+        SOLID, LIQUID, NOT_SAID;
 
         private static final java.util.List<String> SOLID_STEMS =
             java.util.List.of("comprim", "tablet", "gelule", "capsul", "supposit", "suposit");
@@ -402,7 +481,7 @@ public final class ProductStrength {
                     String word = withoutMarks(folded, start, i);
                     start = -1;
                     if (LIQUID_STEMS.stream().anyMatch(word::startsWith)) {
-                        return NOT_SAID;
+                        return LIQUID;
                     }
                     solid = solid || SOLID_WORDS.contains(word) || SOLID_STEMS.stream().anyMatch(word::startsWith);
                 }
@@ -490,8 +569,15 @@ public final class ProductStrength {
     /**
      * What stands between two ingredients, in a text already {@link #normalize normalised} (one plain space at
      * most between two words). A linear-time pattern: no repetition, so no run of spaces is read twice.
+     *
+     * <p>Review of #1819: a hyphen joins two ingredients too (« Artéméther-luméfantrine 120/20 mg »), between
+     * two words of four letters or more. It also stands inside one name (« co-trimoxazole », « L-thyroxine »):
+     * a short part is no ingredient, the name stays whole, and « Co-trimoxazole 80/400 mg » on the 400/80 mg
+     * item is not said to be in another order. Where a longer prefix is split, the parts are not as many as the
+     * amounts, or are not the item's, and no order is claimed ({@link #amountsInTheItemsOrder}).
      */
-    private static final Pattern BETWEEN_INGREDIENTS = Pattern.compile(" ?[/+] ?| (?:et|and|y) ", FLAGS);
+    private static final Pattern BETWEEN_INGREDIENTS = Pattern.compile(
+        " ?[/+] ?| (?:et|and|y) |(?<=\\p{L}{4}) ?- ?(?=\\p{L}{4})", FLAGS);
     private static final Pattern FIRST_DIGIT = Pattern.compile("\\d");
 
     /**

@@ -1152,6 +1152,10 @@ export class PrescriptionsComponent implements OnInit {
       this.form.pickedCatalogItemId = this.form.medicationCatalogItemId;
     }
     this.form.medicationCatalogItemId = null;
+    // A name erased whole is an order started again: nothing of the earlier pick is left on the form.
+    if (!value.trim()) {
+      this.form.pickedCatalogItemId = null;
+    }
     // A name typed again is a new order: no answer to the strength alert survives it.
     this.form.strengthConflictResolution = undefined;
     this.choosingOtherItem.set(null);
@@ -1728,15 +1732,30 @@ export class PrescriptionsComponent implements OnInit {
           // The server's reason (e.g. "the prescriber must be you", QA D176)
           // in the caller's language; a 403 says "not allowed", anything else
           // the generic text, only as a fallback.
-          const reason =
+          let reason =
             this.extractErrorMessage(err) ||
             this.refusalText(err, 'PRESCRIPTIONS.TOAST.SAVE_FAILED');
+          // Review of #1819: the edited name no longer agrees with the item picked before the
+          // edit. The server refused the save and said why; the prescriber is told here that the
+          // pick is off the order, so the next save is the name as it is now written, or an item
+          // picked again. Never dropped without this.
+          if (this.pickRefused(err)) {
+            this.form.pickedCatalogItemId = null;
+            reason = `${reason} ${this.translate.instant('PRESCRIPTIONS.PICK_NO_LONGER_ON_ORDER')}`;
+          }
           this.formError.set(reason);
           this.toast.error(reason);
         }
         this.saving.set(false);
       },
     });
+  }
+
+  /** Whether the server refused the save on the item picked before the name was edited. */
+  private pickRefused(err: unknown): boolean {
+    const fields = (err as { error?: { fieldErrors?: Record<string, unknown> } } | null)?.error
+      ?.fieldErrors;
+    return !!fields && typeof fields === 'object' && 'pickedCatalogItemId' in fields;
   }
 
   /** Cleared when the modal closes so a stale advisory does not leak between rxes. */

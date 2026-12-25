@@ -9277,22 +9277,49 @@ class PrescriptionServiceImplTest {
         return request;
     }
 
+    /** The item is this hospital's, active, and the one the name was edited after. */
+    private void r117Link_picked(PrescriptionRequestDTO request, com.example.hms.model.medication.MedicationCatalogItem item) {
+        request.setPickedCatalogItemId(item.getId());
+        when(catalogRepo.findByIdAndHospital_Id(item.getId(), hospitalId)).thenReturn(Optional.of(item));
+    }
+
+    private com.example.hms.model.medication.MedicationCatalogItem r117Link_itemOf(String generic, String form,
+                                                                                   String strength, String unit) {
+        com.example.hms.model.medication.MedicationCatalogItem item = catalogItem(generic, false);
+        item.setForm(form);
+        item.setStrength(strength);
+        item.setStrengthUnit(unit);
+        return item;
+    }
+
+    private void r117Link_refusedOnThePick(PrescriptionRequestDTO request) {
+        assertThatThrownBy(() -> prescriptionService.createPrescription(request, Locale.ENGLISH))
+            .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
+                refusal -> assertThat(refusal.getField()).isEqualTo("pickedCatalogItemId"));
+        assertThat(request.getMedicationCatalogItemId()).isNull();
+        verify(prescriptionRepository, never()).save(any());
+    }
+
     private void r117Link_engineSaw(com.example.hms.model.medication.MedicationCatalogItem item, boolean theProduct) {
         verify(cdsRuleEngine).evaluateProposedPrescription(eq(patient), eq(hospitalId),
             org.mockito.ArgumentMatchers.argThat(o -> o.catalogItem() == item && o.productAmbiguous() != theProduct));
     }
 
-    /** Defect 4, typed only: two items of the medicine, one of them the form the name states at another strength. */
+    /**
+     * Typed only, two items of the medicine, one of them the form the name states at another strength. Review of
+     * #1819: a name alone is linked to the item whose strength it states, and to no other: nothing is chosen.
+     */
     @Test
-    void r117Link_aNameThatContradictsTheOneItemOfItsFormIsLinkedToItSoTheAlertIsRaised() {
-        com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
+    void r117Link_aNameThatContradictsTheOneItemOfItsFormLinksNoneOfSeveral() {
         PrescriptionRequestDTO request = r117Link_typed("Paracétamol 1 g comprimé");
-        catalogueHolds(tablet, r117Link_syrup());
+        catalogueHolds(r117Link_tablet500(), r117Link_syrup());
 
         prescriptionService.createPrescription(request, Locale.ENGLISH);
 
-        assertThat(request.getMedicationCatalogItemId()).isEqualTo(tablet.getId());
-        r117Link_engineSaw(tablet, true);
+        assertThat(request.getMedicationCatalogItemId()).isNull();
+        verify(cdsRuleEngine).evaluateProposedPrescription(eq(patient), eq(hospitalId),
+            org.mockito.ArgumentMatchers.argThat(
+                com.example.hms.cdshooks.rules.CdsRuleEngine.ProposedOrder::productAmbiguous));
     }
 
     /** The same name at a hospital with one item: linked and judged, as before. */
@@ -9364,7 +9391,7 @@ class PrescriptionServiceImplTest {
     void r117Link_aPickTheNameWasEditedAfterIsKeptSoTheAlertIsRaised() {
         com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
         PrescriptionRequestDTO request = r117Link_typed("Paracétamol 1 g");
-        request.setPickedCatalogItemId(tablet.getId());
+        r117Link_picked(request, tablet);
         // Two items the name contradicts: the name alone links neither.
         catalogueHolds(r117Link_item("Comprimé", "250", "mg"), tablet);
 
@@ -9379,7 +9406,7 @@ class PrescriptionServiceImplTest {
         com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
         tablet.setCode("PARA500");
         PrescriptionRequestDTO request = r117Link_typed("Paracétamol 500 mg comprimé pelliculé");
-        request.setPickedCatalogItemId(tablet.getId());
+        r117Link_picked(request, tablet);
         catalogueHolds(r117Link_item("Gélule", "500", "mg"), tablet);
 
         prescriptionService.createPrescription(request, Locale.ENGLISH);
@@ -9390,19 +9417,164 @@ class PrescriptionServiceImplTest {
         r117Link_engineSaw(tablet, true);
     }
 
+    /** Review of #1819 (H1), the owner's rule: a pick is never moved to another item by reading the name. */
     @Test
-    void r117Link_aNameEditedToTheStrengthOfExactlyOneOtherItemIsLinkedToThatItem() {
+    void r117Link_aNameEditedToTheStrengthOfAnotherItemStaysOnThePickSoTheAlertIsRaised() {
         com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
         com.example.hms.model.medication.MedicationCatalogItem oneGram = r117Link_item("Comprimé", "1", "g");
         PrescriptionRequestDTO request = r117Link_typed("Paracétamol 1 g comprimé");
-        request.setPickedCatalogItemId(tablet.getId());
+        r117Link_picked(request, tablet);
         catalogueHolds(tablet, oneGram);
 
         prescriptionService.createPrescription(request, Locale.ENGLISH);
 
-        // The order as written names the 1 g item and nothing else: no contradiction is left in it.
-        assertThat(request.getMedicationCatalogItemId()).isEqualTo(oneGram.getId());
-        r117Link_engineSaw(oneGram, true);
+        // Still the 500 mg tablet, which the name now contradicts: the engine raises the strength alert on it.
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(tablet.getId());
+        assertThat(com.example.hms.service.pharmacy.ProductStrength
+            .nameContradictsItem(request.getMedicationName(), tablet)).isTrue();
+        r117Link_engineSaw(tablet, true);
+    }
+
+    /**
+     * Review of #1819 (H1): a name that no longer agrees with the pick in a way the strength alert does not show
+     * is refused on the pick. Never kept without a word, and never linked to the other item it happens to name.
+     */
+    @ParameterizedTest(name = "{0} {2} {3} picked, renamed \"{4}\": refused")
+    @org.junit.jupiter.params.provider.CsvSource(nullValues = "-", delimiter = '|', value = {
+        // « /5 mL » deleted: the 250 mg capsule states that strength, the syrup does not.
+        "Amoxicilline | Sirop | 250 | mg/5 mL | Amoxicilline 250 mg Sirop | Amoxicilline | Gélule | 250 | mg",
+        // One figure of a combination, which is the strength of the plain item.
+        "Amoxicilline/acide clavulanique | Comprimé | 500/125 | mg | Amoxicilline/acide clavulanique 500 mg | Amoxicilline | Comprimé | 500 | mg",
+        // The tablet's strength, in another form.
+        "Paracétamol | Comprimé | 500 | mg | Paracétamol 500 mg suppositoire | Paracétamol | Suppositoire | 500 | mg",
+        "Paracétamol | Comprimé | 500 | mg | Paracétamol 500 mg injectable | Paracétamol | INJECTION | 500 | mg",
+        // A word for another form and no strength at all.
+        "Paracétamol | Comprimé | 500 | mg | Paracétamol Sirop | Paracétamol | Comprimé | 250 | mg",
+        "Paracétamol | TABLET | 500 | mg | Paracétamol sirop | - | - | - | -",
+        // A further ingredient written over a plain item, with no item of the combination at this hospital.
+        "Paracétamol | Comprimé | 500 | mg | Paracétamol/caféine 500/65 mg | - | - | - | -",
+        // H3: a strength that is stated and not understood.
+        "Paracétamol | Comprimé | 500 | mg | Paracétamol 1.000 mg | Paracétamol | Comprimé | 1 | g",
+        "Paracétamol | Comprimé | 500 | mg | Paracétamol 500 mg 16 cp | - | - | - | -",
+        "Artéméther-luméfantrine | Comprimé | 20/120 | mg | Artéméther-luméfantrine 40/240/5 | - | - | - | -",
+    })
+    void r117Link_aNameThatNoLongerAgreesWithThePickIsRefusedOnIt(String generic, String form, String strength,
+            String unit, String name, String otherGeneric, String otherForm, String otherStrength, String otherUnit) {
+        com.example.hms.model.medication.MedicationCatalogItem picked = r117Link_itemOf(generic, form, strength, unit);
+        PrescriptionRequestDTO request = r117Link_typed(name);
+        r117Link_picked(request, picked);
+        if (otherGeneric == null) {
+            catalogueHolds(picked);
+        } else {
+            catalogueHolds(picked, r117Link_itemOf(otherGeneric, otherForm, otherStrength, otherUnit));
+        }
+
+        r117Link_refusedOnThePick(request);
+    }
+
+    /** Review of #1819 (H3): a combination named by its amounts alone is read in the pick's unit, and judged. */
+    @ParameterizedTest(name = "\"{0}\" on the 20/120 mg pick: contradicts = {1}")
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
+        "Artéméther-luméfantrine 20/120         | false",
+        "Artéméther-luméfantrine 40/240         | true",
+        "Artéméther-luméfantrine 120/20         | true",
+        "Artéméther-luméfantrine 120/20 mg      | true",
+        "Artéméther-luméfantrine 20 mg/120 mg   | false",
+    })
+    void r117Link_aCombinationNamedByItsAmountsAloneStaysOnThePickAndIsJudged(String name, boolean contradicts) {
+        com.example.hms.model.medication.MedicationCatalogItem picked =
+            r117Link_itemOf("Artéméther-luméfantrine", "Comprimé", "20/120", "mg");
+        PrescriptionRequestDTO request = r117Link_typed(name);
+        r117Link_picked(request, picked);
+        catalogueHolds(picked, r117Link_itemOf("Artéméther-luméfantrine", "Comprimé", "40/240", "mg"));
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        // On the pick, never on the 40/240 item; and what the pharmacy refuses is what the alert is raised on.
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(picked.getId());
+        assertThat(com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(name, picked))
+            .isEqualTo(contradicts);
+        r117Link_engineSaw(picked, true);
+    }
+
+    /** Review of #1819 (M1): a pick is read by its id, whatever the edited name names at this hospital. */
+    @Test
+    void r117Link_aPickRenamedByItsBrandIsKeptSoTheAlertIsRaised() {
+        com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
+        PrescriptionRequestDTO request = r117Link_typed("Efferalgan 1 g");
+        r117Link_picked(request, tablet);
+        // The name starts with no name of any item here: the search by name finds nothing.
+        catalogueHolds(tablet);
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(tablet.getId());
+        r117Link_engineSaw(tablet, true);
+    }
+
+    /** Review of #1819 (H2): a controlled combination typed over an uncontrolled pick is refused as it always was. */
+    @Test
+    void r117Link_aControlledCombinationTypedOverAnUncontrolledPickIsRefused() {
+        com.example.hms.model.medication.MedicationCatalogItem plain = r117Link_tablet500();
+        com.example.hms.model.medication.MedicationCatalogItem withCodeine =
+            r117Link_itemOf("Paracétamol/codéine", "Comprimé", "500/30", "mg");
+        withCodeine.setControlled(true);
+        PrescriptionRequestDTO request = r117Link_typed("Paracétamol/codéine 500/30 mg");
+        r117Link_picked(request, plain);
+        catalogueHolds(plain, withCodeine);
+
+        assertThatThrownBy(() -> prescriptionService.createPrescription(request, Locale.ENGLISH))
+            .isInstanceOf(BusinessException.class).hasMessageContaining("controlled");
+        assertThat(request.getMedicationCatalogItemId()).isNull();
+    }
+
+    /** The same through an edit that states no pick: the stored item is the pick, and the refusal is the same. */
+    @Test
+    void r117Link_aControlledCombinationWrittenOverAnUncontrolledOrderIsRefusedOnAnEditToo() {
+        UUID prescriptionId = UUID.randomUUID();
+        com.example.hms.model.medication.MedicationCatalogItem plain = r117Link_tablet500();
+        com.example.hms.model.medication.MedicationCatalogItem withCodeine =
+            r117Link_itemOf("Paracétamol/codéine", "Comprimé", "500/30", "mg");
+        withCodeine.setControlled(true);
+        PrescriptionRequestDTO request = buildRequest();
+        request.setMedicationName("Paracétamol/codéine 500/30 mg");
+        request.setMedicationCode(null);
+        Prescription existing = new Prescription();
+        existing.setId(prescriptionId);
+        existing.setMedicationName("Paracétamol 500 mg");
+        existing.setMedicationCatalogItemId(plain.getId());
+        UserRoleHospitalAssignment staffAssignment = new UserRoleHospitalAssignment();
+        staffAssignment.setId(UUID.randomUUID());
+        staffAssignment.setHospital(encounter.getHospital());
+        staff.setAssignment(staffAssignment);
+        UUID currentUser = staff.getUser().getId();
+        when(prescriptionRepository.findByIdForUpdate(prescriptionId)).thenReturn(Optional.of(existing));
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(encounterRepository.findById(encounterId)).thenReturn(Optional.of(encounter));
+        when(authService.getCurrentUserId()).thenReturn(currentUser);
+        when(roleValidator.canCreatePrescription(currentUser, hospitalId)).thenReturn(true);
+        when(catalogRepo.findByIdAndHospital_Id(plain.getId(), hospitalId)).thenReturn(Optional.of(plain));
+        catalogueHolds(plain, withCodeine);
+
+        assertThatThrownBy(() -> prescriptionService.updatePrescription(prescriptionId, request, Locale.ENGLISH))
+            .isInstanceOf(BusinessException.class).hasMessageContaining("controlled");
+        assertThat(request.getMedicationCatalogItemId()).isNull();
+    }
+
+    /** A controlled pick whose name states no strength any more is not kept among several: pick the exact item. */
+    @Test
+    void r117Link_aControlledPickWhoseStrengthWasDeletedIsRefusedAmongSeveral() {
+        com.example.hms.model.medication.MedicationCatalogItem ten = r117Link_itemOf("Morphine", "Comprimé", "10", "mg");
+        ten.setControlled(true);
+        com.example.hms.model.medication.MedicationCatalogItem thirty = r117Link_itemOf("Morphine", "Comprimé", "30", "mg");
+        thirty.setControlled(true);
+        PrescriptionRequestDTO request = r117Link_typed("Morphine");
+        r117Link_picked(request, ten);
+        catalogueHolds(ten, thirty);
+
+        assertThatThrownBy(() -> prescriptionService.createPrescription(request, Locale.ENGLISH))
+            .isInstanceOf(BusinessException.class).hasMessageContaining("controlled");
     }
 
     /** A controlled item among those named: the pick stays, no other item is read from the name. */
@@ -9412,7 +9584,7 @@ class PrescriptionServiceImplTest {
         com.example.hms.model.medication.MedicationCatalogItem controlled = r117Link_item("Comprimé", "1", "g");
         controlled.setControlled(true);
         PrescriptionRequestDTO request = r117Link_typed("Paracétamol 1 g comprimé");
-        request.setPickedCatalogItemId(picked.getId());
+        r117Link_picked(request, picked);
         catalogueHolds(picked, controlled);
 
         prescriptionService.createPrescription(request, Locale.ENGLISH);
@@ -9422,16 +9594,46 @@ class PrescriptionServiceImplTest {
         r117Link_engineSaw(picked, true);
     }
 
+    /** Review of #1819 (M1): another medicine typed over a pick is refused; the pick is not dropped without a word. */
     @Test
-    void r117Link_aPickIsForgottenOnceAnotherMedicineIsTyped() {
+    void r117Link_anotherMedicineTypedOverAPickIsRefusedOnIt() {
         com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
+        PrescriptionRequestDTO request = r117Link_typed("Ibuprofène 400 mg");
+        r117Link_picked(request, tablet);
+        catalogueHolds(tablet, catalogItem("Ibuprofène", false));
+
+        r117Link_refusedOnThePick(request);
+    }
+
+    /** The prescriber told, the client sends the name without the pick: the order is written from its name. */
+    @Test
+    void r117Link_theNameSentAgainWithoutThePickIsResolvedByItsName() {
         com.example.hms.model.medication.MedicationCatalogItem ibuprofen = catalogItem("Ibuprofène", false);
         PrescriptionRequestDTO request = r117Link_typed("Ibuprofène 400 mg");
-        request.setPickedCatalogItemId(tablet.getId());
-        catalogueHolds(tablet, ibuprofen);
+        catalogueHolds(r117Link_tablet500(), ibuprofen);
 
         prescriptionService.createPrescription(request, Locale.ENGLISH);
 
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(ibuprofen.getId());
+    }
+
+    /** An edit that states no pick and writes another medicine is a new order, as it always was. */
+    @Test
+    void r117Link_anEditThatWritesAnotherMedicineAndStatesNoPickIsResolvedByItsName() {
+        UUID prescriptionId = UUID.randomUUID();
+        com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
+        com.example.hms.model.medication.MedicationCatalogItem ibuprofen = catalogItem("Ibuprofène", false);
+        PrescriptionRequestDTO request = buildRequest();
+        request.setMedicationName("Ibuprofène 400 mg");
+        request.setMedicationCode(null);
+        Prescription existing = strengthConflict_unlinkedOrderBeingEdited(prescriptionId, "Paracétamol 500 mg");
+        existing.setMedicationCatalogItemId(tablet.getId());
+        when(catalogRepo.findByIdAndHospital_Id(tablet.getId(), hospitalId)).thenReturn(Optional.of(tablet));
+        catalogueHolds(tablet, ibuprofen);
+
+        prescriptionService.updatePrescription(prescriptionId, request, Locale.ENGLISH);
+
+        assertThat(request.getPickedCatalogItemId()).isNull();
         assertThat(request.getMedicationCatalogItemId()).isEqualTo(ibuprofen.getId());
     }
 
@@ -9439,15 +9641,111 @@ class PrescriptionServiceImplTest {
     void r117Link_aPickThatIsNoItemOfThisHospitalIsIgnored() {
         com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
         PrescriptionRequestDTO request = r117Link_typed("Paracétamol 1 g");
-        request.setPickedCatalogItemId(UUID.randomUUID());
+        UUID elsewhere = UUID.randomUUID();
+        request.setPickedCatalogItemId(elsewhere);
         catalogueHolds(r117Link_item("Comprimé", "250", "mg"), tablet);
 
         prescriptionService.createPrescription(request, Locale.ENGLISH);
 
         assertThat(request.getMedicationCatalogItemId()).isNull();
-        // Never looked up by its id: only this hospital's active items the name names are read.
-        verify(catalogRepo, never()).findByIdAndHospital_Id(any(), any());
+        // Read at the order's hospital only: an id of another hospital names nothing here.
+        verify(catalogRepo).findByIdAndHospital_Id(elsewhere, hospitalId);
         verify(catalogRepo, never()).findById(any());
+    }
+
+    @Test
+    void r117Link_aPickWithdrawnFromTheCatalogueIsIgnored() {
+        com.example.hms.model.medication.MedicationCatalogItem withdrawn = r117Link_tablet500();
+        withdrawn.setActive(false);
+        PrescriptionRequestDTO request = r117Link_typed("Paracétamol 1 g");
+        r117Link_picked(request, withdrawn);
+        catalogueHolds(r117Link_item("Comprimé", "250", "mg"), r117Link_item("Comprimé", "125", "mg"));
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isNull();
+    }
+
+    /** Review of #1819 (H1 ii): a name alone is linked to the one item it states in full, and to no other. */
+    @ParameterizedTest(name = "\"{0}\" typed alone is linked to the first item = {1}")
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
+        // A combination is not the plain item of its first figure.
+        "Amoxicilline/acide clavulanique 500 mg | false | Amoxicilline | Comprimé | 500 | mg | Amoxicilline | Comprimé | 250 | mg",
+        // The strength of one item, in the form of none.
+        "Paracétamol 500 mg suppositoire | false | Paracétamol | Comprimé | 500 | mg | Paracétamol | Comprimé | 250 | mg",
+        // Two items of the strength: the form in the name says which.
+        "Paracétamol 500 mg suppositoire | true | Paracétamol | Suppositoire | 500 | mg | Paracétamol | Comprimé | 500 | mg",
+        "Paracétamol 500 mg | false | Paracétamol | Suppositoire | 500 | mg | Paracétamol | Comprimé | 500 | mg",
+        // The amounts of a combination written alone.
+        "Artéméther-luméfantrine 20/120 | true | Artéméther-luméfantrine | Comprimé | 20/120 | mg | Artéméther-luméfantrine | Comprimé | 40/240 | mg",
+    })
+    void r117Link_aNameTypedAloneIsLinkedOnlyToTheOneItemItStatesInFull(String name, boolean linked,
+            String generic, String form, String strength, String unit,
+            String otherGeneric, String otherForm, String otherStrength, String otherUnit) {
+        com.example.hms.model.medication.MedicationCatalogItem first = r117Link_itemOf(generic, form, strength, unit);
+        PrescriptionRequestDTO request = r117Link_typed(name);
+        catalogueHolds(first, r117Link_itemOf(otherGeneric, otherForm, otherStrength, otherUnit));
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(linked ? first.getId() : null);
+    }
+
+    /** Review of #1819 (H1 iii): a word for another form, with no strength, is not linked to the one item named. */
+    @Test
+    void r117Link_aSyrupNamedWithNoStrengthIsNotLinkedToTheOneTabletItem() {
+        com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
+        PrescriptionRequestDTO request = r117Link_typed("Paracétamol sirop");
+        catalogueHolds(tablet);
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isNull();
+        r117Link_engineSaw(tablet, false);
+    }
+
+    /**
+     * Review of #1819: an order answered « without catalogue item » against the 500 mg tablet is not linked, on a
+     * later edit that keeps its name, to the 1 g item its name states.
+     */
+    @Test
+    void r117Link_anOrderWrittenWithoutAnItemIsNotLinkedLaterToTheItemOfTheStrengthItNames() {
+        UUID prescriptionId = UUID.randomUUID();
+        PrescriptionRequestDTO request = buildRequest();
+        request.setMedicationName("Paracétamol 1 g");
+        request.setMedicationCode(null);
+        request.setFrequency("q8h");
+        strengthConflict_unlinkedOrderBeingEdited(prescriptionId, "Paracétamol 1 g");
+        catalogueHolds(r117Link_tablet500(), r117Link_item("Comprimé", "1", "g"));
+
+        prescriptionService.updatePrescription(prescriptionId, request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isNull();
+        verify(cdsRuleEngine).evaluateProposedPrescription(eq(patient), eq(hospitalId),
+            org.mockito.ArgumentMatchers.argThat(
+                com.example.hms.cdshooks.rules.CdsRuleEngine.ProposedOrder::productAmbiguous));
+    }
+
+    /** Review of #1819: a stored code that names an item withdrawn from the catalogue links nothing. */
+    @Test
+    void r117Link_aStoredCodeOfAWithdrawnItemIsNotResolved() {
+        UUID prescriptionId = UUID.randomUUID();
+        com.example.hms.model.medication.MedicationCatalogItem withdrawn = r117Link_tablet500();
+        withdrawn.setCode("PARA500");
+        withdrawn.setActive(false);
+        PrescriptionRequestDTO request = buildRequest();
+        request.setMedicationName("Paracétamol 1 g");
+        request.setMedicationCode(null);
+        request.setFrequency("q8h");
+        Prescription existing = strengthConflict_unlinkedOrderBeingEdited(prescriptionId, "Paracétamol 1 g");
+        existing.setMedicationCode("PARA500");
+        when(catalogRepo.findByHospitalIdAndCode(hospitalId, "PARA500")).thenReturn(Optional.of(withdrawn));
+        catalogueHolds();
+
+        prescriptionService.updatePrescription(prescriptionId, request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isNull();
+        assertThat(request.getMedicationCode()).isNull();
     }
 
     /** The explicit way out still leaves the pick: the order is written without an item, the pick or not. */
@@ -9455,7 +9753,7 @@ class PrescriptionServiceImplTest {
     void r117Link_theWayOutWithoutAnItemLeavesAPickTheNameContradicts() {
         com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
         PrescriptionRequestDTO request = r117Link_typed("Paracétamol 1 g");
-        request.setPickedCatalogItemId(tablet.getId());
+        r117Link_picked(request, tablet);
         request.setStrengthConflictResolution("WITHOUT_CATALOGUE_ITEM");
         catalogueHolds(tablet, r117Link_syrup());
 
@@ -9472,7 +9770,7 @@ class PrescriptionServiceImplTest {
     void r117Link_theWayOutWithoutAnItemLinksNoOtherItemEither() {
         com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
         PrescriptionRequestDTO request = r117Link_typed("Paracétamol 1 g");
-        request.setPickedCatalogItemId(tablet.getId());
+        r117Link_picked(request, tablet);
         request.setStrengthConflictResolution("WITHOUT_CATALOGUE_ITEM");
         catalogueHolds(tablet, r117Link_item("Comprimé", "1", "g"));
 
@@ -9491,6 +9789,7 @@ class PrescriptionServiceImplTest {
         request.setMedicationCode(null);
         Prescription existing = strengthConflict_unlinkedOrderBeingEdited(prescriptionId, "Paracétamol 500 mg");
         existing.setMedicationCatalogItemId(tablet.getId());
+        when(catalogRepo.findByIdAndHospital_Id(tablet.getId(), hospitalId)).thenReturn(Optional.of(tablet));
         catalogueHolds(r117Link_item("Comprimé", "250", "mg"), tablet);
 
         prescriptionService.updatePrescription(prescriptionId, request, Locale.ENGLISH);
@@ -9644,10 +9943,14 @@ class PrescriptionServiceImplTest {
         assertThat(request.getMedicationCatalogItemId()).isEqualTo(tablet.getId());
     }
 
-    /** The signature reads a stored order as the save linked it. */
+    /**
+     * The signature reads a stored order as the save left it. Review of #1819: an order stored without an item
+     * at a hospital with several is not given one by reading its name (it was answered « without catalogue
+     * item », or written before a name could choose): the strictest is kept for the limits only, as it was.
+     */
     @ParameterizedTest(name = "signing an unlinked \"{0}\": the tablet is the product = {1}")
     @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
-        "Paracétamol 500 mg comprimé   | true",
+        "Paracétamol 500 mg comprimé   | false",
         "Paracétamol 1 g comprimé      | false",
     })
     void r117Link_theSignatureReadsAnUnlinkedOrderAtTwoItemsAsTheSaveDoes(String name, boolean theProduct) {

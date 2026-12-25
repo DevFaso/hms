@@ -93,10 +93,55 @@ public final class OrderedDrugIdentity {
      * dropped. "Amoxicilline 500 mg + Acide clavulanique 125 mg" and "Amoxicillin/clavulanic acid" read alike.
      */
     static Set<String> ingredientsOf(String genericName) {
+        return ingredientsOf(genericName, false);
+    }
+
+    /**
+     * QA R117-RT-G (review of #1819): whether the typed name lists exactly the ingredients of this item, no more
+     * and no fewer. {@link #agrees} only says the two do not contradict each other: « Amoxicilline/acide
+     * clavulanique 500 mg » agrees with the plain Amoxicilline item, and « Paracétamol/codéine » with the
+     * Paracétamol one, because the item's name is the first part of each.
+     *
+     * <p>The words the name writes before its strength, less the words for a form, are those of one of the
+     * item's own names read the same way; or the name cites a brand whose drug is the item's. Anything else is
+     * not known to be the same medicine, and is not: a word this does not know (« enfant », a second ingredient)
+     * is never set aside.
+     */
+    public static boolean namesTheSameIngredients(String typedName, MedicationCatalogItem item) {
+        if (item == null || typedName == null || typedName.isBlank()) {
+            return false;
+        }
+        Set<String> typed = wordsBeforeTheStrength(typedName);
+        if (typed.isEmpty()) {
+            return false;
+        }
+        for (String own : new String[] {item.getGenericName(), item.getBrandName(), item.getNameFr()}) {
+            if (typed.equals(wordsBeforeTheStrength(own))) {
+                return true;
+            }
+        }
+        return citedBrandIsThisDrug(typedName, item);
+    }
+
+    /** The ingredient words a name writes before its first number, the words for a form left out. */
+    private static Set<String> wordsBeforeTheStrength(String name) {
+        if (name == null) {
+            return Set.of();
+        }
+        String text = ProductStrength.withoutItsPack(name);
+        int digit = 0;
+        while (digit < text.length() && !Character.isDigit(text.charAt(digit))) {
+            digit++;
+        }
+        return ingredientsOf(text.substring(0, digit), true);
+    }
+
+    private static Set<String> ingredientsOf(String genericName, boolean lessFormWords) {
         String generic = DrugClassAllergy.normalize(genericName);
         Set<String> ingredients = new java.util.HashSet<>();
         for (String word : generic.split("[\\s+,/()\\-]+")) {
-            if (word.isEmpty() || word.chars().anyMatch(Character::isDigit) || NOT_AN_INGREDIENT.contains(word)) {
+            if (word.isEmpty() || word.chars().anyMatch(Character::isDigit) || NOT_AN_INGREDIENT.contains(word)
+                    || (lessFormWords && OrderedProductForm.isFormWord(word))) {
                 continue;
             }
             String spelled = spellingOfWord(word).replace("th", "t");

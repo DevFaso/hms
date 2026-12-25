@@ -75,11 +75,12 @@ public class PrescriptionRequestDTO {
 
     /**
      * QA R117-RT-G-4: the catalogue item the prescriber had picked before editing the name, sent when the order no
-     * longer states one ({@link #medicationCatalogItemId} is null). The pick is not dropped by the edit: while the
-     * edited name still names that item the server keeps the order on it, or on the one item of this hospital
-     * whose strength the edited name states, so a name that now contradicts the pick raises the strength alert
-     * instead of being saved without an item. Ignored when the name no longer names the item (another medicine
-     * was typed) and when the item is not an active one of the order's hospital.
+     * longer states one ({@link #medicationCatalogItemId} is null). The pick is neither dropped nor changed by the
+     * edit: while the edited name still agrees with that item the order stays on it, and a name that now states
+     * another strength raises the strength alert on it. A name that no longer agrees with it in another way (another
+     * medicine or ingredient, a word for another form, a strength that is not understood) is refused on this
+     * field: the prescriber corrects the name or picks an item again, and a client that sends the name without this
+     * field writes the order from its name. Ignored when the item is not an active one of the order's hospital.
      */
     private UUID pickedCatalogItemId;
 

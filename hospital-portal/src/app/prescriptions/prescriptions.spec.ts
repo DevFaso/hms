@@ -794,6 +794,73 @@ describe('PrescriptionsComponent — signing', () => {
       expect(component.form.medicationCatalogItemId).toBeNull();
       expect(component.form.pickedCatalogItemId).toBe('cat-500');
     });
+
+    describe('review of #1819: the server refuses a name that no longer agrees with the pick', () => {
+      const refusal = {
+        status: 400,
+        error: {
+          message: 'The medication name "Paracétamol sirop" no longer agrees with the item picked.',
+          fieldErrors: { pickedCatalogItemId: 'no longer agrees' },
+        },
+      };
+
+      function saveRefused(): void {
+        prescriptionService.create.and.returnValue(throwError(() => refusal));
+        component.form.frequency = 'q8h';
+        component.form.quantity = 3;
+        component.submitForm();
+      }
+
+      it('the prescriber is told, and told the pick is off the order', () => {
+        pickThenRename('Paracétamol sirop');
+        saveRefused();
+
+        expect(prescriptionService.create.calls.mostRecent().args[0]).toEqual(
+          jasmine.objectContaining({ pickedCatalogItemId: 'cat-500' }),
+        );
+        const shown = (component as unknown as { formError: () => string }).formError();
+        expect(shown).toContain('no longer agrees with the item picked');
+        expect(shown).toContain('PICK_NO_LONGER_ON_ORDER');
+        expect(toast.error).toHaveBeenCalledWith(shown);
+        // Nothing was saved, and the form stays open on what was typed.
+        expect(component.saving()).toBeFalse();
+        expect(component.form.medicationName).toBe('Paracétamol sirop');
+        expect(component.form.medicationCatalogItemId).toBeNull();
+        expect(component.form.pickedCatalogItemId).toBeNull();
+      });
+
+      it('saved again, the name goes alone', () => {
+        pickThenRename('Paracétamol sirop');
+        saveRefused();
+
+        const sent = sentOnSave() as Record<string, unknown>;
+        expect(sent['medicationName']).toBe('Paracétamol sirop');
+        expect(sent['pickedCatalogItemId'] ?? null).toBeNull();
+        expect(sent['medicationCatalogItemId'] ?? null).toBeNull();
+      });
+
+      it('another refusal leaves the pick where it is', () => {
+        pickThenRename('Paracétamol 1 g');
+        prescriptionService.create.and.returnValue(
+          throwError(() => ({ status: 400, error: { message: 'The dose is required.' } })),
+        );
+        component.form.frequency = 'q8h';
+        component.form.quantity = 3;
+        component.submitForm();
+
+        expect(component.form.pickedCatalogItemId).toBe('cat-500');
+        expect((component as unknown as { formError: () => string }).formError()).toBe(
+          'The dose is required.',
+        );
+      });
+    });
+
+    it('a name erased whole forgets the pick: the order is started again', () => {
+      pickThenRename('');
+      expect(component.form.pickedCatalogItemId).toBeNull();
+      component.onMedicationNameChange('Ibuprofène 400 mg');
+      expect(component.form.pickedCatalogItemId).toBeNull();
+    });
   });
 
   it('QA R101-02: an injectable never starts on PO; the prescriber chooses IV, IM or SC', () => {
