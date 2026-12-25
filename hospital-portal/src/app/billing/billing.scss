@@ -1,4 +1,5 @@
 @use '../shared/styles/page-common';
+@use '../shared/styles/desktop-fit';
 
 .summary-cards {
   display: grid;
@@ -326,7 +327,7 @@
   padding: 1.5rem;
 
   /* QA D2462 (r64): the payments table's Statut fits the drawer at 1024. */
-  @media (max-width: 1279px) {
+  @include desktop-fit.compact {
     padding: 1rem;
   }
 }
@@ -564,7 +565,7 @@
    ~714 px; a date and an amount may take two lines so Payé, Solde and Statut
    stay on screen instead of under the sticky actions column (amounts keep
    their no-break spaces). */
-@media (max-width: 1279px) {
+@include desktop-fit.compact {
   .data-table .date-cell {
     white-space: normal;
   }
@@ -952,5 +953,77 @@ td.line-actions > .cell-box {
   .to-price-badge {
     margin-left: 0;
     white-space: normal;
+  }
+}
+
+/* QA r117 RT-H Low 5 (follow-up; CI of #1808): the invoice list fitted a 1024 laptop by 4 px in
+   one font and not in the next (the Linux fallback font is wider). At a desktop width the list's
+   least width is now a sum of pixels, whatever the font: every column gives way down to a floor
+   (`desktop-fit.absorb`), a floor that holds its longest word in the page font. A wider font
+   takes more lines; it never pushes « Statut » under the pinned column.
+     - content floors, 1024-class laptop (~714 px, 12 px of padding a column): 580 px + 108;
+     - larger screens: 730 px + 108 (compact) or + 288 (1440 px and wider, ~1059 px).
+   An amount keeps its figure and its unit whole; the unit may go under the figure.
+   Guarded by billing-list-layout.spec.ts (each width, in the page font and in a wider one). */
+@media (min-width: 1024px) {
+  .data-table > table {
+    > thead > tr > th {
+      overflow-wrap: anywhere;
+    }
+    > tbody > tr > td {
+      &.invoice-num {
+        @include desktop-fit.absorb(56px);
+      }
+      &.patient-cell {
+        @include desktop-fit.absorb(60px);
+      }
+      &.hospital-cell {
+        @include desktop-fit.absorb(44px);
+      }
+      &.date-cell {
+        @include desktop-fit.absorb(82px);
+      }
+      &.amount {
+        @include desktop-fit.absorb(94px);
+      }
+      &.status-cell {
+        @include desktop-fit.absorb(88px);
+      }
+      &.actions-cell {
+        @include desktop-fit.absorb(90px);
+      }
+    }
+  }
+  @include desktop-fit.tight {
+    .data-table > table > tbody > tr > td {
+      &.invoice-num {
+        min-width: 50px;
+      }
+      &.patient-cell {
+        min-width: 58px;
+      }
+      &.date-cell {
+        min-width: 40px;
+      }
+      // Up to « 99 999 F CFA » on one line, a size smaller; a larger amount puts its unit below.
+      &.amount {
+        min-width: 76px;
+        font-size: 0.78125rem;
+      }
+      &.status-cell {
+        min-width: 84px;
+      }
+      &.actions-cell {
+        min-width: 80px;
+      }
+      .status-badge {
+        padding-left: 0.3rem;
+        padding-right: 0.3rem;
+      }
+    }
+    // A cross-hospital list has one column more: the amounts give up the room it takes.
+    .data-table > table:has(td.hospital-cell) > tbody > tr > td.amount {
+      min-width: 58px;
+    }
   }
 }

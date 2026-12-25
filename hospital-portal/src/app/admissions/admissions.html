@@ -228,11 +228,11 @@
             @for (a of pagedAdmissions(); track a.id) {
               <tr class="data-row" [class.has-stay-left-note]="!!leftInLabourOf(a)">
                 @if (isSuperAdmin() && globalView()) {
-                  <td>
+                  <td class="hospital-cell">
                     <div class="cell-primary">{{ a.hospitalName || '—' }}</div>
                   </td>
                 }
-                <td>
+                <td class="patient-cell">
                   <div class="cell-primary">
                     {{ a.patientName ? a.patientName : ('COMMON.UNKNOWN' | translate) }}
                   </div>
@@ -245,7 +245,7 @@
                     </div>
                   }
                 </td>
-                <td>
+                <td class="bed-cell">
                   <span
                     class="bed-label"
                     [class.bed-missing]="a.status === 'ACTIVE' && !hasRecordedBed(a)"
@@ -257,25 +257,25 @@
                     }}</span
                   >
                 </td>
-                <td>
+                <td class="type-cell">
                   {{ a.admissionType ? (a.admissionType | enumLabel: 'admissionType') : '—' }}
                 </td>
-                <td>
+                <td class="acuity-cell">
                   <span class="acuity-badge {{ getAcuityClass(a.acuityLevel) }}">{{
                     acuityLabel[a.acuityLevel] || a.acuityLevel
                   }}</span>
                 </td>
                 <td class="complaint-cell" [title]="a.chiefComplaint">
-                  {{ a.chiefComplaint || '—' }}
+                  <span class="complaint-text">{{ a.chiefComplaint || '—' }}</span>
                 </td>
-                <td>
+                <td class="admitted-cell">
                   {{
                     a.admissionDateTime
                       ? (fromServerDateTime(a.admissionDateTime) | dateTime: 'date')
                       : '—'
                   }}
                 </td>
-                <td>
+                <td class="status-cell">
                   <span class="status-badge {{ getStatusClass(a.status) }}">{{
                     a.status | enumLabel: 'admissionStatus'
                   }}</span>

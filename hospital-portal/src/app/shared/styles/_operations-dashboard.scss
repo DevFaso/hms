@@ -1,3 +1,4 @@
+@use './desktop-fit';
 @mixin layout {
   .operations-dashboard {
     max-width: none;
@@ -200,7 +201,7 @@
     overflow: auto;
     max-height: 65dvh;
     table {
-      min-width: 1000px;
+      @include desktop-fit.scroll-floor(1000px);
     }
     thead th {
       position: sticky;
