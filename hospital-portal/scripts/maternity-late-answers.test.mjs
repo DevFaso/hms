@@ -988,9 +988,17 @@ test('maternity tabs: the scan refuses rows left on screen under another choice 
       '    this.loadBoard(false);',
     ),
   );
+  // QA r117: a failed read of the board now empties the rows of another worklist or page itself
+  // (they are shown only as stale rows of the same view), so what this mutation leaves behind is
+  // the page count and the total of the earlier choice.
+  const boardProblems = allProblems(board).join('\n');
   assert.match(
-    allProblems(board).join('\n'),
-    /maternity\.ts \(setWorklist\): changes worklist and leaves histories, which a failed read of loadBoard does not empty/,
+    boardProblems,
+    /maternity\.ts \(setWorklist\): changes worklist and leaves boardTotalPages, which a failed read of loadBoard does not empty/,
+  );
+  assert.match(
+    boardProblems,
+    /maternity\.ts \(setWorklist\): changes worklist and leaves boardTotal, which a failed read of loadBoard does not empty/,
   );
 
   // A record: the card moved to another patient keeps the first one's stay if its read fails.

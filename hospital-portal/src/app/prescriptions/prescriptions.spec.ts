@@ -180,6 +180,45 @@ describe('PrescriptionsComponent — SMS dispatch modal', () => {
 
   // QA D912 (#967 review): the reopened chip passed an empty email although
   // the row carries the patient's.
+
+  it('QA r117: a list that could not be read says so with « Réessayer », never « no prescription » nor a count of 0', () => {
+    prescriptionService.list.and.returnValue(throwError(() => ({ status: 504 })));
+    const failing = TestBed.createComponent(PrescriptionsComponent);
+    failing.detectChanges();
+    const el = failing.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('rx-list-load-failed')).not.toBeNull();
+    expect(shown('rx-list-empty')).toBeNull();
+    expect(shown('rx-list-loading')).toBeNull();
+    // A count that was never read is a dash.
+    expect(shown('rx-draft-count')?.textContent?.trim()).toBe('—');
+
+    prescriptionService.list.and.returnValue(
+      of([{ id: 'rx-1', status: 'DRAFT', medicationName: 'Amoxicilline' } as PrescriptionResponse]),
+    );
+    shown('rx-list-load-failed')!.querySelector('button')!.click();
+    failing.detectChanges();
+    expect(shown('rx-list-load-failed')).toBeNull();
+    expect(failing.componentInstance.filtered().map((r) => r.id)).toEqual(['rx-1']);
+    expect(shown('rx-draft-count')?.textContent?.trim()).toBe('1');
+
+    // A refresh that fails keeps the rows on screen, marked, and the empty state stays away.
+    prescriptionService.list.and.returnValue(throwError(() => ({ status: 504 })));
+    failing.componentInstance.load();
+    failing.detectChanges();
+    expect(shown('rx-list-load-failed')).not.toBeNull();
+    expect(failing.componentInstance.filtered().length).toBe(1);
+    expect(shown('rx-list-empty')).toBeNull();
+    expect(shown('rx-draft-count')?.textContent?.trim()).toBe('1');
+
+    // A read that answers with nothing is the empty state.
+    prescriptionService.list.and.returnValue(of([]));
+    failing.componentInstance.setTab('closed');
+    failing.detectChanges();
+    expect(shown('rx-list-load-failed')).toBeNull();
+    expect(shown('rx-list-empty')).not.toBeNull();
+  });
+
   it('r94: exposes the dispensed total and original creation timestamp in the list', () => {
     spyOn(component, 'countInTab').and.callFake((tab) => (tab === 'dispensed' ? 43 : 0));
     component.loading.set(false);

@@ -106,6 +106,37 @@ describe('MaternityComponent — tabs', () => {
     });
   });
 
+  it('QA r117: a board that could not be read says so with « Réessayer », never « no record in this list »', () => {
+    maternity.search.and.returnValue(throwError(() => ({ status: 504 })));
+    create(['ROLE_MIDWIFE']);
+    const shown = (id: string) => host().querySelector(`[data-testid="${id}"]`);
+    expect(shown('board-load-failed')).not.toBeNull();
+    expect(shown('board-empty-title')).toBeNull();
+    expect(shown('board-record-count')).toBeNull();
+
+    maternity.search.and.returnValue(
+      of({
+        content: [{ id: 'm-1', patientId: 'p-1' }],
+        totalElements: 1,
+        totalPages: 1,
+        number: 0,
+        size: 20,
+      }) as never,
+    );
+    (shown('board-load-failed')!.querySelector('button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(shown('board-load-failed')).toBeNull();
+    expect(fixture.componentInstance.histories().map((h) => h.id)).toEqual(['m-1']);
+
+    // A refresh that fails keeps the same view's rows, marked; never the empty state.
+    maternity.search.and.returnValue(throwError(() => ({ status: 504 })));
+    fixture.componentInstance.loadBoard(false);
+    fixture.detectChanges();
+    expect(shown('board-load-failed')).not.toBeNull();
+    expect(fixture.componentInstance.histories().length).toBe(1);
+    expect(shown('board-empty-title')).toBeNull();
+  });
+
   it('r101 follow-up: a worklist tab never reads the board while the history form shows a day the field refuses', () => {
     create(['ROLE_MIDWIFE']);
     const c = fixture.componentInstance;

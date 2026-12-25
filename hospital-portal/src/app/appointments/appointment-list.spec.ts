@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
-import { Subject, of } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 
 import { AppointmentListComponent } from './appointment-list';
 import { AppointmentResponse, AppointmentService } from '../services/appointment.service';
@@ -62,6 +62,53 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
     component = fixture.componentInstance;
     fixture.detectChanges();
   });
+
+  it('QA r117: a list that could not be read says so with « Réessayer », never « no appointment »', () => {
+    list.and.returnValue(throwError(() => ({ status: 504 })));
+    const failing = TestBed.createComponent(AppointmentListComponent);
+    failing.detectChanges();
+    const el = failing.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('appointments-load-failed')).not.toBeNull();
+    expect(shown('appointments-empty')).toBeNull();
+    expect(el.querySelector('.page-subtitle')?.textContent).not.toContain('0');
+
+    list.and.returnValue(of([appt('a1', 'Patient A')]));
+    shown('appointments-load-failed')!.querySelector('button')!.click();
+    failing.detectChanges();
+    expect(shown('appointments-load-failed')).toBeNull();
+    expect(failing.componentInstance.filtered().map((a) => a.id)).toEqual(['a1']);
+
+    // An answer with nothing is the empty state.
+    list.and.returnValue(of([]));
+    failing.componentInstance.loadAppointments();
+    failing.detectChanges();
+    expect(shown('appointments-empty')).not.toBeNull();
+  });
+
+  it('QA r117: a search the server refused is not « no appointment »; « Réessayer » asks again', fakeAsync(() => {
+    list.and.callFake((filters?: { search?: string }) =>
+      filters?.search ? throwError(() => ({ status: 504 })) : of([appt('a1', 'Patient A')]),
+    );
+    component.loadAppointments();
+    component.onSearchChange('zzz');
+    tick(300);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(component.filtered()).toEqual([]);
+    expect(shown('appointments-load-failed')).not.toBeNull();
+    expect(shown('appointments-empty')).toBeNull();
+
+    list.and.callFake((filters?: { search?: string }) =>
+      of(filters?.search ? [appt('a9', 'Patient Z')] : [appt('a1', 'Patient A')]),
+    );
+    shown('appointments-load-failed')!.querySelector('button')!.click();
+    tick(300);
+    fixture.detectChanges();
+    expect(shown('appointments-load-failed')).toBeNull();
+    expect(component.filtered().map((a) => a.id)).toEqual(['a9']);
+  }));
 
   it('shows both date filters when the list first opens', () => {
     expect(fixture.nativeElement.querySelector('#apptDateFrom')).not.toBeNull();

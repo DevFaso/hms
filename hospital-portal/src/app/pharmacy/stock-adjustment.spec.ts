@@ -79,6 +79,56 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
     return TestBed.createComponent(StockAdjustmentComponent).componentInstance;
   }
 
+  it('QA r117: a ledger that could not be read says so with « Réessayer », never « no transaction » nor « 0 movement »', () => {
+    create();
+    svc.listStores.and.returnValue(of({ content: [{ id: 'p-1', name: 'Pharmacie' }] }) as never);
+    svc.listInventoryByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+    svc.listTransactionsByPharmacy.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    const fixture = TestBed.createComponent(StockAdjustmentComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('ledger-load-failed')).not.toBeNull();
+    expect(shown('ledger-empty')).toBeNull();
+    expect(shown('ledger-no-match')).toBeNull();
+    expect(shown('ledger-count')?.textContent?.trim()).toBe('—');
+
+    svc.listTransactionsByPharmacy.and.returnValue(
+      of({
+        data: {
+          content: [
+            {
+              id: 't-1',
+              inventoryItemId: 'i-9',
+              transactionType: 'ADJUSTMENT',
+              quantity: -2,
+              createdAt: '2026-11-10T09:00:00',
+            },
+          ],
+        },
+      }) as never,
+    );
+    shown('ledger-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('ledger-load-failed')).toBeNull();
+    expect(el.querySelectorAll('[data-testid="ledger-row"]').length).toBe(1);
+    expect(shown('ledger-count')?.textContent?.trim()).toBe('1');
+
+    // A refresh that fails keeps the rows, marked as possibly out of date.
+    svc.listTransactionsByPharmacy.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    fixture.componentInstance.loadTransactions();
+    fixture.detectChanges();
+    expect(shown('ledger-load-failed')).not.toBeNull();
+    expect(el.querySelectorAll('[data-testid="ledger-row"]').length).toBe(1);
+
+    // An answer with nothing is the empty state.
+    svc.listTransactionsByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+    fixture.componentInstance.loadTransactions();
+    fixture.detectChanges();
+    expect(shown('ledger-load-failed')).toBeNull();
+    expect(shown('ledger-empty')).not.toBeNull();
+  });
+
   it('QA r117: pharmacies and witnesses that could not be read say so, with a retry', () => {
     create();
     svc.listStores.and.returnValue(throwError(() => ({ status: 504 })) as never);

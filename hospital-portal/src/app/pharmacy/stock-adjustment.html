@@ -766,7 +766,9 @@
   <div class="workspace-strip">
     <p>
       <strong data-testid="ledger-count">{{
-        txLoading() ? '—' : visibleTransactions().length
+        txLoading() || (txLoadFailed() && transactions().length === 0)
+          ? '—'
+          : visibleTransactions().length
       }}</strong>{{ ' '
       }}<span>{{
         'PHARMACY_WORKSPACE.LOADED_MOVEMENTS' | pluralKey: visibleTransactions().length | translate
@@ -838,7 +840,17 @@
   </div>
 
   <!-- Transactions List -->
-  @if (txLoading()) {
+  @if (txLoadFailed()) {
+    <app-list-load-failed
+      data-testid="ledger-load-failed"
+      [stale]="transactions().length > 0"
+      [retrying]="txLoading()"
+      (retry)="loadTransactions()"
+    />
+  }
+  @if (txLoadFailed() && transactions().length === 0) {
+    <!-- Nothing else: the failure above is all there is to say. -->
+  } @else if (txLoading()) {
     <div class="loading-state">
       <div class="spinner"></div>
       <p>{{ 'COMMON.LOADING' | translate }}</p>
@@ -920,7 +932,7 @@
       <p>{{ 'PHARMACY.LEDGER.NO_MATCH_HINT' | translate }}</p>
     </div>
   } @else {
-    <div class="empty-state">
+    <div class="empty-state" data-testid="ledger-empty">
       <span class="material-symbols-outlined empty-icon">swap_vert</span>
       <h3>{{ 'PHARMACY.NO_TRANSACTIONS' | translate }}</h3>
       <p>{{ 'PHARMACY.RECORD_FIRST_TRANSACTION' | translate }}</p>

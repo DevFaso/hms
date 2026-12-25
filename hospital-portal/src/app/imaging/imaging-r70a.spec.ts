@@ -3,7 +3,7 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 
 import { ImagingComponent } from './imaging';
 import { ImagingOrderResponse, ImagingService } from '../services/imaging.service';
@@ -103,6 +103,35 @@ describe('ImagingComponent — r70a (D3154: the order names its visit)', () => {
     component.form.studyType = 'Radiographie thorax';
     fixture.detectChanges();
   }
+
+  it('review of #1822: a visit lookup on its way or refused is never « no open visit »; the retry keeps its button', () => {
+    setUp([]);
+    const pending = new Subject<EncounterResponse[]>();
+    encounters.list.and.returnValue(pending);
+    pickPatient();
+    expect(q('img-visits-loading')).not.toBeNull();
+    expect(q('img-no-open-visit')).toBeNull();
+
+    pending.error({ status: 504 });
+    fixture.detectChanges();
+    expect(q('img-visits-load-failed')).not.toBeNull();
+    expect(q('img-no-open-visit')).toBeNull();
+
+    // « Réessayer »: the failure stays, busy, until the answer lands.
+    const again = new Subject<EncounterResponse[]>();
+    encounters.list.and.returnValue(again);
+    q('img-visits-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(q('img-visits-load-failed')).not.toBeNull();
+    expect(q('img-no-open-visit')).toBeNull();
+    expect(component.orderVisitsLoading()).toBeTrue();
+
+    // Only a successful, empty answer says there is no open visit.
+    again.next([]);
+    fixture.detectChanges();
+    expect(q('img-visits-load-failed')).toBeNull();
+    expect(q('img-no-open-visit')).not.toBeNull();
+  });
 
   it('sends the latest open visit of the patient here, and offers only open visits', () => {
     setUp([
