@@ -4183,7 +4183,9 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         boolean strengthRead = stated == com.example.hms.service.pharmacy.ProductStrength.EditedName.SAME
             || stated == com.example.hms.service.pharmacy.ProductStrength.EditedName.CONTRADICTS;
         // Tenth review of #1819: every word of the name is accounted for by the pick, or it is refused in sight.
-        if (!com.example.hms.service.pharmacy.OrderedDrugIdentity.everyWordIsOfThePick(name, picked, strengthRead)) {
+        if (!com.example.hms.service.pharmacy.OrderedDrugIdentity.everyWordIsOfThePick(name, picked, strengthRead)
+                || strengthRead
+                    && com.example.hms.service.pharmacy.OrderedDrugIdentity.aUnitStandsOutsideTheStrength(name, picked)) {
             return false;
         }
         boolean agrees = switch (stated) {

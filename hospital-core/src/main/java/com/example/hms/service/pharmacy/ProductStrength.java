@@ -376,6 +376,10 @@ public final class ProductStrength {
      * item's only when the name has none at all: « 20/120 (en mcg) », « 20/120 = mcg », « 20/120 – mL » state
      * a unit of their own, however it is tied to the amounts, and nothing is lent to them.
      */
+    /** The same amounts, whatever follows them: read only to find other figures than the item's. */
+    private static final Pattern RATIO = Pattern.compile(
+        "(?<![\\w.,/])(" + NUMBER + "(?:\\s{0,3}+/\\s{0,3}+" + NUMBER + "){1,4}+)(?![\\w.,/%])", FLAGS);
+
     private static final Pattern A_UNIT_SOMEWHERE = Pattern.compile(
         "%|(?<!\\p{L})(?:(?:mg|g|mcg|" + MICRO + "|ug|ui|iu|meq|mmol|ml|cl|kg|mui|doses?|gouttes?|puffs?"
             + "|bouff\\p{L}{0,3}+)(?!\\p{L})|l(?![\\p{L}'\u2019]))", FLAGS);
@@ -393,8 +397,11 @@ public final class ProductStrength {
             return null;
         }
         String text = normalize(lessPack);
-        Matcher group = WITHOUT_UNIT.matcher(text);
-        if (A_UNIT_SOMEWHERE.matcher(text).find() || !group.find() || !everyNumberTakenIn(text, group.start(), group.end())
+        // A unit written apart from the amounts (« 40/240 'mg' », « 20/120 (en mcg) »): the item's unit is not
+        // lent to the same figures, and other figures than the item's are the contradiction they are without it.
+        boolean aUnitApart = A_UNIT_SOMEWHERE.matcher(text).find();
+        Matcher group = (aUnitApart ? RATIO : WITHOUT_UNIT).matcher(text);
+        if (!group.find() || !everyNumberTakenIn(text, group.start(), group.end())
                 || AMBIGUOUS.matcher(group.group(1)).find()) {
             return null;
         }
@@ -402,8 +409,19 @@ public final class ProductStrength {
         for (String written : group.group(1).split("/")) {
             amounts.add(number(written.trim()));
         }
-        return amounts.size() == ofItem.amounts().size()
-            ? new Value(java.util.List.copyOf(amounts), ofItem.unit(), null, null) : null;
+        if (amounts.size() != ofItem.amounts().size() || aUnitApart && theSameFigures(amounts, ofItem.amounts())) {
+            return null;
+        }
+        return new Value(java.util.List.copyOf(amounts), ofItem.unit(), null, null);
+    }
+
+    private static boolean theSameFigures(java.util.List<BigDecimal> written, java.util.List<BigDecimal> ofItem) {
+        for (int i = 0; i < written.size(); i++) {
+            if (written.get(i).compareTo(ofItem.get(i)) != 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

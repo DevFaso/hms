@@ -264,9 +264,6 @@ public final class OrderedDrugIdentity {
             ownSpelled.addAll(ingredientsOf(word, false));
         }
         Set<String> figures = wordsOf(item.getStrength(), item.getStrengthUnit());
-        if (strengthRead && aUnitStandsOutsideTheStrength(typedName, own)) {
-            return false;
-        }
         int i = 0;
         while (i < text.length()) {
             if (!Character.isLetterOrDigit(text.charAt(i))) {
@@ -303,9 +300,14 @@ public final class OrderedDrugIdentity {
     /**
      * A unit written in the name that is no part of the strength read in it (« 500 mg par mL », « 500 mg
      * (mcg) »): it says something of the amount that the comparison did not read, so it is not the pick's. A
-     * word of the item's own names is its name (« L-thyroxine »), not a unit.
+     * word of the item's own names is its name (« L-thyroxine »), not a unit. Asked of the pick only: an item
+     * beside it is judged by its words alone, as it was.
      */
-    private static boolean aUnitStandsOutsideTheStrength(String typedName, Set<String> own) {
+    public static boolean aUnitStandsOutsideTheStrength(String typedName, MedicationCatalogItem item) {
+        if (typedName == null || item == null) {
+            return false;
+        }
+        Set<String> own = wordsOf(item.getGenericName(), item.getBrandName(), item.getNameFr(), item.getForm());
         String rest = ProductStrength.withoutItsStrength(typedName);
         if (rest.indexOf('%') >= 0) {
             return true;

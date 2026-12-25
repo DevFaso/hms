@@ -340,6 +340,17 @@ class OrderedStrengthAgreementRuleTest {
         "Artéméther-luméfantrine 20/120 \u2018µg\u2019 | 20/120 | mg | NOT_COMPARED",
         "Artéméther-luméfantrine 20/120 'mL' | 20/120 | mg | NOT_COMPARED",
         "Artéméther-luméfantrine 20/120 l'adulte | 20/120 | mg | NOT_COMPARED",
+        // Other figures than the item's are a contradiction, wherever a unit stands; the same figures are not
+        // lent the item's unit. Only the ratio the reader already takes: a count beside it leaves it unread.
+        "Artéméther-luméfantrine 40/240 'mg' | 20/120 | mg | CONTRADICTS",
+        "Artéméther-luméfantrine 40/240 (mg) | 20/120 | mg | CONTRADICTS",
+        "Artéméther-luméfantrine 40/240 \"mg\" | 20/120 | mg | CONTRADICTS",
+        "Artéméther-luméfantrine 40/240 - mcg | 20/120 | mg | CONTRADICTS",
+        "Artéméther-luméfantrine 80/480 'mg' comprimé | 20/120 | mg | CONTRADICTS",
+        "Artéméther-luméfantrine 20/120 'mg' | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 40/240 'mg' 24 | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 40 'mg' | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 40/240/5 'mg' | 20/120 | mg | NOT_COMPARED",
         "Artéméther-luméfantrine 20/120 comprimé | 20/120 | mg | SAME",
         // Fourth review of #1819: a bottle is a count of the pack only on an item held in a volume.
         "Diazépam 10 mg 2 ml               | 10     | mg | NOT_COMPARED",

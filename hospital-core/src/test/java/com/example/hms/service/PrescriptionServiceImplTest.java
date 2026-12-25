@@ -10475,6 +10475,41 @@ class PrescriptionServiceImplTest {
         r117Link_engineSaw(plain, true);
     }
 
+    /** Other figures than the item's, their unit written apart: typed alone, linked, and the alert is raised. */
+    @ParameterizedTest(name = "\"{0}\" typed alone on the 20/120 mg item: linked, with its strength alert")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "Artéméther-luméfantrine 40/240 'mg'", "Artéméther-luméfantrine 40/240 (mg)",
+        "Artéméther-luméfantrine 40/240 \"mg\"", "Artéméther-luméfantrine 40/240 - mcg",
+        "Artéméther-luméfantrine 80/480 'mg' comprimé"})
+    void r117Link_otherFiguresWithAUnitWrittenApartStillRaiseTheConflictOnTheOneMatch(String name) {
+        com.example.hms.model.medication.MedicationCatalogItem item =
+            r117Link_itemOf("Artéméther-luméfantrine", "Comprimé", "20/120", "mg");
+        PrescriptionRequestDTO request = r117Link_typed(name);
+        catalogueHolds(item);
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(item.getId());
+        assertThat(com.example.hms.service.pharmacy.ProductStrength.disagreement(name, item)).isPresent();
+        r117Link_engineSaw(item, true);
+    }
+
+    /**
+     * A unit outside the strength refuses the pick, and is not asked of the neighbours: the item beside the
+     * pick that every word of the name fits still competes with it, and the pick is refused.
+     */
+    @Test
+    void r117Link_aNeighbourIsNotJudgedByAUnitOutsideTheStrength() {
+        com.example.hms.model.medication.MedicationCatalogItem picked =
+            r117Link_itemOf("Lévothyroxine", "Comprimé", "50", "mcg");
+        picked.setBrandName("L-Thyroxine");
+        PrescriptionRequestDTO request = r117Link_typed("Lévothyroxine L 50 µg");
+        r117Link_picked(request, picked);
+        catalogueHolds(picked, r117Link_itemOf("Lévothyroxine", "Comprimé", "50", "mcg"));
+
+        r117Link_refusedOnThePick(request);
+    }
+
     /** A strength that is read and differs still links the one match, so the alert is raised on it. */
     @Test
     void r117Link_aStrengthThatIsReadAndDiffersStillRaisesTheConflictOnTheOneMatch() {
