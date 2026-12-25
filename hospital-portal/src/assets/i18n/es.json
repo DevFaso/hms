@@ -2341,6 +2341,7 @@
       "LAB_CRITICAL_READ_BACK": "Valor crítico de laboratorio repetido",
       "MICRO_CULTURE_CREATED": "Cultivo microbiológico registrado",
       "MICRO_CULTURE_UPDATED": "Cultivo microbiológico modificado",
+      "ALLERGY_UPDATED": "Alergia modificada",
       "FAMILY_ACCESS_GRANTED": "Acceso familiar concedido",
       "FAMILY_ACCESS_REVOKED": "Acceso familiar retirado"
     },
@@ -2357,6 +2358,7 @@
     "DETAIL_CHANGES": "Cambios",
     "FIELD": {
       "ACTIVE": "Estado",
+      "VERIFICATION_STATUS": "Verificación",
       "JOB_TITLE": "Cargo",
       "EMPLOYMENT_TYPE": "Tipo de contrato",
       "HOSPITAL": "Hospital",
@@ -12406,6 +12408,12 @@
     "ALLERGIES_LOAD_ERROR": "Error al cargar las alergias",
     "ALLERGY_ADDED": "Alergia agregada",
     "ALLERGY_DEACTIVATED": "Alergia desactivada",
+    "ALLERGY_NOT_CURRENT_HINT": "Indique por qué. La alergia quedará desactivada y dejará de generar alertas al prescribir, dispensar o administrar.",
+    "ALLERGY_INACTIVE_NOTE": "Esta alergia está inactiva: no genera ninguna alerta. Para que vuelva a alertar, reactívela con un estado de verificación distinto de «Refutada» o «Ingresada por error».",
+    "ALLERGY_REACTIVATE": "Reactivar esta alergia",
+    "ALLERGY_REACTIVATE_NEEDS_STATUS": "Para reactivar la alergia, elija un estado de verificación distinto de «Refutada» o «Ingresada por error».",
+    "ALLERGY_REACTIVATED": "Alergia reactivada",
+    "ALLERGY_NO_ALERT": "No genera ninguna alerta",
     "ALLERGY_SAVE_ERROR": "Error al guardar la alergia",
     "ALLERGY_UPDATED": "Alergia actualizada",
     "CATEGORY": "Categoría",

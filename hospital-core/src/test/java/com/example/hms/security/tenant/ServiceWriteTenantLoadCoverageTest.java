@@ -169,6 +169,8 @@ class ServiceWriteTenantLoadCoverageTest {
         entry("LabOrderServiceImpl.namedAssignment#findById", ACTOR),
         entry("LabReflexRuleServiceImpl.loadTestDef#findById", CALLER_CHECKS + " (assertMayMaintain on the trigger, assertOrderedTestWithinScope on the ordered test)"),
         entry("LegacyAllergyTextBackfillWorker.backfillOne#findByIdUnscoped", SYSTEM),
+        entry("AllergySummaryReconcileWorker.reconcileOne#findByIdUnscoped", SYSTEM
+            + " (QA r117: the startup repair rewrites a patient's own allergy summary from that patient's rows)"),
         entry("FetalDeathEventService.backfillHistorical#findById", SYSTEM + " (QA D1714: the startup backfill re-reads a delivery its own query selected; the event is created at that delivery's hospital)"),
         entry("MllpAllowedSenderServiceImpl.deactivate#findById", SUPER_ADMIN),
         entry("MllpAllowedSenderServiceImpl.update#findById", SUPER_ADMIN),

@@ -123,7 +123,9 @@ class RoiWorkflowAuditIntegrationTest extends BaseIT {
         when(chart.getHospitalReleaseChart(patientId, hospitalId)).thenReturn(
             com.example.hms.payload.dto.chartreview.ChartReviewDTO.builder().build());
         var pdf = new com.example.hms.service.PatientRecordPdfService(patientRepo, registrations, storyboard, chart,
-            auditLog, users, com.example.hms.i18n.TestMessageSources.bundles());
+            auditLog, users, com.example.hms.i18n.TestMessageSources.bundles(),
+            org.mockito.Mockito.mock(com.example.hms.repository.PatientAllergyRepository.class),
+            org.mockito.Mockito.mock(com.example.hms.service.allergy.LegacyAllergyImportLedger.class));
         var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(
             new com.example.hms.controller.RoiRecordExportController(service, pdf,
                 mock(com.example.hms.service.PatientPortalService.class))).build();

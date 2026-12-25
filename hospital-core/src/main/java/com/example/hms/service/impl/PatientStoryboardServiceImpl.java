@@ -319,7 +319,7 @@ public class PatientStoryboardServiceImpl implements PatientStoryboardService {
             allergyRepository, recordAccessPolicy,
             HospitalContextHolder.getContextOrEmpty().getPrincipalUserId(), patientId, hospitalId);
         return source.stream()
-            .filter(PatientAllergy::isActive)
+            .filter(PatientAllergy::countsAsCurrent)
             .sorted(Comparator
                 .comparing(PatientStoryboardServiceImpl::severityRank).reversed()
                 .thenComparing(a -> Optional.ofNullable(a.getRecordedDate()).orElse(LocalDate.MIN),

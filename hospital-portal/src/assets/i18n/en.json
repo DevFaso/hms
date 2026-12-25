@@ -2341,6 +2341,7 @@
       "LAB_CRITICAL_READ_BACK": "Critical lab value read back",
       "MICRO_CULTURE_CREATED": "Microbiology culture recorded",
       "MICRO_CULTURE_UPDATED": "Microbiology culture edited",
+      "ALLERGY_UPDATED": "Allergy updated",
       "FAMILY_ACCESS_GRANTED": "Family access granted",
       "FAMILY_ACCESS_REVOKED": "Family access withdrawn"
     },
@@ -2357,6 +2358,7 @@
     "DETAIL_CHANGES": "Changes",
     "FIELD": {
       "ACTIVE": "Status",
+      "VERIFICATION_STATUS": "Verification",
       "JOB_TITLE": "Job title",
       "EMPLOYMENT_TYPE": "Employment type",
       "HOSPITAL": "Hospital",
@@ -12406,6 +12408,12 @@
     "ALLERGIES_LOAD_ERROR": "Failed to load allergies",
     "ALLERGY_ADDED": "Allergy added",
     "ALLERGY_DEACTIVATED": "Allergy deactivated",
+    "ALLERGY_NOT_CURRENT_HINT": "Say why. The allergy will be deactivated and will no longer raise alerts when prescribing, dispensing or administering.",
+    "ALLERGY_INACTIVE_NOTE": "This allergy is inactive: it raises no alert. To make it alert again, reactivate it with a verification status other than “Refuted” or “Entered in error”.",
+    "ALLERGY_REACTIVATE": "Reactivate this allergy",
+    "ALLERGY_REACTIVATE_NEEDS_STATUS": "To reactivate the allergy, choose a verification status other than “Refuted” or “Entered in error”.",
+    "ALLERGY_REACTIVATED": "Allergy reactivated",
+    "ALLERGY_NO_ALERT": "Raises no alert",
     "ALLERGY_SAVE_ERROR": "Failed to save allergy",
     "ALLERGY_UPDATED": "Allergy updated",
     "CATEGORY": "Category",

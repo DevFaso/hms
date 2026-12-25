@@ -57,6 +57,28 @@ class PatientAllergyMapperTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("review of #1833: an update that omits the verification status keeps the stored one")
+    void anOmittedVerificationStatusKeepsTheStoredOne() {
+        PatientAllergy allergy = new PatientAllergy();
+        allergy.setActive(true);
+        allergy.setVerificationStatus(AllergyVerificationStatus.REFUTED);
+
+        mapper.updateEntityFromRequest(PatientAllergyRequestDTO.builder().allergenDisplay("Arachide").build(), allergy);
+        assertThat(allergy.getVerificationStatus()).isEqualTo(AllergyVerificationStatus.REFUTED);
+        assertThat(allergy.countsAsCurrent()).isFalse();
+
+        // Only a stated value changes it.
+        mapper.updateEntityFromRequest(PatientAllergyRequestDTO.builder().allergenDisplay("Arachide")
+            .verificationStatus(AllergyVerificationStatus.CONFIRMED).build(), allergy);
+        assertThat(allergy.getVerificationStatus()).isEqualTo(AllergyVerificationStatus.CONFIRMED);
+
+        // A new entry has no stored status: omitted, it stays without one, as before.
+        PatientAllergy created = new PatientAllergy();
+        mapper.updateEntityFromRequest(PatientAllergyRequestDTO.builder().allergenDisplay("Arachide").build(), created);
+        assertThat(created.getVerificationStatus()).isNull();
+    }
+
+    @Test
     void updateEntityFromRequestIgnoresNullInputs() {
         PatientAllergy allergy = new PatientAllergy();
         allergy.setAllergenDisplay("Existing");

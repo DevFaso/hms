@@ -256,7 +256,9 @@ class ChartReviewServiceImplTest {
             .id(UUID.randomUUID()).build());
         patient.setAllergies("UNSCOPED-LEGACY-ALLERGY");
         var pdf = new com.example.hms.service.PatientRecordPdfService(patients, registrations, storyboard, service,
-            audits, mock(com.example.hms.repository.UserRepository.class), com.example.hms.i18n.TestMessageSources.bundles());
+            audits, mock(com.example.hms.repository.UserRepository.class), com.example.hms.i18n.TestMessageSources.bundles(),
+            org.mockito.Mockito.mock(com.example.hms.repository.PatientAllergyRepository.class),
+            org.mockito.Mockito.mock(com.example.hms.service.allergy.LegacyAllergyImportLedger.class));
         var repository = mock(com.example.hms.repository.RoiRequestRepository.class);
         var roles = mock(com.example.hms.utility.RoleValidator.class);
         when(roles.requireActiveHospitalId()).thenReturn(HOSPITAL_ID);
