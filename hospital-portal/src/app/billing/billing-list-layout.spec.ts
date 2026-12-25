@@ -160,17 +160,24 @@ describe('invoice list: every column is on screen at a laptop width (QA r117 RT-
     }
   }
   // A cross-hospital list has a tenth column (« Établissement »): the tightest case there is.
-  for (const font of FONTS) {
-    it(`1024 px, ${font}: the list of several hospitals still fits`, async () => {
-      invoices = INVOICES.map((inv, i) => ({
-        ...inv,
-        hospitalName: i === 0 ? 'Centre de Santé Test Koulga — FICTIF' : inv.hospitalName,
-      }));
-      fixture.detectChanges();
-      useFont(await showInScreen(host, 1024), font);
-      const scroller = host.querySelector<HTMLElement>('.data-table')!;
-      expect(scroller.querySelectorAll('thead th').length).toBe(10);
-      expect(listLayoutProblems(scroller)).toEqual([]);
-    });
+  // QA r117 (RT-K): it fitted at 1024 px and not at 1440, where the compact rules had stopped
+  // and the named actions took their full width: « Statut » was under « Actions ». Every width.
+  for (const screen of [1024, 1280, 1366, 1440, 1536, 1920]) {
+    for (const font of FONTS) {
+      it(`${screen} px, ${font}: the list of several hospitals still fits`, async () => {
+        invoices = INVOICES.map((inv, i) => ({
+          ...inv,
+          hospitalName: i === 0 ? 'Centre de Santé Test Koulga — FICTIF' : inv.hospitalName,
+        }));
+        fixture.detectChanges();
+        useFont(await showInScreen(host, screen), font);
+        const scroller = host.querySelector<HTMLElement>('.data-table')!;
+        expect(scroller.querySelectorAll('thead th').length).toBe(10);
+        expect(listLayoutProblems(scroller)).toEqual([]);
+        expect(leastWidth(scroller))
+          .withContext('least width of the list')
+          .toBeLessThanOrEqual(scroller.clientWidth);
+      });
+    }
   }
 });

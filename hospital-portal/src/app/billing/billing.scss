@@ -589,14 +589,15 @@
   }
 }
 
-/* QA r117: the cross-hospital list (invoices of more than one hospital) has one column more,
-   « Établissement ». From 1280 px the squeeze above no longer ran, and the ten columns need
-   about 1093 px (measured in French) where a 1440 px screen leaves ~1057: the list scrolled
-   sideways and the pinned « Actions » column sat over « Statut ». While the hospital column is
-   shown the same squeeze runs at every desktop width (the page is never wider than ~1280 px,
-   so a larger screen gives the list little more room): tighter cell insets, an invoice number,
-   a date and a hospital name on two lines, and action names without their decorative icon.
-   Squeezed, the list needs ~808 px. A one-hospital list is not changed. */
+/* QA r117 (RT-K): the cross-hospital list (invoices of more than one hospital) has one column
+   more, « Établissement ». At 1440 px, where the compact rules stop and the actions show their
+   icon again, its ten columns need 1104 px and the screen leaves ~1057: the list scrolled
+   sideways and the pinned « Actions » column sat over « Statut » (at 1280 px: 904 px for 897).
+   While the hospital column is shown, a squeeze runs at every desktop width from 1280 px (the
+   page is never wider than ~1280 px, so a larger screen gives the list little more room):
+   tighter cell insets, a day on two lines and action names without their decorative icon.
+   Squeezed, the list needs 820 px (860 from 1440 px). A one-hospital list is not changed.
+   Guarded by billing-list-layout.spec.ts (the list of several hospitals, at each width). */
 @media (min-width: 1280px) {
   .data-table > table:has(> thead > tr > .col-hospital) {
     > thead > tr > th,
@@ -608,17 +609,11 @@
       hyphens: auto;
       overflow-wrap: anywhere;
     }
-    .date-cell {
+    /* A day may take two lines (« 24 déc. » / « 2026 »), as on a 1024 laptop. The invoice
+       number and the hospital's name already give way (desktop-fit.absorb, below). */
+    > tbody > tr > td.date-cell {
       white-space: normal;
-    }
-    .invoice-num {
-      overflow-wrap: anywhere;
-      min-width: 8ch;
-    }
-    /* The hospital's name is the third cell (it carries no class of its own). */
-    > tbody > tr > td:nth-child(3) {
-      overflow-wrap: anywhere;
-      min-width: 8ch;
+      min-width: 40px;
     }
     .action-link .material-symbols-outlined {
       display: none;
