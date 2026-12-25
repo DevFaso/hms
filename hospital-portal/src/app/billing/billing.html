@@ -435,7 +435,7 @@
                     [attr.aria-label]="'BILLING.VIEW_DETAILS_TITLE' | translate"
                   >
                     <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
-                    {{ 'BILLING.VIEW_DETAILS_TITLE' | translate }}
+                    <span class="action-name">{{ 'BILLING.VIEW_DETAILS_TITLE' | translate }}</span>
                   </button>
                   <button
                     class="action-link"
@@ -444,7 +444,7 @@
                     [attr.aria-label]="'BILLING.DOWNLOAD_PDF' | translate"
                   >
                     <span class="material-symbols-outlined" aria-hidden="true">picture_as_pdf</span>
-                    {{ 'BILLING.DOWNLOAD_PDF' | translate }}
+                    <span class="action-name">{{ 'BILLING.DOWNLOAD_PDF' | translate }}</span>
                   </button>
                   @if (canPayInvoice(inv)) {
                     <button
@@ -454,7 +454,7 @@
                       [attr.aria-label]="'BILLING.RECORD_PAYMENT' | translate"
                     >
                       <span class="material-symbols-outlined" aria-hidden="true">payments</span>
-                      {{ 'BILLING.RECORD_PAYMENT' | translate }}
+                      <span class="action-name">{{ 'BILLING.RECORD_PAYMENT' | translate }}</span>
                     </button>
                   }
                   @if (canEmail && inv.status !== 'DRAFT' && inv.status !== 'CANCELLED') {
@@ -465,7 +465,7 @@
                       [attr.aria-label]="'BILLING.EMAIL_INVOICE' | translate"
                     >
                       <span class="material-symbols-outlined" aria-hidden="true">email</span>
-                      {{ 'BILLING.EMAIL_INVOICE' | translate }}
+                      <span class="action-name">{{ 'BILLING.EMAIL_INVOICE' | translate }}</span>
                     </button>
                   }
                   @if (canEdit) {
@@ -476,7 +476,7 @@
                       [attr.aria-label]="'COMMON.EDIT' | translate"
                     >
                       <span class="material-symbols-outlined" aria-hidden="true">edit</span>
-                      {{ 'COMMON.EDIT' | translate }}
+                      <span class="action-name">{{ 'COMMON.EDIT' | translate }}</span>
                     </button>
                   }
                   @if (canDelete && inv.status === 'DRAFT') {
@@ -487,7 +487,7 @@
                       [attr.aria-label]="'COMMON.DELETE' | translate"
                     >
                       <span class="material-symbols-outlined" aria-hidden="true">delete</span>
-                      {{ 'COMMON.DELETE' | translate }}
+                      <span class="action-name">{{ 'COMMON.DELETE' | translate }}</span>
                     </button>
                   }
                 </div>
