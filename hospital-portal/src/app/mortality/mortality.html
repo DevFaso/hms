@@ -84,7 +84,14 @@
     </div>
   </div>
 
-  @if (loading()) {
+  @if (registerLoadFailed()) {
+    <app-list-load-failed
+      data-testid="mortality-load-failed"
+      [retrying]="loading()"
+      (retry)="reloadRegisterAfterChange()"
+    />
+  }
+  @if (loading() && !registerLoadFailed()) {
     <div class="loading-state">
       <div class="spinner"></div>
       <p>{{ 'COMMON.LOADING' | translate }}</p>

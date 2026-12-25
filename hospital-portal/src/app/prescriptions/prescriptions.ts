@@ -110,6 +110,7 @@ import {
   parseTreatmentDuration,
 } from '../shared/treatment-duration';
 import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 /**
  * The prescriber's list tabs (gap G10).
  *
@@ -267,6 +268,7 @@ const RX_DURATION_IDS = ['rx-duration', 'rx-duration-unit'];
   selector: 'app-prescriptions',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     NumberEntryDirective,
     TreatmentDurationPipe,
     PharmacyEyebrowComponent,
@@ -376,6 +378,19 @@ export class PrescriptionsComponent implements OnInit {
   prescriptions = signal<PrescriptionResponse[]>([]);
   filtered = signal<PrescriptionResponse[]>([]);
   loading = signal(true);
+  /**
+   * The last read of the list failed. Said in the page with a Retry, for as long as it is true:
+   * a list that could not be read is not an empty list.
+   */
+  readonly listLoadFailed = signal(false);
+  /**
+   * The read that failed was a new search, and the rows on screen are the list from before it
+   * (QA D1441 puts them back): the notice says so, it never offers them as the search's results.
+   */
+  readonly searchRefused = signal(false);
+  /** The tab counts could not be read and none is on hand: a dash, never a zero. */
+  readonly countsUnread = signal(false);
+  private countsRead = false;
   searchTerm = '';
   activeTab = signal<PrescriptionTab>('all');
   protected readonly tabs = PRESCRIPTION_TABS;
@@ -610,6 +625,7 @@ export class PrescriptionsComponent implements OnInit {
     this.load();
     // Angular reuses this component when navigation only changes query parameters.
     // Leaving a patient URL must restore the hospital worklist too.
+    // load-failure-ok: a change of URL, not a read; the read it starts (load) raises listLoadFailed.
     this.route.queryParamMap
       .pipe(
         map((next) => (next.get('new') === '1' ? null : next.get('patientId'))),
@@ -2363,6 +2379,8 @@ export class PrescriptionsComponent implements OnInit {
     this.signedDoseReview.set(null);
     this.searchPatient = null;
     this.listPage.set(0);
+    // Nor its counts: a counts read that fails after the change shows a dash.
+    this.countsRead = false;
     // Never another hospital's rows under the new chip, even while it reads or if it fails.
     clearTimeout(this.searchDelay);
     this.rowsBeforeSearch = null;
@@ -2375,6 +2393,8 @@ export class PrescriptionsComponent implements OnInit {
 
   /** Re-reads one order and puts it back in place (the rest of the page is untouched). */
   private refreshRow(id: string): void {
+    // load-failure-ok: a quiet re-read of one row already shown, after a write whose refusal is
+    // said; a failed one leaves the list as it was, and the list's own read has the failure state.
     this.prescriptionService
       .getById(id)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -2474,11 +2494,16 @@ export class PrescriptionsComponent implements OnInit {
           const rest = count.all - count.draft - count.inPharmacy - count.dispensed - count.closed;
           const unmapped = Math.max(0, rest - count.attention);
           this.tabTotals.set({ ...count, attention: Math.max(rest, count.attention) });
+          this.countsRead = true;
+          this.countsUnread.set(false);
           const change = unmapped > 0 !== this.unmappedStatuses;
           this.unmappedStatuses = unmapped > 0;
           if (change && this.activeTab() === 'attention') this.loadRows();
         },
-        error: () => this.toast.error(this.translate.instant('PRESCRIPTIONS.TOAST.LOAD_FAILED')),
+        error: () => {
+          this.countsUnread.set(!this.countsRead);
+          this.toast.error(this.translate.instant('PRESCRIPTIONS.TOAST.LOAD_FAILED'));
+        },
       });
   }
 
@@ -2503,6 +2528,8 @@ export class PrescriptionsComponent implements OnInit {
         .subscribe({
           next: (rows) => {
             this.loading.set(false);
+            this.listLoadFailed.set(false);
+            this.searchRefused.set(false);
             this.wholeTabLoading = false;
             this.wholeTabRead = true;
             this.prescriptions.set(Array.isArray(rows) ? rows : []);
@@ -2554,6 +2581,8 @@ export class PrescriptionsComponent implements OnInit {
             return;
           }
           this.loading.set(false);
+          this.listLoadFailed.set(false);
+          this.searchRefused.set(false);
           this.wholeTabRead = false;
           this.rowsBeforeSearch = null;
           // Only now: a move that fails leaves the pager on the rows still shown.
@@ -2664,6 +2693,8 @@ export class PrescriptionsComponent implements OnInit {
 
   private showRows(rows: PrescriptionResponse[], total: number, page: number): void {
     this.loading.set(false);
+    this.listLoadFailed.set(false);
+    this.searchRefused.set(false);
     this.wholeTabRead = false;
     this.rowsBeforeSearch = null;
     this.listPage.set(page);
@@ -2674,6 +2705,7 @@ export class PrescriptionsComponent implements OnInit {
 
   private refuseLoad(): void {
     this.loading.set(false);
+    this.listLoadFailed.set(true);
     this.wholeTabLoading = false;
     // QA D1441: a read that fails leaves the list as it was: the rows the search hid come back.
     if (this.rowsBeforeSearch) {
@@ -2681,8 +2713,32 @@ export class PrescriptionsComponent implements OnInit {
       this.listTotal.set(this.rowsBeforeSearch.total);
       this.listPage.set(this.rowsBeforeSearch.page);
       this.rowsBeforeSearch = null;
+      this.searchRefused.set(true);
     }
     this.toast.error(this.translate.instant('PRESCRIPTIONS.TOAST.LOAD_FAILED'));
+  }
+
+  /**
+   * « Réessayer » of the list. After a search that could not be read, the rows on screen are the
+   * list from before it, on whatever page it was: the retry asks for the search again, from its
+   * first page, and those rows step aside as they did for the search itself.
+   */
+  retryList(): void {
+    if (!this.searchRefused()) {
+      this.load();
+      return;
+    }
+    this.capabilities.refresh();
+    this.loadCounts();
+    if (this.filtered().length > 0) {
+      this.rowsBeforeSearch = {
+        rows: this.filtered(),
+        total: this.listTotal(),
+        page: this.listPage(),
+      };
+    }
+    this.filtered.set([]);
+    this.loadRows(0);
   }
 
   setTab(tab: PrescriptionTab): void {
@@ -2730,7 +2786,9 @@ export class PrescriptionsComponent implements OnInit {
   });
 
   /** How many prescriptions the tab holds, before the search box narrows it. */
-  countInTab(tab: PrescriptionTab): number {
+  countInTab(tab: PrescriptionTab): number | string {
+    // A count that was never read is not zero.
+    if (this.countsUnread()) return '—';
     return this.tabTotals()[tab];
   }
 

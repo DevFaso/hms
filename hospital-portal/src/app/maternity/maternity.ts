@@ -75,6 +75,7 @@ import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { LocalDayService } from '../shared/local-day.service';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 /** The history form's fields the server names under `fieldErrors`. */
 const HISTORY_LABELS: Record<string, string> = {
   recordedDate: 'MATERNITY.RECORDED',
@@ -186,6 +187,7 @@ type MaternityTab =
   selector: 'app-maternity',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     NumberEntryDirective,
     DateTimeFieldComponent,
     DateFieldDirective,
@@ -301,6 +303,10 @@ export class MaternityComponent implements OnInit {
     ),
   );
   historiesLoading = signal(false);
+  /** The last read of the board failed: said in the page with a Retry, never as "no record". */
+  readonly boardLoadFailed = signal(false);
+  /** The worklist and page the rows on screen answer. */
+  private boardRowsView: string | null = null;
   /**
    * QA r81 D4107: « Haut risque 0 » was the open list while « Tous 3 » sat beside it, and the empty
    * list said « Aucun antécédent maternel ». The empty list names the open list and how many
@@ -569,6 +575,8 @@ export class MaternityComponent implements OnInit {
     // The read still on its way was for the earlier choice.
     this.late.dropRead('board');
     this.historiesLoading.set(false);
+    this.boardLoadFailed.set(false);
+    this.boardRowsView = null;
     this.histories.set([]);
     this.boardTotalPages.set(0);
     this.boardTotal.set(0);
@@ -622,6 +630,7 @@ export class MaternityComponent implements OnInit {
     const hospitalId = this.hospitalId;
     if (refreshCounts) this.loadBoardCounts(hospitalId);
     const page = this.boardPage();
+    const view = `${hospitalId}|${this.worklist()}|${page}`;
     this.historiesLoading.set(true);
     const source =
       this.worklist() === 'high-risk'
@@ -639,10 +648,15 @@ export class MaternityComponent implements OnInit {
       next: (result) => {
         if (!current()) return;
         this.applyBoardPage(result);
+        this.boardRowsView = view;
+        this.boardLoadFailed.set(false);
         this.historiesLoading.set(false);
       },
       error: () => {
         if (!current()) return;
+        // Rows of another page or worklist are not this one's: only the same view stays, as stale.
+        if (view !== this.boardRowsView) this.histories.set([]);
+        this.boardLoadFailed.set(true);
         this.toast.error(this.translate.instant('MATERNITY.BOARD_LOAD_ERROR'));
         this.historiesLoading.set(false);
       },

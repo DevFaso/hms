@@ -75,6 +75,28 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
     return c;
   }
 
+  it('review of #1822: a pharmacy directory that could not be read is not « nothing to collect »; « Réessayer » reads it again', () => {
+    create(3600);
+    svc.listStores.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    svc.listDispensesByPharmacy.calls.reset();
+    const failing = TestBed.createComponent(PharmacyCheckoutComponent);
+    failing.detectChanges();
+    const el = failing.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(svc.listDispensesByPharmacy).not.toHaveBeenCalled();
+    expect(shown('checkout-pharmacies-load-failed')).not.toBeNull();
+    expect(shown('dispenses-empty')).toBeNull();
+
+    svc.listStores.and.returnValue(of({ content: [{ id: 'ph-1', name: 'Main' }] }) as never);
+    svc.listDispensesByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+    shown('checkout-pharmacies-load-failed')!.querySelector('button')!.click();
+    failing.detectChanges();
+    expect(shown('checkout-pharmacies-load-failed')).toBeNull();
+    expect(svc.listDispensesByPharmacy).toHaveBeenCalled();
+    // Now the lookup answered, and with nothing: the till may say so.
+    expect(shown('dispenses-empty')).not.toBeNull();
+  });
+
   it('QA r117: fills that could not be read are not « nothing to collect »; « Réessayer » reads them again', () => {
     const c = create(3600);
     fixture.detectChanges();
