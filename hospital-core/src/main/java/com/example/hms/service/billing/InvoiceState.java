@@ -53,6 +53,11 @@ public final class InvoiceState {
             : coverage.previewForDraft(draft).map(CoverageCalculator.Result::total).orElse(null), List.of());
     }
 
+    /** Whose bill it is, the patient and the visit: the panel and its lines are two readings, and must be of the same one. */
+    public static String billedTo(BillingInvoice invoice) {
+        return invoice == null ? null : digest(invoice.getId(), idOf(invoice.getPatient()), idOf(invoice.getEncounter()));
+    }
+
     /**
      * The invoice and its lines.
      *

@@ -84,6 +84,7 @@ public class InvoiceItemMapper {
         dto.setOverrideReason(item.getOverrideReason());
         dto.setAddedByHand(item.isAddedByHand());
         dto.setState(com.example.hms.service.billing.InvoiceState.of(item));
+        dto.setBilledTo(com.example.hms.service.billing.InvoiceState.billedTo(item.getBillingInvoice()));
         // QA D2434: each line's split, as stored when the coverage was applied at issue.
         withShares(dto, item.getPayerShareAmount(), false);
         // Insurer claims plan PR 1 (QA D3984): the insurer's pre-authorisation number and the order the line bills.
@@ -108,6 +109,7 @@ public class InvoiceItemMapper {
             line.setPriceSource(null);
             line.setAddedByHand(null);
             line.setState(null);
+            line.setBilledTo(null);
             // Who performed the service is named (staffDisplay); the role assignment behind it is the hospital's key.
             line.setAssignmentId(null);
         }

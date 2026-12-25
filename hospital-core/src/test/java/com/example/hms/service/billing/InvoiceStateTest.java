@@ -154,9 +154,11 @@ class InvoiceStateTest {
         invoice.setPatient(other);
         String moved = InvoiceState.of(dressing);
         assertThat(moved).isNotEqualTo(shown);
+        String billed = InvoiceState.billedTo(invoice);
         com.example.hms.model.Encounter visit = new com.example.hms.model.Encounter();
         visit.setId(UUID.randomUUID());
         invoice.setEncounter(visit);
+        assertThat(InvoiceState.billedTo(invoice)).as("another visit").isNotEqualTo(billed);
         assertThat(InvoiceState.of(dressing)).isNotEqualTo(moved);
     }
 }

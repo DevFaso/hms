@@ -667,6 +667,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         if (coverageWithoutPlan != null && (dto.getPayerShares() == null || dto.getPayerShares().isEmpty())) {
             coverageWithoutPlan.insurerOf(invoice).ifPresent(dto::setInsurerWithoutPlan);
         }
+        dto.setBilledTo(com.example.hms.service.billing.InvoiceState.billedTo(invoice));
         // From the estimate shown, not one read again: another invoice may use the yearly ceiling in between.
         dto.setState(com.example.hms.service.billing.InvoiceState.of(invoice, insurerPart, standingAdjustmentsOf(invoice)));
         return dto;

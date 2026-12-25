@@ -85,6 +85,8 @@ class BillingTwoTabsPostgresIT extends CrossHospitalPostgresSupport {
     private Tab open() throws Exception {
         String detail = ok(get("/billing-invoices/{id}", invoice));
         List<Map<String, Object>> rows = JsonPath.read(ok(get("/invoice-items/invoice/{id}", invoice)), "$[*]");
+        assertThat(rows).as("the lines say they are of the bill read").allSatisfy(row ->
+            assertThat(row.get("billedTo")).isNotNull().isEqualTo(JsonPath.read(detail, "$.billedTo")));
         Map<String, String> states = new LinkedHashMap<>();
         rows.forEach(row -> states.put((String) row.get("id"), (String) row.get("state")));
         assertThat(states).hasSize(rows.size()).doesNotContainValue(null);
