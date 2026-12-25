@@ -227,6 +227,11 @@ export interface PatientAllergy {
   lastOccurrenceDate?: string;
   recordedDate?: string;
   active?: boolean;
+  /**
+   * QA r117 (RT-N): false when the row is history only (deactivated, refuted or
+   * entered in error). The server decides; a list of current allergies reads this.
+   */
+  countsAsCurrent?: boolean;
   /** QA D1242: why and when the entry was deactivated (kept, shown on the inactive row). */
   deactivationReason?: string | null;
   deactivatedAt?: string | null;
@@ -246,6 +251,16 @@ export interface PatientAllergyRequest {
   reactionNotes?: string;
   onsetDate?: string;
   active?: boolean;
+  /**
+   * QA r117 (RT-N): required by the server when an edit marks a current allergy refuted or
+   * entered in error; the allergy is then deactivated with this reason.
+   */
+  reason?: string;
+  /**
+   * Review of #1833: the stated intent to reactivate an inactive allergy. The server refuses
+   * `active: true` on an inactive row without it (a dialog opened before the row was deactivated).
+   */
+  reactivate?: boolean;
 }
 
 export type ProblemStatus = 'ACTIVE' | 'RESOLVED' | 'INACTIVE' | 'RECURRENCE';
@@ -354,6 +369,10 @@ export interface ChartUpdateRequest {
 export interface TimelineEntryMetadata {
   /** QA D1423: on an ALLERGY entry, false when the allergy was deactivated. */
   active?: boolean;
+  /** QA r117 (RT-N): on an ALLERGY entry, false when it is refuted or entered in error too. */
+  countsAsCurrent?: boolean;
+  /** On an ALLERGY entry, its verification status. */
+  verificationStatus?: string;
   /** Hospital the row belongs to — present on local rows too, not just foreign ones. */
   sourceHospitalName?: string;
   sourceHospitalId?: string;

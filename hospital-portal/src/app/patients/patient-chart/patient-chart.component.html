@@ -103,7 +103,11 @@
           </thead>
           <tbody>
             @for (a of allergies(); track a.id) {
-              <tr [class.inactive-row]="a.active === false" [class.foreign-row]="isForeignRow(a)">
+              <!-- QA r117 (RT-N): a refuted or entered-in-error row is history too. -->
+              <tr
+                [class.inactive-row]="a.active === false || a.countsAsCurrent === false"
+                [class.foreign-row]="isForeignRow(a)"
+              >
                 <td>
                   <strong>{{ a.allergenDisplay }}</strong>
                 </td>
@@ -121,7 +125,20 @@
                 <td>{{ a.reaction || '—' }}</td>
                 <td>{{ a.onsetDate ? (a.onsetDate | serverTime | dateTime: 'date') : '—' }}</td>
                 <td>
-                  {{ (a.active === false ? 'COMMON.INACTIVE' : 'COMMON.ACTIVE') | translate }}
+                  @if (a.active !== false && a.countsAsCurrent === false && a.verificationStatus) {
+                    <!-- QA r117 (RT-N): not "Active": the row counts for no check or banner. -->
+                    <span [attr.data-testid]="'allergy-not-current-' + a.id">{{
+                      'CHART.VERIF_' + a.verificationStatus | translate
+                    }}</span>
+                  } @else {
+                    {{ (a.active === false ? 'COMMON.INACTIVE' : 'COMMON.ACTIVE') | translate }}
+                  }
+                  <!-- Review of #1833: said on the row, so nobody expects an alert from it. -->
+                  @if (a.active === false || a.countsAsCurrent === false) {
+                    <div class="deactivation-note" [attr.data-testid]="'allergy-no-alert-' + a.id">
+                      {{ 'CHART.ALLERGY_NO_ALERT' | translate }}
+                    </div>
+                  }
                   <!-- QA D1242: the reason the server requires is shown where the row is read. -->
                   @if (a.active === false && (a.deactivationReason || a.deactivatedAt)) {
                     <div
@@ -683,6 +700,15 @@
                   <span class="provenance-badge" data-testid="timeline-allergy-inactive">{{
                     'COMMON.INACTIVE' | translate
                   }}</span>
+                } @else if (
+                  e.category === 'ALLERGY' &&
+                  e.metadata?.countsAsCurrent === false &&
+                  e.metadata?.verificationStatus
+                ) {
+                  <!-- QA r117 (RT-N): so does a refuted or entered-in-error one. -->
+                  <span class="provenance-badge" data-testid="timeline-allergy-not-current">{{
+                    'CHART.VERIF_' + e.metadata?.verificationStatus | translate
+                  }}</span>
                 }
               </div>
               <div class="timeline-date">
@@ -839,6 +865,42 @@
             <input id="allergy-onset" appDateField [(ngModel)]="allergyForm.onsetDate" />
           </div>
         </div>
+        <!-- Review of #1833: an inactive allergy raises no alert whatever its status. It comes back
+             only by this box, never silently: it may have been deactivated for another reason. -->
+        @if (editingAllergyId() && editedAllergyInactive) {
+          <div class="field" data-testid="allergy-reactivate-field">
+            <small id="allergy-inactive-note">{{
+              'CHART.ALLERGY_INACTIVE_NOTE' | translate
+            }}</small>
+            <label class="row-check">
+              <input
+                type="checkbox"
+                id="allergy-reactivate"
+                aria-describedby="allergy-inactive-note"
+                [(ngModel)]="allergyReactivate"
+              />
+              {{ 'CHART.ALLERGY_REACTIVATE' | translate }}
+            </label>
+          </div>
+        }
+        <!-- QA r117 (RT-N): this status ends the allergy's alerts, so it takes the reason a
+             deactivation takes; the server refuses the change without it. -->
+        @if (allergyNeedsStatusReason()) {
+          <div class="field" data-testid="allergy-status-reason-field">
+            <label for="allergy-status-reason">{{ 'CHART.REASON' | translate }} *</label>
+            <textarea
+              required
+              id="allergy-status-reason"
+              rows="2"
+              maxlength="500"
+              aria-describedby="allergy-status-reason-hint"
+              [(ngModel)]="allergyStatusReason"
+            ></textarea>
+            <small id="allergy-status-reason-hint">{{
+              'CHART.ALLERGY_NOT_CURRENT_HINT' | translate
+            }}</small>
+          </div>
+        }
         <div class="field">
           <label for="allergy-reaction">{{ 'CHART.REACTION' | translate }}</label>
           <input id="allergy-reaction" type="text" [(ngModel)]="allergyForm.reaction" />

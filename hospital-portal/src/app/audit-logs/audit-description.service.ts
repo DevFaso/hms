@@ -37,6 +37,8 @@ export const WRITE_ROUTE_KEYS: Readonly<Record<string, string>> = {
   // A culture whose sample was collected before its order was entered keeps the reason.
   'POST /micro-cultures': 'AUDIT.WRITE_ROUTE.MICRO_CULTURE_CREATED',
   'PUT /micro-cultures/{cultureId}': 'AUDIT.WRITE_ROUTE.MICRO_CULTURE_UPDATED',
+  // QA r117 RT-N: an allergy edit keeps the verification status before and after.
+  'PUT /patients/{id}/allergies/{allergyId}': 'AUDIT.WRITE_ROUTE.ALLERGY_UPDATED',
   // QA D4283: a patient giving or taking back family access to their record.
   'POST /me/patient/proxies': 'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_GRANTED',
   'DELETE /me/patient/proxies/{proxyId}': 'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_REVOKED',
@@ -356,6 +358,10 @@ export class AuditDescriptionService {
       );
     }
     if (field === 'dayOfWeek' && WEEKDAYS.includes(value)) return this.weekday(value);
+    // QA r117 RT-N: an allergy's verification status, as the chart names it.
+    if (field === 'verificationStatus') {
+      return this.lookup(`VERIF_${value}`, 'CHART', false).replace(/^VERIF_/, '');
+    }
     if (field === 'status')
       return this.lookup(`STATUS_${value}`, 'SLOT_ADMIN', false).replace(/^STATUS_/, '');
     if (field === 'role') return this.label(value.startsWith('ROLE_') ? value : `ROLE_${value}`);

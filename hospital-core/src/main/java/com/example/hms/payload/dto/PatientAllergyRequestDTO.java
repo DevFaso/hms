@@ -55,4 +55,18 @@ public class PatientAllergyRequestDTO {
     private String sourceSystem;
 
     private Boolean active;
+
+    /**
+     * QA r117 (RT-N): why the allergy is being marked refuted or entered in error. Required when
+     * an edit makes a current allergy stop counting; the row is then deactivated with this reason,
+     * its author and the time, as the deactivation keeps them.
+     */
+    @Size(max = 500)
+    private String reason;
+
+    /**
+     * Review of #1833: the stated intent to reactivate an inactive allergy. {@code active: true} alone
+     * is what a dialog opened before someone else deactivated the row still sends, so it is refused.
+     */
+    private Boolean reactivate;
 }

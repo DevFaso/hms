@@ -34,6 +34,17 @@ public class LegacyAllergyImportLedger {
 
     private final JdbcTemplate jdbcTemplate;
 
+    /**
+     * Review of #1833: whether this patient's free text is still waiting for the import: it is not
+     * blank and the ledger has no record of the patient. Such a text is the registration's own
+     * words and may name allergens no row holds, so it is never treated as the derived summary:
+     * the summary repair leaves it alone and the printed record prints it beside the rows. The
+     * one place that says so; {@code AllergySummaryReconcile.CANDIDATES_SQL} states the same in SQL.
+     */
+    public boolean awaitsImport(UUID patientId, String freeText) {
+        return patientId != null && freeText != null && !freeText.isBlank() && !isDone(patientId);
+    }
+
     /** Whether the backfill has already processed this patient. */
     public boolean isDone(UUID patientId) {
         Integer count = jdbcTemplate.queryForObject(IS_DONE_SQL, Integer.class, patientId);

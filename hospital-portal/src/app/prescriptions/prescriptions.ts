@@ -578,12 +578,15 @@ export class PrescriptionsComponent implements OnInit {
       // the prescriber reads the dose again before saving.
       this.form.medicationName = resource['medicationName'];
       this.form.medicationCatalogItemId = resource['medicationCatalogItemId'] ?? null;
+      this.form.pickedCatalogItemId = null;
       this.form.strengthConflictResolution = 'USE_ITEM_STRENGTH';
       this.toast.info(this.translate.instant('PRESCRIPTIONS.STRENGTH_CONFLICT_USED_ITEM'));
     } else if (way.uuid === 'without-catalogue-item') {
       // The typed name is kept and the order is written with no catalogue item. Saved by the
       // form's own button, which refuses what any save refuses.
+      // The one explicit way to leave a picked item: the pick ends here.
       this.form.medicationCatalogItemId = null;
+      this.form.pickedCatalogItemId = null;
       this.form.strengthConflictResolution = 'WITHOUT_CATALOGUE_ITEM';
       this.toast.info(this.translate.instant('PRESCRIPTIONS.STRENGTH_CONFLICT_NO_ITEM'));
     }
@@ -1116,6 +1119,8 @@ export class PrescriptionsComponent implements OnInit {
     if (!picked || this.editingSigned()) return;
     this.form.medicationName = this.catalogLabel(picked);
     this.form.medicationCatalogItemId = picked.id;
+    this.form.pickedCatalogItemId = null;
+    this.form.catalogPickGivenUp = undefined;
     // QA R101-02: the route starts from the product (its recorded route, else its form), never on PO
     // for an injectable; an incompatible current route is cleared (review of #1671).
     this.form.route = defaultRouteForProduct(picked.form, picked.route, this.form.route);
@@ -1157,7 +1162,19 @@ export class PrescriptionsComponent implements OnInit {
     this.pickedCatalogItem.set(null);
     this.productForm.set(null);
     this.productRoute.set(null);
+    // QA R117-RT-G-4: the item goes from the form (its label, its form and its route no longer
+    // describe what is typed), but the pick is not dropped: the server is told which item the name
+    // was edited after, keeps the order on it while the name still names it, and raises the
+    // strength alert when the name now contradicts it. « Paracétamol 500 mg » picked and renamed
+    // « 1 g » was saved with no item and no alert.
+    if (this.form.medicationCatalogItemId) {
+      this.form.pickedCatalogItemId = this.form.medicationCatalogItemId;
+    }
     this.form.medicationCatalogItemId = null;
+    // A name erased whole is an order started again: nothing of the earlier pick is left on the form.
+    if (!value.trim()) {
+      this.form.pickedCatalogItemId = null;
+    }
     // A name typed again is a new order: no answer to the strength alert survives it.
     this.form.strengthConflictResolution = undefined;
     this.choosingOtherItem.set(null);
@@ -1734,15 +1751,33 @@ export class PrescriptionsComponent implements OnInit {
           // The server's reason (e.g. "the prescriber must be you", QA D176)
           // in the caller's language; a 403 says "not allowed", anything else
           // the generic text, only as a fallback.
-          const reason =
+          let reason =
             this.extractErrorMessage(err) ||
             this.refusalText(err, 'PRESCRIPTIONS.TOAST.SAVE_FAILED');
+          // Review of #1819: the edited name no longer agrees with the item picked before the
+          // edit. The server refused the save and said why; the prescriber is told here that the
+          // pick is off the order, so the next save is the name as it is now written, or an item
+          // picked again. Never dropped without this.
+          if (this.pickRefused(err)) {
+            this.form.pickedCatalogItemId = null;
+            // Said to the server on the next save: on an edit it would otherwise take the stored
+            // order's item for the pick again, and refuse the same save for ever.
+            this.form.catalogPickGivenUp = true;
+            reason = `${reason} ${this.translate.instant('PRESCRIPTIONS.PICK_NO_LONGER_ON_ORDER')}`;
+          }
           this.formError.set(reason);
           this.toast.error(reason);
         }
         this.saving.set(false);
       },
     });
+  }
+
+  /** Whether the server refused the save on the item picked before the name was edited. */
+  private pickRefused(err: unknown): boolean {
+    const fields = (err as { error?: { fieldErrors?: Record<string, unknown> } } | null)?.error
+      ?.fieldErrors;
+    return !!fields && typeof fields === 'object' && 'pickedCatalogItemId' in fields;
   }
 
   /** Cleared when the modal closes so a stale advisory does not leak between rxes. */

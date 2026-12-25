@@ -1,6 +1,5 @@
 package com.example.hms.service;
 
-import com.example.hms.enums.AllergyVerificationStatus;
 import com.example.hms.enums.ImagingOrderStatus;
 import com.example.hms.enums.LabOrderStatus;
 import com.example.hms.model.Admission;
@@ -415,9 +414,7 @@ public class AfterVisitSummarySections {
     /** Active allergies the patient is known to have: a refuted or erroneous entry is not one. */
     private List<AfterVisitSummaryDTO.Allergy> allergies(UUID patientId, UUID hospitalId) {
         return allergyRepository.findVisibleAt(patientId, hospitalId).stream()
-            .filter(PatientAllergy::isActive)
-            .filter(a -> a.getVerificationStatus() != AllergyVerificationStatus.REFUTED
-                && a.getVerificationStatus() != AllergyVerificationStatus.ENTERED_IN_ERROR)
+            .filter(PatientAllergy::countsAsCurrent)
             .map(a -> AfterVisitSummaryDTO.Allergy.builder()
                 .allergen(firstNonBlank(a.getAllergenDisplay(), a.getAllergenCode()))
                 .severity(a.getSeverity() != null ? a.getSeverity().name() : null)

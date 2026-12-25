@@ -54,6 +54,9 @@ class OrderedStrengthAgreementRuleTest {
         "Amoxicilline 0,25 g             | Amoxicilline         | 500  | mg       | 250 mg       | 500 mg",
         "Lévothyroxine 100 µg            | Lévothyroxine        | 50   | mcg      | 0.1 mg       | 0.05 mg",
         "Paracétamol 500 mg (boîte)      | Paracétamol          | 1    | g        | 500 mg       | 1000 mg",
+        // Review of #1819: a combination named by its amounts alone is read in the item's unit.
+        "Artéméther/luméfantrine 20/120  | Artéméther/luméfantrine | 80/480 | mg  | 20/120 mg    | 80/480 mg",
+        "Artéméther-luméfantrine 120/20  | Artéméther-luméfantrine | 20/120 | mg  | 120/20 mg    | 20/120 mg",
         // Review: the count of the pack and the space of a thousand say nothing of the strength beside them.
         "Paracétamol 1 g boîte de 16     | Paracétamol          | 500  | mg       | 1000 mg      | 500 mg",
         "Paracétamol 1 g boîte de 16 cp  | Paracétamol          | 500  | mg       | 1000 mg      | 500 mg",
@@ -140,7 +143,9 @@ class OrderedStrengthAgreementRuleTest {
         "Doliprane 1000                  | Paracétamol          | 500  | mg       | a bare number may be a strength, or not",
         "Efferalgan 500                  | Paracétamol          | 1    | g        | a bare number may be a strength, or not",
         "Oméga 3                         | Oméga 3              | 1000 | mg       | a number of the name",
-        "Coartem 20/120                  | Artéméther/luméfantrine | 80/480 | mg  | amounts without a unit",
+        "Coartem 20/120                  | Artéméther/luméfantrine | 20/120 | mg  | amounts without a unit, the item's own",
+        "Coartem 80/480 6                | Artéméther/luméfantrine | 20/120 | mg  | amounts without a unit and a further number",
+        "Paracétamol 120/5               | Paracétamol sirop    | 250  | mg/5 mL  | no unit against a concentration: never read",
         "Paracétamol 500 mg boîte de 16  | Paracétamol          | 500  | mg       | a pack count beside the same strength",
         "Paracétamol 1 g B/8             | Paracétamol          | 1000 | mg       | a pack count beside the same strength",
         "Paracétamol 1 000 mg            | Paracétamol          | 1    | g        | a spaced thousand, the same strength",
@@ -203,6 +208,293 @@ class OrderedStrengthAgreementRuleTest {
         MedicationCatalogItem item = item(itemName, strength, unit);
         assertThat(ProductStrength.disagreement(name, item, Locale.ROOT)).as(why).isEmpty();
         assertThat(cards(name, item, OrderedRoute.NOT_STATED)).as(why).isEmpty();
+    }
+
+    // ── QA R117-RT-G-3: a liquid named on a solid item, or the reverse ──
+
+    private static MedicationCatalogItem itemOfForm(String name, String form, String strength, String unit) {
+        MedicationCatalogItem item = item(name, strength, unit);
+        // The medicine alone, as a catalogue records it: the form is in the item's name or in its form, not here.
+        item.setGenericName(name.split(" ")[0]);
+        item.setForm(form);
+        return item;
+    }
+
+    @ParameterizedTest(name = "\"{0}\" on \"{1}\" ({2}) [{3} {4}] is another form")
+    @CsvSource(nullValues = "-", delimiter = '|', value = {
+        // A liquid named on a tablet, a capsule or a suppository item.
+        "Paracétamol 120 mg/5 mL sirop   | Paracétamol          | Comprimé           | 500 | mg      | 120 mg/5 ml | 500 mg",
+        "Paracétamol 120 mg/5 mL         | Paracétamol          | Comprimé pelliculé | 500 | mg      | 120 mg/5 ml | 500 mg",
+        "Paracetamol 24 mg/ml            | Paracétamol          | TABLET             | 1   | g       | 24 mg/ml    | 1000 mg",
+        "Amoxicilline 250 mg/5 ml        | Amoxicilline         | Gélule             | 500 | mg      | 250 mg/5 ml | 500 mg",
+        "Paracétamol 10 mg/ml            | Paracétamol          | Suppositoire       | 150 | mg      | 10 mg/ml    | 150 mg",
+        // No form recorded: the item's name says it.
+        "Paracétamol 120 mg/5 mL sirop   | Paracétamol comprimé | -                  | 500 | mg      | 120 mg/5 ml | 500 mg",
+        // A tablet or a capsule named on a liquid item.
+        "Paracétamol 500 mg comprimé     | Paracétamol          | Sirop              | 120 | mg/5 mL | 500 mg      | 120 mg/5 ml",
+        "Paracétamol 500 mg cp           | Paracétamol sirop    | -                  | 120 | mg/5 mL | 500 mg      | 120 mg/5 ml",
+        "Amoxicilline 500 mg gélules     | Amoxicilline         | Suspension buvable | 250 | mg/5 ml | 500 mg      | 250 mg/5 ml",
+        "Paracetamol 1 g tablets         | Paracétamol          | Solution injectable | 10 | mg/ml   | 1000 mg     | 10 mg/ml",
+    })
+    void aLiquidNamedOnASolidItemOrTheReverseIsAContradictionOfForm(String name, String itemName, String form,
+            String strength, String unit, String named, String ofItem) {
+        MedicationCatalogItem item = itemOfForm(itemName, form, strength, unit);
+
+        assertThat(ProductStrength.relationOf(name, item)).isEqualTo(ProductStrength.NameRelation.OTHER_FORM);
+        assertThat(ProductStrength.disagreement(name, item, Locale.ROOT)).get().satisfies(conflict -> {
+            assertThat(conflict.named()).isEqualTo(named);
+            assertThat(conflict.ofItem()).isEqualTo(ofItem);
+        });
+        // On an item the prescriber picked: the hard stop, with its ways out.
+        assertThat(cards(name, item, OrderedRoute.NOT_STATED)).singleElement()
+            .satisfies(card -> assertThat(card.blocksOverride()).isTrue());
+        // A count of tablets is not read at the item's strength either.
+        assertThat(CdsRuleEngine.parseDoseMg("2 cp", 70d, item, name)).isNull();
+    }
+
+    @ParameterizedTest(name = "\"{0}\" on \"{1}\" ({2}) [{3} {4}] is not said to be another form ({5})")
+    @CsvSource(nullValues = "-", delimiter = '|', value = {
+        "Ceftriaxone 1 g/10 ml           | Ceftriaxone  | -                               | 500 | mg      | no form says the item is a solid",
+        "Ceftriaxone 1 g/10 ml           | Ceftriaxone  | Poudre pour solution injectable | 500 | mg      | a powder made into a liquid",
+        "Amoxicilline 250 mg/5 ml        | Amoxicilline | Comprimé pour suspension buvable | 250 | mg     | a form that says both",
+        "Paracétamol 250 mg              | Paracétamol  | Sirop                           | 120 | mg/5 mL | what one spoonful may hold",
+        "Paracétamol 250 mg sachet       | Paracétamol  | Sirop                           | 120 | mg/5 mL | a sachet is not on the list",
+        "Paracétamol 500 mg comprimé pour suspension buvable | Paracétamol | Sirop        | 120 | mg/5 mL | the name says both",
+        "Paracétamol 500 mg comprimé     | Paracétamol  | Comprimé                        | 120 | mg/5 mL | the item's form says a solid too",
+        "Paracétamol 120 mg/5 mL comprimé | Paracétamol | Comprimé                        | 500 | mg      | the name says a solid too",
+        "Paracétamol 1.000 mg/5 ml sirop | Paracétamol  | Comprimé                        | 500 | mg      | a strength not understood",
+        "Diclofénac 10 mg/g              | Diclofénac   | Comprimé                        | 50  | mg      | per gram is no volume",
+    })
+    void whatIsNotPlainlyAnotherFormIsLeftAsItWas(String name, String itemName, String form, String strength,
+                                                  String unit, String why) {
+        MedicationCatalogItem item = itemOfForm(itemName, form, strength, unit);
+
+        assertThat(ProductStrength.relationOf(name, item)).as(why).isEqualTo(ProductStrength.NameRelation.UNKNOWN);
+        assertThat(ProductStrength.disagreement(name, item, Locale.ROOT)).as(why).isEmpty();
+        assertThat(cards(name, item, OrderedRoute.NOT_STATED)).as(why).isEmpty();
+    }
+
+    /**
+     * Review of #1819: a form named with no strength is no contradiction of STRENGTH (nothing to show in the
+     * alert), and it is another form all the same: found by the words, for a pick and for a name typed alone.
+     */
+    @Test
+    void aFormNamedWithNoStrengthIsFoundByItsWordsNotByTheStrengthAlert() {
+        MedicationCatalogItem tablet = itemOfForm("Paracétamol", "Comprimé", "500", "mg");
+
+        assertThat(ProductStrength.relationOf("Paracétamol sirop", tablet)).isEqualTo(ProductStrength.NameRelation.UNKNOWN);
+        assertThat(ProductStrength.editedNameOf("Paracétamol sirop", tablet))
+            .isEqualTo(ProductStrength.EditedName.NOTHING_STATED);
+        assertThat(com.example.hms.service.pharmacy.OrderedProductForm.contradicts("Paracétamol sirop", tablet)).isTrue();
+        assertThat(com.example.hms.service.pharmacy.OrderedProductForm.contradicts("Paracétamol 500 mg suppositoire", tablet))
+            .isTrue();
+        assertThat(com.example.hms.service.pharmacy.OrderedProductForm.contradicts("Paracétamol 500 mg cp", tablet)).isFalse();
+    }
+
+    /** Review of #1819 (H3): what a name edited after a pick says of the pick's strength. */
+    @ParameterizedTest(name = "\"{0}\" on [{1} {2}]: {3}")
+    @CsvSource(nullValues = "-", delimiter = '|', value = {
+        "Paracétamol                       | 500    | mg | NOTHING_STATED",
+        // Seventh review of #1819: an item that records no strength is not compared with the one a name states.
+        "Paracétamol 500 mg                | -      | -  | NOT_COMPARED",
+        "Paracétamol                       | -      | -  | NOTHING_STATED",
+        "Paracétamol 0,5 g                 | 500    | mg | SAME",
+        "Paracétamol 1 g                   | 500    | mg | CONTRADICTS",
+        "Paracétamol 1.000 mg              | 500    | mg | NOT_COMPARED",
+        // Seventh review of #1819: the item's own strength as it is written every day is not read into the name:
+        // it is not compared (a typed name still links its one item; a pick among several is refused once).
+        "Paracétamol 500 mg 16 cp          | 500    | mg | NOT_COMPARED",
+        "Paracétamol 500 mg (16 cp)        | 500    | mg | NOT_COMPARED",
+        "Paracétamol 500 mg, 16 cp         | 500    | mg | NOT_COMPARED",
+        "Paracétamol 500 mg 30 comprimés   | 500    | mg | NOT_COMPARED",
+        "Paracétamol 500 mg x 30           | 500    | mg | NOT_COMPARED",
+        "Paracétamol 500 mg x 16 cp        | 500    | mg | NOT_COMPARED",
+        "Paracétamol 500 mg plaquette de 10 | 500   | mg | NOT_COMPARED",
+        "Paracétamol 120 mg/5 ml 1 flacon  | 120    | mg/5 mL | NOT_COMPARED",
+        "Paracétamol 120 mg/5 ml 60 ml     | 120    | mg/5 mL | NOT_COMPARED",
+        "Paracétamol 500                   | 500    | mg | NOT_COMPARED",
+        "Paracétamol 1000                  | 1      | g  | NOT_COMPARED",
+        "Cotrimoxazole 480 mg              | 400/80 | mg | NOT_COMPARED",
+        "Cotrimoxazole 480 mg 20 cp        | 400/80 | mg | NOT_COMPARED",
+        "Amoxicilline/acide-clavulanique 1 g | 875/125 | mg | NOT_COMPARED",
+        "Amoxicilline/acide-clavulanique 500 mg | 500/125 | mg | NOT_COMPARED",
+        "Amoxicilline 250 mg sirop         | 250    | mg/5 mL | NOT_COMPARED",
+        // And what is not: another strength beside a count, a count after a slash, a number that is not the item's.
+        "Paracétamol 1 g 16 cp             | 500    | mg | NOT_COMPARED",
+        "Paracétamol 1000 mg / 2 tablets   | 1      | g  | NOT_COMPARED",
+        "Paracétamol 1000 mg/2 cp          | 1      | g  | NOT_COMPARED",
+        "Paracétamol 250                   | 500    | mg | NOT_COMPARED",
+        "Paracétamol 500 ml                | 500    | mg | NOT_COMPARED",
+        // Tenth review of #1819: amounts written with a unit of their own are not lent the item's.
+        "Artéméther-luméfantrine 20/120 mL | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 20/120 ml | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 20/120 (mcg) | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 20/120, mL | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 20/120 [mg] | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 20/120 (en mcg) | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 20/120 – mcg | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 20/120 = mcg | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 20/120 , mcg | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 20/120 en mL | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 20/120 comprimé | 20/120 | mg | SAME",
+        // Fourth review of #1819: a bottle is a count of the pack only on an item held in a volume.
+        "Diazépam 10 mg 2 ml               | 10     | mg | NOT_COMPARED",
+        "Diazépam 10 mg 1 flacon           | 10     | mg | NOT_COMPARED",
+        "Diazépam 10 mg x 2 flacons        | 10     | mg | NOT_COMPARED",
+        "Chlorhexidine 0,2 % 1 flacon      | 0,2    | %  | NOT_COMPARED",
+        "Paracétamol 500 mg 16             | 500    | mg | NOT_COMPARED",
+        "Paracétamol 500 mg 16 cp 3        | 500    | mg | NOT_COMPARED",
+        "Cotrimoxazole 400 mg 20 cp et 80  | 400/80 | mg | NOT_COMPARED",
+        "Amoxicilline 250 mg comprimé      | 250    | mg/5 mL | CONTRADICTS",
+        "Amoxicilline 125 mg sirop         | 250    | mg/5 mL | NOT_COMPARED",
+        "Paracétamol 250 mg/5 ml           | 500    | mg | NOT_COMPARED",
+        // A combination named by its amounts alone is read in the item's unit.
+        "Artéméther-luméfantrine 20/120    | 20/120 | mg | SAME",
+        "Artéméther-luméfantrine 40/240    | 20/120 | mg | CONTRADICTS",
+        "Artéméther-luméfantrine 120/20    | 20/120 | mg | CONTRADICTS",
+        "Artéméther-luméfantrine 120/20 mg | 20/120 | mg | CONTRADICTS",
+        "Artéméther/luméfantrine 20 mg/120 mg | 20/120 | mg | SAME",
+        // Never more than was written: another count of amounts, a further number, a number read two ways.
+        "Artéméther-luméfantrine 20/120/5  | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 20/120 6  | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 1.000/120 | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 20        | 20/120 | mg | NOT_COMPARED",
+        // « co-trimoxazole » is one name: its amounts keep the order written, on either side.
+        "Co-trimoxazole 400/80             | 400/80 | mg | SAME",
+        "Co-trimoxazole 800/160            | 400/80 | mg | CONTRADICTS",
+        "Co-trimoxazole 80/400 mg          | 400/80 | mg | NOT_COMPARED",
+    })
+    void aNameEditedAfterAPickIsReadAgainstThePicksStrength(String name, String strength, String unit,
+                                                            ProductStrength.EditedName expected) {
+        MedicationCatalogItem item = item(name.split(" ")[0], strength, unit);
+
+        assertThat(ProductStrength.editedNameOf(name, item)).isEqualTo(expected);
+        // What the alert and the check before the hand-over read is the same reading.
+        assertThat(ProductStrength.nameContradictsItem(name, item))
+            .isEqualTo(expected == ProductStrength.EditedName.CONTRADICTS);
+    }
+
+    /** Third review of #1819: under an everyday name, a linked order's tablets are counted with its item, as before. */
+    @ParameterizedTest(name = "\"{0}\" on [{1} mg]: {2} is {3} mg")
+    @CsvSource(delimiter = '|', value = {
+        "Paracétamol 500 mg 16 cp              | 500 | 4 cp | 2000",
+        "Paracétamol 500 mg (16 cp)            | 500 | 4 cp | 2000",
+        "Paracétamol 500 mg, 16 cp             | 500 | 4 cp | 2000",
+        "Paracétamol 500 mg 30 comprimés       | 500 | 4 cp | 2000",
+        "Paracétamol 500 mg x 30               | 500 | 4 cp | 2000",
+        "Paracétamol 500 mg x 16 cp            | 500 | 4 cp | 2000",
+        "Paracétamol 500 mg plaquette de 10    | 500 | 4 cp | 2000",
+        "Paracétamol 500                       | 500 | 4 cp | 2000",
+        "Paracétamol enfant 250 mg boîte de 16 | 250 | 2 cp | 500",
+        "Paracétamol effervescent 500 mg       | 500 | 2 cp | 1000",
+        "Paracétamol adulte sécable 500 mg     | 500 | 2 cp | 1000",
+    })
+    void anEverydayNameOnItsItemIsReadWithTheItem(String name, String strength, String dose, double milligrams) {
+        MedicationCatalogItem item = itemOfForm("Paracétamol", "Comprimé", strength, "mg");
+
+        assertThat(ProductStrength.nameContradictsItem(name, item)).isFalse();
+        assertThat(CdsRuleEngine.parseDoseMg(dose, 70d, item, name)).isEqualTo(milligrams);
+        assertThat(cards(name, item, OrderedRoute.NOT_STATED)).isEmpty();
+    }
+
+    /** A text alone is read as it always was: amounts with no unit are no strength of their own. */
+    @Test
+    void amountsWithoutAUnitAreReadOnlyAgainstAnItem() {
+        assertThat(ProductStrength.readsAStrength("Artéméther-luméfantrine 20/120")).isFalse();
+        assertThat(ProductStrength.statesStrength("Artéméther-luméfantrine 20/120")).isTrue();
+        assertThat(ProductStrength.milligramsInName("Artéméther-luméfantrine 20/120")).isEmpty();
+        MedicationCatalogItem item = item("Artéméther/luméfantrine", "20/120", "mg");
+        assertThat(ProductStrength.compare("Artéméther-luméfantrine 20/120", item))
+            .isEqualTo(ProductStrength.Relation.UNREADABLE);
+        // A long run of separators is read in linear time.
+        String long1 = "Artéméther" + "-".repeat(200_000) + "luméfantrine " + "1/".repeat(100_000) + "1";
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(5),
+            () -> ProductStrength.editedNameOf(long1, item));
+    }
+
+    /** Review of #1805: an item with no strength fields states its strength in a name, pack and all. */
+    @ParameterizedTest(name = "item \"{0}\" / brand \"{1}\" reads {2}; \"{3}\" on it: {4}")
+    @CsvSource(nullValues = "-", delimiter = '|', value = {
+        "Paracétamol 1 g B/16              | -                         | 1000 mg | Paracétamol 500 mg | 500 mg against 1000 mg",
+        "Paracétamol 1 g B/16              | -                         | 1000 mg | Paracétamol 1 g    | -",
+        "Paracétamol 500 mg boîte de 16    | -                         | 500 mg  | Paracétamol 1 g    | 1000 mg against 500 mg",
+        "Paracétamol 500 mg boîte de 16    | -                         | 500 mg  | Paracétamol 500 mg | -",
+        "Paracétamol 1 000 mg              | -                         | 1000 mg | Paracétamol 500 mg | 500 mg against 1000 mg",
+        "Paracétamol sirop 120 mg/5 mL (100 mL) | -                    | 120 mg/5 ml | Paracétamol 250 mg/5 mL | 250 mg/5 ml against 120 mg/5 ml",
+        "Paracétamol                       | Doliprane 1 g B/8         | 1000 mg | Paracétamol 500 mg | 500 mg against 1000 mg",
+        "Paracétamol                       | Doliprane 1 000 mg        | 1000 mg | Paracétamol 1 g    | -",
+        // Still not understood, so still nothing concluded: a bare count, a number read two ways.
+        "Paracétamol 1 g 8 cp              | -                         | -       | Paracétamol 500 mg | -",
+        "Paracétamol 1.000 mg              | -                         | -       | Paracétamol 500 mg | -",
+    })
+    void anItemsNameIsReadLessItsPackAsAnOrdersNameIs(String nameFr, String brand, String reads, String order,
+                                                     String conflict) {
+        MedicationCatalogItem item = MedicationCatalogItem.builder().nameFr(nameFr).genericName("Paracétamol")
+            .brandName(brand).build();
+        item.setId(UUID.randomUUID());
+
+        assertThat(ProductStrength.labelOf(item, Locale.ROOT).orElse(null)).isEqualTo(reads);
+        assertThat(ProductStrength.disagreement(order, item, Locale.ROOT)
+            .map(found -> found.named() + " against " + found.ofItem()).orElse(null)).isEqualTo(conflict);
+        // The check before the hand-over reads the same item.
+        assertThat(ProductStrength.compare(order, item) == ProductStrength.Relation.SAME)
+            .isEqualTo(reads != null && conflict == null);
+    }
+
+    @Test
+    void theRelationOfANameAndAnItemIsTheOneTheAlertReads() {
+        MedicationCatalogItem tablet = itemOfForm("Paracétamol", "Comprimé", "500", "mg");
+
+        assertThat(ProductStrength.relationOf("Paracétamol 0,5 g", tablet)).isEqualTo(ProductStrength.NameRelation.SAME);
+        assertThat(ProductStrength.relationOf("Paracétamol 1 g", tablet))
+            .isEqualTo(ProductStrength.NameRelation.OTHER_STRENGTH);
+        assertThat(ProductStrength.relationOf("Paracétamol", tablet)).isEqualTo(ProductStrength.NameRelation.UNKNOWN);
+        assertThat(ProductStrength.relationOf("Paracétamol 1 g", null)).isEqualTo(ProductStrength.NameRelation.UNKNOWN);
+        assertThat(ProductStrength.relationOf(null, tablet)).isEqualTo(ProductStrength.NameRelation.UNKNOWN);
+    }
+
+    /** Defect 3 as reported: 50 mL of the typed syrup, three times a day, at a hospital that holds the tablet. */
+    @Test
+    void aVolumeOfATypedSyrupIsReadAtTheNamesConcentrationWhateverTheTabletItem() {
+        MedicationCatalogItem tablet = itemOfForm("Paracétamol", "Comprimé", "500", "mg");
+        String name = "Paracétamol 120 mg/5 mL sirop";
+
+        // The item kept for the limits only (the order is not linked to it), and the item itself.
+        assertThat(CdsRuleEngine.parseDoseMg("50 ml", 70d, null, name)).isEqualTo(1200d);
+        assertThat(CdsRuleEngine.parseDoseMg("50 ml", 70d, tablet, name)).isEqualTo(1200d);
+        String read = summaries(paracetamol(name, tablet, "50 ml", "3 fois par jour"));
+        assertThat(read).contains("per administration").contains("1200");
+        // A plain amount with no form recorded holds no concentration to contradict either.
+        assertThat(CdsRuleEngine.parseDoseMg("5 ml", 70d, item("Ceftriaxone", "500", "mg"), "Ceftriaxone 1 g/10 ml"))
+            .isEqualTo(500d);
+        // Never guessed: a name that states none, one not understood, and an item of several amounts.
+        assertThat(CdsRuleEngine.parseDoseMg("50 ml", 70d, tablet, "Paracétamol sirop")).isNull();
+        assertThat(CdsRuleEngine.parseDoseMg("50 ml", 70d, tablet, "Paracétamol 1.000 mg/5 ml")).isNull();
+        assertThat(CdsRuleEngine.parseDoseMg("5 ml", 70d, item("Amoxicilline/acide clavulanique", "500/125", "mg"),
+            "Amoxicilline 250 mg/5 ml")).isNull();
+        // Review of #1819 (M2): a liquid item recorded with a plain amount says nothing of what that amount is
+        // per; the name's concentration is not read for it, and the dose stays unread as it was.
+        for (String liquid : new String[] {"Sirop", "SYRUP", "SUSPENSION", "Suspension buvable", "DROPS", "INJECTION"}) {
+            assertThat(CdsRuleEngine.parseDoseMg("10 ml", 20d, itemOfForm("Amoxicilline", liquid, "250", "mg"),
+                "Amoxicilline 125 mg/5 ml")).as(liquid).isNull();
+        }
+        assertThat(CdsRuleEngine.parseDoseMg("10 ml", 20d, itemOfForm("Amoxicilline", "Gélule", "250", "mg"),
+            "Amoxicilline 125 mg/5 ml")).isEqualTo(250d);
+        // A concentration the syrup item does not have is still not read (the alert stops that order).
+        assertThat(CdsRuleEngine.parseDoseMg("50 ml", 70d, itemOfForm("Paracétamol", "Sirop", "120", "mg/5 mL"),
+            "Paracétamol 250 mg/5 mL sirop")).isNull();
+    }
+
+    @Test
+    void aVeryLongFormOrNameIsReadInLinearTimeForItsForm() {
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> {
+            for (String text : List.of("comprim".repeat(20000), "é".repeat(100000), "a ".repeat(50000),
+                    "\u0301".repeat(100000), "cp-".repeat(30000))) {
+                MedicationCatalogItem item = itemOfForm("Paracétamol", text, "500", "mg");
+                ProductStrength.relationOf("Paracétamol 120 mg/5 mL", item);
+                ProductStrength.relationOf("Paracétamol 500 mg " + text, itemOfForm("Paracétamol", "Sirop", "120", "mg/5 mL"));
+            }
+        });
     }
 
     /**
