@@ -5077,6 +5077,12 @@
     "RESENT": "If an account with these contact details is awaiting activation, a new link or code has been requested. Check your messages.",
     "BACK_TO_LOGIN": "Back to sign in"
   },
+  "HOSPITAL_CHOICE": {
+    "TITLE": "Choose the facility you are working at",
+    "HINT": "You hold a role at several facilities. Everything you see and record belongs to the one you choose. You can move to another from your profile menu.",
+    "SWITCH_HEADING": "Work at another facility",
+    "SWITCH_NOTE": "The page reloads: save what you are entering first."
+  },
   "HOSPITAL_SCOPE": {
     "PREVIOUS_WRITE_SAVED": "The change was saved to the hospital selected when you submitted it. Return to that hospital to see it.",
     "PREVIOUS_WRITE_FAILED": "The change submitted for the previously selected hospital failed. Return to that hospital to try again.",
@@ -19789,7 +19795,7 @@
       "EXPIRES": "Expires on",
       "ACCEPT": "Accept",
       "DECLINE": "Decline",
-      "ACCEPTED": "Invitation accepted. Switch role or sign in again to work at this facility.",
+      "ACCEPTED": "Invitation accepted. To work at this facility, choose it in your profile menu (top right). If it is not listed there, sign in again and choose the role you were given.",
       "DECLINED": "Invitation declined. Nothing changed on your account, and the facility is not told.",
       "ANSWER_ERROR": "Your answer could not be saved. Try again."
     }

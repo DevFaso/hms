@@ -109,6 +109,8 @@ describe('ImpersonationService', () => {
       'setProviderUser',
       'markSessionResolved',
       'setPermittedHospitalIds',
+      'setWorkHospitals',
+      'forgetChosenHospital',
       'markSuperAdminGlobalDefaults',
     ]);
     // activeHospitalId is a setter — install it as a spied property

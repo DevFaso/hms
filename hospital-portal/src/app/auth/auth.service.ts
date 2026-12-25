@@ -46,6 +46,8 @@ export interface SessionBootstrapResponse {
   primaryHospitalId?: string;
   primaryHospitalName?: string;
   permittedHospitalIds?: string[];
+  /** The hospitals the session works at, by name: what a person at several of them chooses among. */
+  workHospitals?: { id: string; name: string }[];
   /** Null when the user has no staff record */
   staffId?: string;
   staffRecords?: StaffRecordRef[];
@@ -87,6 +89,8 @@ export interface LoginUserProfile {
   primaryHospitalName?: string;
   /** All hospital IDs this user is permitted to access, as the session last reported them. */
   hospitalIds?: string[];
+  /** The hospitals the session works at, by name, as the session last reported them. */
+  workHospitals?: { id: string; name: string }[];
 }
 
 /** The answer of POST /auth/token/refresh. */
