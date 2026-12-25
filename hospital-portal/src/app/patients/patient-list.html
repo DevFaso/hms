@@ -395,15 +395,17 @@
           <tbody>
             @for (patient of pagedFiltered; track patient.id) {
               <tr>
-                <td class="name-cell">
-                  <div class="avatar-sm">
-                    {{ patient.firstName.charAt(0) }}{{ patient.lastName.charAt(0) }}
-                  </div>
-                  <div class="name-stack">
-                    <span class="name-primary">{{ patient | personName }}</span>
-                    @if (patient.hospitalName) {
-                      {{ ' ' }}<span class="name-sub">{{ patient.hospitalName }}</span>
-                    }
+                <td class="patient-name">
+                  <div class="name-cell">
+                    <div class="avatar-sm">
+                      {{ patient.firstName.charAt(0) }}{{ patient.lastName.charAt(0) }}
+                    </div>
+                    <div class="name-stack">
+                      <span class="name-primary">{{ patient | personName }}</span>
+                      @if (patient.hospitalName) {
+                        {{ ' ' }}<span class="name-sub">{{ patient.hospitalName }}</span>
+                      }
+                    </div>
                   </div>
                 </td>
                 <td>

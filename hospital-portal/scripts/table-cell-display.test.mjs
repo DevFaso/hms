@@ -123,11 +123,10 @@ export function tableCellClasses(template) {
  * Cells a used or global sheet already laid out as a box when this guard was written
  * (`<template>: <class> ← <sheet>`). Not a licence: each is a cell to give back to its row.
  */
-const KNOWN = new Set([
-  'departments/department-detail.html: name-cell ← app/shared/styles/_page-common.scss',
-  'organizations/organization-list.html: name-cell ← app/shared/styles/_page-common.scss',
-  'users/user-list.html: name-cell ← app/shared/styles/_page-common.scss',
-]);
+// r117: the three cells pinned here (a department's staff, organisations, users: `name-cell`
+// from _page-common.scss) are cells of their rows again; scripts/td-name-cell.test.mjs keeps
+// that class off every `<td>` and `<th>`. Nothing is pinned; nothing new may be.
+const KNOWN = new Set([]);
 
 function sharedOffenders() {
   const global = resolve(src, 'styles.scss');
