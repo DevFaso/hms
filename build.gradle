@@ -156,6 +156,11 @@ subprojects {
             dependency 'ch.qos.logback:logback-core:1.6.8'
             dependency 'ch.qos.logback:logback-classic:1.6.8'
             dependency 'org.assertj:assertj-core:3.27.7'
+            // Tomcat 11.0.27 (Boot 4.2.0) carries a critical RewriteValve CVE fixed in 11.0.29;
+            // keep every embedded Tomcat module on one patch until the Boot BOM catches up.
+            dependency 'org.apache.tomcat.embed:tomcat-embed-core:11.0.30'
+            dependency 'org.apache.tomcat.embed:tomcat-embed-el:11.0.30'
+            dependency 'org.apache.tomcat.embed:tomcat-embed-websocket:11.0.30'
         }
     }
 
