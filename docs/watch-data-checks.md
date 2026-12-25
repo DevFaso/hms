@@ -59,6 +59,7 @@ works », with the same rule for « my requests succeed ».
 | `STOCK_BELOW_ZERO` | Pharmacy | a medicine's stock on hand at a pharmacy is not below zero | no period: a stock that went below zero long ago is still wrong and must stay on the page. The stock summaries (one row per medicine and pharmacy) are read whole |
 | `MESSAGE_NOT_SENT` | Patient messages | a message to a patient is not still waiting more than 15 minutes after it was due. Not read where sending is switched off | messages due in the period, `idx_pnd_dispatch` |
 | `BLOOD_UNIT_GIVEN_YET_IN_STOCK` | Blood bank | a bag that was hung at the bedside is not still offered by the stock (on hand, reserved for a request, returned as unused) | transfusions started in the period, index V775 |
+| `CROSSMATCH_USED_AFTER_INVALIDATED` | Blood bank | a bag is not hung on a crossmatch marked as no longer standing (group corrected, antibodies found) before the transfusion started, unless an emergency release was made once it was marked | transfusions started in the period, index V775 |
 | `DOSE_GIVEN_WITHOUT_GIVER_OR_TIME` | Stays | a dose recorded as given names who gave it and has a time | doses due in the period, `idx_mar_scheduled` |
 | `STAFF_ACTIVE_WITHOUT_ACCESS` | Sign-in | an active staff record does not stand for access taken away for good (assignment inactive, no code left) | no period: every staff record, one row per person and hospital |
 | `TILL_DIFFERENCE_NOT_REVIEWED` | Billing | a till closed with a difference in its last count is reviewed within 48 hours (`app.watch.data-checks.review-due`) | tills closed in the period; no index of its own (see Limits) |
@@ -83,6 +84,13 @@ works », with the same rule for « my requests succeed ».
 - A bag cannot be transfused twice: the database refuses a second transfusion of one bag (`uq_admin_unit`, V134).
   `BLOOD_UNIT_GIVEN_YET_IN_STOCK` reads the step before. A bag whose transfusion ended and that is still « issued »
   is not reported.
+- `CROSSMATCH_USED_AFTER_INVALIDATED` does not see a crossmatch done again since: a new result on the pair clears
+  the mark. A mark put after the bag was hung is not a finding.
+- The sentences on the page name no delay: the delays are settings (`overdue`, `review-due`, `code-life`), and the
+  page does not know their value.
+- Not checked yet: a prescription-only medicine sold at the counter without a paper prescription (its columns are
+  not merged), and a hand-over made against a strength conflict (the conflict is computed at hand-over and not
+  stored: no read of saved records can decide it).
 - A dose is saved as given without a giver when the account that recorded it has no staff record at that hospital:
   a finding of `DOSE_GIVEN_WITHOUT_GIVER_OR_TIME` usually points at that account, not at a damaged record. A dose due
   more than 14 days ago is not read.
@@ -95,7 +103,8 @@ works », with the same rule for « my requests succeed ».
   counted in another unit than its order unless the fill records its count in the order's unit.
 - `RESULT_RELEASED_AFTER_REJECTED_QC` knows the test and the laboratory, like the release gate, and not the
   instrument: a result does not carry it. A run entered afterwards with an earlier time reads as if it had been there
-  when the result was released. Results of orders recorded more than 14 days ago are not looked at.
+  when the result was released. A run that could not be judged (no target) is neither rejected nor accepted.
+  Results of orders recorded more than 14 days ago are not looked at.
 - `ACTIVATION_SMS_SENT_YET_FAILED` reads the activation SMS only: not the e-mail, not other messages to staff.
 - `INVITATION_PAST_ITS_CODE` reads staff invitations only, and the assignment table has no index on when a code was
   sent: the check reads the table (one row per account, role and hospital).

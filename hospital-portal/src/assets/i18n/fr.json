@@ -1284,16 +1284,17 @@
       "DISCHARGED_BEFORE_ADMITTED": "La sortie d’un séjour n’est jamais antérieure à son admission.",
       "TWO_OPEN_STAYS": "Un patient n’a jamais deux séjours ouverts dans le même établissement.",
       "STOCK_BELOW_ZERO": "Le stock d’un médicament n’est jamais négatif.",
-      "MESSAGE_NOT_SENT": "Un message à un patient ne reste pas en attente d’envoi plus de 15 minutes après l’heure prévue.",
+      "MESSAGE_NOT_SENT": "Un message à un patient ne reste pas en attente d’envoi au-delà du délai prévu après son heure d’envoi.",
       "BLOOD_UNIT_GIVEN_YET_IN_STOCK": "Une poche déjà posée au lit du patient n’est plus proposée par le stock : ni disponible, ni réservée, ni retournée.",
       "DOSE_GIVEN_WITHOUT_GIVER_OR_TIME": "Une dose enregistrée comme administrée indique qui l’a administrée et à quelle heure.",
       "STAFF_ACTIVE_WITHOUT_ACCESS": "Une fiche de personnel active correspond à un accès qui n’a pas été retiré.",
-      "TILL_DIFFERENCE_NOT_REVIEWED": "Une caisse clôturée avec un écart est revue dans les 48 heures.",
+      "TILL_DIFFERENCE_NOT_REVIEWED": "Une caisse clôturée avec un écart est revue dans le délai prévu.",
       "DISPENSED_ABOVE_PRESCRIBED": "Une délivrance ne dépasse ni la quantité demandée ni la quantité prescrite.",
       "RESULT_RELEASED_AFTER_REJECTED_QC": "Après un contrôle qualité rejeté, aucun résultat de cette analyse n’est validé sans dérogation enregistrée tant qu’un contrôle du même niveau n’a pas été accepté.",
       "ACTIVATION_SMS_SENT_YET_FAILED": "Un SMS d’activation considéré comme envoyé n’a pas pour dernier état un échec resté sans suite.",
       "INVITATION_PAST_ITS_CODE": "Pour information : invitations du personnel encore en attente alors que leur code a expiré.",
-      "MEDICINE_WITHOUT_STRENGTH": "Pour information : médicaments actifs du catalogue sans dosage enregistré. Le contrôle du dosage ne peut rien décider pour eux."
+      "MEDICINE_WITHOUT_STRENGTH": "Pour information : médicaments actifs du catalogue sans dosage enregistré. Le contrôle du dosage ne peut rien décider pour eux.",
+      "CROSSMATCH_USED_AFTER_INVALIDATED": "Une poche n’est pas posée au lit du patient sur une épreuve de compatibilité invalidée depuis, sauf délivrance d’urgence décidée après l’invalidation."
     }
   },
   "INTEGRATION_MESSAGES": {

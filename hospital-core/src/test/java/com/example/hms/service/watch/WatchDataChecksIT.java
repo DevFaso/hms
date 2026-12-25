@@ -224,6 +224,27 @@ class WatchDataChecksIT {
     }
 
     @Test
+    void aBagHungOnACrossmatchThatNoLongerStoodIsFound() {
+        UUID wrong = UUID.randomUUID();
+        UUID releasedBeforeTheMark = UUID.randomUUID();
+        withoutParents(jdbc -> {
+            LocalDateTime now = LocalDateTime.now();
+            // The result stands.
+            hungOnCrossmatch(jdbc, UUID.randomUUID(), now.minusHours(2), null, null);
+            // Marked after the bag was hung: nobody could have known at the bedside.
+            hungOnCrossmatch(jdbc, UUID.randomUUID(), now.minusHours(2), now.minusHours(1), null);
+            // Marked, then let out by an emergency release decided knowing it.
+            hungOnCrossmatch(jdbc, UUID.randomUUID(), now.minusHours(2), now.minusHours(4), now.minusHours(3));
+            hungOnCrossmatch(jdbc, wrong, now.minusHours(2), now.minusHours(4), null);
+            // A release made before the mark knew nothing of the correction.
+            hungOnCrossmatch(jdbc, releasedBeforeTheMark, now.minusHours(2), now.minusHours(4), now.minusHours(5));
+
+            assertThat(found(WatchDataCheck.CROSSMATCH_USED_AFTER_INVALIDATED))
+                .containsExactlyInAnyOrder(wrong, releasedBeforeTheMark);
+        });
+    }
+
+    @Test
     void aDoseGivenByNobodyOrAtNoTimeIsFound() {
         UUID nobody = UUID.randomUUID();
         UUID noTime = UUID.randomUUID();
@@ -312,6 +333,7 @@ class WatchDataChecksIT {
     void aRejectedControlRunFollowedByAResultReleasedWithoutOverrideIsFound() {
         UUID wrong = UUID.randomUUID();
         UUID wrongElsewhere = UUID.randomUUID();
+        UUID wrongThenNotJudged = UUID.randomUUID();
         withoutParents(jdbc -> {
             LocalDateTime now = LocalDateTime.now();
             UUID glucose = testDefinition(jdbc, false, null);
@@ -323,6 +345,9 @@ class WatchDataChecksIT {
             UUID qualitative = testDefinition(jdbc, false, "Négatif");
             UUID sentOut = testDefinition(jdbc, false, null);
             UUID sentIn = testDefinition(jdbc, false, null);
+            UUID notJudged = testDefinition(jdbc, false, null);
+            UUID magnesium = testDefinition(jdbc, false, null);
+            UUID notJudgedRun = UUID.randomUUID();
             UUID otherLaboratory = UUID.randomUUID();
 
             // Rejected, then accepted, then released: the gate was open.
@@ -347,6 +372,16 @@ class WatchDataChecksIT {
             controlRun(jdbc, UUID.randomUUID(), sentOut, HOSPITAL, "LOW_CONTROL", false, now.minusHours(5));
             result(jdbc, sentOut, HOSPITAL, otherLaboratory, now.minusHours(3), null);
 
+            // A run that could not be judged (no target) is not a rejected run: it holds nothing.
+            controlRun(jdbc, UUID.randomUUID(), notJudged, HOSPITAL, "LOW_CONTROL", false, now.minusHours(5));
+            jdbc.update("UPDATE lab.qc_events SET evaluable = false WHERE test_definition_id = ?", notJudged);
+            result(jdbc, notJudged, HOSPITAL, null, now.minusHours(3), null);
+
+            // Rejected, then a run that could not be judged (not an accepted one), then released.
+            controlRun(jdbc, wrongThenNotJudged, magnesium, HOSPITAL, "LOW_CONTROL", false, now.minusHours(5));
+            controlRun(jdbc, notJudgedRun, magnesium, HOSPITAL, "LOW_CONTROL", true, now.minusHours(4));
+            jdbc.update("UPDATE lab.qc_events SET evaluable = false WHERE id = ?", notJudgedRun);
+            result(jdbc, magnesium, HOSPITAL, null, now.minusHours(3), null);
             // Rejected, an accepted run of the OTHER level only, then released.
             controlRun(jdbc, wrong, calcium, HOSPITAL, "LOW_CONTROL", false, now.minusHours(5));
             controlRun(jdbc, UUID.randomUUID(), calcium, HOSPITAL, "HIGH_CONTROL", true, now.minusHours(4));
@@ -357,7 +392,7 @@ class WatchDataChecksIT {
             controlRun(jdbc, UUID.randomUUID(), sentIn, HOSPITAL, "HIGH_CONTROL", true, now.minusHours(1));
 
             assertThat(found(WatchDataCheck.RESULT_RELEASED_AFTER_REJECTED_QC))
-                .containsExactlyInAnyOrder(wrong, wrongElsewhere);
+                .containsExactlyInAnyOrder(wrong, wrongElsewhere, wrongThenNotJudged);
         });
     }
 
@@ -566,6 +601,28 @@ class WatchDataChecksIT {
         jdbc.update("INSERT INTO clinical.transfusion_administrations (id, request_id, blood_unit_id, patient_id, "
             + "hospital_id, status, started_at, volume_transfused_ml) VALUES (?, ?, ?, ?, ?, ?, "
             + "now() - interval '1 hour', 100)", id, UUID.randomUUID(), bag, PATIENT, HOSPITAL, status);
+    }
+
+    /** A bag hung at that time on a crossmatch marked (or not) at another, with or without an emergency release. */
+    private static void hungOnCrossmatch(JdbcTemplate jdbc, UUID id, LocalDateTime hungAt, LocalDateTime markedAt,
+                                         LocalDateTime releasedAt) {
+        UUID bag = UUID.randomUUID();
+        UUID request = UUID.randomUUID();
+        jdbc.update("INSERT INTO clinical.blood_units (id, hospital_id, unit_number, product_type, abo_group, rh_factor, "
+            + "volume_ml, expires_on, status) VALUES (?, ?, ?, 'RED_CELLS', 'O', 'POSITIVE', 280, current_date + 10, "
+            + "'TRANSFUSED')", bag, HOSPITAL, bag.toString().substring(0, 20));
+        jdbc.update("INSERT INTO clinical.transfusion_crossmatches (id, request_id, blood_unit_id, hospital_id, compatible, "
+            + "performed_at, invalidated_at, invalidation_reason) VALUES (?, ?, ?, ?, true, ?, ?, ?)", UUID.randomUUID(),
+            request, bag, HOSPITAL, stored(hungAt.minusHours(10)), markedAt == null ? null : stored(markedAt),
+            markedAt == null ? null : "PATIENT_GROUP_CHANGED");
+        if (releasedAt != null) {
+            jdbc.update("INSERT INTO clinical.emergency_blood_releases (id, request_id, blood_unit_id, hospital_id, "
+                + "release_type, issued_at) VALUES (?, ?, ?, ?, 'UNCROSSMATCHED', ?)", UUID.randomUUID(), request, bag,
+                HOSPITAL, stored(releasedAt));
+        }
+        jdbc.update("INSERT INTO clinical.transfusion_administrations (id, request_id, blood_unit_id, patient_id, "
+            + "hospital_id, status, started_at, volume_transfused_ml) VALUES (?, ?, ?, ?, ?, 'COMPLETED', ?, 100)", id,
+            request, bag, PATIENT, HOSPITAL, stored(hungAt));
     }
 
     private static void dose(JdbcTemplate jdbc, UUID id, String status, UUID giver, String givenAt) {

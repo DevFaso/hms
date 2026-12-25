@@ -122,6 +122,21 @@ public enum WatchDataCheck {
         "t.id, t.hospital.id"),
 
     /**
+     * A bag hung at the bedside on a crossmatch that no longer stood: the result was marked (the patient's group was
+     * corrected, or a later screen found antibodies) before the transfusion started. As at the bedside, a bag let out
+     * by an emergency release made once the result was marked is not reported: that release was decided knowing it. A
+     * mark put after the bag was hung is not a finding, and a crossmatch done again clears the mark: one redone since
+     * is not seen. Transfusions started in the period (V775).
+     */
+    CROSSMATCH_USED_AFTER_INVALIDATED(WatchAgentName.BLOOD_BANK,
+        "FROM TransfusionAdministration t WHERE t.startedAt >= :since "
+            + "AND EXISTS (SELECT 1 FROM TransfusionCrossmatch c WHERE c.request = t.request AND c.bloodUnit = t.bloodUnit "
+            + "AND c.invalidatedAt IS NOT NULL AND c.invalidatedAt <= t.startedAt "
+            + "AND NOT EXISTS (SELECT 1 FROM EmergencyBloodRelease e WHERE e.request = t.request "
+            + "AND e.bloodUnit = t.bloodUnit AND e.issuedAt >= c.invalidatedAt)) ORDER BY t.startedAt DESC, t.id",
+        "t.id, t.hospital.id"),
+
+    /**
      * A dose recorded as given with nobody named as having given it, or with no time. Doses due in the period, through
      * the index on when a dose is due. A dose held, refused or missed is not read.
      */
@@ -175,18 +190,19 @@ public enum WatchDataCheck {
      * override, before any accepted run of the same control level. It is the rule the release of a result asks
      * ({@code LabQcReleaseGate}), read afterwards: the run is the record named. Like the gate, it knows the test and
      * the laboratory (the performing hospital, else the ordering one) and not the instrument, which a result does not
-     * carry; a culture or a test with an expected answer takes no control and is not read. Only orders recorded in the
-     * period are looked at, through their index. Runs dated in the period.
+     * carry; a culture or a test with an expected answer takes no control and is not read. A run that could not be
+     * judged (recorded with no target) is neither a rejected run nor an accepted one, here as for the gate. Only orders
+     * recorded in the period are looked at, through their index. Runs dated in the period.
      */
     RESULT_RELEASED_AFTER_REJECTED_QC(WatchAgentName.LAB,
-        "FROM LabQcEvent q WHERE q.recordedAt >= :since AND q.passed = false "
+        "FROM LabQcEvent q WHERE q.recordedAt >= :since AND q.passed = false AND q.evaluable = true "
             + "AND EXISTS (SELECT 1 FROM LabResult r JOIN r.labOrder o JOIN o.labTestDefinition d "
             + "WHERE d = q.testDefinition AND o.createdAt >= :since "
             + "AND COALESCE(o.performingHospital.id, o.hospital.id) = q.hospitalId "
             + "AND d.culture = false AND (d.expectedResult IS NULL OR TRIM(d.expectedResult) = '') "
             + "AND r.released = true AND r.releasedAt > q.recordedAt AND r.qcOverrideReason IS NULL "
             + "AND NOT EXISTS (SELECT 1 FROM LabQcEvent n WHERE n.hospitalId = q.hospitalId "
-            + "AND n.testDefinition = q.testDefinition AND n.qcLevel = q.qcLevel AND n.passed = true "
+            + "AND n.testDefinition = q.testDefinition AND n.qcLevel = q.qcLevel AND n.passed = true AND n.evaluable = true "
             + "AND n.recordedAt > q.recordedAt AND n.recordedAt <= r.releasedAt)) ORDER BY q.recordedAt DESC, q.id",
         "q.id, q.hospitalId"),
 
