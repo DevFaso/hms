@@ -20,6 +20,7 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { blankFields, refuseFields } from '../shared/forms/invalid-fields';
 import { PhoneFieldDirective } from '../shared/forms/phone-field.directive';
 import { missingRequiredMessage } from '../shared/required-fields';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 
 /** The required fields of the pharmacy form (QA D1306). */
 const REG_IDS = ['pHospital', 'pName'];
@@ -28,6 +29,7 @@ const REG_IDS = ['pHospital', 'pName'];
   selector: 'app-pharmacy-registry',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     PhoneFieldDirective,
     SubmitGuardDirective,
     FormsModule,
@@ -49,6 +51,12 @@ export class PharmacyRegistryComponent implements OnInit {
 
   pharmacies = signal<PharmacyResponse[]>([]);
   loading = signal(true);
+  /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
+  readonly loadFailed = signal(false);
+  /** Only the latest read's answer is applied; an older one landing late changes nothing. */
+  private pharmaciesRequest = 0;
+  /** The search term and page the pharmacies on screen answer; a failed read of another drops them. */
+  private pharmaciesView: string | null = null;
   searchTerm = '';
 
   hospitals = signal<HospitalResponse[]>([]);
@@ -101,6 +109,8 @@ export class PharmacyRegistryComponent implements OnInit {
   }
 
   loadPharmacies(): void {
+    const request = ++this.pharmaciesRequest;
+    const view = `${this.searchTerm.trim()}|${this.currentPage}`;
     this.loading.set(true);
     const obs = this.searchTerm.trim()
       ? this.svc.searchPharmacies(this.searchTerm.trim(), this.currentPage, this.pageSize)
@@ -108,13 +118,21 @@ export class PharmacyRegistryComponent implements OnInit {
 
     obs.subscribe({
       next: (page) => {
+        if (request !== this.pharmaciesRequest) return;
         const list = page?.content ?? [];
         this.pharmacies.set(list);
+        this.pharmaciesView = view;
         this.totalElements = page?.totalElements ?? 0;
         this.totalPages = page?.totalPages ?? 0;
+        this.loadFailed.set(false);
         this.loading.set(false);
       },
       error: () => {
+        if (request !== this.pharmaciesRequest) return;
+        // QA r117: the pharmacies of the same search and page stay, marked as possibly out of
+        // date; those of another search or page would sit under the wrong page number, and go.
+        if (view !== this.pharmaciesView) this.pharmacies.set([]);
+        this.loadFailed.set(true);
         this.toast.error(this.translate.instant('PHARMACY.TOAST.LOAD_FAILED'));
         this.loading.set(false);
       },

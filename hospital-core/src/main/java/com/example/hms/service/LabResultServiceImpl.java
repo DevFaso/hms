@@ -1910,7 +1910,9 @@ public class LabResultServiceImpl implements LabResultService {
             ? release.getQcOverrideReason().trim() : "";
         if (reason.isEmpty()) {
             LabTestDefinition test = labResult.getLabOrder().getLabTestDefinition();
-            throw new com.example.hms.exception.FieldBusinessException("qcOverrideReason", "lab.qc.releaseBlocked",
+            // QA r117: with no target at the blocking level, a rerun cannot be judged and lifts nothing.
+            throw new com.example.hms.exception.FieldBusinessException("qcOverrideReason",
+                qcReleaseGate.needsTargetFirst(blocking.get()) ? "lab.qc.releaseBlockedNoTarget" : "lab.qc.releaseBlocked",
                 test != null ? test.getName() : "");
         }
         if (!com.example.hms.service.clinicalrules.ClinicalOverrideReason.isSufficient(reason)) {

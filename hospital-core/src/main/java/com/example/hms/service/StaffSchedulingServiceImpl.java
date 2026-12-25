@@ -874,7 +874,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
 
     private void cancelOverlappingShiftsForLeave(StaffLeaveRequest leave, Locale locale) {
         List<StaffShift> shifts = shiftRepository.findActiveShiftsBetween(
-            leave.getStaff().getId(), leave.getStartDate(), leave.getEndDate());
+            leave.getStaff().getId(), leave.getHospital().getId(), leave.getStartDate(), leave.getEndDate());
         if (shifts.isEmpty()) {
             return;
         }

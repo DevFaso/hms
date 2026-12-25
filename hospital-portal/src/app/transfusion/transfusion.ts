@@ -32,6 +32,8 @@ import {
   PatientBloodGroupResponse,
   PatientInformedStatus,
   RhFactor,
+  BEDSIDE_IDENTITY_METHODS,
+  BedsideIdentityMethod,
   TransfusionAdministrationResponse,
   TransfusionReactionSeverity,
   TransfusionReactionType,
@@ -50,6 +52,7 @@ import { finalize } from 'rxjs';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
+import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { nowLocalDatetime, toServerDateTime } from '../shared/date-utils';
 import { refusalReason } from '../shared/refusal-reason';
@@ -70,7 +73,10 @@ import { LocalDayService } from '../shared/local-day.service';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 import { injectUnreadableNumberCheck } from '../shared/forms/number-entry';
 import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
+/** QA r117: the vital signs asked at the bedside before a unit is started. */
+type VitalKey = 'temperature' | 'heartRate' | 'systolic' | 'diastolic' | 'respiratoryRate' | 'spo2';
 
 /**
  * Blood bank workbench (Tier 2 item 28) — the first and only caller of every
@@ -84,6 +90,7 @@ type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
   selector: 'app-transfusion',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     NumberEntryDirective,
     RevealOnArrivalDirective,
     DateTimeFieldComponent,
@@ -95,6 +102,7 @@ type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
     SubmitGuardDirective,
     ModalDialogDirective,
     BackdropCloseDirective,
+    MeasurePipe,
     ServerTimePipe,
     DateTimePipe,
     CommonModule,
@@ -128,6 +136,14 @@ export class TransfusionComponent implements OnInit {
   /** QA R109-05: the tab a link named (`?tab=units`), until it is scrolled into view and focused. */
   readonly arrivalTab = signal<Tab | null>(null);
   loading = signal(false);
+  /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
+  readonly requestsLoadFailed = signal(false);
+  /** Only the latest read's answer is applied; an older one landing late changes nothing. */
+  private requestsRequest = 0;
+  /** The status filter the requests / units on screen answer; a failed read of another drops them. */
+  private requestsView: string | null = null;
+  private unitsView: string | null = null;
+  readonly unitsLoadFailed = signal(false);
 
   requests = signal<TransfusionRequestResponse[]>([]);
   requestStatusFilter = signal<TransfusionRequestStatus | ''>('');
@@ -256,6 +272,7 @@ export class TransfusionComponent implements OnInit {
       })
       .subscribe({
         next: (status) => {
+          this.refusal.set(null);
           this.toast.success(this.translate.instant('TRANSFUSION.ANTIBODY_RECORDED'));
           this.antibodySubmitting.set(false);
           this.showAntibodyModal.set(false);
@@ -263,9 +280,7 @@ export class TransfusionComponent implements OnInit {
           this.refreshSelected();
         },
         error: (err: unknown) => {
-          this.toast.error(
-            refusalReason(err) ?? this.translate.instant('TRANSFUSION.ANTIBODY_ERROR'),
-          );
+          this.refused(err, 'TRANSFUSION.ANTIBODY_ERROR');
           this.antibodySubmitting.set(false);
         },
       });
@@ -381,12 +396,37 @@ export class TransfusionComponent implements OnInit {
   /* ── Bedside modals ── */
   showHangModal = signal(false);
   hangSubmitting = signal(false);
-  hangForm = {
-    bloodUnitId: '',
-    verifiedByUserId: '',
-    verifierSecret: '',
-    verificationMethod: '',
-  };
+  hangForm = this.emptyHangForm('');
+  /** QA r117: the unit being hung, shown beside the patient so the check has something to compare. */
+  hangUnit = signal<BloodUnitResponse | null>(null);
+  readonly identityMethods = BEDSIDE_IDENTITY_METHODS;
+  /** The plausibility bounds every vitals form uses (the server's VitalSignLimits). */
+  readonly vitalLimits = {
+    temperature: { min: 25, max: 44 },
+    heartRate: { min: 20, max: 300 },
+    systolic: { min: 40, max: 300 },
+    diastolic: { min: 20, max: 200 },
+    respiratoryRate: { min: 4, max: 80 },
+    spo2: { min: 0, max: 100 },
+  } as const;
+
+  /**
+   * QA r117: what the server refused stays on the screen until it is dismissed or the action succeeds. A toast
+   * alone was gone in six seconds, and the panel went on showing the decision the server had just refused.
+   */
+  readonly refusal = signal<string | null>(null);
+
+  /** Shows a refusal where it stays, and reads the open request again: what was refused may have changed it. */
+  private refused(err: unknown, fallbackKey: string): void {
+    const message = refusalReason(err) ?? this.translate.instant(fallbackKey);
+    this.refusal.set(message);
+    this.toast.error(message);
+    if (this.selectedRequest()) this.refreshSelected();
+  }
+
+  dismissRefusal(): void {
+    this.refusal.set(null);
+  }
   /** QA CX-008: colleagues the server accepts as the second check; a staff id was typed by hand. */
   verifierCandidates = signal<VerifierCandidate[]>([]);
   verifierCandidatesFailed = signal(false);
@@ -422,6 +462,17 @@ export class TransfusionComponent implements OnInit {
   completeBusy = signal(false);
   completeVolumeMl: number | null = null;
 
+  /** QA r117: the most that can have been given is what the bag held (the general ceiling when unrecorded). */
+  completeMaxMl(administration: TransfusionAdministrationResponse): number {
+    return administration.unitVolumeMl ?? this.maxUnitVolumeMl;
+  }
+
+  /** A volume typed is more than 0 and at most the bag's; left empty it is simply not recorded. */
+  completeVolumeInvalid(administration: TransfusionAdministrationResponse): boolean {
+    const volume = this.completeVolumeMl;
+    return volume != null && (volume <= 0 || volume > this.completeMaxMl(administration));
+  }
+
   stoppingAdministration = signal<TransfusionAdministrationResponse | null>(null);
   stopBusy = signal(false);
 
@@ -453,10 +504,7 @@ export class TransfusionComponent implements OnInit {
         next: (patient) => {
           if (this.showRequestModal() && !this.requestForm.patientId) this.onPatientPicked(patient);
         },
-        error: (err: unknown) =>
-          this.toast.error(
-            refusalReason(err) ?? this.translate.instant('TRANSFUSION.HANDOVER_PATIENT_FAILED'),
-          ),
+        error: (err: unknown) => this.refused(err, 'TRANSFUSION.HANDOVER_PATIENT_FAILED'),
       });
   }
 
@@ -474,21 +522,32 @@ export class TransfusionComponent implements OnInit {
   /* ── Requests ── */
 
   loadRequests(): void {
+    const request = ++this.requestsRequest;
     this.loading.set(true);
     const filter = this.requestStatusFilter();
     this.transfusion
       .listRequests(filter || undefined)
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.loading.set(false)),
+        finalize(() => {
+          if (request === this.requestsRequest) this.loading.set(false);
+        }),
       )
       .subscribe({
         next: (list) => {
+          if (request !== this.requestsRequest) return;
           this.requests.set(list ?? []);
+          this.requestsView = filter;
           this.requestsLoaded.set(true);
+          this.requestsLoadFailed.set(false);
           this.loading.set(false);
         },
         error: () => {
+          if (request !== this.requestsRequest) return;
+          // QA r117: the requests of the same filter stay, marked as possibly out of date; those
+          // of another filter go.
+          if (filter !== this.requestsView) this.requests.set([]);
+          this.requestsLoadFailed.set(true);
           this.toast.error(this.translate.instant('TRANSFUSION.LOAD_ERROR'));
           this.loading.set(false);
         },
@@ -497,6 +556,12 @@ export class TransfusionComponent implements OnInit {
 
   onRequestStatusFilter(status: string): void {
     this.requestStatusFilter.set(status as TransfusionRequestStatus | '');
+    // Review of #1822: rows a failed refresh kept belong to the filter before; they are not shown
+    // under the new one while its read is on its way.
+    if (this.requestStatusFilter() !== this.requestsView) {
+      this.requests.set([]);
+      this.requestsLoadFailed.set(false);
+    }
     this.loadRequests();
   }
 
@@ -511,6 +576,7 @@ export class TransfusionComponent implements OnInit {
   }
 
   closeRequest(): void {
+    this.refusal.set(null);
     this.selectedRequest.set(null);
     this.administrations.set([]);
   }
@@ -624,6 +690,7 @@ export class TransfusionComponent implements OnInit {
       })
       .subscribe({
         next: (created) => {
+          this.refusal.set(null);
           this.toast.success(this.translate.instant('TRANSFUSION.REQUEST_CREATED'));
           this.requestSubmitting.set(false);
           this.showRequestModal.set(false);
@@ -632,9 +699,7 @@ export class TransfusionComponent implements OnInit {
         },
         error: (err: unknown) => {
           // QA D885: the server's reason, in the caller's language.
-          this.toast.error(
-            refusalReason(err) ?? this.translate.instant('TRANSFUSION.REQUEST_ERROR'),
-          );
+          this.refused(err, 'TRANSFUSION.REQUEST_ERROR');
           this.requestSubmitting.set(false);
         },
       });
@@ -658,6 +723,7 @@ export class TransfusionComponent implements OnInit {
     this.cancelRequestBusy.set(true);
     this.transfusion.cancelRequest(request.id, reason).subscribe({
       next: (updated) => {
+        this.refusal.set(null);
         this.toast.success(this.translate.instant('TRANSFUSION.REQUEST_CANCELLED'));
         // QA D4178: a bag that had been issued stays out of stock; the laboratory is asked for it.
         const out = (updated?.units ?? []).filter((u) => u.awaitingReturn).length;
@@ -676,7 +742,7 @@ export class TransfusionComponent implements OnInit {
       },
       error: (err: unknown) => {
         this.cancelRequestBusy.set(false);
-        this.toast.error(refusalReason(err) ?? this.translate.instant('TRANSFUSION.CANCEL_ERROR'));
+        this.refused(err, 'TRANSFUSION.CANCEL_ERROR');
       },
     });
   }
@@ -759,6 +825,7 @@ export class TransfusionComponent implements OnInit {
       })
       .subscribe({
         next: (group) => {
+          this.refusal.set(null);
           this.toast.success(this.translate.instant('TRANSFUSION.GROUP_RECORDED'));
           this.groupSubmitting.set(false);
           this.showGroupModal.set(false);
@@ -770,7 +837,7 @@ export class TransfusionComponent implements OnInit {
           // The backend refuses a silent group change without a correction
           // reason; the message is the useful part (QA D885: now in the
           // caller's language), so it is shown, with a generic fallback.
-          this.toast.error(refusalReason(err) ?? this.translate.instant('TRANSFUSION.GROUP_ERROR'));
+          this.refused(err, 'TRANSFUSION.GROUP_ERROR');
           this.groupSubmitting.set(false);
         },
       });
@@ -807,10 +874,16 @@ export class TransfusionComponent implements OnInit {
         next: (list) => {
           if (request !== this.unitRequest) return;
           this.units.set(list ?? []);
+          this.unitsView = filter;
           this.unitsLoaded.set(true);
+          this.unitsLoadFailed.set(false);
         },
         error: () => {
           if (request !== this.unitRequest) return;
+          // QA r117: the units of the same filter stay, marked as possibly out of date; those of
+          // another filter go.
+          if (filter !== this.unitsView) this.units.set([]);
+          this.unitsLoadFailed.set(true);
           this.toast.error(this.translate.instant('TRANSFUSION.LOAD_ERROR'));
         },
       });
@@ -818,6 +891,10 @@ export class TransfusionComponent implements OnInit {
 
   onUnitStatusFilter(status: string): void {
     this.unitStatusFilter.set(status as BloodUnitStatus | '');
+    if (this.unitStatusFilter() !== this.unitsView) {
+      this.units.set([]);
+      this.unitsLoadFailed.set(false);
+    }
     this.loadUnits();
   }
 
@@ -861,6 +938,7 @@ export class TransfusionComponent implements OnInit {
       })
       .subscribe({
         next: () => {
+          this.refusal.set(null);
           this.toast.success(this.translate.instant('TRANSFUSION.UNIT_RECEIVED'));
           this.unitSubmitting.set(false);
           this.showUnitModal.set(false);
@@ -868,7 +946,7 @@ export class TransfusionComponent implements OnInit {
         },
         error: (err: unknown) => {
           // QA D885: the server's reason, in the caller's language.
-          this.toast.error(refusalReason(err) ?? this.translate.instant('TRANSFUSION.UNIT_ERROR'));
+          this.refused(err, 'TRANSFUSION.UNIT_ERROR');
           this.unitSubmitting.set(false);
         },
       });
@@ -963,6 +1041,7 @@ export class TransfusionComponent implements OnInit {
       })
       .subscribe({
         next: () => {
+          this.refusal.set(null);
           this.toast.success(
             this.translate.instant(
               fit ? 'TRANSFUSION.RETURN.DONE_RESTOCKED' : 'TRANSFUSION.RETURN.DONE_OUT',
@@ -974,9 +1053,7 @@ export class TransfusionComponent implements OnInit {
         },
         error: (err: unknown) => {
           this.returnBusy.set(false);
-          this.toast.error(
-            refusalReason(err) ?? this.translate.instant('TRANSFUSION.RETURN.ERROR'),
-          );
+          this.refused(err, 'TRANSFUSION.RETURN.ERROR');
         },
       });
   }
@@ -986,6 +1063,7 @@ export class TransfusionComponent implements OnInit {
     this.discardBusy.set(true);
     this.transfusion.discardUnit(unit.id, reason).subscribe({
       next: () => {
+        this.refusal.set(null);
         this.toast.success(this.translate.instant('TRANSFUSION.UNIT_DISCARDED'));
         this.discardBusy.set(false);
         this.discardingUnit.set(null);
@@ -993,16 +1071,17 @@ export class TransfusionComponent implements OnInit {
       },
       error: (err: unknown) => {
         this.discardBusy.set(false);
-        this.toast.error(refusalReason(err) ?? this.translate.instant('TRANSFUSION.DISCARD_ERROR'));
+        this.refused(err, 'TRANSFUSION.DISCARD_ERROR');
       },
     });
   }
 
   /* ── Crossmatch and issue ── */
 
-  openCrossmatch(): void {
+  /** @param unitId QA r117: the bag whose invalidated crossmatch is being done again, already chosen. */
+  openCrossmatch(unitId = ''): void {
     this.lateResultUnit.set(null);
-    this.crossmatchForm = this.emptyCrossmatchForm();
+    this.crossmatchForm = { ...this.emptyCrossmatchForm(), bloodUnitId: unitId };
     // QA CX-011: a bag this request already holds can be crossmatched again, and a
     // refused issue tells the lab to. The stock list does not hold it. That includes
     // a bag already running: an emergency bag goes up before its crossmatch, and the
@@ -1075,6 +1154,7 @@ export class TransfusionComponent implements OnInit {
       })
       .subscribe({
         next: () => {
+          this.refusal.set(null);
           this.toast.success(this.translate.instant('TRANSFUSION.CROSSMATCH_RECORDED'));
           this.crossmatchSubmitting.set(false);
           this.showCrossmatchModal.set(false);
@@ -1083,9 +1163,7 @@ export class TransfusionComponent implements OnInit {
         error: (err: unknown) => {
           // The most important failure here is the ABO/Rh refusal. It carries
           // the groups involved, so the operator is told what to look at.
-          this.toast.error(
-            refusalReason(err) ?? this.translate.instant('TRANSFUSION.CROSSMATCH_ERROR'),
-          );
+          this.refused(err, 'TRANSFUSION.CROSSMATCH_ERROR');
           this.crossmatchSubmitting.set(false);
         },
       });
@@ -1288,6 +1366,7 @@ export class TransfusionComponent implements OnInit {
       : this.transfusion.issueUnit(request.id, this.emergencyUnitId, additionalUnit);
     release.subscribe({
       next: () => {
+        this.refusal.set(null);
         this.toast.success(this.translate.instant('TRANSFUSION.UNIT_ISSUED'));
         this.emergencySubmitting.set(false);
         this.showEmergencyModal.set(false);
@@ -1302,7 +1381,7 @@ export class TransfusionComponent implements OnInit {
           });
           return;
         }
-        this.toast.error(refusalReason(err) ?? this.translate.instant('TRANSFUSION.ISSUE_ERROR'));
+        this.refused(err, 'TRANSFUSION.ISSUE_ERROR');
         this.refreshEmergencyOptions(request);
       },
     });
@@ -1413,6 +1492,7 @@ export class TransfusionComponent implements OnInit {
       })
       .subscribe({
         next: () => {
+          this.refusal.set(null);
           this.toast.success(this.translate.instant('TRANSFUSION.UNIT_ISSUED'));
           this.incompatibleSubmitting.set(false);
           this.showIncompatibleModal.set(false);
@@ -1427,7 +1507,7 @@ export class TransfusionComponent implements OnInit {
             });
             return;
           }
-          this.toast.error(refusalReason(err) ?? this.translate.instant('TRANSFUSION.ISSUE_ERROR'));
+          this.refused(err, 'TRANSFUSION.ISSUE_ERROR');
           this.refreshEmergencyOptions(request);
         },
       });
@@ -1438,6 +1518,7 @@ export class TransfusionComponent implements OnInit {
     if (!request) return;
     this.transfusion.issueUnit(request.id, unit.id, additionalUnit).subscribe({
       next: () => {
+        this.refusal.set(null);
         this.toast.success(this.translate.instant('TRANSFUSION.UNIT_ISSUED'));
         this.refreshSelected();
       },
@@ -1449,7 +1530,7 @@ export class TransfusionComponent implements OnInit {
           });
           return;
         }
-        this.toast.error(refusalReason(err) ?? this.translate.instant('TRANSFUSION.ISSUE_ERROR'));
+        this.refused(err, 'TRANSFUSION.ISSUE_ERROR');
       },
     });
   }
@@ -1457,12 +1538,10 @@ export class TransfusionComponent implements OnInit {
   /* ── Bedside ── */
 
   openHang(unit: BloodUnitResponse): void {
-    this.hangForm = {
-      bloodUnitId: unit.id,
-      verifiedByUserId: '',
-      verifierSecret: '',
-      verificationMethod: this.translate.instant('TRANSFUSION.VERIFICATION_METHOD_DEFAULT'),
-    };
+    // QA r117: nothing is chosen for the nurse: « Scan du bracelet » was prefilled with no scan made.
+    this.hangForm = this.emptyHangForm(unit.id);
+    this.hangUnit.set(unit);
+    this.refusal.set(null);
     this.verifierCandidatesFailed.set(false);
     this.transfusion
       .listVerifierCandidates()
@@ -1479,6 +1558,7 @@ export class TransfusionComponent implements OnInit {
 
   closeHang(): void {
     this.showHangModal.set(false);
+    this.hangUnit.set(null);
     // QA D4141: a colleague's code or password never outlives the dialog it was typed in.
     this.hangForm.verifierSecret = '';
   }
@@ -1500,8 +1580,67 @@ export class TransfusionComponent implements OnInit {
     this.hangForm.verifierSecret = '';
   }
 
+  private emptyHangForm(bloodUnitId: string) {
+    return {
+      bloodUnitId,
+      verifiedByUserId: '',
+      verifierSecret: '',
+      verificationMethod: '' as BedsideIdentityMethod | '',
+      identityConfirmed: false,
+      temperature: null as number | null,
+      heartRate: null as number | null,
+      systolic: null as number | null,
+      diastolic: null as number | null,
+      respiratoryRate: null as number | null,
+      spo2: null as number | null,
+    };
+  }
+
+  /** A vital sign was taken (the server leaves an untaken one out, or sends null). */
+  given(value: number | null | undefined): boolean {
+    return value !== null && value !== undefined;
+  }
+
+  /** The identity check as chosen (a transfusion recorded before r117 carries free text, shown as typed). */
+  identityMethodLabel(method: string): string {
+    return (BEDSIDE_IDENTITY_METHODS as readonly string[]).includes(method)
+      ? this.translate.instant('TRANSFUSION.IDENTITY_METHOD.' + method)
+      : method;
+  }
+
+  /** QA r117: no vital sign typed before the start. A warning that stays on the transfusion, never a refusal. */
+  hangVitalsMissing(): boolean {
+    const f = this.hangForm;
+    return [f.temperature, f.heartRate, f.systolic, f.diastolic, f.respiratoryRate, f.spo2].every(
+      (value) => value == null,
+    );
+  }
+
+  /** The vital signs typed that no patient can present with: a typing slip, refused as the server refuses it. */
+  hangVitalsOutOfBounds(): VitalKey[] {
+    const f = this.hangForm;
+    const limits = this.vitalLimits;
+    return (Object.keys(limits) as VitalKey[]).filter((key) => {
+      const value = f[key];
+      return value != null && (value < limits[key].min || value > limits[key].max);
+    });
+  }
+
+  /** A diastolic pressure at or above the systolic one is a swapped entry. */
+  hangPressureSwapped(): boolean {
+    const { systolic, diastolic } = this.hangForm;
+    return systolic != null && diastolic != null && diastolic >= systolic;
+  }
+
+  hangVitalsInvalid(): boolean {
+    return this.hangVitalsOutOfBounds().length > 0 || this.hangPressureSwapped();
+  }
+
   hangIncomplete(): boolean {
     return (
+      !this.hangForm.verificationMethod ||
+      !this.hangForm.identityConfirmed ||
+      this.hangVitalsInvalid() ||
       !this.hangForm.verifiedByUserId ||
       this.hangVerifierMethod() === 'UNAVAILABLE' ||
       !this.hangForm.verifierSecret
@@ -1521,10 +1660,18 @@ export class TransfusionComponent implements OnInit {
         bloodUnitId: this.hangForm.bloodUnitId,
         verifiedByUserId: this.hangForm.verifiedByUserId.trim(),
         verifierSecret,
-        verificationMethod: this.hangForm.verificationMethod.trim() || undefined,
+        verificationMethod: this.hangForm.verificationMethod || undefined,
+        identityConfirmed: this.hangForm.identityConfirmed,
+        baselineTemperatureCelsius: this.hangForm.temperature ?? undefined,
+        baselineHeartRateBpm: this.hangForm.heartRate ?? undefined,
+        baselineSystolicBpMmHg: this.hangForm.systolic ?? undefined,
+        baselineDiastolicBpMmHg: this.hangForm.diastolic ?? undefined,
+        baselineRespiratoryRateBpm: this.hangForm.respiratoryRate ?? undefined,
+        baselineSpo2Percent: this.hangForm.spo2 ?? undefined,
       })
       .subscribe({
         next: () => {
+          this.refusal.set(null);
           this.toast.success(this.translate.instant('TRANSFUSION.HUNG'));
           this.hangSubmitting.set(false);
           this.showHangModal.set(false);
@@ -1532,7 +1679,7 @@ export class TransfusionComponent implements OnInit {
         },
         error: (err: unknown) => {
           // QA D885: the server's reason, in the caller's language.
-          this.toast.error(refusalReason(err) ?? this.translate.instant('TRANSFUSION.HANG_ERROR'));
+          this.refused(err, 'TRANSFUSION.HANG_ERROR');
           this.hangSubmitting.set(false);
         },
       });
@@ -1570,6 +1717,7 @@ export class TransfusionComponent implements OnInit {
       })
       .subscribe({
         next: () => {
+          this.refusal.set(null);
           this.toast.success(this.translate.instant('TRANSFUSION.REACTION_RECORDED'));
           this.reactionSubmitting.set(false);
           this.closeReaction();
@@ -1577,9 +1725,7 @@ export class TransfusionComponent implements OnInit {
         },
         error: (err: unknown) => {
           // QA D885: the server's reason, in the caller's language.
-          this.toast.error(
-            refusalReason(err) ?? this.translate.instant('TRANSFUSION.REACTION_ERROR'),
-          );
+          this.refused(err, 'TRANSFUSION.REACTION_ERROR');
           this.reactionSubmitting.set(false);
         },
       });
@@ -1601,11 +1747,14 @@ export class TransfusionComponent implements OnInit {
     // A number the browser cannot read ("12,5" in a Firefox or Safari field)
     // reads as empty: it is refused on its field, and nothing is sent.
     if (this.refuseUnreadableNumbers()) return;
+    // QA r117: ending is final; an impossible volume is refused here as the server refuses it.
+    if (this.completeVolumeInvalid(administration)) return;
     this.completeBusy.set(true);
     this.transfusion
       .completeAdministration(administration.id, this.completeVolumeMl ?? undefined)
       .subscribe({
         next: () => {
+          this.refusal.set(null);
           this.toast.success(this.translate.instant('TRANSFUSION.ADMIN_COMPLETED'));
           this.completeBusy.set(false);
           this.completingAdministration.set(null);
@@ -1613,9 +1762,7 @@ export class TransfusionComponent implements OnInit {
         },
         error: (err: unknown) => {
           this.completeBusy.set(false);
-          this.toast.error(
-            refusalReason(err) ?? this.translate.instant('TRANSFUSION.ADMIN_COMPLETE_ERROR'),
-          );
+          this.refused(err, 'TRANSFUSION.ADMIN_COMPLETE_ERROR');
           // A colleague may have ended it: the cards say so.
           this.loadAdministrations();
         },
@@ -1631,6 +1778,7 @@ export class TransfusionComponent implements OnInit {
     this.stopBusy.set(true);
     this.transfusion.stopAdministration(administration.id, reason).subscribe({
       next: () => {
+        this.refusal.set(null);
         this.toast.success(this.translate.instant('TRANSFUSION.ADMIN_STOPPED'));
         this.stopBusy.set(false);
         this.stoppingAdministration.set(null);
@@ -1638,9 +1786,7 @@ export class TransfusionComponent implements OnInit {
       },
       error: (err: unknown) => {
         this.stopBusy.set(false);
-        this.toast.error(
-          refusalReason(err) ?? this.translate.instant('TRANSFUSION.ADMIN_STOP_ERROR'),
-        );
+        this.refused(err, 'TRANSFUSION.ADMIN_STOP_ERROR');
         this.loadAdministrations();
       },
     });
@@ -1672,6 +1818,17 @@ export class TransfusionComponent implements OnInit {
       this.administrationsState() === 'loaded' &&
       !this.administrationOf(unit.id)
     );
+  }
+
+  /**
+   * QA r117: the crossmatch of this bag was invalidated by the server (the patient's group was corrected, or
+   * antibodies were found, after it) and no emergency release has let the bag out since. It is shown as to be
+   * redone and nothing is offered on it. A bag released since the mark keeps its bedside start, as the server
+   * allows it. Both facts are read from the server, never recomputed here.
+   */
+  crossmatchBlocks(unitId: string): boolean {
+    const crossmatch = this.crossmatchFor(unitId);
+    return !!crossmatch?.invalidatedAt && !crossmatch.releasedSinceInvalidation;
   }
 
   /** A bag on the open request found incompatible while it is running. Nothing stops it: the clinician decides. */

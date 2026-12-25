@@ -4797,6 +4797,12 @@
         <sqlFile path="V776__watch_failures_waiting.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V777 (QA r117): a crossmatch invalidated by a corrected group, bedside vital signs before a transfusion,
+         and a quality control that could not be judged. Additive. -->
+    <changeSet id="V777-r117-crossmatch-invalidation-bedside-vitals-qc-evaluable" author="hms-team" runOnChange="false">
+        <sqlFile path="V777__r117_crossmatch_invalidation_bedside_vitals_qc_evaluable.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
     <!-- V778: the watch agents' data checks read the invoices written in the last days every 5 minutes. Additive. -->
     <changeSet id="V778-invoice-updated-index" author="hms-team" runOnChange="false">
         <sqlFile path="V778__invoice_updated_index.sql" relativeToChangelogFile="true"

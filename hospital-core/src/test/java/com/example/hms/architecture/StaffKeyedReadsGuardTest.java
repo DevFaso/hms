@@ -228,29 +228,48 @@ class StaffKeyedReadsGuardTest {
             .isEqualTo(new TreeSet<>(QUERIES.keySet()));
     }
 
+    /** A query written in pieces is read as one. */
+    private static final Pattern JOINED = Pattern.compile("\"\\s*+\\+\\s*+\"");
+
     /** Queries that read the hospital from the staff record, with the reason that is right. */
     private static final Map<String, String> HOSPITAL_OF_THE_RECORD = Map.of(
         "AppointmentRepository.findByStaff_IdAndAppointmentDate", "when they are taken, at the record's own hospital",
         "AppointmentRepository.findOfSamePersonElsewhere", "when they are taken, everywhere else: the other half",
-        "StaffRepository.findHospitalIdNow", "the record's hospital is what is asked, under its lock");
+        "AppointmentSlotRepository.searchOpen", "a slot is offered only while its practitioner is still of its hospital",
+        "OnCallScheduleRepository.findByHospitalAndWindow", "a rota has no hospital: it is of whoever is on it",
+        "SessionTemplateRepository.findStaffIdByIdAndHospitalId", "both, at the hospital given: no other's row is locked",        "StaffRepository.findHospitalIdNow", "the record's hospital is what is asked, under its lock");
 
     @Test
     @DisplayName("the hospital is the request's, never read from the record inside the query")
     void theHospitalIsGiven() throws IOException {
-        Pattern subquery = Pattern.compile("SELECT\\s+(\\w+)\\.hospital(?:\\.id)?\\s+FROM\\s+Staff\\s+\\1\\b|,\\s*Staff\\s+\\w+\\b");
+        Pattern subquery = Pattern.compile("SELECT\\s+(\\w+)\\.hospital(?:\\.id)?\\s+FROM\\s+Staff\\s+\\1\\b|(?:,|\\bJOIN)\\s*Staff\\s+\\w+\\b"
+            + "|\\b\\w+\\.(?:" + alternatives(staffFields()) + ")\\.hospital(?:\\.id)?\\s*(?:=|<>|IN\\b)");
         Set<String> found = new TreeSet<>();
         for (Map.Entry<String, String> file : sources("repository").entrySet()) {
             String repository = file.getKey().substring(file.getKey().lastIndexOf('/') + 1).replace(".java", "");
             Matcher method = DECLARATION.matcher(file.getValue());
             int from = file.getValue().indexOf('{');
             while (method.find()) {
-                String before = file.getValue().substring(Math.max(0, Math.min(from, method.start())), method.start());
+                String before = JOINED.matcher(file.getValue().substring(Math.max(0, Math.min(from, method.start())),
+                    method.start())).replaceAll("");
                 if (subquery.matcher(before).find()) {
                     found.add(repository + "." + method.group(1));
                 }
                 from = method.end();
             }
         }
+        // In a service ", Staff x" is a parameter: only what no Java says.
+        Pattern written = Pattern.compile("\\bJOIN\\s+Staff\\s+\\w+\\b|\\b\\w+\\.(?:" + alternatives(staffFields())
+            + ")\\.hospital(?:\\.id)?\\s*(?:=|<>|IN\\b)");
+        for (String query : List.of("\"SELECT x FROM X x JOIN Staff s ON s.id = x.id\"",
+                "\"WHERE x.staff.\"\n + \"hospital.id = :h\"")) {
+            assertThat(written.matcher(JOINED.matcher(query).replaceAll("")).find()).as(query).isTrue();
+        }
+        sources("service").forEach((file, source) -> {
+            if (written.matcher(JOINED.matcher(source).replaceAll("")).find()) {
+                found.add(file);
+            }
+        });
         assertThat(found).as("a query takes its hospital from a staff record, which another request may be moving, and"
             + " which is not where the caller acts. Pass the acting hospital (StaffRecords.work)" + SourceScan.MANDATE)
             .isEqualTo(new TreeSet<>(HOSPITAL_OF_THE_RECORD.keySet()));

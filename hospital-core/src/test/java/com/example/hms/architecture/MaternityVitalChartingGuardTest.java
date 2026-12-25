@@ -65,7 +65,11 @@ class MaternityVitalChartingGuardTest {
         "HighRiskBloodPressureLog",
         "home blood pressures the high-risk pregnancy plan logs by DAY with no time, patient-measured: kept out of "
             + "the clinical vitals and NEWS2 like PATIENT_REPORTED rows; the plan's own screen shows them "
-            + "(review of #1237, decision)");
+            + "(review of #1237, decision)",
+        "TransfusionAdministration",
+        "only the baseline taken before the unit is started: charted once, at the bedside start, by "
+            + "chartTransfusionBaseline (TransfusionServiceImplTest holds it); its later saves (end, stop) record "
+            + "no vital sign, so the save-by-save rule of CHARTED would chart the same reading again");
 
     @Test
     void everyTypeWithAVitalSignIsChartedOrIsTheChartOrSaysWhyNot() throws Exception {

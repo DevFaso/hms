@@ -1,9 +1,11 @@
 import { textMatches } from '../shared/person-search';
 import { EmailAddressComponent } from '../shared/email-address.component';
 import { assignmentReactivationHref } from '../shared/assignment-reactivation';
+import { refuseFields } from '../shared/forms/invalid-fields';
 import {
   Component,
   computed,
+  ElementRef,
   inject,
   OnInit,
   signal,
@@ -59,6 +61,13 @@ export function joinReasons(reasons: unknown[]): string {
   return parts.length ? `${parts.join('. ')}.` : '';
 }
 
+/** QA r117: the id of the « I confirm the move » box, the field a move refused for lack of it marks. */
+const MOVE_CONFIRM_ID = 'sMoveConfirm';
+const USER_FIELD_ID = 'sUser';
+const HOSPITAL_FIELD_ID = 'sHospital';
+/** Every field « save » may refuse, so a fixed one loses its mark. */
+const SUBMIT_FIELD_IDS = [USER_FIELD_ID, HOSPITAL_FIELD_ID, MOVE_CONFIRM_ID];
+
 /** QA D541 — the legacy HOSPITAL_ADMINISTRATOR rows still match the one "hospital admin" filter. */
 function canonicalJobTitle(title: string | null | undefined): string {
   return title === 'HOSPITAL_ADMINISTRATOR' ? 'HOSPITAL_ADMIN' : (title ?? '');
@@ -88,6 +97,8 @@ function canonicalJobTitle(title: string | null | undefined): string {
   styleUrl: './staff-list.scss',
 })
 export class StaffListComponent implements OnInit {
+  /** Optional: specs that build the class in an injection context have no host element. */
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
   private readonly staffService = inject(StaffService);
   private readonly departmentLookup = inject(DepartmentLookupService);
   private readonly hospitalService = inject(HospitalService);
@@ -476,6 +487,8 @@ export class StaffListComponent implements OnInit {
    * department is cleared, then both lists load for the new hospital.
    */
   onHospitalChange(hospitalName: string | null | undefined): void {
+    // QA r117: a confirmation given for one destination never carries over to another.
+    this.moveConfirmed.set(false);
     this.form.userId = this.currentUserOption()[0]?.id ?? '';
     this.form.departmentName = '';
     this.loadDepartmentsFor(hospitalName);
@@ -532,10 +545,30 @@ export class StaffListComponent implements OnInit {
     return [{ id: member.userId, name: member.name || username || '—', username }];
   }
 
+  /**
+   * QA r117 (RT-J): the edit names another hospital than the record's. Saving MOVES the person: they
+   * stop working at the hospital they leave. The dialog says so and asks for an explicit confirmation
+   * (the server refuses the move without it); a second hospital is a role assignment, not a move.
+   */
+  readonly moveConfirmed = signal(false);
+
+  /** The hospital the edited record would leave, when the form names another one; null otherwise. */
+  get hospitalLeft(): string | null {
+    const current = this.editing()?.hospitalName;
+    const chosen = this.form.hospitalName;
+    return current && chosen && chosen !== current ? current : null;
+  }
+
+  onMoveConfirm(event: Event): void {
+    this.moveConfirmed.set((event.target as HTMLInputElement).checked);
+    if (this.moveConfirmed()) refuseFields(this.host?.nativeElement, [], [MOVE_CONFIRM_ID]);
+  }
+
   // ---------- Create ----------
   openCreate(): void {
     this.form = this.emptyForm();
     this.editing.set(null);
+    this.moveConfirmed.set(false);
     // Re-apply locked hospital after emptyForm() reset
     if (this.hospitalLocked) {
       const h = this.hospitals();
@@ -548,6 +581,7 @@ export class StaffListComponent implements OnInit {
   // ---------- Edit ----------
   openEdit(member: StaffResponse): void {
     this.editing.set(member);
+    this.moveConfirmed.set(false);
     // Sanitize specialization: clear any old free-text value that isn't a valid enum member
     const rawSpec = member.specialization ?? '';
     const validSpec = this.specializations.includes(rawSpec) ? rawSpec : '';
@@ -570,15 +604,33 @@ export class StaffListComponent implements OnInit {
   closeModal(): void {
     this.showModal.set(false);
     this.editing.set(null);
+    this.moveConfirmed.set(false);
   }
 
   submitForm(): void {
+    const root = this.host?.nativeElement;
     if (!this.form.userId || !this.form.hospitalName) {
-      this.toast.error(this.translate.instant('STAFF.USER_AND_HOSPITAL_REQUIRED'));
+      const required = this.translate.instant('STAFF.USER_AND_HOSPITAL_REQUIRED');
+      const blank = [
+        ...(this.form.userId ? [] : [USER_FIELD_ID]),
+        ...(this.form.hospitalName ? [] : [HOSPITAL_FIELD_ID]),
+      ];
+      refuseFields(root, blank, SUBMIT_FIELD_IDS, required);
+      this.toast.error(required);
       return;
     }
+    const moving = this.hospitalLeft !== null;
+    if (moving && !this.moveConfirmed()) {
+      const message = this.translate.instant('STAFF.MOVE_CONFIRM_REQUIRED');
+      refuseFields(root, [MOVE_CONFIRM_ID], SUBMIT_FIELD_IDS, message);
+      this.toast.error(message);
+      return;
+    }
+    refuseFields(root, [], SUBMIT_FIELD_IDS);
     this.saving.set(true);
     const payload: StaffUpsertRequest = { ...this.form };
+    // Only a real move carries the confirmation: an edit that keeps the hospital never does.
+    if (moving) payload.confirmHospitalMove = true;
     delete payload.userEmail;
     if (!payload.departmentName) delete payload.departmentName;
     if (!payload.specialization) delete payload.specialization;

@@ -184,6 +184,12 @@
   gap: 1rem;
 }
 
+/* QA R117 RT-K: the day the stay began, under the discharge date it bounds. */
+.field-hint {
+  font-size: 0.82rem;
+  color: #52667b;
+}
+
 .field {
   display: flex;
   flex-direction: column;

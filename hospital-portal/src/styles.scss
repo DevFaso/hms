@@ -1,6 +1,7 @@
 /* Global styles */
 @use '@angular/material' as mat;
 @use 'app/shared/styles/page-common';
+@use 'app/shared/styles/desktop-fit';
 
 /* ── Design tokens (CSS custom properties) ── */
 :root {
@@ -621,7 +622,7 @@ textarea {
    because every page styles its own cells; FullCalendar's layout tables are
    left alone. Guarded by e2e/layout-overflow.spec.ts (`hidden-columns`).
    ───────────────────────────────────────────────────────────────────────── */
-@media (max-width: 1279px) {
+@include desktop-fit.compact {
   table:not(.fc table, .fc) > :is(thead, tbody, tfoot) > tr > :is(th, td) {
     padding-left: 0.375rem !important;
     padding-right: 0.375rem !important;

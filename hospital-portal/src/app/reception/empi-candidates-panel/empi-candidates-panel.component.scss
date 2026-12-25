@@ -1,3 +1,4 @@
+@use '../../shared/styles/desktop-fit';
 :host {
   display: block;
   min-width: 0;
@@ -229,7 +230,7 @@ fieldset {
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  min-width: 800px;
+  @include desktop-fit.scroll-floor(800px);
   text-align: left;
   th {
     position: sticky;

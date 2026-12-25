@@ -54,7 +54,10 @@ class ClinicalTemplatePrefillGuardTest {
             // catalogue attributes of an education resource, not a patient
             "isEvidenceBased", "isCulturallySensitive",
             // a referral's care arrangement, not an observation
-            "ongoingMidwiferyCare");
+            "ongoingMidwiferyCare",
+            // QA r117: whether a quality-control run could be judged (a target existed), set by the service
+            // on every run; the default only describes the rows that predate the column
+            "evaluable");
 
     /**
      * Known debts found by the D1525 sweep, "File.java#field" -> reason. Each
