@@ -35,8 +35,10 @@ import { isServerTimeToday } from '../../shared/date-utils';
 import {
   StrengthConflictAckComponent,
   StrengthConflictAnswer,
+  strengthChangedRefusal,
   strengthConflictFields,
   strengthConflictGap,
+  strengthConflictHeld,
   strengthConflictRefusal,
 } from '../strength-conflict-ack/strength-conflict-ack.component';
 import {
@@ -239,9 +241,24 @@ export class EmarComponent implements OnInit, OnDestroy {
   protected readonly strengthConflict = computed(() => {
     const task = this.activeTask();
     if (!task) return null;
-    // The bedside check's answer when a check was made, a conflict or none: it is the later reading.
-    const source = this.verification() ?? task;
     const refused = this.strengthRefusal();
+    // The dose could not be read again after a refusal: what the screen knows of its strengths is
+    // older than the order. No pair is shown until the bedside check is made again.
+    if (this.strengthCheckAgain()) return null;
+    // An answer the nurse has begun is to the pair she was shown: the block stays, with that pair,
+    // whatever is read since. The server says if the order no longer states it.
+    const held = strengthConflictHeld(this.strengthAnswer());
+    if (held) {
+      return {
+        strengthConflict: true,
+        controlledSubstance: !!task.controlledSubstance,
+        ...held,
+        refused,
+      };
+    }
+    // The bedside check's answer when a check was made, a conflict or none: it is the later reading.
+    // After a refusal the list was read again, and that is the later one.
+    const source = this.strengthReadAgain() ? task : (this.verification() ?? task);
     if (!source.strengthConflict && !refused) return null;
     return {
       strengthConflict: true,
@@ -250,9 +267,25 @@ export class EmarComponent implements OnInit, OnDestroy {
       strengthOfCatalogItem: source.strengthConflict
         ? (source.strengthOfCatalogItem ?? null)
         : null,
+      strengthInNameToken: source.strengthConflict ? (source.strengthInNameToken ?? null) : null,
+      strengthOfCatalogItemToken: source.strengthConflict
+        ? (source.strengthOfCatalogItemToken ?? null)
+        : null,
       refused,
     };
   });
+  /** The open dose was read again from the list after a refusal: later than its bedside check. */
+  private readonly strengthReadAgain = signal(false);
+  /**
+   * The open dose could not be read again after a refusal for its strengths (the read failed, or
+   * the dose is no longer in the list): the nurse is asked to make the bedside check again.
+   */
+  protected readonly strengthCheckAgain = signal(false);
+  /**
+   * The server refused the open dose because its order changed since the screen read it (another
+   * pair of strengths, or none any more): its own words. Nothing was recorded.
+   */
+  protected readonly strengthChanged = signal<string | null>(null);
   /** The server refused the open dose for a conflict the screen had not shown: its own words. */
   protected readonly strengthRefusal = signal<string | null>(null);
   /** Why the strength conflict holds a GIVEN dose, as a SUBMIT_GUARD key; null when it does not. */
@@ -383,6 +416,9 @@ export class EmarComponent implements OnInit, OnDestroy {
     this.doseWaste.set(null);
     this.strengthAnswer.set(null);
     this.strengthRefusal.set(null);
+    this.strengthChanged.set(null);
+    this.strengthReadAgain.set(false);
+    this.strengthCheckAgain.set(false);
     this.verification.set(null);
     this.scannerError.set(null);
     this.stopScanner();
@@ -468,6 +504,8 @@ export class EmarComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (resp) => {
           if (this.activeTask()?.id !== taskIdAtCall) return;
+          this.strengthReadAgain.set(false);
+          this.strengthCheckAgain.set(false);
           this.verification.set(resp);
           this.verifyInFlight.set(false);
           if (resp.allPassed) {
@@ -656,14 +694,67 @@ export class EmarComponent implements OnInit, OnDestroy {
           if (this.closeOnOrderChange(err)) return;
           // The order's strengths conflict and the screen did not ask (or asked less): the two fields
           // are shown at once, with the server's words.
+          // Only for the dose that was sent: another dose opened since keeps what was typed under it.
+          const stillOpen = this.activeTask()?.id === taskId;
           const strength = strengthConflictRefusal(err);
-          if (strength) this.strengthRefusal.set(strength);
+          if (strength && stillOpen) {
+            this.strengthRefusal.set(strength);
+            // The dose is read again: the block then shows both strengths, and says which pair it is.
+            this.readOpenDoseAgain(taskId);
+          }
+          // The order changed since the screen read it: the answer was to a pair it no longer
+          // states. Nothing of it is kept; the screen says so and reads the dose again.
+          const changed = strengthChangedRefusal(err);
+          if (changed && stillOpen) {
+            this.strengthAnswer.set(null);
+            this.strengthRefusal.set(null);
+            this.strengthChanged.set(changed);
+            this.readOpenDoseAgain(taskId);
+          }
           // QA D233: a five-rights refusal carries its reason; show it.
           this.toast.error(
             this.serverReason(err) ?? this.translate.instant('EMAR.TOAST.ADMINISTER_FAILED'),
           );
         },
       });
+  }
+
+  /**
+   * The open dose as the list says it now, without closing it or touching what was scanned or
+   * typed: after a refusal for its strengths, which the order or its item may have changed. When
+   * it cannot be read (the read fails, or the dose has left the list), the bedside check made
+   * before is older than the order: it is dropped with its pair, and the nurse is asked to make it
+   * again; its answer is then the later reading.
+   */
+  private readOpenDoseAgain(taskId: string): void {
+    this.nurseTaskService
+      .getMedicationMAR({ status: 'PENDING' })
+      .pipe(takeUntil(this.destroyed$))
+      .subscribe({
+        next: (rows) => {
+          // Only the open dose is read from it: the list on the screen is read by its own loader.
+          const fresh = rows.find((row) => row.id === taskId);
+          if (this.activeTask()?.id !== taskId) return;
+          if (!fresh) {
+            this.askBedsideCheckAgain();
+            return;
+          }
+          this.activeTask.set(fresh);
+          this.strengthCheckAgain.set(false);
+          this.strengthReadAgain.set(true);
+        },
+        error: () => {
+          if (this.activeTask()?.id === taskId) this.askBedsideCheckAgain();
+        },
+      });
+  }
+
+  /** The stale bedside check and what was typed under its pair are dropped; the screen asks for a new check. */
+  private askBedsideCheckAgain(): void {
+    this.verification.set(null);
+    this.strengthAnswer.set(null);
+    this.strengthReadAgain.set(false);
+    this.strengthCheckAgain.set(true);
   }
 
   /**

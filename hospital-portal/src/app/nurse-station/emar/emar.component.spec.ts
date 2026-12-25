@@ -1382,6 +1382,8 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
       strengthConflict: true,
       strengthInName: '1000 mg',
       strengthOfCatalogItem: '500 mg',
+      strengthInNameToken: '1000 mg',
+      strengthOfCatalogItemToken: '500 mg',
     };
     const checked: MarVerificationResponse = {
       marId: conflicting.id,
@@ -1400,6 +1402,8 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
         strengthConflict: !!task.strengthConflict,
         strengthInName: task.strengthInName,
         strengthOfCatalogItem: task.strengthOfCatalogItem,
+        strengthInNameToken: task.strengthInNameToken,
+        strengthOfCatalogItemToken: task.strengthOfCatalogItemToken,
       };
     }
 
@@ -1448,6 +1452,8 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
         status: 'GIVEN',
         strengthGiven: '500 mg',
         strengthConflictReason: 'Seuls des comprimés de 500 mg disponibles',
+        strengthSeenInName: '1000 mg',
+        strengthSeenOfCatalogItem: '500 mg',
       });
     });
 
@@ -1512,21 +1518,214 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
       });
     });
 
+    describe('the answer is to the pair the nurse was shown', () => {
+      const withPair: NurseMedicationTask = {
+        ...conflicting,
+        strengthInNameToken: '1000 mg',
+        strengthOfCatalogItemToken: '500 mg',
+      };
+      const checkedWithPair: MarVerificationResponse = {
+        ...checkOf(withPair),
+        strengthInNameToken: '1000 mg',
+        strengthOfCatalogItemToken: '500 mg',
+      };
+
+      it('the pair is sent back, and a block being filled in stays whatever is read since', () => {
+        open(withPair, checkedWithPair);
+        type('strength-conflict-given', '500 mg');
+
+        // Checked again: the order was corrected since. The answer begun is not taken away.
+        component['verification'].set({ ...checked, strengthConflict: false });
+        fixture.detectChanges();
+        expect(root().querySelector('[data-testid="strength-conflict-warning"]')).not.toBeNull();
+        type('strength-conflict-reason', 'Seuls des comprimés de 500 mg disponibles');
+        component['administer']('GIVEN');
+
+        expect(nurseSpy.administerMedication).toHaveBeenCalledOnceWith(withPair.id, {
+          status: 'GIVEN',
+          strengthGiven: '500 mg',
+          strengthConflictReason: 'Seuls des comprimés de 500 mg disponibles',
+          strengthSeenInName: '1000 mg',
+          strengthSeenOfCatalogItem: '500 mg',
+        });
+      });
+
+      it('the order changed since: the answer is dropped, the screen says so and reads the dose again', () => {
+        open(withPair, checkedWithPair);
+        type('strength-conflict-given', '500 mg');
+        type('strength-conflict-reason', 'Seuls des comprimés de 500 mg disponibles');
+        nurseSpy.administerMedication.and.returnValue(
+          throwError(
+            () =>
+              new HttpErrorResponse({
+                status: 400,
+                error: {
+                  fieldErrors: { strengthSeenInName: 'La prescription a changé. Relisez.' },
+                },
+              }),
+          ),
+        );
+        // What the list says of the dose now: the item is another strength.
+        nurseSpy.getMedicationMAR.and.returnValue(
+          of([
+            { ...withPair, strengthOfCatalogItem: '250 mg', strengthOfCatalogItemToken: '250 mg' },
+          ]),
+        );
+
+        component['administer']('GIVEN');
+        fixture.detectChanges();
+
+        expect(component['strengthAnswer']()).toBeNull();
+        expect(
+          root().querySelector('[data-testid="emar-strength-changed"]')?.textContent,
+        ).toContain('La prescription a changé');
+        // The dose is still open, with the pair as it is now and two empty fields.
+        expect(component['activeTask']()?.id).toBe(withPair.id);
+        const given = root().querySelector(
+          '[data-testid="strength-conflict-given"]',
+        ) as HTMLInputElement;
+        expect(given.value).toBe('');
+        expect(component['strengthConflict']()?.strengthOfCatalogItemToken).toBe('250 mg');
+
+        nurseSpy.administerMedication.and.returnValue(of(withPair));
+        type('strength-conflict-given', '250 mg');
+        type('strength-conflict-reason', 'Seuls des comprimés de 250 mg disponibles');
+        component['administer']('GIVEN');
+        expect(nurseSpy.administerMedication.calls.mostRecent().args[1]).toEqual(
+          jasmine.objectContaining({
+            strengthSeenInName: '1000 mg',
+            strengthSeenOfCatalogItem: '250 mg',
+          }),
+        );
+      });
+
+      for (const reread of ['fails', 'no longer lists the dose'] as const) {
+        it(`the order changed since and the read again ${reread}: no older pair is shown, the bedside check is asked again`, () => {
+          open(withPair, checkedWithPair);
+          type('strength-conflict-given', '500 mg');
+          type('strength-conflict-reason', 'Seuls des comprimés de 500 mg disponibles');
+          nurseSpy.administerMedication.and.returnValue(
+            throwError(
+              () =>
+                new HttpErrorResponse({
+                  status: 400,
+                  error: {
+                    fieldErrors: {
+                      strengthSeenInName: 'Le nom indique 1000 mg, l’article 250 mg.',
+                    },
+                  },
+                }),
+            ),
+          );
+          nurseSpy.getMedicationMAR.and.returnValue(
+            reread === 'fails'
+              ? throwError(() => new HttpErrorResponse({ status: 503 }))
+              : of([sampleTask]),
+          );
+
+          component['administer']('GIVEN');
+          fixture.detectChanges();
+
+          // The dose stays open with the server's words, and nothing of the pair read before.
+          expect(component['activeTask']()?.id).toBe(withPair.id);
+          expect(
+            root().querySelector('[data-testid="emar-strength-changed"]')?.textContent,
+          ).toContain('250 mg');
+          expect(root().querySelector('[data-testid="strength-conflict-warning"]')).toBeNull();
+          expect(component['verification']()).toBeNull();
+          expect(component['strengthAnswer']()).toBeNull();
+          expect(root().querySelector('[data-testid="emar-strength-check-again"]')).not.toBeNull();
+
+          // The bedside check made again is the later reading: its pair is shown and answered.
+          component['strengthCheckAgain'].set(false);
+          component['verification'].set({
+            ...checkedWithPair,
+            strengthOfCatalogItem: '250 mg',
+            strengthOfCatalogItemToken: '250 mg',
+          });
+          fixture.detectChanges();
+          expect(component['strengthConflict']()?.strengthOfCatalogItemToken).toBe('250 mg');
+        });
+      }
+
+      it('a refusal that comes back after another dose was opened leaves that dose as it is', () => {
+        open(withPair, checkedWithPair);
+        type('strength-conflict-given', '500 mg');
+        type('strength-conflict-reason', 'Seuls des comprimés de 500 mg disponibles');
+        const late = new Subject<NurseMedicationTask>();
+        nurseSpy.administerMedication.and.returnValue(late.asObservable());
+        component['administer']('GIVEN');
+
+        // The nurse opens another dose and begins its answer before the first one's refusal arrives.
+        const other: NurseMedicationTask = { ...withPair, id: 'task-other' };
+        component['selectTask'](other);
+        component['verification'].set({ ...checkedWithPair, marId: other.id });
+        fixture.detectChanges();
+        type('strength-conflict-given', '250 mg');
+        late.error(
+          new HttpErrorResponse({
+            status: 400,
+            error: {
+              fieldErrors: {
+                strengthSeenInName: 'Refus de la première dose.',
+                strengthConflictReason: 'Refus de la première dose.',
+              },
+            },
+          }),
+        );
+        fixture.detectChanges();
+
+        expect(component['activeTask']()?.id).toBe(other.id);
+        expect(component['strengthAnswer']()?.strengthGiven).toBe('250 mg');
+        expect(component['strengthChanged']()).toBeNull();
+        expect(component['strengthRefusal']()).toBeNull();
+        expect(root().querySelector('[data-testid="emar-strength-changed"]')).toBeNull();
+        expect(component['verification']()?.marId).toBe(other.id);
+      });
+
+      it('the order states no conflict any more: the screen says so and asks nothing', () => {
+        open(withPair, checkedWithPair);
+        type('strength-conflict-given', '500 mg');
+        type('strength-conflict-reason', 'Seuls des comprimés de 500 mg disponibles');
+        nurseSpy.administerMedication.and.returnValue(
+          throwError(
+            () =>
+              new HttpErrorResponse({
+                status: 400,
+                error: { fieldErrors: { strengthSeenInName: 'La prescription a été corrigée.' } },
+              }),
+          ),
+        );
+        nurseSpy.getMedicationMAR.and.returnValue(
+          of([{ ...sampleTask, id: withPair.id, strengthConflict: false }]),
+        );
+
+        component['administer']('GIVEN');
+        fixture.detectChanges();
+
+        expect(root().querySelector('[data-testid="strength-conflict-warning"]')).toBeNull();
+        expect(
+          root().querySelector('[data-testid="emar-strength-changed"]')?.textContent,
+        ).toContain('corrigée');
+        nurseSpy.administerMedication.and.returnValue(of(withPair));
+        component['administer']('GIVEN');
+        expect(nurseSpy.administerMedication.calls.mostRecent().args[1]).toEqual({
+          status: 'GIVEN',
+        });
+      });
+    });
+
     it('a new bedside check makes the block again with the answer still shown, never hidden', () => {
       open(conflicting);
       type('strength-conflict-given', '500 mg');
       type('strength-conflict-reason', 'Seuls des comprimés de 500 mg disponibles');
 
-      // Checked again: the block leaves with the check and comes back with the next one.
+      // Checked again, with another answer and then the first: the block being filled in stays, as
+      // it was shown, and so does what was typed.
       component['verification'].set({ ...checked, strengthConflict: false });
       fixture.detectChanges();
-      expect(root().querySelector('[data-testid="strength-conflict-warning"]')).toBeNull();
-      component['verification'].set({
-        ...checked,
-        strengthConflict: true,
-        strengthInName: '1000 mg',
-        strengthOfCatalogItem: '500 mg',
-      });
+      expect(root().querySelector('[data-testid="strength-conflict-warning"]')).not.toBeNull();
+      component['verification'].set(checkOf(conflicting));
       fixture.detectChanges();
 
       const given = root().querySelector(
