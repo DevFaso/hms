@@ -83,6 +83,9 @@ public class InvoiceItemResponseDTO {
     /** RT-H: what this answer shows, to send back with the write made from it ({@code InvoiceState}). */
     private String state;
 
+    /** RT-H: whose bill it is, as a short value: the invoice on screen and its lines are read apart, and compared. */
+    private String billedTo;
+
     /** V744: typed at the till; false for a line the server posted, whose quantity changes only with a reason. */
     private Boolean addedByHand;
 }

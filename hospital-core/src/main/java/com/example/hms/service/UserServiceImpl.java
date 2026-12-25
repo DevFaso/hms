@@ -711,6 +711,9 @@ public class UserServiceImpl implements UserService {
                     },
                     emailService::deliversRealEmail);
                 recordWelcomeActivationDelivery(invitationsCovered, user.getId(), user.getEmail(), sent);
+                // QA r117: recorded here, before the invitation's SMS step (an AFTER_COMMIT event
+                // listener, run after every afterCommit callback): that step reads this row to tell
+                // the registrar and the hospital whether the code is on its way by e-mail.
                 if (sent) {
                     log.info("📧 Welcome email queued for new user '{}'", user.getUsername());
                 } else {

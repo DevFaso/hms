@@ -2,16 +2,15 @@ import { FormControlStyleDirective } from '../shared/forms/form-control-style.di
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   ElementRef,
   OnChanges,
+  SimpleChanges,
   computed,
   inject,
   input,
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
@@ -32,6 +31,7 @@ import {
   isNeonatalCot,
 } from '../shared/midwife-beds';
 import { RuleStatusComponent } from '../shared/rule-status/rule-status.component';
+import { injectLateAnswers } from './late-answers';
 
 /** The admission a maternity record opens: the mother's labour, or her newborn. */
 export type MaternityStayKind = 'LABOR_DELIVERY' | 'NEWBORN';
@@ -265,7 +265,20 @@ export class MaternityStayComponent implements OnChanges {
   private readonly roleContext = inject(RoleContextService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
-  private readonly destroyRef = inject(DestroyRef);
+  /**
+   * QA R117 RT-G: an admission, or a bed, asked for one patient is never cancelled because another
+   * patient was opened or the card left the screen: the request completes. Its answer then touches
+   * nothing here and is said in one sentence that names nobody (see {@link LateAnswers}). The requests
+   * used to end with the card (`takeUntilDestroyed`): a switch within a few tens of milliseconds
+   * aborted the admission, and one a little later saved it without a word.
+   */
+  private readonly late = injectLateAnswers({
+    // Review of #1809: the card may be left and come back to while its admission is on its way. The
+    // card that sent it is gone; the one shown now read the stay as it was before, and still offered
+    // the admission. Whichever card shows the patient when the save succeeds reads her stay again.
+    key: () => (this.patientId() ? `stay:${this.patientId()}` : null),
+    reread: () => this.load(),
+  });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly acuityLevels: AcuityLevel[] = [
@@ -304,7 +317,18 @@ export class MaternityStayComponent implements OnChanges {
       !this.roleContext.hasAnyActiveRole([...WARD_WIDE_BED_ROLES]),
   );
 
-  ngOnChanges(): void {
+  ngOnChanges(changes?: SimpleChanges): void {
+    const patient = changes?.['patientId'];
+    if (patient && !patient.firstChange) {
+      // Another patient in the same card: what was chosen and read for the first is not hers.
+      this.late.recordChanged();
+      this.stay.set(null);
+      this.hidden.set(false);
+      this.beds.set([]);
+      this.bedsLoading.set(false);
+      this.acuity = '';
+      this.bedId = '';
+    }
     this.load();
   }
 
@@ -314,68 +338,71 @@ export class MaternityStayComponent implements OnChanges {
     this.loading.set(true);
     this.failed.set(false);
     this.hidden.set(false);
-    this.admissions
-      .getCurrentByPatient(patientId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (stay) => {
-          this.stay.set(stay ?? null);
-          if (!stay && this.onlyIfNoStaySince()) {
-            this.checkStaySince(patientId, this.onlyIfNoStaySince()!);
-            return;
-          }
-          this.loading.set(false);
-          if (stay && !stay.roomBed && this.canAssignBed()) this.loadBeds();
-        },
-        error: () => {
-          this.stay.set(null);
-          this.failed.set(true);
-          this.loading.set(false);
-        },
-      });
+    const current = this.late.beginRead('stay');
+    this.admissions.getCurrentByPatient(patientId).subscribe({
+      next: (stay) => {
+        if (!current()) return;
+        this.stay.set(stay ?? null);
+        if (!stay && this.onlyIfNoStaySince()) {
+          this.checkStaySince(patientId, this.onlyIfNoStaySince()!);
+          return;
+        }
+        this.loading.set(false);
+        if (stay && !stay.roomBed && this.canAssignBed()) this.loadBeds();
+      },
+      error: () => {
+        if (!current()) return;
+        this.stay.set(null);
+        this.failed.set(true);
+        this.loading.set(false);
+      },
+    });
   }
 
   /** A stay admitted at or after `since` (the birth) hides the card of a past delivery. */
   private checkStaySince(patientId: string, since: string): void {
-    this.admissions
-      .getByPatient(patientId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (stays) => {
-          // Server local times of one format compare as strings.
-          const sinceKey = since.slice(0, 16);
-          this.hidden.set(
-            (stays ?? []).some(
-              (s) => !!s.admissionDateTime && s.admissionDateTime.slice(0, 16) >= sinceKey,
-            ),
-          );
-          this.loading.set(false);
-        },
-        error: () => {
-          this.failed.set(true);
-          this.loading.set(false);
-        },
-      });
+    // Fourth review of #1809: the second half of the SAME read as load(). Under a kind of its own
+    // it stayed wanted when load() started again (an admission said by another view), and its late
+    // answer hid the card of the patient just admitted. Whatever load() starts next drops it.
+    const current = this.late.beginRead('stay');
+    this.admissions.getByPatient(patientId).subscribe({
+      next: (stays) => {
+        if (!current()) return;
+        // Server local times of one format compare as strings.
+        const sinceKey = since.slice(0, 16);
+        this.hidden.set(
+          (stays ?? []).some(
+            (s) => !!s.admissionDateTime && s.admissionDateTime.slice(0, 16) >= sinceKey,
+          ),
+        );
+        this.loading.set(false);
+      },
+      error: () => {
+        if (!current()) return;
+        this.failed.set(true);
+        this.loading.set(false);
+      },
+    });
   }
 
   private loadBeds(): void {
     this.bedsLoading.set(true);
-    this.bedService
-      .getAvailableBeds(this.patientId())
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (beds) => {
-          const free = beds ?? [];
-          this.beds.set(
-            this.midwifeOnly() ? bedsAMidwifeAssigns(free, this.kind() === 'NEWBORN') : free,
-          );
-          this.bedsLoading.set(false);
-        },
-        error: () => {
-          this.beds.set([]);
-          this.bedsLoading.set(false);
-        },
-      });
+    const current = this.late.beginRead('beds');
+    this.bedService.getAvailableBeds(this.patientId()).subscribe({
+      next: (beds) => {
+        if (!current()) return;
+        const free = beds ?? [];
+        this.beds.set(
+          this.midwifeOnly() ? bedsAMidwifeAssigns(free, this.kind() === 'NEWBORN') : free,
+        );
+        this.bedsLoading.set(false);
+      },
+      error: () => {
+        if (!current()) return;
+        this.beds.set([]);
+        this.bedsLoading.set(false);
+      },
+    });
   }
 
   admit(): void {
@@ -383,10 +410,12 @@ export class MaternityStayComponent implements OnChanges {
     const staffId = this.auth.getUserProfile()?.staffId;
     if (!this.acuity || !hospitalId || !staffId || this.saving()) return;
     const newborn = this.kind() === 'NEWBORN';
-    this.saving.set(true);
+    const patientId = this.patientId();
+    const patientName = this.patientName() ?? '';
+    const settle = this.late.beginSave(this.saving, null, () => this.load());
     this.admissions
       .create({
-        patientId: this.patientId(),
+        patientId,
         hospitalId,
         admittingProviderId: staffId,
         admissionType: this.kind(),
@@ -397,25 +426,25 @@ export class MaternityStayComponent implements OnChanges {
           newborn ? 'MATERNITY_STAY.REASON_NEWBORN' : 'MATERNITY_STAY.REASON_LABOUR',
         ),
       })
-      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (stay) => {
-          this.saving.set(false);
-          this.toast.success(
-            this.translate.instant('MATERNITY_STAY.ADMITTED', {
-              patient: this.patientName() ?? '',
-            }),
-          );
-          this.stay.set(stay);
-          if (!stay.roomBed && this.canAssignBed()) this.loadBeds();
-        },
-        error: (err: unknown) => {
-          this.saving.set(false);
-          this.markRefused(err, { acuityLevel: `stay-acuity-${this.patientId()}` });
-          this.toast.error(
-            refusalReason(err) ?? this.translate.instant('MATERNITY_STAY.ADMIT_FAILED'),
-          );
-        },
+        next: (stay) =>
+          settle('saved', () => {
+            this.toast.success(
+              this.translate.instant('MATERNITY_STAY.ADMITTED', { patient: patientName }),
+            );
+            this.stay.set(stay);
+            // Third review of #1809: a read of the stay still on its way was asked before the
+            // admission: its answer would put « not admitted » back. It is asked again.
+            if (this.loading()) this.load();
+            else if (!stay.roomBed && this.canAssignBed()) this.loadBeds();
+          }),
+        error: (err: unknown) =>
+          settle('failed', () => {
+            this.markRefused(err, { acuityLevel: `stay-acuity-${patientId}` });
+            this.toast.error(
+              refusalReason(err) ?? this.translate.instant('MATERNITY_STAY.ADMIT_FAILED'),
+            );
+          }),
       });
   }
 
@@ -424,14 +453,13 @@ export class MaternityStayComponent implements OnChanges {
     // Policy rule 2: a neonatal cot assigned by a midwife asks a physician to review.
     const physicianAsked =
       this.midwifeOnly() && isNeonatalCot(this.beds().find((bed) => bed.id === this.bedId));
-    this.saving.set(true);
-    this.admissions
-      .assignBed(stay.id, this.bedId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (updated) => {
-          this.saving.set(false);
+    const patientId = this.patientId();
+    const settle = this.late.beginSave(this.saving, null, () => this.load());
+    this.admissions.assignBed(stay.id, this.bedId).subscribe({
+      next: (updated) =>
+        settle('saved', () => {
           this.stay.set(updated);
+          if (this.loading()) this.load();
           this.toast.success(
             this.translate.instant(
               physicianAsked
@@ -440,15 +468,15 @@ export class MaternityStayComponent implements OnChanges {
               { bed: updated.roomBed ?? '' },
             ),
           );
-        },
-        error: (err: unknown) => {
-          this.saving.set(false);
-          this.markRefused(err, { bedId: `stay-bed-${this.patientId()}` });
+        }),
+      error: (err: unknown) =>
+        settle('failed', () => {
+          this.markRefused(err, { bedId: `stay-bed-${patientId}` });
           this.toast.error(
             refusalReason(err) ?? this.translate.instant('MATERNITY_STAY.BED_FAILED'),
           );
-        },
-      });
+        }),
+    });
   }
 
   /** A 400's `fieldErrors`, each at the field it names, with the server's own reason. */

@@ -163,6 +163,10 @@
         }
       </div>
 
+      @if (view.dataChecks?.length) {
+        <app-watch-data-checks [checks]="view.dataChecks ?? []" [functions]="view.functions" />
+      }
+
       <section class="findings">
         <h2>{{ 'WATCH.FINDINGS' | translate }}</h2>
         <div class="sheets">

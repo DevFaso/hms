@@ -2,6 +2,7 @@ import { serverDateOrInstant } from '../shared/date-utils';
 import { exactDecimal, wholeContainers, wholeFrancs } from './decimal-quantity';
 import { MedicationLabelPipe } from './catalog-label';
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
 import { allRows } from '../shared/all-pages';
 import { refusalReason } from '../shared/refusal-reason';
@@ -205,6 +206,7 @@ import { unreadableNumberIn } from '../shared/forms/number-entry';
     MedicationLabelPipe,
     MedicationRoutePipe,
     PharmacyEyebrowComponent,
+    ListLoadFailedComponent,
     HospitalOfPipe,
     PackSizeStepComponent,
     WitnessConfirmComponent,
@@ -282,6 +284,22 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
   // Work queue
   workQueue = signal<WorkQueuePrescription[]>([]);
   queueLoading = signal(false);
+  /**
+   * QA r117: the last read of the queue failed. The screen said « Aucune ordonnance en attente de
+   * dispensation » while the server was not answering and orders were waiting; a failed read now
+   * has its own state with a retry, and the empty state is only what a successful read of zero
+   * rows shows.
+   */
+  readonly queueLoadFailed = signal(false);
+  /** QA r117: the witnesses could not be read; said as such, never as « nobody can witness ». */
+  readonly witnessLoadFailed = signal(false);
+  readonly witnessLoading = signal(false);
+  /** The pharmacies are being read: « Réessayer » on a queue that never had them says so. */
+  readonly pharmaciesLoading = signal(false);
+  /** A read of the queue has succeeded: the rows on screen (or their absence) are the server's answer. */
+  readonly queueLoaded = signal(false);
+  /** The filter, page and term the rows on screen answer; a failed read of another view drops them. */
+  private queueRowsView = '';
   queuePage = 0;
   queueTotalPages = 0;
   /**
@@ -372,6 +390,11 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
   // Recent dispenses
   recentDispenses = signal<DispenseResponse[]>([]);
   dispensesLoading = signal(false);
+  /** QA r117: the last read of the recent dispenses failed; said as such, never as « none yet ». */
+  readonly dispensesLoadFailed = signal(false);
+  private dispensesRequest = 0;
+  /** The pharmacy the dispenses on screen belong to. */
+  private dispensesPharmacyId = '';
 
   // G15 — ready for collection. The server says whether "Mark ready" is on
   // (GET /pharmacy/dispense/settings); off until it has answered, so a
@@ -478,10 +501,7 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
     this.identitySubscription =
       this.auth.identityEnded$?.subscribe(() => this.onIdentityEnded()) ?? null;
     this.loadPharmacies();
-    this.svc.listWitnessCandidates().subscribe({
-      next: (res) => this.witnessCandidates.set(res?.data ?? []),
-      error: () => this.witnessCandidates.set([]),
-    });
+    this.loadWitnessCandidates();
     this.loadDispenseSettings();
     this.startQueuePolling();
 
@@ -614,11 +634,15 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
   private loadPharmacies(): void {
     // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
     this.capabilities.refresh();
+    this.pharmaciesLoading.set(true);
     // QA D1347: every pharmacy (all pages), not the first 100.
     allRows((page, size) => this.svc.listStores(page, size)).subscribe({
       next: (list) => {
+        this.pharmaciesLoading.set(false);
         this.pharmacies.set(list);
         this.pharmaciesLoaded.set(true);
+        // The pharmacies answered: with none there is no queue to read, and nothing failed.
+        if (list.length === 0) this.queueLoadFailed.set(false);
         if (list.length > 0) {
           this.selectedPharmacyId = list[0].id;
           this.loadWorkQueue();
@@ -627,8 +651,40 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
           this.loadStockLots();
         }
       },
-      error: () => this.toast.error(this.translate.instant('PHARMACY.PHARMACIES_LOAD_FAILED')),
+      error: () => {
+        this.pharmaciesLoading.set(false);
+        // QA r117: with no pharmacy the queue was never read; that is a failure, not an empty queue.
+        this.queueLoadFailed.set(true);
+        this.toast.error(this.translate.instant('PHARMACY.PHARMACIES_LOAD_FAILED'));
+      },
     });
+  }
+
+  loadWitnessCandidates(): void {
+    this.witnessLoading.set(true);
+    this.svc.listWitnessCandidates().subscribe({
+      next: (res) => {
+        this.witnessCandidates.set(res?.data ?? []);
+        this.witnessLoadFailed.set(false);
+        this.witnessLoading.set(false);
+      },
+      error: () => {
+        this.witnessCandidates.set([]);
+        this.witnessLoadFailed.set(true);
+        this.witnessLoading.set(false);
+      },
+    });
+  }
+
+  /** QA r117: « Réessayer » on a failed queue: the pharmacies first when they never loaded. */
+  retryWorkQueue(): void {
+    if (this.selectedPharmacyId) this.loadWorkQueue();
+    else this.loadPharmacies();
+  }
+
+  /** QA r117: « Réessayer » on a failed read of the recent dispenses. */
+  retryRecentDispenses(): void {
+    this.loadRecentDispenses();
   }
 
   /**
@@ -640,6 +696,7 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
     const filter = this.currentQueueFilter();
     const pageNumber = this.queuePage;
     const search = this.queueSearch.trim();
+    const view = `${filter}|${pageNumber}|${search}`;
     // The poll, the visibility refresh, the post-claim reload, the settings
     // reload, the filter change and the search box all land here: only the latest request's
     // answer may be applied, never an older one that happens to arrive last.
@@ -663,10 +720,21 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
         this.workQueue.set(page?.content ?? []);
         this.queueTotalPages = page?.totalPages ?? 0;
         this.queueSearchApplied.set(search);
+        this.queueRowsView = view;
+        this.queueLoaded.set(true);
+        this.queueLoadFailed.set(false);
         onLoaded?.();
       },
       error: () => {
         this.queueLoading.set(false);
+        // QA r117: the rows of the same view stay, marked as possibly out of date; the rows of
+        // another filter, page or term would answer a question nobody asked, so they go and the
+        // failure is all the list shows. Never the empty state: nothing was read.
+        if (view !== this.queueRowsView) {
+          this.workQueue.set([]);
+          this.queueLoaded.set(false);
+        }
+        this.queueLoadFailed.set(true);
         if (!quiet) this.toast.error(this.translate.instant('PHARMACY.WORK_QUEUE_LOAD_FAILED'));
         onFailed?.();
       },
@@ -868,9 +936,18 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
 
   private loadRecentDispenses(afterLoad?: () => void): void {
     if (!this.selectedPharmacyId) return;
+    // Only the latest read's answer is applied: an older one landing late neither clears a newer
+    // failure nor marks newer rows as out of date.
+    const request = ++this.dispensesRequest;
     this.dispensesLoading.set(true);
-    this.svc.listDispensesByPharmacy(this.selectedPharmacyId, 0, 10).subscribe({
+    const pharmacyId = this.selectedPharmacyId;
+    this.svc.listDispensesByPharmacy(pharmacyId, 0, 10).subscribe({
       next: (res) => {
+        if (request !== this.dispensesRequest) {
+          // The caller's follow-up (where the focus goes) is still owed; the rows are the newer read's.
+          afterLoad?.();
+          return;
+        }
         // G15: a prepared fill has no dispensedAt yet; it sorts by when it
         // was prepared (coalesce(dispensedAt, createdAt)), newest first.
         this.recentDispenses.set(
@@ -879,11 +956,17 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
           ),
         );
         this.dispensesLoading.set(false);
+        this.dispensesPharmacyId = pharmacyId;
+        this.dispensesLoadFailed.set(false);
         afterLoad?.();
       },
       error: () => {
+        if (request !== this.dispensesRequest) return;
         this.dispensesLoading.set(false);
-        this.recentDispenses.set([]);
+        // QA r117: the same pharmacy's rows stay, marked as possibly out of date; another
+        // pharmacy's rows go. A failed read never says « Aucune dispensation enregistrée ».
+        if (pharmacyId !== this.dispensesPharmacyId) this.recentDispenses.set([]);
+        this.dispensesLoadFailed.set(true);
         this.toast.error(this.translate.instant('PHARMACY.RECENT_DISPENSES_LOAD_FAILED'));
       },
     });
@@ -1015,6 +1098,14 @@ export class DispensingComponent implements OnInit, OnDestroy, QueueClaimPage {
   substitutionNamesNoProduct(): boolean {
     const lot = this.selectedLot();
     return !!this.form.substitution && !!lot && lot.productMatch === 'PRESCRIBED';
+  }
+
+  /**
+   * QA r117: the hint told the pharmacist to choose the lot of the product given in place, on a
+   * list that held only the prescribed product. Whether the list offers a lot of another product.
+   */
+  substitutionChoiceOffered(): boolean {
+    return this.dispensableLots().some((lot) => lot.productMatch !== 'PRESCRIBED');
   }
 
   /** R116-P5-03: who may set a pack size (InventoryController#setPackSize); a verifier dispenses and may not. */

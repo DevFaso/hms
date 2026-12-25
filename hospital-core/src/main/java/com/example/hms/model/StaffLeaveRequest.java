@@ -44,7 +44,7 @@ import java.util.Objects;
 @AllArgsConstructor
 @Builder
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
-public class StaffLeaveRequest extends BaseEntity {
+public class StaffLeaveRequest extends WorkOfStaff {
 
     @ManyToOne(optional = false, fetch = FetchType.LAZY)
     @JoinColumn(name = "staff_id", nullable = false,
@@ -120,13 +120,22 @@ public class StaffLeaveRequest extends BaseEntity {
         if (startTime != null && !endTime.isAfter(startTime)) {
             throw new IllegalStateException("Leave end time must be after start time");
         }
-        if (staff != null && hospital != null && staff.getHospital() != null
-            && !Objects.equals(staff.getHospital().getId(), hospital.getId())) {
+        if (staff != null && hospital != null && staff.getHospital() != null && !doneByStaffOf(hospital)) {
             throw new IllegalStateException("Leave hospital must match staff hospital");
         }
         if (department != null && hospital != null && department.getHospital() != null
             && !Objects.equals(department.getHospital().getId(), hospital.getId())) {
             throw new IllegalStateException("Leave department must belong to the same hospital");
         }
+    }
+
+    @Override
+    protected Staff whoDidIt() {
+        return staff;
+    }
+
+    @Override
+    protected BaseEntity whereItWasDone() {
+        return hospital;
     }
 }

@@ -756,7 +756,12 @@ public final class ProductStrength {
         if (orderName == null) {
             return null;
         }
-        String text = PACK_COUNT_AFTER_ITS_BOX.matcher(withoutPackVolume(orderName)).replaceAll(" ");
+        return withSpacedThousandsJoined(
+            PACK_COUNT_AFTER_ITS_BOX.matcher(withoutPackVolume(orderName)).replaceAll(" "));
+    }
+
+    /** The text with each whole thousand written with a space joined (« 1 000 mg » is « 1000 mg »). */
+    private static String withSpacedThousandsJoined(String text) {
         Matcher thousands = SPACED_THOUSANDS.matcher(text);
         StringBuilder joined = new StringBuilder();
         while (thousands.find()) {
@@ -789,6 +794,59 @@ public final class ProductStrength {
     /** {@link #readItem}, the strength read in full or empty. */
     static Optional<Value> of(MedicationCatalogItem item) {
         return Optional.ofNullable(readItem(item).value());
+    }
+
+    /**
+     * A text that is one strength from its first character to its last: its amounts and their unit, then at most
+     * what a concentration is per. Anything else, a word, a second strength, a measure the reader does not know
+     * (« /drop »), is not part of a strength.
+     */
+    private static final Pattern ALONE = Pattern.compile(
+        "^" + NUMBER + "(?:\\s{0,3}+/\\s{0,3}+" + NUMBER + "){0,4}+\\s{0,3}+" + UNIT
+            + "(?:\\s{0,3}+[/+]\\s{0,3}+" + NUMBER + "\\s{0,3}+" + UNIT + "){0,4}+"
+            + "(?:\\s{0,3}+/\\s{0,3}+(?:" + NUMBER + ")?+\\s{0,3}+(?:ml|l|g|dose|h)(?!\\p{L}))?+$",
+        FLAGS);
+
+    /** An amount written with its own unit, and the « / » before it when there is one. */
+    private static final Pattern WITH_ITS_OWN_UNIT = Pattern.compile(
+        "(/)?+\\s{0,3}+" + NUMBER + "\\s{0,3}+" + UNIT, FLAGS);
+
+    /**
+     * Whether an amount after a « / » is written in a larger mass unit than the amount before it (« 5 mg/1 g »,
+     * « 5 µg/1 mg »). Such a text reads two ways, a concentration or two ingredients, and reading it as the
+     * second writes « 5/1000 mg » for what a person stated as 5 mg in 1 g.
+     */
+    private static boolean statesAnAmountPerALargerMass(String plain) {
+        Matcher written = WITH_ITS_OWN_UNIT.matcher(plain);
+        BigDecimal before = null;
+        while (written.find()) {
+            BigDecimal milligrams = MILLIGRAMS.getOrDefault(written.group(2).toLowerCase(Locale.ROOT), BigDecimal.ONE);
+            if (written.group(1) != null && before != null && milligrams.compareTo(before) > 0) {
+                return true;
+            }
+            before = milligrams;
+        }
+        return false;
+    }
+
+    /**
+     * The strength a person states on its own: the whole text is one strength, read in full, and no amount of
+     * it is zero, nor what a concentration is per. A text that reads two ways (« 5 mg/1 g ») is not taken: the
+     * person states it again, and nothing is recorded that was not said. A thousand written with a space is read as in an order's name (« 1 000 mg », « 100 000 UI »).
+     * Empty for anything else: a name read here would drop what the reader does not know and keep the rest
+     * (« 5 mg/drop » kept as 5 mg).
+     */
+    static Optional<Value> aloneInText(String text) {
+        String plain = withSpacedThousandsJoined(normalize(text));
+        if (!ALONE.matcher(plain).matches() || statesAnAmountPerALargerMass(plain)) {
+            return Optional.empty();
+        }
+        Value value = read(plain).value();
+        if (value == null || value.amounts().stream().anyMatch(amount -> amount.signum() <= 0)
+                || (value.per() != null && value.per().signum() <= 0)) {
+            return Optional.empty();
+        }
+        return Optional.of(value);
     }
 
     /** {@link #read}, the strength read in full or empty (none stated, or not understood). */

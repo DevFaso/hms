@@ -94,6 +94,16 @@ class ClinicianBookingsTest {
         assertThat(refused(LocalDateTime.of(LocalDate.of(2026, 10, 25), asked), null)).isEqualTo(refused);
     }
 
+    /** 01:30-02:00 in Paris that night is 23:30-00:00 UTC; the hour shown twice starts at 00:00 UTC. */
+    @ParameterizedTest(name = "{0} refused: {1}")
+    @CsvSource({"00:00, false", "00:45, false"})
+    @DisplayName("a visit that ends as their hour shown twice begins is over before it")
+    void whenItEndsAsTheirClockShowsTheHourTwice(LocalTime asked, boolean refused) {
+        booked(LocalDateTime.of(2026, 10, 25, 1, 30), LocalDateTime.of(2026, 10, 25, 2, 0), "Europe/Paris", "UTC");
+        assertThat(refused(LocalDateTime.of(LocalDate.of(2026, 10, 25), asked), null)).isEqualTo(refused);
+        assertThat(refused(LocalDateTime.of(2026, 10, 24, 23, 30), null)).isTrue();
+    }
+
     @Test
     @DisplayName("a visit dated two days later there is on this day here")
     void twoDatesAway() {

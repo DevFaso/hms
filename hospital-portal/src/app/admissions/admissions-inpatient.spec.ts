@@ -538,4 +538,31 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
         .toBeLessThanOrEqual(visible.right + 1);
     }
   });
+  it('debt of #1802: a destination written without a space stays inside the note', () => {
+    admissions.leftInLabour.and.returnValue(
+      of([{ ...leftRow, destinationHospitalName: 'CentreHospitalierUniversitaire'.repeat(6) }]),
+    );
+    setup();
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', {
+      ADMISSIONS: { LEFT_IN_LABOUR: { TRANSFERRED: 'Transférée en travail vers {{hospital}}' } },
+    });
+    translate.use('fr');
+    const fixture = TestBed.createComponent(AdmissionsComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    host.style.display = 'block';
+    host.style.width = '560px';
+    fixture.detectChanges();
+    const flag = host.querySelector<HTMLElement>('[data-testid="admission-left-in-labour-a1"]')!;
+    flag.querySelector<HTMLElement>('.material-symbols-outlined')!.style.display = 'none';
+    const text = flag.querySelector<HTMLElement>('.stay-left-text')!;
+    const visible = host.querySelector<HTMLElement>('.data-table')!.getBoundingClientRect();
+
+    expect(text.textContent).toContain('CentreHospitalierUniversitaire');
+    // The sentence ends where the note ends, and the note where the list does.
+    expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(
+      flag.getBoundingClientRect().right,
+    );
+    expect(flag.getBoundingClientRect().right).toBeLessThanOrEqual(visible.right + 1);
+  });
 });

@@ -18,6 +18,8 @@ export interface NotificationDeliveryStatus {
     | 'NOT_CONFIGURED'
     | 'MOCKED'
     | 'NO_CONTACT'
+    // QA r117: SMS only — the provider gave no usable answer; the message may or may not have left.
+    | 'UNKNOWN'
     // QA D1842: SMS only — this environment's recipient allowlist (dev, uat)
     // does not list the number. Not a transport failure.
     | 'RECIPIENT_NOT_ALLOWED';
@@ -34,6 +36,7 @@ const PROBLEM_OUTCOMES: readonly string[] = [
   'NOT_CONFIGURED',
   'MOCKED',
   'RECIPIENT_NOT_ALLOWED',
+  'UNKNOWN',
 ];
 
 /** i18n keys (deduplicated) for every message that did NOT reach the person. */
@@ -81,6 +84,8 @@ export function deliveryWarningKeys(
 function smsWarningKey(outcome: NotificationDeliveryStatus['outcome']): string {
   if (outcome === 'FAILED') return 'DELIVERY.SMS_FAILED';
   if (outcome === 'RECIPIENT_NOT_ALLOWED') return 'DELIVERY.SMS_RECIPIENT_NOT_ALLOWED';
+  // QA r117: neither « sent » nor « failed »: the registrar is told the send is not confirmed.
+  if (outcome === 'UNKNOWN') return 'DELIVERY.SMS_UNCONFIRMED';
   return 'DELIVERY.SMS_NOT_CONFIGURED';
 }
 

@@ -321,6 +321,8 @@
     "src/app/billing/payer-shares/payer-shares-list.component.html::row.rejectionReason",
     "src/app/pharmacy/dispensing.html::selectedPrescription?.route",
     "src/app/pharmacy/dispensing.html::rx.route",
+    "src/app/refills/refill-approval-list.component.html::order.route",
+    "src/app/refills/refill-approval-list.component.html::order.frequency",
     "src/app/prescriptions/prescriptions.html::verifyTarget()?.route",
     "src/app/prescriptions/prescriptions.html::reauthRx.route",
     "src/app/prescriptions/prescriptions.html::reauthRx.overrideReason",
@@ -332,6 +334,8 @@
     "src/app/prescriptions/prescriptions.html::d.substitutionReason"
   ],
   "reasons": {
+    "src/app/refills/refill-approval-list.component.html::order.route": "QA r117 RT-K: RenewalOrderContextDTO.route is rendered through | medicationRoute (MedicationRoutePipe, the portal’s shared route vocabulary), which the scan does not read as a label pipe; as on the prescription detail row. Not a raw render.",
+    "src/app/refills/refill-approval-list.component.html::order.frequency": "QA r117 RT-K: RenewalOrderContextDTO.frequency copies Prescription.frequency, the free text the prescriber typed on the order, as rx.frequency on the prescriptions page; not an enum.",
     "src/app/maternity/labor-tab.html::episode.incomingTransferReason": "R107-10: LaborMapper reads the linked episode’s transferReason, the free text entered by the clinician at transfer or arrival.",
     "src/app/prescriptions/prescriptions.html::review.reason": "The signed-dose-review panel copies PrescriptionResponseDTO.pediatricDoseReviewReason from the signed response; Prescription.pediatricDoseReviewReason is the encrypted clinical narrative typed by the reviewer, not an enum. Preserve it as typed.",
     "src/app/prescriptions/prescriptions.html::rx.route": "The detail row only tests rx.route for presence; the value itself is rendered through | medicationRoute (MedicationRoutePipe), the route's translated label. Not a raw render.",

@@ -70,6 +70,10 @@ class PrescriberPharmacyNotificationWriterTest {
         verify(notificationService).created(
                 "Pharmacie : Amoxicilline 500 mg (Aminata Diallo) a été entièrement délivré.",
                 "dr.awa", "PHARMACY_EVENT");
+        // Review of #1807: it names its prescription, which says at which hospital the inbox shows it.
+        verify(notificationService).createNotification(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("dr.awa"),
+                org.mockito.ArgumentMatchers.eq("PHARMACY_EVENT"), org.mockito.ArgumentMatchers.eq(prescriptionId));
     }
 
     @Test

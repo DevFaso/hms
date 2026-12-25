@@ -180,3 +180,79 @@
 .refill-card__provisional {
   font-style: italic;
 }
+
+// QA R117 RT-K: the original order and the patient's safety band, read before the decision.
+.refill-card__order {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  border-top: 1px solid var(--border-subtle, #ececec);
+  padding-top: 0.75rem;
+  min-width: 0;
+
+  h3 {
+    margin: 0;
+    font-size: 0.95rem;
+  }
+
+  dd {
+    overflow-wrap: anywhere;
+  }
+}
+
+.refill-card__wide {
+  grid-column: 1 / -1;
+}
+
+.refill-card__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: rgba(244, 162, 0, 0.16);
+  color: #6b4500;
+  overflow-wrap: anywhere;
+}
+
+.refill-card__link {
+  align-self: flex-start;
+  overflow-wrap: anywhere;
+}
+
+// What the prescribing checks found when « Approuver » was pressed.
+.refill-card__checks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid #f0c36d;
+  border-radius: 8px;
+  background: #fffaf0;
+  min-width: 0;
+
+  h3 {
+    margin: 0;
+    font-size: 0.95rem;
+  }
+
+  button {
+    align-self: flex-start;
+  }
+}
+
+.refill-card__checks-message {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+// The patient-safety band is read when the card comes into view: its place is held until then.
+.refill-card__safety-wait {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+
+  &--error {
+    color: var(--danger, #b00020);
+  }
+}

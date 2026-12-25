@@ -1,0 +1,95 @@
+.data-checks {
+  margin-top: 24px;
+}
+
+.intro,
+.privacy {
+  color: var(--text-secondary);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+}
+
+.card {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-left-width: 6px;
+  border-radius: 8px;
+  background: var(--surface);
+
+  &[data-summary='CLEAN'] {
+    border-left-color: var(--success-text);
+  }
+
+  &[data-summary='FOUND'] {
+    border-left-color: var(--danger);
+  }
+
+  h3,
+  h4 {
+    margin: 0 0 8px;
+  }
+
+  h4 {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  p {
+    margin: 0 0 4px;
+  }
+}
+
+.summary {
+  font-weight: 700;
+
+  [data-summary='CLEAN'] & {
+    color: var(--success-text);
+  }
+
+  [data-summary='FOUND'] & {
+    color: var(--danger-text);
+  }
+}
+
+li[data-state] {
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+
+  &[data-state='FOUND'] .result b {
+    color: var(--danger-text);
+  }
+
+  &[data-state='CLEAN'] .result b {
+    color: var(--success-text);
+  }
+}
+
+.at {
+  margin-left: 8px;
+  color: var(--text-secondary);
+}
+
+.hospital {
+  margin-top: 8px;
+}
+
+.ids {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+code {
+  overflow-wrap: anywhere;
+}

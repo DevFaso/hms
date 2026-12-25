@@ -1181,7 +1181,8 @@ class StaffServiceImplTest {
     @Test
     @DisplayName("review of #1788: a record is not moved to a hospital where the person has one already")
     void updateStaff_refusesAMoveToAHospitalWithTheirRecord() {
-        StaffRequestDTO dto = validFor("ROLE_DOCTOR", "DOCTOR").build();
+        // QA r117: the move itself is confirmed; what is refused here is the second record.
+        StaffRequestDTO dto = validFor("ROLE_DOCTOR", "DOCTOR").confirmHospitalMove(true).build();
         stubRoleAssignment("ROLE_DOCTOR");
         Hospital former = new Hospital();
         former.setId(UUID.randomUUID());

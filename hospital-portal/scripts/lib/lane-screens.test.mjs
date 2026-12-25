@@ -71,11 +71,13 @@ test('D4167: incompatible releases have their own tab, apart from O positive', (
   );
 });
 
-test('D4159: the verification method default is translated, not an English literal', () => {
+test('D4159: the bedside identity check is translated, not an English literal', () => {
   const ts = app('transfusion', 'transfusion.ts');
   assert.doesNotMatch(ts, /'Wristband scan'/);
-  assert.match(ts, /TRANSFUSION\.VERIFICATION_METHOD_DEFAULT/);
-  assert.equal(json('fr').TRANSFUSION.VERIFICATION_METHOD_DEFAULT, 'Scan du bracelet');
+  // QA r117: the check is chosen by the nurse and never prefilled, so there is no default any more.
+  assert.doesNotMatch(ts, /VERIFICATION_METHOD_DEFAULT/);
+  assert.equal(json('fr').TRANSFUSION.VERIFICATION_METHOD_DEFAULT, undefined);
+  assert.equal(json('fr').TRANSFUSION.IDENTITY_METHOD.WRISTBAND_SCAN, 'Bracelet scanné');
 });
 
 test('D4163: the wide lane lists read as cards on a tablet instead of scrolling sideways', () => {

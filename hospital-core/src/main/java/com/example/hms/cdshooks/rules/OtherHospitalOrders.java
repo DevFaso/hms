@@ -98,7 +98,8 @@ public class OtherHospitalOrders {
             REACH_DESCRIPTION);
     }
 
-    static boolean stillRunning(Prescription order) {
+    /** Whether the order still runs: not yet supplied, refills left, or a course (else the look-back) not over. */
+    public static boolean stillRunning(Prescription order) {
         LocalDateTime written = DrugDrugInteractionRule.lastStarted(order);
         // An order still waiting at the pharmacy has not started: its duration has not begun to run, and the
         // interaction rule keeps one of this hospital the same way (DrugDrugInteractionRule#isLongOver).

@@ -786,9 +786,7 @@ public class ReceptionServiceImpl implements ReceptionService {
         Patient p = walkIn.getPatient();
         UUID walkInHospitalId = walkIn.getHospital() != null ? walkIn.getHospital().getId() : null;
         int waitMins = 0;
-        if (walkIn.getStatus() == EncounterStatus.ARRIVED
-                || walkIn.getStatus() == EncounterStatus.TRIAGE
-                || walkIn.getStatus() == EncounterStatus.WAITING_FOR_PHYSICIAN) {
+        if (walkIn.getStatus() != null && walkIn.getStatus().isWaitingForCare()) {
             // QA D1039 class: from the arrival, never from the visit day's midnight.
             waitMins = (int) com.example.hms.utility.EncounterWait.minutes(walkIn, LocalDateTime.now(java.time.ZoneId.systemDefault()));
         }
@@ -956,7 +954,9 @@ public class ReceptionServiceImpl implements ReceptionService {
     }
 
     private int computeWaitMinutes(Encounter encounter) {
-        if (encounter != null && encounter.getStatus() == EncounterStatus.ARRIVED) {
+        // QA r117: a booked visit in triage or waiting for the doctor is shown « Arrivé » like a walk-in,
+        // and waits like one; only ARRIVED was counted, so its wait read 0.
+        if (encounter != null && encounter.getStatus() != null && encounter.getStatus().isWaitingForCare()) {
             // QA D1039 class: from the arrival, never from the visit day's midnight.
             return (int) com.example.hms.utility.EncounterWait.minutes(encounter, LocalDateTime.now(java.time.ZoneId.systemDefault()));
         }
@@ -1535,9 +1535,9 @@ public class ReceptionServiceImpl implements ReceptionService {
                 && CLINICAL_FLOW_ROLES.contains(assignment.getRole().getCode());
     }
 
-    /** The clinical roles the flow board's endpoint admits. */
+    /** The clinical roles the flow board's endpoint admits (a physician and a surgeon as doctors). */
     private static final java.util.Set<String> CLINICAL_FLOW_ROLES =
-        java.util.Set.of("ROLE_DOCTOR", "ROLE_NURSE", "ROLE_MIDWIFE");
+        java.util.Set.of("ROLE_DOCTOR", "ROLE_PHYSICIAN", "ROLE_SURGEON", "ROLE_NURSE", "ROLE_MIDWIFE");
 
     /** With no record at the hospital, the look-up answers their oldest: it says who they are, not what they are here. */
     private static boolean isOfAnotherHospital(Staff staff, UUID hospitalId) {

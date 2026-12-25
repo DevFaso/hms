@@ -61,6 +61,8 @@ export interface BillingInvoiceResponse {
   estimatedInsuranceCoverageAmount?: number | null;
   /** RT-H: on the detail, what it shows; sent back with the write made from it. */
   state?: string | null;
+  /** RT-H: whose bill it is: an invoice and its lines are read apart, and written only when they agree. */
+  billedTo?: string | null;
   /** QA r117 M-09: on the detail, the insurer whose coverage has no plan, so the patient pays everything. */
   insurerWithoutPlan?: string | null;
   /** Billing-money plan PR 7: the payers' shares (on GET by id), a rejected one with the payer's reason. */
@@ -232,6 +234,8 @@ export interface InvoiceItemResponse {
   lastConsultationOfEpisode?: boolean;
   /** RT-H: what the line shows; sent back with the write made from it. */
   state?: string | null;
+  /** RT-H: whose bill it is: an invoice and its lines are read apart, and written only when they agree. */
+  billedTo?: string | null;
   /** Typed at the till; false for a line the system posted. */
   addedByHand?: boolean | null;
   /** On the « to credit » list: the invoice the line stands on. */

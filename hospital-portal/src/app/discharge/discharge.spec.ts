@@ -3,6 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
+import { NEVER, throwError } from 'rxjs';
 import { DischargeComponent } from './discharge';
 import { EncounterResponse } from '../services/encounter.service';
 import { DischargeSummary } from '../services/discharge.service';
@@ -115,6 +116,100 @@ describe('DischargeComponent — encounter picker label', () => {
     expect(component.selectedPatient()?.firstName).toBe('Fatimata');
   });
 
+  describe('QA R117 RT-K: a discharge day is never before the day the stay began', () => {
+    const draft = {
+      id: 's1',
+      patientId: 'pz',
+      patientName: 'Fatimata Zongo',
+      encounterId: 'e1',
+      hospitalId: 'h1',
+      hospitalName: 'H',
+      dischargingProviderId: 'u1',
+      dischargingProviderName: 'Dr',
+      dischargeDate: '2026-12-22',
+      disposition: 'HOME',
+      dischargeDiagnosis: 'Paludisme simple',
+    } as DischargeSummary;
+    const stay = { id: 'e1', encounterDate: '2026-12-20T14:30:00' } as EncounterResponse;
+
+    function editing(target: DischargeComponent): {
+      update: jasmine.Spy;
+      toastError: jasmine.Spy;
+    } {
+      spyOn(target as never, 'requireStaffContext').and.returnValue(true as never);
+      spyOn(target as never, 'loadEncountersFor');
+      const inner = target as unknown as {
+        dischargeService: { updateSummary: (...args: unknown[]) => unknown };
+        toast: { error: (...args: unknown[]) => unknown };
+        hospitalId: string | null;
+      };
+      inner.hospitalId = 'h1';
+      const update = spyOn(inner.dischargeService, 'updateSummary').and.returnValue(NEVER);
+      const toastError = spyOn(inner.toast, 'error');
+      target.openEditSummary(draft);
+      target.patientEncounters.set([stay]);
+      return { update, toastError };
+    }
+
+    it('the earliest day is the day the chosen stay began; none until the visit is known', () => {
+      expect(component.summaryStayStart()).toBeNull();
+      editing(component);
+      expect(component.summaryStayStart()).toBe('2026-12-20');
+      component.patientEncounters.set([]);
+      expect(component.summaryStayStart()).toBeNull();
+    });
+
+    it('a day before the admission is refused before anything is sent', () => {
+      const { update, toastError } = editing(component);
+      component.summaryForm.dischargeDate = '2026-12-19';
+      component.submitSummary();
+      expect(update).not.toHaveBeenCalled();
+      expect(toastError).toHaveBeenCalledWith('DISCHARGE.DATE_BEFORE_STAY');
+    });
+
+    it('the admission day itself, and a later one, are sent', () => {
+      const { update } = editing(component);
+      component.summaryForm.dischargeDate = '2026-12-20';
+      component.submitSummary();
+      expect(update).toHaveBeenCalledTimes(1);
+    });
+
+    it('the date field is bounded by that day and says so under it', () => {
+      const fixture = TestBed.createComponent(DischargeComponent);
+      editing(fixture.componentInstance);
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+      expect(host.querySelector('#summary-date')?.getAttribute('min')).toBe('2026-12-20');
+      expect(host.querySelector('[data-testid="summary-stay-start"]')?.textContent).toContain(
+        'DISCHARGE.STAY_STARTED_ON',
+      );
+    });
+
+    it('a day the server refuses is marked on the date field with the server reason', () => {
+      const fixture = TestBed.createComponent(DischargeComponent);
+      const target = fixture.componentInstance;
+      const { update } = editing(target);
+      // The visit list has not loaded: the form knows no bound, and the server decides.
+      target.patientEncounters.set([]);
+      update.and.returnValue(
+        throwError(() => ({
+          status: 400,
+          error: {
+            message: 'Un séjour ne peut pas se terminer avant d’avoir commencé.',
+            fieldErrors: {
+              dischargeDate: 'Un séjour ne peut pas se terminer avant d’avoir commencé.',
+            },
+          },
+        })),
+      );
+      fixture.detectChanges();
+      target.summaryForm.dischargeDate = '2026-12-01';
+      target.submitSummary();
+      const field = (fixture.nativeElement as HTMLElement).querySelector('#summary-date');
+      expect(field?.getAttribute('aria-invalid')).toBe('true');
+    });
+  });
+
   // QA D930: only the discharging provider may edit, finalize or delete a draft.
   it('offers the draft actions only on the signed-in doctor own summary (QA D930)', () => {
     const writable = component as unknown as {
@@ -185,6 +280,27 @@ describe('DischargeComponent — encounter picker label', () => {
         writtenByCaller: false,
       }),
     ).toBeFalse();
+  });
+
+  it("a nurse's draft is taken over only under a staff record here (review of #1807)", () => {
+    Object.assign(component as unknown as Record<string, unknown>, {
+      staffId: null,
+      assignmentId: null,
+      hospitalId: 'h1',
+      canEditSummaries: true,
+    });
+    component.openEditSummary({
+      id: 's1',
+      patientId: 'p1',
+      encounterId: 'e1',
+      hospitalId: 'h1',
+      dischargingProviderId: 'nurse',
+      assignmentId: 'asg-nurse',
+      dischargeDate: '2026-12-01',
+      editableByCaller: true,
+      writtenByCaller: false,
+    } as DischargeSummary);
+    expect(component.showSummaryModal()).toBeFalse();
   });
 
   it('finalizes, edits and deletes an own summary with no staff record in the session (review of #1807)', () => {

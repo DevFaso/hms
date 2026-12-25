@@ -60,6 +60,22 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
                   {{ 'MAR_HISTORY.OVERRIDE' | translate }} {{ d.overrideReason }}
                 </p>
               }
+              @if (d.strengthConflictNote) {
+                <p class="mar-history__reason" [attr.data-testid]="'mar-dose-strength-' + d.id">
+                  <span class="mar-history__early">{{
+                    'MAR_HISTORY.STRENGTH_CONFLICT' | translate
+                  }}</span>
+                  {{ ' ' }}{{ d.strengthConflictNote }}
+                </p>
+              }
+              @if (d.note) {
+                <p
+                  class="mar-history__reason mar-history__note"
+                  [attr.data-testid]="'mar-dose-note-' + d.id"
+                >
+                  {{ 'MAR_HISTORY.NOTE' | translate }} {{ d.note }}
+                </p>
+              }
               @if (d.witnessName) {
                 <p class="mar-history__witness">
                   {{ 'MAR_HISTORY.WITNESS' | translate }} {{ d.witnessName }}
@@ -72,6 +88,9 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
     }
   `,
   styles: `
+    .mar-history__note {
+      white-space: pre-line;
+    }
     .mar-history {
       margin-top: 0.25rem;
       font-size: 0.85rem;

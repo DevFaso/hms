@@ -29,6 +29,24 @@ public interface TransfusionCrossmatchRepository extends JpaRepository<Transfusi
                                                  @Param("patientId") UUID patientId,
                                                  @Param("requestId") UUID requestId);
 
+    /**
+     * QA r117: the compatible results of a patient that could still be acted on: their request is open and the
+     * bag is in a state from which that result can still send it out: reserved, out (a running bag is still
+     * ISSUED), or back in stock (RETURNED fit for stock, AVAILABLE again) with its result still on file. These
+     * are what a corrected group invalidates. A result already marked is read too (review of #1813): each
+     * correction refreshes the time and the reason of the mark, so a release made between two corrections does
+     * not count as made since the last one.
+     */
+    @Query("SELECT c FROM TransfusionCrossmatch c WHERE c.request.patient.id = :patientId "
+        + "AND c.hospital.id = :hospitalId AND c.compatible = TRUE "
+        + "AND c.request.status NOT IN (com.example.hms.enums.TransfusionRequestStatus.COMPLETED, "
+        + "com.example.hms.enums.TransfusionRequestStatus.CANCELLED) "
+        + "AND c.bloodUnit.status IN (com.example.hms.enums.BloodUnitStatus.CROSSMATCHED, "
+        + "com.example.hms.enums.BloodUnitStatus.ISSUED, com.example.hms.enums.BloodUnitStatus.RETURNED, "
+        + "com.example.hms.enums.BloodUnitStatus.AVAILABLE)")
+    List<TransfusionCrossmatch> findStandingForPatient(@Param("patientId") UUID patientId,
+                                                       @Param("hospitalId") UUID hospitalId);
+
     /** The bags found incompatible for this patient, on any of their requests. */
     @Query("SELECT c.bloodUnit.id FROM TransfusionCrossmatch c WHERE c.request.patient.id = :patientId AND c.compatible = FALSE")
     List<UUID> findIncompatibleUnitIdsForPatient(@Param("patientId") UUID patientId);

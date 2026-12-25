@@ -3870,8 +3870,7 @@ class EncounterServiceImplTest {
 
             assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.CANCELLED);
             assertThat(appointment.getStatusReason()).isEqualTo("Parti avant l'appel");
-            verify(invoices).findByEncounter_IdAndCheckInCopayTrueAndStatusIn(encounter.getId(), java.util.List.of(
-                com.example.hms.enums.InvoiceStatus.PAID, com.example.hms.enums.InvoiceStatus.PARTIALLY_PAID));
+            verify(invoices).findLockedStandingCopaysOf(encounter.getId());
         }
 
         @Test
@@ -3885,12 +3884,8 @@ class EncounterServiceImplTest {
             reversed.setStatus(com.example.hms.enums.InvoiceStatus.SENT);
             reversed.setAmountPaid(java.math.BigDecimal.ZERO);
             reversed.setTotalAmount(new java.math.BigDecimal("1500"));
-            when(invoices.findByEncounter_IdAndCheckInCopayTrueAndStatusIn(encounter.getId(), java.util.List.of(
-                com.example.hms.enums.InvoiceStatus.DRAFT, com.example.hms.enums.InvoiceStatus.SENT)))
+            when(invoices.findLockedStandingCopaysOf(encounter.getId()))
                 .thenReturn(java.util.List.of(reversed));
-            when(invoices.findByEncounter_IdAndCheckInCopayTrueAndStatusIn(encounter.getId(), java.util.List.of(
-                com.example.hms.enums.InvoiceStatus.PAID, com.example.hms.enums.InvoiceStatus.PARTIALLY_PAID)))
-                .thenReturn(java.util.List.of());
             service.setBillingInvoiceRepository(invoices);
             when(encounterRepository.save(any(Encounter.class))).thenAnswer(inv -> inv.getArgument(0));
             when(encounterMapper.toEncounterResponseDTO(any())).thenReturn(new EncounterResponseDTO());
@@ -3915,8 +3910,7 @@ class EncounterServiceImplTest {
             com.example.hms.model.BillingInvoice partly = new com.example.hms.model.BillingInvoice();
             partly.setInvoiceNumber("CHW-2026-000070");
             partly.setStatus(com.example.hms.enums.InvoiceStatus.PARTIALLY_PAID);
-            when(invoices.findByEncounter_IdAndCheckInCopayTrueAndStatusIn(encounter.getId(), java.util.List.of(
-                com.example.hms.enums.InvoiceStatus.PAID, com.example.hms.enums.InvoiceStatus.PARTIALLY_PAID)))
+            when(invoices.findLockedStandingCopaysOf(encounter.getId()))
                 .thenReturn(java.util.List.of(partly));
             service.setBillingInvoiceRepository(invoices);
 
@@ -3937,8 +3931,8 @@ class EncounterServiceImplTest {
                 mock(com.example.hms.repository.BillingInvoiceRepository.class);
             com.example.hms.model.BillingInvoice copay = new com.example.hms.model.BillingInvoice();
             copay.setInvoiceNumber("CHW-2026-000063");
-            when(invoices.findByEncounter_IdAndCheckInCopayTrueAndStatusIn(encounter.getId(), java.util.List.of(
-                com.example.hms.enums.InvoiceStatus.PAID, com.example.hms.enums.InvoiceStatus.PARTIALLY_PAID)))
+            copay.setStatus(com.example.hms.enums.InvoiceStatus.PAID);
+            when(invoices.findLockedStandingCopaysOf(encounter.getId()))
                 .thenReturn(java.util.List.of(copay));
             service.setBillingInvoiceRepository(invoices);
 
