@@ -296,6 +296,59 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
     }
 
     @Test
+    @DisplayName("what they signed there in the former profession is still printed with its licence; what comes next is not")
+    void whatTheySignedKeepsItsLicence() throws Exception {
+        UUID former = formerRecordAtB("DOCTOR");
+        jdbc.update("UPDATE hospital.staff SET active = true, end_date = NULL, assignment_id = ? WHERE id = ?", doctorRoleAtB(), former);
+        leadsAVisitAndPrescribesAtB(former);
+        UUID signed = jdbc.queryForObject("SELECT id FROM clinical.prescriptions WHERE staff_id = ?", UUID.class, former);
+        UUID draft = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO clinical.prescriptions
+            SELECT (jsonb_populate_record(p, jsonb_build_object('id', ?::text, 'status', 'DRAFT'))).*
+            FROM clinical.prescriptions p WHERE p.id = ?
+            """, draft, signed);
+        jdbc.update("UPDATE security.user_role_hospital_assignment SET is_active = false WHERE user_id = ? AND hospital_id = ?",
+            doctorOfA.user().getId(), hospitalB.getId());
+
+        UUID midwife = roles.findByCode("ROLE_MIDWIFE").orElseGet(() -> roles.save(com.example.hms.model.Role.builder()
+            .name("ROLE_MIDWIFE").code("ROLE_MIDWIFE").description("midwife").build())).getId();
+
+        ok(adminOfB, body(post(INVITATIONS), """
+            {"identifier":"%s","roleId":"%s"}
+            """.formatted(doctorOfA.user().getUsername(), midwife)));
+        ok(doctorOfA, accept(jdbc.queryForObject("SELECT id FROM security.staff_invitations WHERE invitee_user_id = ?",
+            UUID.class, doctorOfA.user().getId())));
+
+        assertThat(recordAtB()).containsEntry("job_title", "MIDWIFE").containsEntry("license_number", null);
+        assertThat(jdbc.queryForMap("SELECT prescriber_license_number, prescriber_specialization FROM clinical.prescriptions "
+            + "WHERE id = ?", signed)).containsEntry("prescriber_license_number", "LIC-" + tag)
+            .containsEntry("prescriber_specialization", "CARDIOLOGY");
+        assertThat(jdbc.queryForMap("SELECT prescriber_license_number, prescriber_credentials_kept_at "
+            + "FROM clinical.prescriptions WHERE id = ?", draft).values()).as("not signed yet").containsOnlyNulls();
+        jdbc.update("UPDATE hospital.staff SET license_number = 'LIC-NOUVELLE' WHERE id = ?", former);
+        assertThat(printed(signed)).contains("LIC-" + tag).doesNotContain("LIC-NOUVELLE");
+    }
+
+    private UUID doctorRoleAtB() {
+        assign(doctorOfA.user(), hospitalB, StaffRole.DOCTOR.code);
+        return jdbc.queryForObject("SELECT id FROM security.user_role_hospital_assignment WHERE user_id = ? "
+            + "AND hospital_id = ?", UUID.class, doctorOfA.user().getId(), hospitalB.getId());
+    }
+
+    /** The text of the printed ordonnance, as its prescriber gets it at B. */
+    private String printed(UUID prescription) throws Exception {
+        byte[] pdf = mvc.perform(get("/prescriptions/{id}/ordonnance", prescription)
+                .with(as(new Staff(StaffRole.DOCTOR, doctorOfA.user(), hospitalB,
+                    token(doctorOfA.user().getUsername(), doctorOfA.user().getId(), hospitalB.getId(), "MIDWIFE")))))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+            .andReturn().getResponse().getContentAsByteArray();
+        try (org.apache.pdfbox.pdmodel.PDDocument document = org.apache.pdfbox.pdmodel.PDDocument.load(pdf)) {
+            return new org.apache.pdfbox.text.PDFTextStripper().getText(document);
+        }
+    }
+
+    @Test
     @DisplayName("somebody back in the same profession keeps the licence and the specialization recorded there")
     void theSameProfessionKeepsItsLicence() throws Exception {
         formerRecordAtB("DOCTOR");

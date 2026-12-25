@@ -23,6 +23,7 @@ import com.example.hms.payload.dto.assignment.StaffInvitationRequestDTO;
 import com.example.hms.payload.dto.assignment.StaffInvitationSentDTO;
 import com.example.hms.repository.DepartmentRepository;
 import com.example.hms.repository.HospitalRepository;
+import com.example.hms.repository.PrescriptionRepository;
 import com.example.hms.repository.RoleRepository;
 import com.example.hms.repository.StaffInvitationRepository;
 import com.example.hms.repository.StaffRepository;
@@ -129,6 +130,7 @@ public class StaffInvitationService {
     private final HospitalRepository hospitalRepository;
     private final DepartmentRepository departmentRepository;
     private final StaffRepository staffRepository;
+    private final PrescriptionRepository prescriptionRepository;
     private final UserRepository userRepository;
     private final LoginAttemptService loginAttemptService;
     private final AuditEventLogService auditEventLogService;
@@ -514,7 +516,12 @@ public class StaffInvitationService {
      * Review of #1834: somebody back in another profession. The licence and the specialization of the former one would
      * be printed on their prescriptions and price their consultations: the hospital records the new ones.
      */
-    private static void forgetProfession(Staff staff) {
+    private void forgetProfession(Staff staff) {
+        if (staff.getId() != null) {
+            // What they signed in the former profession goes on being printed with its licence.
+            prescriptionRepository.keepSigningCredentials(staff.getId(), staff.getLicenseNumber(),
+                staff.getSpecialization(), LocalDateTime.now());
+        }
         staff.setSpecialization(null);
         staff.setLicenseNumber(null);
         staff.setLicenseExpiryDate(null);

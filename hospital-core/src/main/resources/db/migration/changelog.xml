@@ -4760,6 +4760,12 @@
         <sqlFile path="V755__staff_invitations.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V757 (review of #1834): the licence and the specialization a prescription was signed with, kept when its
+         prescriber's record is taken up again in another profession. Additive. -->
+    <changeSet id="V757-prescription-kept-credentials" author="hms-team" runOnChange="false">
+        <sqlFile path="V757__prescription_kept_credentials.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
     <!-- V770 (owner decision, lab): why a sample was collected before its order was entered, on the specimen and on
          the culture report. Additive. V747-V769 are reserved for branches in flight. -->
     <changeSet id="V770-lab-collected-before-order-reason" author="hms-team" runOnChange="false">

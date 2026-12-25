@@ -101,7 +101,8 @@ class StaffInvitationServiceTest {
     void setUp() {
         service = new StaffInvitationService(invitations, accountLookup, accountAccess, actingScopeResolver,
             assignmentRepository, assignmentService, facilityAssignmentGuard, roleRepository, hospitalRepository,
-            departmentRepository, staffRepository, userRepository, loginAttemptService, auditEventLogService,
+            departmentRepository, staffRepository,
+            mock(com.example.hms.repository.PrescriptionRepository.class), userRepository, loginAttemptService, auditEventLogService,
             mock(org.springframework.transaction.PlatformTransactionManager.class));
         when(invitations.takeTurn(any())).thenReturn(true);
         inviting.setId(hospitalC);
