@@ -75,3 +75,35 @@ Sulfaméthoxazole/triméthoprime | Triméthoprime/sulfaméthoxazole 40/200 mg/5 
 Sulfaméthoxazole/triméthoprime | Triméthoprime/sulfaméthoxazole 40/200 mg/5 ml | - | - | - | Sulfaméthoxazole/triméthoprime 40/200 mg/5 ml
 Sulfaméthoxazole/triméthoprime | Triméthoprime/sulfaméthoxazole 40/200 mg/5 ml | - | - | - | Triméthoprime/sulfaméthoxazole 40/200 mg/5 ml
 Sulfaméthoxazole/triméthoprime | Triméthoprime/sulfaméthoxazole 40/200 mg/5 ml | - | - | - | Triméthoprime/sulfaméthoxazole 200/40 mg/5 ml
+# Review of #1805: an item with no strength fields, its strength in a name beside a named pack or a spaced thousand.
+Paracétamol | Paracétamol 1 g B/16 | - | - | - | Paracétamol 500 mg
+Paracétamol | Paracétamol 1 g B/16 | - | - | - | Paracétamol 1 g
+Paracétamol | Paracétamol 500 mg boîte de 16 | - | - | - | Paracétamol 1 g
+Paracétamol | Paracétamol 500 mg boîte de 16 | - | - | - | Paracétamol 500 mg
+Paracétamol | Paracétamol 1 000 mg | - | - | - | Paracétamol 500 mg
+Paracétamol | Paracétamol 1 000 mg | - | - | - | Paracétamol 1 g
+Paracétamol | Paracétamol sirop 120 mg/5 mL (100 mL) | - | - | - | Paracétamol 250 mg/5 mL
+Paracétamol | Paracétamol | - | - | Doliprane 1 g B/8 | Paracétamol 500 mg
+Paracétamol | Paracétamol | - | - | Doliprane 1 g B/8 | Paracétamol 1 g
+Paracétamol | Paracétamol | - | - | Doliprane 1 000 mg | Paracétamol 500 mg
+Paracétamol | Paracétamol 1 g 8 cp | - | - | - | Paracétamol 500 mg
+Paracétamol | Paracétamol 1.000 mg | - | - | - | Paracétamol 500 mg
+Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline 125/500 mg boîte de 16 | - | - | - | Amoxicilline/acide clavulanique 500/125 mg
+Amoxicilline/acide clavulanique | Acide clavulanique/amoxicilline 125/500 mg boîte de 16 | - | - | - | Amoxicilline/acide clavulanique 125/500 mg
+# Review of #1819: the amounts of a combination written without their unit, read against the item's.
+Artéméther-luméfantrine | Artéméther-luméfantrine | 20/120 | mg | - | Artéméther-luméfantrine 20/120
+Artéméther-luméfantrine | Artéméther-luméfantrine | 20/120 | mg | - | Artéméther-luméfantrine 40/240
+Artéméther-luméfantrine | Artéméther-luméfantrine | 20/120 | mg | - | Artéméther-luméfantrine 120/20
+Artéméther-luméfantrine | Artéméther-luméfantrine | 20/120 | mg | - | Artéméther-luméfantrine 120/20 mg
+Artéméther-luméfantrine | Artéméther-luméfantrine | 20/120 | mg | - | Artéméther-luméfantrine 20 mg/120 mg
+Artéméther-luméfantrine | Artéméther-luméfantrine | 20/120 | mg | - | Artéméther-luméfantrine 20/120 mg
+Artéméther/luméfantrine | Artéméther/luméfantrine | 20/120 | mg | Coartem | Coartem 20/120
+Artéméther/luméfantrine | Artéméther/luméfantrine | 20/120 | mg | Coartem | Coartem 40/240
+Artéméther/luméfantrine | Artéméther/luméfantrine | 20/120 | mg | Coartem | Coartem 120/20
+Artéméther/luméfantrine | Artéméther/luméfantrine | 20/120 | mg | Coartem | Coartem 20/120/6
+Artéméther/luméfantrine | Artéméther/luméfantrine | 20/120 | mg | Coartem | Coartem 20/120 B/24
+Co-trimoxazole | Co-trimoxazole | 400/80 | mg | - | Co-trimoxazole 400/80
+Co-trimoxazole | Co-trimoxazole | 400/80 | mg | - | Co-trimoxazole 80/400 mg
+Sulfaméthoxazole/triméthoprime | Sulfaméthoxazole/triméthoprime | 400/80 | mg | - | Co-trimoxazole 80/400 mg
+Paracétamol | Paracétamol | 500 | mg | - | Paracétamol 500
+Paracétamol | Paracétamol sirop | 120 | mg/5 mL | - | Paracétamol 120/5

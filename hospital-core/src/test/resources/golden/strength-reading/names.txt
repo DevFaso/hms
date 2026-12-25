@@ -183,3 +183,13 @@ Sulfaméthoxazole/triméthoprime 200/40 mg/5 ml
 Triméthoprime/sulfaméthoxazole 40/200 mg/5 ml
 Sulfaméthoxazole/triméthoprime 400/80 mg
 Cotrimoxazole 480 mg
+# Review of #1819: a combination named by its amounts alone, with a hyphen between its ingredients.
+Artéméther-luméfantrine 20/120
+Artéméther-luméfantrine 40/240
+Artéméther-luméfantrine 120/20
+Artéméther-luméfantrine 120/20 mg
+Artéméther-luméfantrine 20 mg/120 mg
+# Second review of #1819: an ingredient written after the strength.
+Amoxicilline 500 mg Gélule + acide clavulanique
+Paracétamol 500 mg + codéine
+Paracétamol 500 mg/codéine 30 mg

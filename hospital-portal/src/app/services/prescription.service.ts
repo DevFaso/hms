@@ -309,6 +309,16 @@ export interface PrescriptionRequest {
   strengthConflictResolution?: StrengthConflictResolution | null;
   strengthConflictName?: string | null;
   strengthConflictItemId?: string | null;
+  /**
+   * QA R117-RT-G-4: the catalogue item that was picked before the name was edited, sent while the
+   * form holds no item. The pick is not dropped by the edit: while the edited name still names that
+   * item the server keeps the order on it (or on the one item whose strength the name now states),
+   * and raises the strength alert when the name contradicts it. Another medicine typed over it, a
+   * new pick, or « prescribe without a catalogue item » ends it.
+   */
+  pickedCatalogItemId?: string | null;
+  /** The prescriber saw the refusal on the pick and saves the order from its name (an edit keeps no stored item). */
+  catalogPickGivenUp?: boolean;
   /** QA D757: the order goes home with the patient; every other stay order ends at discharge. */
   takeHome?: boolean;
   /**

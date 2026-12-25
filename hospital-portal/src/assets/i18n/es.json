@@ -10316,6 +10316,7 @@
     "ROUTE_FORM_MISMATCH_SHORT": "Vía inadecuada para la forma",
     "STRENGTH_CONFLICT_USED_ITEM": "El nombre se sustituyó por el del artículo del catálogo. Compruebe la dosis y guarde.",
     "STRENGTH_CONFLICT_NO_ITEM": "La receta se guardará sin artículo del catálogo: su dosis no se controla con un producto del catálogo. Guarde para continuar.",
+    "PICK_NO_LONGER_ON_ORDER": "El artículo elegido antes ya no está vinculado a esta receta. Vuelva a elegir un artículo en la lista, o guarde de nuevo para redactar la receta solo con su nombre, sin ese artículo.",
     "STRENGTH_NOT_CONFIRMED": "Concentración no confirmada: el nombre indica {{named}}, el artículo del catálogo {{item}}. Devuelva la receta al prescriptor con una solicitud de aclaración.",
     "STRENGTH_NOT_CONFIRMED_SHORT": "Concentración no confirmada: nombre {{named}}, artículo del catálogo {{item}}",
     "NO_CATALOGUE_ITEM": "Prescrito sin artículo del catálogo: la dosis no se controló con un producto del catálogo. Compruebe la concentración indicada en el nombre antes de validar.",

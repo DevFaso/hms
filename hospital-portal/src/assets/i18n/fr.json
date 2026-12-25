@@ -10316,6 +10316,7 @@
     "ROUTE_FORM_MISMATCH_SHORT": "Voie inadaptée à la forme",
     "STRENGTH_CONFLICT_USED_ITEM": "Le nom a été remplacé par celui de l’article du catalogue. Vérifiez la dose, puis enregistrez.",
     "STRENGTH_CONFLICT_NO_ITEM": "L’ordonnance sera enregistrée sans article du catalogue : sa dose n’est pas contrôlée sur un produit du catalogue. Enregistrez pour continuer.",
+    "PICK_NO_LONGER_ON_ORDER": "L’article choisi auparavant n’est plus rattaché à cette ordonnance. Choisissez à nouveau un article dans la liste, ou enregistrez à nouveau pour rédiger l’ordonnance d’après son nom seul, sans cet article.",
     "STRENGTH_NOT_CONFIRMED": "Dosage non confirmé : le nom indique {{named}}, l’article du catalogue {{item}}. Renvoyez l’ordonnance au prescripteur par une demande de clarification.",
     "STRENGTH_NOT_CONFIRMED_SHORT": "Dosage non confirmé : nom {{named}}, article du catalogue {{item}}",
     "NO_CATALOGUE_ITEM": "Prescrit sans article du catalogue : la dose n’a pas été contrôlée sur un produit du catalogue. Vérifiez le dosage indiqué dans le nom avant de valider.",

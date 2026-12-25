@@ -753,6 +753,193 @@ describe('PrescriptionsComponent — signing', () => {
     expect(component.form.medicationCatalogItemId).toBeNull();
   });
 
+  describe('QA R117-RT-G-4: a pick the name is edited after', () => {
+    const tablet = {
+      id: 'cat-500',
+      nameFr: 'Paracétamol',
+      genericName: 'paracétamol',
+      strength: '500',
+      strengthUnit: 'mg',
+      form: 'Comprimé',
+    } as never;
+    const other = {
+      id: 'cat-syrup',
+      nameFr: 'Paracétamol sirop',
+      genericName: 'paracétamol',
+    } as never;
+
+    function pickThenRename(name: string): void {
+      component.openCreate();
+      component.catalogOptions.set([tablet]);
+      component.selectCatalogItem('cat-500');
+      component.onMedicationNameChange(name);
+    }
+
+    function sentOnSave(): unknown {
+      prescriptionService.create.and.returnValue(of({ id: 'rx-new' } as PrescriptionResponse));
+      component.form.frequency = 'q8h';
+      component.form.quantity = 3;
+      component.submitForm();
+      return prescriptionService.create.calls.mostRecent().args[0];
+    }
+
+    it('sends the picked item with the edited name, and no item of its own', () => {
+      pickThenRename('Paracétamol 1 g comprimé');
+      // Every further keystroke keeps the same pick.
+      component.onMedicationNameChange('Paracétamol 1 g comprimé pelliculé');
+      expect(component.form.medicationCatalogItemId).toBeNull();
+      expect(sentOnSave()).toEqual(
+        jasmine.objectContaining({
+          medicationName: 'Paracétamol 1 g comprimé pelliculé',
+          medicationCatalogItemId: null,
+          pickedCatalogItemId: 'cat-500',
+        }),
+      );
+    });
+
+    it('a name typed with no pick sends none', () => {
+      component.openCreate();
+      component.onMedicationNameChange('Paracétamol 1 g comprimé');
+      expect(sentOnSave()).not.toEqual(
+        jasmine.objectContaining({ pickedCatalogItemId: 'cat-500' }),
+      );
+      expect(component.form.pickedCatalogItemId ?? null).toBeNull();
+    });
+
+    it('another pick replaces it', () => {
+      pickThenRename('Paracétamol 1 g');
+      component.catalogOptions.set([other]);
+      component.selectCatalogItem('cat-syrup');
+      expect(component.form.medicationCatalogItemId).toBe('cat-syrup');
+      expect(component.form.pickedCatalogItemId).toBeNull();
+    });
+
+    it('a new form starts with no pick', () => {
+      pickThenRename('Paracétamol 1 g');
+      component.openCreate();
+      expect(component.form.pickedCatalogItemId ?? null).toBeNull();
+    });
+
+    it('the item of a reopened order is the pick once its name is edited', () => {
+      component.openEdit({
+        id: 'rx-1',
+        patientId: 'p-1',
+        medicationName: 'Paracétamol 500 mg',
+        medicationCatalogItemId: 'cat-500',
+        status: 'DRAFT',
+      } as never);
+      expect(component.form.pickedCatalogItemId ?? null).toBeNull();
+      component.onMedicationNameChange('Paracétamol 1 g');
+      expect(component.form.medicationCatalogItemId).toBeNull();
+      expect(component.form.pickedCatalogItemId).toBe('cat-500');
+    });
+
+    describe('review of #1819: the server refuses a name that no longer agrees with the pick', () => {
+      const refusal = {
+        status: 400,
+        error: {
+          message: 'The medication name "Paracétamol sirop" no longer agrees with the item picked.',
+          fieldErrors: { pickedCatalogItemId: 'no longer agrees' },
+        },
+      };
+
+      function saveRefused(): void {
+        prescriptionService.create.and.returnValue(throwError(() => refusal));
+        component.form.frequency = 'q8h';
+        component.form.quantity = 3;
+        component.submitForm();
+      }
+
+      it('the prescriber is told, and told the pick is off the order', () => {
+        pickThenRename('Paracétamol sirop');
+        saveRefused();
+
+        expect(prescriptionService.create.calls.mostRecent().args[0]).toEqual(
+          jasmine.objectContaining({ pickedCatalogItemId: 'cat-500' }),
+        );
+        const shown = (component as unknown as { formError: () => string }).formError();
+        expect(shown).toContain('no longer agrees with the item picked');
+        expect(shown).toContain('PICK_NO_LONGER_ON_ORDER');
+        expect(toast.error).toHaveBeenCalledWith(shown);
+        // Nothing was saved, and the form stays open on what was typed.
+        expect(component.saving()).toBeFalse();
+        expect(component.form.medicationName).toBe('Paracétamol sirop');
+        expect(component.form.medicationCatalogItemId).toBeNull();
+        expect(component.form.pickedCatalogItemId).toBeNull();
+      });
+
+      it('on an edit, the next save says the pick was given up, so the stored item is not the pick again', () => {
+        component.openEdit({
+          id: 'rx-1',
+          patientId: 'p-1',
+          medicationName: 'Paracétamol 500 mg',
+          medicationCatalogItemId: 'cat-500',
+          status: 'DRAFT',
+        } as never);
+        component.onMedicationNameChange('Paracétamol 500 mg sirop');
+        component.form.frequency = 'q8h';
+        component.form.quantity = 3;
+        prescriptionService.update.and.returnValue(throwError(() => refusal));
+        component.submitForm();
+        expect(prescriptionService.update.calls.mostRecent().args[1]).toEqual(
+          jasmine.objectContaining({ pickedCatalogItemId: 'cat-500' }),
+        );
+        expect(
+          prescriptionService.update.calls.mostRecent().args[1].catalogPickGivenUp,
+        ).toBeFalsy();
+
+        prescriptionService.update.and.returnValue(of({ id: 'rx-1' } as PrescriptionResponse));
+        component.submitForm();
+        const sent = prescriptionService.update.calls.mostRecent().args[1];
+        expect(sent.medicationName).toBe('Paracétamol 500 mg sirop');
+        expect(sent.pickedCatalogItemId ?? null).toBeNull();
+        expect(sent.medicationCatalogItemId ?? null).toBeNull();
+        expect(sent.catalogPickGivenUp).toBeTrue();
+      });
+
+      it('an item picked again takes the answer back', () => {
+        pickThenRename('Paracétamol sirop');
+        saveRefused();
+        expect(component.form.catalogPickGivenUp).toBeTrue();
+        component.catalogOptions.set([tablet]);
+        component.selectCatalogItem('cat-500');
+        expect(component.form.catalogPickGivenUp).toBeUndefined();
+      });
+
+      it('saved again, the name goes alone', () => {
+        pickThenRename('Paracétamol sirop');
+        saveRefused();
+
+        const sent = sentOnSave() as Record<string, unknown>;
+        expect(sent['medicationName']).toBe('Paracétamol sirop');
+        expect(sent['pickedCatalogItemId'] ?? null).toBeNull();
+        expect(sent['medicationCatalogItemId'] ?? null).toBeNull();
+      });
+
+      it('another refusal leaves the pick where it is', () => {
+        pickThenRename('Paracétamol 1 g');
+        prescriptionService.create.and.returnValue(
+          throwError(() => ({ status: 400, error: { message: 'The dose is required.' } })),
+        );
+        component.form.frequency = 'q8h';
+        component.form.quantity = 3;
+        component.submitForm();
+
+        expect(component.form.pickedCatalogItemId).toBe('cat-500');
+        expect((component as unknown as { formError: () => string }).formError()).toBe(
+          'The dose is required.',
+        );
+      });
+    });
+
+    it('a name erased whole forgets the pick: the order is started again', () => {
+      pickThenRename('');
+      expect(component.form.pickedCatalogItemId).toBeNull();
+      component.onMedicationNameChange('Ibuprofène 400 mg');
+      expect(component.form.pickedCatalogItemId).toBeNull();
+    });
+  });
+
   it('QA R101-02: an injectable never starts on PO; the prescriber chooses IV, IM or SC', () => {
     component.openCreate();
     expect(component.form.route).toBe('PO');
@@ -2777,12 +2964,16 @@ describe('PrescriptionsComponent — signing', () => {
     it('« prescribe without a catalogue item » keeps the typed name; the save says so', () => {
       const host = blockedOnce();
       component.form.medicationCatalogItemId = 'cat-500';
+      // QA R117-RT-G-4: the alert was raised on an item picked before the name was edited.
+      component.form.pickedCatalogItemId = 'cat-500';
 
       host
         .querySelector<HTMLButtonElement>('[data-testid="cds-strength-without-catalogue-item"]')
         ?.click();
       fixture.detectChanges();
 
+      // The explicit way to leave the item ends the pick too.
+      expect(component.form.pickedCatalogItemId).toBeNull();
       expect(component.cdsCriticalBlocked()).toBeFalse();
       expect(host.querySelector('[data-testid="cds-strength-conflict"]')).toBeNull();
       expect(toast.info).toHaveBeenCalled();

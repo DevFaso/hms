@@ -10316,6 +10316,7 @@
     "ROUTE_FORM_MISMATCH_SHORT": "Route does not fit the form",
     "STRENGTH_CONFLICT_USED_ITEM": "The name was replaced by the catalogue item’s. Check the dose, then save.",
     "STRENGTH_CONFLICT_NO_ITEM": "The prescription will be saved without a catalogue item: its dose is not checked against a catalogue product. Save to continue.",
+    "PICK_NO_LONGER_ON_ORDER": "The item picked earlier is no longer on this order. Pick an item again from the list, or save again to write the order from its name alone, without that item.",
     "STRENGTH_NOT_CONFIRMED": "Strength not confirmed: the name states {{named}}, the catalogue item {{item}}. Send the prescription back to the prescriber with a clarification request.",
     "STRENGTH_NOT_CONFIRMED_SHORT": "Strength not confirmed: name {{named}}, catalogue item {{item}}",
     "NO_CATALOGUE_ITEM": "Written without a catalogue item: the dose was not checked against a catalogue product. Check the strength in the name before validating.",
