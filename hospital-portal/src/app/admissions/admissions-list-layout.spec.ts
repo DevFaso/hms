@@ -20,6 +20,7 @@ import { PrescriptionService } from '../services/prescription.service';
 import { StaffService } from '../services/staff.service';
 import { roleContextStub } from '../testing/role-context.stub';
 import {
+  cellContainmentProblems,
   Font,
   FONTS,
   leastWidth,
@@ -183,6 +184,8 @@ describe('admissions list: « Statut » is never under « Actions » (QA r117 de
           .withContext(acuity.join(' | '))
           .toBeTrue();
 
+        // Review of #1824: a list that scrolls sideways is excused its width, nothing else.
+        expect(cellContainmentProblems(scroller)).toEqual([]);
         if (!SCROLLS[font].includes(screen)) {
           expect(leastWidth(scroller))
             .withContext('least width of the list')
