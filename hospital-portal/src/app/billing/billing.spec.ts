@@ -603,6 +603,29 @@ describe('BillingComponent', () => {
       expect(component.payments()).toEqual([]);
     });
 
+    it('payments or lines that cannot be read say so, never « none », and can be read again', () => {
+      billingSpy.getInvoice.and.returnValue(of(draft));
+      billingSpy.listPayments.and.returnValue(refused(500));
+      billingSpy.getInvoiceItems.and.returnValue(refused(500));
+      component.viewInvoice(draft);
+      fixture.detectChanges();
+      const panel = fixture.nativeElement as HTMLElement;
+      const failed = (what: string) =>
+        panel.querySelector(`[data-testid="invoice-${what}-failed"]`);
+      expect(failed('payments')).not.toBeNull();
+      expect(failed('lines')).not.toBeNull();
+      expect(panel.textContent).not.toContain('BILLING.NO_PAYMENTS');
+      expect(panel.textContent).not.toContain('BILLING.NO_LINES');
+      billingSpy.listPayments.and.returnValue(of([]));
+      billingSpy.getInvoiceItems.and.returnValue(of([posted]));
+      component.retryPayments();
+      component.retryItems();
+      fixture.detectChanges();
+      expect(failed('payments')).toBeNull();
+      expect(failed('lines')).toBeNull();
+      expect(panel.textContent).toContain('BILLING.NO_PAYMENTS');
+    });
+
     it("an invoice that is now another patient's is said once, and its lines are read once", () => {
       billingSpy.getInvoice.and.returnValue(of({ ...draft, billedTo: 'awa' }));
       component.viewInvoice(draft);
