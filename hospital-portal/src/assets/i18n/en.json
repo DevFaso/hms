@@ -2820,6 +2820,7 @@
       "PHARMACY_PACK_SIZE_TERMS": "Pack size set on an inventory item: 1 “{{packUnit}}” = {{count}} “{{unit}}”. Reason: {{reason}}",
       "PHARMACY_PACK_SIZE_SET": "Pack size set on an inventory item",
       "PHARMACY_PRICE_CHANGED": "Pharmacy selling price changed",
+      "PHARMACY_SALE_PAPER_PRESCRIPTION": "Counter sale recorded against a paper prescription (prescription-only lines: {{rx}} of {{lines}})",
       "REVERSAL_EVENT": "{{what}}: reversal {{refund}} on invoice {{invoice}}",
       "CASH_SESSION_EVENT": "{{what}}: till {{session}}",
       "INVOICE_LINE_QUANTITY_CHANGED": "Quantity of line {{line}} of draft {{invoice}} changed by hand",
@@ -9098,6 +9099,7 @@
         "PHARMACY_REFUND_PAID": "Pharmacy refund paid out",
         "PHARMACY_REFUND_CANCELLED": "Pharmacy refund cancelled",
         "PHARMACY_PRICE_CHANGED": "Pharmacy selling price changed",
+        "PHARMACY_SALE_PAPER_PRESCRIPTION": "Counter sale against a paper prescription",
         "PAYMENT_REVERSAL_REQUESTED": "Payment reversal requested",
         "CASH_SESSION_CLOSED": "Till closed",
         "CASH_SESSION_REOPENED": "Till reopened",
@@ -12942,6 +12944,14 @@
     "UNITS": "units",
     "BADGE_ESSENTIAL": "Essential",
     "BADGE_CONTROLLED": "Controlled",
+    "DISPENSING_CLASS": {
+      "LABEL": "Counter sale",
+      "HINT": "A prescription-only medicine is sold at the counter only when the seller records the paper prescription presented. A change takes effect once approved.",
+      "FILTER_UNCLASSIFIED": "Unclassified only",
+      "OVER_THE_COUNTER": "Over the counter",
+      "PRESCRIPTION_ONLY": "Prescription only",
+      "UNCLASSIFIED": "Unclassified"
+    },
     "FORM_OPTION": {
       "TABLET": "Tablet",
       "CAPSULE": "Capsule",
@@ -13107,6 +13117,7 @@
         "rxnormCode": "RxNorm code",
         "tallManName": "Tall-man name",
         "controlled": "Controlled substance",
+        "dispensingClass": "Dispensing class (counter sale)",
         "active": "Active in the catalogue",
         "category": "Category",
         "essentialList": "Essential medicines list",
@@ -18430,6 +18441,11 @@
           "DONE": "Clinical rules signed off: {{count}} / {{total}}",
           "TODO": "Clinical rules signed off: {{count}} / {{total}}. Print the sign-off pack for the chief medical officer, then record each signature."
         },
+        "MEDICINE_CLASSES": {
+          "TITLE": "Medicines classified for the counter",
+          "DONE": "Your facility's medicines classified (over the counter or prescription only): {{count}} / {{total}}. Medicines of the national list are classified by the platform.",
+          "TODO": "Your facility's medicines classified (over the counter or prescription only): {{count}} / {{total}}. In the catalogue, tick « Unclassified only » and classify each of your facility's medicines. Medicines of the national list are classified by the platform."
+        },
         "LAB_TESTS": {
           "TITLE": "Laboratory tests",
           "DONE": "Tests a doctor can order: {{count}}",
@@ -19115,13 +19131,28 @@
   "PHARMACY_SALE": {
     "NAV": "Counter sale",
     "TITLE": "Counter sale",
-    "SUBTITLE": "Sell over-the-counter medicines to a walk-in customer, without a prescription. The sale is recorded in your pharmacy till.",
+    "SUBTITLE": "Sell medicines to a walk-in customer: over-the-counter medicines freely, prescription-only medicines against the paper prescription presented. The sale is recorded in your pharmacy till.",
     "SUBTITLE_READ_ONLY": "Read-only: today’s sales. The pharmacist makes the sale.",
     "PHARMACIES_FAILED": "The pharmacies could not be loaded.",
     "PICKER_TITLE": "Items",
     "SEARCH_LABEL": "Find an item",
     "SEARCH_PLACEHOLDER": "Medicine name or code",
     "CONTROLLED_HIDDEN": "Controlled medicines are not sold over the counter: they are dispensed on a prescription.",
+    "PAPER_RX": {
+      "BADGE": "Prescription only",
+      "UNCLASSIFIED": "classification not defined",
+      "TITLE": "Paper prescription",
+      "REQUIRED_HINT": "The basket holds a prescription-only medicine: record the paper prescription presented by the customer.",
+      "OPTIONAL_HINT": "If the customer presents a paper prescription, record it here (optional).",
+      "ONE_PER_SALE": "One prescription per sale: for medicines from two prescriptions, make two sales.",
+      "PRESCRIBER": "Prescriber’s name",
+      "DATE": "Date of the prescription",
+      "REFERENCE": "Prescriber’s facility or licence number",
+      "PRESCRIBER_REQUIRED": "Enter the name of the prescriber written on the paper prescription.",
+      "DATE_REQUIRED": "Enter the date written on the paper prescription.",
+      "DATE_FUTURE": "The date of the paper prescription cannot be in the future.",
+      "RECEIPT_LABEL": "Paper prescription"
+    },
     "ITEMS_FAILED": "The pharmacy's stock could not be loaded.",
     "NO_ITEMS": "No item of this pharmacy can be sold over the counter (none active, uncontrolled and in stock).",
     "NO_MATCH": "No item in stock matches this search.",

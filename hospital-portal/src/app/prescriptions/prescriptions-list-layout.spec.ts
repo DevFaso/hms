@@ -19,10 +19,13 @@ import {
 } from '../services/prescription.service';
 import { StaffService } from '../services/staff.service';
 import {
+  Font,
   FONTS,
   leastWidth,
   listLayoutProblems,
+  partedUnits,
   showInScreen,
+  splitWords,
   useFont,
 } from '../testing/list-layout';
 import { closeScreens } from '../testing/screen-frame';
@@ -31,6 +34,7 @@ import { PrescriptionsComponent } from './prescriptions';
 const order = (over: Partial<PrescriptionResponse>): PrescriptionResponse =>
   ({
     hospitalId: 'h-1',
+    hospitalName: 'Centre Médical Test Nongr-Massom — FICTIF',
     patientFullName: 'Daouda FICTIF-R117',
     medicationName: 'Paracétamol 120 mg/5 mL sirop',
     medicationCatalogItemId: 'm1',
@@ -54,6 +58,33 @@ const ORDERS: PrescriptionResponse[] = [
     dosage: '4 comprimés',
     frequency: '2 fois par jour',
   }),
+  // QA r117 (dev, 1440 px): « Paracétamo / l 500 mg ». The names of the report and two names
+  // joined by a sign, with their strengths.
+  order({ id: 'r4', medicationName: 'Paracétamol 500 mg comprimé', dosage: '1 000 mg' }),
+  order({
+    id: 'r5',
+    patientFullName: 'Boukary Test-TNM',
+    medicationName: 'Amoxicilline/acide clavulanique 500 mg/125 mg',
+    dosage: '1 comprimé',
+  }),
+  order({ id: 'r6', medicationName: 'Artéméther-luméfantrine 20/120 mg', dosage: '15 mg/kg' }),
+  // Review of #1824: rows longer than the report's. Two long names joined by a slash with two
+  // strengths, a strength in millions, and a long patient with a long prescriber.
+  order({
+    id: 'r7',
+    medicationName: 'Sulfaméthoxazole/triméthoprime 800 mg/160 mg comprimé',
+    dosage: '1 comprimé',
+  }),
+  order({
+    id: 'r8',
+    medicationName: 'Phénoxyméthylpénicilline 1 000 000 UI',
+    dosage: '1 000 000 UI',
+  }),
+  order({
+    id: 'r9',
+    patientFullName: 'Nabonswendé Ouédraogo-Compaoré',
+    staffFullName: 'Wendpanga Christophe Sawadogo',
+  }),
   // The row with the most actions: the prescriber's own signed order, still to be verified.
   order({
     id: 'r3',
@@ -63,6 +94,27 @@ const ORDERS: PrescriptionResponse[] = [
     requiresPharmacistVerification: true,
   }),
 ];
+
+/**
+ * Since QA r117 a word is never cut to make a list fit (« Paracétamo / l 500 mg »), so the room a
+ * list needs follows the width of its words. Where that is more than the screen leaves, the list
+ * scrolls sideways under its pinned last column, its words whole. These are the widths, by font,
+ * where that is known and accepted; everywhere else the list must fit.
+ * This list has the least room. On a laptop its six buttons are two rows of three (review of
+ * #1824), and on a 1024 one it still does not fit in the page font: 852 px for 712.
+ */
+const VIEWS = ['one hospital', 'every hospital'] as const;
+const SCROLLS: Readonly<Record<(typeof VIEWS)[number], Record<Font, readonly number[]>>> = {
+  'one hospital': {
+    'the page font': [1024],
+    'a wider font': [1024, 1280, 1366, 1440, 1536, 1600, 1680, 1760],
+  },
+  // One column more, « Établissement »: the platform's view.
+  'every hospital': {
+    'the page font': [1024],
+    'a wider font': [1024, 1280, 1366, 1440, 1760, 1920],
+  },
+};
 
 /**
  * The most actions a row can offer.
@@ -77,12 +129,14 @@ const MAX_ROW_ACTIONS = 6;
 describe('prescription list: every column is on screen at a laptop width (QA r117 RT-H Low 5)', () => {
   let fixture: ComponentFixture<PrescriptionsComponent>;
   let host: HTMLElement;
+  /** The platform's view of every hospital: one column more, « Établissement ». */
+  const superAdmin = signal(false);
 
   beforeEach(async () => {
     const prescriptions = jasmine.createSpyObj('PrescriptionService', ['list', 'page']);
     prescriptions.list.and.returnValue(of(ORDERS));
     prescriptions.page.and.returnValue(
-      of({ content: ORDERS, totalElements: 3, totalPages: 1, number: 0, size: 20 }),
+      of({ content: ORDERS, totalElements: ORDERS.length, totalPages: 1, number: 0, size: 20 }),
     );
     await TestBed.configureTestingModule({
       imports: [PrescriptionsComponent, TranslateModule.forRoot()],
@@ -102,8 +156,8 @@ describe('prescription list: every column is on screen at a laptop width (QA r11
         {
           provide: RoleContextService,
           useValue: {
-            isSuperAdmin: signal(false),
-            globalView: signal(false),
+            isSuperAdmin: superAdmin,
+            globalView: superAdmin,
             activeHospitalId: 'h-1',
             effectiveHospitalIdForRequest: signal('h-1'),
             hasAnyActiveRole: () => true,
@@ -132,32 +186,66 @@ describe('prescription list: every column is on screen at a laptop width (QA r11
 
   afterEach(() => closeScreens());
 
-  for (const screen of [1024, 1280, 1366, 1440, 1536, 1920]) {
-    for (const font of FONTS) {
-      it(`${screen} px, ${font}: the prescriber and the status are clear of the actions`, async () => {
-        useFont(await showInScreen(host, screen), font);
-        const scroller = host.querySelector<HTMLElement>('div.data-table')!;
-        const row = scroller.querySelector<HTMLTableRowElement>('tbody tr.data-row')!;
-        // A draft offers its actions, and names its prescriber and its status.
-        expect(row.querySelectorAll('.action-group button').length).toBeGreaterThanOrEqual(2);
-        expect(row.textContent).toContain('Test Médecin TNM');
-        expect(row.querySelector('.status-badge')?.textContent?.trim()).not.toBe('');
+  for (const view of VIEWS) {
+    for (const screen of [1024, 1280, 1366, 1440, 1536, 1600, 1680, 1760, 1920]) {
+      for (const font of FONTS) {
+        it(`${view}, ${screen} px, ${font}: the prescriber and the status are clear of the actions`, async () => {
+          superAdmin.set(view === 'every hospital');
+          fixture.detectChanges();
+          useFont(await showInScreen(host, screen), font);
+          const scroller = host.querySelector<HTMLElement>('div.data-table')!;
+          const row = scroller.querySelector<HTMLTableRowElement>('tbody tr.data-row')!;
+          // A draft offers its actions, and names its prescriber and its status.
+          expect(row.querySelectorAll('.action-group button').length).toBeGreaterThanOrEqual(2);
+          expect(row.textContent).toContain('Test Médecin TNM');
+          expect(row.querySelector('.status-badge')?.textContent?.trim()).not.toBe('');
 
-        const fullest = scroller.querySelectorAll<HTMLTableRowElement>('tbody tr.data-row')[2];
-        expect(fullest.querySelectorAll('.action-group button').length).toBe(MAX_ROW_ACTIONS);
-        // The actions stay one line of icons (r94; e2e/layout-overflow.spec.ts): the columns give way, not the strip.
-        const strip = fullest.querySelector<HTMLElement>('.action-group')!;
-        expect(strip.ownerDocument.defaultView!.getComputedStyle(strip).flexWrap).toBe('nowrap');
-        const tops = Array.from(strip.querySelectorAll('button')).map(
-          (button) => button.getBoundingClientRect().top,
-        );
-        expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(2);
+          const fullest =
+            scroller.querySelectorAll<HTMLTableRowElement>('tbody tr.data-row')[ORDERS.length - 1];
+          expect(fullest.querySelectorAll('.action-group button').length).toBe(MAX_ROW_ACTIONS);
+          // From 1440 px the actions are one line of icons (r94; e2e/layout-overflow.spec.ts). On a
+          // laptop they are two ordered rows of three, a grid: the columns of both rows line up.
+          const strip = fullest.querySelector<HTMLElement>('.action-group')!;
+          const boxes = Array.from(strip.querySelectorAll('button')).map((button) =>
+            button.getBoundingClientRect(),
+          );
+          // No button is wider than its 32 px place, over its neighbour.
+          expect(Math.max(...boxes.map((box) => box.width))).toBeLessThanOrEqual(32.5);
+          const tops = [...new Set(boxes.map((box) => Math.round(box.top)))];
+          const lefts = [...new Set(boxes.map((box) => Math.round(box.left)))];
+          if (screen >= (view === 'every hospital' ? 1760 : 1440)) {
+            expect(tops.length).withContext('one line of buttons').toBe(1);
+          } else {
+            expect(tops.length).withContext('two rows of buttons').toBe(2);
+            expect(lefts.length).withContext('three columns of buttons').toBe(3);
+            expect(boxes.filter((box) => Math.round(box.top) === tops[0]).length).toBe(3);
+          }
 
-        expect(listLayoutProblems(scroller)).toEqual([]);
-        expect(leastWidth(scroller))
-          .withContext('least width of the list')
-          .toBeLessThanOrEqual(scroller.clientWidth);
-      });
+          // QA r117: no word is cut over two lines and no number has left its unit, in any font.
+          expect(splitWords(scroller.querySelector('tbody')!)).toEqual([]);
+          expect(partedUnits(scroller)).toEqual([]);
+          // The names of the report, each word whole and each strength with its unit.
+          const names = Array.from(scroller.querySelectorAll('.medicine-name')).map(
+            (name) => name.textContent?.trim() ?? '',
+          );
+          expect(names).toContain('Paracétamol 500\u00a0mg comprimé');
+          expect(names).toContain(
+            'Amoxicilline/\u200bacide clavulanique 500\u00a0mg/\u200b125\u00a0mg',
+          );
+          expect(names).toContain('Artéméther-luméfantrine 20/120\u00a0mg');
+          for (const name of Array.from(scroller.querySelectorAll<HTMLElement>('.medicine-name'))) {
+            const style = name.ownerDocument.defaultView!.getComputedStyle(name);
+            expect(style.overflowWrap).not.toBe('anywhere');
+            expect(style.wordBreak).not.toBe('break-all');
+          }
+
+          if (SCROLLS[view][font].includes(screen)) return;
+          expect(listLayoutProblems(scroller)).toEqual([]);
+          expect(leastWidth(scroller))
+            .withContext('least width of the list')
+            .toBeLessThanOrEqual(scroller.clientWidth);
+        });
+      }
     }
   }
 });

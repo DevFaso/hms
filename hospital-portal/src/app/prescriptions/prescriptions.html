@@ -189,7 +189,9 @@
         <thead>
           <tr>
             @if (isSuperAdmin() && globalView()) {
-              <th scope="col">{{ 'HOSPITAL_SCOPE.HOSPITAL_COLUMN' | translate }}</th>
+              <th scope="col" class="col-hospital">
+                {{ 'HOSPITAL_SCOPE.HOSPITAL_COLUMN' | translate }}
+              </th>
             }
             <th scope="col">{{ 'PATIENTS.PATIENT_NAME' | translate }}</th>
             <th scope="col">{{ 'PRESCRIPTIONS.MEDICATION' | translate }}</th>
@@ -216,7 +218,10 @@
                 </div>
               </td>
               <td>
-                <strong>{{ p.medicationDisplayName || p.medicationName }}</strong>
+                <!-- QA r117: the name wraps at spaces and signs; a number keeps its unit. -->
+                <strong class="medicine-name">{{
+                  p.medicationDisplayName || p.medicationName | medicineWrap
+                }}</strong>
                 @if (p.strengthInName) {
                   <!-- A name and a catalogue item that state two strengths: not confirmed. -->
                   {{ ' '
@@ -236,7 +241,7 @@
                   }}</span>
                 }
               </td>
-              <td>{{ p.dosage || '—' }}</td>
+              <td>{{ (p.dosage | medicineWrap) || '—' }}</td>
               <td data-testid="rx-created-date">{{ p.createdAt | serverTime | dateTime }}</td>
               <td>
                 {{ p.frequency || '—' }}

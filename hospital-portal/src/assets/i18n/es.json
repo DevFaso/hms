@@ -2820,6 +2820,7 @@
       "PHARMACY_PACK_SIZE_TERMS": "Envase definido para un artículo de stock: 1 «{{packUnit}}» = {{count}} «{{unit}}». Motivo: {{reason}}",
       "PHARMACY_PACK_SIZE_SET": "Pack size set on an inventory item",
       "PHARMACY_PRICE_CHANGED": "Pharmacy selling price changed",
+      "PHARMACY_SALE_PAPER_PRESCRIPTION": "Venta en mostrador registrada con receta en papel (líneas con receta: {{rx}} de {{lines}})",
       "REVERSAL_EVENT": "{{what}}: reversal {{refund}} on invoice {{invoice}}",
       "CASH_SESSION_EVENT": "{{what}}: till {{session}}",
       "INVOICE_LINE_QUANTITY_CHANGED": "Cantidad de la línea {{line}} del borrador {{invoice}} modificada a mano",
@@ -9098,6 +9099,7 @@
         "PHARMACY_REFUND_PAID": "Pharmacy refund paid out",
         "PHARMACY_REFUND_CANCELLED": "Pharmacy refund cancelled",
         "PHARMACY_PRICE_CHANGED": "Pharmacy selling price changed",
+        "PHARMACY_SALE_PAPER_PRESCRIPTION": "Venta en mostrador con receta en papel",
         "PAYMENT_REVERSAL_REQUESTED": "Payment reversal requested",
         "CASH_SESSION_CLOSED": "Till closed",
         "CASH_SESSION_REOPENED": "Till reopened",
@@ -12943,6 +12945,14 @@
     "UNITS": "unidades",
     "BADGE_ESSENTIAL": "Esencial",
     "BADGE_CONTROLLED": "Controlado",
+    "DISPENSING_CLASS": {
+      "LABEL": "Venta en mostrador",
+      "HINT": "Un medicamento con receta solo se vende en mostrador si el vendedor registra la receta en papel presentada. Un cambio surte efecto tras su validación.",
+      "FILTER_UNCLASSIFIED": "Solo sin clasificar",
+      "OVER_THE_COUNTER": "Venta libre",
+      "PRESCRIPTION_ONLY": "Con receta",
+      "UNCLASSIFIED": "Sin clasificar"
+    },
     "FORM_OPTION": {
       "TABLET": "Comprimido",
       "CAPSULE": "Cápsula",
@@ -13108,6 +13118,7 @@
         "rxnormCode": "Código RxNorm",
         "tallManName": "Nombre con letras diferenciadas",
         "controlled": "Sustancia controlada",
+        "dispensingClass": "Clase de dispensación (venta en mostrador)",
         "active": "Activo en el catálogo",
         "category": "Categoría",
         "essentialList": "Lista de medicamentos esenciales",
@@ -18430,6 +18441,11 @@
           "DONE": "Reglas clínicas validadas: {{count}} / {{total}}",
           "TODO": "Reglas clínicas validadas: {{count}} / {{total}}. Imprima el dossier de firma para el médico jefe y registre cada firma."
         },
+        "MEDICINE_CLASSES": {
+          "TITLE": "Medicamentos clasificados para el mostrador",
+          "DONE": "Medicamentos de su establecimiento clasificados (venta libre o con receta): {{count}} / {{total}}. Los medicamentos de la lista nacional los clasifica la plataforma.",
+          "TODO": "Medicamentos de su establecimiento clasificados (venta libre o con receta): {{count}} / {{total}}. En el catálogo, marque « Solo sin clasificar » y clasifique cada medicamento de su establecimiento. Los medicamentos de la lista nacional los clasifica la plataforma."
+        },
         "LAB_TESTS": {
           "TITLE": "Pruebas de laboratorio",
           "DONE": "Pruebas que se pueden pedir: {{count}}",
@@ -19115,13 +19131,28 @@
   "PHARMACY_SALE": {
     "NAV": "Venta en mostrador",
     "TITLE": "Venta en mostrador",
-    "SUBTITLE": "Venda medicamentos sin receta a un cliente de paso. La venta se registra en su caja de la farmacia.",
+    "SUBTITLE": "Venda medicamentos a un cliente de paso: libremente los de venta libre, y los de receta contra la receta en papel presentada. La venta se registra en su caja de la farmacia.",
     "SUBTITLE_READ_ONLY": "Solo lectura: ventas del día. La venta corresponde al farmacéutico.",
     "PHARMACIES_FAILED": "No se pudieron cargar las farmacias.",
     "PICKER_TITLE": "Artículos",
     "SEARCH_LABEL": "Buscar un artículo",
     "SEARCH_PLACEHOLDER": "Nombre o código del medicamento",
     "CONTROLLED_HIDDEN": "Los medicamentos controlados no se venden en mostrador: se dispensan con receta.",
+    "PAPER_RX": {
+      "BADGE": "Con receta",
+      "UNCLASSIFIED": "clasificación no definida",
+      "TITLE": "Receta en papel",
+      "REQUIRED_HINT": "La cesta contiene un medicamento con receta: registre la receta en papel presentada por el cliente.",
+      "OPTIONAL_HINT": "Si el cliente presenta una receta en papel, regístrela aquí (opcional).",
+      "ONE_PER_SALE": "Una sola receta por venta: para medicamentos de dos recetas, haga dos ventas.",
+      "PRESCRIBER": "Nombre del prescriptor",
+      "DATE": "Fecha de la receta",
+      "REFERENCE": "Centro o número de licencia del prescriptor",
+      "PRESCRIBER_REQUIRED": "Indique el nombre del prescriptor escrito en la receta en papel.",
+      "DATE_REQUIRED": "Indique la fecha escrita en la receta en papel.",
+      "DATE_FUTURE": "La fecha de la receta en papel no puede ser futura.",
+      "RECEIPT_LABEL": "Receta en papel"
+    },
     "ITEMS_FAILED": "No se pudo cargar el stock de la farmacia.",
     "NO_ITEMS": "Ningún artículo de esta farmacia puede venderse en mostrador (ninguno activo, no controlado y con stock).",
     "NO_MATCH": "Ningún artículo en stock coincide con esta búsqueda.",
