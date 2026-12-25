@@ -12,6 +12,14 @@ import java.time.LocalDateTime;
  * future is a typing error, and it let the stay be discharged before it had begun. The tolerance is the one
  * every clinical timestamp has ({@link NotInClinicalFutureValidator#CLOCK_SKEW}).
  *
+ * <p>Review of #1802, the clock. A zone-less time is read here as everywhere else in the server: against
+ * the server's own clock and zone (the shared validator, {@code LocalDateTime.now()} for every time the
+ * server writes, the shared {@code Clock} bean). The portal sends such times in UTC, so the two agree when
+ * the server runs in UTC, which {@code HmsApplication.main} sets before anything else. This rule keeps to the shared source
+ * on purpose: read in UTC here alone, it would disagree, on a server that is not in UTC, with the admission
+ * and discharge times that same server stamps. The zone is one decision for the whole server, not this
+ * rule's.</p>
+ *
  * <p>The other half of the rule, a stay never ends before it began, is the entity's:
  * {@code Admission.endNotBeforeAdmission}. {@code AdmissionCreationGuardTest} holds every path to both.</p>
  */
