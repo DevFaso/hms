@@ -695,6 +695,8 @@ public class NurseTaskServiceImpl implements NurseTaskService {
                 task.setStrengthConflict(true);
                 task.setStrengthInName(conflict.named());
                 task.setStrengthOfCatalogItem(conflict.ofItem());
+                task.setStrengthInNameToken(conflict.namedPlain());
+                task.setStrengthOfCatalogItemToken(conflict.ofItemPlain());
             }
         }
     }
@@ -767,9 +769,9 @@ public class NurseTaskServiceImpl implements NurseTaskService {
      * Every write that records an administration calls it (OrderedStrengthAgreementGuardTest); HELD and REFUSED pass.
      */
     private com.example.hms.service.emar.StrengthConflictAtBedside.Acknowledgement requireStrengthConflictAcknowledged(
-        Prescription rx, MedicationAdministrationStatus status, String reason, String strengthGiven
+        Prescription rx, MedicationAdministrationStatus status, com.example.hms.service.emar.StrengthConflictAtBedside.Stated stated
     ) {
-        return strengthConflict == null ? null : strengthConflict.requireAcknowledged(rx, status, reason, strengthGiven);
+        return strengthConflict == null ? null : strengthConflict.requireAcknowledged(rx, status, stated);
     }
 
     /** The dose's chart note with the strength acknowledgement's line, within the column. */
@@ -897,8 +899,10 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         java.math.BigDecimal quantityDrawn = request != null ? request.getQuantityDrawn() : null;
         java.math.BigDecimal wasteQuantity = request != null ? request.getWasteQuantity() : null;
         String earlyDoseReason = request != null ? request.getEarlyDoseReason() : null;
-        String strengthReason = request != null ? request.getStrengthConflictReason() : null;
-        String strengthGiven = request != null ? request.getStrengthGiven() : null;
+        // What the request states of the strength conflict, with the pair the nurse was shown.
+        com.example.hms.service.emar.StrengthConflictAtBedside.Stated strengthStated = request == null ? null
+            : new com.example.hms.service.emar.StrengthConflictAtBedside.Stated(request.getStrengthConflictReason(), request.getStrengthGiven(),
+                request.getStrengthSeenInName(), request.getStrengthSeenOfCatalogItem());
         requireReasonForWithheldDose(marStatus, note);
 
         // Try to find a real prescription matching the task ID
@@ -919,7 +923,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
                 controlledAdministrationWitness.statedWaste(rx, marStatus, quantityDrawn, wasteQuantity, witness);
             NurseMedicationTaskResponseDTO recorded = persistMarRecord(rx, nurseUserId, hospitalId,
                 new AdministrationOutcome(marStatus, chartNote(note, givenBeforeHold, request), overrideReason, witness, earlyDoseReason,
-                    givenBeforeHold, waste, strengthReason, strengthGiven));
+                    givenBeforeHold, waste, strengthStated));
             chartGivenBeforeHold(rx, givenBeforeHold, request);
             return recorded;
         }
@@ -951,7 +955,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
                 marRecord.getPrescription(), medicationNameOf(marRecord), marStatus);
             // Owner decision 2026-12-24: never in silence a medicine whose name and item state two strengths.
             com.example.hms.service.emar.StrengthConflictAtBedside.Acknowledgement strengthAck =
-                requireStrengthConflictAcknowledged(marRecord.getPrescription(), marStatus, strengthReason, strengthGiven);
+                requireStrengthConflictAcknowledged(marRecord.getPrescription(), marStatus, strengthStated);
             marRecord.setStatus(marStatus);
             marRecord.setAdministeredAt(givenBeforeHold != null ? givenBeforeHold : LocalDateTime.now());
             marRecord.setNotes(withStrengthLine(withAllergyLine(chartNote(note, givenBeforeHold, request), allergyAck), strengthAck));
@@ -1078,6 +1082,8 @@ public class NurseTaskServiceImpl implements NurseTaskService {
                 verification.setStrengthConflict(true);
                 verification.setStrengthInName(conflict.named());
                 verification.setStrengthOfCatalogItem(conflict.ofItem());
+                verification.setStrengthInNameToken(conflict.namedPlain());
+                verification.setStrengthOfCatalogItemToken(conflict.ofItemPlain());
             });
         }
         withParacetamolExposureAfterCommit(mar.getPrescription(), hospitalId, false, verification.getCdsAdvisories(),
@@ -1831,6 +1837,8 @@ public class NurseTaskServiceImpl implements NurseTaskService {
                     task.setStrengthConflict(true);
                     task.setStrengthInName(conflict.named());
                     task.setStrengthOfCatalogItem(conflict.ofItem());
+                    task.setStrengthInNameToken(conflict.namedPlain());
+                    task.setStrengthOfCatalogItemToken(conflict.ofItemPlain());
                 });
             }
             // CR-03: only a dose given moves the exposure; one held or refused is no warning to give.
@@ -2144,7 +2152,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             requireAllergyAcknowledged(rx, rx.getMedicationName(), status);
         // Owner decision 2026-12-24: never in silence a medicine whose name and item state two strengths.
         com.example.hms.service.emar.StrengthConflictAtBedside.Acknowledgement strengthAck =
-            requireStrengthConflictAcknowledged(rx, status, outcome.strengthConflictReason(), outcome.strengthGiven());
+            requireStrengthConflictAcknowledged(rx, status, outcome.strengthStated());
         MedicationAdministrationRecord marRecord = MedicationAdministrationRecord.builder()
             .prescription(rx)
             .patient(rx.getPatient())
@@ -2209,7 +2217,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         MedicationAdministrationStatus status, String note, String overrideReason, User witness,
         String earlyDoseReason, LocalDateTime givenBeforeHold,
         com.example.hms.service.emar.ControlledAdministrationWaste.Stated waste,
-        String strengthConflictReason, String strengthGiven) {
+        com.example.hms.service.emar.StrengthConflictAtBedside.Stated strengthStated) {
 
         LocalDateTime givenAt() {
             return givenBeforeHold != null ? givenBeforeHold : LocalDateTime.now();
@@ -2232,7 +2240,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             requireAllergyAcknowledged(rx, rx.getMedicationName(), status);
         // Owner decision 2026-12-24: never in silence a medicine whose name and item state two strengths.
         com.example.hms.service.emar.StrengthConflictAtBedside.Acknowledgement strengthAck =
-            requireStrengthConflictAcknowledged(rx, status, outcome.strengthConflictReason(), outcome.strengthGiven());
+            requireStrengthConflictAcknowledged(rx, status, outcome.strengthStated());
         marRecord.setWitnessUser(witness);
         marRecord.setStatus(status);
         marRecord.setAdministeredAt(outcome.givenAt());

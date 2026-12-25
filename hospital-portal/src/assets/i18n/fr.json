@@ -6811,6 +6811,7 @@
       "TO_GIVE": "Pour enregistrer cette dose comme administrée maintenant, indiquez le dosage réellement administré et le motif. Le prescripteur est informé.",
       "GIVEN_LABEL": "Dosage réellement administré (par exemple 500 mg)",
       "REASON_LABEL": "Motif",
+      "READING": "La prescription est en cours de relecture. Les deux dosages s’affichent ici avant votre réponse.",
       "FLAG": "Dosage : nom {{named}}, article {{item}}"
     },
     "WITNESS": {
@@ -16383,6 +16384,7 @@
     "PHARMACIST_BLOCKED_BODY": "Cette dose ne peut pas être enregistrée comme administrée tant qu’un pharmacien n’a pas vérifié la prescription. Suspendez la dose et contactez la pharmacie — « Suspendue », « Refusée » et « Manquée » restent enregistrables.",
     "PHARMACIST_BLOCKED_TITLE": "En attente de vérification pharmacien",
     "PHARMACIST_BLOCKED_STRENGTH": "Un pharmacien ne peut pas vérifier cette prescription tant que son nom et son article du catalogue indiquent deux dosages. Demandez d’abord au prescripteur de corriger la prescription ; d’ici là, enregistrez la dose comme suspendue.",
+    "STRENGTH_CHECK_AGAIN": "Cette dose n’a pas pu être relue. Refaites la vérification au chevet avant de l’administrer.",
     "PHARMACIST_PENDING_CHIP": "Attente pharmacie",
     "ALLERGY_ADVISORY_CHIP": "Alerte allergie",
     "ALLERGY_ADVISORY_TITLE": "Réaction croisée possible avec une allergie documentée",
@@ -17122,6 +17124,7 @@
     "REASON": "Indiquez le motif.",
     "WITNESS": "Choisissez le témoin (un second soignant de cet établissement).",
     "STRENGTH_GIVEN": "Indiquez le dosage réellement administré sous la forme d’une quantité et de son unité, par exemple 500 mg.",
+    "STRENGTH_PAIR": "Attendez que les deux dosages de la prescription soient affichés, puis indiquez le dosage administré et le motif.",
     "STRENGTH_REASON": "Indiquez le motif de l’administration malgré l’écart de dosage (au moins 10 caractères)."
   },
   "INLINE_FORM": {

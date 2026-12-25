@@ -235,9 +235,16 @@ public final class ProductStrength {
 
     /**
      * Two strengths that contradict each other, each as a reader of the request's language writes it: the one the
-     * order's name states and the one of its catalogue item.
+     * order's name states and the one of its catalogue item. {@code namedPlain} and {@code ofItemPlain} are the
+     * same two strengths written for no particular reader: they say which pair a reader was shown, whatever the
+     * language it was shown in.
      */
-    public record Disagreement(String named, String ofItem) {
+    public record Disagreement(String named, String ofItem, String namedPlain, String ofItemPlain) {
+
+        /** A pair with no other writing than the one given. */
+        public Disagreement(String named, String ofItem) {
+            this(named, ofItem, named, ofItem);
+        }
     }
 
     /**
@@ -287,7 +294,8 @@ public final class ProductStrength {
             return Optional.empty();
         }
         // Shown in the item's ingredient order when that is known, so the two labels read amount against amount.
-        return Optional.of(new Disagreement(compared.label(locale), ofItem.label(locale)));
+        return Optional.of(new Disagreement(compared.label(locale), ofItem.label(locale),
+            compared.label(Locale.ROOT), ofItem.label(Locale.ROOT)));
     }
 
     /** Whether {@link #disagreement} finds one. */

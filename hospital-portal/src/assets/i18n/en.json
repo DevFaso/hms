@@ -6811,6 +6811,7 @@
       "TO_GIVE": "To record this dose as given now, state the strength actually given and the reason. The prescriber is told.",
       "GIVEN_LABEL": "Strength actually given (for example 500 mg)",
       "REASON_LABEL": "Reason",
+      "READING": "The order is being read again. Both strengths are shown here before you answer.",
       "FLAG": "Strength: name {{named}}, item {{item}}"
     },
     "WITNESS": {
@@ -16383,6 +16384,7 @@
     "PHARMACIST_BLOCKED_BODY": "This dose cannot be recorded as given until a pharmacist has verified the prescription. Hold the dose and contact the pharmacy — Hold, Refused and Missed can still be recorded.",
     "PHARMACIST_BLOCKED_TITLE": "Awaiting pharmacist verification",
     "PHARMACIST_BLOCKED_STRENGTH": "A pharmacist cannot verify this order while its name and its catalogue item state two strengths. Ask the prescriber to correct the order first; until then, record the dose as held.",
+    "STRENGTH_CHECK_AGAIN": "This dose could not be read again. Make the bedside check again before giving it.",
     "PHARMACIST_PENDING_CHIP": "Pharmacy hold",
     "ALLERGY_ADVISORY_CHIP": "Allergy advisory",
     "ALLERGY_ADVISORY_TITLE": "Possible cross-reactivity with a documented allergy",
@@ -17122,6 +17124,7 @@
     "REASON": "Give the reason.",
     "WITNESS": "Choose the witness (a second clinician of this hospital).",
     "STRENGTH_GIVEN": "State the strength actually given as an amount and its unit, for example 500 mg.",
+    "STRENGTH_PAIR": "Wait until both strengths of the order are shown, then state the strength given and the reason.",
     "STRENGTH_REASON": "Give the reason for giving the dose despite the strength conflict (at least 10 characters)."
   },
   "INLINE_FORM": {

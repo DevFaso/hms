@@ -102,16 +102,125 @@ class StrengthConflictAtBedsideTest {
         return rx;
     }
 
+    /**
+     * The rule asked by a screen that has just read the order: the answer comes with the pair the order states
+     * now, written for no particular reader, as the list and the bedside check give it.
+     */
+    private StrengthConflictAtBedside.Acknowledgement acknowledged(Prescription rx,
+                                                                   MedicationAdministrationStatus status,
+                                                                   String reason, String strengthGiven) {
+        ProductStrength.Disagreement shown = rx == null ? null : bedside.conflictOf(rx).orElse(null);
+        return bedside.requireAcknowledged(rx, status, new StrengthConflictAtBedside.Stated(reason, strengthGiven,
+            shown == null ? null : shown.namedPlain(), shown == null ? null : shown.ofItemPlain()));
+    }
+
+    private static StrengthConflictAtBedside.Stated answerTo(String seenInName, String seenOfItem) {
+        return new StrengthConflictAtBedside.Stated(REASON, "500 mg", seenInName, seenOfItem);
+    }
+
+    /**
+     * Review: the answer is to the pair the nurse was shown. The order was corrected between her screen and her
+     * click (its name now agrees with its item): the dose is not recorded as a plain dose with her answer
+     * dropped. She is told the order changed, and confirms again.
+     */
+    @Test
+    void anAnswerToAConflictTheOrderNoLongerStatesIsRefusedAndNeverDropped() {
+        Prescription corrected = order("Paracétamol 500 mg", tablet.getId());
+
+        for (StrengthConflictAtBedside.Stated stated : List.of(answerTo("1000 mg", "500 mg"), answerTo(null, null),
+                new StrengthConflictAtBedside.Stated(REASON, null, null, null),
+                new StrengthConflictAtBedside.Stated(null, "500 mg", null, null),
+                new StrengthConflictAtBedside.Stated(null, null, "1000 mg", "500 mg"))) {
+            assertThatThrownBy(() -> bedside.requireAcknowledged(corrected, MedicationAdministrationStatus.GIVEN, stated))
+                .as(String.valueOf(stated))
+                .isInstanceOfSatisfying(FieldBusinessException.class, refusal -> {
+                    assertThat(refusal.getField()).isEqualTo(StrengthConflictAtBedside.SEEN_FIELD);
+                    assertThat(refusal.getMessage()).contains("no longer state two strengths").contains("confirm");
+                });
+        }
+        // Confirmed again with nothing of the conflict: an ordinary dose.
+        assertThat(bedside.requireAcknowledged(corrected, MedicationAdministrationStatus.GIVEN,
+            new StrengthConflictAtBedside.Stated(null, " ", null, ""))).isNull();
+        assertThat(bedside.requireAcknowledged(corrected, MedicationAdministrationStatus.GIVEN, null)).isNull();
+        // A dose that is not given is never asked, whatever the screen still sends.
+        assertThat(bedside.requireAcknowledged(corrected, MedicationAdministrationStatus.HELD,
+            answerTo("1000 mg", "500 mg"))).isNull();
+    }
+
+    /**
+     * Review: the item was changed to another strength between her screen and her click. Nothing is recorded
+     * against a pair she did not see: she is told both strengths as they are now, and answers again.
+     */
+    @Test
+    void anAnswerToAnotherPairThanTheOneTheOrderStatesNowIsRefused() {
+        MedicationCatalogItem changed = item("Paracétamol", "250", "mg");
+        when(catalogue.findByIdAndHospital_Id(changed.getId(), hospital.getId())).thenReturn(Optional.of(changed));
+        Prescription rx = order("Paracétamol 1 g", changed.getId());
+
+        // She saw 1000 mg against 500 mg; a full answer with no pair; half a pair; the pair the other way round.
+        for (StrengthConflictAtBedside.Stated stated : List.of(answerTo("1000 mg", "500 mg"), answerTo(null, null),
+                answerTo("1000 mg", null), answerTo(" ", "250 mg"), answerTo("250 mg", "1000 mg"),
+                new StrengthConflictAtBedside.Stated(null, null, "1000 mg", "500 mg"))) {
+            assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, stated))
+                .as(String.valueOf(stated))
+                .isInstanceOfSatisfying(FieldBusinessException.class, refusal -> {
+                    assertThat(refusal.getField()).isEqualTo(StrengthConflictAtBedside.SEEN_FIELD);
+                    assertThat(refusal.getMessage()).contains("1000 mg").contains("250 mg").contains("again");
+                });
+        }
+        // The pair as it is now, read again: recorded against it.
+        StrengthConflictAtBedside.Acknowledgement ack =
+            bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, answerTo(" 1000 mg ", "250 mg"));
+        assertThat(ack.conflict().strengths().ofItem()).isEqualTo("250 mg");
+        assertThat(ack.conflict().item()).isSameAs(changed);
+    }
+
+    /** The pair is sent back as it is written for no reader, so a screen in French answers the same pair. */
+    @Test
+    void thePairShownIsComparedAsWrittenForNoReaderWhateverTheLanguageOfTheScreen() {
+        MedicationCatalogItem half = item("Paracétamol", "62,5", "mg");
+        when(catalogue.findByIdAndHospital_Id(half.getId(), hospital.getId())).thenReturn(Optional.of(half));
+        Prescription rx = order("Paracétamol 1 g", half.getId());
+        LocaleContextHolder.setLocale(Locale.FRENCH);
+
+        ProductStrength.Disagreement shown = bedside.conflictOf(rx).orElseThrow();
+
+        assertThat(shown.ofItem()).isEqualTo("62,5 mg");
+        assertThat(shown.namedPlain()).isEqualTo("1000 mg");
+        assertThat(shown.ofItemPlain()).isEqualTo("62.5 mg");
+        assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN,
+            answerTo("1000 mg", "62.5 mg")).strengthGiven()).isEqualTo("500 mg");
+        // The words of the screen are not the pair: they change with its language.
+        assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN,
+            answerTo("1000 mg", "62,5 mg")))
+            .isInstanceOfSatisfying(FieldBusinessException.class, refusal ->
+                assertThat(refusal.getField()).isEqualTo(StrengthConflictAtBedside.SEEN_FIELD));
+    }
+
+    /** What is missing of the answer is asked first: a screen that had not shown the conflict shows it then. */
+    @Test
+    void aRequestThatStatesNothingOfAConflictIsStillAskedTheReasonFirst() {
+        Prescription rx = order("Paracétamol 1 g", tablet.getId());
+
+        assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, null))
+            .isInstanceOfSatisfying(FieldBusinessException.class, refusal ->
+                assertThat(refusal.getField()).isEqualTo(StrengthConflictAtBedside.REASON_FIELD));
+        assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN,
+            new StrengthConflictAtBedside.Stated(REASON, null, "1000 mg", "500 mg")))
+            .isInstanceOfSatisfying(FieldBusinessException.class, refusal ->
+                assertThat(refusal.getField()).isEqualTo(StrengthConflictAtBedside.GIVEN_FIELD));
+    }
+
     @Test
     void aGivenDoseOfAConflictingOrderIsRefusedWithoutAReason() {
         Prescription rx = order("Paracétamol 1 g", tablet.getId());
 
-        assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, null, "500 mg"))
+        assertThatThrownBy(() -> acknowledged(rx, MedicationAdministrationStatus.GIVEN, null, "500 mg"))
             .isInstanceOfSatisfying(FieldBusinessException.class, refusal -> {
                 assertThat(refusal.getField()).isEqualTo(StrengthConflictAtBedside.REASON_FIELD);
                 assertThat(refusal.getMessage()).contains("1000 mg").contains("500 mg").contains("prescriber");
             });
-        assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, "   ", "500 mg"))
+        assertThatThrownBy(() -> acknowledged(rx, MedicationAdministrationStatus.GIVEN, "   ", "500 mg"))
             .isInstanceOf(FieldBusinessException.class);
     }
 
@@ -119,15 +228,15 @@ class StrengthConflictAtBedsideTest {
     void theReasonHasTheMinimumOfAClinicalOverrideAndTheStrengthGivenIsStated() {
         Prescription rx = order("Paracétamol 1 g", tablet.getId());
 
-        assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, "ok", "500 mg"))
+        assertThatThrownBy(() -> acknowledged(rx, MedicationAdministrationStatus.GIVEN, "ok", "500 mg"))
             .isInstanceOfSatisfying(FieldBusinessException.class, refusal -> {
                 assertThat(refusal.getField()).isEqualTo(StrengthConflictAtBedside.REASON_FIELD);
                 assertThat(refusal.getMessage()).contains("10");
             });
-        assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, " "))
+        assertThatThrownBy(() -> acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, " "))
             .isInstanceOfSatisfying(FieldBusinessException.class, refusal ->
                 assertThat(refusal.getField()).isEqualTo(StrengthConflictAtBedside.GIVEN_FIELD));
-        assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+        assertThatThrownBy(() -> acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
             "x".repeat(StrengthConflictAtBedside.GIVEN_MAX + 1)))
             .isInstanceOfSatisfying(FieldBusinessException.class, refusal ->
                 assertThat(refusal.getField()).isEqualTo(StrengthConflictAtBedside.GIVEN_FIELD));
@@ -138,7 +247,7 @@ class StrengthConflictAtBedsideTest {
         Prescription rx = order("Paracétamol 1 g", tablet.getId());
 
         StrengthConflictAtBedside.Acknowledgement ack =
-            bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, "  " + REASON + " ", " 500 mg ");
+            acknowledged(rx, MedicationAdministrationStatus.GIVEN, "  " + REASON + " ", " 500 mg ");
 
         assertThat(ack.reason()).isEqualTo(REASON);
         assertThat(ack.strengthGiven()).isEqualTo("500 mg");
@@ -153,18 +262,18 @@ class StrengthConflictAtBedsideTest {
         Prescription rx = order("Paracétamol 1 g", tablet.getId());
         rx.setControlledSubstance(true);
 
-        assertThat(bedside.requireAcknowledged(rx, status, null, null)).isNull();
+        assertThat(acknowledged(rx, status, null, null)).isNull();
     }
 
     @Test
     void anOrderWhoseNameAndItemAgreeOrThatHasNoItemIsNeverAsked() {
-        assertThat(bedside.requireAcknowledged(order("Paracétamol 500 mg", tablet.getId()),
+        assertThat(acknowledged(order("Paracétamol 500 mg", tablet.getId()),
             MedicationAdministrationStatus.GIVEN, null, null)).isNull();
-        assertThat(bedside.requireAcknowledged(order("Paracétamol", tablet.getId()),
+        assertThat(acknowledged(order("Paracétamol", tablet.getId()),
             MedicationAdministrationStatus.GIVEN, null, null)).isNull();
-        assertThat(bedside.requireAcknowledged(order("Paracétamol 1 g", null),
+        assertThat(acknowledged(order("Paracétamol 1 g", null),
             MedicationAdministrationStatus.GIVEN, null, null)).isNull();
-        assertThat(bedside.requireAcknowledged(null, MedicationAdministrationStatus.GIVEN, null, null)).isNull();
+        assertThat(acknowledged(null, MedicationAdministrationStatus.GIVEN, null, null)).isNull();
     }
 
     @Test
@@ -178,26 +287,26 @@ class StrengthConflictAtBedsideTest {
 
         for (Prescription rx : List.of(ticked, byItsItem)) {
             // Owner decision 2026-12-24: an acknowledgement with a written reason, not a hard block.
-            assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, " ", "10 mg"))
+            assertThatThrownBy(() -> acknowledged(rx, MedicationAdministrationStatus.GIVEN, " ", "10 mg"))
                 .isInstanceOfSatisfying(FieldBusinessException.class, refusal -> {
                     assertThat(refusal.getField()).isEqualTo(StrengthConflictAtBedside.REASON_FIELD);
                     assertThat(refusal.getMessage()).contains("controlled medicine").contains("state the strength");
                 });
-            assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, "court", "10 mg"))
+            assertThatThrownBy(() -> acknowledged(rx, MedicationAdministrationStatus.GIVEN, "court", "10 mg"))
                 .isInstanceOf(FieldBusinessException.class);
-            assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, " "))
+            assertThatThrownBy(() -> acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, " "))
                 .isInstanceOfSatisfying(FieldBusinessException.class, refusal ->
                     assertThat(refusal.getField()).isEqualTo(StrengthConflictAtBedside.GIVEN_FIELD));
 
             StrengthConflictAtBedside.Acknowledgement ack =
-                bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "10 mg");
+                acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "10 mg");
             assertThat(ack.conflict().controlled()).isTrue();
             assertThat(ack.reason()).isEqualTo(REASON);
             assertThat(ack.strengthGiven()).isEqualTo("10 mg");
-            assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.HELD, null, null)).isNull();
+            assertThat(acknowledged(rx, MedicationAdministrationStatus.HELD, null, null)).isNull();
         }
         // An order that is not controlled is asked in the plain words.
-        assertThatThrownBy(() -> bedside.requireAcknowledged(order("Paracétamol 1 g", tablet.getId()),
+        assertThatThrownBy(() -> acknowledged(order("Paracétamol 1 g", tablet.getId()),
             MedicationAdministrationStatus.GIVEN, null, null))
             .isInstanceOfSatisfying(FieldBusinessException.class, refusal ->
                 assertThat(refusal.getMessage()).doesNotContain("controlled medicine"));
@@ -212,12 +321,13 @@ class StrengthConflictAtBedsideTest {
                 // a measure that is not understood, a word before or after, a second strength, a zero.
                 "5 mg/drop", "5 mg/goutte", "5 mg/kg", "5 mg par ml", "Awa 500 mg", "pas 500 mg", "500 mg Doliprane",
                 "500 mg environ", "500 mg 250 mg", "500 mg ou 1 g", "500 mg, 1 g", "0 mg", "0/125 mg", "1.000 mg",
+                "1.2345 mg", "1,2500 mg",
                 "500 mg/5 ml/h", "500 mg x 2",
                 // What a concentration is per is not zero, and an amount « per » a larger mass reads two ways:
                 // it is stated again, never recorded as two ingredients (« 5/1000 mg »).
                 "500 mg/0 ml", "120 mg/0 ml", "5 mg/0 g", "5 mg/0,0 ml", "5 mg/1 g", "5 mg / 1 g", "5 mg/2 g",
                 "5 \u00b5g/1 mg", "5 mcg/1 g", "125 mg/1 g", "5 mg/mg", "5 \u00b5g/mg", "5 mg/1 kg")) {
-            assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+            assertThatThrownBy(() -> acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
                 notAStrength)).as(notAStrength)
                 .isInstanceOfSatisfying(FieldBusinessException.class, refusal -> {
                     assertThat(refusal.getField()).isEqualTo(StrengthConflictAtBedside.GIVEN_FIELD);
@@ -225,25 +335,25 @@ class StrengthConflictAtBedsideTest {
                 });
         }
         // What is kept is the reading, as it is written for no particular reader.
-        assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+        assertThat(acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
             "  500 mg ").strengthGiven()).isEqualTo("500 mg");
         // A thousand written with a space, as an order's own name writes it.
-        assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+        assertThat(acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
             "1 000 mg").strengthGiven()).isEqualTo("1000 mg");
-        assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+        assertThat(acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
             "100\u00a0000 UI").strengthGiven()).isEqualTo("100000 ui");
-        assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+        assertThat(acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
             "500/125 mg").strengthGiven()).isEqualTo("500/125 mg");
         // A concentration per a mass is kept as one, and a combination written largest first stays one.
-        assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+        assertThat(acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
             "5 mg/g").strengthGiven()).isEqualTo("5 mg/g");
-        assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+        assertThat(acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
             "1 g/125 mg").strengthGiven()).isEqualTo("1000/125 mg");
-        assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+        assertThat(acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
             "500 mg + 125 mg").strengthGiven()).isEqualTo("500/125 mg");
-        assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+        assertThat(acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
             "0,5 g").strengthGiven()).isEqualTo("500 mg");
-        assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+        assertThat(acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
             "120 mg/5 mL").strengthGiven()).isEqualTo("120 mg/5 ml");
     }
 
@@ -251,7 +361,7 @@ class StrengthConflictAtBedsideTest {
     void theLineOfTheDoseIsFoundAgainForTheHistoryInWhateverLanguageItWasWritten() {
         Prescription rx = order("Paracétamol 1 g", tablet.getId());
         StrengthConflictAtBedside.Acknowledgement ack =
-            bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "500 mg");
+            acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "500 mg");
         LocaleContextHolder.setLocale(Locale.FRENCH);
         String written = StrengthConflictAtBedside.withRecordLine("Donné avec de l'eau", ack, 2000, "note");
         LocaleContextHolder.setLocale(Locale.ENGLISH);
@@ -270,7 +380,7 @@ class StrengthConflictAtBedsideTest {
     void aReasonTypedOnSeveralLinesIsKeptWholeOnTheLineOfTheDose() {
         Prescription rx = order("Paracétamol 1 g", tablet.getId());
 
-        StrengthConflictAtBedside.Acknowledgement ack = bedside.requireAcknowledged(rx,
+        StrengthConflictAtBedside.Acknowledgement ack = acknowledged(rx,
             MedicationAdministrationStatus.GIVEN, "Seuls des 500 mg en stock\r\n  deux donnés \n\nprescripteur appelé", "500 mg");
 
         assertThat(ack.reason()).isEqualTo("Seuls des 500 mg en stock deux donnés prescripteur appelé");
@@ -279,7 +389,7 @@ class StrengthConflictAtBedsideTest {
             .contains("deux donnés").contains("prescripteur appelé").doesNotContain("Donné avec de l'eau");
         assertThat(written.lines().count()).isEqualTo(2);
         // Line breaks are no reason: ten characters are still asked.
-        assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN,
+        assertThatThrownBy(() -> acknowledged(rx, MedicationAdministrationStatus.GIVEN,
             "stock\n\n\n\n\n\nbas", "500 mg"))
             .isInstanceOfSatisfying(FieldBusinessException.class, refusal ->
                 assertThat(refusal.getField()).isEqualTo(StrengthConflictAtBedside.REASON_FIELD));
@@ -294,7 +404,7 @@ class StrengthConflictAtBedsideTest {
         Prescription rx = order("Paracétamol 1 g", tablet.getId());
         rx.setStaff(staffOf(UUID.randomUUID()));
         StrengthConflictAtBedside.Acknowledgement ack =
-            bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "500 mg");
+            acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "500 mg");
 
         bedside.recordAfterCommit(ack, rx, UUID.randomUUID(), null, UUID.randomUUID());
 
@@ -377,13 +487,13 @@ class StrengthConflictAtBedsideTest {
         UUID firstDose = UUID.randomUUID();
         UUID secondDose = UUID.randomUUID();
 
-        bedside.recordAfterCommit(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "500 mg"),
+        bedside.recordAfterCommit(acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "500 mg"),
             rx, UUID.randomUUID(), hospital.getId(), firstDose);
         // The second dose, at another strength, and with no acting hospital on the call.
-        bedside.recordAfterCommit(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "250 mg"),
+        bedside.recordAfterCommit(acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "250 mg"),
             rx, UUID.randomUUID(), null, secondDose);
         // The same dose told again is the one case that files nothing more.
-        bedside.recordAfterCommit(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "250 mg"),
+        bedside.recordAfterCommit(acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "250 mg"),
             rx, UUID.randomUUID(), hospital.getId(), secondDose);
 
         assertThat(filed).extracting(com.example.hms.model.InBasketItem::getReferenceId)
@@ -400,7 +510,7 @@ class StrengthConflictAtBedsideTest {
     void theAcknowledgementIsKeptOnTheDoseAndAnOverflowIsRefused() {
         Prescription rx = order("Paracétamol 1 g", tablet.getId());
         StrengthConflictAtBedside.Acknowledgement ack =
-            bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "500 mg");
+            acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "500 mg");
 
         String line = StrengthConflictAtBedside.withRecordLine("Donné avec de l'eau", ack, 2000, "note");
 
@@ -419,7 +529,7 @@ class StrengthConflictAtBedsideTest {
         rx.setSignedBy(staffOf(prescriber));
         UUID nurse = UUID.randomUUID();
         UUID doseId = UUID.randomUUID();
-        StrengthConflictAtBedside.Acknowledgement ack = bedside.requireAcknowledged(rx,
+        StrengthConflictAtBedside.Acknowledgement ack = acknowledged(rx,
             MedicationAdministrationStatus.GIVEN, "Seuls des \"500 mg\" en stock,\ndeux donnés", "500 mg");
 
         bedside.recordAfterCommit(ack, rx, nurse, hospital.getId(), doseId);
@@ -474,7 +584,7 @@ class StrengthConflictAtBedsideTest {
         rx.setSignedBy(staffOf(UUID.randomUUID()));
         when(notices.createItemInNewTransaction(any())).thenThrow(new IllegalStateException("down")).thenReturn(null);
         StrengthConflictAtBedside.Acknowledgement ack =
-            bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "500 mg");
+            acknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON, "500 mg");
 
         bedside.recordAfterCommit(ack, rx, UUID.randomUUID(), hospital.getId(), UUID.randomUUID());
 
