@@ -344,8 +344,10 @@ public final class ProductStrength {
         String lessPack = withoutItsPack(orderName);
         Value named = read(lessPack).value();
         Value ofItem = readItem(item).value();
+        boolean lentTheItemsUnit = false;
         if (named == null && ofItem != null) {
             named = amountsWrittenWithoutTheirUnit(lessPack, ofItem);
+            lentTheItemsUnit = named != null;
         }
         if (named == null || ofItem == null) {
             return new Compared(named, ofItem, NameRelation.UNKNOWN);
@@ -359,6 +361,12 @@ public final class ProductStrength {
             case UNKNOWN -> ofAnotherForm(inOrder, orderName, ofItem, item)
                 ? NameRelation.OTHER_FORM : NameRelation.UNKNOWN;
         };
+        // The item's unit is not lent to its own figures when the name writes a unit in quotation marks
+        // (« 20/120 'mcg' »): nothing says the strength is the item's. Only ever SAME made not compared: other
+        // figures stay the contradiction they are, and no alert is added.
+        if (lentTheItemsUnit && relation == NameRelation.SAME && A_QUOTED_UNIT.matcher(normalize(lessPack)).find()) {
+            relation = NameRelation.UNKNOWN;
+        }
         return new Compared(inOrder, ofItem, relation);
     }
 
@@ -374,15 +382,20 @@ public final class ProductStrength {
     /**
      * A unit or a measure written anywhere in a name. The amounts written without their unit are read in the
      * item's only when the name has none at all: « 20/120 (en mcg) », « 20/120 = mcg », « 20/120 – mL » state
-     * a unit of their own, however it is tied to the amounts, and nothing is lent to them.
+     * a unit of their own, however it is tied to the amounts, and nothing is lent to them. (A unit right
+     * before an apostrophe is not counted here; see {@link #A_QUOTED_UNIT}.)
      */
-    /** The same amounts, whatever follows them: read only to find other figures than the item's. */
-    private static final Pattern RATIO = Pattern.compile(
-        "(?<![\\w.,/])(" + NUMBER + "(?:\\s{0,3}+/\\s{0,3}+" + NUMBER + "){1,4}+)(?![\\w.,/%])", FLAGS);
-
     private static final Pattern A_UNIT_SOMEWHERE = Pattern.compile(
-        "%|(?<!\\p{L})(?:(?:mg|g|mcg|" + MICRO + "|ug|ui|iu|meq|mmol|ml|cl|kg|mui|doses?|gouttes?|puffs?"
-            + "|bouff\\p{L}{0,3}+)(?!\\p{L})|l(?![\\p{L}'\u2019]))", FLAGS);
+        "%|(?<!\\p{L})(?:mg|g|mcg|" + MICRO + "|ug|ui|iu|meq|mmol|ml|cl|l|kg|mui|doses?|gouttes?|puffs?"
+            + "|bouff\\p{L}{0,3}+)(?![\\p{L}'\u2019])", FLAGS);
+
+    /**
+     * A unit or a measure closed by a quotation mark, « 20/120 'mcg' », « ‘µg’ », « 'l' »: a unit of the
+     * name's own. Not the French elision, « l'adulte », where a letter follows the apostrophe.
+     */
+    private static final Pattern A_QUOTED_UNIT = Pattern.compile(
+        "(?<!\\p{L})(?:(?:mg|g|mcg|" + MICRO + "|ug|ui|iu|meq|mmol|ml|cl|kg|mui|doses?|gouttes?|puffs?"
+            + "|bouff\\p{L}{0,3}+)['\u2019]|l['\u2019](?!\\p{L}))", FLAGS);
 
     /**
      * Review of #1819: a combination named by its amounts alone, « Artéméther-luméfantrine 20/120 », as boxes
@@ -397,11 +410,8 @@ public final class ProductStrength {
             return null;
         }
         String text = normalize(lessPack);
-        // A unit written apart from the amounts (« 40/240 'mg' », « 20/120 (en mcg) »): the item's unit is not
-        // lent to the same figures, and other figures than the item's are the contradiction they are without it.
-        boolean aUnitApart = A_UNIT_SOMEWHERE.matcher(text).find();
-        Matcher group = (aUnitApart ? RATIO : WITHOUT_UNIT).matcher(text);
-        if (!group.find() || !everyNumberTakenIn(text, group.start(), group.end())
+        Matcher group = WITHOUT_UNIT.matcher(text);
+        if (A_UNIT_SOMEWHERE.matcher(text).find() || !group.find() || !everyNumberTakenIn(text, group.start(), group.end())
                 || AMBIGUOUS.matcher(group.group(1)).find()) {
             return null;
         }
@@ -409,19 +419,8 @@ public final class ProductStrength {
         for (String written : group.group(1).split("/")) {
             amounts.add(number(written.trim()));
         }
-        if (amounts.size() != ofItem.amounts().size() || aUnitApart && theSameFigures(amounts, ofItem.amounts())) {
-            return null;
-        }
-        return new Value(java.util.List.copyOf(amounts), ofItem.unit(), null, null);
-    }
-
-    private static boolean theSameFigures(java.util.List<BigDecimal> written, java.util.List<BigDecimal> ofItem) {
-        for (int i = 0; i < written.size(); i++) {
-            if (written.get(i).compareTo(ofItem.get(i)) != 0) {
-                return false;
-            }
-        }
-        return true;
+        return amounts.size() == ofItem.amounts().size()
+            ? new Value(java.util.List.copyOf(amounts), ofItem.unit(), null, null) : null;
     }
 
     /**

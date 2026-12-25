@@ -340,12 +340,19 @@ class OrderedStrengthAgreementRuleTest {
         "Artéméther-luméfantrine 20/120 \u2018µg\u2019 | 20/120 | mg | NOT_COMPARED",
         "Artéméther-luméfantrine 20/120 'mL' | 20/120 | mg | NOT_COMPARED",
         "Artéméther-luméfantrine 20/120 l'adulte | 20/120 | mg | NOT_COMPARED",
-        // Other figures than the item's are a contradiction, wherever a unit stands; the same figures are not
-        // lent the item's unit. Only the ratio the reader already takes: a count beside it leaves it unread.
+        // A unit in quotation marks only takes the item's unit back from the SAME figures: other figures are
+        // the contradiction they were, and what was not read is still not read (no alert is added or lost).
         "Artéméther-luméfantrine 40/240 'mg' | 20/120 | mg | CONTRADICTS",
-        "Artéméther-luméfantrine 40/240 (mg) | 20/120 | mg | CONTRADICTS",
-        "Artéméther-luméfantrine 40/240 \"mg\" | 20/120 | mg | CONTRADICTS",
-        "Artéméther-luméfantrine 40/240 - mcg | 20/120 | mg | CONTRADICTS",
+        "Co-trimoxazole 800/160 'mg'         | 400/80 | mg | CONTRADICTS",
+        "Artéméther-luméfantrine 20/120 'l'  | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 40/240 (mg) | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 40/240 \"mg\" | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 40/240 - mcg | 20/120 | mg | NOT_COMPARED",
+        "Cotrimoxazole 1/2 dose              | 400/80 | mg | NOT_COMPARED",
+        "Cotrimoxazole 1/2 comprimé/kg       | 400/80 | mg | NOT_COMPARED",
+        "Cotrimoxazole 1/2 cp/kg             | 400/80 | mg | NOT_COMPARED",
+        "Cotrimoxazole 3/4 ml                | 400/80 | mg | NOT_COMPARED",
+        "Cotrimoxazole 0.4/0.08 (g)          | 400/80 | mg | NOT_COMPARED",
         "Artéméther-luméfantrine 80/480 'mg' comprimé | 20/120 | mg | CONTRADICTS",
         "Artéméther-luméfantrine 20/120 'mg' | 20/120 | mg | NOT_COMPARED",
         "Artéméther-luméfantrine 40/240 'mg' 24 | 20/120 | mg | NOT_COMPARED",

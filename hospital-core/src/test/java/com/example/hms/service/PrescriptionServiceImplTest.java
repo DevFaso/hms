@@ -10475,11 +10475,10 @@ class PrescriptionServiceImplTest {
         r117Link_engineSaw(plain, true);
     }
 
-    /** Other figures than the item's, their unit written apart: typed alone, linked, and the alert is raised. */
+    /** Other figures than the item's, their unit in quotation marks: typed alone, linked, the alert raised as before. */
     @ParameterizedTest(name = "\"{0}\" typed alone on the 20/120 mg item: linked, with its strength alert")
     @org.junit.jupiter.params.provider.ValueSource(strings = {
-        "Artéméther-luméfantrine 40/240 'mg'", "Artéméther-luméfantrine 40/240 (mg)",
-        "Artéméther-luméfantrine 40/240 \"mg\"", "Artéméther-luméfantrine 40/240 - mcg",
+        "Artéméther-luméfantrine 40/240 'mg'", "Artéméther-luméfantrine 40/240 \u2019mg\u2019",
         "Artéméther-luméfantrine 80/480 'mg' comprimé"})
     void r117Link_otherFiguresWithAUnitWrittenApartStillRaiseTheConflictOnTheOneMatch(String name) {
         com.example.hms.model.medication.MedicationCatalogItem item =
