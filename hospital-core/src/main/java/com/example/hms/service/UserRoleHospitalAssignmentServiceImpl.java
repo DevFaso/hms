@@ -159,7 +159,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     private static final String DEFAULT_HOLDER_CHANGE = "assignment.holderChange.superAdminOnly";
     /** QA D915: a key, so the refusal reads in the caller's language. */
     private static final String DEFAULT_ACTIVATION_THROUGH_CODE = "assignment.activation.throughCode";
-    private static final long CONFIRMATION_CODE_EXPIRY_HOURS = 48;
+    /** How long a confirmation code works. Public: the watch data check on dead invitations reads it too. */
+    public static final long CONFIRMATION_CODE_EXPIRY_HOURS = 48;
     /** The checklist of a role with no checklist of its own (its bundle key segment). */
     private static final String DEFAULT_CHECKLIST_KEY = "DEFAULT";
     private static final List<String> DEFAULT_PROFILE_CHECKLIST = List.of(

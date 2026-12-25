@@ -55,6 +55,8 @@ class ClinicalLabResultReadPathGuardTest {
         Map.entry("com/example/hms/service/notification/PatientNotificationRenderer.java",
             "V312: is any result of the order released, before a content-free notice; no values"),
         Map.entry("com/example/hms/repository/LabResultRepository.java", "the repository itself"),
+        Map.entry("com/example/hms/enums/WatchDataCheck.java",
+            "a watch data check: whether a result was released after a rejected control run; ids and times, no values"),
         Map.entry("com/example/hms/repository/watch/WatchFindingRepository.java",
             "watch agents: the id and release time of RELEASED results flagged critical with no alert stamp; no value, test or patient"),
         Map.entry("com/example/hms/service/recordaccess/MinorResultReleaseServiceImpl.java",

@@ -206,6 +206,64 @@ describe('WatchDataChecksComponent', () => {
     expect(el.querySelectorAll('[data-testid="more"]').length).toBe(1);
   });
 
+  it('lists records for information with their ids and never counts them as wrong', () => {
+    const el = show([
+      check({ check: 'STOCK_BELOW_ZERO', agent: 'PHARMACY' }),
+      check({
+        check: 'MEDICINE_WITHOUT_STRENGTH',
+        agent: 'PHARMACY',
+        state: 'NOTED',
+        found: 2,
+        hospitals: [{ hospitalId: null, count: 2, recordIds: ['m-1', 'm-2'] }],
+      }),
+    ]);
+
+    expect(card(el, 'PHARMACY').dataset['summary']).toBe('CLEAN');
+    expect(summary(el, 'PHARMACY')).toBe('WATCH.DATA.SUMMARY.CLEAN_NOTED');
+    expect(fixture.componentInstance.cards()[0].found).toBe('0');
+    const row = el.querySelector<HTMLElement>(
+      '[data-testid="data-check-MEDICINE_WITHOUT_STRENGTH"]',
+    )!;
+    expect(row.dataset['state']).toBe('NOTED');
+    expect(row.querySelector('[data-testid="count"]')!.textContent).toBe('2');
+    expect(Array.from(row.querySelectorAll('.ids code')).map((id) => id.textContent)).toEqual([
+      'm-1',
+      'm-2',
+    ]);
+  });
+
+  it('counts only the wrong records of an agent that also lists some for information', () => {
+    const el = show([
+      found({
+        check: 'STOCK_BELOW_ZERO',
+        agent: 'PHARMACY',
+        found: 1,
+        hospitals: [{ hospitalId: 'h-1', count: 1, recordIds: ['s-1'] }],
+      }),
+      check({
+        check: 'MEDICINE_WITHOUT_STRENGTH',
+        agent: 'PHARMACY',
+        state: 'NOTED',
+        found: 50,
+        more: true,
+        hospitals: [{ hospitalId: null, count: 2, recordIds: ['m-1', 'm-2'] }],
+      }),
+    ]);
+
+    expect(card(el, 'PHARMACY').dataset['summary']).toBe('FOUND');
+    expect(fixture.componentInstance.cards()[0].found).toBe('1');
+  });
+
+  it('does not let a list for information hide a check that did not run', () => {
+    const el = show([
+      check({ check: 'STOCK_BELOW_ZERO', agent: 'PHARMACY', state: 'FAILED' }),
+      check({ check: 'MEDICINE_WITHOUT_STRENGTH', agent: 'PHARMACY', state: 'NOTED', found: 1 }),
+    ]);
+
+    expect(card(el, 'PHARMACY').dataset['summary']).toBe('NOT_RUN');
+    expect(summary(el, 'PHARMACY')).toBe('WATCH.DATA.SUMMARY.NOT_RUN');
+  });
+
   it('never shows a check of something switched off on this server as all fine', () => {
     const el = show([
       check({ check: 'MESSAGE_NOT_SENT', agent: 'MESSAGES', state: 'OFF', ranAt: null }),

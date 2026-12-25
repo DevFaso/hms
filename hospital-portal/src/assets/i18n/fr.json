@@ -1262,6 +1262,7 @@
       "PRIVACY": "Seuls des identifiants et des nombres sont affichés : aucun nom, aucun numéro de téléphone, aucun texte saisi.",
       "SUMMARY": {
         "CLEAN": "Toutes les vérifications ont été exécutées et n’ont rien trouvé.",
+        "CLEAN_NOTED": "Aucun enregistrement incorrect. Des points à connaître sont listés ci-dessous.",
         "FOUND": "Les requêtes réussissent, mais une vérification des données a trouvé des enregistrements incorrects : {{ count }}.",
         "FOUND_TOO": "Une vérification des données a trouvé des enregistrements incorrects : {{ count }}.",
         "NOT_RUN": "Vérifications non exécutées : l’état des données n’est pas connu."
@@ -1271,7 +1272,8 @@
         "FAILED": "N’a pas pu être exécutée",
         "OFF": "Non exécutée : ce qu’elle vérifie est désactivé sur ce serveur",
         "CLEAN": "Rien trouvé",
-        "FOUND": "Enregistrements incorrects"
+        "FOUND": "Enregistrements incorrects",
+        "NOTED": "À savoir"
       }
     },
     "DATA_CHECK": {
@@ -1282,7 +1284,18 @@
       "DISCHARGED_BEFORE_ADMITTED": "La sortie d’un séjour n’est jamais antérieure à son admission.",
       "TWO_OPEN_STAYS": "Un patient n’a jamais deux séjours ouverts dans le même établissement.",
       "STOCK_BELOW_ZERO": "Le stock d’un médicament n’est jamais négatif.",
-      "MESSAGE_NOT_SENT": "Un message à un patient ne reste pas en attente d’envoi plus de 15 minutes après l’heure prévue."
+      "MESSAGE_NOT_SENT": "Un message à un patient ne reste pas en attente d’envoi au-delà du délai prévu après son heure d’envoi.",
+      "BLOOD_UNIT_GIVEN_YET_IN_STOCK": "Une poche déjà posée au lit du patient n’est plus proposée par le stock : ni disponible, ni réservée, ni retournée.",
+      "DOSE_GIVEN_WITHOUT_TIME": "Une dose enregistrée comme administrée porte l’heure de son administration.",
+      "DOSE_GIVEN_WITHOUT_GIVER": "Pour information : doses enregistrées comme administrées sans nom de la personne qui les a administrées. Le plus souvent, le compte de l’infirmier ou de l’infirmière n’a pas de fiche de personnel dans cet établissement.",
+      "STAFF_GONE_WITH_WORK_LEFT": "Une personne qui n’est plus active n’a plus de travail à venir à son nom : ni créneau libre, ni modèle de session actif, ni garde planifiée, ni rendez-vous ouvert.",
+      "TILL_DIFFERENCE_NOT_REVIEWED": "Une caisse clôturée avec un écart est revue dans le délai prévu.",
+      "DISPENSED_ABOVE_PRESCRIBED": "Une délivrance ne dépasse ni la quantité demandée ni la quantité prescrite.",
+      "RESULT_RELEASED_AFTER_REJECTED_QC": "Après un contrôle qualité rejeté, aucun résultat de cette analyse n’est validé sans dérogation enregistrée tant qu’un contrôle du même niveau n’a pas été accepté.",
+      "ACTIVATION_SMS_NOT_DELIVERED": "Un SMS d’activation que l’opérateur n’a pas pu remettre ne reste pas sans suite alors que la personne attend encore ce code.",
+      "INVITATION_PAST_ITS_CODE": "Pour information : invitations du personnel encore en attente alors que leur code a expiré.",
+      "MEDICINE_WITHOUT_STRENGTH": "Pour information : médicaments actifs du catalogue sans dosage enregistré. Le contrôle du dosage ne peut rien décider pour eux.",
+      "CROSSMATCH_USED_AFTER_INVALIDATED": "Une poche n’est pas posée au lit du patient sur une épreuve de compatibilité invalidée depuis, sauf délivrance d’urgence décidée après l’invalidation."
     }
   },
   "INTEGRATION_MESSAGES": {
@@ -3375,6 +3388,12 @@
     "TOTAL_INVOICES": "Total factures",
     "TO_DATE": "Au",
     "UPDATED": "Facture mise à jour",
+    "ROW_ACTION": {
+      "VIEW": "Voir",
+      "PDF": "PDF",
+      "PAYMENT": "Paiement",
+      "SEND": "Envoyer"
+    },
     "VIEW_DETAILS_TITLE": "Voir le détail de la facture",
     "NO_RECORDS_HINT": "Aucune facture disponible.",
     "NUMBER_ASSIGNED_ON_SAVE": "Attribué automatiquement à l’enregistrement de la facture",

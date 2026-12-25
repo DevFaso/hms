@@ -1262,6 +1262,7 @@
       "PRIVACY": "Solo se muestran identificadores y cantidades: ningún nombre, ningún número de teléfono, ningún texto escrito.",
       "SUMMARY": {
         "CLEAN": "Todas las verificaciones se ejecutaron y no encontraron nada.",
+        "CLEAN_NOTED": "Ningún registro incorrecto. A continuación se enumeran puntos que conviene conocer.",
         "FOUND": "Las solicitudes funcionan, pero una verificación de datos encontró registros incorrectos: {{ count }}.",
         "FOUND_TOO": "Una verificación de datos encontró registros incorrectos: {{ count }}.",
         "NOT_RUN": "Verificaciones no ejecutadas: no se conoce el estado de los datos."
@@ -1271,7 +1272,8 @@
         "FAILED": "No se pudo ejecutar",
         "OFF": "No ejecutada: lo que verifica está desactivado en este servidor",
         "CLEAN": "Nada encontrado",
-        "FOUND": "Registros incorrectos"
+        "FOUND": "Registros incorrectos",
+        "NOTED": "Para información"
       }
     },
     "DATA_CHECK": {
@@ -1282,7 +1284,18 @@
       "DISCHARGED_BEFORE_ADMITTED": "El alta de una hospitalización nunca es anterior a su ingreso.",
       "TWO_OPEN_STAYS": "Un paciente nunca tiene dos hospitalizaciones abiertas en el mismo establecimiento.",
       "STOCK_BELOW_ZERO": "Las existencias de un medicamento nunca son negativas.",
-      "MESSAGE_NOT_SENT": "Un mensaje a un paciente no queda pendiente de envío más de 15 minutos después de la hora prevista."
+      "MESSAGE_NOT_SENT": "Un mensaje a un paciente no queda pendiente de envío más allá del plazo previsto tras su hora de envío.",
+      "BLOOD_UNIT_GIVEN_YET_IN_STOCK": "Una bolsa ya colgada junto al paciente deja de estar ofrecida por las existencias: ni disponible, ni reservada, ni devuelta.",
+      "DOSE_GIVEN_WITHOUT_TIME": "Una dosis registrada como administrada lleva la hora de su administración.",
+      "DOSE_GIVEN_WITHOUT_GIVER": "Para información: dosis registradas como administradas sin el nombre de quien las administró. Lo más habitual es que la cuenta del enfermero o de la enfermera no tenga ficha de personal en ese establecimiento.",
+      "STAFF_GONE_WITH_WORK_LEFT": "Una persona que ya no está activa no tiene trabajo pendiente a su nombre: ni franja libre, ni plantilla de sesión activa, ni turno programado, ni cita abierta.",
+      "TILL_DIFFERENCE_NOT_REVIEWED": "Una caja cerrada con una diferencia se revisa dentro del plazo previsto.",
+      "DISPENSED_ABOVE_PRESCRIBED": "Una dispensación no supera ni la cantidad solicitada ni la cantidad prescrita.",
+      "RESULT_RELEASED_AFTER_REJECTED_QC": "Tras un control de calidad rechazado, ningún resultado de ese análisis se valida sin una excepción registrada hasta que se acepte un control del mismo nivel.",
+      "ACTIVATION_SMS_NOT_DELIVERED": "Un SMS de activación que el operador no pudo entregar no queda sin seguimiento mientras la persona sigue esperando ese código.",
+      "INVITATION_PAST_ITS_CODE": "Para información: invitaciones del personal aún pendientes aunque su código ha caducado.",
+      "MEDICINE_WITHOUT_STRENGTH": "Para información: medicamentos activos del catálogo sin concentración registrada. El control de la concentración no puede decidir nada para ellos.",
+      "CROSSMATCH_USED_AFTER_INVALIDATED": "Una bolsa no se cuelga junto al paciente con una prueba cruzada invalidada después, salvo una entrega de urgencia decidida tras la invalidación."
     }
   },
   "INTEGRATION_MESSAGES": {
@@ -3375,6 +3388,12 @@
     "TOTAL_INVOICES": "Total de facturas",
     "TO_DATE": "Hasta",
     "UPDATED": "Factura actualizada",
+    "ROW_ACTION": {
+      "VIEW": "Ver",
+      "PDF": "PDF",
+      "PAYMENT": "Pago",
+      "SEND": "Enviar"
+    },
     "VIEW_DETAILS_TITLE": "Ver el detalle de la factura",
     "NO_RECORDS_HINT": "No hay registros de facturación disponibles.",
     "NUMBER_ASSIGNED_ON_SAVE": "Se asigna automáticamente al guardar la factura",

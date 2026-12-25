@@ -1,4 +1,5 @@
 @use '../../shared/styles/workspace-dashboard';
+@use '../../shared/styles/desktop-fit';
 :host {
   display: block;
 }
@@ -577,6 +578,23 @@
      minimum; a long one hyphenates. */
   overflow-wrap: break-word;
   hyphens: auto;
+}
+/* QA r117: at 1280 px « Alertes » was under the pinned last column. A status was kept on one
+   line, and the longest (« Enregistrement sans rendez-vous », 213 px) set the width of
+   « Statut »: the queue needed 930 px of the ~860 a 1280 px screen leaves. A status wraps at
+   its spaces, inside its own badge; a word is never cut. */
+.queue-table .status-badge {
+  white-space: normal;
+  border-radius: 10px;
+}
+/* At 1440 and 1536 px the cells are back to their full insets (18 px) and the nine columns have
+   the least room to spare: they sit closer there (desktop-fit.snug). */
+@include desktop-fit.snug {
+  .queue-table th,
+  .queue-table td {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
 }
 .flag-chip.warn,
 .flag-chip.danger,
