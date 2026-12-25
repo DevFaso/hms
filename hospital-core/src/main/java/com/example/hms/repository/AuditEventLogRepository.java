@@ -53,6 +53,18 @@ public interface AuditEventLogRepository
 
     Page<AuditEventLog> findByEventType(AuditEventType eventType, Pageable pageable);
 
+    /**
+     * Among the records {@code resourceIds} of one kind, those one event was audited for at the hospital, for a
+     * whole list in one statement (the doses of the MAR that were given despite a strength conflict).
+     */
+    @Query("SELECT DISTINCT a.resourceId FROM AuditEventLog a LEFT JOIN a.assignment asg "
+           + "WHERE a.eventType = :eventType AND a.entityType = :entityType AND a.resourceId IN :resourceIds "
+           + "AND (asg.hospital.id = :hospitalId OR a.hospitalId = :hospitalId)")
+    List<String> findResourceIdsOfEventAtHospital(@Param("eventType") AuditEventType eventType,
+                                                  @Param("entityType") String entityType,
+                                                  @Param("resourceIds") Collection<String> resourceIds,
+                                                  @Param("hospitalId") UUID hospitalId);
+
     /** QA r82 D4709: one record's rows of one event type, newest first, every row (an organization's region history: a handful per organization). */
     List<AuditEventLog> findByEntityTypeAndResourceIdAndEventTypeOrderByEventTimestampDesc(
         String entityType, String resourceId, AuditEventType eventType);

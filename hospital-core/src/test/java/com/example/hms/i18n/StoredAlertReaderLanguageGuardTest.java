@@ -106,6 +106,7 @@ class StoredAlertReaderLanguageGuardTest {
         Map.entry("service/LabResultServiceImpl.java", NOTICE),
         Map.entry("service/PrescriptionServiceImpl.java", NOTICE),
         Map.entry("service/allergy/CurrentAllergyRecheck.java", NOTICE),
+        Map.entry("service/emar/StrengthConflictAtBedside.java", NOTICE),
         Map.entry("service/UnsignedNoteFollowUp.java", NOTICE),
         Map.entry("service/maternity/ObstetricAlertEscalationWorker.java", NOTICE),
         Map.entry("service/NotificationServiceImpl.java", NOTICE),
