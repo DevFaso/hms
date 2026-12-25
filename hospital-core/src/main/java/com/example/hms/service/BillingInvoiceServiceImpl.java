@@ -287,17 +287,21 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
                 || target.isBesideTheVisitInvoice() || !COPAY_CREDITABLE.contains(target.getStatus())) {
             return;
         }
-        List<BillingInvoice> copays = invoiceRepository
-            .findByEncounter_IdAndCheckInCopayTrueAndStatus(target.getEncounter().getId(), InvoiceStatus.PAID);
-        if (copays == null) {
-            return;
-        }
-        for (BillingInvoice candidate : copays) {
+        for (BillingInvoice candidate : paidCopaysOf(target)) {
             BillingInvoice copay = lockCreditableCopay(candidate, target, reserved);
             if (copay != null) {
                 moveCopayOnto(copay, target);
             }
         }
+    }
+
+    /** The visit's paid copays, in id order: the order a visit closed unseen locks them in. */
+    private List<BillingInvoice> paidCopaysOf(BillingInvoice target) {
+        List<BillingInvoice> copays = invoiceRepository
+            .findByEncounter_IdAndCheckInCopayTrueAndStatus(target.getEncounter().getId(), InvoiceStatus.PAID);
+        return copays == null ? List.of() : copays.stream()
+            .sorted(java.util.Comparator.comparing(BillingInvoice::getId,
+                java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()))).toList();
     }
 
     /** The copay, locked and re-read, when it may be credited to the target; else null. */
@@ -354,12 +358,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         if (target.getEncounter() == null || target.getEncounter().getId() == null || target.isBesideTheVisitInvoice()) {
             return;
         }
-        List<BillingInvoice> copays = invoiceRepository
-            .findByEncounter_IdAndCheckInCopayTrueAndStatus(target.getEncounter().getId(), InvoiceStatus.PAID);
-        if (copays == null) {
-            return;
-        }
-        for (BillingInvoice candidate : copays) {
+        for (BillingInvoice candidate : paidCopaysOf(target)) {
             BillingInvoice copay = lockStandingCopay(candidate, target);
             if (copay != null && copayCredit(copay).signum() > 0) {
                 moveCopayOnto(copay, target);
@@ -1230,6 +1229,11 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         }
         // RT-H: issued, cancelled or edited as the cashier saw it, or not at all.
         com.example.hms.service.billing.InvoiceState.requireSeen(dto.getSeenState(), () -> stateOf(invoice));
+        // The insurer's part the screen showed; null when no screen is named.
+        java.util.Optional<BigDecimal> shownInsurerPart = dto.getSeenState() == null ? java.util.Optional.empty()
+            : java.util.Optional.of(nz(insurerPartOf(invoice)));
+        LocalDate shownDate = invoice.getInvoiceDate();
+        String shownBilledTo = com.example.hms.service.billing.InvoiceState.billedTo(invoice);
         UUID hospitalId = invoice.getHospital().getId();
         BigDecimal paid = invoice.getAmountPaid() != null ? invoice.getAmountPaid() : BigDecimal.ZERO;
         // Reversed, rejected or pending rows no longer lock the invoice
@@ -1289,13 +1293,28 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         }
         boolean cancelling = nextStatus == InvoiceStatus.CANCELLED && invoice.getStatus() != InvoiceStatus.CANCELLED;
         if (cancelling) {
+            // Review of #1826: money the patient says they sent is confirmed or rejected first, never left with no bill.
+            if (paymentTransactionRepository.existsByInvoice_IdAndStatusIn(id, List.of(PaymentStatus.PENDING))) {
+                throw new com.example.hms.exception.FieldBusinessException(FIELD_STATUS,
+                    "billing.invoice.cancelPendingPayment");
+            }
             if (episodeFee != null) {
                 episodeFee.requireInvoiceNotReliedOn(invoice);
             }
             recordCancellation(invoice, dto.getCancelReason(), wasDraft);
         }
         invoice.setStatus(nextStatus);
-        applyCoverageOnStatusMove(invoice, cancelling, wasDraft && nextStatus == InvoiceStatus.SENT);
+        boolean issuing = wasDraft && nextStatus == InvoiceStatus.SENT;
+        applyCoverageOnStatusMove(invoice, cancelling, issuing);
+        // Review of #1815: another invoice of the patient, issued at the same moment, may have used the yearly ceiling:
+        // the split is computed under the coverage's lock, and is not issued other than shown. A date, a patient or a
+        // visit changed in this same save changes the split by itself, and is no surprise to its author.
+        if (issuing && shownInsurerPart.isPresent() && java.util.Objects.equals(shownDate, invoice.getInvoiceDate())
+                && shownBilledTo.equals(com.example.hms.service.billing.InvoiceState.billedTo(invoice))
+                && shownInsurerPart.get().compareTo(
+                    nz(com.example.hms.utility.InvoiceBalance.payerShareOf(invoice))) != 0) {
+            com.example.hms.service.billing.InvoiceState.refuseAsChanged();
+        }
         // D656: an issued invoice keeps its notes (checked unchanged above).
         // QA D1901: the form echoes the notes in the reader's language; an
         // echo keeps the server's code, anything else is the person's text.

@@ -721,6 +721,14 @@ export class BillingComponent implements OnInit {
     this.showAdjustmentForm.set(true);
   }
 
+  /** Review of #1823: read again since, another cashier may have given the same discount: it is decided again. */
+  private isDecidedOn(inv: BillingInvoiceResponse): boolean {
+    if (!this.adjustmentDecidedOn || this.adjustmentDecidedOn === inv.state) return true;
+    this.resetAdjustment();
+    this.toast.error(this.translate.instant('BILLING.CHANGED_MEANWHILE'));
+    return false;
+  }
+
   submitAdjustment(): void {
     const inv = this.selectedInvoice();
     if (!inv || this.adjustmentSaving()) return;
@@ -743,13 +751,7 @@ export class BillingComponent implements OnInit {
       this.toast.error(message);
       return;
     }
-    if (!this.isRead(inv, true)) return;
-    if (this.adjustmentDecidedOn && this.adjustmentDecidedOn !== inv.state) {
-      // Review of #1823: read again since, another cashier may have given the same discount: it is decided again.
-      this.resetAdjustment();
-      this.toast.error(this.translate.instant('BILLING.CHANGED_MEANWHILE'));
-      return;
-    }
+    if (!this.isRead(inv, true) || !this.isDecidedOn(inv)) return;
     this.adjustmentSaving.set(true);
     this.billingService
       .addAdjustment(inv.id, {
