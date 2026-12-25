@@ -2,6 +2,7 @@ package com.example.hms.service.watch;
 
 import com.example.hms.config.WatchDataCheckProperties;
 import com.example.hms.enums.WatchDataCheck;
+import com.example.hms.service.UserRoleHospitalAssignmentServiceImpl;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
@@ -105,7 +106,9 @@ public class WatchDataCheckRunner {
             query.setParameter("tomorrow", now.plusDays(1).toLocalDate());
         }
         if (check.query().contains(":codeExpired")) {
-            query.setParameter("codeExpired", now.minus(properties.codeLife()));
+            // The product's own constant, not a setting of the checks: the two cannot disagree.
+            query.setParameter("codeExpired",
+                now.minusHours(UserRoleHospitalAssignmentServiceImpl.CONFIRMATION_CODE_EXPIRY_HOURS));
         }
         return List.copyOf(query.getResultList());
     }

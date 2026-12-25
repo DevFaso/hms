@@ -138,15 +138,26 @@ public enum WatchDataCheck {
         "t.id, t.hospital.id"),
 
     /**
-     * A dose recorded as given with nobody named as having given it. A given dose is always saved with its time; the
-     * giver is left out when the account that recorded it has no staff record at that hospital, so one found usually
-     * points at that account. A dose given with no time, which no path writes, would be found too. Doses due in the
-     * period, through the index on when a dose is due. A dose held, refused or missed is not read.
+     * A dose recorded as given with no time of giving. Every path that records a dose as given saves its time, so one
+     * found is a record no path writes. Doses due in the period, through the index on when a dose is due. A dose held,
+     * refused or missed is not read.
      */
-    DOSE_GIVEN_WITHOUT_GIVER_OR_TIME(WatchAgentName.STAYS,
+    DOSE_GIVEN_WITHOUT_TIME(WatchAgentName.STAYS,
         "FROM MedicationAdministrationRecord m WHERE m.scheduledTime >= :since "
             + "AND m.status = com.example.hms.enums.MedicationAdministrationStatus.GIVEN "
-            + "AND (m.administeredByStaff IS NULL OR m.administeredAt IS NULL) ORDER BY m.scheduledTime DESC, m.id",
+            + "AND m.administeredAt IS NULL ORDER BY m.scheduledTime DESC, m.id",
+        "m.id, m.hospital.id"),
+
+    /**
+     * Information: a dose recorded as given with nobody named as having given it. The product accepts it: the giver is
+     * the staff record of the account at that hospital, and the dose is saved without one when the account has none
+     * there. Nothing is wrong with the dose; it usually points at a nurse's account with no staff record at that
+     * hospital. Doses due in the period, through the index on when a dose is due.
+     */
+    DOSE_GIVEN_WITHOUT_GIVER(WatchAgentName.STAYS, Kind.INFORMATION,
+        "FROM MedicationAdministrationRecord m WHERE m.scheduledTime >= :since "
+            + "AND m.status = com.example.hms.enums.MedicationAdministrationStatus.GIVEN "
+            + "AND m.administeredByStaff IS NULL ORDER BY m.scheduledTime DESC, m.id",
         "m.id, m.hospital.id"),
 
     /**
@@ -216,7 +227,9 @@ public enum WatchDataCheck {
      * ({@code LabQcReleaseGate}), read afterwards: the run is the record named. Like the gate, it knows the test and
      * the laboratory (the performing hospital, else the ordering one) and not the instrument, which a result does not
      * carry; a culture or a test with an expected answer takes no control and is not read. A run that could not be
-     * judged (recorded with no target) is neither a rejected run nor an accepted one, here as for the gate. Only orders
+     * judged (recorded with no target) is neither a rejected run nor an accepted one, here as for the gate. Which of
+     * two runs is the later one is decided as the gate decides it: by the time recorded, then by when the row was
+     * created, so an accepted rerun given the same time as the rejected run clears it. Only orders
      * recorded in the period are looked at, through their index. Runs dated in the period. The costliest of the
      * checks: about two seconds on a heavy synthetic load, under the ten the runner allows.
      */
@@ -229,7 +242,8 @@ public enum WatchDataCheck {
             + "AND r.released = true AND r.releasedAt > q.recordedAt AND r.qcOverrideReason IS NULL "
             + "AND NOT EXISTS (SELECT 1 FROM LabQcEvent n WHERE n.hospitalId = q.hospitalId "
             + "AND n.testDefinition = q.testDefinition AND n.qcLevel = q.qcLevel AND n.passed = true AND n.evaluable = true "
-            + "AND n.recordedAt > q.recordedAt AND n.recordedAt <= r.releasedAt)) ORDER BY q.recordedAt DESC, q.id",
+            + "AND (n.recordedAt > q.recordedAt OR (n.recordedAt = q.recordedAt AND n.createdAt > q.createdAt)) "
+            + "AND n.recordedAt <= r.releasedAt)) ORDER BY q.recordedAt DESC, q.id",
         "q.id, q.hospitalId"),
 
     /**
@@ -251,8 +265,8 @@ public enum WatchDataCheck {
         "r.id, r.hospitalId"),
 
     /**
-     * Information: a staff invitation still waiting although its code is dead ({@code :codeExpired}: sent more than 48
-     * hours ago unless set). Nothing is wrong with the record; the person cannot start until a new code is sent.
+     * Information: a staff invitation still waiting although its code is dead ({@code :codeExpired}: sent longer ago
+     * than the life the assignment service gives a code, read from its own constant). Nothing is wrong with the record; the person cannot start until a new code is sent.
      * Patients' invitations are not read: many are never taken up. Codes sent in the period.
      */
     INVITATION_PAST_ITS_CODE(WatchAgentName.SIGN_IN, Kind.INFORMATION,

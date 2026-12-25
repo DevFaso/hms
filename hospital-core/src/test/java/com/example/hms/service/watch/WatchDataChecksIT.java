@@ -249,7 +249,7 @@ class WatchDataChecksIT {
     }
 
     @Test
-    void aDoseGivenByNobodyOrAtNoTimeIsFound() {
+    void aDoseGivenAtNoTimeIsFoundAndOneWithNoGiverIsOnlyNoted() {
         UUID nobody = UUID.randomUUID();
         UUID noTime = UUID.randomUUID();
         withoutParents(jdbc -> {
@@ -261,8 +261,28 @@ class WatchDataChecksIT {
             dose(jdbc, nobody, "GIVEN", null, "now() - interval '1 hour'");
             dose(jdbc, noTime, "GIVEN", UUID.randomUUID(), null);
 
-            assertThat(found(WatchDataCheck.DOSE_GIVEN_WITHOUT_GIVER_OR_TIME)).containsExactlyInAnyOrder(nobody, noTime);
+            // No time: no path saves that. No giver: the product accepts it (an account with no staff record there).
+            assertThat(found(WatchDataCheck.DOSE_GIVEN_WITHOUT_TIME)).containsExactly(noTime);
+            assertThat(found(WatchDataCheck.DOSE_GIVEN_WITHOUT_GIVER)).containsExactly(nobody);
+
+            runner.round();
+
+            assertThat(WatchDataCheckStates.of(runner))
+                .filteredOn(state -> state.check() == WatchDataCheck.DOSE_GIVEN_WITHOUT_GIVER)
+                .singleElement().satisfies(state -> {
+                    assertThat(state.state()).isEqualTo(State.NOTED);
+                    assertThat(state.hospitals()).singleElement()
+                        .satisfies(hospital -> assertThat(hospital.recordIds()).containsExactly(nobody));
+                });
+            assertThat(WatchDataCheckStates.of(runner))
+                .filteredOn(state -> state.check() == WatchDataCheck.DOSE_GIVEN_WITHOUT_TIME)
+                .singleElement().satisfies(state -> {
+                    assertThat(state.state()).isEqualTo(State.FOUND);
+                    assertThat(state.hospitals()).singleElement()
+                        .satisfies(hospital -> assertThat(hospital.recordIds()).containsExactly(noTime));
+                });
         });
+        runner.round();
     }
 
     @Test
@@ -381,6 +401,24 @@ class WatchDataChecksIT {
             controlRun(jdbc, UUID.randomUUID(), glucose, HOSPITAL, "LOW_CONTROL", false, now.minusHours(5));
             controlRun(jdbc, UUID.randomUUID(), glucose, HOSPITAL, "LOW_CONTROL", true, now.minusHours(4));
             result(jdbc, glucose, HOSPITAL, null, now.minusHours(3), null);
+            // Rejected, and an accepted rerun given the same time but entered after it: the gate reads the rerun.
+            UUID sameTime = testDefinition(jdbc, false, null);
+            UUID rejectedAtThatTime = UUID.randomUUID();
+            UUID rerunAtThatTime = UUID.randomUUID();
+            controlRun(jdbc, rejectedAtThatTime, sameTime, HOSPITAL, "LOW_CONTROL", false, now.minusHours(5));
+            controlRun(jdbc, rerunAtThatTime, sameTime, HOSPITAL, "LOW_CONTROL", true, now.minusHours(5));
+            enteredAt(jdbc, rejectedAtThatTime, now.minusHours(5));
+            enteredAt(jdbc, rerunAtThatTime, now.minusHours(5).plusMinutes(2));
+            result(jdbc, sameTime, HOSPITAL, null, now.minusHours(3), null);
+            // The other way round: the rejected run was entered after the accepted one of the same time, so it stands.
+            UUID sameTimeRejectedLast = testDefinition(jdbc, false, null);
+            UUID rejectedLast = UUID.randomUUID();
+            UUID acceptedFirst = UUID.randomUUID();
+            controlRun(jdbc, acceptedFirst, sameTimeRejectedLast, HOSPITAL, "LOW_CONTROL", true, now.minusHours(5));
+            controlRun(jdbc, rejectedLast, sameTimeRejectedLast, HOSPITAL, "LOW_CONTROL", false, now.minusHours(5));
+            enteredAt(jdbc, acceptedFirst, now.minusHours(5));
+            enteredAt(jdbc, rejectedLast, now.minusHours(5).plusMinutes(2));
+            result(jdbc, sameTimeRejectedLast, HOSPITAL, null, now.minusHours(3), null);
             // Rejected, then released with a recorded override: a person's documented decision.
             controlRun(jdbc, UUID.randomUUID(), sodium, HOSPITAL, "LOW_CONTROL", false, now.minusHours(5));
             result(jdbc, sodium, HOSPITAL, null, now.minusHours(3), "test");
@@ -419,7 +457,7 @@ class WatchDataChecksIT {
             controlRun(jdbc, UUID.randomUUID(), sentIn, HOSPITAL, "HIGH_CONTROL", true, now.minusHours(1));
 
             assertThat(found(WatchDataCheck.RESULT_RELEASED_AFTER_REJECTED_QC))
-                .containsExactlyInAnyOrder(wrong, wrongElsewhere, wrongThenNotJudged);
+                .containsExactlyInAnyOrder(wrong, wrongElsewhere, wrongThenNotJudged, rejectedLast);
         });
     }
 
@@ -762,6 +800,11 @@ class WatchDataChecksIT {
         jdbc.update("INSERT INTO lab.qc_events (id, hospital_id, test_definition_id, qc_level, measured_value, "
             + "expected_value, passed, recorded_at) VALUES (?, ?, ?, ?, 5.1, 5.0, ?, ?)", id, laboratory, test, level,
             accepted, stored(at));
+    }
+
+    /** When the row of that control run was created: what the gate falls back on between two runs of one time. */
+    private static void enteredAt(JdbcTemplate jdbc, UUID run, LocalDateTime at) {
+        jdbc.update("UPDATE lab.qc_events SET created_at = ? WHERE id = ?", stored(at), run);
     }
 
     /** A result of that test ordered at one hospital and, when named, run at another; released at that time or not at all. */
