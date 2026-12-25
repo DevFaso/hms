@@ -4147,7 +4147,19 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         return com.example.hms.service.pharmacy.ProductStrength.relationOf(name, picked) != same
             && named.stream().anyMatch(other -> other != picked
                 && (other.getId() == null || !other.getId().equals(picked.getId()))
-                && com.example.hms.service.pharmacy.ProductStrength.relationOf(name, other) == same);
+                && namedInFull(name, other));
+    }
+
+    /**
+     * Fifth review of #1819: the other item is named in full as a name is read every day too, with a count or
+     * a bottle after its strength (« Morphine 10 mg 1 ml » names the 10 mg/mL ampoule): its strength, exactly
+     * its ingredients, no word for another form.
+     */
+    private static boolean namedInFull(String name, com.example.hms.model.medication.MedicationCatalogItem other) {
+        return com.example.hms.service.pharmacy.ProductStrength.editedNameOf(name, other)
+                == com.example.hms.service.pharmacy.ProductStrength.EditedName.SAME
+            && com.example.hms.service.pharmacy.OrderedDrugIdentity.namesTheSameIngredients(name, other)
+            && !com.example.hms.service.pharmacy.OrderedProductForm.contradicts(name, other);
     }
 
     /**

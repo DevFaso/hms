@@ -9881,6 +9881,9 @@ class PrescriptionServiceImplTest {
         "Diazépam | Comprimé | 10 | mg | Solution injectable | 10 | mg/2 mL | Diazépam 10 mg 2 ml",
         "Diazépam | Comprimé | 10 | mg | Solution injectable | 10 | mg/2 mL | Diazépam 10 mg 1 flacon",
         "Morphine | Sirop | 10 | mg/5 mL | Comprimé | 10 | mg | Morphine 10 mg",
+        // Fifth review of #1819: the other item written with its bottle after the strength.
+        "Morphine | Sirop | 10 | mg/5 mL | Solution injectable | 10 | mg/mL | Morphine 10 mg 1 ml",
+        "Morphine | Solution injectable | 10 | mg/mL | Sirop | 10 | mg/5 mL | Morphine 10 mg 5 ml",
     })
     void r117Link_aControlledPickIsNotKeptByAnEverydayReadingWhenTheNameStatesAnotherItem(String generic, String form,
             String strength, String unit, String otherForm, String otherStrength, String otherUnit, String name) {
@@ -9901,7 +9904,9 @@ class PrescriptionServiceImplTest {
     static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> r117Link_picksTheNameLeavesForAnotherItem() {
         return java.util.stream.Stream.of(
             org.junit.jupiter.params.provider.Arguments.of("Dexaméthasone", "Comprimé", "4", "mg", "Solution injectable", "4", "mg/mL", "Dexaméthasone 4 mg 1 ml"),
-            org.junit.jupiter.params.provider.Arguments.of("Paracétamol", "Comprimé", null, null, "Comprimé", "1", "g", "Paracétamol 1 g"));
+            org.junit.jupiter.params.provider.Arguments.of("Paracétamol", "Comprimé", null, null, "Comprimé", "1", "g", "Paracétamol 1 g"),
+            // Fifth review of #1819: the other item written with a count of its pack.
+            org.junit.jupiter.params.provider.Arguments.of("Paracétamol", "Comprimé", null, null, "Comprimé", "1", "g", "Paracétamol 1 g 8 cp"));
     }
 
     /** Uncontrolled: the pick is not kept without a word; the save is refused on it. */
@@ -9936,9 +9941,10 @@ class PrescriptionServiceImplTest {
         unlinked.setMedicationName(name);
         assertThat(com.example.hms.service.pharmacy.DispenseVerificationService.classify(unlinked, null, picked)
             .isPrescribedProduct()).as("the lot of the item that was picked").isFalse();
-        if (strength == null) {
+        if ("Paracétamol 1 g".equals(name)) {
             // « Paracétamol 1 g »: only the 1 g lot is the order's product. (« 4 mg 1 ml » is not read as the
-            // ampoule's 4 mg/mL at the hand-over, on this branch as before it: the pharmacist asks.)
+            // ampoule's 4 mg/mL at the hand-over, nor « 1 g 8 cp » as 1 g, on this branch as before it: the
+            // pharmacist asks.)
             assertThat(com.example.hms.service.pharmacy.DispenseVerificationService.classify(unlinked, null, other)
                 .isPrescribedProduct()).as("the lot of the item the name states").isTrue();
         }
@@ -9962,6 +9968,10 @@ class PrescriptionServiceImplTest {
         "Benzathine benzylpénicilline 2,4 MUI | Benzathine benzylpénicilline | Poudre pour injection | 2,4 | MUI | -",
         "Paracétamol 1000 mg / 2 tablets | Paracétamol | Comprimé | 1 | g | -",
         "Paracétamol 1.000 mg | Paracétamol | Comprimé | 500 | mg | -",
+        // Fifth review of #1819: a word for the double strength or the way it is given is no ingredient.
+        "Cotrimoxazole forte 960 mg | Cotrimoxazole | Comprimé | 800/160 | mg | -",
+        "Gentamicine IM 80 mg | Gentamicine | Solution injectable | 40 | mg/mL | -",
+        "Paracétamol IV 1 g/100 ml | Paracétamol | Solution pour perfusion | 10 | mg/mL | -",
     })
     void r117Link_aNameTypedAloneWithNoPickIsLinkedToItsOneMatchAsItAlwaysWas(String name, String generic,
             String form, String strength, String unit, String brand) {
@@ -9980,6 +9990,26 @@ class PrescriptionServiceImplTest {
         linked.setMedicationCatalogItemId(item.getId());
         assertThat(com.example.hms.service.pharmacy.DispenseVerificationService.classify(linked, item, item))
             .isEqualTo(com.example.hms.service.pharmacy.DispensedProductMatch.PRESCRIBED);
+    }
+
+    /** Fifth review of #1819: an everyday name of the pick stays on it beside an item it does not name. */
+    @ParameterizedTest(name = "{0} [{1} {2} {3}] picked beside [{4} {5} {6}], renamed \"{7}\": stays on the pick")
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
+        "Paracétamol | Comprimé | 500 | mg | Suppositoire | 500 | mg | Paracétamol 500 mg 16 cp",
+        "Paracétamol | Comprimé | 500 | mg | Comprimé | 1 | g | Paracétamol 500 mg 16 cp",
+        "Cotrimoxazole | Comprimé | 400/80 | mg | Comprimé | 800/160 | mg | Cotrimoxazole 480 mg",
+    })
+    void r117Link_anEverydayNameOfThePickStaysOnItBesideAnItemItDoesNotName(String generic, String form,
+            String strength, String unit, String otherForm, String otherStrength, String otherUnit, String name) {
+        com.example.hms.model.medication.MedicationCatalogItem picked = r117Link_itemOf(generic, form, strength, unit);
+        PrescriptionRequestDTO request = r117Link_typed(name);
+        r117Link_picked(request, picked);
+        catalogueHolds(picked, r117Link_itemOf(generic, otherForm, otherStrength, otherUnit));
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(picked.getId());
+        r117Link_engineSaw(picked, true);
     }
 
     /** A strength that is read and differs still links the one match, so the alert is raised on it. */
