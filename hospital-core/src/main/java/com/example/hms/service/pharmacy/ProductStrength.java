@@ -377,8 +377,8 @@ public final class ProductStrength {
      * a unit of their own, however it is tied to the amounts, and nothing is lent to them.
      */
     private static final Pattern A_UNIT_SOMEWHERE = Pattern.compile(
-        "%|(?<!\\p{L})(?:mg|g|mcg|" + MICRO + "|ug|ui|iu|meq|mmol|ml|cl|l|kg|mui|doses?|gouttes?|puffs?"
-            + "|bouff\\p{L}{0,3}+)(?![\\p{L}'\u2019])", FLAGS);
+        "%|(?<!\\p{L})(?:(?:mg|g|mcg|" + MICRO + "|ug|ui|iu|meq|mmol|ml|cl|kg|mui|doses?|gouttes?|puffs?"
+            + "|bouff\\p{L}{0,3}+)(?!\\p{L})|l(?![\\p{L}'\u2019]))", FLAGS);
 
     /**
      * Review of #1819: a combination named by its amounts alone, « Artéméther-luméfantrine 20/120 », as boxes
@@ -920,6 +920,29 @@ public final class ProductStrength {
             return Reading.UNREADABLE;
         }
         return Reading.of(new Value(java.util.List.copyOf(amounts), unit, per, perUnit));
+    }
+
+    /**
+     * The name less its pack and less the strength read in it (amounts, their units, what a concentration is
+     * per), for the words that remain: a unit left there is no part of the strength. The whole name less its
+     * pack when no amount with a unit is found.
+     */
+    static String withoutItsStrength(String orderName) {
+        String normalized = normalize(withoutItsPack(orderName));
+        Matcher m = AMOUNT.matcher(normalized);
+        if (!m.find()) {
+            return normalized;
+        }
+        int end = m.end();
+        Matcher further = FURTHER.matcher(normalized);
+        for (int more = 1; more < MAX_COMPONENTS && further.find(end); more++) {
+            end = further.end();
+        }
+        Matcher concentration = PER.matcher(normalized);
+        if (concentration.find(end)) {
+            end = concentration.end();
+        }
+        return normalized.substring(0, m.start()) + " " + normalized.substring(end);
     }
 
     /** NFKC, then every kind of space as one plain space. */

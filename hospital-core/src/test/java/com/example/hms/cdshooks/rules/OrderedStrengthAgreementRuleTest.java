@@ -336,6 +336,10 @@ class OrderedStrengthAgreementRuleTest {
         "Artéméther-luméfantrine 20/120 = mcg | 20/120 | mg | NOT_COMPARED",
         "Artéméther-luméfantrine 20/120 , mcg | 20/120 | mg | NOT_COMPARED",
         "Artéméther-luméfantrine 20/120 en mL | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 20/120 'mcg' | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 20/120 \u2018µg\u2019 | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 20/120 'mL' | 20/120 | mg | NOT_COMPARED",
+        "Artéméther-luméfantrine 20/120 l'adulte | 20/120 | mg | NOT_COMPARED",
         "Artéméther-luméfantrine 20/120 comprimé | 20/120 | mg | SAME",
         // Fourth review of #1819: a bottle is a count of the pack only on an item held in a volume.
         "Diazépam 10 mg 2 ml               | 10     | mg | NOT_COMPARED",

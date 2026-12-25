@@ -264,6 +264,9 @@ public final class OrderedDrugIdentity {
             ownSpelled.addAll(ingredientsOf(word, false));
         }
         Set<String> figures = wordsOf(item.getStrength(), item.getStrengthUnit());
+        if (strengthRead && aUnitStandsOutsideTheStrength(typedName, own)) {
+            return false;
+        }
         int i = 0;
         while (i < text.length()) {
             if (!Character.isLetterOrDigit(text.charAt(i))) {
@@ -295,6 +298,24 @@ public final class OrderedDrugIdentity {
             }
         }
         return true;
+    }
+
+    /**
+     * A unit written in the name that is no part of the strength read in it (« 500 mg par mL », « 500 mg
+     * (mcg) »): it says something of the amount that the comparison did not read, so it is not the pick's. A
+     * word of the item's own names is its name (« L-thyroxine »), not a unit.
+     */
+    private static boolean aUnitStandsOutsideTheStrength(String typedName, Set<String> own) {
+        String rest = ProductStrength.withoutItsStrength(typedName);
+        if (rest.indexOf('%') >= 0) {
+            return true;
+        }
+        for (String word : wordsOf(rest)) {
+            if (UNITS.contains(word) && !own.contains(word)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

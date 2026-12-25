@@ -4073,8 +4073,13 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         boolean refusedThenGivenUp = Boolean.TRUE.equals(request.getCatalogPickGivenUp()) && !one.isControlled()
             && !com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(request.getMedicationName(), one)
             && !editedNameAgreesWith(request.getMedicationName(), one, named);
+        // A pick given up under a name that states another strength than the one item named: the item is
+        // linked as a name typed alone always was, whatever else the name adds (« LP 1 g », « 1 g IV »,
+        // « + codéine 1 g »), so the strength alert is raised on it.
+        boolean strengthAlertOwed = Boolean.TRUE.equals(request.getCatalogPickGivenUp()) && !writtenWithoutItem
+            && com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(request.getMedicationName(), one);
         if (!declinesLinkTo(request, one) && !keptWithoutItem && !refusedThenGivenUp
-                && !namedInAnotherForm(request.getMedicationName(), one, withoutItsItem)) {
+                && !namedInAnotherForm(request.getMedicationName(), one, withoutItsItem && !strengthAlertOwed)) {
             request.setMedicationCatalogItemId(one.getId());
             return one;
         }
