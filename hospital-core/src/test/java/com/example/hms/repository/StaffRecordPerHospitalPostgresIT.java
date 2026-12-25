@@ -603,4 +603,18 @@ class StaffRecordPerHospitalPostgresIT {
                 .extracting(com.example.hms.model.StaffShift::getId).containsExactly(shiftAt.get(at));
         }
     }
+
+    @Test
+    @DisplayName("review of #1820: a leave takes the shifts still planned; one worked is kept as it was")
+    void aLeaveKeepsTheShiftsWorked() {
+        for (String status : java.util.List.of("COMPLETED", "CANCELLED", "SCHEDULED")) {
+            int hour = status.length();
+            plant("hospital", "staff_shifts", java.util.Map.of("staff_id", atA, "hospital_id", hospitalA, "shift_date",
+                LocalDate.now(), "start_time", java.time.LocalTime.of(hour, 0), "end_time",
+                java.time.LocalTime.of(hour + (status.equals("SCHEDULED") ? 2 : 1), 30), "shift_type", "MORNING", "status", status));
+        }
+        assertThat(shifts.findActiveShiftsBetween(atA, hospitalA, LocalDate.now(), LocalDate.now()))
+            .extracting(com.example.hms.model.StaffShift::getStatus)
+            .containsExactly(com.example.hms.enums.StaffShiftStatus.SCHEDULED);
+    }
 }

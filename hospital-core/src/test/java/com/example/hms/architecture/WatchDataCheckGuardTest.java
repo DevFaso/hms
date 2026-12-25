@@ -44,7 +44,9 @@ class WatchDataCheckGuardTest {
 
     /** Checks no period can bound, each with the set that bounds it instead. Add one only with such a reason. */
     private static final Map<WatchDataCheck, String> BOUNDED_BY_A_SMALL_SET = Map.of(
-        WatchDataCheck.STOCK_BELOW_ZERO, "every stock summary, one row per medicine and pharmacy: an old negative stock stays");
+        WatchDataCheck.STOCK_BELOW_ZERO, "every stock summary, one row per medicine and pharmacy: an old negative stock stays",
+        WatchDataCheck.STAFF_GONE_WITH_WORK_LEFT, "the staff records switched off, and for each its work from tomorrow on",
+        WatchDataCheck.MEDICINE_WITHOUT_STRENGTH, "the medicine catalogue, a list of medicines and not of events");
 
     @Test
     @DisplayName("every check is one SELECT of the record's id and its hospital's id")
@@ -76,6 +78,43 @@ class WatchDataCheckGuardTest {
                 // Ordered by anything else, the cap makes PostgreSQL walk another index and read every row.
                 assertThat(check.query()).as(check + " reads the latest of its period first, so the cap stops the read")
                     .endsWith(" ORDER BY " + period.group(1) + " DESC, " + period.group(1).split("\\.")[0] + ".id");
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a check that picks one record of a pair ranks the pair by the column its period reads")
+    void aPairIsRankedByThePeriodColumn() {
+        // TWO_OPEN_STAYS once ranked its pair by the admission time and read its period by the record time: a stay
+        // recorded today with an admission typed in the past was the earlier of the pair, and the pair was not seen.
+        Pattern ranked = Pattern.compile("\\b(\\w+)\\.(\\w+) < (\\w+)\\.\\2\\b");
+        for (WatchDataCheck check : WatchDataCheck.values()) {
+            Matcher period = PERIOD.matcher(check.query());
+            if (!period.find()) {
+                continue;
+            }
+            String[] column = period.group(1).split("\\.");
+            Matcher pair = ranked.matcher(check.query());
+            while (pair.find()) {
+                // « b.id < a.id » only breaks a tie between two records of the same time.
+                if (pair.group(3).equals(column[0]) && !"id".equals(pair.group(2))) {
+                    assertThat(pair.group(2)).as(check + " ranks its pair by the column its period reads")
+                        .isEqualTo(column[1]);
+                }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("the runner gives a time to every time a check names")
+    void everyTimeACheckNamesIsGiven() throws IOException {
+        String runner = Files.readString(RUNNER, StandardCharsets.UTF_8);
+        Pattern named = Pattern.compile(":(\\w+)");
+        for (WatchDataCheck check : WatchDataCheck.values()) {
+            Matcher time = named.matcher(check.query());
+            while (time.find()) {
+                assertThat(runner).as(check + " names :" + time.group(1) + ", which the runner must set")
+                    .contains("setParameter(\"" + time.group(1) + "\"");
             }
         }
     }

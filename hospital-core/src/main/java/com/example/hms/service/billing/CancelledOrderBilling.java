@@ -193,7 +193,8 @@ public class CancelledOrderBilling {
      */
     private Map<UUID, BillingInvoice> lockInvoicesOf(List<UUID> lineIds, UUID hospitalId) {
         Map<UUID, BillingInvoice> locked = new LinkedHashMap<>();
-        lineIds.stream().map(itemRepository::findInvoiceIdOf).flatMap(java.util.Optional::stream).distinct().sorted()
+        lineIds.stream().map(itemRepository::findInvoiceIdOf).flatMap(java.util.Optional::stream).distinct()
+            .sorted(java.util.Comparator.comparing(UUID::toString))
             .forEach(id -> invoiceRepository.findLockedAtHospital(id, hospitalId).ifPresent(invoice -> {
                 if (entityManager != null) {
                     // The caller may have read it before the wait: the locking query hands that instance back as it was.

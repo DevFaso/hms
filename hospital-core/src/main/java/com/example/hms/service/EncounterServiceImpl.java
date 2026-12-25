@@ -456,6 +456,15 @@ public class EncounterServiceImpl implements EncounterService {
      */
     private com.example.hms.repository.BillingInvoiceRepository billingInvoiceRepository;
 
+    /** The payments of those copays; null in constructor-built unit tests. */
+    private com.example.hms.repository.PaymentTransactionRepository paymentTransactionRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPaymentTransactionRepository(
+            com.example.hms.repository.PaymentTransactionRepository paymentTransactionRepository) {
+        this.paymentTransactionRepository = paymentTransactionRepository;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     void setBillingInvoiceRepository(com.example.hms.repository.BillingInvoiceRepository billingInvoiceRepository) {
         this.billingInvoiceRepository = billingInvoiceRepository;
@@ -488,6 +497,17 @@ public class EncounterServiceImpl implements EncounterService {
             .ifPresent(copay -> {
                 throw new BusinessException("encounter.closeUnseen.paidCopay", copay.getInvoiceNumber());
             });
+        // Review of #1826: a payment the patient declared from the portal is money they may have sent. With its copay
+        // cancelled the cashier could only reject it.
+        if (paymentTransactionRepository != null) {
+            copays.stream()
+                .filter(copay -> paymentTransactionRepository.existsByInvoice_IdAndStatusIn(copay.getId(),
+                    java.util.List.of(com.example.hms.enums.PaymentStatus.PENDING)))
+                .findFirst()
+                .ifPresent(copay -> {
+                    throw new BusinessException("encounter.closeUnseen.declaredCopay", copay.getInvoiceNumber());
+                });
+        }
         return copays;
     }
 

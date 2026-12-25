@@ -2,6 +2,7 @@ package com.example.hms.service.watch;
 
 import com.example.hms.config.WatchDataCheckProperties;
 import com.example.hms.enums.WatchDataCheck;
+import com.example.hms.service.UserRoleHospitalAssignmentServiceImpl;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
@@ -94,6 +95,20 @@ public class WatchDataCheckRunner {
         }
         if (check.query().contains(":overdue")) {
             query.setParameter("overdue", now.minus(properties.overdue()));
+        }
+        if (check.query().contains(":reviewDue")) {
+            query.setParameter("reviewDue", now.minus(properties.reviewDue()));
+        }
+        if (check.query().contains(":dayAhead")) {
+            query.setParameter("dayAhead", now.plusDays(1));
+        }
+        if (check.query().contains(":tomorrow")) {
+            query.setParameter("tomorrow", now.plusDays(1).toLocalDate());
+        }
+        if (check.query().contains(":codeExpired")) {
+            // The product's own constant, not a setting of the checks: the two cannot disagree.
+            query.setParameter("codeExpired",
+                now.minusHours(UserRoleHospitalAssignmentServiceImpl.CONFIRMATION_CODE_EXPIRY_HOURS));
         }
         return List.copyOf(query.getResultList());
     }

@@ -33,6 +33,8 @@ import java.math.RoundingMode;
 import java.util.Objects;
 import java.util.UUID;
 
+// Only what changed is written: a pre-authorisation number recorded from the order at the same moment stays.
+@org.hibernate.annotations.DynamicUpdate
 @Entity
 @Table(name = "invoice_items", schema = "billing",
     indexes = {

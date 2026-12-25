@@ -38,6 +38,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class BillingTwoTabsPostgresIT extends CrossHospitalPostgresSupport {
 
     @Autowired private PlatformTransactionManager transactions;
+    @Autowired private jakarta.persistence.EntityManager entities;
 
     /** Only a page loaded before the rule sends no state: reading the invoice again would not help it. */
     private static final String OLD_PAGE = "Rechargez la page dans le navigateur";
@@ -382,5 +383,103 @@ class BillingTwoTabsPostgresIT extends CrossHospitalPostgresSupport {
 
         assertThat(answer.getStatus()).isEqualTo(409);
         assertThat(stored()).allSatisfy(row -> assertThat(row).containsEntry("status", "DRAFT"));
+    }
+
+    // ── money the patient sent, and a visit nobody saw ───────────────────
+
+    /** An arrived visit with its check-in copay, issued and unpaid. */
+    private UUID visitWithCopay() {
+        UUID visit = UUID.randomUUID();
+        UUID doctor = UUID.randomUUID();
+        UUID assignment = assignments.findFirstByUser_IdAndHospital_IdAndActiveTrue(
+            atA.get(StaffRole.DOCTOR).user().getId(), hospitalA.getId()).orElseThrow().getId();
+        jdbc.update("""
+            INSERT INTO hospital.staff (id, user_id, hospital_id, assignment_id, active, employment_type, job_title,
+                created_at, updated_at) VALUES (?, ?, ?, ?, true, 'FULL_TIME', 'DOCTOR', now(), now())
+            """, doctor, atA.get(StaffRole.DOCTOR).user().getId(), hospitalA.getId(), assignment);
+        jdbc.update("""
+            INSERT INTO clinical.encounters (id, patient_id, hospital_id, staff_id, assignment_id, code, encounter_type,
+                status, encounter_date, arrival_timestamp, version, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, 'OUTPATIENT', 'ARRIVED', now(), now(), 0, now(), now())
+            """, visit, patient.getId(), hospitalA.getId(), doctor, assignment, "TAB-" + visit.toString().substring(0, 13));
+        jdbc.update("UPDATE billing.billing_invoices SET encounter_id = ?, status = 'SENT', check_in_copay = true "
+            + "WHERE id = ?", visit, invoice);
+        return visit;
+    }
+
+    private void payment(String status) {
+        jdbc.update("""
+            INSERT INTO billing.payment_transactions (id, invoice_id, amount, payment_date, payment_method, status,
+                hospital_id, created_at, updated_at)
+            VALUES (?, ?, 5000, current_date, 'MOBILE_MONEY', ?, ?, now(), now())
+            """, UUID.randomUUID(), invoice, status, hospitalA.getId());
+    }
+
+    private MockHttpServletRequestBuilder closeUnseen(UUID visit) {
+        return body(post("/encounters/{id}/close-unseen", visit),
+            "{\"outcome\":\"LEFT_WITHOUT_BEING_SEEN\",\"reason\":\"Parti avant l'appel\"}");
+    }
+
+    private String statusOf(String table, UUID id) {
+        return jdbc.queryForObject("SELECT status FROM " + table + " WHERE id = ?", String.class, id);
+    }
+
+    @Test
+    @DisplayName("review of #1826: a copay the patient declares paid keeps its visit open, and its invoice, until it is decided")
+    void aDeclaredPaymentIsDecidedFirst() throws Exception {
+        UUID visit = visitWithCopay();
+        payment("PENDING");
+
+        cashier = atA.get(StaffRole.DOCTOR);
+        MockHttpServletResponse close = send(closeUnseen(visit));
+        close.setCharacterEncoding("UTF-8");
+        assertThat(close.getStatus()).as(close.getContentAsString()).isBetween(400, 422);
+        assertThat(close.getContentAsString()).contains("a déclaré un paiement");
+        cashier = atA.get(StaffRole.ADMIN);
+        MockHttpServletResponse cancel = send(body(put("/billing-invoices/{id}", invoice), """
+            {"invoiceDate":"%s","dueDate":"%s","status":"CANCELLED","cancelReason":"Erreur","seenState":"%s"}
+            """.formatted(LocalDate.now(), LocalDate.now().plusDays(30), open().invoice())));
+        cancel.setCharacterEncoding("UTF-8");
+        assertThat(cancel.getStatus()).as(cancel.getContentAsString()).isBetween(400, 422);
+        assertThat(cancel.getContentAsString()).contains("déclaré par le patient");
+        assertThat(statusOf("billing.billing_invoices", invoice)).isEqualTo("SENT");
+        assertThat(statusOf("clinical.encounters", visit)).isEqualTo("ARRIVED");
+
+        jdbc.update("UPDATE billing.payment_transactions SET status = 'REJECTED' WHERE invoice_id = ?", invoice);
+        cashier = atA.get(StaffRole.DOCTOR);
+        ok(closeUnseen(visit));
+        assertThat(statusOf("billing.billing_invoices", invoice)).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    @DisplayName("race: a copay is paid while its visit is closed unseen: the close is refused, the payment keeps its invoice")
+    void aCopayPaidDuringTheClose() throws Exception {
+        UUID visit = visitWithCopay();
+        cashier = atA.get(StaffRole.DOCTOR);
+
+        MockHttpServletResponse close = whileHeld(() -> {
+            jdbc.update("UPDATE billing.billing_invoices SET status = 'PAID', amount_paid = 5000 WHERE id = ?", invoice);
+            payment("CONFIRMED");
+        }, closeUnseen(visit));
+
+        assertThat(close.getStatus()).isBetween(400, 422);
+        assertThat(statusOf("billing.billing_invoices", invoice)).isEqualTo("PAID");
+        assertThat(statusOf("clinical.encounters", visit)).isEqualTo("ARRIVED");
+    }
+
+    @Test
+    @DisplayName("race: a line edit in progress leaves the pre-authorisation number recorded from the order meanwhile")
+    void aLineEditKeepsTheNumberRecordedMeanwhile() {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            com.example.hms.model.InvoiceItem line = entities.find(com.example.hms.model.InvoiceItem.class, dressing);
+            CompletableFuture.runAsync(() -> jdbc.update(
+                "UPDATE billing.invoice_items SET pre_authorisation_number = 'PA-7', "
+                    + "pre_authorisation_recorded_at = now() WHERE id = ?", dressing)).join();
+            line.setItemDescription("Grand pansement");
+        });
+
+        assertThat(jdbc.queryForMap("SELECT item_description, pre_authorisation_number FROM billing.invoice_items "
+            + "WHERE id = ?", dressing)).containsEntry("item_description", "Grand pansement")
+            .containsEntry("pre_authorisation_number", "PA-7");
     }
 }

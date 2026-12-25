@@ -68,11 +68,14 @@ public interface StaffShiftRepository extends JpaRepository<StaffShift, UUID> {
         LocalDate endDate
     );
 
-    /** Review of #1820: at one hospital: a leave of the hospital a record has left never touches its shifts elsewhere. */
+    /**
+     * Review of #1820: at one hospital: a leave of the hospital a record has left never touches its shifts elsewhere.
+     * Only those still planned: a shift worked is kept as it was.
+     */
     @Query("SELECT s FROM StaffShift s " +
            "WHERE s.staff.id = :staffId AND s.hospital.id = :hospitalId " +
            "AND s.shiftDate BETWEEN :startDate AND :endDate " +
-           "AND s.status <> com.example.hms.enums.StaffShiftStatus.CANCELLED")
+           "AND s.status = com.example.hms.enums.StaffShiftStatus.SCHEDULED")
     List<StaffShift> findActiveShiftsBetween(@Param("staffId") UUID staffId,
                                              @Param("hospitalId") UUID hospitalId,
                                              @Param("startDate") LocalDate startDate,

@@ -19,6 +19,7 @@ import {
 } from '../services/prescription.service';
 import { StaffService } from '../services/staff.service';
 import {
+  cellContainmentProblems,
   Font,
   FONTS,
   leastWidth,
@@ -239,6 +240,8 @@ describe('prescription list: every column is on screen at a laptop width (QA r11
             expect(style.wordBreak).not.toBe('break-all');
           }
 
+          // Review of #1824: a list that scrolls sideways is excused its width, nothing else.
+          expect(cellContainmentProblems(scroller)).toEqual([]);
           if (SCROLLS[view][font].includes(screen)) return;
           expect(listLayoutProblems(scroller)).toEqual([]);
           expect(leastWidth(scroller))

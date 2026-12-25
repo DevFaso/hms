@@ -42,6 +42,25 @@ class WatchDataCheckStatesTest {
     }
 
     @Test
+    void whatAnInformationCheckListsIsNotedAndNeverFound() {
+        UUID medicine = UUID.randomUUID();
+        ran(new WatchDataCheckResult(WatchDataCheck.MEDICINE_WITHOUT_STRENGTH, NOW, false, false,
+            List.of(new WatchDataCheckRow(medicine, null)), false));
+
+        WatchDataCheckDTO state = state(WatchDataCheck.MEDICINE_WITHOUT_STRENGTH);
+
+        assertThat(state.state()).isEqualTo(State.NOTED);
+        assertThat(state.hospitals()).containsExactly(new WatchDataCheckDTO.HospitalRecords(null, 1, List.of(medicine)));
+    }
+
+    @Test
+    void anInformationCheckThatCouldNotBeReadIsFailedLikeAnyOther() {
+        ran(new WatchDataCheckResult(WatchDataCheck.MEDICINE_WITHOUT_STRENGTH, NOW, true, false, List.of(), false));
+
+        assertThat(state(WatchDataCheck.MEDICINE_WITHOUT_STRENGTH).state()).isEqualTo(State.FAILED);
+    }
+
+    @Test
     void theRecordsFoundAreCountedByHospital() {
         UUID here = UUID.randomUUID();
         UUID there = UUID.randomUUID();

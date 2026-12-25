@@ -10,6 +10,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { LabResultResponse } from '../../services/lab.service';
 import {
+  cellContainmentProblems,
   leastWidth,
   listLayoutProblems,
   showInScreen,
@@ -124,6 +125,33 @@ describe('release worklist: the list fits a laptop (QA r117 RT-L 4)', () => {
   });
 
   afterEach(() => closeScreens());
+
+  // Pinned, not fixed (review of #1824): on a 1024-class laptop the list needs 812 px and has
+  // ~656, so it still scrolls sideways under its pinned « Actions » column; the table's width and
+  // the columns under that column are the only things it is excused there. Every cell holds its
+  // own, no word is cut, and both actions of a row are on screen.
+  it('1024 px: the list scrolls under its pinned column; every cell holds its own, the actions are on screen', async () => {
+    const doc = await showInScreen(host, 1024);
+    useFont(doc, 'the page font');
+    const scroller = host.querySelector<HTMLElement>('.table-wrap')!;
+    const rows = Array.from(scroller.querySelectorAll<HTMLTableRowElement>('tbody tr'));
+    expect(rows.length).toBe(ROWS.length);
+    expect(
+      scroller.querySelectorAll('[data-testid="release-row-r1"] td.actions-cell button').length,
+    ).toBe(2);
+
+    expect(splitWords(scroller.querySelector('tbody')!)).toEqual([]);
+    expect(cellContainmentProblems(scroller)).toEqual([]);
+    const box = scroller.getBoundingClientRect();
+    const view = doc.defaultView!;
+    for (const row of rows) {
+      const cell = row.querySelector<HTMLElement>('td.actions-cell')!;
+      expect(view.getComputedStyle(cell).position).toBe('sticky');
+      const actions = cell.getBoundingClientRect();
+      expect(actions.left).toBeGreaterThanOrEqual(box.left - 1);
+      expect(actions.right).toBeLessThanOrEqual(box.right + 1);
+    }
+  });
 
   for (const screen of [1280, 1366, 1440, 1536]) {
     it(`${screen} px: every column is on screen and both actions are inside their cell`, async () => {

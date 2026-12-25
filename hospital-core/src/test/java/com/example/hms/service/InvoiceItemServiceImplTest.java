@@ -780,6 +780,14 @@ class InvoiceItemServiceImplTest {
             "Fait deux fois");
     }
 
+    @Test
+    void aLineAtTheGridPriceShowsTheLatestReasonOfItsQuantity() {
+        InvoiceItem posted = unmarkedLine();
+        service.updateInvoiceItem(posted.getId(), quantityOf(2, "Fait deux fois"), Locale.FRENCH);
+        service.updateInvoiceItem(posted.getId(), quantityOf(3, "Et une troisième"), Locale.FRENCH);
+        assertThat(posted.getOverrideReason()).isEqualTo("Et une troisième");
+    }
+
     /** Review of #1815: the day report reads the line's reason as why its PRICE is what it is. */
     @Test
     void aQuantityReasonNeverReplacesOrPosesAsAPriceReason() {

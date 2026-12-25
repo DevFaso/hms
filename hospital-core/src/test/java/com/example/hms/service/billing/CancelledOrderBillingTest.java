@@ -128,6 +128,26 @@ class CancelledOrderBillingTest {
         return line;
     }
 
+    /** Review of #1829: PostgreSQL's order, which puts the ids from 8 to f last; UUID.compareTo puts them first. */
+    @org.junit.jupiter.api.Test
+    void theInvoicesAreLockedInTheDatabasesOrder() {
+        BillingInvoice last = invoice(InvoiceStatus.DRAFT, "0");
+        last.setId(UUID.fromString("90000000-0000-0000-0000-000000000000"));
+        BillingInvoice first = invoice(InvoiceStatus.DRAFT, "0");
+        first.setId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+        UUID onLast = line(last, BillableOrderType.LAB_ORDER).getId();
+        UUID onFirst = line(first, BillableOrderType.LAB_ORDER).getId();
+        when(items.findLiveLineIdsOfOrder(BillableOrderType.LAB_ORDER.name(), orderId, hospitalId))
+            .thenReturn(List.of(onLast, onFirst));
+        when(invoices.sumItemsByInvoiceId(any())).thenReturn(BigDecimal.ZERO);
+
+        billing.orderWithdrawn(BillableOrderType.LAB_ORDER, orderId, hospitalId);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(invoices);
+        order.verify(invoices).findLockedAtHospital(first.getId(), hospitalId);
+        order.verify(invoices).findLockedAtHospital(last.getId(), hospitalId);
+    }
+
     @ParameterizedTest
     @EnumSource(value = BillableOrderType.class, names = {"LAB_ORDER", "IMAGING_ORDER", "PROCEDURE_ORDER", "TRANSFUSION"})
     void aDraftLineOfACancelledOrderIsTakenOffKeptAndTheTotalComputedAgain(BillableOrderType type) {

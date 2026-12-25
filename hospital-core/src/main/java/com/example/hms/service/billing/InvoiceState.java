@@ -100,6 +100,11 @@ public final class InvoiceState {
         }
     }
 
+    /** Something the state cannot see until it is locked is no longer as shown. */
+    public static void refuseAsChanged() {
+        throw changed();
+    }
+
     private static ConflictException changed() {
         return new ConflictException(MessageUtil.resolve(CHANGED_KEY));
     }
