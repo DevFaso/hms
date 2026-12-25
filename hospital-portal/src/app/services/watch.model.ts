@@ -73,9 +73,10 @@ export interface WatchFinding {
 export type WatchDataCheckName = string;
 /**
  * NOT_RUN, FAILED and OFF all mean that nothing is known of the records: never shown as « nothing found ». OFF is a
- * check of something that is switched off on this server, which is why it is not read.
+ * check of something that is switched off on this server, which is why it is not read. NOTED is what an information
+ * check lists: records that are not wrong, shown with their ids and never counted as wrong.
  */
-export type WatchDataCheckStateName = 'NOT_RUN' | 'FAILED' | 'OFF' | 'CLEAN' | 'FOUND';
+export type WatchDataCheckStateName = 'NOT_RUN' | 'FAILED' | 'OFF' | 'CLEAN' | 'FOUND' | 'NOTED';
 
 /** The records of one hospital that break a rule: ids only. */
 export interface WatchDataCheckHospital {

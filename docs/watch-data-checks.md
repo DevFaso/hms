@@ -35,6 +35,10 @@ One card per agent: the sentence of each check (« what I check »), and what th
 A check lists 50 records at most. When it has more, every count that includes it reads « 50+ », never a bare 50.
 An agent's total counts each record once: an invoice that breaks both billing rules is one wrong record.
 
+An **information** check lists records that are as the product allows and that somebody should still know of. Its
+line reads « for information » (`NOTED`) with the ids; the card never counts them as wrong records, the graph never
+speaks of them, and a card with nothing else to say reads « no wrong record; points worth knowing are listed below ».
+
 A check line says one of: nothing found, wrong records, not run, could not be run, or « not run: what it checks is
 switched off on this server » (`OFF`). `MESSAGE_NOT_SENT` is `OFF` where `app.patient-notifications.enabled` is
 false: nothing is sent there, so every message waits and the check would report the setting, not a wrong record.
@@ -54,6 +58,15 @@ works », with the same rule for « my requests succeed ».
 | `TWO_OPEN_STAYS` | Stays | a patient has one open stay at most at one hospital; of a pair, the one recorded later is reported (by when it was recorded, not by its admission time, which can be typed in the past) | stays recorded in the period, `idx_admissions_created_at_desc` (V91) |
 | `STOCK_BELOW_ZERO` | Pharmacy | a medicine's stock on hand at a pharmacy is not below zero | no period: a stock that went below zero long ago is still wrong and must stay on the page. The stock summaries (one row per medicine and pharmacy) are read whole |
 | `MESSAGE_NOT_SENT` | Patient messages | a message to a patient is not still waiting more than 15 minutes after it was due. Not read where sending is switched off | messages due in the period, `idx_pnd_dispatch` |
+| `BLOOD_UNIT_GIVEN_YET_IN_STOCK` | Blood bank | a bag that was hung at the bedside is not still offered by the stock (on hand, reserved for a request, returned as unused) | transfusions started in the period, index V775 |
+| `DOSE_GIVEN_WITHOUT_GIVER_OR_TIME` | Stays | a dose recorded as given names who gave it and has a time | doses due in the period, `idx_mar_scheduled` |
+| `STAFF_ACTIVE_WITHOUT_ACCESS` | Sign-in | an active staff record does not stand for access taken away for good (assignment inactive, no code left) | no period: every staff record, one row per person and hospital |
+| `TILL_DIFFERENCE_NOT_REVIEWED` | Billing | a till closed with a difference in its last count is reviewed within 48 hours (`app.watch.data-checks.review-due`) | tills closed in the period; no index of its own (see Limits) |
+| `DISPENSED_ABOVE_PRESCRIBED` | Pharmacy | a fill gives no more than it was asked for, and no more than its whole prescription allows (same unit, one unit of margin) | fills recorded in the period, `idx_disp_created_at` |
+| `RESULT_RELEASED_AFTER_REJECTED_QC` | Laboratory | after a rejected control run, no result of that test at that laboratory is released without a recorded override before a run of the same level is accepted; the run is the record named | runs dated in the period, `idx_qc_events_recorded_at`; orders recorded in the period, `idx_lab_orders_created_at_desc` |
+| `ACTIVATION_SMS_SENT_YET_FAILED` | Sign-in | an invitation whose SMS is held as sent does not have a failure as the last word on that SMS, left unresolved | attempts made in the period; one row per invitation and channel |
+| `INVITATION_PAST_ITS_CODE` | Sign-in | **information**: a staff invitation still waiting although its code is dead (48 hours, `app.watch.data-checks.code-life`) | codes sent in the period; no index of its own (see Limits) |
+| `MEDICINE_WITHOUT_STRENGTH` | Pharmacy | **information**: an active medicine of the catalogue records no strength | no period: the catalogue, a list of medicines |
 
 ## Limits
 
@@ -67,12 +80,32 @@ works », with the same rule for « my requests succeed ».
 - A stay recorded more than 14 days ago is not read, for its discharge time or as the second open stay of a pair.
 - A stock lot cannot go below zero: the database refuses it (`chk_sl_remaining_nonneg`). Only the summary is read.
 - Only messages to patients (`patient_notification_deliveries`) are read; the mail outbox and SMS receipts are not.
+- A bag cannot be transfused twice: the database refuses a second transfusion of one bag (`uq_admin_unit`, V134).
+  `BLOOD_UNIT_GIVEN_YET_IN_STOCK` reads the step before. A bag whose transfusion ended and that is still « issued »
+  is not reported.
+- A dose is saved as given without a giver when the account that recorded it has no staff record at that hospital:
+  a finding of `DOSE_GIVEN_WITHOUT_GIVER_OR_TIME` usually points at that account, not at a damaged record. A dose due
+  more than 14 days ago is not read.
+- `STAFF_ACTIVE_WITHOUT_ACCESS` reads the assignment the staff record names, not every assignment of the person; a
+  staff record at another hospital than its assignment's is not compared.
+- `TILL_DIFFERENCE_NOT_REVIEWED` reads only the count of the last closing; a till reopened and closed again balanced
+  is not reported. The till table has no index on the closing time: the check reads the table (one row per cashier,
+  till and day).
+- `DISPENSED_ABOVE_PRESCRIBED` does not add up several fills of one prescription, and does not compare a fill
+  counted in another unit than its order unless the fill records its count in the order's unit.
+- `RESULT_RELEASED_AFTER_REJECTED_QC` knows the test and the laboratory, like the release gate, and not the
+  instrument: a result does not carry it. A run entered afterwards with an earlier time reads as if it had been there
+  when the result was released. Results of orders recorded more than 14 days ago are not looked at.
+- `ACTIVATION_SMS_SENT_YET_FAILED` reads the activation SMS only: not the e-mail, not other messages to staff.
+- `INVITATION_PAST_ITS_CODE` reads staff invitations only, and the assignment table has no index on when a code was
+  sent: the check reads the table (one row per account, role and hospital).
 - With more than one server, only the one that ran the last round shows it; the other says « not run ».
 
 ## Adding a check
 
-Add a constant to `WatchDataCheck` (its agent and its query, ordered by its period then id; and, if it checks
-something a setting can switch off, the name of that setting), its sentence in `fr.json`, `en.json` and `es.json` under
+Add a constant to `WatchDataCheck` (its agent and its query, ordered by its period then id; if it checks
+something a setting can switch off, the name of that setting; `Kind.INFORMATION` if what it lists is not wrong), its
+sentence in `fr.json`, `en.json` and `es.json` under
 `WATCH.DATA_CHECK`, one sound and one broken record in `WatchDataChecksIT`, and a row above. The runner, the API and
 the page need no change.
 `WatchDataCheckGuardTest` refuses a check that writes, selects anything but two ids, has no bound, is not ordered by its period, or has no

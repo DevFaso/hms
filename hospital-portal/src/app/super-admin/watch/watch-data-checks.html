@@ -19,7 +19,7 @@
               <p class="what">{{ check.check | keyLabel: 'WATCH.DATA_CHECK.' }}</p>
               <p class="result">
                 <b>{{ check.state | keyLabel: 'WATCH.DATA.STATE.' }}</b>
-                @if (check.state === 'FOUND') {
+                @if (lists(check)) {
                   : <span data-testid="count">{{ countOf(check) }}</span>
                 }
                 @if (check.ranAt) {
@@ -29,7 +29,7 @@
                   </span>
                 }
               </p>
-              @if (check.state === 'FOUND') {
+              @if (lists(check)) {
                 @for (hospital of check.hospitals; track hospital.hospitalId) {
                   <div class="hospital">
                     <p>

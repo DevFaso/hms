@@ -1264,6 +1264,7 @@
       "PRIVACY": "Only identifiers and counts are shown: no name, no phone number, no typed text.",
       "SUMMARY": {
         "CLEAN": "Every check ran and found nothing.",
+        "CLEAN_NOTED": "No wrong record. Points worth knowing are listed below.",
         "FOUND": "Requests succeed, but a data check found wrong records: {{ count }}.",
         "FOUND_TOO": "A data check found wrong records: {{ count }}.",
         "NOT_RUN": "Checks not run: the state of the data is not known."
@@ -1273,7 +1274,8 @@
         "FAILED": "Could not be run",
         "OFF": "Not run: what it checks is switched off on this server",
         "CLEAN": "Nothing found",
-        "FOUND": "Wrong records"
+        "FOUND": "Wrong records",
+        "NOTED": "For information"
       }
     },
     "DATA_CHECK": {
@@ -1284,7 +1286,16 @@
       "DISCHARGED_BEFORE_ADMITTED": "A stay’s discharge is never before its admission.",
       "TWO_OPEN_STAYS": "A patient never has two open stays at the same facility.",
       "STOCK_BELOW_ZERO": "The stock of a medicine is never below zero.",
-      "MESSAGE_NOT_SENT": "A message to a patient does not stay waiting to be sent more than 15 minutes after it was due."
+      "MESSAGE_NOT_SENT": "A message to a patient does not stay waiting to be sent more than 15 minutes after it was due.",
+      "BLOOD_UNIT_GIVEN_YET_IN_STOCK": "A bag already hung at the bedside is no longer offered by the stock: not on hand, not reserved, not returned.",
+      "DOSE_GIVEN_WITHOUT_GIVER_OR_TIME": "A dose recorded as given says who gave it and at what time.",
+      "STAFF_ACTIVE_WITHOUT_ACCESS": "An active staff record stands for access that has not been taken away.",
+      "TILL_DIFFERENCE_NOT_REVIEWED": "A till closed with a difference is reviewed within 48 hours.",
+      "DISPENSED_ABOVE_PRESCRIBED": "A fill gives no more than was asked for and no more than was prescribed.",
+      "RESULT_RELEASED_AFTER_REJECTED_QC": "After a rejected quality control run, no result of that test is released without a recorded override until a run of the same level is accepted.",
+      "ACTIVATION_SMS_SENT_YET_FAILED": "An activation SMS held as sent does not have, as its last word, a failure nobody dealt with.",
+      "INVITATION_PAST_ITS_CODE": "For information: staff invitations still waiting although their code has expired.",
+      "MEDICINE_WITHOUT_STRENGTH": "For information: active medicines of the catalogue with no strength recorded. The strength check cannot decide anything for them."
     }
   },
   "INTEGRATION_MESSAGES": {

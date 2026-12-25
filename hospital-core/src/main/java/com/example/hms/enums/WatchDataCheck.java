@@ -8,7 +8,15 @@ package com.example.hms.enums;
  * {@link #cap()} records, and is bounded: by {@code :since} (the start of the period read) or, where it says so, by a
  * set that is small by nature. A check bounded by a period reads the latest first, so its cap stops the read through
  * the period's index instead of walking every row. {@code :overdue} is the time before which a message should have
- * left. Nothing is ever corrected. {@code WatchDataCheckGuardTest} holds every check to this.
+ * left, {@code :reviewDue} the time before which a closed till should have been reviewed, {@code :codeExpired} the
+ * time before which an invitation's code was sent for it to be dead now. Nothing is ever corrected.
+ * {@code WatchDataCheckGuardTest} holds every check to this.
+ *
+ * <p>A check that picks one record of a pair ranks the pair by the column its period reads: ranked by another one, a
+ * record written today with a date typed in the past is the earlier of the pair, and the pair is not seen.
+ *
+ * <p>Most checks find wrong records. A few are {@linkplain Kind#INFORMATION information}: records that are as the
+ * product allows, which somebody should still know of. The page never counts those as wrong.
  */
 public enum WatchDataCheck {
 
@@ -98,7 +106,131 @@ public enum WatchDataCheck {
         "FROM PatientNotificationDelivery d WHERE d.status IN (com.example.hms.enums.NotificationDeliveryStatus.PENDING, "
             + "com.example.hms.enums.NotificationDeliveryStatus.RETRYING) "
             + "AND d.nextAttemptAt >= :since AND d.nextAttemptAt < :overdue ORDER BY d.nextAttemptAt DESC, d.id",
-        "d.id, d.hospitalId");
+        "d.id, d.hospitalId"),
+
+    /**
+     * A bag that was hung at the bedside and that the stock still offers: on hand, reserved for a request, or returned
+     * as unused. A bag cannot be given twice: the database refuses a second transfusion of one bag (V134). This reads
+     * the step before, the bag that could be sent to a ward again. A bag being given stays « issued » until its
+     * transfusion ends and is not reported. Transfusions started in the period (V775).
+     */
+    BLOOD_UNIT_GIVEN_YET_IN_STOCK(WatchAgentName.BLOOD_BANK,
+        "FROM TransfusionAdministration t JOIN t.bloodUnit u WHERE t.startedAt >= :since "
+            + "AND u.status IN (com.example.hms.enums.BloodUnitStatus.AVAILABLE, "
+            + "com.example.hms.enums.BloodUnitStatus.CROSSMATCHED, com.example.hms.enums.BloodUnitStatus.RETURNED) "
+            + "ORDER BY t.startedAt DESC, t.id",
+        "t.id, t.hospital.id"),
+
+    /**
+     * A dose recorded as given with nobody named as having given it, or with no time. Doses due in the period, through
+     * the index on when a dose is due. A dose held, refused or missed is not read.
+     */
+    DOSE_GIVEN_WITHOUT_GIVER_OR_TIME(WatchAgentName.STAYS,
+        "FROM MedicationAdministrationRecord m WHERE m.scheduledTime >= :since "
+            + "AND m.status = com.example.hms.enums.MedicationAdministrationStatus.GIVEN "
+            + "AND (m.administeredByStaff IS NULL OR m.administeredAt IS NULL) ORDER BY m.scheduledTime DESC, m.id",
+        "m.id, m.hospital.id"),
+
+    /**
+     * A staff record still active although the access it stands for was taken away for good: its assignment is
+     * inactive and holds no code that could bring it back. An invitation still waiting for its code (inactive, code
+     * kept) is not read: that staff member has simply not started. Reads every staff record whenever it was written:
+     * access taken away long ago with the record left active is as wrong today.
+     */
+    STAFF_ACTIVE_WITHOUT_ACCESS(WatchAgentName.SIGN_IN,
+        "FROM Staff s JOIN s.assignment a WHERE s.active = true AND a.active = false AND a.confirmationCode IS NULL "
+            + "ORDER BY s.id",
+        "s.id, s.hospital.id"),
+
+    /**
+     * A till closed with a difference between what was counted and what its payments say, in the count of its last
+     * closing, and still not reviewed long after ({@code :reviewDue}, 48 hours unless set). A till closed lately waits
+     * for its review as it should and is not read; a reviewed one is not either. Tills closed in the period.
+     */
+    TILL_DIFFERENCE_NOT_REVIEWED(WatchAgentName.BILLING,
+        "FROM CashSession c WHERE c.closedAt >= :since AND c.closedAt < :reviewDue "
+            + "AND c.status = com.example.hms.enums.CashSessionStatus.CLOSED "
+            + "AND EXISTS (SELECT 1 FROM CashSessionCount k WHERE k.sessionId = c.id AND k.closeRound = c.closeRound "
+            + "AND k.difference <> 0) ORDER BY c.closedAt DESC, c.id",
+        "c.id, c.hospitalId"),
+
+    /**
+     * A fill that gives more than it was asked for, or more than its whole prescription allows. The second is compared
+     * only where both are counted in the same unit (the fill's own unit, or its count in the order's unit when the
+     * order is written in packs), and with one unit of margin: a fill may round what is left up to a whole unit. What
+     * several fills give together is not added up. A cancelled fill is not read. Fills recorded in the period.
+     */
+    DISPENSED_ABOVE_PRESCRIBED(WatchAgentName.PHARMACY,
+        "FROM Dispense d JOIN d.pharmacy p JOIN d.prescription x WHERE d.createdAt >= :since "
+            + "AND d.status <> com.example.hms.enums.DispenseStatus.CANCELLED "
+            + "AND (d.quantityDispensed > d.quantityRequested OR (x.quantity IS NOT NULL "
+            + "AND ((d.orderQuantity IS NULL AND d.unit = x.quantityUnit "
+            + "AND d.quantityDispensed >= x.quantity * (1 + x.refillsUsed) + 1) "
+            + "OR (d.orderQuantity IS NOT NULL AND d.orderUnit = x.quantityUnit "
+            + "AND d.orderQuantity >= x.quantity * (1 + x.refillsUsed) + 1)))) ORDER BY d.createdAt DESC, d.id",
+        "d.id, p.hospital.id"),
+
+    /**
+     * A rejected control run after which a result of the same test at the same laboratory was released with no recorded
+     * override, before any accepted run of the same control level. It is the rule the release of a result asks
+     * ({@code LabQcReleaseGate}), read afterwards: the run is the record named. Like the gate, it knows the test and
+     * the laboratory (the performing hospital, else the ordering one) and not the instrument, which a result does not
+     * carry; a culture or a test with an expected answer takes no control and is not read. Only orders recorded in the
+     * period are looked at, through their index. Runs dated in the period.
+     */
+    RESULT_RELEASED_AFTER_REJECTED_QC(WatchAgentName.LAB,
+        "FROM LabQcEvent q WHERE q.recordedAt >= :since AND q.passed = false "
+            + "AND EXISTS (SELECT 1 FROM LabResult r JOIN r.labOrder o JOIN o.labTestDefinition d "
+            + "WHERE d = q.testDefinition AND o.createdAt >= :since "
+            + "AND COALESCE(o.performingHospital.id, o.hospital.id) = q.hospitalId "
+            + "AND d.culture = false AND (d.expectedResult IS NULL OR TRIM(d.expectedResult) = '') "
+            + "AND r.released = true AND r.releasedAt > q.recordedAt AND r.qcOverrideReason IS NULL "
+            + "AND NOT EXISTS (SELECT 1 FROM LabQcEvent n WHERE n.hospitalId = q.hospitalId "
+            + "AND n.testDefinition = q.testDefinition AND n.qcLevel = q.qcLevel AND n.passed = true "
+            + "AND n.recordedAt > q.recordedAt AND n.recordedAt <= r.releasedAt)) ORDER BY q.recordedAt DESC, q.id",
+        "q.id, q.hospitalId"),
+
+    /**
+     * An invitation whose code is held to have left by SMS (the mark that stops it being sent again) while the last
+     * word on that SMS is that it failed, and nobody has dealt with it: the person waits for a code that did not
+     * arrive. An invitation already active, a failure followed by a newer code, and one resolved (code shown at the
+     * desk, account activated) are not read. Attempts made in the period.
+     */
+    ACTIVATION_SMS_SENT_YET_FAILED(WatchAgentName.SIGN_IN,
+        "FROM ActivationDeliveryState s WHERE s.attemptedAt >= :since AND s.channel = 'SMS' AND s.outcome = 'FAILED' "
+            + "AND s.resolvedAt IS NULL AND EXISTS (SELECT 1 FROM UserRoleHospitalAssignment a WHERE a.id = s.assignmentId "
+            + "AND a.active = false AND a.activationSmsAcceptedAt IS NOT NULL "
+            + "AND a.activationSmsAcceptedAt >= a.confirmationSentAt) ORDER BY s.attemptedAt DESC, s.id",
+        "s.id, s.hospitalId"),
+
+    /**
+     * Information: a staff invitation still waiting although its code is dead ({@code :codeExpired}: sent more than 48
+     * hours ago unless set). Nothing is wrong with the record; the person cannot start until a new code is sent.
+     * Patients' invitations are not read: many are never taken up. Codes sent in the period.
+     */
+    INVITATION_PAST_ITS_CODE(WatchAgentName.SIGN_IN, Kind.INFORMATION,
+        "FROM UserRoleHospitalAssignment a JOIN a.role g WHERE a.confirmationSentAt >= :since "
+            + "AND a.confirmationSentAt < :codeExpired AND a.active = false AND a.confirmationCode IS NOT NULL "
+            + "AND a.confirmationVerifiedAt IS NULL AND UPPER(g.code) NOT IN ('PATIENT', 'ROLE_PATIENT') "
+            + "ORDER BY a.confirmationSentAt DESC, a.id",
+        "a.id, a.hospital.id"),
+
+    /**
+     * Information: an active medicine of the catalogue that records no strength. It can be prescribed and given; the
+     * strength check cannot decide anything for it. Reads the whole catalogue, a list of medicines and not of events.
+     */
+    MEDICINE_WITHOUT_STRENGTH(WatchAgentName.PHARMACY, Kind.INFORMATION,
+        "FROM MedicationCatalogItem m WHERE m.active = true AND (m.strength IS NULL OR TRIM(m.strength) = '') "
+            + "ORDER BY m.id",
+        "m.id, m.hospital.id");
+
+    /** What a record found means. */
+    public enum Kind {
+        /** The record breaks a rule: it is wrong. */
+        WRONG,
+        /** The record is as the product allows, and somebody should know of it. Never counted as wrong. */
+        INFORMATION
+    }
 
     /** The most records one check reads in a round. One more is asked for, only to say that there are more. */
     public static final int CAP = 50;
@@ -106,15 +238,25 @@ public enum WatchDataCheck {
     private static final String ROW = "SELECT new com.example.hms.service.watch.WatchDataCheckRow(";
 
     private final WatchAgentName agent;
+    private final Kind kind;
     private final String onlyWhere;
     private final String query;
 
     WatchDataCheck(WatchAgentName agent, String fromAndWhere, String recordAndHospital) {
-        this(agent, null, fromAndWhere, recordAndHospital);
+        this(agent, Kind.WRONG, null, fromAndWhere, recordAndHospital);
+    }
+
+    WatchDataCheck(WatchAgentName agent, Kind kind, String fromAndWhere, String recordAndHospital) {
+        this(agent, kind, null, fromAndWhere, recordAndHospital);
     }
 
     WatchDataCheck(WatchAgentName agent, String onlyWhere, String fromAndWhere, String recordAndHospital) {
+        this(agent, Kind.WRONG, onlyWhere, fromAndWhere, recordAndHospital);
+    }
+
+    WatchDataCheck(WatchAgentName agent, Kind kind, String onlyWhere, String fromAndWhere, String recordAndHospital) {
         this.agent = agent;
+        this.kind = kind;
         this.onlyWhere = onlyWhere;
         this.query = ROW + recordAndHospital + ") " + fromAndWhere;
     }
@@ -122,6 +264,11 @@ public enum WatchDataCheck {
     /** The agent whose card shows it. */
     public WatchAgentName agent() {
         return agent;
+    }
+
+    /** Whether a record found is wrong, or only worth knowing of. */
+    public Kind kind() {
+        return kind;
     }
 
     /**

@@ -95,6 +95,12 @@ public class WatchDataCheckRunner {
         if (check.query().contains(":overdue")) {
             query.setParameter("overdue", now.minus(properties.overdue()));
         }
+        if (check.query().contains(":reviewDue")) {
+            query.setParameter("reviewDue", now.minus(properties.reviewDue()));
+        }
+        if (check.query().contains(":codeExpired")) {
+            query.setParameter("codeExpired", now.minus(properties.codeLife()));
+        }
         return List.copyOf(query.getResultList());
     }
 

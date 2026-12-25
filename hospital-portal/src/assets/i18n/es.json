@@ -1264,6 +1264,7 @@
       "PRIVACY": "Solo se muestran identificadores y cantidades: ningún nombre, ningún número de teléfono, ningún texto escrito.",
       "SUMMARY": {
         "CLEAN": "Todas las verificaciones se ejecutaron y no encontraron nada.",
+        "CLEAN_NOTED": "Ningún registro incorrecto. A continuación se enumeran puntos que conviene conocer.",
         "FOUND": "Las solicitudes funcionan, pero una verificación de datos encontró registros incorrectos: {{ count }}.",
         "FOUND_TOO": "Una verificación de datos encontró registros incorrectos: {{ count }}.",
         "NOT_RUN": "Verificaciones no ejecutadas: no se conoce el estado de los datos."
@@ -1273,7 +1274,8 @@
         "FAILED": "No se pudo ejecutar",
         "OFF": "No ejecutada: lo que verifica está desactivado en este servidor",
         "CLEAN": "Nada encontrado",
-        "FOUND": "Registros incorrectos"
+        "FOUND": "Registros incorrectos",
+        "NOTED": "Para información"
       }
     },
     "DATA_CHECK": {
@@ -1284,7 +1286,16 @@
       "DISCHARGED_BEFORE_ADMITTED": "El alta de una hospitalización nunca es anterior a su ingreso.",
       "TWO_OPEN_STAYS": "Un paciente nunca tiene dos hospitalizaciones abiertas en el mismo establecimiento.",
       "STOCK_BELOW_ZERO": "Las existencias de un medicamento nunca son negativas.",
-      "MESSAGE_NOT_SENT": "Un mensaje a un paciente no queda pendiente de envío más de 15 minutos después de la hora prevista."
+      "MESSAGE_NOT_SENT": "Un mensaje a un paciente no queda pendiente de envío más de 15 minutos después de la hora prevista.",
+      "BLOOD_UNIT_GIVEN_YET_IN_STOCK": "Una bolsa ya colgada junto al paciente deja de estar ofrecida por las existencias: ni disponible, ni reservada, ni devuelta.",
+      "DOSE_GIVEN_WITHOUT_GIVER_OR_TIME": "Una dosis registrada como administrada indica quién la administró y a qué hora.",
+      "STAFF_ACTIVE_WITHOUT_ACCESS": "Una ficha de personal activa corresponde a un acceso que no ha sido retirado.",
+      "TILL_DIFFERENCE_NOT_REVIEWED": "Una caja cerrada con una diferencia se revisa en un plazo de 48 horas.",
+      "DISPENSED_ABOVE_PRESCRIBED": "Una dispensación no supera ni la cantidad solicitada ni la cantidad prescrita.",
+      "RESULT_RELEASED_AFTER_REJECTED_QC": "Tras un control de calidad rechazado, ningún resultado de ese análisis se valida sin una excepción registrada hasta que se acepte un control del mismo nivel.",
+      "ACTIVATION_SMS_SENT_YET_FAILED": "Un SMS de activación considerado como enviado no tiene como último estado un fallo que nadie atendió.",
+      "INVITATION_PAST_ITS_CODE": "Para información: invitaciones del personal aún pendientes aunque su código ha caducado.",
+      "MEDICINE_WITHOUT_STRENGTH": "Para información: medicamentos activos del catálogo sin concentración registrada. El control de la concentración no puede decidir nada para ellos."
     }
   },
   "INTEGRATION_MESSAGES": {
