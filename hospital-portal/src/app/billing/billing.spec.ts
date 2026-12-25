@@ -377,6 +377,117 @@ describe('BillingComponent', () => {
       expect(component.showAdjustmentForm()).toBeFalse();
     });
 
+    it('a line row left open is not found again on the next opening, nor its typed values', () => {
+      component.startEditLine(posted);
+      component.editLineQuantity.set(9);
+      component.closeDetail();
+      component.viewInvoice(draft);
+      expect(component.editingLineId()).toBeNull();
+      component.removeItem(posted);
+      component.viewInvoice(mockInvoice({ id: 'inv-2', status: 'DRAFT' }));
+      expect(component.removingLineId()).toBeNull();
+    });
+
+    it('a line read again under an open row is saved, or removed, with the state it was opened on', () => {
+      const newer = { ...posted, quantity: 4, state: 'line-now' };
+      billingSpy.updateInvoiceItem.and.returnValue(refused(409));
+      component.startEditLine(posted);
+      component.editLineUnitPrice.set(700);
+      component.editLineOverrideReason.set('Tarif');
+      component.saveLine(newer);
+      expect(billingSpy.updateInvoiceItem.calls.mostRecent().args[1].seenState).toBe('seen-line');
+
+      billingSpy.deleteInvoiceItem.and.returnValue(refused(409));
+      component.removeItem(posted);
+      component.removeLineReason.set('Doublon');
+      component.confirmRemoveTariffLine(newer);
+      expect(billingSpy.deleteInvoiceItem.calls.mostRecent().args[1]).toBe('seen-line');
+    });
+
+    it('an edit row and a removal row open on two lines each keep their own line', () => {
+      const other = { ...posted, id: 'line-2', state: 'seen-other' };
+      billingSpy.updateInvoiceItem.and.returnValue(refused(400));
+      component.startEditLine(posted);
+      component.editLineUnitPrice.set(700);
+      component.removeItem(other);
+      component.saveLine(posted);
+      expect(billingSpy.updateInvoiceItem.calls.mostRecent().args[1].seenState).toBe('seen-line');
+      billingSpy.deleteInvoiceItem.and.returnValue(refused(400));
+      component.removeLineReason.set('Doublon');
+      component.confirmRemoveTariffLine(other);
+      expect(billingSpy.deleteInvoiceItem.calls.mostRecent().args[1]).toBe('seen-other');
+    });
+
+    it('a payment recorded reads the invoice and its adjustments again, by itself', () => {
+      const issued = { ...draft, status: 'SENT' as const };
+      const paid = { ...issued, status: 'PARTIALLY_PAID' as const, state: undefined };
+      billingSpy.getInvoice.and.returnValue(of(issued));
+      component.viewInvoice(issued);
+      component.openPayment(issued);
+      component.paymentAmount.set(400);
+      billingSpy.recordPayment.and.returnValue(of(paid));
+      billingSpy.getInvoice.and.returnValue(of({ ...paid, state: 'after-payment' }));
+      billingSpy.listAdjustments.calls.reset();
+      component.recordPayment();
+      expect(component.selectedInvoice()?.state).toBe('after-payment');
+      expect(billingSpy.listAdjustments).toHaveBeenCalledWith('inv-1');
+    });
+
+    it("a line read once the draft was another patient's is neither saved nor removed under this one's name", () => {
+      billingSpy.getInvoice.and.returnValue(of({ ...draft, billedTo: 'awa' }));
+      component.viewInvoice(draft);
+      const theirs = { ...posted, billedTo: 'binta' };
+      component.startEditLine(theirs);
+      component.editLineUnitPrice.set(700);
+      billingSpy.getInvoice.and.returnValue(
+        of({ ...draft, billedTo: 'binta', state: 'state-now' }),
+      );
+      component.saveLine(theirs);
+      expect(billingSpy.updateInvoiceItem).not.toHaveBeenCalled();
+      expect(component.editingLineId()).toBeNull();
+      expect(component.selectedInvoice()?.state).toBe('state-now');
+
+      component.selectedInvoice.set({ ...draft, billedTo: 'awa' });
+      component.removeItem(theirs);
+      component.removeLineReason.set('Doublon');
+      component.confirmRemoveTariffLine(theirs);
+      expect(billingSpy.deleteInvoiceItem).not.toHaveBeenCalled();
+    });
+
+    it('a discount waits for the ledger read after the invoice it is sent with', () => {
+      const ledger = new Subject<InvoiceAdjustmentRow[]>();
+      billingSpy.listAdjustments.and.returnValue(ledger);
+      component.viewInvoice(draft);
+      component.adjustmentAmount.set(500);
+      component.adjustmentReason.set('Geste');
+      component.submitAdjustment();
+      expect(billingSpy.addAdjustment).not.toHaveBeenCalled();
+      ledger.next([]);
+      billingSpy.addAdjustment.and.returnValue(refused(400));
+      component.submitAdjustment();
+      expect(billingSpy.addAdjustment.calls.mostRecent().args[1].seenState).toBe('seen-invoice');
+    });
+
+    it('nothing is added or discounted while the invoice has not been read again after a payment', () => {
+      const late = new Subject<BillingInvoiceResponse>();
+      billingSpy.getInvoice.and.returnValue(late);
+      component.selectedInvoice.set({ ...draft, status: 'PARTIALLY_PAID', state: undefined });
+      component.adjustmentAmount.set(500);
+      component.adjustmentReason.set('Geste');
+      component.submitAdjustment();
+      component.newItemDescription.set('Bande');
+      component.newItemUnitPrice.set(300);
+      component.newItemReason.set('Oubli');
+      component.addItem();
+      expect(billingSpy.addAdjustment).not.toHaveBeenCalled();
+      expect(billingSpy.createInvoiceItem).not.toHaveBeenCalled();
+      expect(toastSpy.info).toHaveBeenCalledTimes(2);
+      late.next({ ...draft, status: 'PARTIALLY_PAID', state: 'read-now' });
+      billingSpy.addAdjustment.and.returnValue(refused(400));
+      component.submitAdjustment();
+      expect(billingSpy.addAdjustment.calls.mostRecent().args[1].seenState).toBe('read-now');
+    });
+
     it('a line nothing marks says its reason, not that its quantity changed', () => {
       const old = { ...posted, priceSource: 'TARIFF' as const, tariffUnitPrice: 500 };
       expect(component.lineReasonKey(old)).toBe('BILLING.LINE_REASON_VALUE');
@@ -2111,6 +2222,10 @@ describe('BillingComponent', () => {
     });
 
     it('a credit note names its line and may leave the amount to the server', () => {
+      // The panel's readings, answered: the invoice, then its ledger.
+      const shown = component.selectedInvoice()!;
+      billingSpy.getInvoice.and.returnValue(of(shown));
+      component.viewInvoice(shown);
       billingSpy.addAdjustment.and.returnValue(
         of(mockInvoice({ totalAmount: 500, balanceDue: 500 })),
       );

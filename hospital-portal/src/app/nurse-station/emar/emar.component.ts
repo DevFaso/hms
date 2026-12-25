@@ -33,6 +33,13 @@ import { CdsCard } from '../../shared/cds-card/cds-card.model';
 import { MedicationRoutePipe } from '../../shared/pipes/medication-route.pipe';
 import { isServerTimeToday } from '../../shared/date-utils';
 import {
+  StrengthConflictAckComponent,
+  StrengthConflictAnswer,
+  strengthConflictFields,
+  strengthConflictGap,
+  strengthConflictRefusal,
+} from '../strength-conflict-ack/strength-conflict-ack.component';
+import {
   ControlledDoseWaste,
   WitnessPickerComponent,
   wasteBlocksDose,
@@ -105,6 +112,7 @@ const FIVE_RIGHTS_LABEL_KEYS: Record<FiveRightsCheck, string> = {
     CdsCardListComponent,
     MedicationRoutePipe,
     WitnessPickerComponent,
+    StrengthConflictAckComponent,
     ReasonDialogComponent,
     MarDoseHistoryComponent,
     AllergyHoldDialogComponent,
@@ -222,12 +230,43 @@ export class EmarComponent implements OnInit, OnDestroy {
   /** QA D922: a controlled drug is given only with a witness. */
   protected readonly needsWitness = computed(() => !!this.activeTask()?.controlledSubstance);
 
+  /** What the nurse typed under the strength warning of the open dose. */
+  protected readonly strengthAnswer = signal<StrengthConflictAnswer | null>(null);
+  /**
+   * The order's name and its catalogue item state two strengths: what the list said of the dose, or
+   * what the bedside check has answered since (the order may have been corrected, or changed).
+   */
+  protected readonly strengthConflict = computed(() => {
+    const task = this.activeTask();
+    if (!task) return null;
+    // The bedside check's answer when a check was made, a conflict or none: it is the later reading.
+    const source = this.verification() ?? task;
+    const refused = this.strengthRefusal();
+    if (!source.strengthConflict && !refused) return null;
+    return {
+      strengthConflict: true,
+      controlledSubstance: !!task.controlledSubstance,
+      strengthInName: source.strengthConflict ? (source.strengthInName ?? null) : null,
+      strengthOfCatalogItem: source.strengthConflict
+        ? (source.strengthOfCatalogItem ?? null)
+        : null,
+      refused,
+    };
+  });
+  /** The server refused the open dose for a conflict the screen had not shown: its own words. */
+  protected readonly strengthRefusal = signal<string | null>(null);
+  /** Why the strength conflict holds a GIVEN dose, as a SUBMIT_GUARD key; null when it does not. */
+  protected readonly strengthGap = computed(() =>
+    strengthConflictGap(this.strengthConflict(), this.strengthAnswer()),
+  );
+
   protected readonly canAdminister = computed(() => {
     if (!this.canDocumentCare()) return false;
     if (this.blockedPendingPharmacist()) return false;
     if (this.needsWitness() && (!this.witnessUserId() || !this.witnessConfirmed())) return false;
     // A quantity field that is not a number is never sent as "nothing stated".
     if (this.needsWitness() && wasteBlocksDose(this.doseWaste())) return false;
+    if (this.strengthGap()) return false;
     const v = this.verification();
     if (!v) return false;
     if (v.allPassed) return true;
@@ -245,7 +284,9 @@ export class EmarComponent implements OnInit, OnDestroy {
     const v = this.verification();
     // QA D1256 class (round 27): the witness and the five-rights check (or its
     // override reason) are said together, not one per press.
+    const strength = this.strengthGap();
     return joinReasons([
+      !!strength && this.translate.instant('SUBMIT_GUARD.' + strength),
       this.needsWitness() &&
         !this.witnessUserId() &&
         this.translate.instant('SUBMIT_GUARD.WITNESS'),
@@ -340,6 +381,8 @@ export class EmarComponent implements OnInit, OnDestroy {
     this.witnessUserId.set(null);
     this.witnessConfirmed.set(false);
     this.doseWaste.set(null);
+    this.strengthAnswer.set(null);
+    this.strengthRefusal.set(null);
     this.verification.set(null);
     this.scannerError.set(null);
     this.stopScanner();
@@ -472,6 +515,12 @@ export class EmarComponent implements OnInit, OnDestroy {
       payload.overrideReason = this.overrideReason().trim();
     }
     if (status !== 'GIVEN') payload.note = holdReason;
+    if (status === 'GIVEN') {
+      Object.assign(
+        payload,
+        strengthConflictFields(this.strengthConflict(), this.strengthAnswer()),
+      );
+    }
     const witness = this.witnessUserId();
     if (status === 'GIVEN' && this.needsWitness() && witness) {
       payload.witnessUserId = witness;
@@ -605,6 +654,10 @@ export class EmarComponent implements OnInit, OnDestroy {
           }
           this.earlyDose.set(null);
           if (this.closeOnOrderChange(err)) return;
+          // The order's strengths conflict and the screen did not ask (or asked less): the two fields
+          // are shown at once, with the server's words.
+          const strength = strengthConflictRefusal(err);
+          if (strength) this.strengthRefusal.set(strength);
           // QA D233: a five-rights refusal carries its reason; show it.
           this.toast.error(
             this.serverReason(err) ?? this.translate.instant('EMAR.TOAST.ADMINISTER_FAILED'),

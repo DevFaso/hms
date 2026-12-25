@@ -2735,6 +2735,7 @@
       "ADMISSION_BED_RELEASED": "Lit {{bed}} libéré de l’hospitalisation {{admission}}",
       "PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED": "Revue de dose pédiatrique enregistrée",
       "PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED": "Dosage indiqué par le nom et par l’article du catalogue mis en accord",
+      "MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT": "Dose administrée malgré un écart de dosage entre le nom et l’article du catalogue",
       "PAYMENT_EVENT": "{{what}} : paiement {{payment}} sur la facture {{invoice}}",
       "STATUS_WAS": "{{what}} (était {{previous}})",
       "PLATFORM_SERVICE_UPDATED": "Service de plateforme modifié : {{details}}",
@@ -3490,6 +3491,7 @@
     "INSURER_WITHOUT_PLAN_DRAFT": "Pour partager la facture, choisissez une formule dans la couverture du patient avant de l’émettre.",
     "ADDED_LINE_REASON_VALUE": "Ligne ajoutée à la main — motif : {{ reason }}",
     "LINE_REASON_VALUE": "Motif : {{ reason }}",
+    "STILL_READING": "La facture est encore en cours de lecture. Réessayez dans un instant.",
     "CHANGED_MEANWHILE": "Cette facture a changé depuis son affichage. Elle est montrée telle qu’elle est maintenant : vérifiez ses lignes et son total, puis recommencez.",
     "CHANGE_REASON": "Quantité modifiée — motif",
     "QUANTITY_REASON_REQUIRED": "Indiquez pourquoi la quantité de cet acte est modifiée.",
@@ -6813,6 +6815,15 @@
     "NOT_YET_DUE": "Pas encore due",
     "COURSE_ENDED": "Traitement terminé",
     "CONTROLLED_SUBSTANCE": "Stupéfiant",
+    "STRENGTH_CONFLICT": {
+      "TITLE": "Dosage à confirmer",
+      "BODY": "Le nom de cette prescription indique {{named}}, son article du catalogue {{item}}. Contactez le prescripteur ou le pharmacien.",
+      "CONTROLLED": "C’est un médicament contrôlé : contactez le prescripteur ou le pharmacien avant de l’administrer.",
+      "TO_GIVE": "Pour enregistrer cette dose comme administrée maintenant, indiquez le dosage réellement administré et le motif. Le prescripteur est informé.",
+      "GIVEN_LABEL": "Dosage réellement administré (par exemple 500 mg)",
+      "REASON_LABEL": "Motif",
+      "FLAG": "Dosage : nom {{named}}, article {{item}}"
+    },
     "WITNESS": {
       "LABEL": "Témoin (second soignant)",
       "CHOOSE": "Choisir le témoin",
@@ -9000,6 +9011,7 @@
         "PRESCRIPTION_SIGN_REAUTHENTICATION": "Réauthentification pour signer une ordonnance de stupéfiant",
         "PRESCRIPTION_PEDIATRIC_DOSE_REVIEWED": "Revue de dose pédiatrique enregistrée",
         "PRESCRIPTION_STRENGTH_CONFLICT_RESOLVED": "Conflit de dosage entre le nom et l’article du catalogue résolu",
+        "MEDICATION_ADMINISTERED_DESPITE_STRENGTH_CONFLICT": "Dose administrée malgré un écart de dosage",
         "ADMISSION_BED_RELEASED": "Lit d’hospitalisation libéré",
         "MAR_ALLERGY_ACKNOWLEDGED": "Conflit allergique franchi lors d’une administration",
         "DISPENSE_ALLERGY_ACKNOWLEDGED": "Conflit allergique franchi à la pharmacie",
@@ -9628,6 +9640,7 @@
         "MEDICAL_HISTORY": "Antécédents médicaux",
         "MEDICATION_CATALOG": "Catalogue des médicaments",
         "MEDICATION_HISTORY": "Historique médicamenteux",
+        "MEDICATION_ADMINISTRATION": "Administration de médicament",
         "MICRO_CULTURE": "Mise en culture",
         "MLLP": "Émetteur HL7",
         "MORTALITY": "Déclaration de décès",
@@ -16370,6 +16383,7 @@
     "PATIENT_SCAN_PLACEHOLDER": "Bracelet",
     "PHARMACIST_BLOCKED_BODY": "Cette dose ne peut pas être enregistrée comme administrée tant qu’un pharmacien n’a pas vérifié la prescription. Suspendez la dose et contactez la pharmacie — « Suspendue », « Refusée » et « Manquée » restent enregistrables.",
     "PHARMACIST_BLOCKED_TITLE": "En attente de vérification pharmacien",
+    "PHARMACIST_BLOCKED_STRENGTH": "Un pharmacien ne peut pas vérifier cette prescription tant que son nom et son article du catalogue indiquent deux dosages. Demandez d’abord au prescripteur de corriger la prescription ; d’ici là, enregistrez la dose comme suspendue.",
     "PHARMACIST_PENDING_CHIP": "Attente pharmacie",
     "ALLERGY_ADVISORY_CHIP": "Alerte allergie",
     "ALLERGY_ADVISORY_TITLE": "Réaction croisée possible avec une allergie documentée",
@@ -17107,7 +17121,9 @@
     "WITNESS_QUANTITY": "la quantité prélevée ou jetée n’est pas un nombre",
     "WITNESS_EXCEEDS": "la quantité jetée dépasse la quantité prélevée",
     "REASON": "Indiquez le motif.",
-    "WITNESS": "Choisissez le témoin (un second soignant de cet établissement)."
+    "WITNESS": "Choisissez le témoin (un second soignant de cet établissement).",
+    "STRENGTH_GIVEN": "Indiquez le dosage réellement administré sous la forme d’une quantité et de son unité, par exemple 500 mg.",
+    "STRENGTH_REASON": "Indiquez le motif de l’administration malgré l’écart de dosage (au moins 10 caractères)."
   },
   "INLINE_FORM": {
     "DISCARD_ASK": "Abandonner le texte saisi ?",
@@ -17139,7 +17155,9 @@
     "REASON": "Motif :",
     "OVERRIDE": "Motif de la dérogation aux cinq vérifications :",
     "BY": "par {{name}}",
-    "WITNESS": "Témoin :"
+    "WITNESS": "Témoin :",
+    "STRENGTH_CONFLICT": "Écart de dosage",
+    "NOTE": "Note :"
   },
   "ORDER_REVIEW": {
     "TITLE": "Prescriptions à revoir après un décès contesté",
