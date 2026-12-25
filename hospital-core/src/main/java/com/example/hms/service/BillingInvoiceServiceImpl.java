@@ -1230,10 +1230,13 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             throw new BusinessException("billing.invoice.cancelledLocked");
         }
         // RT-H: issued, cancelled or edited as the cashier saw it, or not at all.
-        com.example.hms.service.billing.InvoiceState.requireSeen(dto.getSeenState(), () -> stateOf(invoice));
-        // The insurer's part the screen showed; null when no screen is named.
+        // The insurer's part is computed once: compared with the screen here, and with what the coverage's lock gives below.
+        // Computed again, another invoice issued in between would pass for what the screen showed.
+        BigDecimal insurerPart = dto.getSeenState() == null ? null : insurerPartOf(invoice);
+        com.example.hms.service.billing.InvoiceState.requireSeen(dto.getSeenState(), () ->
+            com.example.hms.service.billing.InvoiceState.of(invoice, insurerPart, standingAdjustmentsOf(invoice)));
         java.util.Optional<BigDecimal> shownInsurerPart = dto.getSeenState() == null ? java.util.Optional.empty()
-            : java.util.Optional.of(nz(insurerPartOf(invoice)));
+            : java.util.Optional.of(nz(insurerPart));
         LocalDate shownDate = invoice.getInvoiceDate();
         String shownBilledTo = com.example.hms.service.billing.InvoiceState.billedTo(invoice);
         UUID hospitalId = invoice.getHospital().getId();

@@ -153,15 +153,19 @@ function sameAsShown(shown: BillingInvoiceResponse, now: BillingInvoiceResponse)
     Number(shown.totalAmount ?? 0) === Number(now.totalAmount ?? 0) &&
     Number(shown.amountPaid ?? 0) === Number(now.amountPaid ?? 0) &&
     (shown.patientId ?? null) === (now.patientId ?? null) &&
+    (shown.encounterCode ?? null) === (now.encounterCode ?? null) &&
     shown.invoiceDate === now.invoiceDate &&
     shown.dueDate === now.dueDate
   );
 }
 
-/** Whether two readings of one invoice bill two patients, or two visits. A row of the list only knows the patient. */
+/** Whether two readings of one invoice bill two patients, or two visits. A row of the list has no billedTo: both are compared. */
 function billedToAnother(shown: BillingInvoiceResponse, now: BillingInvoiceResponse): boolean {
   if (shown.billedTo && now.billedTo) return shown.billedTo !== now.billedTo;
-  return !!shown.patientId && !!now.patientId && shown.patientId !== now.patientId;
+  return (
+    (shown.patientId ?? null) !== (now.patientId ?? null) ||
+    (shown.encounterCode ?? null) !== (now.encounterCode ?? null)
+  );
 }
 
 @Component({
@@ -712,7 +716,8 @@ export class BillingComponent implements OnInit {
 
   toggleAdjustmentForm(inv: BillingInvoiceResponse): void {
     if (this.showAdjustmentForm()) {
-      this.showAdjustmentForm.set(false);
+      // Emptied too: opened again after another reading, it would carry what was decided before it.
+      this.resetAdjustment();
       return;
     }
     // Opened once the invoice and its ledger are on screen, never before.
@@ -1561,11 +1566,14 @@ export class BillingComponent implements OnInit {
     this.itemsRead?.unsubscribe();
     this.itemsLoading.set(true);
     this.orderRemovals.set([]);
-    this.itemsRead = this.billingService.getCancelledOrderRemovals(invoiceId).subscribe({
+    // One parent for the two reads: hung on one of them, the other would be cancelled when that one ends.
+    this.itemsRead = new Subscription();
+    const removalsRead = this.billingService.getCancelledOrderRemovals(invoiceId).subscribe({
       next: (rows) => this.orderRemovals.set(rows ?? []),
       error: () => this.orderRemovals.set([]),
     });
-    const lines$ = this.billingService.getInvoiceItems(invoiceId).subscribe({
+    this.itemsRead.add(removalsRead);
+    const linesRead = this.billingService.getInvoiceItems(invoiceId).subscribe({
       next: (lines) => {
         this.items.set(lines ?? []);
         this.itemsLoading.set(false);
@@ -1577,7 +1585,7 @@ export class BillingComponent implements OnInit {
         this.toast.error(this.translate.instant('BILLING.ITEMS_LOAD_FAILED'));
       },
     });
-    this.itemsRead.add(lines$);
+    this.itemsRead.add(linesRead);
   }
 
   /** PR 10 review (QA D2703): why a line is typed by hand on a visit's invoice. */

@@ -4284,6 +4284,27 @@ class BillingInvoiceServiceImplTest {
             () -> billingInvoiceService.updateInvoice(id, issue, Locale.FRENCH));
     }
 
+    /** Another invoice uses up the ceiling after the screen's split was checked: a second preview would pass for it. */
+    @Test
+    void theSplitShownIsComputedOnce() {
+        BillingInvoice invoice = draftSplit("5600", "1000");
+        com.example.hms.service.billing.InvoiceCoverageService coverage =
+            mock(com.example.hms.service.billing.InvoiceCoverageService.class);
+        when(coverage.previewForDraft(any())).thenReturn(
+            Optional.of(new com.example.hms.service.billing.CoverageCalculator.Result(List.of(), new BigDecimal("5600"))),
+            Optional.of(new com.example.hms.service.billing.CoverageCalculator.Result(List.of(), new BigDecimal("1000"))));
+        when(coverage.applyAtIssue(eq(invoice), any())).thenAnswer(call -> {
+            invoice.setPayerShareTotal(new BigDecimal("1000"));
+            return invoice.getPayerShareTotal();
+        });
+        billingInvoiceService.setCoverageService(coverage);
+        BillingInvoiceRequestDTO issue = issueAsShown(invoice, "5600").build();
+        UUID id = invoice.getId();
+
+        assertThrows(com.example.hms.exception.ConflictException.class,
+            () -> billingInvoiceService.updateInvoice(id, issue, Locale.FRENCH));
+    }
+
     @Test
     void anInvoiceIsIssuedWithTheSplitShown_andWithTheOneItsOwnNewDateGives() {
         BillingInvoice same = draftSplit("5600", "5600.00");

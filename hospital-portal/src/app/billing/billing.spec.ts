@@ -585,6 +585,54 @@ describe('BillingComponent', () => {
       expect(component.showAdjustmentForm()).toBeFalse();
     });
 
+    it('a discount form closed and opened again after another reading starts empty', () => {
+      const issued = { ...draft, status: 'SENT' as const };
+      billingSpy.getInvoice.and.returnValue(of(issued));
+      component.viewInvoice(issued);
+      component.toggleAdjustmentForm(issued);
+      component.adjustmentAmount.set(500);
+      component.adjustmentReason.set('Geste');
+      component.toggleAdjustmentForm(issued);
+      const after = { ...issued, state: 'another-discount' };
+      billingSpy.getInvoice.and.returnValue(of(after));
+      component['readDetail'](issued.id);
+      component.toggleAdjustmentForm(after);
+      expect(component.showAdjustmentForm()).toBeTrue();
+      expect(component.adjustmentAmount()).toBeNull();
+      expect(component.adjustmentReason()).toBe('');
+      component.submitAdjustment();
+      expect(billingSpy.addAdjustment).not.toHaveBeenCalled();
+    });
+
+    it('a draft moved to another visit of the same patient closes a row opened from the list', () => {
+      const late = new Subject<BillingInvoiceResponse>();
+      billingSpy.getInvoice.and.returnValue(late);
+      component.closeDetail();
+      const row = { ...draft, state: undefined, patientId: 'awa', encounterCode: 'ENC-1' };
+      component.viewInvoice(row);
+      component.startEditLine(posted);
+      const moved = { ...row, billedTo: 'awa-2', encounterCode: 'ENC-2', state: 'now' };
+      late.next(moved);
+      expect(component.editingLineId()).toBeNull();
+      component.closeDetail();
+      billingSpy.getInvoice.and.returnValue(of(moved));
+      component.openEdit(row);
+      expect(component.showModal()).withContext('nor does its edit form open').toBeFalse();
+    });
+
+    it('the lines still arrive when the cancelled-order list answers first', () => {
+      const lines = new Subject<InvoiceItemResponse[]>();
+      billingSpy.getInvoice.and.returnValue(of(draft));
+      billingSpy.getCancelledOrderRemovals.and.returnValue(of([]));
+      billingSpy.getInvoiceItems.and.returnValue(lines);
+      component.viewInvoice(draft);
+      expect(component.itemsLoading()).toBeTrue();
+      lines.next([posted]);
+      lines.complete();
+      expect(component.items().map((line) => line.id)).toEqual(['line-1']);
+      expect(component.itemsLoading()).toBeFalse();
+    });
+
     it('the discount form opens once the ledger is on screen, and says when it cannot be read', () => {
       const issued = { ...draft, status: 'SENT' as const };
       billingSpy.getInvoice.and.returnValue(of(issued));
