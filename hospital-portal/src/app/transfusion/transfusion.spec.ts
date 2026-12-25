@@ -954,6 +954,8 @@ describe('TransfusionComponent: a transfusion in progress (QA CX-008)', () => {
 
     component.hangForm.verifiedByUserId = 'user-2';
     // QA D4141: the colleague named confirms with their own factor (transfusion-r81.spec.ts).
+    component.hangForm.verificationMethod = 'WRISTBAND_READ';
+    component.hangForm.identityConfirmed = true;
     component.hangForm.verifierSecret = 'Her-Own-Password-1';
     component.submitHang();
     expect(txSpy.startAdministration).toHaveBeenCalledWith(

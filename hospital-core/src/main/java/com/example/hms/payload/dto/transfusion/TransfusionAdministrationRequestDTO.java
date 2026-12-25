@@ -1,5 +1,11 @@
 package com.example.hms.payload.dto.transfusion;
 
+import com.example.hms.payload.dto.VitalSignLimits;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -48,8 +54,56 @@ public class TransfusionAdministrationRequestDTO {
     @Size(max = 256)
     private String verifierSecret;
 
+    /**
+     * QA r117: how the patient's identity was checked at the bedside, chosen by the person hanging the unit
+     * (never prefilled): one of {@link #IDENTITY_METHODS}. Required, with {@link #identityConfirmed}.
+     */
+    @NotBlank
     @Size(max = 60)
     private String verificationMethod;
+
+    /** QA r117: the person hanging the unit states that patient and unit were compared at the bedside. */
+    private Boolean identityConfirmed;
+
+    /**
+     * QA r117: the vital signs taken before the unit is started. Optional: a missing set is recorded as missing
+     * and shown on the transfusion, it never refuses the start (warned and escalated, never blocking). A value
+     * typed is held to the plausibility bounds every vitals form uses ({@link VitalSignLimits}).
+     */
+    @DecimalMin(value = VitalSignLimits.TEMPERATURE_MIN_C, message = "{vitals.temperature.range}")
+    @DecimalMax(value = VitalSignLimits.TEMPERATURE_MAX_C, message = "{vitals.temperature.range}")
+    private java.math.BigDecimal baselineTemperatureCelsius;
+
+    @Min(VitalSignLimits.HEART_RATE_MIN)
+    @Max(VitalSignLimits.HEART_RATE_MAX)
+    private Integer baselineHeartRateBpm;
+
+    @Min(VitalSignLimits.SYSTOLIC_MIN)
+    @Max(VitalSignLimits.SYSTOLIC_MAX)
+    private Integer baselineSystolicBpMmHg;
+
+    @Min(VitalSignLimits.DIASTOLIC_MIN)
+    @Max(VitalSignLimits.DIASTOLIC_MAX)
+    private Integer baselineDiastolicBpMmHg;
+
+    @Min(VitalSignLimits.RESPIRATORY_RATE_MIN)
+    @Max(VitalSignLimits.RESPIRATORY_RATE_MAX)
+    private Integer baselineRespiratoryRateBpm;
+
+    @Min(VitalSignLimits.SPO2_MIN)
+    @Max(VitalSignLimits.SPO2_MAX)
+    private Integer baselineSpo2Percent;
+
+    @com.example.hms.validation.ReportedOn("baselineDiastolicBpMmHg")
+    @jakarta.validation.constraints.AssertTrue(message = "{vitals.bloodPressure.invalid}")
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public boolean isBloodPressureOrdered() {
+        return VitalSignLimits.bloodPressureOrdered(baselineSystolicBpMmHg, baselineDiastolicBpMmHg);
+    }
+
+    /** The bedside identity checks a hang can declare. */
+    public static final java.util.Set<String> IDENTITY_METHODS =
+        java.util.Set.of("WRISTBAND_SCAN", "WRISTBAND_READ", "STATED_IDENTITY");
 
     @Size(max = 1000)
     private String notes;

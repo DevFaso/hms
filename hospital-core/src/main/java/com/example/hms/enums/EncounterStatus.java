@@ -36,6 +36,20 @@ public enum EncounterStatus {
     public static final Set<EncounterStatus> ENDED_UNSEEN = Collections.unmodifiableSet(
         EnumSet.of(CANCELLED, LEFT_WITHOUT_BEING_SEEN));
 
+    /**
+     * The patient is here and nobody has started the consultation: arrived, in triage, or triaged
+     * and waiting for the doctor. The reception board shows these three as « Arrivé » and counts
+     * the wait on them; every "how long has this patient been waiting" figure reads this set, so
+     * the screens agree (QA r117: the doctor's « waiting > 30 min » tile read IN_PROGRESS, the
+     * one status in which nobody waits any more, and showed 0).
+     */
+    public static final Set<EncounterStatus> WAITING_FOR_CARE = Collections.unmodifiableSet(
+        EnumSet.of(ARRIVED, TRIAGE, WAITING_FOR_PHYSICIAN));
+
+    public boolean isWaitingForCare() {
+        return WAITING_FOR_CARE.contains(this);
+    }
+
     public boolean isClosed() {
         return CLOSED.contains(this);
     }

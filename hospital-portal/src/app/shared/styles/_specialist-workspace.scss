@@ -1,3 +1,4 @@
+@use './desktop-fit';
 @mixin workspace {
   .data-table .action-group {
     gap: 6px;
@@ -231,7 +232,7 @@
     background: white;
     box-shadow: 0 3px 15px #17334804;
     table {
-      min-width: 850px;
+      @include desktop-fit.scroll-floor(850px);
       width: 100%;
       border-collapse: collapse;
     }

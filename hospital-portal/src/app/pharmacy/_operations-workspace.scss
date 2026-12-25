@@ -1,3 +1,4 @@
+@use '../shared/styles/desktop-fit';
 // Shared presentation only. Clinical, financial and tenancy rules stay in each module.
 @mixin workspace {
   .tx-type.tx-in,
@@ -398,7 +399,7 @@
   /* QA D2462 (r64): a 1024 laptop leaves ~714 px beside the sidebar. Tighter
      page and card padding, and slimmer row buttons, keep every work-queue
      column (Prescripteur, Statut) out from under the sticky actions. */
-  @media (max-width: 1279px) {
+  @include desktop-fit.compact {
     .page-container,
     .drug-interactions-container,
     .claims,
