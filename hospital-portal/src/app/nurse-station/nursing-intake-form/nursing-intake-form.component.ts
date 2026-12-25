@@ -217,7 +217,11 @@ export class NursingIntakeFormComponent {
         .listAllergies(patientId, hospitalId || undefined)
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
-          next: (res) => this.documentedAllergies.set(res.items.filter((a) => a.active !== false)),
+          // QA r117 (RT-N): a refuted or entered-in-error row is not a documented allergy.
+          next: (res) =>
+            this.documentedAllergies.set(
+              res.items.filter((a) => a.active !== false && a.countsAsCurrent !== false),
+            ),
           error: () => this.documentedAllergies.set([]),
         }),
     );

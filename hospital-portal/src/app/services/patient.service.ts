@@ -227,6 +227,11 @@ export interface PatientAllergy {
   lastOccurrenceDate?: string;
   recordedDate?: string;
   active?: boolean;
+  /**
+   * QA r117 (RT-N): false when the row is history only (deactivated, refuted or
+   * entered in error). The server decides; a list of current allergies reads this.
+   */
+  countsAsCurrent?: boolean;
   /** QA D1242: why and when the entry was deactivated (kept, shown on the inactive row). */
   deactivationReason?: string | null;
   deactivatedAt?: string | null;
@@ -354,6 +359,10 @@ export interface ChartUpdateRequest {
 export interface TimelineEntryMetadata {
   /** QA D1423: on an ALLERGY entry, false when the allergy was deactivated. */
   active?: boolean;
+  /** QA r117 (RT-N): on an ALLERGY entry, false when it is refuted or entered in error too. */
+  countsAsCurrent?: boolean;
+  /** On an ALLERGY entry, its verification status. */
+  verificationStatus?: string;
   /** Hospital the row belongs to — present on local rows too, not just foreign ones. */
   sourceHospitalName?: string;
   sourceHospitalId?: string;

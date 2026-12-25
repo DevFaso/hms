@@ -2,7 +2,6 @@ package com.example.hms.service.pharmacy;
 
 import com.example.hms.enums.AllergyReviewDecision;
 import com.example.hms.enums.AllergySeverity;
-import com.example.hms.enums.AllergyVerificationStatus;
 import com.example.hms.model.PatientAllergy;
 import com.example.hms.model.Prescription;
 import com.example.hms.repository.PatientAllergyRepository;
@@ -60,9 +59,7 @@ public class PrescriptionAllergyNotice {
             return new KnownAllergies(List.of(), false);
         }
         List<String> labels = allergyRepository.findVisibleAt(patientId, hospitalId).stream()
-            .filter(PatientAllergy::isActive)
-            .filter(a -> a.getVerificationStatus() != AllergyVerificationStatus.REFUTED
-                && a.getVerificationStatus() != AllergyVerificationStatus.ENTERED_IN_ERROR)
+            .filter(PatientAllergy::countsAsCurrent)
             .map(a -> label(a, locale))
             .filter(label -> label != null && !label.isBlank())
             .distinct()

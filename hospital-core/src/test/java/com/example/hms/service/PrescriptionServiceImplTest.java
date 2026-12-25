@@ -2140,6 +2140,42 @@ class PrescriptionServiceImplTest {
         assertThat(result).isSameAs(responseDTO);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.EnumSource(value = com.example.hms.enums.AllergyVerificationStatus.class,
+        names = {"REFUTED", "ENTERED_IN_ERROR"})
+    @org.junit.jupiter.api.DisplayName("QA r117 RT-N: a refuted or entered-in-error allergy does not stop the order")
+    void createPrescriptionWithAnAllergyThatIsNotCurrentSkipsCheck(com.example.hms.enums.AllergyVerificationStatus status) {
+        PrescriptionRequestDTO request = buildRequest();
+        UserRoleHospitalAssignment encounterAssignment = new UserRoleHospitalAssignment();
+        encounterAssignment.setId(UUID.randomUUID());
+        encounterAssignment.setHospital(encounter.getHospital());
+        encounter.setAssignment(encounterAssignment);
+
+        UUID currentUser = staff.getUser().getId();
+        Prescription mappedEntity = mappedOrder();
+        PrescriptionResponseDTO responseDTO = PrescriptionResponseDTO.builder().id(UUID.randomUUID()).build();
+
+        PatientAllergy allergy = new PatientAllergy();
+        allergy.setActive(true); // still active: only the verification says it is not the patient's
+        allergy.setVerificationStatus(status);
+        allergy.setAllergenDisplay("Ibuprofen");
+        allergy.setSeverity(com.example.hms.enums.AllergySeverity.SEVERE);
+
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(encounterRepository.findById(encounterId)).thenReturn(Optional.of(encounter));
+        when(authService.getCurrentUserId()).thenReturn(currentUser);
+        when(roleValidator.canCreatePrescription(currentUser, hospitalId)).thenReturn(true);
+        when(patientAllergyRepository.findByPatient_Id(patientId))
+            .thenReturn(List.of(allergy));
+        when(prescriptionMapper.toEntity(request, patient, staff, encounter)).thenReturn(mappedEntity);
+        when(prescriptionRepository.save(mappedEntity)).thenReturn(mappedEntity);
+        when(prescriptionMapper.toResponseDTO(mappedEntity)).thenReturn(responseDTO);
+
+        PrescriptionResponseDTO result = prescriptionService.createPrescription(request, Locale.ENGLISH);
+        assertThat(result).isSameAs(responseDTO);
+    }
+
     @Test
     void createPrescriptionWithNonMatchingAllergenProceeds() {
         PrescriptionRequestDTO request = buildRequest();

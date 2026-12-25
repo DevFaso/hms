@@ -156,6 +156,29 @@ describe('PatientChartComponent — allergy actions (QA D527)', () => {
     expect(el.querySelector('[data-testid="allergy-deactivation-al-hosp-b"]')).toBeNull();
   });
 
+  it('QA r117 RT-N: an entered-in-error allergy reads as history, not as Active', () => {
+    const voided = {
+      ...allergy(HOSPITAL_A),
+      active: true,
+      countsAsCurrent: false,
+      verificationStatus: 'ENTERED_IN_ERROR',
+    } as PatientAllergy;
+    const { fixture } = setup({
+      role: 'ROLE_DOCTOR',
+      hospitalId: HOSPITAL_A,
+      registrations: [{ id: 'r1', hospitalId: HOSPITAL_A, active: true }],
+      allergies: [voided, allergy(HOSPITAL_B)],
+    });
+    const el = fixture.nativeElement as HTMLElement;
+    const mark = el.querySelector(`[data-testid="allergy-not-current-${voided.id}"]`);
+    expect(mark?.textContent).toContain('CHART.VERIF_ENTERED_IN_ERROR');
+    const row = mark?.closest('tr');
+    expect(row?.classList.contains('inactive-row')).toBeTrue();
+    expect(row?.textContent).not.toContain('COMMON.ACTIVE');
+    // A current allergy keeps its Active status and no mark.
+    expect(el.querySelector('[data-testid="allergy-not-current-al-hosp-b"]')).toBeNull();
+  });
+
   it('a pharmacist (who cannot read registrations) keeps the role gate alone', () => {
     const { fixture, registrationService } = setup({
       role: 'ROLE_PHARMACIST',

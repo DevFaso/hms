@@ -183,7 +183,7 @@ public final class AllergyDrugIdentity {
             return List.of();
         }
         return allergies.stream()
-            .filter(a -> a != null && a.isActive())
+            .filter(a -> a != null && a.countsAsCurrent())
             .filter(a -> matches(displayOf(a)))
             .toList();
     }
@@ -199,7 +199,7 @@ public final class AllergyDrugIdentity {
             return Optional.empty();
         }
         return allergies.stream()
-            .filter(a -> a != null && a.isActive())
+            .filter(a -> a != null && a.countsAsCurrent())
             .filter(a -> DrugClassAllergy.namesDrugClass(displayOf(a)))
             .findFirst();
     }

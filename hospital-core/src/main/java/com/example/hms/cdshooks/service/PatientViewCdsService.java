@@ -92,7 +92,7 @@ public class PatientViewCdsService implements CdsHookService {
 
     private void addAllergyCard(List<CdsCard> sink, UUID patientId) {
         List<PatientAllergy> allergies = allergyRepository.findByPatient_Id(patientId).stream()
-            .filter(PatientAllergy::isActive)
+            .filter(PatientAllergy::countsAsCurrent)
             .toList();
         if (allergies.isEmpty()) return;
 

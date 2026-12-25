@@ -180,7 +180,7 @@ class PatientSnapshotServiceImplTest {
         givenPatient(patientId, patient);
 
         PatientAllergy allergy = mock(PatientAllergy.class);
-        when(allergy.isActive()).thenReturn(true);
+        when(allergy.countsAsCurrent()).thenReturn(true);
         when(allergy.getAllergenDisplay()).thenReturn("Penicillin");
 
         when(patientAllergyRepository.findVisibleAt(eq(patientId), any())).thenReturn(List.of(allergy));
@@ -204,7 +204,7 @@ class PatientSnapshotServiceImplTest {
         Patient patient = stubPatient(patientId);
         givenPatient(patientId, patient);
         PatientAllergy allergy = mock(PatientAllergy.class);
-        when(allergy.isActive()).thenReturn(true);
+        when(allergy.countsAsCurrent()).thenReturn(true);
         when(allergy.getAllergenDisplay()).thenReturn("Peanuts");
         when(patientAllergyRepository.hasActiveSharingOptOut(patientId)).thenReturn(true);
         when(patientAllergyRepository.findVisibleAt(patientId, HOSPITAL_ID)).thenReturn(List.of(allergy));
@@ -236,7 +236,7 @@ class PatientSnapshotServiceImplTest {
             com.example.hms.security.context.HospitalContext.builder().principalUserId(doctorB).build());
         try {
             PatientAllergy allergy = mock(PatientAllergy.class);
-            when(allergy.isActive()).thenReturn(true);
+            when(allergy.countsAsCurrent()).thenReturn(true);
             when(allergy.getAllergenDisplay()).thenReturn("Penicillin");
             when(patientAllergyRepository.hasActiveSharingOptOut(patientId)).thenReturn(true);
             when(recordAccessPolicy.decide(doctorB, patientId, HOSPITAL_ID)).thenReturn(
@@ -273,7 +273,7 @@ class PatientSnapshotServiceImplTest {
         Patient patient = stubPatient(patientId);
         givenPatient(patientId, patient);
         PatientAllergy allergy = mock(PatientAllergy.class);
-        when(allergy.isActive()).thenReturn(true);
+        when(allergy.countsAsCurrent()).thenReturn(true);
         when(allergy.getAllergenDisplay()).thenReturn("Penicillin");
         when(patientAllergyRepository.findVisibleAt(eq(patientId), any())).thenReturn(List.of(allergy));
         when(patientVitalSignRepository.findByPatient_IdAndHospital_IdInOrderByRecordedAtDesc(eq(patientId), eq(READABLE), any()))
@@ -1524,6 +1524,31 @@ class PatientSnapshotServiceImplTest {
         } finally {
             HospitalContextHolder.clear();
         }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.EnumSource(value = com.example.hms.enums.AllergyVerificationStatus.class,
+        names = {"REFUTED", "ENTERED_IN_ERROR"})
+    void r117_anAllergyThatIsRefutedOrEnteredInErrorIsNotOnTheSnapshot(com.example.hms.enums.AllergyVerificationStatus status) {
+        UUID patientId = UUID.randomUUID();
+        Patient patient = stubPatient(patientId);
+        lenient().when(patient.getAllergies()).thenReturn("Sesame");
+        givenPatient(patientId, patient);
+
+        PatientAllergy current = new PatientAllergy();
+        current.setAllergenDisplay("Penicillin");
+        current.setActive(true);
+        PatientAllergy notCurrent = new PatientAllergy();
+        notCurrent.setAllergenDisplay("Sesame");
+        notCurrent.setActive(true);
+        notCurrent.setVerificationStatus(status);
+        when(patientAllergyRepository.findVisibleAt(eq(patientId), any())).thenReturn(List.of(notCurrent, current));
+
+        assertEquals(List.of("Penicillin"), service.getSnapshot(patientId, HOSPITAL_ID).getAllergies());
+
+        when(patientAllergyRepository.findVisibleAt(eq(patientId), any())).thenReturn(List.of(notCurrent));
+        assertTrue(service.getSnapshot(patientId, HOSPITAL_ID).getAllergies().isEmpty(),
+            "the only row is not the patient's: nothing is listed, and the old summary text does not come back");
     }
 
     @Test

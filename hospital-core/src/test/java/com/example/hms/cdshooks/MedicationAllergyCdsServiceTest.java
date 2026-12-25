@@ -154,6 +154,34 @@ class MedicationAllergyCdsServiceTest {
         assertThat(response.cards()).isEmpty();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.EnumSource(value = com.example.hms.enums.AllergyVerificationStatus.class,
+        names = {"REFUTED", "ENTERED_IN_ERROR"})
+    @DisplayName("QA r117 RT-N: a refuted or entered-in-error allergy raises no card; confirmed, it does")
+    void anAllergyThatIsNotCurrentRaisesNoCard(com.example.hms.enums.AllergyVerificationStatus status) {
+        UUID patientId = UUID.randomUUID();
+        Patient patient = patient(patientId, UUID.randomUUID());
+        PatientAllergy a = new PatientAllergy();
+        a.setPatient(patient);
+        a.setAllergenDisplay("Penicillin");
+        a.setAllergenCode("7980");
+        a.setActive(true);
+        a.setVerificationStatus(status);
+        when(allergyRepo.findByPatient_Id(patientId)).thenReturn(List.of(a));
+        when(patientRepo.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(ruleEngine.buildContext(any(), any(), any(), any(), any(), any()))
+            .thenReturn(mock(CdsRuleContext.class));
+        when(ddiRule.evaluate(any())).thenReturn(List.of());
+
+        // The drug itself, its class (amoxicillin) and a cross-reacting one (ceftriaxone).
+        assertThat(service.evaluate(signRequest(patientId, "Penicillin V 500 mg PO BID")).cards()).isEmpty();
+        assertThat(service.evaluate(signRequest(patientId, "Amoxicillin 500 mg")).cards()).isEmpty();
+        assertThat(service.evaluate(signRequest(patientId, "Ceftriaxone 1 g")).cards()).isEmpty();
+
+        a.setVerificationStatus(com.example.hms.enums.AllergyVerificationStatus.CONFIRMED);
+        assertThat(service.evaluate(signRequest(patientId, "Penicillin V 500 mg PO BID")).cards()).isNotEmpty();
+    }
+
     @Test
     @DisplayName("no allergy data and no DDI hits → no cards (engine still consulted)")
     void noAllergyDataProducesNoCardsWhenDdiAlsoSilent() {

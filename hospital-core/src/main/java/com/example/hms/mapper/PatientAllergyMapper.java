@@ -36,6 +36,7 @@ public class PatientAllergyMapper {
             .lastOccurrenceDate(allergy.getLastOccurrenceDate())
             .recordedDate(allergy.getRecordedDate())
             .active(allergy.isActive())
+            .countsAsCurrent(allergy.countsAsCurrent())
             .deactivationReason(allergy.getDeactivationReason())
             .deactivatedAt(allergy.getDeactivatedAt())
             .recordedBy(recordedBy)

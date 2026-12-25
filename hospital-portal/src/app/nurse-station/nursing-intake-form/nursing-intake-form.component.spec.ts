@@ -241,6 +241,15 @@ describe('NursingIntakeFormComponent — carried-in chart data (QA D951/D992)', 
         items: [
           { id: 'a1', patientId: 'p1', allergenDisplay: 'Pénicilline', active: true },
           { id: 'a2', patientId: 'p1', allergenDisplay: 'Old', active: false },
+          // QA r117 RT-N: still active, but entered in error: not a documented allergy.
+          {
+            id: 'a3',
+            patientId: 'p1',
+            allergenDisplay: 'Erreur',
+            active: true,
+            countsAsCurrent: false,
+            verificationStatus: 'ENTERED_IN_ERROR',
+          },
         ] as PatientAllergy[],
         withheld: false,
       }),

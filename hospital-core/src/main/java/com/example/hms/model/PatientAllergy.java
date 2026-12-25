@@ -106,6 +106,20 @@ public class PatientAllergy extends BaseEntity {
     @Column(name = "deactivated_by_user_id")
     private java.util.UUID deactivatedByUserId;
 
+    /**
+     * QA r117 (RT-N): whether this row says the patient has the allergy today. A
+     * deactivated row does not, and neither does one whose verification reads
+     * refuted or entered in error: those stay on the chart's history, marked, and
+     * count for no safety check, banner, summary or printed list. Every reader
+     * that decides "this patient is allergic" asks here instead of the active
+     * flag alone (guarded by AllergyActiveReadersGuardTest).
+     */
+    public boolean countsAsCurrent() {
+        return active
+            && verificationStatus != AllergyVerificationStatus.REFUTED
+            && verificationStatus != AllergyVerificationStatus.ENTERED_IN_ERROR;
+    }
+
     @PrePersist
     @PreUpdate
     private void normalize() {

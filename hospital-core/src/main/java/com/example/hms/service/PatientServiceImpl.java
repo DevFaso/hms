@@ -2108,7 +2108,7 @@ public class PatientServiceImpl implements PatientService {
      * refused with the field named. A deactivated one may be recorded again.
      */
     private void refuseActiveDuplicate(PatientAllergy allergy, UUID hospitalId) {
-        if (!allergy.isActive() || allergy.getPatient() == null) {
+        if (!allergy.countsAsCurrent() || allergy.getPatient() == null) {
             return;
         }
         ActiveAllergyDuplicates.find(patientAllergyRepository.findVisibleAt(allergy.getPatient().getId(), hospitalId),
@@ -3025,6 +3025,8 @@ public class PatientServiceImpl implements PatientService {
                 putIfNotNull(metadata, "verificationStatus", allergy.getVerificationStatus());
                 // QA D1423: the timeline is history, so a deactivated allergy stays, marked.
                 metadata.put("active", allergy.isActive());
+                // QA r117 (RT-N): and so does a refuted or entered-in-error one.
+                metadata.put("countsAsCurrent", allergy.countsAsCurrent());
                 LocalDateTime occurredAt = toDateTime(Optional.ofNullable(allergy.getLastOccurrenceDate())
                     .orElse(Optional.ofNullable(allergy.getRecordedDate()).orElse(allergy.getOnsetDate())));
                 return PatientTimelineEntryDTO.builder()
@@ -3168,7 +3170,7 @@ public class PatientServiceImpl implements PatientService {
         List<PatientAllergy> allergies = allergiesVisibleAt(patientId, hospitalId);
         // QA D1448: the active allergies first, whatever the severity of a deactivated row.
         Comparator<PatientAllergy> comparator = Comparator
-            .comparing((PatientAllergy allergy) -> !allergy.isActive())
+            .comparing((PatientAllergy allergy) -> !allergy.countsAsCurrent())
             .thenComparing(allergy -> severityOrder(allergy.getSeverity()))
             .thenComparing(PatientAllergy::getOnsetDate, Comparator.nullsLast(Comparator.reverseOrder()))
             .thenComparing(PatientAllergy::getUpdatedAt, Comparator.nullsLast(Comparator.reverseOrder()));

@@ -36,6 +36,12 @@ public class PatientAllergyResponseDTO {
     private LocalDate lastOccurrenceDate;
     private LocalDate recordedDate;
     private Boolean active;
+    /**
+     * QA r117 (RT-N): false when the row is history only: deactivated, refuted or
+     * entered in error ({@code PatientAllergy#countsAsCurrent}). A screen that lists
+     * "the patient's allergies" reads this, not {@code active} alone.
+     */
+    private Boolean countsAsCurrent;
     /** QA D1242 (round 25): why and when the entry was deactivated. */
     private String deactivationReason;
     private LocalDateTime deactivatedAt;

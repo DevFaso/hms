@@ -299,7 +299,7 @@ public class PatientSnapshotServiceImpl implements PatientSnapshotService {
             // rows go on it; a deactivated one stays on the chart's history table, marked.
             // Whether rows exist is still asked of all of them: a patient whose allergies
             // were all deactivated must not fall back to the summary text below.
-            List<PatientAllergy> active = rows.stream().filter(PatientAllergy::isActive).toList();
+            List<PatientAllergy> active = rows.stream().filter(PatientAllergy::countsAsCurrent).toList();
             active.forEach(a -> allergies.add(a.getAllergenDisplay()));
             hasStructuredRows = !rows.isEmpty()
                 || (hospitalId != null && !patientAllergyRepository.findByPatient_Id(patientId).isEmpty());

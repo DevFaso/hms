@@ -103,7 +103,11 @@
           </thead>
           <tbody>
             @for (a of allergies(); track a.id) {
-              <tr [class.inactive-row]="a.active === false" [class.foreign-row]="isForeignRow(a)">
+              <!-- QA r117 (RT-N): a refuted or entered-in-error row is history too. -->
+              <tr
+                [class.inactive-row]="a.active === false || a.countsAsCurrent === false"
+                [class.foreign-row]="isForeignRow(a)"
+              >
                 <td>
                   <strong>{{ a.allergenDisplay }}</strong>
                 </td>
@@ -121,7 +125,14 @@
                 <td>{{ a.reaction || '—' }}</td>
                 <td>{{ a.onsetDate ? (a.onsetDate | serverTime | dateTime: 'date') : '—' }}</td>
                 <td>
-                  {{ (a.active === false ? 'COMMON.INACTIVE' : 'COMMON.ACTIVE') | translate }}
+                  @if (a.active !== false && a.countsAsCurrent === false && a.verificationStatus) {
+                    <!-- QA r117 (RT-N): not "Active": the row counts for no check or banner. -->
+                    <span [attr.data-testid]="'allergy-not-current-' + a.id">{{
+                      'CHART.VERIF_' + a.verificationStatus | translate
+                    }}</span>
+                  } @else {
+                    {{ (a.active === false ? 'COMMON.INACTIVE' : 'COMMON.ACTIVE') | translate }}
+                  }
                   <!-- QA D1242: the reason the server requires is shown where the row is read. -->
                   @if (a.active === false && (a.deactivationReason || a.deactivatedAt)) {
                     <div
@@ -682,6 +693,15 @@
                 @if (e.category === 'ALLERGY' && e.metadata?.active === false) {
                   <span class="provenance-badge" data-testid="timeline-allergy-inactive">{{
                     'COMMON.INACTIVE' | translate
+                  }}</span>
+                } @else if (
+                  e.category === 'ALLERGY' &&
+                  e.metadata?.countsAsCurrent === false &&
+                  e.metadata?.verificationStatus
+                ) {
+                  <!-- QA r117 (RT-N): so does a refuted or entered-in-error one. -->
+                  <span class="provenance-badge" data-testid="timeline-allergy-not-current">{{
+                    'CHART.VERIF_' + e.metadata?.verificationStatus | translate
                   }}</span>
                 }
               </div>
