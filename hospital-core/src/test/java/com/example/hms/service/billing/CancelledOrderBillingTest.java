@@ -121,6 +121,10 @@ class CancelledOrderBillingTest {
         invoice.getInvoiceItems().add(line);
         when(items.findLiveLineIdsOfOrder(type.name(), orderId, hospitalId)).thenReturn(List.of(line.getId()));
         when(items.findById(line.getId())).thenReturn(Optional.of(line));
+        when(items.findInvoiceIdOf(line.getId())).thenReturn(Optional.of(invoice.getId()));
+        // As the query does: another hospital's invoice is not found.
+        when(invoices.findLockedAtHospital(invoice.getId(), hospitalId)).thenAnswer(asked -> Optional.of(invoice)
+            .filter(found -> found.getHospital() != null && hospitalId.equals(found.getHospital().getId())));
         return line;
     }
 
