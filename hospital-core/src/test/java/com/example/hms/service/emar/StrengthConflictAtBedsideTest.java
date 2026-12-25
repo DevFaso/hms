@@ -212,7 +212,11 @@ class StrengthConflictAtBedsideTest {
                 // a measure that is not understood, a word before or after, a second strength, a zero.
                 "5 mg/drop", "5 mg/goutte", "5 mg/kg", "5 mg par ml", "Awa 500 mg", "pas 500 mg", "500 mg Doliprane",
                 "500 mg environ", "500 mg 250 mg", "500 mg ou 1 g", "500 mg, 1 g", "0 mg", "0/125 mg", "1.000 mg",
-                "500 mg/5 ml/h", "500 mg x 2")) {
+                "500 mg/5 ml/h", "500 mg x 2",
+                // What a concentration is per is not zero, and an amount « per » a larger mass reads two ways:
+                // it is stated again, never recorded as two ingredients (« 5/1000 mg »).
+                "500 mg/0 ml", "120 mg/0 ml", "5 mg/0 g", "5 mg/0,0 ml", "5 mg/1 g", "5 mg / 1 g", "5 mg/2 g",
+                "5 \u00b5g/1 mg", "5 mcg/1 g", "125 mg/1 g", "5 mg/mg", "5 \u00b5g/mg", "5 mg/1 kg")) {
             assertThatThrownBy(() -> bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
                 notAStrength)).as(notAStrength)
                 .isInstanceOfSatisfying(FieldBusinessException.class, refusal -> {
@@ -230,6 +234,11 @@ class StrengthConflictAtBedsideTest {
             "100\u00a0000 UI").strengthGiven()).isEqualTo("100000 ui");
         assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
             "500/125 mg").strengthGiven()).isEqualTo("500/125 mg");
+        // A concentration per a mass is kept as one, and a combination written largest first stays one.
+        assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+            "5 mg/g").strengthGiven()).isEqualTo("5 mg/g");
+        assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
+            "1 g/125 mg").strengthGiven()).isEqualTo("1000/125 mg");
         assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,
             "500 mg + 125 mg").strengthGiven()).isEqualTo("500/125 mg");
         assertThat(bedside.requireAcknowledged(rx, MedicationAdministrationStatus.GIVEN, REASON,

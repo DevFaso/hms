@@ -9591,6 +9591,7 @@
         "MEDICAL_HISTORY": "Medical history",
         "MEDICATION_CATALOG": "Medication catalogue",
         "MEDICATION_HISTORY": "Medication history",
+        "MEDICATION_ADMINISTRATION": "Medication administration",
         "MICRO_CULTURE": "Culture",
         "MLLP": "HL7 sender",
         "MORTALITY": "Death record",

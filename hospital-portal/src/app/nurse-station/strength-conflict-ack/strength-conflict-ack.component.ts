@@ -37,6 +37,30 @@ const PER_AT_THE_END = new RegExp(
   'iu',
 );
 const A_UNIT = new RegExp(UNIT, 'giu');
+/** An amount written with its own unit, and the "/" before it when there is one. */
+const WITH_ITS_OWN_UNIT = new RegExp(
+  String.raw`(/)?\s{0,3}${NUMBER}\s{0,3}(mg|g|mcg|µg|μg|ug|ui|iu|meq|mmol|%)(?!\p{L})`,
+  'giu',
+);
+/** Milligrams in one of each mass unit; any other unit counts as one. */
+function milligramsIn(unit: string): number {
+  const written = unit.toLowerCase();
+  if (written === 'g') return 1000;
+  return written === 'mg' || kindOfUnit(written) !== 'mass' ? 1 : 0.001;
+}
+/**
+ * Whether an amount after a "/" is written in a larger mass unit than the one before it
+ * ("5 mg/1 g"): a concentration or two ingredients, so the server asks for it to be stated again.
+ */
+function statesAnAmountPerALargerMass(plain: string): boolean {
+  let before: number | null = null;
+  for (const written of plain.matchAll(WITH_ITS_OWN_UNIT)) {
+    const milligrams = milligramsIn(written[2]);
+    if (written[1] && before !== null && milligrams > before) return true;
+    before = milligrams;
+  }
+  return false;
+}
 /** Units that are one measure written two ways count as one: every mass, and UI with IU. */
 function kindOfUnit(unit: string): string {
   const written = unit.toLowerCase();
@@ -55,7 +79,7 @@ export function isOneStrength(text: string | null | undefined): boolean {
     .replace(SPACED_THOUSANDS, (_all, first: string, second: string, third?: string) => {
       return first + second + (third ?? '');
     });
-  if (!ONE_STRENGTH.test(plain)) return false;
+  if (!ONE_STRENGTH.test(plain) || statesAnAmountPerALargerMass(plain)) return false;
   // As the server: a number that reads two ways ("1.000", "2,500") and amounts in two units
   // ("500 mg/400 UI") are not understood, so they are not taken.
   if (/[1-9]\d{0,2}[.,]\d{3}(?!\d)/u.test(plain)) return false;
