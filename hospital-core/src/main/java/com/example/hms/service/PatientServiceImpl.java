@@ -2650,8 +2650,10 @@ public class PatientServiceImpl implements PatientService {
         if (allergyId == null) {
             throw new BusinessException("patient.r7.allergyIdRequired");
         }
+        // Review of #1833: read under a write lock, before any check of the row's state (an edit and
+        // a deactivation both come through here), so an overlapping request waits for this one.
         PatientAllergy allergy = patientAllergyRepository
-            .findByIdAndPatient_IdAndHospital_Id(allergyId, patientId, hospitalId)
+            .findByIdAndPatientAndHospitalForUpdate(allergyId, patientId, hospitalId)
             .orElseThrow(() -> new ResourceNotFoundException("allergy.notFound", allergyId));
         ensurePatientRegistered(patientId, hospitalId);
         return allergy;

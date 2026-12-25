@@ -188,6 +188,13 @@ class AllergyActiveReadersGuardTest {
                 .matcher(repository).results().map(m -> m.group()).toList())
             .as("a derived query on an allergy's active flag or status" + SourceScan.MANDATE).isEmpty();
         assertThat(repository).as("the scan reads the allergy queries").contains("SELECT a FROM PatientAllergy a");
+        // Review of #1833: the one by-id read is the locking one, and the write paths load through it, so an
+        // edit and a deactivation that overlap are serialised and the second meets the committed state.
+        assertThat(repository).as("no unlocked by-id finder for a write to use")
+            .contains("@Lock(LockModeType.PESSIMISTIC_WRITE)").doesNotContain("findByIdAndPatient_IdAndHospital_Id");
+        assertThat(SourceScan.stripComments(Files.readString(ROOT.resolve("service/PatientServiceImpl.java"),
+            StandardCharsets.UTF_8))).as("the allergy write paths load the row under its lock")
+            .contains("findByIdAndPatientAndHospitalForUpdate(allergyId, patientId, hospitalId)");
         // Elsewhere, a query that selects allergy rows is written in this repository, where the test above reads it.
         List<String> elsewhere = new ArrayList<>();
         try (Stream<Path> files = Files.walk(ROOT)) {

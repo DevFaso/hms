@@ -72,6 +72,7 @@ public class PatientRecordPdfService {
     private final UserRepository userRepository;
     private final MessageSource messageSource;
     private final com.example.hms.repository.PatientAllergyRepository allergyRepository;
+    private final com.example.hms.service.allergy.LegacyAllergyImportLedger allergyImportLedger;
 
     public byte[] render(UUID patientId) {
         return render(patientId, null, null, false);
@@ -111,11 +112,13 @@ public class PatientRecordPdfService {
             : selfService ? chartReviewService.getPatientReleaseChart(patientId, hospitalId)
             : chartReviewService.getHospitalReleaseChart(patientId, hospitalId);
 
-        // QA r117 (RT-N): patients.allergies is the registration's free text only while the patient has no
-        // allergy row. Once rows exist it is their derived summary, rewritten at each allergy write, so it can
-        // still name a row since refuted or entered in error: the rows decide then (the storyboard, above).
+        // QA r117 (RT-N): patients.allergies is the registration's free text while the patient has no allergy
+        // row, or while the legacy import has not processed it yet: it is then the only record of the allergens
+        // it names and is printed, beside any row. Otherwise it is the rows' derived summary, rewritten at each
+        // allergy write, and can still name a row since refuted or entered in error: the rows decide then.
         String registrationText = requestId == null ? patient.getAllergies() : null;
-        if (registrationText != null && !allergyRepository.findByPatient_Id(patientId).isEmpty()) {
+        if (registrationText != null && !allergyRepository.findByPatient_Id(patientId).isEmpty()
+            && !allergyImportLedger.awaitsImport(patientId, registrationText)) {
             registrationText = null;
         }
         byte[] pdf = write(storyboard, chart, registrationText, labels, requestId != null, printedByName());
@@ -221,20 +224,26 @@ public class PatientRecordPdfService {
         boolean noStructured = storyboard.getAllergies() == null || storyboard.getAllergies().isEmpty();
         // QA r117 (review of #1833): the patient declined record sharing and another hospital's allergy rows
         // are withheld here. That is never "none recorded": the notice is printed, alone when nothing else is.
-        if (storyboard.isAllergiesWithheld()) {
+        boolean withheld = storyboard.isAllergiesWithheld();
+        if (withheld) {
             pages.wrapped(t.get("pdf.record.allergies.withheld"));
-            if (noStructured) {
-                return;
-            }
         }
-        if (noStructured && allergySummary != null && !allergySummary.isBlank()) {
-            // D85: a record whose allergies exist only as the registration
-            // summary text (not yet backfilled into rows) must not print "none".
+        // The registration's text is the patient's, not one hospital's: under the opt-out it stays
+        // withheld with the other hospitals' rows, and the notice above stands for it.
+        boolean text = !withheld && allergySummary != null && !allergySummary.isBlank();
+        if (noStructured && (withheld || text)) {
+            // Withheld, or D85: allergies known only as the registration text, must not print "none".
+            if (text) {
+                pages.wrapped(t.get("pdf.record.allergies.summary", allergySummary.trim()));
+            }
+            return;
+        }
+        pages.rows(storyboard.getAllergies(), a -> join(SEPARATOR,
+            a.getAllergenDisplay(), severityLabel(t, a.getSeverity()), a.getReaction(),
+            label(t, a.getVerificationStatus())));
+        if (text) {
+            // Review of #1833: text the import has not turned into rows yet, printed beside the rows.
             pages.wrapped(t.get("pdf.record.allergies.summary", allergySummary.trim()));
-        } else {
-            pages.rows(storyboard.getAllergies(), a -> join(SEPARATOR,
-                a.getAllergenDisplay(), severityLabel(t, a.getSeverity()), a.getReaction(),
-                label(t, a.getVerificationStatus())));
         }
     }
 

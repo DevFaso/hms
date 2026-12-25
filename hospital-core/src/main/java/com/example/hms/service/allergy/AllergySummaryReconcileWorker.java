@@ -51,7 +51,7 @@ public class AllergySummaryReconcileWorker {
             return Outcome.NO_ROWS;
         }
         String before = patient.getAllergies();
-        if (before != null && !before.isBlank() && !ledger.isDone(patientId)) {
+        if (ledger.awaitsImport(patientId, before)) {
             return Outcome.NOT_IMPORTED_YET;
         }
         String after = summarySync.refresh(patient);

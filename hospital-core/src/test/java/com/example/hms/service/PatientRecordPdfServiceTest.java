@@ -58,6 +58,7 @@ class PatientRecordPdfServiceTest {
     @Mock private UserRepository userRepository;
     @Mock private MessageSource messageSource;
     @Mock private com.example.hms.repository.PatientAllergyRepository allergyRepository;
+    @Mock private com.example.hms.service.allergy.LegacyAllergyImportLedger allergyImportLedger;
     @InjectMocks private PatientRecordPdfService service;
 
     private final UUID patientId = UUID.randomUUID();
@@ -122,9 +123,48 @@ class PatientRecordPdfServiceTest {
         when(allergyRepository.findByPatient_Id(patientId)).thenReturn(List.of());
         assertThat(textOf(service.render(patientId))).contains("pdf.record.allergies.summary Penicillin");
 
-        // A row exists (refuted since, so it is off the storyboard): the stale text no longer names it.
+        // A row exists (refuted since, so it is off the storyboard) and the import has processed the
+        // patient: the text is the rows' summary, and the stale text no longer names it.
         when(allergyRepository.findByPatient_Id(patientId)).thenReturn(List.of(new com.example.hms.model.PatientAllergy()));
+        when(allergyImportLedger.awaitsImport(patientId, "Penicillin")).thenReturn(false);
         assertThat(textOf(service.render(patientId))).doesNotContain("Penicillin");
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("review of #1833: free text the import has not processed yet is printed beside the rows, never dropped")
+    void textNotImportedYetIsPrintedEvenWhenRowsExist() throws Exception {
+        Patient patient = new Patient();
+        patient.setId(patientId);
+        patient.setAllergies("Arachide, Penicillin");
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(registrationRepository.existsByPatientIdAndHospitalId(patientId, hospitalId)).thenReturn(true);
+        echoKeys();
+        when(chartReviewService.getCompleteChartReview(patientId, hospitalId)).thenReturn(chart());
+        // The only row is the refuted penicillin, which the storyboard leaves out.
+        when(allergyRepository.findByPatient_Id(patientId)).thenReturn(List.of(new com.example.hms.model.PatientAllergy()));
+        when(allergyImportLedger.awaitsImport(patientId, "Arachide, Penicillin")).thenReturn(true);
+
+        when(storyboardService.getStoryboard(patientId, hospitalId))
+            .thenReturn(PatientStoryboardDTO.builder().allergies(List.of()).build());
+        assertThat(textOf(service.render(patientId))).contains("pdf.record.allergies.summary Arachide, Penicillin");
+
+        // With a visible row: the row and the text.
+        when(storyboardService.getStoryboard(patientId, hospitalId)).thenReturn(PatientStoryboardDTO.builder()
+            .allergies(List.of(PatientStoryboardDTO.AllergySummaryDTO.builder().allergenDisplay("Latex").build())).build());
+        assertThat(textOf(service.render(patientId)))
+            .contains("Latex", "pdf.record.allergies.summary Arachide, Penicillin");
+
+        // Withheld by the patient's opt-out: the notice, and the text stays withheld with the rows.
+        when(storyboardService.getStoryboard(patientId, hospitalId))
+            .thenReturn(PatientStoryboardDTO.builder().allergies(List.of()).allergiesWithheld(true).build());
+        assertThat(textOf(service.render(patientId)))
+            .contains("pdf.record.allergies.withheld").doesNotContain("Arachide");
+
+        // Once the import has recorded the patient, the rows decide.
+        when(allergyImportLedger.awaitsImport(patientId, "Arachide, Penicillin")).thenReturn(false);
+        when(storyboardService.getStoryboard(patientId, hospitalId))
+            .thenReturn(PatientStoryboardDTO.builder().allergies(List.of()).build());
+        assertThat(textOf(service.render(patientId))).doesNotContain("Arachide");
     }
 
     private void stubHappyPath() {
@@ -160,7 +200,8 @@ class PatientRecordPdfServiceTest {
         when(chartReviewService.getCompleteChartReview(patientId, hospitalId)).thenReturn(chart);
         var bundles = com.example.hms.i18n.TestMessageSources.bundles();
         var realLabels = new PatientRecordPdfService(patientRepository, registrationRepository,
-            storyboardService, chartReviewService, auditEventLogService, userRepository, bundles, allergyRepository);
+            storyboardService, chartReviewService, auditEventLogService, userRepository, bundles, allergyRepository,
+            allergyImportLedger);
         String text = textOf(realLabels.render(patientId));
         assertThat(text).contains("Original conclusion", "v1", "v2", "END-OF-CONCLUSION",
             PdfLabels.of(bundles, locale).fmt(signed), PdfLabels.of(bundles, locale).fmt(signed.plusHours(1)))

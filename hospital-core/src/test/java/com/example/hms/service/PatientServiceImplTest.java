@@ -1475,7 +1475,7 @@ class PatientServiceImplTest {
         allergy.setHospital(hospital);
         allergy.setAllergenDisplay("Arachide");
         allergy.setActive(active);
-        when(patientAllergyRepository.findByIdAndPatient_IdAndHospital_Id(allergyId, patientId, hospitalId))
+        when(patientAllergyRepository.findByIdAndPatientAndHospitalForUpdate(allergyId, patientId, hospitalId))
             .thenReturn(Optional.of(allergy));
         when(registrationRepository.isPatientRegisteredInHospitalFixed(patientId, hospitalId)).thenReturn(true);
         return allergy;
@@ -1727,6 +1727,31 @@ class PatientServiceImplTest {
         assertThat(allergy.isActive()).isTrue();
         assertThat(allergy.countsAsCurrent()).isTrue();
         verify(patientAllergyRepository, never()).save(any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1833: an edit and a deactivation read the allergy under a write lock before anything else")
+    void anAllergyIsLockedBeforeItsStateIsRead() {
+        UUID allergyId = UUID.randomUUID();
+        com.example.hms.model.PatientAllergy allergy = storedAllergy(allergyId, true);
+        allergy.setVerificationStatus(com.example.hms.enums.AllergyVerificationStatus.CONFIRMED);
+        UUID requesterUserId = editorOf(allergy);
+
+        patientService.updatePatientAllergy(patientId, hospitalId, allergyId, requesterUserId,
+            allergyEdit(com.example.hms.enums.AllergyVerificationStatus.CONFIRMED, true, null));
+        patientService.deactivatePatientAllergy(patientId, hospitalId, allergyId, requesterUserId, "Doublon");
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(patientAllergyRepository, staffRepository,
+            patientAllergyMapper);
+        // The edit: lock, then the requester, the fields, the duplicate read and the save.
+        order.verify(patientAllergyRepository).findByIdAndPatientAndHospitalForUpdate(allergyId, patientId, hospitalId);
+        order.verify(staffRepository).findByUserIdAndHospitalId(requesterUserId, hospitalId);
+        order.verify(patientAllergyMapper).updateEntityFromRequest(any(), any(PatientAllergy.class));
+        order.verify(patientAllergyRepository).save(allergy);
+        // The deactivation: lock again, then the save.
+        order.verify(patientAllergyRepository).findByIdAndPatientAndHospitalForUpdate(allergyId, patientId, hospitalId);
+        order.verify(patientAllergyRepository).save(allergy);
+        assertThat(allergy.isActive()).isFalse();
     }
 
     @Test
