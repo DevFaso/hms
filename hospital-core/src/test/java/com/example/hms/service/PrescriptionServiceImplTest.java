@@ -9958,6 +9958,12 @@ class PrescriptionServiceImplTest {
         "Morphine | Comprimé | 10 | mg | Solution injectable | 10 | mg/mL | Morphine 10 mg IV",
         // Seventh review of #1819: nor is the ampoule kept under a strength that is not compared with its own.
         "Morphine | Solution injectable | 10 | mg/mL | Comprimé | 10 | mg | Morphine IV 10 mg",
+        // Eighth review of #1819: a word after the strength that is not understood.
+        "Morphine | Comprimé | 10 | mg | Comprimé LP | 10 | mg | Morphine 10 mg LP",
+        "Morphine | Comprimé | 10 | mg | Solution injectable | 10 | mg/mL | Morphine 10 mg LP",
+        "Morphine | Comprimé | 10 | mg | Comprimé LP | 10 | mg | Morphine 10 mg libération prolongée",
+        "Morphine | Comprimé | 10 | mg | Solution injectable | 10 | mg/mL | Morphine 10 mg intraveineuse",
+        "Morphine | Comprimé | 10 | mg | Solution injectable | 10 | mg/mL | Morphine 10 mg I.V.",
     })
     void r117Link_aControlledPickIsNotKeptByAnEverydayReadingWhenTheNameStatesAnotherItem(String generic, String form,
             String strength, String unit, String otherForm, String otherStrength, String otherUnit, String name) {
@@ -10123,6 +10129,50 @@ class PrescriptionServiceImplTest {
         r117Link_engineSaw(tablet, true);
         assertThat(com.example.hms.service.pharmacy.ProductStrength.disagreement("Paracétamol IV 1 g", tablet).isPresent())
             .isEqualTo(strengthAlert);
+    }
+
+    /** Eighth review of #1819: the words a label writes after its strength are known, and the pick is kept. */
+    @ParameterizedTest(name = "{0} [{1} {2} {3}] picked among several, named \"{4}\": kept on the pick")
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
+        "Morphine | Comprimé LP | 10 | mg | Morphine 10 mg LP",
+        "Paracétamol | Comprimé | 500 | mg | Paracétamol 500 mg comprimé pelliculé",
+        "Paracétamol | Sirop | 120 | mg/5 mL | Paracétamol 120 mg/5 mL Sirop",
+        "Salbutamol | Aérosol | 100 | µg/bouffée | Salbutamol 100 µg/bouffée Aérosol",
+        "Insuline | Solution injectable | 100 | UI/mL | Insuline 100 UI/mL Solution injectable",
+        "Paracétamol | Comprimé | 500 | mg | Paracétamol 500 mg matin et soir",
+    })
+    void r117Link_aLabelWhoseWordsAfterTheStrengthAreKnownStaysOnThePick(String generic, String form, String strength,
+            String unit, String name) {
+        com.example.hms.model.medication.MedicationCatalogItem picked = r117Link_itemOf(generic, form, strength, unit);
+        PrescriptionRequestDTO request = r117Link_typed(name);
+        r117Link_picked(request, picked);
+        catalogueHolds(picked, r117Link_itemOf(generic, form, "7", "mg"));
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(picked.getId());
+        r117Link_engineSaw(picked, true);
+    }
+
+    /**
+     * Eighth review of #1819: an order stored without its item (its pick was refused, then given up) is still
+     * judged at signature against the one item its name names, as it always was: the engine is given the
+     * tablet as the product, with the route, so the route alert is raised.
+     */
+    @Test
+    void r117Link_anOrderStoredWithoutItsItemIsJudgedAtSignatureAgainstTheOneItemItNames() {
+        Prescription rx = signablePrescription(UUID.randomUUID());
+        rx.setMedicationName("Paracétamol IV 1 g");
+        rx.setRoute("IV");
+        com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_item("Comprimé", "1", "g");
+        when(catalogRepo.findByHospital_IdAndActiveTrue(eq(rx.getHospital().getId()), any()))
+            .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(tablet)));
+
+        prescriptionService.holdsAtSignatureOfSavedOrder(rx, UUID.randomUUID());
+
+        verify(cdsRuleEngine, org.mockito.Mockito.atLeastOnce()).evaluateProposedPrescription(any(), any(),
+            org.mockito.ArgumentMatchers.argThat((com.example.hms.cdshooks.rules.CdsRuleEngine.ProposedOrder o) ->
+                o.catalogItem() == tablet && !o.productAmbiguous() && "IV".equals(o.route())));
     }
 
     /** A strength that is read and differs still links the one match, so the alert is raised on it. */

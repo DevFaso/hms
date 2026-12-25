@@ -1121,10 +1121,12 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         }
         // An unlinked order whose name states another strength (or another form) than the one item it names was
         // written without a catalogue item (applyCatalogPick): that item is kept for the dose limits, it is not
-        // the product.
+        // the product. Eighth review of #1819: nothing else makes it another product at signature and at a
+        // renewal's approval; « Paracétamol IV 1 g » stored without its item is still judged against the one
+        // tablet it names, and its route alert is raised.
         com.example.hms.model.medication.MedicationCatalogItem one = named.get(0);
         boolean writtenWithoutIt = com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(
-            prescription.getMedicationName(), one) || namedInAnotherForm(prescription.getMedicationName(), one, true);
+            prescription.getMedicationName(), one) || namedInAnotherForm(prescription.getMedicationName(), one, false);
         return new SavedOrderItem(one, writtenWithoutIt);
     }
 
@@ -4137,6 +4139,9 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             List<com.example.hms.model.medication.MedicationCatalogItem> named) {
         if (com.example.hms.service.pharmacy.OrderedDrugIdentity.contradicts(name, picked)
                 || !com.example.hms.service.pharmacy.OrderedDrugIdentity.namesTheSameIngredients(name, picked)
+                // Eighth review of #1819: nor with a word after the strength that is not understood (« LP »,
+                // « I.V. » over the plain tablet): the refusal is seen, the pick is not kept without a word.
+                || !com.example.hms.service.pharmacy.OrderedDrugIdentity.onlyKnownWordsAfterTheStrength(name, picked)
                 || com.example.hms.service.pharmacy.OrderedProductForm.contradicts(name, picked)) {
             return false;
         }

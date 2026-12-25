@@ -160,7 +160,9 @@ public final class OrderedDrugIdentity {
         "morning", "noon", "evening", "night", "manana", "tarde", "noche",
         // Fifth review of #1819: the double strength. (The way a medicine is given, « IV », « IM », is a word
         // for its form: OrderedProductForm.)
-        "forte", "fort");
+        "forte", "fort",
+        // What a tablet is coated with or how it is taken apart says nothing of the medicine.
+        "pellicule", "pellicules", "pelliculee", "pelliculees", "dispersible", "dispersibles");
 
     /** The ingredient words a name writes before its first number, the words for a form left out. */
     private static Set<String> wordsBeforeTheStrength(String name) {
@@ -223,6 +225,66 @@ public final class OrderedDrugIdentity {
             }
         }
         return joined;
+    }
+
+    /** Units an amount is written in, and the small words that tie a form's words together. */
+    private static final Set<String> UNITS_AND_TIES = Set.of("mg", "g", "kg", "mcg", "ug", "\u00b5g", "\u03bcg", "ui",
+        "iu", "mui", "meq", "mmol", "ml", "cl", "l", "pour", "de", "par", "en");
+
+    /**
+     * Eighth review of #1819, for a pick kept through a name edit: every word the name writes after its strength
+     * is known. A number, a unit or a measure; a word for a form, or one that describes the product or its
+     * dosing; a joining word (what it joins is judged with the ingredients); or a word of the item's own names
+     * or recorded form (« LP » on an item recorded LP). Any other word (« LP », « libération prolongée »,
+     * « I.V. » over a plain tablet) is not understood, and nothing is concluded from a name that is not: the
+     * pick is refused, in sight. No list of words to refuse. Read once, with no pattern.
+     */
+    public static boolean onlyKnownWordsAfterTheStrength(String typedName, MedicationCatalogItem item) {
+        if (typedName == null || item == null) {
+            return false;
+        }
+        String text = DrugClassAllergy.normalize(ProductStrength.withoutItsPack(typedName));
+        int i = 0;
+        while (i < text.length() && !Character.isDigit(text.charAt(i))) {
+            i++;
+        }
+        Set<String> own = null;
+        while (i < text.length()) {
+            if (!Character.isLetterOrDigit(text.charAt(i))) {
+                i++;
+                continue;
+            }
+            int end = i;
+            while (end < text.length() && Character.isLetterOrDigit(text.charAt(end))) {
+                end++;
+            }
+            String word = text.substring(i, end);
+            i = end;
+            if (word.chars().anyMatch(Character::isDigit) || MEASURES.contains(word) || UNITS_AND_TIES.contains(word)
+                    || JOINING_WORDS.contains(word) || NOT_AN_INGREDIENT.contains(word)
+                    || NOT_OF_THE_MEDICINE.contains(word) || OrderedProductForm.isFormWord(word)) {
+                continue;
+            }
+            if (own == null) {
+                own = wordsOf(item.getGenericName(), item.getBrandName(), item.getNameFr(), item.getForm());
+            }
+            if (!own.contains(word)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Set<String> wordsOf(String... texts) {
+        Set<String> words = new java.util.HashSet<>();
+        for (String text : texts) {
+            for (String word : DrugClassAllergy.normalize(text).split("[^\\p{L}\\p{N}]+")) {
+                if (!word.isEmpty()) {
+                    words.add(word);
+                }
+            }
+        }
+        return words;
     }
 
     private static Set<String> ingredientsOf(String genericName, boolean lessFormWords) {
