@@ -3204,6 +3204,7 @@
       "PAYER_SHARE_APPLIED_AFTER_A_CREDIT_NOTE": "Insurer share applied after a credit note",
       "PAYER_SHARE_REPLACED_AFTER_A_CREDIT_NOTE": "Insurer share replaced after a credit note",
       "PAYER_SHARE_CANCELLED_WITH_ITS_INVOICE": "Insurer share cancelled with its invoice",
+      "PAYER_SHARE_LEFT_ON_A_DRAFT_CANCELLED_AT_ISSUE": "Payer share left on a draft, cancelled at issue",
       "PAYER_SHARE_CLAIMED": "Insurer share claimed",
       "PAYER_SHARE_PAID": "Insurer share paid by the insurer",
       "PAYER_SHARE_REJECTED": "Insurer share rejected by the insurer"
@@ -3501,6 +3502,7 @@
     "INSURER_WITHOUT_PLAN_DRAFT": "To share the invoice, choose a plan in the patient’s coverage before issuing it.",
     "ADDED_LINE_REASON_VALUE": "Line added by hand — reason: {{ reason }}",
     "LINE_REASON_VALUE": "Reason: {{ reason }}",
+    "QUANTITY_REASON_VALUE": "Quantity changed — reason: {{ reason }}",
     "LEDGER_LOAD_FAILED": "The discounts and credits of this invoice could not be read. Open it again before giving another one.",
     "STILL_READING": "The invoice is still being read. Try again in a moment.",
     "CHANGED_MEANWHILE": "This invoice changed since it was displayed. It is shown as it is now: check its lines and total, then try again.",

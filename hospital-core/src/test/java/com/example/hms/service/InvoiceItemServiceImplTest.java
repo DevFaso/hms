@@ -768,7 +768,8 @@ class InvoiceItemServiceImplTest {
         service.updateInvoiceItem(id, quantityOf(2, "Fait deux fois"), Locale.FRENCH);
 
         assertThat(posted.getQuantity()).isEqualTo(2);
-        assertThat(posted.getOverrideReason()).isEqualTo("Fait deux fois");
+        assertThat(posted.getQuantityReason()).isEqualTo("Fait deux fois");
+        assertThat(posted.getOverrideReason()).as("its price has no reason to give").isNull();
         assertThat(posted.getPriceSource()).as("its price is still the grid's")
             .isEqualTo(com.example.hms.enums.InvoiceLinePriceSource.TARIFF);
         org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> written =
@@ -781,11 +782,18 @@ class InvoiceItemServiceImplTest {
     }
 
     @Test
-    void aLineAtTheGridPriceShowsTheLatestReasonOfItsQuantity() {
+    void aLineKeepsItsOwnReasonBesideTheLatestOfItsQuantity() {
         InvoiceItem posted = unmarkedLine();
+        posted.setOverrideReason("Oublié à la sortie");
         service.updateInvoiceItem(posted.getId(), quantityOf(2, "Fait deux fois"), Locale.FRENCH);
         service.updateInvoiceItem(posted.getId(), quantityOf(3, "Et une troisième"), Locale.FRENCH);
-        assertThat(posted.getOverrideReason()).isEqualTo("Et une troisième");
+        assertThat(posted.getOverrideReason()).isEqualTo("Oublié à la sortie");
+        assertThat(posted.getQuantityReason()).isEqualTo("Et une troisième");
+        com.example.hms.payload.dto.InvoiceItemResponseDTO shown = new com.example.hms.mapper.InvoiceItemMapper()
+            .toInvoiceItemResponseDTO(posted);
+        assertThat(shown.getQuantityReason()).isEqualTo("Et une troisième");
+        assertThat(com.example.hms.mapper.InvoiceItemMapper.forPatient(shown).getQuantityReason())
+            .as("the cashier's words are not the patient's to read").isNull();
     }
 
     /** Review of #1815: the day report reads the line's reason as why its PRICE is what it is. */

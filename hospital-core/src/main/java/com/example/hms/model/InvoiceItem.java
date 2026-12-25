@@ -142,6 +142,10 @@ public class InvoiceItem extends BaseEntity {
     @Column(name = "override_reason", length = 500)
     private String overrideReason;
 
+    /** V756: why the quantity the server posted was last changed, as typed; never in place of the reason above. */
+    @Column(name = "quantity_reason", length = 500)
+    private String quantityReason;
+
     /**
      * Billing-money plan PR 7 (V306): the payer's part of this line under the invoice's live share ("Part
      * assureur"); 0 when the line is not covered. Set only by {@code InvoiceCoverageService}.

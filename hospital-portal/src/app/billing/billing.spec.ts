@@ -21,6 +21,7 @@ import {
   InvoiceItemResponse,
   InvoiceMailRecipientOptions,
   InvoicePage,
+  PaymentRow,
 } from '../services/billing.service';
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
@@ -585,6 +586,59 @@ describe('BillingComponent', () => {
       expect(component.showAdjustmentForm()).toBeFalse();
     });
 
+    it("an invoice opened over another never shows the other patient's payments, late or left there", () => {
+      const payment = { id: 'pay-1', amount: 500 } as unknown as PaymentRow;
+      const other = { ...draft, id: 'inv-2' };
+      const late = new Subject<PaymentRow[]>();
+      billingSpy.getInvoice.and.callFake((id: string) => of(id === 'inv-2' ? other : draft));
+      billingSpy.listPayments.and.returnValue(of([payment]));
+      component.viewInvoice(draft);
+      expect(component.payments().length).toBe(1);
+      billingSpy.listPayments.and.returnValue(late);
+      component.viewInvoice(other);
+      expect(component.payments()).toEqual([]);
+      billingSpy.listPayments.and.returnValue(of([]));
+      component.viewInvoice(draft);
+      late.next([payment]);
+      expect(component.payments()).toEqual([]);
+    });
+
+    it('payments or lines that cannot be read say so, never « none », and can be read again', () => {
+      billingSpy.getInvoice.and.returnValue(of(draft));
+      billingSpy.listPayments.and.returnValue(refused(500));
+      billingSpy.getInvoiceItems.and.returnValue(refused(500));
+      component.viewInvoice(draft);
+      fixture.detectChanges();
+      const panel = fixture.nativeElement as HTMLElement;
+      const failed = (what: string) =>
+        panel.querySelector(`[data-testid="invoice-${what}-failed"]`);
+      expect(failed('payments')).not.toBeNull();
+      expect(failed('lines')).not.toBeNull();
+      expect(panel.textContent).not.toContain('BILLING.NO_PAYMENTS');
+      expect(panel.textContent).not.toContain('BILLING.NO_LINES');
+      billingSpy.listPayments.and.returnValue(of([]));
+      billingSpy.getInvoiceItems.and.returnValue(of([posted]));
+      component.retryPayments();
+      component.retryItems();
+      fixture.detectChanges();
+      expect(failed('payments')).toBeNull();
+      expect(failed('lines')).toBeNull();
+      expect(panel.textContent).toContain('BILLING.NO_PAYMENTS');
+    });
+
+    it("an invoice that is now another patient's is said once, and its lines are read once", () => {
+      billingSpy.getInvoice.and.returnValue(of({ ...draft, billedTo: 'awa' }));
+      component.viewInvoice(draft);
+      const moved = { ...draft, patientId: 'binta', billedTo: 'binta', state: 'now' };
+      billingSpy.getInvoice.and.returnValue(of(moved));
+      billingSpy.getInvoiceItems.calls.reset();
+      toastSpy.error.calls.reset();
+      component.openEdit({ ...draft, billedTo: 'awa' });
+      expect(toastSpy.error).toHaveBeenCalledTimes(1);
+      expect(billingSpy.getInvoiceItems).toHaveBeenCalledTimes(1);
+      expect(component.selectedInvoice()?.billedTo).toBe('binta');
+    });
+
     it('a discount form closed and opened again after another reading starts empty', () => {
       const issued = { ...draft, status: 'SENT' as const };
       billingSpy.getInvoice.and.returnValue(of(issued));
@@ -646,6 +700,29 @@ describe('BillingComponent', () => {
     it('a line nothing marks says its reason, not that its quantity changed', () => {
       const old = { ...posted, priceSource: 'TARIFF' as const, tariffUnitPrice: 500 };
       expect(component.lineReasonKey(old)).toBe('BILLING.LINE_REASON_VALUE');
+    });
+
+    it("a line shows its own reason and its quantity's, each under its name, the same words or not", () => {
+      const shown = (over: Partial<InvoiceItemResponse>): string[] => {
+        billingSpy.getInvoice.and.returnValue(of(draft));
+        billingSpy.getInvoiceItems.and.returnValue(of([{ ...posted, ...over }]));
+        component.viewInvoice(draft);
+        fixture.detectChanges();
+        return Array.from(
+          (fixture.nativeElement as HTMLElement).querySelectorAll(
+            '[data-testid^="line-override-"], [data-testid^="line-priced-reason-"], [data-testid^="line-quantity-reason-"]',
+          ),
+        ).map((el) => el.getAttribute('data-testid')!);
+      };
+      expect(shown({ overrideReason: 'Oublié', quantityReason: 'Fait deux fois' })).toEqual([
+        'line-priced-reason-line-1',
+        'line-quantity-reason-line-1',
+      ]);
+      expect(shown({ quantityReason: 'Fait deux fois' })).toEqual(['line-quantity-reason-line-1']);
+      expect(shown({ overrideReason: 'Double dose', quantityReason: 'Double dose' })).toEqual([
+        'line-priced-reason-line-1',
+        'line-quantity-reason-line-1',
+      ]);
     });
 
     it('the quantity of a line the system posted changes only with a reason; a typed one freely', () => {

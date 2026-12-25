@@ -3202,6 +3202,7 @@
       "PAYER_SHARE_APPLIED_AFTER_A_CREDIT_NOTE": "Part assureur appliquée après un avoir",
       "PAYER_SHARE_REPLACED_AFTER_A_CREDIT_NOTE": "Part assureur remplacée après un avoir",
       "PAYER_SHARE_CANCELLED_WITH_ITS_INVOICE": "Part assureur annulée avec sa facture",
+      "PAYER_SHARE_LEFT_ON_A_DRAFT_CANCELLED_AT_ISSUE": "Part assureur restée sur un brouillon, annulée à l’émission",
       "PAYER_SHARE_CLAIMED": "Part assureur réclamée",
       "PAYER_SHARE_PAID": "Part assureur payée par l’assureur",
       "PAYER_SHARE_REJECTED": "Part assureur refusée par l’assureur"
@@ -3501,6 +3502,7 @@
     "INSURER_WITHOUT_PLAN_DRAFT": "Pour partager la facture, choisissez une formule dans la couverture du patient avant de l’émettre.",
     "ADDED_LINE_REASON_VALUE": "Ligne ajoutée à la main — motif : {{ reason }}",
     "LINE_REASON_VALUE": "Motif : {{ reason }}",
+    "QUANTITY_REASON_VALUE": "Quantité modifiée — motif : {{ reason }}",
     "LEDGER_LOAD_FAILED": "Les remises et avoirs de cette facture n’ont pas pu être lus. Rouvrez-la avant d’en accorder un autre.",
     "STILL_READING": "La facture est encore en cours de lecture. Réessayez dans un instant.",
     "CHANGED_MEANWHILE": "Cette facture a changé depuis son affichage. Elle est montrée telle qu’elle est maintenant : vérifiez ses lignes et son total, puis recommencez.",

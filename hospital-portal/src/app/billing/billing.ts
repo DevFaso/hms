@@ -94,6 +94,7 @@ import {
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 type BillingTab = 'all' | 'draft' | 'cancelled' | 'outstanding' | 'paid' | 'overdue';
 
@@ -173,6 +174,7 @@ function billedToAnother(shown: BillingInvoiceResponse, now: BillingInvoiceRespo
   standalone: true,
   imports: [
     FormControlStyleDirective,
+    ListLoadFailedComponent,
     NumberEntryDirective,
     DateFieldDirective,
     KeyLabelPipe,
@@ -911,12 +913,13 @@ export class BillingComponent implements OnInit {
           then(current);
           return;
         }
-        this.toast.error(this.translate.instant('BILLING.CHANGED_MEANWHILE'));
-        if (this.selectedInvoice()?.id === current.id) {
-          this.showOpenInvoice(current);
+        const open = this.selectedInvoice()?.id === current.id;
+        // Now another patient's bill, it says so and reads its lines itself.
+        if (!open || !this.showOpenInvoice(current)) {
+          this.toast.error(this.translate.instant('BILLING.CHANGED_MEANWHILE'));
           this.loadItems(current.id);
-          this.loadAdjustments(current.id, current.state ?? null);
         }
+        this.loadAdjustments(current.id, current.state ?? null);
         this.invoices.update((list) => list.map((i) => (i.id === current.id ? current : i)));
         this.refreshStats();
         this.applyFilter();
@@ -1422,17 +1425,18 @@ export class BillingComponent implements OnInit {
 
   /**
    * The open invoice as it was just read. Review of #1823: when it is now another patient's (or visit's) bill, whatever
-   * was being typed was meant for the other one: every form closes, and the lines are read again.
+   * was being typed was meant for the other one: every form closes, and the lines are read again. True when it did.
    */
-  private showOpenInvoice(read: BillingInvoiceResponse): void {
+  private showOpenInvoice(read: BillingInvoiceResponse): boolean {
     const shown = this.selectedInvoice();
     this.selectedInvoice.set(read);
-    if (!shown || !billedToAnother(shown, read)) return;
+    if (!shown || !billedToAnother(shown, read)) return false;
     this.closeLineRows();
     this.resetNewItem();
     this.resetAdjustment();
     this.toast.error(this.translate.instant('BILLING.CHANGED_MEANWHILE'));
     this.loadItems(read.id);
+    return true;
   }
 
   /** An open line row belongs to the panel it was opened in: what was typed there never waits for another opening. */
@@ -1493,7 +1497,8 @@ export class BillingComponent implements OnInit {
     if (!this.isTariffLine(item)) return 'BILLING.HAND_PRICE_REASON_VALUE';
     if (Number(item.tariffUnitPrice) !== Number(item.unitPrice))
       return 'BILLING.OVERRIDE_REASON_VALUE';
-    // Not marked: the quantity's reason, or a line typed before the mark existed (V744). Only its words are known.
+    // Not marked: a quantity's reason from before it had its own place (V756), or a line typed before the mark
+    // existed (V744). Only its words are known.
     return item.addedByHand === false
       ? 'BILLING.LINE_REASON_VALUE'
       : 'BILLING.ADDED_LINE_REASON_VALUE';
@@ -1554,8 +1559,39 @@ export class BillingComponent implements OnInit {
     focusWhenRendered(this.host.nativeElement, `[data-testid="line-edit-${CSS.escape(lineId)}"]`);
   }
 
+  /** The lines, or the payments, of the open invoice could not be read: never shown as « none ». */
+  readonly itemsLoadFailed = signal(false);
+  readonly paymentsLoadFailed = signal(false);
+  readonly paymentsLoading = signal(false);
+
+  /** Review of #1829: opened over another invoice, one never shows that patient's lines or payments meanwhile. */
+  private forgetItemsOfAnother(invoiceId: string): void {
+    if (this.itemsOf === invoiceId) return;
+    this.itemsOf = invoiceId;
+    this.items.set([]);
+    this.itemsLoadFailed.set(false);
+  }
+
+  private forgetPaymentsOfAnother(invoiceId: string): void {
+    if (this.paymentsOf === invoiceId) return;
+    this.paymentsOf = invoiceId;
+    this.payments.set([]);
+    this.paymentsLoadFailed.set(false);
+  }
+
+  retryItems(): void {
+    const inv = this.selectedInvoice();
+    if (inv) this.loadItems(inv.id);
+  }
+
+  retryPayments(): void {
+    const inv = this.selectedInvoice();
+    if (inv) this.loadPayments(inv.id);
+  }
+
   /** The read of the open invoice's lines; a later one replaces it. */
   private itemsRead?: Subscription;
+  private itemsOf?: string;
 
   /**
    * The lines of the open invoice. Review of #1829: after a write answered late the open one may be another patient's:
@@ -1564,6 +1600,7 @@ export class BillingComponent implements OnInit {
   private loadItems(invoiceId: string, focusLineId?: string): void {
     if (this.selectedInvoice()?.id !== invoiceId) return;
     this.itemsRead?.unsubscribe();
+    this.forgetItemsOfAnother(invoiceId);
     this.itemsLoading.set(true);
     this.orderRemovals.set([]);
     // One parent for the two reads: hung on one of them, the other would be cancelled when that one ends.
@@ -1577,11 +1614,13 @@ export class BillingComponent implements OnInit {
       next: (lines) => {
         this.items.set(lines ?? []);
         this.itemsLoading.set(false);
+        this.itemsLoadFailed.set(false);
         this.focusLine(focusLineId);
       },
       error: () => {
         this.items.set([]);
         this.itemsLoading.set(false);
+        this.itemsLoadFailed.set(true);
         this.toast.error(this.translate.instant('BILLING.ITEMS_LOAD_FAILED'));
       },
     });
@@ -1969,14 +2008,27 @@ export class BillingComponent implements OnInit {
 
   /* ── Payments ledger ── */
 
+  /** The read of the open invoice's payments; a later one replaces it. */
+  private paymentsRead?: Subscription;
+  private paymentsOf?: string;
+
   private loadPayments(invoiceId: string): void {
     if (this.selectedInvoice()?.id !== invoiceId) return;
-    this.billingService.listPayments(invoiceId).subscribe({
+    this.paymentsRead?.unsubscribe();
+    this.forgetPaymentsOfAnother(invoiceId);
+    this.paymentsLoading.set(true);
+    this.paymentsRead = this.billingService.listPayments(invoiceId).subscribe({
       next: (rows) => {
-        if (this.selectedInvoice()?.id === invoiceId) this.payments.set(rows ?? []);
+        this.paymentsLoading.set(false);
+        if (this.selectedInvoice()?.id !== invoiceId) return;
+        this.payments.set(rows ?? []);
+        this.paymentsLoadFailed.set(false);
       },
       error: () => {
-        if (this.selectedInvoice()?.id === invoiceId) this.payments.set([]);
+        this.paymentsLoading.set(false);
+        if (this.selectedInvoice()?.id !== invoiceId) return;
+        this.payments.set([]);
+        this.paymentsLoadFailed.set(true);
       },
     });
   }

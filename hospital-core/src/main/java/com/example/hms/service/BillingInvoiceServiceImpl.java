@@ -1351,7 +1351,13 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         if (cancelling) {
             coverageService.cancelWithInvoice(invoice, roleValidator.getCurrentUserId());
         } else if (issuing) {
-            coverageService.applyAtIssue(invoice, roleValidator.getCurrentUserId());
+            // Review of #1829: a draft holds no insurer share. One left on it (put back to DRAFT by a race fixed since)
+            // is cancelled and computed again: standing, it differed from the screen and refused every issue.
+            // A draft bordereau that held it holds the new one instead.
+            UUID actor = roleValidator.getCurrentUserId();
+            List<com.example.hms.model.InvoicePayerShare> left = coverageService.takeOffDraft(invoice, actor);
+            coverageService.applyAtIssue(invoice, actor);
+            coverageService.followReplacement(left, invoice);
             invoice.setStatus(com.example.hms.utility.InvoiceBalance.settledStatusOf(invoice));
         }
     }

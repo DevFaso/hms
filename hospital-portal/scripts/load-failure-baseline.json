@@ -74,14 +74,6 @@
       "count": 4,
       "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
     },
-    "src/app/billing/billing.ts::load-failure-not-empty::items": {
-      "count": 1,
-      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
-    },
-    "src/app/billing/billing.ts::load-failure-not-empty::payments": {
-      "count": 1,
-      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
-    },
     "src/app/billing/billing.ts::load-failure-not-empty::priceListItems": {
       "count": 1,
       "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"

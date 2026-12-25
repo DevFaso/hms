@@ -50,6 +50,9 @@ public class InvoiceItemResponseDTO {
     /** Why the tariff was overridden ("Prix modifié — motif"), as typed; null when it was not. */
     private String overrideReason;
 
+    /** V756: why its quantity was last changed, as typed; null when it was not. */
+    private String quantityReason;
+
     /**
      * QA D2434: what the payer pays on this line ("Part assureur"), from the coverage applied at issue; 0 when no
      * payer covers it. On a draft (QA D2437) it is the estimate of what the coverage would pay if the invoice were
