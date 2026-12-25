@@ -154,14 +154,15 @@ public class CancelledOrderBilling {
         }
         UUID actorId = CallerIdentity.currentUserId();
         LocalDateTime now = LocalDateTime.now(clock);
+        Map<UUID, BillingInvoice> locked = lockInvoicesOf(lineIds, hospitalId);
         Map<UUID, BillingInvoice> recompute = new LinkedHashMap<>();
         int touched = 0;
         for (UUID lineId : lineIds) {
+            // Read once its invoice is locked: a cashier may have taken it off meanwhile.
             InvoiceItem line = itemRepository.findById(lineId).orElse(null);
-            BillingInvoice invoice = line != null ? line.getBillingInvoice() : null;
-            if (invoice == null || invoice.getHospital() == null
-                    || !hospitalId.equals(invoice.getHospital().getId())
-                    || invoice.getStatus() == InvoiceStatus.CANCELLED) {
+            BillingInvoice invoice = line == null || line.getBillingInvoice() == null ? null
+                : locked.get(line.getBillingInvoice().getId());
+            if (invoice == null || invoice.getStatus() == InvoiceStatus.CANCELLED) {
                 continue;
             }
             if (removable(invoice) && actorId != null) {
@@ -183,6 +184,32 @@ public class CancelledOrderBilling {
         }
         log.info("{} {} withdrawn at hospital {}: {} invoice line(s) settled", type, orderId, hospitalId, touched);
         return touched;
+    }
+
+    /**
+     * Review of #1815: the invoices of these lines at this hospital, locked before anything on them is read, each once
+     * and in id order. Written from what was read before, a draft issued at the same moment went back to DRAFT, with no
+     * insurer share and the total of the line taken off.
+     */
+    private Map<UUID, BillingInvoice> lockInvoicesOf(List<UUID> lineIds, UUID hospitalId) {
+        Map<UUID, BillingInvoice> locked = new LinkedHashMap<>();
+        lineIds.stream().map(itemRepository::findInvoiceIdOf).flatMap(java.util.Optional::stream).distinct().sorted()
+            .forEach(id -> invoiceRepository.findLockedAtHospital(id, hospitalId).ifPresent(invoice -> {
+                if (entityManager != null) {
+                    // The caller may have read it before the wait: the locking query hands that instance back as it was.
+                    entityManager.refresh(invoice);
+                }
+                locked.put(id, invoice);
+            }));
+        return locked;
+    }
+
+    /** Null only in a hand-built unit test. */
+    private jakarta.persistence.EntityManager entityManager;
+
+    @jakarta.persistence.PersistenceContext
+    void setEntityManager(jakarta.persistence.EntityManager entityManager) {
+        this.entityManager = entityManager;
     }
 
     /** The removal's reason as kept: the French copy of {@link #REMOVAL_REASON_KEY}. */
