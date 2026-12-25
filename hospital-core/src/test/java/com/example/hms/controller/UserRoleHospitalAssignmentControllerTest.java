@@ -207,6 +207,36 @@ class UserRoleHospitalAssignmentControllerTest {
     }
 
     @Test
+    void createAssignmentReturnsTheDeliveryReportOfItsInvitation_r117() throws Exception {
+        // QA r117: the invitation goes out while the creation is answered; what became of it is in
+        // the body, so the page never announces a send that did not happen.
+        UUID assignmentId = UUID.randomUUID();
+        com.example.hms.payload.dto.UserRoleHospitalAssignmentRequestDTO request =
+            new com.example.hms.payload.dto.UserRoleHospitalAssignmentRequestDTO();
+        request.setUserId(UUID.randomUUID());
+        request.setRoleId(UUID.randomUUID());
+        request.setHospitalId(UUID.randomUUID());
+        when(assignmentService.assignRole(org.mockito.ArgumentMatchers.any())).thenAnswer(inv -> {
+            com.example.hms.utility.ActivationDeliveryTracker.report(
+                com.example.hms.payload.dto.NotificationDeliveryStatusDTO.builder()
+                    .channel("SMS").purpose("ACTIVATION").outcome("RECIPIENT_NOT_ALLOWED")
+                    .target("+226*****02").build());
+            return UserRoleHospitalAssignmentResponseDTO.builder().id(assignmentId).assignmentCode("ASG-1").build();
+        });
+
+        mockMvc.perform(post("/assignments")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.assignmentCode").value("ASG-1"))
+            .andExpect(jsonPath("$.activationDelivery[0].channel").value("SMS"))
+            .andExpect(jsonPath("$.activationDelivery[0].outcome").value("RECIPIENT_NOT_ALLOWED"))
+            .andExpect(jsonPath("$.activationDelivery[0].target").value("+226*****02"));
+        // Nothing is left on the request thread for a later request to drain.
+        org.assertj.core.api.Assertions.assertThat(com.example.hms.utility.ActivationDeliveryTracker.close()).isEmpty();
+    }
+
+    @Test
     void regenerateAssignmentCodeReturnsUpdatedAssignment() throws Exception {
         UUID assignmentId = UUID.randomUUID();
 
