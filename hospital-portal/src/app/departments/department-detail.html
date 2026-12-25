@@ -153,7 +153,7 @@
             <tbody>
               @for (s of staff(); track s.id) {
                 <tr>
-                  <td class="name-cell">
+                  <td class="staff-name">
                     @if (canOpenStaff()) {
                       <a [routerLink]="['/staff', s.id]">{{ s.fullName || '—' }}</a>
                     } @else {

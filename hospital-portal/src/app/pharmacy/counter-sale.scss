@@ -358,3 +358,26 @@
     padding: 0.5rem !important;
   }
 }
+
+/* QA r117: a medicine sold only against a paper prescription, and one nobody classified yet. */
+.item-rx,
+.item-unclassified {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border-radius: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.item-rx {
+  background: #fff4e5;
+  color: #9a3412;
+}
+
+.item-unclassified {
+  background: transparent;
+  color: var(--text-secondary);
+  font-weight: 400;
+  font-style: italic;
+}

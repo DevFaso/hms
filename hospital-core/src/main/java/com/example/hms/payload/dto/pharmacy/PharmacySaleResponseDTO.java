@@ -37,6 +37,10 @@ public class PharmacySaleResponseDTO {
     private String mobileMoneyOperator;
     private String status;
     private String notes;
+    /** QA r117: the paper prescription the sale was made against (prescriber, date, facility or licence). */
+    private String paperPrescriberName;
+    private java.time.LocalDate paperPrescriptionDate;
+    private String paperPrescriberReference;
     private List<SaleLineResponseDTO> lines;
 
     /**

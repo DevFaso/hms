@@ -147,6 +147,16 @@
         (ngModelChange)="onSearch()"
       />
     </div>
+    <!-- QA r117: the entries nobody classified yet (over the counter or prescription only). -->
+    <label class="toggle-label unclassified-filter">
+      <input
+        type="checkbox"
+        data-test="catalog-unclassified-filter"
+        [(ngModel)]="unclassifiedOnly"
+        (ngModelChange)="onUnclassifiedFilter()"
+      />
+      {{ 'PHARMACY.DISPENSING_CLASS.FILTER_UNCLASSIFIED' | translate }}
+    </label>
     <!-- QA r82 D5152: the super-admin's global view, narrowed to one catalogue. -->
     @if (inGlobalView()) {
       <div class="field owner-filter">
@@ -228,6 +238,15 @@
                     'PHARMACY.BADGE_CONTROLLED' | translate
                   }}</span>
                 }
+                <!-- QA r117: how the counter sells it. -->
+                {{ ' '
+                }}<span
+                  class="badge"
+                  [class.badge-controlled]="dispensingClassOf(item) === 'PRESCRIPTION_ONLY'"
+                  [class.badge-essential]="dispensingClassOf(item) === 'OVER_THE_COUNTER'"
+                  data-test="catalog-dispensing-class"
+                  >{{ 'PHARMACY.DISPENSING_CLASS.' + dispensingClassOf(item) | translate }}</span
+                >
                 @if (item.sensitivityCategory; as sensitive) {
                   {{ ' '
                   }}<span class="badge badge-pending" data-testid="med-sensitive">{{
@@ -641,6 +660,23 @@
                   <input type="checkbox" [(ngModel)]="form.controlled" name="controlled" />
                   {{ 'PHARMACY.CONTROLLED' | translate }}
                 </label>
+              </div>
+              <!-- QA r117: over the counter, prescription only, or not classified yet. -->
+              <div class="field">
+                <label for="dispensingClass">{{
+                  'PHARMACY.DISPENSING_CLASS.LABEL' | translate
+                }}</label>
+                <select
+                  id="dispensingClass"
+                  name="dispensingClass"
+                  data-test="catalog-dispensing-class-select"
+                  [(ngModel)]="form.dispensingClass"
+                >
+                  @for (c of dispensingClasses; track c) {
+                    <option [value]="c">{{ 'PHARMACY.DISPENSING_CLASS.' + c | translate }}</option>
+                  }
+                </select>
+                <small class="field-hint">{{ 'PHARMACY.DISPENSING_CLASS.HINT' | translate }}</small>
               </div>
             </div>
 

@@ -59,6 +59,23 @@ public class PharmacySaleRequestDTO {
      */
     private java.util.UUID clientRequestId;
 
+    /**
+     * QA r117 (provisional rule): the paper prescription the sale is made against: who prescribed. Required, with
+     * {@link #paperPrescriptionDate}, when a line is a prescription-only medicine; optional otherwise. One paper
+     * prescription per sale.
+     */
+    @Size(max = 200)
+    @com.example.hms.validation.NoCardNumber
+    private String paperPrescriberName;
+
+    /** QA r117: the date written on the paper prescription; never in the future. */
+    private java.time.LocalDate paperPrescriptionDate;
+
+    /** QA r117: the prescriber's facility or licence number, when the prescription shows one. Optional. */
+    @Size(max = 120)
+    @com.example.hms.validation.NoCardNumber
+    private String paperPrescriberReference;
+
     @Valid
     @NotEmpty(message = "{pharmacySale.lines.required}")
     private List<SaleLineRequestDTO> lines;

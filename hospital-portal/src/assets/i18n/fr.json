@@ -2830,6 +2830,7 @@
       "PHARMACY_PACK_SIZE_TERMS": "Conditionnement défini pour un article de stock : 1 « {{packUnit}} » = {{count}} « {{unit}} ». Motif : {{reason}}",
       "PHARMACY_PACK_SIZE_SET": "Conditionnement fixé sur un article d’inventaire",
       "PHARMACY_PRICE_CHANGED": "Prix de vente de la pharmacie modifié",
+      "PHARMACY_SALE_PAPER_PRESCRIPTION": "Vente au comptoir enregistrée sur ordonnance papier (lignes sur ordonnance : {{rx}} sur {{lines}})",
       "REVERSAL_EVENT": "{{what}} : contre-passation {{refund}} sur la facture {{invoice}}",
       "CASH_SESSION_EVENT": "{{what}} : caisse {{session}}",
       "INVOICE_LINE_QUANTITY_CHANGED": "Quantité de la ligne {{line}} du brouillon {{invoice}} modifiée à la main",
@@ -9075,6 +9076,7 @@
         "PHARMACY_REFUND_PAID": "Remboursement pharmacie remis",
         "PHARMACY_REFUND_CANCELLED": "Remboursement pharmacie annulé",
         "PHARMACY_PRICE_CHANGED": "Prix de vente de la pharmacie modifié",
+        "PHARMACY_SALE_PAPER_PRESCRIPTION": "Vente au comptoir sur ordonnance papier",
         "PAYMENT_REVERSAL_REQUESTED": "Contre-passation demandée",
         "CASH_SESSION_CLOSED": "Caisse clôturée",
         "CASH_SESSION_REOPENED": "Caisse rouverte",
@@ -12953,6 +12955,14 @@
     "UNITS": "unités",
     "BADGE_ESSENTIAL": "Essentiel",
     "BADGE_CONTROLLED": "Contrôlé",
+    "DISPENSING_CLASS": {
+      "LABEL": "Vente au comptoir",
+      "HINT": "Un médicament sur ordonnance n’est vendu au comptoir que si le vendeur enregistre l’ordonnance papier présentée. Une modification prend effet après validation.",
+      "FILTER_UNCLASSIFIED": "Non classés seulement",
+      "OVER_THE_COUNTER": "Vente libre",
+      "PRESCRIPTION_ONLY": "Sur ordonnance",
+      "UNCLASSIFIED": "Non classé"
+    },
     "FORM_OPTION": {
       "TABLET": "Comprimé",
       "CAPSULE": "Gélule",
@@ -13118,6 +13128,7 @@
         "rxnormCode": "Code RxNorm",
         "tallManName": "Nom en lettres différenciées",
         "controlled": "Stupéfiant ou substance contrôlée",
+        "dispensingClass": "Classe de délivrance (vente au comptoir)",
         "active": "Actif dans le catalogue",
         "category": "Catégorie",
         "essentialList": "Liste des médicaments essentiels",
@@ -18441,6 +18452,11 @@
           "DONE": "Règles cliniques validées : {{count}} / {{total}}",
           "TODO": "Règles cliniques validées : {{count}} / {{total}}. Imprimez le dossier de signature pour le médecin-chef, puis enregistrez chaque signature."
         },
+        "MEDICINE_CLASSES": {
+          "TITLE": "Médicaments classés pour le comptoir",
+          "DONE": "Médicaments de votre établissement classés (vente libre ou sur ordonnance) : {{count}} / {{total}}. Les médicaments de la liste nationale sont classés par la plateforme.",
+          "TODO": "Médicaments de votre établissement classés (vente libre ou sur ordonnance) : {{count}} / {{total}}. Dans le catalogue, cochez « Non classés seulement » et classez chaque médicament de votre établissement. Les médicaments de la liste nationale sont classés par la plateforme."
+        },
         "LAB_TESTS": {
           "TITLE": "Examens de laboratoire",
           "DONE": "Examens prescriptibles : {{count}}",
@@ -19126,13 +19142,28 @@
   "PHARMACY_SALE": {
     "NAV": "Vente au comptoir",
     "TITLE": "Vente au comptoir",
-    "SUBTITLE": "Vendez des médicaments sans ordonnance à un client de passage. La vente est enregistrée dans votre caisse de la pharmacie.",
+    "SUBTITLE": "Vendez des médicaments à un client de passage : librement pour les médicaments en vente libre, sur présentation de l’ordonnance papier pour les médicaments sur ordonnance. La vente est enregistrée dans votre caisse de la pharmacie.",
     "SUBTITLE_READ_ONLY": "Consultation seule : ventes du jour. La vente revient au pharmacien.",
     "PHARMACIES_FAILED": "Les pharmacies n’ont pas pu être chargées.",
     "PICKER_TITLE": "Articles",
     "SEARCH_LABEL": "Rechercher un article",
     "SEARCH_PLACEHOLDER": "Nom ou code du médicament",
     "CONTROLLED_HIDDEN": "Les médicaments contrôlés ne sont pas vendus au comptoir : ils sont délivrés sur ordonnance.",
+    "PAPER_RX": {
+      "BADGE": "Sur ordonnance",
+      "UNCLASSIFIED": "classification non définie",
+      "TITLE": "Ordonnance papier",
+      "REQUIRED_HINT": "Le panier contient un médicament sur ordonnance : enregistrez l’ordonnance papier présentée par le client.",
+      "OPTIONAL_HINT": "Si le client présente une ordonnance papier, enregistrez-la ici (facultatif).",
+      "ONE_PER_SALE": "Une seule ordonnance par vente : pour des médicaments de deux ordonnances, faites deux ventes.",
+      "PRESCRIBER": "Nom du prescripteur",
+      "DATE": "Date de l’ordonnance",
+      "REFERENCE": "Structure ou numéro d’ordre du prescripteur",
+      "PRESCRIBER_REQUIRED": "Saisissez le nom du prescripteur inscrit sur l’ordonnance papier.",
+      "DATE_REQUIRED": "Saisissez la date inscrite sur l’ordonnance papier.",
+      "DATE_FUTURE": "La date de l’ordonnance papier ne peut pas être dans le futur.",
+      "RECEIPT_LABEL": "Ordonnance papier"
+    },
     "ITEMS_FAILED": "Le stock de la pharmacie n’a pas pu être chargé.",
     "NO_ITEMS": "Aucun article de cette pharmacie ne peut être vendu au comptoir (aucun n’est à la fois actif, non contrôlé et en stock).",
     "NO_MATCH": "Aucun article en stock ne correspond à cette recherche.",
