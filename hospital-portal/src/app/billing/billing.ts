@@ -153,8 +153,18 @@ function sameAsShown(shown: BillingInvoiceResponse, now: BillingInvoiceResponse)
     Number(shown.totalAmount ?? 0) === Number(now.totalAmount ?? 0) &&
     Number(shown.amountPaid ?? 0) === Number(now.amountPaid ?? 0) &&
     (shown.patientId ?? null) === (now.patientId ?? null) &&
+    (shown.encounterCode ?? null) === (now.encounterCode ?? null) &&
     shown.invoiceDate === now.invoiceDate &&
     shown.dueDate === now.dueDate
+  );
+}
+
+/** Whether two readings of one invoice bill two patients, or two visits. A row of the list has no billedTo: both are compared. */
+function billedToAnother(shown: BillingInvoiceResponse, now: BillingInvoiceResponse): boolean {
+  if (shown.billedTo && now.billedTo) return shown.billedTo !== now.billedTo;
+  return (
+    (shown.patientId ?? null) !== (now.patientId ?? null) ||
+    (shown.encounterCode ?? null) !== (now.encounterCode ?? null)
   );
 }
 
@@ -673,6 +683,7 @@ export class BillingComponent implements OnInit {
   private adjustmentsOf: string | null = null;
 
   private loadAdjustments(invoiceId: string, after: string | null = null): void {
+    if (this.selectedInvoice()?.id !== invoiceId) return;
     this.adjustmentsOf = null;
     this.adjustmentsRead?.unsubscribe();
     this.adjustmentsRead = this.billingService.listAdjustments(invoiceId).subscribe({
@@ -681,16 +692,46 @@ export class BillingComponent implements OnInit {
         this.adjustments.set(rows ?? []);
         this.adjustmentsOf = after;
       },
-      error: () => this.adjustments.set([]),
+      error: (err: unknown) => {
+        // The discounts stay closed until it is read: say why, not only « still reading ».
+        this.adjustments.set([]);
+        this.toast.error(
+          refusalReason(err) ?? this.translate.instant('BILLING.LEDGER_LOAD_FAILED'),
+        );
+      },
     });
   }
 
   private resetAdjustment(): void {
+    this.adjustmentDecidedOn = undefined;
     this.showAdjustmentForm.set(false);
     this.adjustmentType.set('DISCOUNT');
     this.adjustmentAmount.set(null);
     this.adjustmentReason.set('');
     this.adjustmentLineId.set('');
+  }
+
+  /** The state of the invoice the discount form was opened on: what is typed there was decided on that one. */
+  private adjustmentDecidedOn?: string | null;
+
+  toggleAdjustmentForm(inv: BillingInvoiceResponse): void {
+    if (this.showAdjustmentForm()) {
+      // Emptied too: opened again after another reading, it would carry what was decided before it.
+      this.resetAdjustment();
+      return;
+    }
+    // Opened once the invoice and its ledger are on screen, never before.
+    if (!this.isRead(inv, true)) return;
+    this.adjustmentDecidedOn = inv.state;
+    this.showAdjustmentForm.set(true);
+  }
+
+  /** Review of #1823: read again since, another cashier may have given the same discount: it is decided again. */
+  private isDecidedOn(inv: BillingInvoiceResponse): boolean {
+    if (!this.adjustmentDecidedOn || this.adjustmentDecidedOn === inv.state) return true;
+    this.resetAdjustment();
+    this.toast.error(this.translate.instant('BILLING.CHANGED_MEANWHILE'));
+    return false;
   }
 
   submitAdjustment(): void {
@@ -715,7 +756,7 @@ export class BillingComponent implements OnInit {
       this.toast.error(message);
       return;
     }
-    if (!this.isRead(inv, true)) return;
+    if (!this.isRead(inv, true) || !this.isDecidedOn(inv)) return;
     this.adjustmentSaving.set(true);
     this.billingService
       .addAdjustment(inv.id, {
@@ -872,7 +913,7 @@ export class BillingComponent implements OnInit {
         }
         this.toast.error(this.translate.instant('BILLING.CHANGED_MEANWHILE'));
         if (this.selectedInvoice()?.id === current.id) {
-          this.selectedInvoice.set(current);
+          this.showOpenInvoice(current);
           this.loadItems(current.id);
           this.loadAdjustments(current.id, current.state ?? null);
         }
@@ -1346,11 +1387,12 @@ export class BillingComponent implements OnInit {
    * read when the invoice opens, as they are after each change. If the read fails, the row stays.
    */
   private readDetail(invoiceId: string): void {
+    if (this.selectedInvoice()?.id !== invoiceId) return;
     this.detailRead?.unsubscribe();
     this.detailRead = this.billingService.getInvoice(invoiceId).subscribe({
       next: (updated) => {
         if (this.selectedInvoice()?.id !== updated.id) return;
-        this.selectedInvoice.set(updated);
+        this.showOpenInvoice(updated);
         this.invoices.update((list) => list.map((i) => (i.id === updated.id ? updated : i)));
         this.applyFilter();
         // Again after it: a discount is decided on a list at least as recent as the state it is sent with.
@@ -1378,6 +1420,21 @@ export class BillingComponent implements OnInit {
     this.readDetail(inv.id);
   }
 
+  /**
+   * The open invoice as it was just read. Review of #1823: when it is now another patient's (or visit's) bill, whatever
+   * was being typed was meant for the other one: every form closes, and the lines are read again.
+   */
+  private showOpenInvoice(read: BillingInvoiceResponse): void {
+    const shown = this.selectedInvoice();
+    this.selectedInvoice.set(read);
+    if (!shown || !billedToAnother(shown, read)) return;
+    this.closeLineRows();
+    this.resetNewItem();
+    this.resetAdjustment();
+    this.toast.error(this.translate.instant('BILLING.CHANGED_MEANWHILE'));
+    this.loadItems(read.id);
+  }
+
   /** An open line row belongs to the panel it was opened in: what was typed there never waits for another opening. */
   private closeLineRows(): void {
     this.cancelEditLine();
@@ -1386,6 +1443,7 @@ export class BillingComponent implements OnInit {
 
   closeDetail(): void {
     this.formRead?.unsubscribe();
+    this.itemsRead?.unsubscribe();
     this.closeLineRows();
     this.selectedInvoice.set(null);
     this.items.set([]);
@@ -1490,23 +1548,36 @@ export class BillingComponent implements OnInit {
       : null;
   }
 
+  /** Back to the pencil of a line just saved, once the lines are there and its button is no longer disabled. */
+  private focusLine(lineId?: string): void {
+    if (!lineId || this.itemsLoading() || this.itemSaving()) return;
+    focusWhenRendered(this.host.nativeElement, `[data-testid="line-edit-${CSS.escape(lineId)}"]`);
+  }
+
+  /** The read of the open invoice's lines; a later one replaces it. */
+  private itemsRead?: Subscription;
+
+  /**
+   * The lines of the open invoice. Review of #1829: after a write answered late the open one may be another patient's:
+   * nothing is read, or shown, for an invoice that is not on screen.
+   */
   private loadItems(invoiceId: string, focusLineId?: string): void {
+    if (this.selectedInvoice()?.id !== invoiceId) return;
+    this.itemsRead?.unsubscribe();
     this.itemsLoading.set(true);
     this.orderRemovals.set([]);
-    this.billingService.getCancelledOrderRemovals(invoiceId).subscribe({
+    // One parent for the two reads: hung on one of them, the other would be cancelled when that one ends.
+    this.itemsRead = new Subscription();
+    const removalsRead = this.billingService.getCancelledOrderRemovals(invoiceId).subscribe({
       next: (rows) => this.orderRemovals.set(rows ?? []),
       error: () => this.orderRemovals.set([]),
     });
-    this.billingService.getInvoiceItems(invoiceId).subscribe({
+    this.itemsRead.add(removalsRead);
+    const linesRead = this.billingService.getInvoiceItems(invoiceId).subscribe({
       next: (lines) => {
         this.items.set(lines ?? []);
         this.itemsLoading.set(false);
-        if (focusLineId) {
-          focusWhenRendered(
-            this.host.nativeElement,
-            `[data-testid="line-edit-${CSS.escape(focusLineId)}"]`,
-          );
-        }
+        this.focusLine(focusLineId);
       },
       error: () => {
         this.items.set([]);
@@ -1514,6 +1585,7 @@ export class BillingComponent implements OnInit {
         this.toast.error(this.translate.instant('BILLING.ITEMS_LOAD_FAILED'));
       },
     });
+    this.itemsRead.add(linesRead);
   }
 
   /** PR 10 review (QA D2703): why a line is typed by hand on a visit's invoice. */
@@ -1873,20 +1945,23 @@ export class BillingComponent implements OnInit {
    */
   private refreshSelected(invoiceId: string, focusLineId?: string): void {
     this.loadItems(invoiceId, focusLineId);
-    this.detailRead?.unsubscribe();
+    // Another invoice may be open by now: its own read goes on, and only the row of this one is refreshed.
+    if (this.selectedInvoice()?.id === invoiceId) this.detailRead?.unsubscribe();
     this.billingService.getInvoice(invoiceId).subscribe({
       next: (updated) => {
         if (this.selectedInvoice()?.id === updated.id) {
-          this.selectedInvoice.set(updated);
+          this.showOpenInvoice(updated);
           this.loadAdjustments(updated.id, updated.state ?? null);
         }
         this.invoices.update((list) => list.map((i) => (i.id === updated.id ? updated : i)));
         this.refreshStats();
         this.applyFilter();
         this.itemSaving.set(false);
+        this.focusLine(focusLineId);
       },
       error: () => {
         this.itemSaving.set(false);
+        this.focusLine(focusLineId);
         this.toast.error(this.translate.instant('BILLING.LOAD_FAILED'));
       },
     });
@@ -1895,17 +1970,22 @@ export class BillingComponent implements OnInit {
   /* ── Payments ledger ── */
 
   private loadPayments(invoiceId: string): void {
+    if (this.selectedInvoice()?.id !== invoiceId) return;
     this.billingService.listPayments(invoiceId).subscribe({
       next: (rows) => {
         if (this.selectedInvoice()?.id === invoiceId) this.payments.set(rows ?? []);
       },
-      error: () => this.payments.set([]),
+      error: () => {
+        if (this.selectedInvoice()?.id === invoiceId) this.payments.set([]);
+      },
     });
   }
 
   private applyUpdated(updated: BillingInvoiceResponse): void {
-    this.detailRead?.unsubscribe();
-    if (this.selectedInvoice()?.id === updated.id) this.selectedInvoice.set(updated);
+    if (this.selectedInvoice()?.id === updated.id) {
+      this.detailRead?.unsubscribe();
+      this.selectedInvoice.set(updated);
+    }
     this.invoices.update((list) => list.map((i) => (i.id === updated.id ? updated : i)));
     this.refreshStats();
     this.applyFilter();

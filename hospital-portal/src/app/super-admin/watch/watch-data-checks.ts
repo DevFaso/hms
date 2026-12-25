@@ -47,6 +47,8 @@ interface AgentCard {
    * but… » true. An agent nobody used today, or one that follows no request, cannot say it.
    */
   requestsFine: boolean;
+  /** Whether a check of the agent lists records for information: they are not wrong, and not counted in `found`. */
+  noted: boolean;
   /** Distinct records found by all its checks: « 50+ » when a check has more than it lists, never a bare 50. */
   found: string;
   checks: WatchDataCheckState[];
@@ -75,7 +77,9 @@ export class WatchDataChecksComponent {
     return [...new Set(checks.map((check) => check.agent))].map((agent) => {
       const own = checks.filter((check) => check.agent === agent);
       const found = recordsFound(own);
-      const unknown = own.some((check) => check.state !== 'FOUND' && check.state !== 'CLEAN');
+      const unknown = own.some(
+        (check) => check.state === 'NOT_RUN' || check.state === 'FAILED' || check.state === 'OFF',
+      );
       const followed = this.functions().filter((entry) => entry.agent === agent);
       return {
         agent,
@@ -84,6 +88,7 @@ export class WatchDataChecksComponent {
           followed.some((entry) => entry.state === 'WORKING') &&
           !followed.some((entry) => entry.state === 'ISSUE' || entry.state === 'CHECKING'),
         found: found.shown,
+        noted: own.some((check) => check.state === 'NOTED'),
         checks: own,
       };
     });
@@ -96,8 +101,14 @@ export class WatchDataChecksComponent {
 
   /** What the card says first. */
   summaryKey(card: AgentCard): string {
+    if (card.summary === 'CLEAN' && card.noted) return 'WATCH.DATA.SUMMARY.CLEAN_NOTED';
     if (card.summary !== 'FOUND') return `WATCH.DATA.SUMMARY.${card.summary}`;
     return card.requestsFine ? 'WATCH.DATA.SUMMARY.FOUND' : 'WATCH.DATA.SUMMARY.FOUND_TOO';
+  }
+
+  /** A check that names records: wrong ones, or ones listed for information. */
+  lists(check: WatchDataCheckState): boolean {
+    return check.state === 'FOUND' || check.state === 'NOTED';
   }
 
   countOf(check: WatchDataCheckState): string {

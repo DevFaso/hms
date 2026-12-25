@@ -116,7 +116,16 @@
   <small class="field-hint" id="prescriptions-name-search-help">{{
     'COMMON.NAME_WORD_PREFIX_HINT' | translate
   }}</small>
-  @if (loading() && filtered().length === 0) {
+  @if (listLoadFailed()) {
+    <app-list-load-failed
+      data-testid="rx-list-load-failed"
+      [stale]="filtered().length > 0"
+      [staleKey]="searchRefused() ? 'PRESCRIPTIONS.SEARCH_READ_FAILED' : 'COMMON.LIST_STALE'"
+      [retrying]="loading()"
+      (retry)="retryList()"
+    />
+  }
+  @if (loading() && filtered().length === 0 && !listLoadFailed()) {
     <div class="loading-state">
       <div class="spinner"></div>
       <!-- QA D1441: a search reads the whole tab, which takes a while on a large one. -->
@@ -125,8 +134,8 @@
       </p>
     </div>
   }
-  @if (!loading() && filtered().length === 0) {
-    <div class="empty-state">
+  @if (!loading() && !listLoadFailed() && filtered().length === 0) {
+    <div class="empty-state" data-testid="rx-list-empty">
       <span class="material-symbols-outlined empty-icon">medication</span>
       @if (isSuperAdmin() && globalView()) {
         <h3>{{ 'HOSPITAL_SCOPE.EMPTY_GLOBAL.PRESCRIPTIONS' | translate }}</h3>

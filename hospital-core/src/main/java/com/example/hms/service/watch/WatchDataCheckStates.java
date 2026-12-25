@@ -51,7 +51,8 @@ final class WatchDataCheckStates {
         List<HospitalRecords> hospitals = new ArrayList<>();
         byHospital.forEach((hospital, records) ->
             hospitals.add(new HospitalRecords(hospital, records.size(), List.copyOf(records))));
-        return new WatchDataCheckDTO(check, check.agent(), result.rows().isEmpty() ? State.CLEAN : State.FOUND,
+        State found = check.kind() == WatchDataCheck.Kind.INFORMATION ? State.NOTED : State.FOUND;
+        return new WatchDataCheckDTO(check, check.agent(), result.rows().isEmpty() ? State.CLEAN : found,
             result.ranAt(), result.rows().size(), result.more(), List.copyOf(hospitals));
     }
 }

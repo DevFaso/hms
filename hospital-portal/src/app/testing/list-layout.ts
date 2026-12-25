@@ -78,29 +78,52 @@ function overlap(a: DOMRect, b: DOMRect): boolean {
   return a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom && b.top < a.bottom;
 }
 
-/** What is wrong with the list in `scroller` (a box holding one table); empty when all of it is on screen. */
-export function listLayoutProblems(scroller: HTMLElement): string[] {
+/** The rows of `table` that are measured cell by cell: those with no merged cell. */
+function plainRows(table: HTMLTableElement): HTMLTableCellElement[][] {
+  return Array.from(table.rows)
+    .map((row) => Array.from(row.cells))
+    .filter((cells) => cells.length >= 2 && !cells.some((c) => c.colSpan > 1));
+}
+
+const cellName = (cell: Element): string => (cell.textContent ?? '').trim().slice(0, 30);
+
+/**
+ * What a list that scrolls sideways is excused: the table is wider than its box, and so a cell is
+ * under the pinned last column until the reader scrolls. Empty when the list fits.
+ */
+export function listOverflowProblems(scroller: HTMLElement): string[] {
   const table = scroller.querySelector('table')!;
   const problems: string[] = [];
   const width = Math.round(table.getBoundingClientRect().width);
   if (width > scroller.clientWidth + 1) {
     problems.push(`the table is ${width} px wide in a box of ${scroller.clientWidth} px`);
   }
-  for (const row of Array.from(table.rows)) {
-    const cells = Array.from(row.cells);
-    if (cells.length < 2 || cells.some((c) => c.colSpan > 1)) continue;
+  for (const cells of plainRows(table)) {
     const last = cells.at(-1)!.getBoundingClientRect();
     for (const cell of cells.slice(0, -1)) {
       if (overlap(cell.getBoundingClientRect(), last)) {
-        problems.push(
-          `« ${(cell.textContent ?? '').trim().slice(0, 30)} » is under the last column`,
-        );
+        problems.push(`« ${cellName(cell)} » is under the last column`);
       }
     }
+  }
+  return problems;
+}
+
+/**
+ * What no list is excused, whether it fits or scrolls sideways (review of #1824: the specs asked
+ * nothing of a list at a width where it scrolls, so a word or a button out of its cell passed
+ * there, 1024 px included): what a cell holds stays inside it, and every button of a row is
+ * inside the row's last cell. Empty when every cell holds its own.
+ */
+export function cellContainmentProblems(scroller: HTMLElement): string[] {
+  const table = scroller.querySelector('table')!;
+  const problems: string[] = [];
+  for (const cells of plainRows(table)) {
+    const last = cells.at(-1)!.getBoundingClientRect();
     // What a cell holds stays inside it (a word that cannot break would run under the next cell).
     for (const cell of cells) {
       if (cell.scrollWidth > cell.clientWidth + 1) {
-        problems.push(`« ${(cell.textContent ?? '').trim().slice(0, 30)} » runs out of its cell`);
+        problems.push(`« ${cellName(cell)} » runs out of its cell`);
       }
     }
     // Review of #1808: a button that runs out of its own cell covers the cell beside it, although
@@ -115,6 +138,11 @@ export function listLayoutProblems(scroller: HTMLElement): string[] {
     }
   }
   return problems;
+}
+
+/** What is wrong with the list in `scroller` (a box holding one table); empty when all of it is on screen. */
+export function listLayoutProblems(scroller: HTMLElement): string[] {
+  return [...listOverflowProblems(scroller), ...cellContainmentProblems(scroller)];
 }
 
 /**

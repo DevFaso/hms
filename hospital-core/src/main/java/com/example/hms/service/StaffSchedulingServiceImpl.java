@@ -873,6 +873,8 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
     }
 
     private void cancelOverlappingShiftsForLeave(StaffLeaveRequest leave, Locale locale) {
+        // Review of #1829: under the lock every shift write takes, so one completed meanwhile is read as completed.
+        staffRepository.findLockedById(leave.getStaff().getId());
         List<StaffShift> shifts = shiftRepository.findActiveShiftsBetween(
             leave.getStaff().getId(), leave.getHospital().getId(), leave.getStartDate(), leave.getEndDate());
         if (shifts.isEmpty()) {

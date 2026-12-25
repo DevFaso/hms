@@ -50,10 +50,6 @@
       "count": 1,
       "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
     },
-    "src/app/appointments/appointment-list.ts::load-failure-not-empty::filtered": {
-      "count": 2,
-      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
-    },
     "src/app/audit-logs/audit-logs.ts::load-failure-not-empty::logs": {
       "count": 1,
       "why": "r117 survey: a failed read can show the empty state here; not converted yet"
@@ -203,10 +199,6 @@
       "why": "r117 survey: a failed read can show the empty state here; not converted yet"
     },
     "src/app/maternity/maternity-stay.component.ts::load-failure-not-empty::beds": {
-      "count": 1,
-      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
-    },
-    "src/app/maternity/maternity.ts::load-failure-not-empty::histories": {
       "count": 1,
       "why": "r117 survey: a failed read can show the empty state here; not converted yet"
     },
@@ -394,10 +386,6 @@
       "count": 1,
       "why": "r117 review, traced: the read of the item lots clears this list through loadReturnableDispenses; the list own read raises returnableFailed. What is missing is the failure state of the lots read (see itemLots)"
     },
-    "src/app/pharmacy/stock-adjustment.ts::load-failure-not-empty::transactions": {
-      "count": 1,
-      "why": "r117 review: the stock ledger; a failed read shows « no movement » (seen once the scan read @else branches); not converted yet"
-    },
     "src/app/pharmacy/stock-routing.ts::load-failure-not-empty::decisions": {
       "count": 6,
       "why": "r117 review: seen once every read was held to the rule (or @else / @let branches were read); not converted yet"
@@ -412,10 +400,6 @@
     },
     "src/app/platform/platform.ts::load-failure-not-empty::orgServices": {
       "count": 2,
-      "why": "r117 survey: a failed read can show the empty state here; not converted yet"
-    },
-    "src/app/prescriptions/prescriptions.ts::load-failure-not-empty::filtered": {
-      "count": 6,
       "why": "r117 survey: a failed read can show the empty state here; not converted yet"
     },
     "src/app/profile/profile.ts::load-failure-not-empty::activityLog": {
