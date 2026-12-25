@@ -766,7 +766,7 @@
   <div class="workspace-strip">
     <p>
       <strong data-testid="ledger-count">{{
-        txLoading() || (txLoadFailed() && transactions().length === 0)
+        txLoading() || !txAnswered() || (txLoadFailed() && transactions().length === 0)
           ? '—'
           : visibleTransactions().length
       }}</strong>{{ ' '
@@ -850,6 +850,8 @@
   }
   @if (txLoadFailed() && transactions().length === 0) {
     <!-- Nothing else: the failure above is all there is to say. -->
+  } @else if (!txLoading() && !txAnswered()) {
+    <!-- The ledger was never read (the pharmacies failed, said above): neither rows nor « none ». -->
   } @else if (txLoading()) {
     <div class="loading-state">
       <div class="spinner"></div>

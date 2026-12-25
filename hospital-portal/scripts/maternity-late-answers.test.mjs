@@ -540,7 +540,14 @@ function staleRowProblems(name, text) {
   for (const sub of subscriptions(text)) {
     const { next, error } = sub.callbacks;
     if (sub.kind !== 'read' || !next || !error) continue;
-    const failed = setsOf(error);
+    // QA r117: rows emptied under a condition are not emptied, with one form recognised: the view
+    // key (`if (view !== this.rowsView) this.rows.set([])`), where the rows of another choice go and
+    // those of the same one stay as stale. Any other one-line `if (…) this.x.set(…)` is set aside.
+    const failed = setsOf(
+      error.replace(/\bif \(([^\n]*)\) this\.\w+\.set\([^\n]*\);/g, (statement, condition) =>
+        /^\w+ !== this\.\w+$/.test(condition.trim()) ? statement : '',
+      ),
+    );
     const left = [...setsOf(next)].filter((signal) => !failed.has(signal) && !isMark(signal));
     if (left.length === 0) continue;
     const before = own(bodyOf(sub.member));
@@ -999,6 +1006,23 @@ test('maternity tabs: the scan refuses rows left on screen under another choice 
   assert.match(
     boardProblems,
     /maternity\.ts \(setWorklist\): changes worklist and leaves boardTotal, which a failed read of loadBoard does not empty/,
+  );
+
+  // QA r117: rows emptied in the error callback under any condition but the view key are not emptied.
+  const conditional = mutated('maternity.ts', (text) =>
+    text
+      .replace(
+        '    this.forgetBoardRows();\n    this.loadBoard(false);',
+        '    this.loadBoard(false);',
+      )
+      .replace(
+        'if (view !== this.boardRowsView) this.histories.set([]);',
+        'if (this.boardPage() > 0) this.histories.set([]);',
+      ),
+  );
+  assert.match(
+    allProblems(conditional).join('\n'),
+    /maternity\.ts \(setWorklist\): changes worklist and leaves histories, which a failed read of loadBoard does not empty/,
   );
 
   // A record: the card moved to another patient keeps the first one's stay if its read fails.

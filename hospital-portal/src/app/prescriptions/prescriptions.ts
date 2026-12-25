@@ -383,6 +383,11 @@ export class PrescriptionsComponent implements OnInit {
    * a list that could not be read is not an empty list.
    */
   readonly listLoadFailed = signal(false);
+  /**
+   * The read that failed was a new search, and the rows on screen are the list from before it
+   * (QA D1441 puts them back): the notice says so, it never offers them as the search's results.
+   */
+  readonly searchRefused = signal(false);
   /** The tab counts could not be read and none is on hand: a dash, never a zero. */
   readonly countsUnread = signal(false);
   private countsRead = false;
@@ -2374,6 +2379,8 @@ export class PrescriptionsComponent implements OnInit {
     this.signedDoseReview.set(null);
     this.searchPatient = null;
     this.listPage.set(0);
+    // Nor its counts: a counts read that fails after the change shows a dash.
+    this.countsRead = false;
     // Never another hospital's rows under the new chip, even while it reads or if it fails.
     clearTimeout(this.searchDelay);
     this.rowsBeforeSearch = null;
@@ -2522,6 +2529,7 @@ export class PrescriptionsComponent implements OnInit {
           next: (rows) => {
             this.loading.set(false);
             this.listLoadFailed.set(false);
+            this.searchRefused.set(false);
             this.wholeTabLoading = false;
             this.wholeTabRead = true;
             this.prescriptions.set(Array.isArray(rows) ? rows : []);
@@ -2574,6 +2582,7 @@ export class PrescriptionsComponent implements OnInit {
           }
           this.loading.set(false);
           this.listLoadFailed.set(false);
+          this.searchRefused.set(false);
           this.wholeTabRead = false;
           this.rowsBeforeSearch = null;
           // Only now: a move that fails leaves the pager on the rows still shown.
@@ -2685,6 +2694,7 @@ export class PrescriptionsComponent implements OnInit {
   private showRows(rows: PrescriptionResponse[], total: number, page: number): void {
     this.loading.set(false);
     this.listLoadFailed.set(false);
+    this.searchRefused.set(false);
     this.wholeTabRead = false;
     this.rowsBeforeSearch = null;
     this.listPage.set(page);
@@ -2703,8 +2713,32 @@ export class PrescriptionsComponent implements OnInit {
       this.listTotal.set(this.rowsBeforeSearch.total);
       this.listPage.set(this.rowsBeforeSearch.page);
       this.rowsBeforeSearch = null;
+      this.searchRefused.set(true);
     }
     this.toast.error(this.translate.instant('PRESCRIPTIONS.TOAST.LOAD_FAILED'));
+  }
+
+  /**
+   * « Réessayer » of the list. After a search that could not be read, the rows on screen are the
+   * list from before it, on whatever page it was: the retry asks for the search again, from its
+   * first page, and those rows step aside as they did for the search itself.
+   */
+  retryList(): void {
+    if (!this.searchRefused()) {
+      this.load();
+      return;
+    }
+    this.capabilities.refresh();
+    this.loadCounts();
+    if (this.filtered().length > 0) {
+      this.rowsBeforeSearch = {
+        rows: this.filtered(),
+        total: this.listTotal(),
+        page: this.listPage(),
+      };
+    }
+    this.filtered.set([]);
+    this.loadRows(0);
   }
 
   setTab(tab: PrescriptionTab): void {

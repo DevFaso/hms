@@ -30,6 +30,19 @@ describe('ListLoadFailedComponent', () => {
     expect(el.querySelector('.notice.compact')?.textContent).toContain('COMMON.LIST_STALE');
   });
 
+  it('a page can word the stale notice itself; with nothing on screen it stays the failure', () => {
+    const fixture = create(true);
+    const el: HTMLElement = fixture.nativeElement;
+    fixture.componentRef.setInput('staleKey', 'PRESCRIPTIONS.SEARCH_READ_FAILED');
+    fixture.detectChanges();
+    expect(el.textContent).toContain('PRESCRIPTIONS.SEARCH_READ_FAILED');
+    expect(el.textContent).not.toContain('COMMON.LIST_STALE');
+
+    fixture.componentRef.setInput('stale', false);
+    fixture.detectChanges();
+    expect(el.textContent).toContain('COMMON.LIST_LOAD_FAILED');
+  });
+
   it('keeps the retry button, and the focus on it, while the retry is on its way', () => {
     const fixture = create(false);
     const el: HTMLElement = fixture.nativeElement;

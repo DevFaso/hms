@@ -10077,6 +10077,7 @@
       "CONTINUOUS": "perfusion continue"
     },
     "SEARCHING": "Recherche dans toutes les ordonnances…",
+    "SEARCH_READ_FAILED": "La recherche n’a pas pu être lue : la liste affichée est celle d’avant la recherche, pas son résultat.",
     "FREQUENCY_READS_AS_NEEDED": "Cela se lit « si besoin » : cochez « Si besoin (PRN) » et indiquez l’intervalle minimum, ou écrivez un horaire fixe.",
     "CLARIFICATION": {
       "ANSWER": "Réponse du prescripteur",

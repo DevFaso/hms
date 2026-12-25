@@ -120,8 +120,9 @@
     <app-list-load-failed
       data-testid="rx-list-load-failed"
       [stale]="filtered().length > 0"
+      [staleKey]="searchRefused() ? 'PRESCRIPTIONS.SEARCH_READ_FAILED' : 'COMMON.LIST_STALE'"
       [retrying]="loading()"
-      (retry)="load()"
+      (retry)="retryList()"
     />
   }
   @if (loading() && filtered().length === 0 && !listLoadFailed()) {

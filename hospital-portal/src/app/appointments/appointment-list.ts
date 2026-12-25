@@ -128,6 +128,8 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
   readonly loadFailed = signal(false);
   /** The server search failed: the rows shown are only the page's own matches. */
   readonly searchFailed = signal(false);
+  /** The server search is on its way: the page's own matches are not yet its answer. */
+  readonly searching = signal(false);
   /** Only the latest read's answer is applied. */
   private listRequest = 0;
   get canCreate(): boolean {
@@ -199,7 +201,7 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
         tap(() => {
           this.currentPage.set(0);
           this.serverMatches.set(null);
-          this.searchFailed.set(false);
+          // A failure stays said, with its busy Retry, until the answer of this search lands.
           this.applyFilter();
         }),
         switchMap(({ term: value, edit }) => {
@@ -218,6 +220,7 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
         this.serverMatches.set(rows);
         // The page's own matches are not the answer of a search that failed.
         this.searchFailed.set(failed);
+        this.searching.set(false);
         this.applyFilter();
       });
 
@@ -232,6 +235,7 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
 
   /** The search term, numbered with the edit it belongs to (see `searchEdit`). */
   private runSearch(term: string): void {
+    this.searching.set(term.trim().length > 0);
     this.searchInput$.next({ term, edit: this.searchEdit });
   }
 
@@ -246,6 +250,7 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
       // Review of #1687: the rows on screen are the previous term's; none are shown under this one.
       this.serverMatches.set(null);
       this.filtered.set([]);
+      this.searching.set(false);
       return;
     }
     this.runSearch(value);

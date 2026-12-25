@@ -4575,6 +4575,61 @@ describe('PrescriptionsComponent — prescriber pharmacy visibility (G7/G10/G11)
     expect(component.listPage()).toBe(1);
   });
 
+  it('review of #1831: a new search that could not be read says the rows are the list from before it, and « Réessayer » asks for the search from its first page', async () => {
+    const rows = Array.from({ length: 120 }, (_, i) => makeRx({ id: 'rx-' + i, status: 'SIGNED' }));
+    await setup({ list: rows });
+    component.onListPage(1);
+    const before = component.filtered().map((p) => p.id);
+
+    prescriptionServiceSpy.list.and.returnValue(throwError(() => new Error('down')));
+    search('zzzzzz');
+    fixture.detectChanges();
+    // The rows are back (QA D1441 / D1314), and the notice does not offer them as the search's.
+    expect(component.filtered().map((p) => p.id)).toEqual(before);
+    const notice = (): string => el('[data-testid="rx-list-load-failed"]')?.textContent ?? '';
+    expect(notice()).toContain('PRESCRIPTIONS.SEARCH_READ_FAILED');
+    expect(notice()).not.toContain('COMMON.LIST_STALE');
+
+    const answer$ = new Subject<PrescriptionResponse[]>();
+    prescriptionServiceSpy.list.and.returnValue(answer$);
+    prescriptionServiceSpy.page.calls.reset();
+    (el('[data-testid="rx-list-load-failed"] button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const asked = prescriptionServiceSpy.page.calls
+      .allArgs()
+      .filter(([, , size]) => size === PrescriptionsComponent.PAGE_ROWS);
+    expect(asked.length).toBe(1);
+    expect(asked[0][0].search).toBe('zzzzzz');
+    expect(asked[0][1]).withContext('the first page of the search, not the old page').toBe(0);
+    // In flight: the earlier rows step aside, the failure stays with its busy button.
+    expect(component.filtered()).toEqual([]);
+    expect(el('[data-testid="rx-list-load-failed"]')).not.toBeNull();
+    expect(el('[data-testid="rx-list-empty"]')).toBeNull();
+
+    answer$.next([makeRx({ id: 'hit', status: 'SIGNED', medicationName: 'zzzzzz 500 mg' })]);
+    answer$.complete();
+    fixture.detectChanges();
+    expect(component.filtered().map((p) => p.id)).toEqual(['hit']);
+    expect(component.listPage()).toBe(0);
+    expect(el('[data-testid="rx-list-load-failed"]')).toBeNull();
+
+    // A refresh of the same list that fails is the ordinary stale notice.
+    prescriptionServiceSpy.list.and.returnValue(throwError(() => new Error('down')));
+    component.load();
+    fixture.detectChanges();
+    expect(notice()).toContain('COMMON.LIST_STALE');
+  });
+
+  it('review of #1831: counts that could not be read after a hospital change are a dash, never the hospital before', async () => {
+    const rows = Array.from({ length: 3 }, (_, i) => makeRx({ id: 'rx-' + i, status: 'SIGNED' }));
+    await setup({ list: rows });
+    expect(component.countInTab('all')).toBe(3);
+
+    prescriptionServiceSpy.list.and.returnValue(throwError(() => new Error('down')));
+    component.onScopeChange('h-2');
+    expect(component.countInTab('all')).toBe('—');
+  });
+
   it('QA D1314: a search at the last hospital never comes back under the next one', async () => {
     const rows = Array.from({ length: 60 }, (_, i) => makeRx({ id: 'rx-' + i, status: 'SIGNED' }));
     await setup({ list: rows });

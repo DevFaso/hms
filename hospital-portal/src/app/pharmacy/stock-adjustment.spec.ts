@@ -79,6 +79,29 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
     return TestBed.createComponent(StockAdjustmentComponent).componentInstance;
   }
 
+  it('review of #1831: with the pharmacies unread the ledger was never asked: no « 0 movement », no « no transaction »', () => {
+    create();
+    svc.listStores.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    const fixture = TestBed.createComponent(StockAdjustmentComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(svc.listTransactionsByPharmacy).not.toHaveBeenCalled();
+    expect(shown('pharmacies-load-failed')).not.toBeNull();
+    expect(shown('ledger-count')?.textContent?.trim()).toBe('—');
+    expect(shown('ledger-empty')).toBeNull();
+    expect(shown('ledger-no-match')).toBeNull();
+
+    // The pharmacies read again, the ledger answers with nothing: now « none » is the truth.
+    svc.listStores.and.returnValue(of({ content: [{ id: 'p-1', name: 'Pharmacie' }] }) as never);
+    svc.listInventoryByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+    svc.listTransactionsByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+    shown('pharmacies-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('ledger-count')?.textContent?.trim()).toBe('0');
+    expect(shown('ledger-empty')).not.toBeNull();
+  });
+
   it('QA r117: a ledger that could not be read says so with « Réessayer », never « no transaction » nor « 0 movement »', () => {
     create();
     svc.listStores.and.returnValue(of({ content: [{ id: 'p-1', name: 'Pharmacie' }] }) as never);

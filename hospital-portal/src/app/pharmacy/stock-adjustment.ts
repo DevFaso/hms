@@ -234,6 +234,11 @@ export class StockAdjustmentComponent implements OnInit {
   txLoading = signal(false);
   /** The last read of the ledger failed: said in the page with a Retry, never as "no transaction". */
   readonly txLoadFailed = signal(false);
+  /**
+   * The ledger answered at least once. Until then nothing is known of it: when the pharmacies
+   * could not be read the ledger is never asked, and « no movement » would be a guess.
+   */
+  readonly txAnswered = signal(false);
   /** Only the latest read's answer is applied. */
   private txRequest = 0;
   /** The pharmacy and type the rows on screen answer. */
@@ -335,6 +340,9 @@ export class StockAdjustmentComponent implements OnInit {
         if (list.length > 0) {
           this.selectedPharmacyId = list[0].id;
           this.onPharmacyChange();
+        } else {
+          // The directory answered and holds no pharmacy: no movement is the truth.
+          this.txAnswered.set(true);
         }
       },
       error: () => {
@@ -473,6 +481,7 @@ export class StockAdjustmentComponent implements OnInit {
         if (request !== this.txRequest) return;
         this.transactions.set(transactions);
         this.txView = view;
+        this.txAnswered.set(true);
         this.txLoadFailed.set(false);
         this.txLoading.set(false);
       },

@@ -86,28 +86,58 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
     expect(shown('appointments-empty')).not.toBeNull();
   });
 
-  it('QA r117: a search the server refused is not « no appointment »; « Réessayer » asks again', fakeAsync(() => {
+  it('QA r117: a search the server refused is not « no appointment »; « Réessayer » stays, busy, until the answer lands', fakeAsync(() => {
+    let search$ = new Subject<AppointmentResponse[]>();
     list.and.callFake((filters?: { search?: string }) =>
-      filters?.search ? throwError(() => ({ status: 504 })) : of([appt('a1', 'Patient A')]),
+      filters?.search ? search$ : of([appt('a1', 'Patient A')]),
     );
     component.loadAppointments();
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    const header = (): string => el.querySelector('.page-subtitle')?.textContent ?? '';
+
     component.onSearchChange('zzz');
     tick(300);
     fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
-    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    // On its way: the page's own matches (none) are not yet the answer.
+    expect(component.searching()).toBeTrue();
+    expect(shown('appointments-empty')).toBeNull();
+    expect(header()).not.toContain('APPOINTMENTS.APPT_COUNT');
+
+    search$.error({ status: 504 });
+    fixture.detectChanges();
     expect(component.filtered()).toEqual([]);
     expect(shown('appointments-load-failed')).not.toBeNull();
     expect(shown('appointments-empty')).toBeNull();
+    // Only the search failed: the header still does not count 0 appointments.
+    expect(header()).not.toContain('APPOINTMENTS.APPT_COUNT');
 
-    list.and.callFake((filters?: { search?: string }) =>
-      of(filters?.search ? [appt('a9', 'Patient Z')] : [appt('a1', 'Patient A')]),
-    );
-    shown('appointments-load-failed')!.querySelector('button')!.click();
+    search$ = new Subject<AppointmentResponse[]>();
+    const retry = shown('appointments-load-failed')!.querySelector('button')!;
+    retry.click();
     tick(300);
+    fixture.detectChanges();
+    // The retry is in flight: the failure block stays with a busy button, never the empty state.
+    expect(shown('appointments-load-failed')).not.toBeNull();
+    expect(retry.getAttribute('aria-busy')).toBe('true');
+    expect(shown('appointments-empty')).toBeNull();
+    expect(header()).not.toContain('APPOINTMENTS.APPT_COUNT');
+
+    search$.next([appt('a9', 'Patient Z')]);
+    search$.complete();
     fixture.detectChanges();
     expect(shown('appointments-load-failed')).toBeNull();
     expect(component.filtered().map((a) => a.id)).toEqual(['a9']);
+    expect(header()).toContain('APPOINTMENTS.APPT_COUNT');
+
+    // A search that answers with nothing is the empty state.
+    search$ = new Subject<AppointmentResponse[]>();
+    component.onSearchChange('none');
+    tick(300);
+    search$.next([]);
+    fixture.detectChanges();
+    expect(component.searching()).toBeFalse();
+    expect(shown('appointments-empty')).not.toBeNull();
   }));
 
   it('shows both date filters when the list first opens', () => {
