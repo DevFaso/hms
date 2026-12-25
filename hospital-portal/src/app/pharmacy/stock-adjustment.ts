@@ -162,10 +162,12 @@ import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { textMatches } from '../shared/person-search';
 import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 @Component({
   selector: 'app-stock-adjustment',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     NumberEntryDirective,
     DateFieldDirective,
     PharmacyEyebrowComponent,
@@ -218,6 +220,12 @@ export class StockAdjustmentComponent implements OnInit {
   pharmacies = signal<PharmacyResponse[]>([]);
   /** True once the pharmacy list answered, so an empty list shows a hint, not a blank select (D59). */
   pharmaciesLoaded = signal(false);
+  /** QA r117: the pharmacies could not be read; said as such with a retry, never as « no pharmacy ». */
+  readonly pharmaciesLoadFailed = signal(false);
+  readonly pharmaciesLoading = signal(false);
+  /** QA r117: the witnesses could not be read; said as such, never as « nobody can witness ». */
+  readonly witnessLoadFailed = signal(false);
+  readonly witnessLoading = signal(false);
   selectedPharmacyId = '';
   inventoryItems = signal<InventoryItemResponse[]>([]);
 
@@ -309,16 +317,23 @@ export class StockAdjustmentComponent implements OnInit {
     this.loadPharmacies();
   }
 
-  private loadPharmacies(): void {
+  loadPharmacies(): void {
+    this.pharmaciesLoading.set(true);
     // QA D1347: every pharmacy (all pages), not the first 100.
     allRows((page, size) => this.svc.listStores(page, size)).subscribe({
       next: (list) => {
         this.pharmacies.set(list);
         this.pharmaciesLoaded.set(true);
+        this.pharmaciesLoadFailed.set(false);
+        this.pharmaciesLoading.set(false);
         if (list.length > 0) {
           this.selectedPharmacyId = list[0].id;
           this.onPharmacyChange();
         }
+      },
+      error: () => {
+        this.pharmaciesLoadFailed.set(true);
+        this.pharmaciesLoading.set(false);
       },
     });
   }
@@ -548,10 +563,19 @@ export class StockAdjustmentComponent implements OnInit {
     this.loadWitnessCandidates();
   }
 
-  private loadWitnessCandidates(): void {
+  loadWitnessCandidates(): void {
+    this.witnessLoading.set(true);
     this.svc.listWitnessCandidates().subscribe({
-      next: (res) => this.witnessCandidates.set(res?.data ?? []),
-      error: () => this.witnessCandidates.set([]),
+      next: (res) => {
+        this.witnessCandidates.set(res?.data ?? []);
+        this.witnessLoadFailed.set(false);
+        this.witnessLoading.set(false);
+      },
+      error: () => {
+        this.witnessCandidates.set([]);
+        this.witnessLoadFailed.set(true);
+        this.witnessLoading.set(false);
+      },
     });
   }
 

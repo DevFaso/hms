@@ -55,6 +55,7 @@ import { deltaPrecision, previousObservation } from '../shared/result-evolution'
 import { criticalAtEntry, CriticalEntryVerdict } from '../shared/lab-critical-entry';
 import { LabPanelValuesComponent } from '../shared/lab-panel-values.component';
 import { DateTimeFieldComponent } from '../../shared/forms/date-time-field.component';
+import { ListLoadFailedComponent } from '../../shared/list-load-failed/list-load-failed.component';
 /**
  * D49: the order code the API sends is the order's UUID. Readers get its first
  * eight characters, enough to tell two orders apart on one screen.
@@ -82,6 +83,7 @@ const ORDER_STATUSES_WITHOUT_NEW_RESULT: ReadonlySet<string> = new Set([
   selector: 'app-lab-results',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     DateTimeFieldComponent,
     LabPanelValuesComponent,
     ResultEvolutionComponent,
@@ -179,6 +181,8 @@ export class LabResultsComponent implements OnInit {
   protected readonly globalView = this.roleContext.globalView;
 
   loading = signal(true);
+  /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
+  readonly loadFailed = signal(false);
   results = signal<LabResultResponse[]>([]);
   filtered = signal<LabResultResponse[]>([]);
   pageSize = signal(10);
@@ -298,6 +302,16 @@ export class LabResultsComponent implements OnInit {
   /* ── Critical queue ── */
   criticalList = signal<LabResultResponse[]>([]);
   criticalLoading = signal(false);
+  /**
+   * QA r117: the read of the unacknowledged critical results failed. The tab said « no result »
+   * for critical values nobody had confirmed; it has its own failure state, loading state and
+   * retry, apart from the main list's.
+   */
+  readonly criticalLoadFailed = signal(false);
+  /** Only the latest critical read's answer is applied. */
+  private criticalRequest = 0;
+  /** The hospital the critical rows on screen belong to; a failed read of another one drops them. */
+  private criticalRowsHospital = '';
 
   /* ── Sign ── */
   showSignModal = signal(false);
@@ -910,9 +924,12 @@ export class LabResultsComponent implements OnInit {
         this.results.set(list);
         this.computeStats(list);
         this.applyFilter(false);
+        this.loadFailed.set(false);
         this.loading.set(false);
       },
       error: () => {
+        // QA r117: the results on screen stay, marked as possibly out of date.
+        this.loadFailed.set(true);
         this.toast.error(this.translate.instant('LAB_RESULTS.LOAD_ERROR'));
         this.loading.set(false);
       },
@@ -938,16 +955,26 @@ export class LabResultsComponent implements OnInit {
   loadCritical(): void {
     const hospitalId = this.hospitalId();
     if (!hospitalId || !this.canSeeCritical()) return;
+    const request = ++this.criticalRequest;
     this.criticalLoading.set(true);
     this.labService.criticalUnacknowledged(hospitalId).subscribe({
       next: (list) => {
+        if (request !== this.criticalRequest) return;
         this.criticalList.set(list ?? []);
+        this.criticalRowsHospital = hospitalId;
+        this.criticalLoadFailed.set(false);
         this.criticalLoading.set(false);
         this.applyFilter(false);
       },
       error: () => {
-        this.toast.error(this.translate.instant('LAB_RESULTS.CRITICAL_LOAD_ERROR'));
+        if (request !== this.criticalRequest) return;
+        // The same hospital's critical rows stay, marked as possibly out of date; another
+        // hospital's go. Never « no result »: nothing was read.
+        if (hospitalId !== this.criticalRowsHospital) this.criticalList.set([]);
+        this.criticalLoadFailed.set(true);
         this.criticalLoading.set(false);
+        this.applyFilter(false);
+        this.toast.error(this.translate.instant('LAB_RESULTS.CRITICAL_LOAD_ERROR'));
       },
     });
   }
@@ -1176,6 +1203,7 @@ export class LabResultsComponent implements OnInit {
       channel === 'IN_APP'
         ? this.labService.readBackCriticalValue(target.id, value)
         : this.labService.readBackCriticalValue(target.id, value, channel);
+    // load-failure-ok: a read-back; its refusal is said below, and the rows on screen are patched.
     sent.subscribe({
       next: (updated) => {
         this.toast.success(this.translate.instant('LAB_RESULTS.READ_BACK_CONFIRMED'));
@@ -1205,6 +1233,7 @@ export class LabResultsComponent implements OnInit {
   }
 
   acknowledge(r: LabResultResponse): void {
+    // load-failure-ok: an acknowledgement; its refusal is said below, and the row is patched.
     this.labService.acknowledgeResult(r.id).subscribe({
       next: () => {
         this.toast.success(this.translate.instant('LAB_RESULTS.ACKNOWLEDGED'));

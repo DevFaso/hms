@@ -35,6 +35,17 @@ describe('GoodsReceiptComponent', () => {
     },
   ];
 
+  it('QA r117: witnesses that could not be read are not « nobody can witness »', () => {
+    svc.listWitnessCandidates.and.returnValue(throwError(() => ({ status: 504 })) as never);
+    component.loadWitnessCandidates();
+    expect(component.witnessLoadFailed()).toBeTrue();
+    expect(component.witnessCandidates()).toEqual([]);
+
+    svc.listWitnessCandidates.and.returnValue(of({ data: [] }) as never);
+    component.loadWitnessCandidates();
+    expect(component.witnessLoadFailed()).toBeFalse();
+  });
+
   it('keeps lot medication search local to loaded rows', () => {
     component.inventoryItems.set(items as any);
     component.recentLots.set([

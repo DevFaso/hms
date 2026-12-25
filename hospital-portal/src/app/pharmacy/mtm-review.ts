@@ -30,6 +30,7 @@ import { InlineDiscardAskComponent } from '../shared/a11y/inline-discard-ask.com
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { refuseFields } from '../shared/forms/invalid-fields';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 /**
  * P-09: MTM (Medication Therapy Management) review screen — pharmacist-led
  * chronic disease review, adherence counselling flag, polypharmacy alert,
@@ -43,6 +44,7 @@ const MTM_FIELD_IDS = ['mtmPatient'];
   selector: 'app-mtm-review',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     DateFieldDirective,
     DateTimePipe,
     SubmitGuardDirective,
@@ -77,6 +79,12 @@ export class MtmReviewComponent implements OnInit {
 
   reviews = signal<MtmReviewResponse[]>([]);
   loading = signal(false);
+  /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
+  readonly loadFailed = signal(false);
+  /** Only the latest read's answer is applied; an older one landing late changes nothing. */
+  private reviewsRequest = 0;
+  /** The hospital the reviews on screen belong to; a failed read of another one drops them. */
+  private reviewsHospital = '';
   saving = signal(false);
 
   // Form state
@@ -114,6 +122,7 @@ export class MtmReviewComponent implements OnInit {
     // The route gate renders this page only with a hospital pinned; the null
     // check narrows the type and never falls back to another hospital.
     const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
+    const request = ++this.reviewsRequest;
     if (hospitalId == null) {
       this.reviews.set([]);
       this.loading.set(false);
@@ -124,14 +133,24 @@ export class MtmReviewComponent implements OnInit {
     allRows((page, size) => this.svc.listMtmReviewsByHospital(hospitalId, page, size))
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.loading.set(false)),
+        finalize(() => {
+          if (request === this.reviewsRequest) this.loading.set(false);
+        }),
       )
       .subscribe({
         next: (reviews) => {
+          if (request !== this.reviewsRequest) return;
           this.reviews.set(reviews);
+          this.reviewsHospital = hospitalId;
+          this.loadFailed.set(false);
           this.loading.set(false);
         },
         error: () => {
+          if (request !== this.reviewsRequest) return;
+          // QA r117: the same hospital's reviews stay, marked as possibly out of date; another
+          // hospital's go.
+          if (hospitalId !== this.reviewsHospital) this.reviews.set([]);
+          this.loadFailed.set(true);
           this.loading.set(false);
           this.toast.error(this.translate.instant('PHARMACY.MTM_LOAD_FAILED'));
         },
@@ -215,6 +234,7 @@ export class MtmReviewComponent implements OnInit {
     const stream = this.selectedReviewId
       ? this.svc.updateMtmReview(this.selectedReviewId, this.form)
       : this.svc.startMtmReview(this.form);
+    // load-failure-ok: a save; its refusal is said below, and the list is read again by loadReviews.
     stream.subscribe({
       next: () => {
         this.toast.success(this.translate.instant('PHARMACY.MTM_SAVED'));
