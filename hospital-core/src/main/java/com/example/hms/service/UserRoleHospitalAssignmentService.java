@@ -268,18 +268,6 @@ public interface UserRoleHospitalAssignmentService {
     void sendNotifications(UUID assignmentId, boolean emailCoveredByWelcome);
 
     /**
-     * QA r117: the registrar's and the hospital's copies of invitations whose e-mail is the new
-     * account's welcome mail. {@link #sendNotifications(UUID, boolean)} sends those invitations' SMS
-     * and holds the copies back; the caller that queues the welcome mail (after commit, on the same
-     * thread) calls this with what really became of it, so a copy never says the code is on its way
-     * by e-mail when the mail was not queued. An invitation that sent no SMS step gets no copy.
-     *
-     * @param assignmentIds the invitations the welcome mail carries the code of
-     * @param welcomeQueued whether the welcome mail was accepted into the outbox
-     */
-    void sendWelcomeMailCopies(java.util.Collection<UUID> assignmentIds, boolean welcomeQueued);
-
-    /**
      * The admin "resend notification" endpoint: {@link #sendNotifications}
      * for a row the caller may change; any other row answers as a missing one.
      */
