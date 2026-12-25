@@ -134,12 +134,20 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
                 ? resultReviewService.countCriticalAwaitingReview(userId, hospitalId)
                 : labResultRepository.countUnacknowledgedCriticalForOrderingStaff(staffId, workHospitalId, safetyAlertFloor);
 
-        // Waiting > threshold: active encounters whose elapsed time > 30 min
-        List<Encounter> activeEncounters = encounterRepository.findByStaff_IdAndStatus(staffId, workHospitalId, EncounterStatus.IN_PROGRESS);
-        long waitingLong = activeEncounters.stream()
+        // QA r117: the patients of this doctor's worklist who are still WAITING (arrived, in triage,
+        // waiting for the doctor) for more than the threshold, by the wait the worklist row and the
+        // reception board show. It read the visits IN_PROGRESS, the patients already being seen, so
+        // it said 0 above rows waiting for hours. A visit left open from an earlier day counts: the
+        // worklist and the reception board both still show it as waiting.
+        // One read for the three statuses, at the work hospital the worklist rows are read at: read
+        // status by status, a visit moved from one waiting status to the next between two reads was
+        // counted twice.
+        LocalDateTime waitReadAt = LocalDateTime.now(java.time.ZoneId.systemDefault());
+        long waitingLong = encounterRepository
+                .findByStaff_IdAndStatusIn(staffId, workHospitalId, EncounterStatus.WAITING_FOR_CARE).stream()
                 // QA D1039: from the arrival, never from the visit day's midnight.
                 .filter(e -> com.example.hms.utility.EncounterWait.since(e) != null)
-                .filter(e -> com.example.hms.utility.EncounterWait.minutes(e, LocalDateTime.now()) > LONG_WAIT_THRESHOLD_MINUTES)
+                .filter(e -> com.example.hms.utility.EncounterWait.minutes(e, waitReadAt) > LONG_WAIT_THRESHOLD_MINUTES)
                 .count();
 
         // Pending consults

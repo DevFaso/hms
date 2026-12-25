@@ -120,6 +120,15 @@
     [showName]="false"
     [bloodRequest]="true"
   />
+  <!-- Debt of #1802: a read of the record failed, so what is below is what an earlier read showed. -->
+  @if (recordReadFailed() && !episodesLoading()) {
+    <div class="view-section labor-stay-open" role="alert" data-testid="labor-record-read-failed">
+      <p>{{ 'LABOR.RECORD_READ_FAILED' | translate }}</p>
+      <button type="button" class="btn-secondary btn-sm" (click)="rereadRecord()">
+        {{ 'COMMON.RETRY' | translate }}
+      </button>
+    </div>
+  }
   @if (episodesLoading()) {
     <div class="loading-state">
       <div class="spinner"></div>
@@ -667,8 +676,8 @@
   <div
     class="modal-backdrop"
     tabindex="-1"
-    (click)="entryFormOpen.set(false)"
-    (keydown.escape)="entryFormOpen.set(false)"
+    (click)="closeEntryForm()"
+    (keydown.escape)="closeEntryForm()"
   >
     <div
       class="modal modal-lg"
@@ -677,14 +686,14 @@
       aria-modal="true"
       tabindex="-1"
       (click)="$event.stopPropagation()"
-      (keydown.escape)="entryFormOpen.set(false); $event.stopPropagation()"
+      (keydown.escape)="closeEntryForm(); $event.stopPropagation()"
       appModalDialog
     >
       <div class="modal-header">
         <h2 id="labor-tab-dialog-1-title">{{ 'LABOR.NEW_ENTRY' | translate }}</h2>
         <button
           class="modal-close"
-          (click)="entryFormOpen.set(false)"
+          (click)="closeEntryForm()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
@@ -852,7 +861,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="entryFormOpen.set(false)" [disabled]="saving()">
+        <button class="btn-secondary" (click)="closeEntryForm()" [disabled]="saving()">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button class="btn-primary" (click)="submitEntry()" [disabled]="saving()">

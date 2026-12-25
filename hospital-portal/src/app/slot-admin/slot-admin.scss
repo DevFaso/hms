@@ -1,3 +1,4 @@
+@use '../shared/styles/desktop-fit';
 .slot-admin-container {
   padding: 1.5rem;
   max-width: 1250px;
@@ -440,7 +441,7 @@
   }
 }
 
-@media (max-width: 1279px) {
+@include desktop-fit.compact {
   .admin-table.templates-table {
     font-size: 0.78125rem;
 

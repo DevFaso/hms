@@ -54,6 +54,8 @@ const IDENTITY_SOURCES = {
 
 /** Root services that keep state but nothing of a patient: what, and why. */
 const NO_PATIENT_DATA = {
+  'src/app/maternity/late-answers.ts#MaternityChanges':
+    'the maternity views now on screen that listen for a save (functions, removed when their view is destroyed); a save passes through and is not kept',
   'src/app/auth/auth.service.ts#AuthService':
     'the session itself (token, profile): logout() and endLocalSession() raise sessionEnded$ and clear it in clearLocalState()',
   'src/app/core/role-context.service.ts#RoleContextService':
