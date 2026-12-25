@@ -1262,6 +1262,7 @@
       "PRIVACY": "Only identifiers and counts are shown: no name, no phone number, no typed text.",
       "SUMMARY": {
         "CLEAN": "Every check ran and found nothing.",
+        "CLEAN_NOTED": "No wrong record. Points worth knowing are listed below.",
         "FOUND": "Requests succeed, but a data check found wrong records: {{ count }}.",
         "FOUND_TOO": "A data check found wrong records: {{ count }}.",
         "NOT_RUN": "Checks not run: the state of the data is not known."
@@ -1271,7 +1272,8 @@
         "FAILED": "Could not be run",
         "OFF": "Not run: what it checks is switched off on this server",
         "CLEAN": "Nothing found",
-        "FOUND": "Wrong records"
+        "FOUND": "Wrong records",
+        "NOTED": "For information"
       }
     },
     "DATA_CHECK": {
@@ -1282,7 +1284,18 @@
       "DISCHARGED_BEFORE_ADMITTED": "A stay’s discharge is never before its admission.",
       "TWO_OPEN_STAYS": "A patient never has two open stays at the same facility.",
       "STOCK_BELOW_ZERO": "The stock of a medicine is never below zero.",
-      "MESSAGE_NOT_SENT": "A message to a patient does not stay waiting to be sent more than 15 minutes after it was due."
+      "MESSAGE_NOT_SENT": "A message to a patient does not stay waiting to be sent beyond the allowed delay after it was due.",
+      "BLOOD_UNIT_GIVEN_YET_IN_STOCK": "A bag already hung at the bedside is no longer offered by the stock: not on hand, not reserved, not returned.",
+      "DOSE_GIVEN_WITHOUT_TIME": "A dose recorded as given carries the time it was given.",
+      "DOSE_GIVEN_WITHOUT_GIVER": "For information: doses recorded as given with nobody named as having given them. It usually means the nurse’s account has no staff record at that hospital.",
+      "STAFF_GONE_WITH_WORK_LEFT": "A person who is no longer active has no work to come in their name: no free slot, no active session template, no scheduled shift, no open appointment.",
+      "TILL_DIFFERENCE_NOT_REVIEWED": "A till closed with a difference is reviewed within the allowed delay.",
+      "DISPENSED_ABOVE_PRESCRIBED": "A fill gives no more than was asked for and no more than was prescribed.",
+      "RESULT_RELEASED_AFTER_REJECTED_QC": "After a rejected quality control run, no result of that test is released without a recorded override until a run of the same level is accepted.",
+      "ACTIVATION_SMS_NOT_DELIVERED": "An activation SMS the operator could not deliver is not left without follow-up while the person still waits for that code.",
+      "INVITATION_PAST_ITS_CODE": "For information: staff invitations still waiting although their code has expired.",
+      "MEDICINE_WITHOUT_STRENGTH": "For information: active medicines of the catalogue with no strength recorded. The strength check cannot decide anything for them.",
+      "CROSSMATCH_USED_AFTER_INVALIDATED": "A bag is not hung at the bedside on a crossmatch that was invalidated since, unless an emergency release was decided after the invalidation."
     }
   },
   "INTEGRATION_MESSAGES": {
@@ -3377,6 +3390,12 @@
     "TOTAL_INVOICES": "Total Invoices",
     "TO_DATE": "To",
     "UPDATED": "Invoice updated",
+    "ROW_ACTION": {
+      "VIEW": "View",
+      "PDF": "PDF",
+      "PAYMENT": "Payment",
+      "SEND": "Email"
+    },
     "VIEW_DETAILS_TITLE": "View invoice details",
     "NO_RECORDS_HINT": "No billing records available.",
     "NUMBER_ASSIGNED_ON_SAVE": "Assigned automatically when the invoice is saved",
@@ -3482,6 +3501,7 @@
     "INSURER_WITHOUT_PLAN_DRAFT": "To share the invoice, choose a plan in the patient’s coverage before issuing it.",
     "ADDED_LINE_REASON_VALUE": "Line added by hand — reason: {{ reason }}",
     "LINE_REASON_VALUE": "Reason: {{ reason }}",
+    "LEDGER_LOAD_FAILED": "The discounts and credits of this invoice could not be read. Open it again before giving another one.",
     "STILL_READING": "The invoice is still being read. Try again in a moment.",
     "CHANGED_MEANWHILE": "This invoice changed since it was displayed. It is shown as it is now: check its lines and total, then try again.",
     "CHANGE_REASON": "Quantity changed — reason",
@@ -6813,6 +6833,7 @@
       "TO_GIVE": "To record this dose as given now, state the strength actually given and the reason. The prescriber is told.",
       "GIVEN_LABEL": "Strength actually given (for example 500 mg)",
       "REASON_LABEL": "Reason",
+      "READING": "The order is being read again. Both strengths are shown here before you answer.",
       "FLAG": "Strength: name {{named}}, item {{item}}"
     },
     "WITNESS": {
@@ -10079,6 +10100,7 @@
       "CONTINUOUS": "continuous infusion"
     },
     "SEARCHING": "Searching all prescriptions…",
+    "SEARCH_READ_FAILED": "The search could not be read: the list shown is the one from before the search, not its results.",
     "FREQUENCY_READS_AS_NEEDED": "This reads as “as needed”: tick “As needed (PRN)” and give the minimum interval, or write a fixed schedule.",
     "CLARIFICATION": {
       "ANSWER": "The prescriber's answer",
@@ -16386,6 +16408,7 @@
     "PHARMACIST_BLOCKED_BODY": "This dose cannot be recorded as given until a pharmacist has verified the prescription. Hold the dose and contact the pharmacy — Hold, Refused and Missed can still be recorded.",
     "PHARMACIST_BLOCKED_TITLE": "Awaiting pharmacist verification",
     "PHARMACIST_BLOCKED_STRENGTH": "A pharmacist cannot verify this order while its name and its catalogue item state two strengths. Ask the prescriber to correct the order first; until then, record the dose as held.",
+    "STRENGTH_CHECK_AGAIN": "This dose could not be read again. Make the bedside check again before giving it.",
     "PHARMACIST_PENDING_CHIP": "Pharmacy hold",
     "ALLERGY_ADVISORY_CHIP": "Allergy advisory",
     "ALLERGY_ADVISORY_TITLE": "Possible cross-reactivity with a documented allergy",
@@ -17125,6 +17148,7 @@
     "REASON": "Give the reason.",
     "WITNESS": "Choose the witness (a second clinician of this hospital).",
     "STRENGTH_GIVEN": "State the strength actually given as an amount and its unit, for example 500 mg.",
+    "STRENGTH_PAIR": "Wait until both strengths of the order are shown, then state the strength given and the reason.",
     "STRENGTH_REASON": "Give the reason for giving the dose despite the strength conflict (at least 10 characters)."
   },
   "INLINE_FORM": {

@@ -112,6 +112,30 @@ describe('OPositiveReleasesComponent (V380)', () => {
     fixture.detectChanges();
   };
 
+  it('QA r117: releases that could not be read say so with « Réessayer », never a blank tab', async () => {
+    await start(['ROLE_LAB_MANAGER']);
+    tx.listPositiveReleases.and.returnValue(throwError(() => ({ status: 504 })));
+    component.setOpenOnly(false);
+    fixture.detectChanges();
+    // The rows of the other filter are not left under this one.
+    expect(component.releases()).toEqual([]);
+    expect(el('opos-load-failed')).not.toBeNull();
+    expect(el('opos-empty')).toBeNull();
+
+    tx.listPositiveReleases.and.returnValue(of([decision()]));
+    el('opos-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(el('opos-load-failed')).toBeNull();
+    expect(component.releases().length).toBe(1);
+
+    // The same filter read again and refused: its rows stay, marked.
+    tx.listPositiveReleases.and.returnValue(throwError(() => ({ status: 504 })));
+    component.loadReleases();
+    fixture.detectChanges();
+    expect(el('opos-load-failed')).not.toBeNull();
+    expect(component.releases().length).toBe(1);
+  });
+
   it('says the hospital has no protocol, and lists what is still owed on each release', async () => {
     await start(['ROLE_LAB_TECHNICIAN']);
     expect(tx.listPositiveReleases).toHaveBeenCalledWith(true);

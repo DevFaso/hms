@@ -872,7 +872,10 @@ class StaffSchedulingServiceImplTest {
             com.example.hms.enums.StaffLeaveStatus.APPROVED, null), Locale.ENGLISH);
 
         assertThat(leave.getStatus()).isEqualTo(com.example.hms.enums.StaffLeaveStatus.APPROVED);
-        verify(shiftRepository).findActiveShiftsBetween(leave.getStaff().getId(), here, TODAY, TODAY.plusDays(2));
+        // Review of #1829: read under the lock a shift being completed holds, never before it.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository, shiftRepository);
+        order.verify(staffRepository).findLockedById(leave.getStaff().getId());
+        order.verify(shiftRepository).findActiveShiftsBetween(leave.getStaff().getId(), here, TODAY, TODAY.plusDays(2));
     }
 
     private com.example.hms.model.StaffLeaveRequest approvedLeave(UUID hospitalId, com.example.hms.model.User requester,

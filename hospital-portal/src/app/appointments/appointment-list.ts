@@ -53,6 +53,7 @@ import {
   invalidDateInputs,
   refuseInvalidDates,
 } from '../shared/forms/date-submit-guard';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 type SortField = 'patient' | 'doctor' | 'date' | 'status';
 type SortDir = 'asc' | 'desc';
 
@@ -60,6 +61,7 @@ type SortDir = 'asc' | 'desc';
   selector: 'app-appointment-list',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     DateFieldDirective,
     DateTimePipe,
     ClockTimePipe,
@@ -122,6 +124,14 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
   private readonly serverMatches = signal<AppointmentResponse[] | null>(null);
   filtered = signal<AppointmentResponse[]>([]);
   loading = signal(true);
+  /** The last read of the list failed: said in the page with a Retry, never as "no appointment". */
+  readonly loadFailed = signal(false);
+  /** The server search failed: the rows shown are only the page's own matches. */
+  readonly searchFailed = signal(false);
+  /** The server search is on its way: the page's own matches are not yet its answer. */
+  readonly searching = signal(false);
+  /** Only the latest read's answer is applied. */
+  private listRequest = 0;
   get canCreate(): boolean {
     return (
       this.capabilities.canWrite('appointmentWrite') &&
@@ -191,22 +201,26 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
         tap(() => {
           this.currentPage.set(0);
           this.serverMatches.set(null);
+          // A failure stays said, with its busy Retry, until the answer of this search lands.
           this.applyFilter();
         }),
         switchMap(({ term: value, edit }) => {
           const term = value.trim();
-          if (!term) return of({ edit, rows: null });
+          if (!term) return of({ edit, rows: null, failed: false });
           // A failed search keeps the names the page holds; it never empties the list.
           return this.appointmentService.list({ search: term }).pipe(
-            catchError(() => of(null)),
-            map((rows) => ({ edit, rows })),
+            map((rows) => ({ edit, rows: rows as AppointmentResponse[] | null, failed: false })),
+            catchError(() => of({ edit, rows: null, failed: true })),
           );
         }),
         takeUntil(this.destroy$),
       )
-      .subscribe(({ edit, rows }) => {
+      .subscribe(({ edit, rows, failed }) => {
         if (edit !== this.searchEdit) return;
         this.serverMatches.set(rows);
+        // The page's own matches are not the answer of a search that failed.
+        this.searchFailed.set(failed);
+        this.searching.set(false);
         this.applyFilter();
       });
 
@@ -221,12 +235,14 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
 
   /** The search term, numbered with the edit it belongs to (see `searchEdit`). */
   private runSearch(term: string): void {
+    this.searching.set(term.trim().length > 0);
     this.searchInput$.next({ term, edit: this.searchEdit });
   }
 
   onSearchChange(value: string): void {
     this.searchTerm = value;
     this.searchEdit++;
+    this.searchFailed.set(false);
     // The field keeps the focus: the refused date says why, the search waits for it. The matches of
     // the term before are no longer this search's.
     this.searchHeld = this.datesRefused(false);
@@ -234,6 +250,7 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
       // Review of #1687: the rows on screen are the previous term's; none are shown under this one.
       this.serverMatches.set(null);
       this.filtered.set([]);
+      this.searching.set(false);
       return;
     }
     this.runSearch(value);
@@ -274,21 +291,32 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
   }
 
   loadAppointments(): void {
+    const request = ++this.listRequest;
     this.loading.set(true);
     this.appointmentService.list().subscribe({
       next: (data) => {
+        if (request !== this.listRequest) return;
         // Sort newest-first by default
         this.appointments.set(
           data.sort((a, b) => b.appointmentDate.localeCompare(a.appointmentDate)),
         );
+        this.loadFailed.set(false);
         this.applyFilter();
         this.loading.set(false);
       },
       error: () => {
+        if (request !== this.listRequest) return;
+        this.loadFailed.set(true);
         this.toast.error(this.translate.instant('APPOINTMENTS.LOAD_FAILED'));
         this.loading.set(false);
       },
     });
+  }
+
+  /** Retry of the failure block: the list if it failed, then the search that failed. */
+  retryLoad(): void {
+    if (this.loadFailed()) this.loadAppointments();
+    if (this.searchFailed()) this.runSearch(this.searchTerm);
   }
 
   loadHospitals(): void {
@@ -459,6 +487,7 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
     this.searchHeld = false;
     this.filterHeld = false;
     this.searchEdit++;
+    this.searchFailed.set(false);
     this.statusFilter = '';
     this.dateFrom = '';
     this.dateTo = '';

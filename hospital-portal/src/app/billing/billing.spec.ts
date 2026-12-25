@@ -488,6 +488,161 @@ describe('BillingComponent', () => {
       expect(billingSpy.addAdjustment.calls.mostRecent().args[1].seenState).toBe('read-now');
     });
 
+    it("a draft that is now another patient's closes every form that was open on it", () => {
+      const late = new Subject<BillingInvoiceResponse>();
+      billingSpy.getInvoice.and.returnValue(late);
+      component.closeDetail();
+      component.viewInvoice({ ...draft, state: undefined, patientId: 'awa' });
+      component.startEditLine(posted);
+      component.newItemDescription.set('Bande');
+      late.next({ ...draft, patientId: 'binta', billedTo: 'binta' });
+      expect(component.editingLineId()).toBeNull();
+      expect(component.newItemDescription()).toBe('');
+      expect(toastSpy.error).toHaveBeenCalledTimes(1);
+      component.startEditLine(posted);
+      late.next({ ...draft, patientId: 'binta', billedTo: 'binta', state: 'later' });
+      expect(component.editingLineId()).withContext('the same bill').toBe('line-1');
+    });
+
+    it("a line row opened before the invoice was read is not saved or removed on another patient's bill", () => {
+      const late = new Subject<BillingInvoiceResponse>();
+      billingSpy.getInvoice.and.returnValue(late);
+      component.closeDetail();
+      // A row of the list: it does not say whose bill it is beyond the patient.
+      component.viewInvoice({ ...draft, state: undefined, patientId: 'awa' });
+      const hers = { ...posted, billedTo: 'awa' };
+      component.startEditLine(hers);
+      component.editLineUnitPrice.set(700);
+      component.saveLine(hers);
+      expect(billingSpy.updateInvoiceItem).withContext('not read yet').not.toHaveBeenCalled();
+      component.removeItem(hers);
+      late.next({ ...draft, patientId: 'binta', billedTo: 'binta', state: 'now' });
+      expect(component.editingLineId()).toBeNull();
+      expect(component.removingLineId()).toBeNull();
+      component.saveLine(hers);
+      component.confirmRemoveTariffLine(hers);
+      expect(billingSpy.updateInvoiceItem).not.toHaveBeenCalled();
+      expect(billingSpy.deleteInvoiceItem).not.toHaveBeenCalled();
+    });
+
+    it("a write answered late never puts its invoice's lines in the panel of the one opened since", () => {
+      const other = { ...draft, id: 'inv-2', state: undefined, patientId: 'binta' };
+      const saved = new Subject<InvoiceItemResponse>();
+      billingSpy.updateInvoiceItem.and.returnValue(saved);
+      billingSpy.getInvoice.and.returnValue(of(draft));
+      billingSpy.getInvoiceItems.and.callFake((id: string) =>
+        of([{ ...posted, id: id === 'inv-2' ? 'line-binta' : 'line-1' }]),
+      );
+      component.viewInvoice(draft);
+      component.startEditLine(posted);
+      component.editLineQuantity.set(3);
+      component.editLineOverrideReason.set('Fait trois fois');
+      component.saveLine(posted);
+      expect(billingSpy.updateInvoiceItem).toHaveBeenCalled();
+      component.closeDetail();
+
+      const detailOfOther = new Subject<BillingInvoiceResponse>();
+      billingSpy.getInvoice.and.callFake((id: string) =>
+        id === 'inv-2' ? detailOfOther : of({ ...draft, state: 'after' }),
+      );
+      component.viewInvoice(other);
+      saved.next(posted);
+      expect(component.items().map((line) => line.id)).toEqual(['line-binta']);
+      expect(component.selectedInvoice()?.id).toBe('inv-2');
+      expect(component.itemSaving()).toBeFalse();
+      component['applyUpdated']({ ...draft, state: 'paid' });
+      detailOfOther.next({ ...other, state: 'read-now' });
+      expect(component.selectedInvoice()?.state)
+        .withContext('its own read went on')
+        .toBe('read-now');
+    });
+
+    it('lines still on their way when another invoice is opened are not shown under it', () => {
+      const late = new Subject<InvoiceItemResponse[]>();
+      billingSpy.getInvoice.and.returnValue(of(draft));
+      billingSpy.getInvoiceItems.and.returnValue(late);
+      component.viewInvoice(draft);
+      const other = { ...draft, id: 'inv-2' };
+      billingSpy.getInvoice.and.returnValue(of(other));
+      billingSpy.getInvoiceItems.and.returnValue(of([{ ...posted, id: 'line-2' }]));
+      component.viewInvoice(other);
+      late.next([posted]);
+      expect(component.items().map((line) => line.id)).toEqual(['line-2']);
+    });
+
+    it('a discount is decided again when the invoice was read again since its form was opened', () => {
+      const issued = { ...draft, status: 'SENT' as const };
+      billingSpy.getInvoice.and.returnValue(of(issued));
+      component.viewInvoice(issued);
+      component.toggleAdjustmentForm(issued);
+      expect(component.showAdjustmentForm()).toBeTrue();
+      component.adjustmentAmount.set(500);
+      component.adjustmentReason.set('Geste');
+      billingSpy.getInvoice.and.returnValue(of({ ...issued, state: 'another-discount' }));
+      component['readDetail'](issued.id);
+      component.submitAdjustment();
+      expect(billingSpy.addAdjustment).not.toHaveBeenCalled();
+      expect(component.showAdjustmentForm()).toBeFalse();
+    });
+
+    it('a discount form closed and opened again after another reading starts empty', () => {
+      const issued = { ...draft, status: 'SENT' as const };
+      billingSpy.getInvoice.and.returnValue(of(issued));
+      component.viewInvoice(issued);
+      component.toggleAdjustmentForm(issued);
+      component.adjustmentAmount.set(500);
+      component.adjustmentReason.set('Geste');
+      component.toggleAdjustmentForm(issued);
+      const after = { ...issued, state: 'another-discount' };
+      billingSpy.getInvoice.and.returnValue(of(after));
+      component['readDetail'](issued.id);
+      component.toggleAdjustmentForm(after);
+      expect(component.showAdjustmentForm()).toBeTrue();
+      expect(component.adjustmentAmount()).toBeNull();
+      expect(component.adjustmentReason()).toBe('');
+      component.submitAdjustment();
+      expect(billingSpy.addAdjustment).not.toHaveBeenCalled();
+    });
+
+    it('a draft moved to another visit of the same patient closes a row opened from the list', () => {
+      const late = new Subject<BillingInvoiceResponse>();
+      billingSpy.getInvoice.and.returnValue(late);
+      component.closeDetail();
+      const row = { ...draft, state: undefined, patientId: 'awa', encounterCode: 'ENC-1' };
+      component.viewInvoice(row);
+      component.startEditLine(posted);
+      const moved = { ...row, billedTo: 'awa-2', encounterCode: 'ENC-2', state: 'now' };
+      late.next(moved);
+      expect(component.editingLineId()).toBeNull();
+      component.closeDetail();
+      billingSpy.getInvoice.and.returnValue(of(moved));
+      component.openEdit(row);
+      expect(component.showModal()).withContext('nor does its edit form open').toBeFalse();
+    });
+
+    it('the lines still arrive when the cancelled-order list answers first', () => {
+      const lines = new Subject<InvoiceItemResponse[]>();
+      billingSpy.getInvoice.and.returnValue(of(draft));
+      billingSpy.getCancelledOrderRemovals.and.returnValue(of([]));
+      billingSpy.getInvoiceItems.and.returnValue(lines);
+      component.viewInvoice(draft);
+      expect(component.itemsLoading()).toBeTrue();
+      lines.next([posted]);
+      lines.complete();
+      expect(component.items().map((line) => line.id)).toEqual(['line-1']);
+      expect(component.itemsLoading()).toBeFalse();
+    });
+
+    it('the discount form opens once the ledger is on screen, and says when it cannot be read', () => {
+      const issued = { ...draft, status: 'SENT' as const };
+      billingSpy.getInvoice.and.returnValue(of(issued));
+      billingSpy.listAdjustments.and.returnValue(refused(500));
+      component.viewInvoice(issued);
+      expect(toastSpy.error).toHaveBeenCalled();
+      component.toggleAdjustmentForm(issued);
+      expect(component.showAdjustmentForm()).toBeFalse();
+    });
+
     it('a line nothing marks says its reason, not that its quantity changed', () => {
       const old = { ...posted, priceSource: 'TARIFF' as const, tariffUnitPrice: 500 };
       expect(component.lineReasonKey(old)).toBe('BILLING.LINE_REASON_VALUE');
@@ -754,8 +909,8 @@ describe('BillingComponent', () => {
   it('labels invoice row actions visibly', () => {
     fixture.detectChanges();
     const actions = fixture.nativeElement.querySelector('tr.data-row .action-group') as HTMLElement;
-    expect(actions.textContent).toContain('BILLING.VIEW_DETAILS_TITLE');
-    expect(actions.textContent).toContain('BILLING.DOWNLOAD_PDF');
+    expect(actions.textContent).toContain('BILLING.ROW_ACTION.VIEW');
+    expect(actions.textContent).toContain('BILLING.ROW_ACTION.PDF');
   });
 
   describe('QA D3980 (r77): a line typed at the till bills an act of the price list', () => {
@@ -2172,6 +2327,7 @@ describe('BillingComponent', () => {
   describe('discount, waiver and credit note (QA D974)', () => {
     beforeEach(() => {
       fixture.detectChanges();
+      billingSpy.getInvoice.and.returnValue(of(component.invoices()[0]));
       component.viewInvoice(component.invoices()[0]);
       fixture.detectChanges();
       (
@@ -2255,6 +2411,7 @@ describe('BillingComponent', () => {
 
   it('keeps the adjustment form collapsed until requested', () => {
     fixture.detectChanges();
+    billingSpy.getInvoice.and.returnValue(of(component.invoices()[0]));
     component.viewInvoice(component.invoices()[0]);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;

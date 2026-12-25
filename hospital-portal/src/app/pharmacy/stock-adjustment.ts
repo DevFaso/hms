@@ -232,6 +232,17 @@ export class StockAdjustmentComponent implements OnInit {
   // Recent transactions
   transactions = signal<StockTransactionResponse[]>([]);
   txLoading = signal(false);
+  /** The last read of the ledger failed: said in the page with a Retry, never as "no transaction". */
+  readonly txLoadFailed = signal(false);
+  /**
+   * The ledger answered at least once. Until then nothing is known of it: when the pharmacies
+   * could not be read the ledger is never asked, and « no movement » would be a guess.
+   */
+  readonly txAnswered = signal(false);
+  /** Only the latest read's answer is applied. */
+  private txRequest = 0;
+  /** The pharmacy and type the rows on screen answer. */
+  private txView: string | null = null;
 
   // Filter
   filterType = '';
@@ -329,6 +340,9 @@ export class StockAdjustmentComponent implements OnInit {
         if (list.length > 0) {
           this.selectedPharmacyId = list[0].id;
           this.onPharmacyChange();
+        } else {
+          // The directory answered and holds no pharmacy: no movement is the truth.
+          this.txAnswered.set(true);
         }
       },
       error: () => {
@@ -451,9 +465,11 @@ export class StockAdjustmentComponent implements OnInit {
   }
 
   loadTransactions(): void {
+    const request = ++this.txRequest;
     this.txLoading.set(true);
     const pharmacyId = this.selectedPharmacyId;
     const type = this.filterType;
+    const view = `${pharmacyId}|${type}`;
     // QA D1347: every transaction (all pages), not the server's first 20.
     allRows((page, size) =>
       (type
@@ -462,10 +478,18 @@ export class StockAdjustmentComponent implements OnInit {
       ).pipe(map((r) => r?.data)),
     ).subscribe({
       next: (transactions) => {
+        if (request !== this.txRequest) return;
         this.transactions.set(transactions);
+        this.txView = view;
+        this.txAnswered.set(true);
+        this.txLoadFailed.set(false);
         this.txLoading.set(false);
       },
       error: () => {
+        if (request !== this.txRequest) return;
+        // Movements of another pharmacy or type are not this ledger's.
+        if (view !== this.txView) this.transactions.set([]);
+        this.txLoadFailed.set(true);
         this.toast.error(this.translate.instant('PHARMACY.TX_LOAD_FAILED'));
         this.txLoading.set(false);
       },

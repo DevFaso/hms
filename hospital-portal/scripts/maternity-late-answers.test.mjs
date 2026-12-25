@@ -540,7 +540,14 @@ function staleRowProblems(name, text) {
   for (const sub of subscriptions(text)) {
     const { next, error } = sub.callbacks;
     if (sub.kind !== 'read' || !next || !error) continue;
-    const failed = setsOf(error);
+    // QA r117: rows emptied under a condition are not emptied, with one form recognised: the view
+    // key (`if (view !== this.rowsView) this.rows.set([])`), where the rows of another choice go and
+    // those of the same one stay as stale. Any other one-line `if (…) this.x.set(…)` is set aside.
+    const failed = setsOf(
+      error.replace(/\bif \(([^\n]*)\) this\.\w+\.set\([^\n]*\);/g, (statement, condition) =>
+        /^\w+ !== this\.\w+$/.test(condition.trim()) ? statement : '',
+      ),
+    );
     const left = [...setsOf(next)].filter((signal) => !failed.has(signal) && !isMark(signal));
     if (left.length === 0) continue;
     const before = own(bodyOf(sub.member));
@@ -988,8 +995,33 @@ test('maternity tabs: the scan refuses rows left on screen under another choice 
       '    this.loadBoard(false);',
     ),
   );
+  // QA r117: a failed read of the board now empties the rows of another worklist or page itself
+  // (they are shown only as stale rows of the same view), so what this mutation leaves behind is
+  // the page count and the total of the earlier choice.
+  const boardProblems = allProblems(board).join('\n');
   assert.match(
-    allProblems(board).join('\n'),
+    boardProblems,
+    /maternity\.ts \(setWorklist\): changes worklist and leaves boardTotalPages, which a failed read of loadBoard does not empty/,
+  );
+  assert.match(
+    boardProblems,
+    /maternity\.ts \(setWorklist\): changes worklist and leaves boardTotal, which a failed read of loadBoard does not empty/,
+  );
+
+  // QA r117: rows emptied in the error callback under any condition but the view key are not emptied.
+  const conditional = mutated('maternity.ts', (text) =>
+    text
+      .replace(
+        '    this.forgetBoardRows();\n    this.loadBoard(false);',
+        '    this.loadBoard(false);',
+      )
+      .replace(
+        'if (view !== this.boardRowsView) this.histories.set([]);',
+        'if (this.boardPage() > 0) this.histories.set([]);',
+      ),
+  );
+  assert.match(
+    allProblems(conditional).join('\n'),
     /maternity\.ts \(setWorklist\): changes worklist and leaves histories, which a failed read of loadBoard does not empty/,
   );
 

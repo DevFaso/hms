@@ -99,6 +99,22 @@ describe('MortalityComponent, QA D1488 / D1490', () => {
     fixtureComponent = TestBed.createComponent(MortalityComponent).componentInstance;
   });
 
+  it('QA r117: a register that could not be read says so with « Réessayer », never a blank page', () => {
+    spy.getRegister.and.returnValue(throwError(() => ({ status: 504 })));
+    const fixture = TestBed.createComponent(MortalityComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('mortality-load-failed')).not.toBeNull();
+    expect(el.querySelector('.summary-cards')).toBeNull();
+
+    spy.getRegister.and.returnValue(of(mockRegister()));
+    shown('mortality-load-failed')!.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(shown('mortality-load-failed')).toBeNull();
+    expect(el.querySelector('.summary-cards')).not.toBeNull();
+  });
+
   it('hides and clears the maternal classification for a patient recorded male, unknown sex keeps it', () => {
     fixtureComponent.form.maternalDeath = true;
     fixtureComponent.onPatientPicked({ id: 'p1', gender: 'M' } as PatientResponse);

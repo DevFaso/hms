@@ -63,6 +63,12 @@ public class MarVerificationResponseDTO implements com.example.hms.payload.dto.p
     private boolean strengthConflict;
     private String strengthInName;
     private String strengthOfCatalogItem;
+    /**
+     * The same two strengths written for no particular reader. A GIVEN dose recorded on the acknowledgement
+     * sends them back, so the server knows which pair the nurse was shown.
+     */
+    private String strengthInNameToken;
+    private String strengthOfCatalogItemToken;
 
     @Override
     public void setAllergyCards(List<com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard> cards) {
