@@ -42,6 +42,9 @@ public class StaffInvitationNotifier {
     /** The in-app notification type of an invitation. */
     static final String NOTIFICATION_TYPE = "STAFF_INVITATION";
     static final int BATCH = 100;
+    /** The notices one person gets about one hospital's invitations in {@link #NOTICE_WINDOW_DAYS} days. */
+    static final int MAX_NOTICES = 3;
+    static final int NOTICE_WINDOW_DAYS = 30;
 
     private final StaffInvitationRepository invitations;
     private final UserRepository userRepository;
@@ -104,6 +107,12 @@ public class StaffInvitationNotifier {
         }
         User user = userRepository.findById(invitation.getInviteeUserId()).orElse(null);
         if (user == null || !user.isActive() || user.isDeleted()) {
+            return null;
+        }
+        // A few a month from one hospital, then none: the invitation still waits in the person's pages, and its sender is
+        // told nothing either way.
+        if (invitations.countByInviteeUserIdAndHospitalIdAndNotifiedAtAfter(user.getId(), invitation.getHospitalId(),
+                now.minusDays(NOTICE_WINDOW_DAYS)) > MAX_NOTICES) {
             return null;
         }
         String hospitalName = hospitalRepository.findById(invitation.getHospitalId()).map(Hospital::getName)

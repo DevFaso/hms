@@ -42,12 +42,15 @@ public interface StaffInvitationRepository extends JpaRepository<StaffInvitation
 
     /**
      * The invitations of one admin, or of one hospital, one at a time until the transaction ends: two sent at once
-     * would both read the count, or the invitations already open, before either is in them. The admin first, then the
-     * hospital, always. 732104323 is this lock's own number, beside 732104321 and 732104322.
+     * would both read the count, or the invitations already open, before either is in them. False when another is being
+     * sent: the caller is told to try again, and never waits here with a database connection in hand. 732104323 is this lock's own number, beside 732104321 and 732104322.
      */
-    @Query(value = "select cast(pg_advisory_xact_lock(732104323, hashtext(cast(:senderOrHospital as text))) as text)",
+    @Query(value = "select pg_try_advisory_xact_lock(732104323, hashtext(cast(:senderOrHospital as text)))",
         nativeQuery = true)
-    String queue(@Param("senderOrHospital") UUID senderOrHospital);
+    boolean takeTurn(@Param("senderOrHospital") UUID senderOrHospital);
+
+    /** The notices this person had about this hospital since {@code since}, the one just claimed included. */
+    long countByInviteeUserIdAndHospitalIdAndNotifiedAtAfter(UUID inviteeUserId, UUID hospitalId, LocalDateTime since);
 
     /** The rate limit: how many invitations this admin sent since {@code since}, matched or not. */
     long countByInvitedByUserIdAndCreatedAtAfter(UUID invitedByUserId, LocalDateTime since);

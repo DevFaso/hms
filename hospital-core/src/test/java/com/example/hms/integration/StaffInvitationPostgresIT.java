@@ -28,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 
 /**
  * V755 (review of #1772): a clinician of hospital A is invited to B, accepts from their own account and works at both.
@@ -43,6 +44,7 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
     @Autowired private StaffInvitationNotifier notifier;
     @Autowired private StaffInvitationRepository invitations;
     @Autowired private PlatformTransactionManager transactions;
+    @Autowired private javax.sql.DataSource dataSource;
 
     private Staff adminOfB;
     /** Works at A, with a staff record there. */
@@ -144,6 +146,55 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
 
     // ── working at both hospitals ────────────────────────────────────────
 
+    private void leadsAVisitAndPrescribesAtB(UUID record) throws Exception {
+        registerAtB();
+        Staff samePersonAtB = new Staff(StaffRole.DOCTOR, doctorOfA.user(), hospitalB, doctorOfA.token());
+        String visit = ok(samePersonAtB, body(post("/encounters"), """
+            {"patientId":"%s","hospitalId":"%s","departmentId":"%s","staffId":"%s","encounterType":"OUTPATIENT",
+             "encounterDate":"%s","chiefComplaint":"Fièvre"}
+            """.formatted(patient.getId(), hospitalB.getId(), department, record,
+                LocalDateTime.now().minusMinutes(5).withNano(0))));
+        assertThat(jdbc.queryForObject("SELECT staff_id FROM clinical.encounters WHERE id = ?::uuid", UUID.class,
+            JsonPath.<String>read(visit, "$.id"))).isEqualTo(record);
+        String prescription = ok(samePersonAtB, body(post("/prescriptions"), """
+            {"patientId":"%s","encounterId":"%s","medicationName":"Paracétamol 500 mg","dosage":"500 mg","route":"ORAL",
+             "frequency":"3 fois par jour","duration":"5 jours","quantity":15,"quantityUnit":"comprimé"}
+            """.formatted(patient.getId(), JsonPath.<String>read(visit, "$.id"))));
+        assertThat(jdbc.queryForObject("SELECT staff_id FROM clinical.prescriptions WHERE id = ?::uuid", UUID.class,
+            JsonPath.<String>read(prescription, "$.id"))).as("signed with their record at B").isEqualTo(record);
+    }
+
+    @Test
+    @DisplayName("somebody whose role there was ended comes back in the new one: their record follows, and they work")
+    void aRoleEndedEarlierIsNotTheirsAnyMore() throws Exception {
+        assign(doctorOfA.user(), hospitalB, StaffRole.NURSE.code);
+        UUID nurse = jdbc.queryForObject("SELECT id FROM security.user_role_hospital_assignment WHERE user_id = ? "
+            + "AND hospital_id = ?", UUID.class, doctorOfA.user().getId(), hospitalB.getId());
+        UUID former = formerRecordAtB("NURSE");
+        jdbc.update("UPDATE hospital.staff SET active = true, end_date = NULL, assignment_id = ? WHERE id = ?", nurse, former);
+        ok(adminOfB, body(patch("/assignments/{id}/deactivate", nurse), "{}"));
+        assertThat(recordAtB()).as("ending a role leaves the record active").containsEntry("active", true);
+
+        ok(doctorOfA, accept(invited()));
+
+        assertThat(recordAtB()).containsEntry("id", former).containsEntry("job_title", "DOCTOR")
+            .containsEntry("license_number", null);
+        leadsAVisitAndPrescribesAtB(former);
+    }
+
+    @Test
+    @DisplayName("each hospital's administrator reads the roles held at their own hospital only")
+    void eachAdministratorReadsTheirOwnRoles() throws Exception {
+        assign(doctorOfA.user(), hospitalB, StaffRole.NURSE.code);
+
+        List<String> atHome = JsonPath.read(ok(atA.get(StaffRole.ADMIN), get("/users/{id}", doctorOfA.user().getId())),
+            "$.roles[*].code");
+        List<String> atB = JsonPath.read(ok(adminOfB, get("/users/{id}", doctorOfA.user().getId())), "$.roles[*].code");
+
+        assertThat(atHome).containsExactly("ROLE_DOCTOR");
+        assertThat(atB).containsExactly("ROLE_NURSE");
+    }
+
     @Test
     @DisplayName("accepted, the clinician has a staff record at each hospital, and leads a visit and prescribes at the new one")
     void theyWorkAtBoth() throws Exception {
@@ -159,21 +210,7 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
         assertThat(jdbc.queryForObject("SELECT hospital_id FROM hospital.staff WHERE id = ?", UUID.class, recordAtA))
             .as("their record at A is as it was").isEqualTo(hospitalA.getId());
 
-        registerAtB();
-        Staff samePersonAtB = new Staff(StaffRole.DOCTOR, doctorOfA.user(), hospitalB, doctorOfA.token());
-        String visit = ok(samePersonAtB, body(post("/encounters"), """
-            {"patientId":"%s","hospitalId":"%s","departmentId":"%s","staffId":"%s","encounterType":"OUTPATIENT",
-             "encounterDate":"%s","chiefComplaint":"Fièvre"}
-            """.formatted(patient.getId(), hospitalB.getId(), department, atNewHospital.get("id"),
-                LocalDateTime.now().minusMinutes(5).withNano(0))));
-        assertThat(jdbc.queryForObject("SELECT staff_id FROM clinical.encounters WHERE id = ?::uuid", UUID.class,
-            JsonPath.<String>read(visit, "$.id"))).isEqualTo(atNewHospital.get("id"));
-        String prescription = ok(samePersonAtB, body(post("/prescriptions"), """
-            {"patientId":"%s","encounterId":"%s","medicationName":"Paracétamol 500 mg","dosage":"500 mg","route":"ORAL",
-             "frequency":"3 fois par jour","duration":"5 jours","quantity":15,"quantityUnit":"comprimé"}
-            """.formatted(patient.getId(), JsonPath.<String>read(visit, "$.id"))));
-        assertThat(jdbc.queryForObject("SELECT staff_id FROM clinical.prescriptions WHERE id = ?::uuid", UUID.class,
-            JsonPath.<String>read(prescription, "$.id"))).as("signed with their record at B").isEqualTo(atNewHospital.get("id"));
+        leadsAVisitAndPrescribesAtB((UUID) atNewHospital.get("id"));
 
         ok(doctorOfA, get("/patients/{id}", patient.getId()));
     }
@@ -310,9 +347,9 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
     // ── at the same moment ───────────────────────────────────────────────
 
     @Test
-    @DisplayName("race: invitations sent all at once never pass the hourly limit")
-    void theLimitHoldsInParallel() {
-        int sent = StaffInvitationService.MAX_PER_HOUR + 8;
+    @DisplayName("race: more invitations at once than the database has connections: the limit holds, and none waits")
+    void theLimitHoldsInParallel() throws Exception {
+        int sent = dataSource.unwrap(com.zaxxer.hikari.HikariDataSource.class).getMaximumPoolSize() + 20;
         CountDownLatch together = new CountDownLatch(1);
         List<CompletableFuture<Integer>> answers = new ArrayList<>();
         for (int i = 0; i < sent; i++) {
@@ -326,12 +363,24 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
                 }
             }, task -> new Thread(task).start()));
         }
+        long start = System.nanoTime();
         together.countDown();
         List<Integer> statuses = answers.stream().map(CompletableFuture::join).toList();
 
-        assertThat(statuses).filteredOn(status -> status == 202).hasSize(StaffInvitationService.MAX_PER_HOUR);
+        assertThat(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - start)).as("nobody waited for a connection")
+            .isLessThan(20);
+        assertThat(statuses).as("sent, asked to try again, or past the limit").allMatch(List.of(202, 400, 409)::contains);
+        int accepted = java.util.Collections.frequency(statuses, 202);
+        assertThat(accepted).isBetween(1, StaffInvitationService.MAX_PER_HOUR);
+        for (int i = accepted; i < StaffInvitationService.MAX_PER_HOUR; i++) {
+            ok(adminOfB, invitationTo("encore" + i + "." + tag.toLowerCase()));
+        }
+        assertThat(send(adminOfB, invitationTo("trop." + tag.toLowerCase())).getStatus()).isEqualTo(400);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM security.staff_invitations WHERE hospital_id = ?",
             Integer.class, hospitalB.getId())).isEqualTo(StaffInvitationService.MAX_PER_HOUR);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM support.audit_event_logs WHERE event_type = "
+            + "'STAFF_INVITATION_SENT' AND status = 'SUCCESS' AND user_id = ?", Integer.class, adminOfB.user().getId()))
+            .as("each is in the journal").isEqualTo(StaffInvitationService.MAX_PER_HOUR);
     }
 
     @Test
@@ -347,7 +396,7 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
         // The first is being saved: it holds the hospital's turn, and its row is not visible yet.
         CompletableFuture<Void> first = CompletableFuture.runAsync(() ->
             new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                invitations.queue(hospitalB.getId());
+                assertThat(invitations.takeTurn(hospitalB.getId())).isTrue();
                 jdbc.update("""
                     INSERT INTO security.staff_invitations (id, hospital_id, role_id, invited_by_user_id, invitee_user_id,
                         status, expires_at, created_at, updated_at)
@@ -362,21 +411,17 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
                 }
             }));
         assertThat(counted.await(30, TimeUnit.SECONDS)).isTrue();
-        CompletableFuture<Integer> answer = CompletableFuture.supplyAsync(() -> {
-            try {
-                return send(otherAdmin, invitationTo(doctorOfA.user().getUsername())).getStatus();
-            } catch (Exception failed) {
-                throw new IllegalStateException(failed);
-            }
-        });
         try {
-            assertThatThrownBy(() -> answer.get(2, TimeUnit.SECONDS)).as("it waits").isInstanceOf(TimeoutException.class);
+            MockHttpServletResponse meanwhile = send(otherAdmin, invitationTo(doctorOfA.user().getUsername()));
+            assertThat(meanwhile.getStatus()).isEqualTo(409);
+            assertThat(meanwhile.getContentAsString()).contains("Réessayez dans un instant");
         } finally {
             mayCommit.countDown();
         }
         first.get(30, TimeUnit.SECONDS);
 
-        assertThat(answer.get(30, TimeUnit.SECONDS)).as("answered like any other").isEqualTo(202);
+        assertThat(send(otherAdmin, invitationTo(doctorOfA.user().getUsername())).getStatus())
+            .as("answered like any other").isEqualTo(202);
         assertThat(JsonPath.<List<Object>>read(ok(doctorOfA, get("/me/staff-invitations")), "$")).hasSize(1);
     }
 
@@ -415,6 +460,23 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
     }
 
     // ── the notice ───────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("invited again and again by one hospital, a person is told three times a month, and still finds the invitation")
+    void noticesAreFew() throws Exception {
+        UUID last = null;
+        for (int i = 0; i < 5; i++) {
+            if (last != null) {
+                ok(adminOfB, withdraw(last));
+            }
+            last = invited();
+            notifier.notifyPending();
+        }
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM security.notifications WHERE recipient_username = ? "
+            + "AND type = 'STAFF_INVITATION'", Integer.class, doctorOfA.user().getUsername())).isEqualTo(3);
+        assertThat(JsonPath.<List<Object>>read(ok(doctorOfA, get("/me/staff-invitations")), "$")).hasSize(1);
+    }
 
     @Test
     @DisplayName("the invited person finds one notice in the portal, whatever the number of sweeps")

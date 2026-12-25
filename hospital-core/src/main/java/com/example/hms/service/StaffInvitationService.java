@@ -45,7 +45,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -98,6 +100,7 @@ public class StaffInvitationService {
 
     static final String MSG_SENT = "staffInvitation.sent";
     static final String MSG_LIMIT_REACHED = "staffInvitation.limitReached";
+    static final String MSG_BUSY = "staffInvitation.busy";
     static final String MSG_ROLE_NOT_INVITABLE = "staffInvitation.role.notInvitable";
     static final String MSG_NOT_FOUND = "staffInvitation.notFound";
     static final String MSG_SENT_NOT_FOUND = "staffInvitation.sent.notFound";
@@ -127,6 +130,7 @@ public class StaffInvitationService {
     private final UserRepository userRepository;
     private final LoginAttemptService loginAttemptService;
     private final AuditEventLogService auditEventLogService;
+    private final PlatformTransactionManager transactionManager;
 
     // ── The inviting hospital ───────────────────────────────────────────────
 
@@ -135,8 +139,26 @@ public class StaffInvitationService {
      * on the admin, the role, the hospital or the department runs first and may refuse; from the account lookup on,
      * the answer is always {@link #MSG_SENT}.
      */
-    @Transactional
     public MessageResponse invite(StaffInvitationRequestDTO request) {
+        // The journal is written once the invitation's own transaction is over, on a connection of its own.
+        Attempt attempt = new TransactionTemplate(transactionManager).execute(status -> attempt(request));
+        if (attempt == null) {
+            throw new IllegalStateException("The invitation gave no answer");
+        }
+        if (attempt.invitationId() == null) {
+            audit(AuditEventType.STAFF_INVITATION_SENT, AuditStatus.FAILURE, attempt.adminId(), attempt.hospitalId(),
+                null, "Staff invitation refused: the sender's invitation limit is reached", attempt.details());
+            throw new BusinessException(MSG_LIMIT_REACHED);
+        }
+        audit(AuditEventType.STAFF_INVITATION_SENT, AuditStatus.SUCCESS, attempt.adminId(), attempt.hospitalId(),
+            attempt.invitationId(), "Staff invitation sent to an existing account of another hospital", attempt.details());
+        return new MessageResponse(MessageUtil.resolve(MSG_SENT));
+    }
+
+    /** What an invitation came to; no {@code invitationId} when the sender's limit is reached. */
+    private record Attempt(UUID adminId, UUID hospitalId, UUID invitationId, Map<String, Object> details) { }
+
+    private Attempt attempt(StaffInvitationRequestDTO request) {
         UUID hospitalId = actingScopeResolver.requirePinned();
         UUID adminId = accountAccess.currentUserId()
             .orElseThrow(() -> new BusinessException("assignment.actor.unresolved"));
@@ -151,18 +173,16 @@ public class StaffInvitationService {
         UUID departmentId = request.departmentId() == null ? null : requireDepartmentOf(hospitalId,
             request.departmentId()).getId();
 
-        invitations.queue(adminId);
+        // The admin's turn, for the limit; the hospital's, for the invitations two of its admins send at once.
+        if (!invitations.takeTurn(adminId) || !invitations.takeTurn(hospitalId)) {
+            throw new ConflictException(MSG_BUSY);
+        }
         LocalDateTime now = LocalDateTime.now();
         if (invitations.countByInvitedByUserIdAndCreatedAtAfter(adminId, now.minusHours(1)) >= MAX_PER_HOUR
                 || invitations.countByInvitedByUserIdAndCreatedAtAfter(adminId, now.minusDays(1)) >= MAX_PER_DAY) {
-            audit(AuditEventType.STAFF_INVITATION_SENT, AuditStatus.FAILURE, adminId, hospitalId, null,
-                "Staff invitation refused: the sender's invitation limit is reached",
-                Map.of(DETAIL_ROLE, roleCode, "reason", "LIMIT_REACHED"));
-            throw new BusinessException(MSG_LIMIT_REACHED);
+            return new Attempt(adminId, hospitalId, null, Map.of(DETAIL_ROLE, roleCode, "reason", "LIMIT_REACHED"));
         }
 
-        // Two admins inviting the same person to the same role at once: the second finds the first's invitation open.
-        invitations.queue(hospitalId);
         UUID inviteeId = eligibleInvitee(request.identifier(), hospital, role, adminId, now)
             .map(User::getId)
             .orElse(null);
@@ -182,9 +202,7 @@ public class StaffInvitationService {
         if (departmentId != null) {
             details.put("departmentId", departmentId.toString());
         }
-        audit(AuditEventType.STAFF_INVITATION_SENT, AuditStatus.SUCCESS, adminId, hospitalId, saved.getId(),
-            "Staff invitation sent to an existing account of another hospital", details);
-        return new MessageResponse(MessageUtil.resolve(MSG_SENT));
+        return new Attempt(adminId, hospitalId, saved.getId(), details);
     }
 
     /** The invitations the acting hospital sent, newest first. */
@@ -413,7 +431,7 @@ public class StaffInvitationService {
         UserRoleHospitalAssignment assignment = assignmentRepository.findById(assignmentId)
             .orElseThrow(() -> new ResourceNotFoundException(MSG_NOT_FOUND));
         Staff staff = staffRepository.findByUserIdAndHospitalId(userId, invitation.getHospitalId()).orElse(null);
-        if (staff != null && staff.isActive()) {
+        if (staff != null && staff.isActive() && holdsRoleNow(staff)) {
             // Already staff here, now with one more role: the record keeps its title, and takes a department if it has none.
             if (staff.getDepartment() == null) {
                 departmentOf(invitation).ifPresent(staff::setDepartment);
@@ -441,6 +459,11 @@ public class StaffInvitationService {
             staff.setName(name);
         }
         staffRepository.save(staff);
+    }
+
+    /** The record of somebody whose role here has ended stays active, on that role: it is taken up again, not kept. */
+    private static boolean holdsRoleNow(Staff staff) {
+        return staff.getAssignment() == null || !Boolean.FALSE.equals(staff.getAssignment().getActive());
     }
 
     /**

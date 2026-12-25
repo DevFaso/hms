@@ -1599,7 +1599,13 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findByIdWithRolesAndProfiles(id)
                 .filter(accountAccess::canView)
                 .orElseThrow(() -> userNotFound(id));
-        Set<UserRoleHospitalAssignment> assignments = assignmentRepository.findByUser(user);
+        Set<UserRoleHospitalAssignment> held = assignmentRepository.findByUser(user);
+        Set<UserRoleHospitalAssignment> assignments = accountAccess.readableAssignmentHospitals(user)
+            .map(hospitals -> held.stream()
+                .filter(row -> row.getHospital() != null && hospitals.contains(row.getHospital().getId()))
+                .collect(Collectors.<UserRoleHospitalAssignment, Set<UserRoleHospitalAssignment>>toCollection(
+                    java.util.LinkedHashSet::new)))
+            .orElse(held);
         UserResponseDTO dto = userMapper.toResponseDTO(user, assignments);
         withStaffDetails(dto, user, com.example.hms.service.support.StaffRecords.pick(user.getStaffRecords(),
             com.example.hms.security.tenant.ActingScopeResolver.pinnedHospitalIdOrNull()).orElse(null));
