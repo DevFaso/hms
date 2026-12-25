@@ -179,11 +179,6 @@ const NESTED_DIALOGS = new Map([
     'src/app/encounters/encounters.html::div.detail-panel[encounters-panel-1-title] => app-close-unseen-dialog',
     SPEC_SHAPES,
   ],
-  // R118 M-4: « Démarrer sans triage » asks first, from the visit's detail panel.
-  [
-    'src/app/encounters/encounters.html::div.detail-panel[encounters-panel-1-title] => app-confirm-dialog[R118.START_WITHOUT_TRIAGE_TITLE]',
-    SPEC_SHAPES,
-  ],
   [
     'src/app/imaging/imaging.html::div.detail-panel[imaging-panel-1-title] => div.modal[imaging-dialog-2-title]',
     SPEC_SHAPES,

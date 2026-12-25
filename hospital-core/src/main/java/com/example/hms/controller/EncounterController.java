@@ -320,13 +320,10 @@ public class EncounterController {
     @Operation(
         summary = "Start an encounter (the assigned clinician picks up the patient)",
         description = "Transitions a WAITING_FOR_PHYSICIAN encounter to IN_PROGRESS. A doctor may "
-            + "start an unassigned visit; a midwife starts only the visits booked with her (QA D1015). "
-            + "A patient who was not triaged (ARRIVED, TRIAGE) is started with withoutTriage=true."
+            + "start an unassigned visit; a midwife starts only the visits booked with her (QA D1015)."
     )
     public ResponseEntity<EncounterResponseDTO> startEncounter(
         @PathVariable UUID encounterId,
-        @org.springframework.web.bind.annotation.RequestParam(name = "withoutTriage", defaultValue = "false")
-        boolean withoutTriage,
         Authentication auth,
         com.example.hms.security.ActingContext ctx
     ) {
@@ -334,12 +331,8 @@ public class EncounterController {
         UUID hospitalId = authUtils.resolveHospitalScope(auth, ctx.hospitalId(), false);
         // QA D1015: a midwife who is not also a doctor leads only her own visits.
         boolean midwifeOnly = !isSuperAdmin && !authUtils.hasAuthority(auth, "ROLE_DOCTOR");
-        // R118 M-4: the clinician sees an untriaged patient and says so; the same caller rules apply.
-        EncounterResponseDTO response = withoutTriage
-            ? encounterService.startEncounterWithoutTriage(
-                encounterId, auth.getName(), isSuperAdmin, hospitalId, midwifeOnly)
-            : encounterService.startEncounter(
-                encounterId, auth.getName(), isSuperAdmin, hospitalId, midwifeOnly);
+        EncounterResponseDTO response = encounterService.startEncounter(
+            encounterId, auth.getName(), isSuperAdmin, hospitalId, midwifeOnly);
         return ResponseEntity.ok(response);
     }
 

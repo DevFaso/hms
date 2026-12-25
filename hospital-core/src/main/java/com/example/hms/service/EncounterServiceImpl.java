@@ -3769,29 +3769,6 @@ public class EncounterServiceImpl implements EncounterService {
     public EncounterResponseDTO startEncounter(UUID encounterId, String actorUsername,
                                                 boolean isSuperAdmin, UUID callerHospitalId,
                                                 boolean mustBeAssignedClinician) {
-        return startEncounter(encounterId, actorUsername, isSuperAdmin, callerHospitalId, mustBeAssignedClinician, false);
-    }
-
-    @Override
-    @Transactional
-    public EncounterResponseDTO startEncounterWithoutTriage(UUID encounterId, String actorUsername,
-                                                            boolean isSuperAdmin, UUID callerHospitalId,
-                                                            boolean mustBeAssignedClinician) {
-        return startEncounter(encounterId, actorUsername, isSuperAdmin, callerHospitalId, mustBeAssignedClinician, true);
-    }
-
-    /**
-     * R118 M-4: the statuses of a patient who is here and was not triaged. The clinician could write and sign a
-     * note and a prescription on such a visit, and then neither start nor end it: it stayed open and unbilled.
-     * She starts it by saying she sees the patient without triage ({@link #startEncounterWithoutTriage}); a plain
-     * start is refused with both ways forward. SCHEDULED is not here: the patient has not arrived.
-     */
-    static final Set<EncounterStatus> STARTABLE_WITHOUT_TRIAGE =
-        java.util.Collections.unmodifiableSet(java.util.EnumSet.of(EncounterStatus.ARRIVED, EncounterStatus.TRIAGE));
-
-    private EncounterResponseDTO startEncounter(UUID encounterId, String actorUsername, boolean isSuperAdmin,
-                                       UUID callerHospitalId, boolean mustBeAssignedClinician,
-                                       boolean withoutTriage) {
         Encounter encounter = requireEncounterInScope(encounterId, isSuperAdmin, callerHospitalId);
 
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(encounter.getPatient());
@@ -3819,11 +3796,7 @@ public class EncounterServiceImpl implements EncounterService {
         if (current == EncounterStatus.IN_PROGRESS) {
             return encounterMapper.toEncounterResponseDTO(encounter);
         }
-        if (STARTABLE_WITHOUT_TRIAGE.contains(current)) {
-            if (!withoutTriage) {
-                throw new BusinessException("encounter.start.notTriaged", EncounterStatus.labelOf(current));
-            }
-        } else if (current != EncounterStatus.WAITING_FOR_PHYSICIAN) {
+        if (current != EncounterStatus.WAITING_FOR_PHYSICIAN) {
             throw new BusinessException("encounter.start.wrongStatus", EncounterStatus.labelOf(current));
         }
 

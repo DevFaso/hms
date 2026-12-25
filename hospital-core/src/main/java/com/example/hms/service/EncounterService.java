@@ -156,16 +156,6 @@ public interface EncounterService {
                                          boolean mustBeAssignedClinician);
 
     /**
-     * R118 M-4: the clinician sees a patient who was never triaged (ARRIVED or TRIAGE) and says so. Same caller
-     * rules as {@link #startEncounter(UUID, String, boolean, UUID, boolean)}; the visit becomes IN_PROGRESS, so it
-     * can be ended and billed like any other. Without this the visit could be written on (note, prescription) and
-     * never started or closed.
-     */
-    EncounterResponseDTO startEncounterWithoutTriage(UUID encounterId, String actorUsername,
-                                                      boolean isSuperAdmin, UUID callerHospitalId,
-                                                      boolean mustBeAssignedClinician);
-
-    /**
      * Advance a TRIAGE encounter to WAITING_FOR_PHYSICIAN (nurse completes triage from tracker).
      */
     EncounterResponseDTO completeTriage(UUID encounterId, boolean isSuperAdmin, UUID callerHospitalId);

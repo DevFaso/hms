@@ -56,7 +56,6 @@ import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospit
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { CheckoutDialogComponent } from '../checkout/checkout-dialog/checkout-dialog.component';
 import { actionRoles, SERVICE_RULE_ROLES } from '../core/action-permissions';
-import { ConfirmDialogComponent } from '../shared/confirm-dialog/confirm-dialog.component';
 import { CloseUnseenDialogComponent } from '../reception/close-unseen-dialog/close-unseen-dialog.component';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import {
@@ -72,7 +71,6 @@ import {
   isNeverSeenVisit,
   mayEndExamination,
   mayStartVisit,
-  isUntriagedVisit,
   StartActor,
 } from '../core/encounter-start';
 
@@ -107,7 +105,6 @@ import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
     EncounterNoteFormComponent,
     EligibilityCheckDialogComponent,
     CloseUnseenDialogComponent,
-    ConfirmDialogComponent,
     HospitalScopeChipComponent,
     EnumLabelPipe,
     CheckoutDialogComponent,
@@ -1327,21 +1324,8 @@ export class EncountersComponent implements OnInit {
 
   /** D96: a doctor picks up a patient who is waiting for one. */
   canStartEncounter(enc: EncounterResponse): boolean {
-    return enc.status === 'WAITING_FOR_PHYSICIAN' && this.mayStart(enc);
-  }
-
-  /**
-   * R118 M-4: a walk-in nobody triaged (ARRIVED, TRIAGE). The clinician who may start the visit
-   * starts it « without triage », after a confirmation; before, she could sign a note and a
-   * prescription on it and never start or end it.
-   */
-  canStartWithoutTriage(enc: EncounterResponse): boolean {
-    return isUntriagedVisit(enc.status) && this.mayStart(enc);
-  }
-
-  /** Who may start this visit, whatever its status: the capability, the role, the server's per-visit rule. */
-  private mayStart(enc: EncounterResponse): boolean {
     if (
+      enc.status !== 'WAITING_FOR_PHYSICIAN' ||
       !this.capabilities.canWrite('clinicalWrite') ||
       !this.auth.hasAnyRole(actionRoles('encounterStart'))
     ) {
@@ -1349,19 +1333,6 @@ export class EncountersComponent implements OnInit {
     }
     // QA D1085: per visit, the server's rule (core/encounter-start).
     return mayStartVisit(this.visitActor(), this.assignedUserOf(enc));
-  }
-
-  /** R118 M-4: the untriaged visit whose start is being confirmed. */
-  readonly startingWithoutTriage = signal<EncounterResponse | null>(null);
-
-  askStartWithoutTriage(enc: EncounterResponse): void {
-    if (!this.canStartWithoutTriage(enc)) return;
-    this.startingWithoutTriage.set(enc);
-  }
-
-  confirmStartWithoutTriage(enc: EncounterResponse): void {
-    this.startingWithoutTriage.set(null);
-    this.startEncounter(enc, true);
   }
 
   /**
@@ -1394,10 +1365,10 @@ export class EncountersComponent implements OnInit {
 
   readonly checkoutEncounter = signal<EncounterResponse | null>(null);
 
-  startEncounter(enc: EncounterResponse, withoutTriage = false): void {
+  startEncounter(enc: EncounterResponse): void {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.transitioning.set(true);
-    this.encounterService.startEncounter(enc.id, withoutTriage).subscribe({
+    this.encounterService.startEncounter(enc.id).subscribe({
       next: (updated) => {
         this.toast.success(this.translate.instant('ENCOUNTERS.STARTED'));
         this.transitioning.set(false);
