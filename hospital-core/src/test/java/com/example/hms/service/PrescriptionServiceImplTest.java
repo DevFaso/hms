@@ -9521,6 +9521,11 @@ class PrescriptionServiceImplTest {
         // A ratio with a unit of its own is not lent the item's.
         "Artéméther-luméfantrine | Comprimé | 20/120 | mg | Artéméther-luméfantrine 20/120 mL | - | - | - | -",
         "Artéméther-luméfantrine | Comprimé | 20/120 | mg | Artéméther-luméfantrine 20/120 (mcg) | - | - | - | -",
+        "Artéméther-luméfantrine | Comprimé | 20/120 | mg | Artéméther-luméfantrine 20/120 (en mcg) | - | - | - | -",
+        "Artéméther-luméfantrine | Comprimé | 20/120 | mg | Artéméther-luméfantrine 20/120 – mcg | - | - | - | -",
+        "Artéméther-luméfantrine | Comprimé | 20/120 | mg | Artéméther-luméfantrine 20/120 = mcg | - | - | - | -",
+        "Artéméther-luméfantrine | Comprimé | 20/120 | mg | Artéméther-luméfantrine 20/120 , mcg | - | - | - | -",
+        "Artéméther-luméfantrine | Comprimé | 20/120 | mg | Artéméther-luméfantrine 20/120 en mL | - | - | - | -",
         // A word that qualifies the product is the pick's only when its own names or form say it.
         "Cotrimoxazole | Comprimé | 400/80 | mg | Cotrimoxazole forte | Cotrimoxazole | Comprimé | 800/160 | mg",
         "Paracétamol | Sirop | 120 | mg/5 mL | Paracétamol pelliculé | - | - | - | -",
@@ -10505,6 +10510,67 @@ class PrescriptionServiceImplTest {
         // Ninth review of #1819: without its link, the order is still judged against the one item its name
         // names, as at the signature: its alerts are raised at the save.
         r117Link_engineSaw(tablet, true);
+    }
+
+    /**
+     * A pick given up under a name that states another strength than the one item named: the item is linked as
+     * it always was, so the strength alert is raised on it; the foreign word does not take the alert away.
+     */
+    @ParameterizedTest(name = "a linked draft renamed \"{0}\", the pick given up, keeps the item its strength contradicts")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "Paracétamol 1 g LP", "Paracétamol 1 g comprimé pelliculé"})
+    void r117Link_aGivenUpPickWhoseNameStatesAnotherStrengthIsLinkedSoTheAlertIsRaised(String name) {
+        UUID prescriptionId = UUID.randomUUID();
+        com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
+        PrescriptionRequestDTO request = buildRequest();
+        request.setMedicationName(name);
+        request.setMedicationCode(null);
+        request.setCatalogPickGivenUp(true);
+        r117Link_linkedDraftBeingEdited(prescriptionId, tablet, true);
+        when(catalogRepo.findByIdAndHospital_Id(tablet.getId(), hospitalId)).thenReturn(Optional.of(tablet));
+
+        prescriptionService.updatePrescription(prescriptionId, request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(tablet.getId());
+        assertThat(com.example.hms.service.pharmacy.ProductStrength.disagreement(name, tablet)).isPresent();
+        r117Link_engineSaw(tablet, true);
+    }
+
+    /** The same on a new order: typed again after the refusal, the pick given up. */
+    @ParameterizedTest(name = "a new order named \"{0}\", the pick given up, is linked to the item its strength contradicts")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "Paracétamol 1 g LP", "Paracétamol 1 g comprimé pelliculé"})
+    void r117Link_aNewOrderWhosePickWasGivenUpIsLinkedWhenItsNameStatesAnotherStrength(String name) {
+        com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
+        PrescriptionRequestDTO request = r117Link_typed(name);
+        request.setCatalogPickGivenUp(true);
+        catalogueHolds(tablet);
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(tablet.getId());
+        assertThat(com.example.hms.service.pharmacy.ProductStrength.disagreement(name, tablet)).isPresent();
+        r117Link_engineSaw(tablet, true);
+    }
+
+    /**
+     * Recorded, not decided here: an order stored without an item under « 500 mg LP », edited later in its
+     * frequency only (no answer sent with the edit).
+     */
+    @Test
+    void r117Link_anOrderStoredWithoutAnItemUnderAForeignWordEditedInItsFrequencyOnly() {
+        UUID prescriptionId = UUID.randomUUID();
+        com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
+        PrescriptionRequestDTO request = buildRequest();
+        request.setMedicationName("Paracétamol 500 mg LP");
+        request.setMedicationCode(null);
+        request.setFrequency("q8h");
+        strengthConflict_unlinkedOrderBeingEdited(prescriptionId, "Paracétamol 500 mg LP");
+        catalogueHolds(tablet);
+
+        prescriptionService.updatePrescription(prescriptionId, request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(tablet.getId());
     }
 
     /** The answer says nothing of an edit that keeps the name: the order keeps its item. */

@@ -372,6 +372,15 @@ public final class ProductStrength {
             + "(?![\\s(\\[{;:\\-]{0,4}+(?:" + UNIT + "|(?:ml|cl|l|kg|mui|doses?|gouttes?|puffs?|bouff\\p{L}{0,3}+)(?!\\p{L})))", FLAGS);
 
     /**
+     * A unit or a measure written anywhere in a name. The amounts written without their unit are read in the
+     * item's only when the name has none at all: « 20/120 (en mcg) », « 20/120 = mcg », « 20/120 – mL » state
+     * a unit of their own, however it is tied to the amounts, and nothing is lent to them.
+     */
+    private static final Pattern A_UNIT_SOMEWHERE = Pattern.compile(
+        "%|(?<!\\p{L})(?:mg|g|mcg|" + MICRO + "|ug|ui|iu|meq|mmol|ml|cl|l|kg|mui|doses?|gouttes?|puffs?"
+            + "|bouff\\p{L}{0,3}+)(?![\\p{L}'\u2019])", FLAGS);
+
+    /**
      * Review of #1819: a combination named by its amounts alone, « Artéméther-luméfantrine 20/120 », as boxes
      * and prescribers write it. Against an item that states as many plain amounts, they are read in the item's
      * unit, so « 40/240 » on the 20/120 mg item is the contradiction it is and « 20/120 » is the item's own
@@ -385,7 +394,7 @@ public final class ProductStrength {
         }
         String text = normalize(lessPack);
         Matcher group = WITHOUT_UNIT.matcher(text);
-        if (!group.find() || !everyNumberTakenIn(text, group.start(), group.end())
+        if (A_UNIT_SOMEWHERE.matcher(text).find() || !group.find() || !everyNumberTakenIn(text, group.start(), group.end())
                 || AMBIGUOUS.matcher(group.group(1)).find()) {
             return null;
         }

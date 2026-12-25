@@ -4068,8 +4068,10 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             && com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(request.getMedicationName(), one);
         // Rex on #1819: a pick refused and given up is linked again by the name only when the name agrees with
         // the item in full, by the rule that refused it (« Paracétamol 500 mg LP » does not link the plain
-        // tablet behind the refusal the prescriber just read). A controlled item is linked, as it always is.
+        // tablet behind the refusal the prescriber just read). A controlled item is linked, as it always is;
+        // and so is the item whose strength the name contradicts, as it always was: its alert is raised.
         boolean refusedThenGivenUp = Boolean.TRUE.equals(request.getCatalogPickGivenUp()) && !one.isControlled()
+            && !com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(request.getMedicationName(), one)
             && !editedNameAgreesWith(request.getMedicationName(), one, named);
         if (!declinesLinkTo(request, one) && !keptWithoutItem && !refusedThenGivenUp
                 && !namedInAnotherForm(request.getMedicationName(), one, withoutItsItem)) {
