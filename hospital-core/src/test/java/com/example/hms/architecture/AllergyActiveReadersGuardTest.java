@@ -76,8 +76,9 @@ class AllergyActiveReadersGuardTest {
         Map.entry("service/pharmacy/PrescriptionAllergyNotice.java",
             new Reader("filter(PatientAllergy::countsAsCurrent)", "the known allergies printed on a prescription: active rows only")),
         Map.entry("service/PatientRecordPdfService.java",
-            new Reader("findByPatient_Id(patientId).isEmpty()", "asks only whether any row exists: when one does, the derived summary"
-                + " text is not printed and the storyboard's rows (listed above) decide")),
+            new Reader("PatientAllergySummarySync.isDerivedFrom(registrationText, rows)", "asks whether any row exists and whether the"
+                + " text is the summary PatientAllergySummarySync (listed above) derives from them: the derived summary is not"
+                + " printed and the storyboard's rows (listed above) decide")),
         Map.entry("service/allergy/AllergySummaryReconcileWorker.java",
             new Reader("findByPatient_Id(patientId).isEmpty()", "the one-off summary repair asks only whether any row exists,"
                 + " then rewrites the summary through PatientAllergySummarySync, listed above")),

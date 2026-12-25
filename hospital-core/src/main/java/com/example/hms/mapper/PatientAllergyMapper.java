@@ -55,7 +55,13 @@ public class PatientAllergyMapper {
         allergy.setAllergenCode(trimOrNull(request.getAllergenCode()));
         allergy.setCategory(trimOrNull(request.getCategory()));
         allergy.setSeverity(request.getSeverity());
-        allergy.setVerificationStatus(request.getVerificationStatus());
+        // Review of #1833: the status decides whether the allergy counts (PatientAllergy#countsAsCurrent),
+        // so a request that does not state one keeps the stored one. Cleared, an active refuted or
+        // entered-in-error row would count again and its status would be lost. Only a stated value
+        // changes it; a new entry has none stored and stays without one, as before.
+        if (request.getVerificationStatus() != null) {
+            allergy.setVerificationStatus(request.getVerificationStatus());
+        }
         allergy.setReaction(trimOrNull(request.getReaction()));
         allergy.setReactionNotes(trimOrNull(request.getReactionNotes()));
         allergy.setOnsetDate(request.getOnsetDate());

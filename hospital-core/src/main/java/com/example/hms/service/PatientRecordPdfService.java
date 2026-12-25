@@ -116,10 +116,17 @@ public class PatientRecordPdfService {
         // row, or while the legacy import has not processed it yet: it is then the only record of the allergens
         // it names and is printed, beside any row. Otherwise it is the rows' derived summary, rewritten at each
         // allergy write, and can still name a row since refuted or entered in error: the rows decide then.
+        // Review of #1833: no ledger entry does not by itself make the text registration text. An allergy
+        // recorded on the chart rewrites the column from the rows, and only the start-up import writes the
+        // ledger: until then the text is the rows' own summary. It is recognised as exactly what the rows
+        // derive now; anything else that awaits the import is printed, never dropped.
         String registrationText = requestId == null ? patient.getAllergies() : null;
-        if (registrationText != null && !allergyRepository.findByPatient_Id(patientId).isEmpty()
-            && !allergyImportLedger.awaitsImport(patientId, registrationText)) {
-            registrationText = null;
+        if (registrationText != null) {
+            List<com.example.hms.model.PatientAllergy> rows = allergyRepository.findByPatient_Id(patientId);
+            if (!rows.isEmpty() && (com.example.hms.service.allergy.PatientAllergySummarySync.isDerivedFrom(registrationText, rows)
+                || !allergyImportLedger.awaitsImport(patientId, registrationText))) {
+                registrationText = null;
+            }
         }
         byte[] pdf = write(storyboard, chart, registrationText, labels, requestId != null, printedByName());
         emitAudit(patient, hospitalId, chart, requestId);

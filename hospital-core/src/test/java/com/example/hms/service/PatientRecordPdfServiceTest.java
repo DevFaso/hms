@@ -167,6 +167,35 @@ class PatientRecordPdfServiceTest {
         assertThat(textOf(service.render(patientId))).doesNotContain("Arachide");
     }
 
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("review of #1833: a summary derived from the rows is not registration text, whatever the import ledger says")
+    void aSummaryDerivedFromTheRowsIsNotPrintedAsRegistrationText() throws Exception {
+        Patient patient = new Patient();
+        patient.setId(patientId);
+        patient.setAllergies("Penicillin");
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(registrationRepository.existsByPatientIdAndHospitalId(patientId, hospitalId)).thenReturn(true);
+        echoKeys();
+        when(chartReviewService.getCompleteChartReview(patientId, hospitalId)).thenReturn(chart());
+        // An allergy recorded on the chart: the write derived the summary from the row, and the
+        // import, which runs at start-up, has no ledger entry for the patient yet.
+        com.example.hms.model.PatientAllergy row = new com.example.hms.model.PatientAllergy();
+        row.setAllergenDisplay("Penicillin");
+        row.setActive(true);
+        when(allergyRepository.findByPatient_Id(patientId)).thenReturn(List.of(row));
+        org.mockito.Mockito.lenient().when(allergyImportLedger.awaitsImport(any(), any())).thenReturn(true);
+        when(storyboardService.getStoryboard(patientId, hospitalId)).thenReturn(PatientStoryboardDTO.builder()
+            .allergies(List.of(PatientStoryboardDTO.AllergySummaryDTO.builder().allergenDisplay("Penicillin").build())).build());
+
+        assertThat(textOf(service.render(patientId)))
+            .contains("Penicillin").doesNotContain("pdf.record.allergies.summary");
+
+        // Text that names what no current row holds is not that summary: it is printed.
+        patient.setAllergies("Arachide, Penicillin");
+        assertThat(textOf(service.render(patientId)))
+            .contains("pdf.record.allergies.summary Arachide, Penicillin");
+    }
+
     private void stubHappyPath() {
         stubCommonPath();
         when(storyboardService.getStoryboard(patientId, hospitalId)).thenReturn(storyboard());

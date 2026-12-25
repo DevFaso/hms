@@ -1666,6 +1666,54 @@ class PatientServiceImplTest {
         assertThat(allergy.countsAsCurrent()).isTrue();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.EnumSource(value = com.example.hms.enums.AllergyVerificationStatus.class,
+        names = {"REFUTED", "ENTERED_IN_ERROR"})
+    @org.junit.jupiter.api.DisplayName("review of #1833: an edit that omits the status does not clear it, so an active row that counts for nothing does not count again")
+    void anEditThatOmitsTheStatusKeepsTheStoredOne(com.example.hms.enums.AllergyVerificationStatus stored) {
+        UUID allergyId = UUID.randomUUID();
+        com.example.hms.model.PatientAllergy allergy = storedAllergy(allergyId, true);
+        allergy.setVerificationStatus(stored);
+        UUID requesterUserId = editorOf(allergy);
+
+        patientService.updatePatientAllergy(patientId, hospitalId, allergyId, requesterUserId, allergyEdit(null, true, null));
+        assertThat(allergy.getVerificationStatus()).isEqualTo(stored);
+        assertThat(allergy.isActive()).isTrue();
+        assertThat(allergy.countsAsCurrent()).isFalse();
+
+        // The same with nothing said about the active flag either.
+        patientService.updatePatientAllergy(patientId, hospitalId, allergyId, requesterUserId, allergyEdit(null, null, null));
+        assertThat(allergy.getVerificationStatus()).isEqualTo(stored);
+        assertThat(allergy.countsAsCurrent()).isFalse();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1833: the rules judge the status that results: omitted on a current row it stays, omitted on a reactivation of a refuted row it is refused")
+    void theReasonAndReactivationRulesJudgeTheResultingStatus() {
+        UUID allergyId = UUID.randomUUID();
+        com.example.hms.model.PatientAllergy allergy = storedAllergy(allergyId, true);
+        allergy.setVerificationStatus(com.example.hms.enums.AllergyVerificationStatus.CONFIRMED);
+        UUID requesterUserId = editorOf(allergy);
+
+        // A current row, status omitted: still confirmed and current, and no reason is asked.
+        patientService.updatePatientAllergy(patientId, hospitalId, allergyId, requesterUserId, allergyEdit(null, null, null));
+        assertThat(allergy.getVerificationStatus()).isEqualTo(com.example.hms.enums.AllergyVerificationStatus.CONFIRMED);
+        assertThat(allergy.countsAsCurrent()).isTrue();
+
+        // An inactive refuted row, reactivation stated, status omitted: the result would be active
+        // and refuted, which the reactivation rule refuses; nothing changes.
+        allergy.setActive(false);
+        allergy.setVerificationStatus(com.example.hms.enums.AllergyVerificationStatus.REFUTED);
+        allergy.setDeactivationReason("Raison gard\u00e9e");
+        com.example.hms.payload.dto.PatientAllergyRequestDTO reactivation = allergyEdit(null, true, null);
+        reactivation.setReactivate(true);
+        org.mockito.Mockito.clearInvocations(patientAllergyRepository);
+        assertThatThrownBy(() -> patientService.updatePatientAllergy(patientId, hospitalId, allergyId, requesterUserId, reactivation))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo("patient.r117.allergyReactivateNeedsStatus");
+        verify(patientAllergyRepository, never()).save(any());
+    }
+
     @Test
     @org.junit.jupiter.api.DisplayName("review of #1833: a stale edit (active:true, no stated reactivation) of a row deactivated meanwhile is refused whole")
     void aStaleEditDoesNotReactivateAnAllergyDeactivatedMeanwhile() {

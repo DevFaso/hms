@@ -47,6 +47,23 @@ class PatientAllergySummarySyncTest {
     }
 
     @Test
+    @DisplayName("review of #1833: a text is the derived summary only when it is exactly what the rows give now")
+    void aTextIsDerivedOnlyWhenTheRowsGiveExactlyIt() {
+        List<PatientAllergy> rows = List.of(row("garlic", AllergySeverity.MILD, true),
+            row("Peanuts", AllergySeverity.LIFE_THREATENING, true), row("Latex", AllergySeverity.SEVERE, false));
+
+        assertThat(PatientAllergySummarySync.isDerivedFrom("Peanuts, garlic", rows)).isTrue();
+        assertThat(PatientAllergySummarySync.isDerivedFrom(" Peanuts, garlic ", rows)).isTrue();
+        // Another order, an allergen no current row holds, one fewer: not the summary, so kept as text.
+        assertThat(PatientAllergySummarySync.isDerivedFrom("garlic, Peanuts", rows)).isFalse();
+        assertThat(PatientAllergySummarySync.isDerivedFrom("Peanuts, garlic, Latex", rows)).isFalse();
+        assertThat(PatientAllergySummarySync.isDerivedFrom("Peanuts", rows)).isFalse();
+        assertThat(PatientAllergySummarySync.isDerivedFrom(" ", rows)).isFalse();
+        assertThat(PatientAllergySummarySync.isDerivedFrom(null, rows)).isFalse();
+        assertThat(PatientAllergySummarySync.isDerivedFrom("Peanuts", List.of())).isFalse();
+    }
+
+    @Test
     @DisplayName("QA round 54: an allergy marked entered in error leaves the patient's summary")
     void anEnteredInErrorAllergyIsNotSummarised() {
         PatientAllergy voided = row("Penicillin", AllergySeverity.SEVERE, true);
