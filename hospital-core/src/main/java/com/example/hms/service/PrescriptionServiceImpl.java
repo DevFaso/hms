@@ -4151,17 +4151,22 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             List<com.example.hms.model.medication.MedicationCatalogItem> named) {
         if (com.example.hms.service.pharmacy.OrderedDrugIdentity.contradicts(name, picked)
                 || !com.example.hms.service.pharmacy.OrderedDrugIdentity.namesTheSameIngredients(name, picked)
-                // Eighth review of #1819: nor with a word after the strength that is not understood (« LP »,
-                // « I.V. » over the plain tablet): the refusal is seen, the pick is not kept without a word.
-                || !com.example.hms.service.pharmacy.OrderedDrugIdentity.onlyKnownWordsAfterTheStrength(name, picked)
                 || com.example.hms.service.pharmacy.OrderedProductForm.contradicts(name, picked)) {
+            return false;
+        }
+        com.example.hms.service.pharmacy.ProductStrength.EditedName stated =
+            com.example.hms.service.pharmacy.ProductStrength.editedNameOf(name, picked);
+        boolean strengthRead = stated == com.example.hms.service.pharmacy.ProductStrength.EditedName.SAME
+            || stated == com.example.hms.service.pharmacy.ProductStrength.EditedName.CONTRADICTS;
+        // Tenth review of #1819: every word of the name is accounted for by the pick, or it is refused in sight.
+        if (!com.example.hms.service.pharmacy.OrderedDrugIdentity.everyWordIsOfThePick(name, picked, strengthRead)) {
             return false;
         }
         boolean controlled = picked.isControlled() || named.stream()
             .anyMatch(com.example.hms.model.medication.MedicationCatalogItem::isControlled);
         boolean theOnlyOneNamed = named.size() == 1 && picked.getId() != null
             && picked.getId().equals(named.get(0).getId());
-        return switch (com.example.hms.service.pharmacy.ProductStrength.editedNameOf(name, picked)) {
+        return switch (stated) {
             case SAME, CONTRADICTS -> true;
             case NOTHING_STATED -> !controlled || theOnlyOneNamed;
             case NOT_COMPARED -> false;

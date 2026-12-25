@@ -227,28 +227,44 @@ public final class OrderedDrugIdentity {
         return joined;
     }
 
-    /** Units an amount is written in, and the small words that tie a form's words together. */
-    private static final Set<String> UNITS_AND_TIES = Set.of("mg", "g", "kg", "mcg", "ug", "\u00b5g", "\u03bcg", "ui",
-        "iu", "mui", "meq", "mmol", "ml", "cl", "l", "pour", "de", "par", "en");
+    /** Units an amount is written in. */
+    private static final Set<String> UNITS = Set.of("mg", "g", "kg", "mcg", "ug", "\u00b5g", "\u03bcg", "ui", "iu",
+        "mui", "meq", "mmol", "ml", "cl", "l");
+    /** Words that only tie other words together, and name nothing. */
+    private static final Set<String> TIES = Set.of("et", "and", "y", "de", "du", "des", "pour", "par", "en", "a",
+        "acide", "acid", "acido");
 
     /**
-     * Eighth review of #1819, for a pick kept through a name edit: every word the name writes after its strength
-     * is known. A number, a unit or a measure; a word for a form, or one that describes the product or its
-     * dosing; a joining word (what it joins is judged with the ingredients); or a word of the item's own names
-     * or recorded form (« LP » on an item recorded LP). Any other word (« LP », « libération prolongée »,
-     * « I.V. » over a plain tablet) is not understood, and nothing is concluded from a name that is not: the
-     * pick is refused, in sight. No list of words to refuse. Read once, with no pattern.
+     * Tenth review of #1819, the rule for a pick kept through a name edit: EVERY word of the edited name is
+     * accounted for, or the pick is refused in sight. Nine rounds showed that no list of harmless words is
+     * right word by word (« forte » over the 480 mg item beside the 960 mg one, « pelliculé » over a syrup), so
+     * none is used here. A word is accounted for when it is:
+     *
+     * <ul>
+     *   <li>a word of the item's own generic, brand or French name or of its recorded form, as written or in
+     *       the spelling form the medicine is compared in;</li>
+     *   <li>one of the item's own strength figures or units;</li>
+     *   <li>a number or a unit, when the strength comparison read the name's strength in full
+     *       ({@code strengthRead}: the item's own, or a contradiction the alert shows);</li>
+     *   <li>a word that only ties others together;</li>
+     *   <li>a word for a form that is a form of the item ({@link OrderedProductForm#formWordAgrees}).</li>
+     * </ul>
+     *
+     * A word that describes or qualifies (forte, pelliculé, enfant, LP, matin) is accounted for only as a word
+     * of the item's own names or form. Read once, with no pattern.
      */
-    public static boolean onlyKnownWordsAfterTheStrength(String typedName, MedicationCatalogItem item) {
+    public static boolean everyWordIsOfThePick(String typedName, MedicationCatalogItem item, boolean strengthRead) {
         if (typedName == null || item == null) {
             return false;
         }
-        String text = DrugClassAllergy.normalize(ProductStrength.withoutItsPack(typedName));
-        int i = 0;
-        while (i < text.length() && !Character.isDigit(text.charAt(i))) {
-            i++;
+        String text = DrugClassAllergy.normalize(typedName);
+        Set<String> own = wordsOf(item.getGenericName(), item.getBrandName(), item.getNameFr(), item.getForm());
+        Set<String> ownSpelled = new java.util.HashSet<>();
+        for (String word : own) {
+            ownSpelled.addAll(ingredientsOf(word, false));
         }
-        Set<String> own = null;
+        Set<String> figures = wordsOf(item.getStrength(), item.getStrengthUnit());
+        int i = 0;
         while (i < text.length()) {
             if (!Character.isLetterOrDigit(text.charAt(i))) {
                 i++;
@@ -260,16 +276,21 @@ public final class OrderedDrugIdentity {
             }
             String word = text.substring(i, end);
             i = end;
-            // A number begins with a digit (« 12h », « 5ml »); a word with one inside (« LP12h ») is a word.
-            if (Character.isDigit(word.charAt(0)) || MEASURES.contains(word) || UNITS_AND_TIES.contains(word)
-                    || JOINING_WORDS.contains(word) || NOT_AN_INGREDIENT.contains(word)
-                    || NOT_OF_THE_MEDICINE.contains(word) || OrderedProductForm.isFormWord(word)) {
+            if (figures.contains(word) || TIES.contains(word) || own.contains(word)) {
                 continue;
             }
-            if (own == null) {
-                own = wordsOf(item.getGenericName(), item.getBrandName(), item.getNameFr(), item.getForm());
+            boolean ofAStrength = word.chars().allMatch(Character::isDigit) || UNITS.contains(word);
+            if (ofAStrength) {
+                if (strengthRead) {
+                    continue;
+                }
+                return false;
             }
-            if (!own.contains(word)) {
+            Set<String> spelled = ingredientsOf(word, false);
+            if (!spelled.isEmpty() && ownSpelled.containsAll(spelled)) {
+                continue;
+            }
+            if (!OrderedProductForm.formWordAgrees(word, item)) {
                 return false;
             }
         }

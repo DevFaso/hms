@@ -9459,7 +9459,7 @@ class PrescriptionServiceImplTest {
     void r117Link_aPickWhoseNameWasEditedWithoutTouchingTheStrengthIsKept() {
         com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
         tablet.setCode("PARA500");
-        PrescriptionRequestDTO request = r117Link_typed("Paracétamol 500 mg comprimé pelliculé");
+        PrescriptionRequestDTO request = r117Link_typed("Paracétamol 500 mg comprimé");
         r117Link_picked(request, tablet);
         catalogueHolds(r117Link_item("Gélule", "500", "mg"), tablet);
 
@@ -9515,6 +9515,17 @@ class PrescriptionServiceImplTest {
         "Paracétamol | Comprimé | 500 | mg | Paracétamol 500 mg + codéine | - | - | - | -",
         // Sixth review of #1819: the way it is given is a word for another form than the tablet's.
         "Diclofénac | Comprimé | 75 | mg | Diclofénac IM 75 mg | - | - | - | -",
+        // Tenth review of #1819: every word of the name is the pick's, or the pick is refused.
+        // Words for forms that do not go together are each found against the tablet.
+        "Amoxicilline | Comprimé | 500 | mg | Amoxicilline 500 mg poudre pour suspension buvable | - | - | - | -",
+        // A ratio with a unit of its own is not lent the item's.
+        "Artéméther-luméfantrine | Comprimé | 20/120 | mg | Artéméther-luméfantrine 20/120 mL | - | - | - | -",
+        // A word that qualifies the product is the pick's only when its own names or form say it.
+        "Cotrimoxazole | Comprimé | 400/80 | mg | Cotrimoxazole forte | Cotrimoxazole | Comprimé | 800/160 | mg",
+        "Paracétamol | Sirop | 120 | mg/5 mL | Paracétamol pelliculé | - | - | - | -",
+        "Paracétamol | Comprimé | 500 | mg | Paracétamol 500 mg comprimé pelliculé | Paracétamol | Gélule | 500 | mg",
+        "Paracétamol | Comprimé | 500 | mg | Paracétamol 500 mg matin et soir | - | - | - | -",
+        "Paracétamol | Comprimé | 500 | mg | Efferalgan 1 g | - | - | - | -",
     })
     void r117Link_aNameThatNoLongerAgreesWithThePickIsRefusedOnIt(String generic, String form, String strength,
             String unit, String name, String otherGeneric, String otherForm, String otherStrength, String otherUnit) {
@@ -9559,6 +9570,7 @@ class PrescriptionServiceImplTest {
     @Test
     void r117Link_aPickRenamedByItsBrandIsKeptSoTheAlertIsRaised() {
         com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
+        tablet.setBrandName("Efferalgan"); // tenth review of #1819: the item's own brand, as recorded
         PrescriptionRequestDTO request = r117Link_typed("Efferalgan 1 g");
         r117Link_picked(request, tablet);
         // The name starts with no name of any item here: the search by name finds nothing.
@@ -9813,8 +9825,8 @@ class PrescriptionServiceImplTest {
     /**
      * Third review of #1819: the names written every day that an order has always been linked under. Each: the
      * name, the hospital's one item (medicine, form, strength, unit), a dose and the milligrams it is read as
-     * with that item (null: none asserted). Seventh review: and whether a pick is kept under the name - only
-     * when its strength is read as exactly the item's; the others are refused on the pick, once.
+     * with that item (null: none asserted). Seventh and tenth reviews: and whether a pick is kept under the
+     * name - none is: each writes a word or a figure that is not the item's own, and is refused on the pick, once.
      */
     static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> r117Link_everydayNames() {
         return java.util.stream.Stream.of(
@@ -9837,9 +9849,9 @@ class PrescriptionServiceImplTest {
             // The amount of the item's concentration.
             org.junit.jupiter.params.provider.Arguments.of("Amoxicilline 250 mg sirop", "Amoxicilline", "Sirop", "250", "mg/5 mL", null, null, false),
             // Who the product is for, and what it is like.
-            org.junit.jupiter.params.provider.Arguments.of("Paracétamol enfant 250 mg boîte de 16", "Paracétamol", "Comprimé", "250", "mg", "2 cp", 500d, true),
-            org.junit.jupiter.params.provider.Arguments.of("Paracétamol effervescent 500 mg", "Paracétamol", "Comprimé", "500", "mg", "2 cp", 1000d, true),
-            org.junit.jupiter.params.provider.Arguments.of("Paracétamol adulte sécable 500 mg", "Paracétamol", "Comprimé", "500", "mg", "2 cp", 1000d, true),
+            org.junit.jupiter.params.provider.Arguments.of("Paracétamol enfant 250 mg boîte de 16", "Paracétamol", "Comprimé", "250", "mg", "2 cp", 500d, false),
+            org.junit.jupiter.params.provider.Arguments.of("Paracétamol effervescent 500 mg", "Paracétamol", "Comprimé", "500", "mg", "2 cp", 1000d, false),
+            org.junit.jupiter.params.provider.Arguments.of("Paracétamol adulte sécable 500 mg", "Paracétamol", "Comprimé", "500", "mg", "2 cp", 1000d, false),
             // An item that records no strength cannot contradict the name.
             org.junit.jupiter.params.provider.Arguments.of("Paracétamol 1 g", "Paracétamol", "Comprimé", null, null, null, null, false));
     }
@@ -10138,11 +10150,12 @@ class PrescriptionServiceImplTest {
     @ParameterizedTest(name = "{0} [{1} {2} {3}] picked among several, named \"{4}\": kept on the pick")
     @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
         "Morphine | Comprimé LP | 10 | mg | Morphine 10 mg LP",
-        "Paracétamol | Comprimé | 500 | mg | Paracétamol 500 mg comprimé pelliculé",
         "Paracétamol | Sirop | 120 | mg/5 mL | Paracétamol 120 mg/5 mL Sirop",
         "Salbutamol | Aérosol | 100 | µg/bouffée | Salbutamol 100 µg/bouffée Aérosol",
         "Insuline | Solution injectable | 100 | UI/mL | Insuline 100 UI/mL Solution injectable",
-        "Paracétamol | Comprimé | 500 | mg | Paracétamol 500 mg matin et soir",
+        // Tenth review of #1819: the item's strength written another way, with its unit.
+        "Paracétamol | Comprimé | 500 | mg | Paracétamol 0,5 g",
+        "Paracétamol | Comprimé pelliculé | 500 | mg | Paracétamol 500 mg comprimé pelliculé",
     })
     void r117Link_aLabelWhoseWordsAfterTheStrengthAreKnownStaysOnThePick(String generic, String form, String strength,
             String unit, String name) {
@@ -10219,6 +10232,21 @@ class PrescriptionServiceImplTest {
         verify(cdsRuleEngine).evaluateProposedPrescription(eq(patient), eq(hospitalId),
             org.mockito.ArgumentMatchers.argThat((com.example.hms.cdshooks.rules.CdsRuleEngine.ProposedOrder o) ->
                 o.catalogItem() == tablet && !o.productAmbiguous() && "IV".equals(o.route())));
+    }
+
+    /** Tenth review of #1819: the item's own brand is a word of the pick. */
+    @Test
+    void r117Link_aPickRenamedByItsOwnBrandStaysOnThePick() {
+        com.example.hms.model.medication.MedicationCatalogItem tablet = r117Link_tablet500();
+        tablet.setBrandName("Doliprane");
+        PrescriptionRequestDTO request = r117Link_typed("Doliprane 500 mg");
+        r117Link_picked(request, tablet);
+        catalogueHolds(tablet, r117Link_item("Comprimé", "1", "g"));
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        assertThat(request.getMedicationCatalogItemId()).isEqualTo(tablet.getId());
+        r117Link_engineSaw(tablet, true);
     }
 
     /** A strength that is read and differs still links the one match, so the alert is raised on it. */

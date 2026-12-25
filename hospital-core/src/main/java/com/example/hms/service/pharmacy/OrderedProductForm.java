@@ -127,6 +127,25 @@ public final class OrderedProductForm {
         return !ofItem.isEmpty() && named.stream().noneMatch(ofItem::contains);
     }
 
+    /**
+     * Tenth review of #1819, for a pick kept through a name edit: whether this one word for a form is a form the
+     * item is. Word by word, so that words for forms that do not go together (« poudre pour suspension buvable »
+     * over a tablet) are each found against the item, instead of saying nothing between them. False when the
+     * word is no form word, when the item says no form, and when no kind of product is both.
+     */
+    static boolean formWordAgrees(String word, MedicationCatalogItem item) {
+        Set<Kind> said = kindsOf(word);
+        if (said.isEmpty() || item == null) {
+            return false;
+        }
+        boolean formRecorded = item.getForm() != null && !item.getForm().isBlank();
+        Set<Kind> ofItem = kindsSaid(formRecorded ? item.getForm()
+            : String.join(" ", java.util.Objects.toString(item.getNameFr(), ""),
+                java.util.Objects.toString(item.getGenericName(), ""),
+                java.util.Objects.toString(item.getBrandName(), "")));
+        return said.stream().anyMatch(ofItem::contains);
+    }
+
     /** Whether a word, lower case and without accents, is a word for a form. */
     static boolean isFormWord(String word) {
         return !kindsOf(word).isEmpty();
