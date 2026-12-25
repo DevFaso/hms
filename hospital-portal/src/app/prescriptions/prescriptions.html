@@ -1707,6 +1707,13 @@
               {{ 'CDS.SECTION_LABEL' | translate }}
             </h4>
             <app-cds-card-list [cards]="cdsAdvisories()" />
+            @if (strengthAnswerPending() && cdsAdvisories().length) {
+              <!-- The strength alert was answered; the cards left were raised before the answer and
+                   still stand until the save has checked the order again. -->
+              <p class="field-hint" role="status" data-testid="cds-recheck-pending">
+                {{ 'CDS.RECHECK_ON_SAVE' | translate }}
+              </p>
+            }
             @if (cdsCriticalBlocked() && strengthConflictCard()) {
               <!-- The name states one strength, the catalogue item another: the fix is here, one
                    step each, and no reason passes it. -->
@@ -1726,6 +1733,11 @@
                   </button>
                 }
               </div>
+              @if (choosingOtherItem()) {
+                <p class="field-hint" role="status" data-testid="cds-strength-choosing">
+                  {{ 'CDS.STRENGTH_CONFLICT_CHOOSING' | translate }}
+                </p>
+              }
             } @else if (cdsCriticalBlocked() && cdsHardStop()) {
               <!-- Round 18 (QA D935): an absolute maximum is never overridden. -->
               <p class="form-error" role="alert" data-testid="cds-hard-stop">

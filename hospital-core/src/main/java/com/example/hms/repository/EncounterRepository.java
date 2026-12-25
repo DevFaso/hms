@@ -161,6 +161,10 @@ public interface EncounterRepository
 
     Optional<Encounter> findByCode(String code);
 
+    /** The visit a code names at {@code hospitalId} (any, when null), without loading it: it is locked before it is read. */
+    @Query("SELECT e.id FROM Encounter e WHERE e.code = :code AND (:hospitalId IS NULL OR e.hospital.id = :hospitalId)")
+    Optional<UUID> findIdByCode(@Param("code") String code, @Param("hospitalId") UUID hospitalId);
+
     // Find active (in-progress) encounters for a specific doctor — used for "roomed patients"
     @org.springframework.data.jpa.repository.Query("SELECT e FROM Encounter e WHERE e.staff.user.id" + StaffRepository.PERSON
             + " AND e.hospital.id = :hospitalId"
@@ -169,6 +173,19 @@ public interface EncounterRepository
         @org.springframework.data.repository.query.Param("staffId") UUID staffId,
         @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
         @org.springframework.data.repository.query.Param("status") EncounterStatus status);
+
+    /**
+     * The same person's visits at the same hospital as {@link #findByStaff_IdAndStatus}, in any of
+     * {@code statuses}, each visit once: one read, so a visit that changes status meanwhile is not
+     * met under two of them.
+     */
+    @org.springframework.data.jpa.repository.Query("SELECT e FROM Encounter e WHERE e.staff.user.id" + StaffRepository.PERSON
+            + " AND e.hospital.id = :hospitalId"
+            + " AND e.status IN :statuses")
+    List<Encounter> findByStaff_IdAndStatusIn(
+        @org.springframework.data.repository.query.Param("staffId") UUID staffId,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+        @org.springframework.data.repository.query.Param("statuses") Collection<EncounterStatus> statuses);
 
     /**
      * The patient's visits still open, with the clinician who holds each: the

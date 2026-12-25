@@ -27,6 +27,8 @@ public class TransfusionRequestResponseDTO {
     private UUID patientId;
     private String patientName;
     private String patientMrn;
+    /** QA r117: shown beside the unit at the bedside check, with the name and the record number. */
+    private java.time.LocalDate patientDateOfBirth;
     private UUID hospitalId;
     private UUID encounterId;
     private BloodProductType productType;

@@ -209,6 +209,22 @@ class ClinicalRuleRegistryGuardTest {
         Map.entry("service/clinicalrules/RuleSignoffPackPdfService.java", "the sign-off machinery (V356) speaks of provisional rules; it enforces none"),
         Map.entry("service/maternity/NewbornRegistrationService.java", "a newborn's provisional first name, not a rule"));
 
+    /**
+     * The rule sets whose behaviour changed after they were first registered, with the version of the last
+     * change. A sign-off is of one version: a change of behaviour that keeps the version leaves an old signature
+     * reading as current. Whoever changes what a rule does adds or raises its line here with the registry's.
+     */
+    private static final Map<ClinicalRuleSetKey, String> VERSION_OF_THE_LAST_CHANGE = Map.of(
+        // QA R117-J-10: an order still waiting for its medicine is treatment only once some was handed over.
+        ClinicalRuleSetKey.MALARIA_FEVER_WORKUP, "2026-12-24.1");
+
+    @Test
+    @DisplayName("a rule set whose behaviour changed carries the version of that change, not the one before")
+    void aChangedRuleCarriesTheVersionOfItsChange() {
+        VERSION_OF_THE_LAST_CHANGE.forEach((key, version) ->
+            assertThat(ClinicalRuleRegistry.find(key).orElseThrow().version()).as(key.name()).isEqualTo(version));
+    }
+
     @Test
     @DisplayName("every rule set key has exactly one complete registry entry")
     void everyKeyHasOneCompleteEntry() {

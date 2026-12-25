@@ -232,7 +232,10 @@ public final class ClinicalRuleRegistry {
             "service.imaging.ImagingAuthorisationRequestFollowUp"),
         // Go-live C1 (2026-12-05): the advisories, order checks and nurse-station rules that alerted or blocked
         // without an entry here, so no approver could read or sign them. Registered as they are enforced.
-        rule(ClinicalRuleSetKey.MALARIA_FEVER_WORKUP, DATE_2026_12_05,
+        // 2026-12-24 (QA R117-J-10, .1): an order still waiting for its medicine counts as treatment only once
+        // the pharmacy handed some over or released a refill, so the advisory fires where it kept silent. The
+        // behaviour changed: a sign-off of 2026-12-05.1 is not one of this version.
+        rule(ClinicalRuleSetKey.MALARIA_FEVER_WORKUP, "2026-12-24.1",
             "cdshooks.bpa.MalariaFeverProtocolRule"),
         rule(ClinicalRuleSetKey.NEWS2_SCORE, DATE_2026_12_05,
             "cdshooks.bpa.NewsScoreProtocolRule", "utility.NewsScoreCalculator"),

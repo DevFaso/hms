@@ -1694,6 +1694,7 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
   let laborSpy: jasmine.SpyObj<LaborService>;
   let admissionSpy: jasmine.SpyObj<AdmissionService>;
   let toastSpy: jasmine.SpyObj<ToastService>;
+  let patientSpy: jasmine.SpyObj<PatientService>;
   let attached: HTMLElement | null = null;
 
   const left: StayLeftInLabour = {
@@ -1739,7 +1740,7 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
     toastSpy = jasmine.createSpyObj('ToastService', ['success', 'error', 'info', 'warning']);
     const hospitalSpy = jasmine.createSpyObj('HospitalService', ['directory']);
     hospitalSpy.directory.and.returnValue(of([{ id: 'hB', name: 'Hôpital B', city: null }]));
-    const patientSpy = jasmine.createSpyObj('PatientService', ['search', 'lookup']);
+    patientSpy = jasmine.createSpyObj('PatientService', ['search', 'lookup', 'getById']);
     patientSpy.search.and.returnValue(of([]));
     patientSpy.lookup.and.returnValue(of([]));
     await TestBed.configureTestingModule({
@@ -2160,10 +2161,10 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
               : toastSpy.info;
         const sentence =
           outcome === 'failed'
-            ? 'LABOR.OTHER_PATIENT_SAVE_FAILED'
+            ? 'MATERNITY.LATE_SAVE_FAILED'
             : path.actionNeeded
-              ? 'LABOR.OTHER_PATIENT_SAVED_ACTION_NEEDED'
-              : 'LABOR.OTHER_PATIENT_SAVED';
+              ? 'MATERNITY.LATE_SAVE_ACTION_NEEDED'
+              : 'MATERNITY.LATE_SAVE_DONE';
         expect(said).toEqual([sentence]);
         expect(level).toHaveBeenCalledOnceWith(sentence);
         // B's drafts, forms, record and her own save in flight are as they were.
@@ -2205,7 +2206,7 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
     expect(cmp.entryFormOpen()).toBeTrue();
     expect(toastSpy.error).not.toHaveBeenCalled();
     expect(toastSpy.info).not.toHaveBeenCalled();
-    expect(toastSpy.warning).toHaveBeenCalledOnceWith('LABOR.OTHER_PATIENT_SAVED_ACTION_NEEDED');
+    expect(toastSpy.warning).toHaveBeenCalledOnceWith('MATERNITY.LATE_SAVE_ACTION_NEEDED');
     expect(laborSpy.episodes.calls.count()).toBe(readsBefore + 1);
   });
 
@@ -2243,9 +2244,7 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
         ...toastSpy.warning.calls.allArgs(),
       ].flat();
       expect(said).toEqual([
-        outcome === 'saved'
-          ? 'LABOR.OTHER_PATIENT_SAVED_ACTION_NEEDED'
-          : 'LABOR.OTHER_PATIENT_SAVE_FAILED',
+        outcome === 'saved' ? 'MATERNITY.LATE_SAVE_ACTION_NEEDED' : 'MATERNITY.LATE_SAVE_FAILED',
       ]);
       // Nothing is read again for a screen that is gone.
       expect(laborSpy.episodes.calls.count()).toBe(readsBefore);
@@ -2302,6 +2301,89 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
     expect(toastSpy.error).not.toHaveBeenCalled();
   });
 
+  for (const ending of ['answers', 'fails'] as const) {
+    it(`review of #1802: a woman opened from the list whose lookup ${ending} after another patient was picked changes nothing of that patient`, () => {
+      admissionSpy.leftInLabour.and.returnValue(of([]));
+      const lookup = new Subject<PatientResponse>();
+      patientSpy.getById.and.returnValue(lookup);
+      const fixture = render([]);
+      const cmp = fixture.componentInstance;
+      cmp.onPatientChange(null);
+      // A is opened from the list; before her lookup returns, B is picked and a draft typed for B.
+      cmp.openFromWard({ ...episode('eA', 'ACTIVE'), patientId: 'pA' });
+      expect(cmp.openingWardPatientId()).toBe('pA');
+      cmp.onPatientChange({ id: 'pB' } as PatientResponse);
+      cmp.openStartForm();
+      cmp.startForm = { gravida: 2 };
+      const reads = laborSpy.episodes.calls.count();
+
+      if (ending === 'answers') lookup.next({ id: 'pA' } as PatientResponse);
+      else lookup.error({ status: 500 });
+
+      expect(cmp.patient()?.id).toBe('pB');
+      expect(cmp.startFormOpen()).toBeTrue();
+      expect(cmp.startForm).toEqual({ gravida: 2 });
+      expect(laborSpy.episodes.calls.count()).toBe(reads);
+      expect(toastSpy.error).not.toHaveBeenCalled();
+      // The list is free again: the next woman can be opened from it.
+      expect(cmp.openingWardPatientId()).toBeNull();
+    });
+  }
+
+  it('review of #1802: a woman opened from the list whose lookup answers after the tab was left opens nothing', () => {
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    const lookup = new Subject<PatientResponse>();
+    patientSpy.getById.and.returnValue(lookup);
+    const fixture = render([]);
+    const cmp = fixture.componentInstance;
+    cmp.onPatientChange(null);
+    cmp.openFromWard({ ...episode('eA', 'ACTIVE'), patientId: 'pA' });
+    const reads = laborSpy.episodes.calls.count();
+    fixture.destroy();
+
+    lookup.next({ id: 'pA' } as PatientResponse);
+
+    expect(cmp.patient()).toBeNull();
+    expect(laborSpy.episodes.calls.count()).toBe(reads);
+  });
+
+  it('opening a woman from the list still opens her record when nothing else was picked', () => {
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    patientSpy.getById.and.returnValue(of({ id: 'pA' } as PatientResponse));
+    const fixture = render([]);
+    const cmp = fixture.componentInstance;
+    cmp.onPatientChange(null);
+
+    cmp.openFromWard({ ...episode('eA', 'ACTIVE'), patientId: 'pA' });
+
+    expect(cmp.patient()?.id).toBe('pA');
+    expect(cmp.openingWardPatientId()).toBeNull();
+  });
+
+  it('debt of #1802: a partograph that could not be read again is said to be out of date, with a way to read it again', () => {
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    laborSpy.entries.and.returnValue(of([{ id: 'entry-1' }] as never[]));
+    const fixture = render([episode('e1', 'ACTIVE')]);
+    const cmp = fixture.componentInstance;
+    expect(shown('labor-record-read-failed')).toBeNull();
+
+    // The record is read again (as after a save) and the partograph read fails: the earlier one stays.
+    laborSpy.entries.and.returnValue(throwError(() => ({ status: 500 })));
+    cmp.rereadRecord();
+    fixture.detectChanges();
+
+    expect(cmp.entries().map((e) => e.id)).toEqual(['entry-1']);
+    const notice = shown('labor-record-read-failed')!;
+    expect(notice.textContent).toContain('LABOR.RECORD_READ_FAILED');
+
+    laborSpy.entries.and.returnValue(of([{ id: 'entry-1' }, { id: 'entry-2' }] as never[]));
+    notice.querySelector('button')!.click();
+    fixture.detectChanges();
+
+    expect(cmp.entries().map((e) => e.id)).toEqual(['entry-1', 'entry-2']);
+    expect(shown('labor-record-read-failed')).toBeNull();
+  });
+
   it('the transfer itself answers that the stay she leaves stays open', () => {
     admissionSpy.leftInLabour.and.returnValue(of([]));
     laborSpy.transfer.and.returnValue(of({ ...episode('eB', 'ACTIVE'), hospitalId: 'hB' }));
@@ -2317,5 +2399,308 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
 
     expect(toastSpy.info).toHaveBeenCalledOnceWith('LABOR.TRANSFER.STAY_OPEN_TOAST');
     expect(shown('labor-stay-still-open')).not.toBeNull();
+  });
+
+  // Review of #1809: a save belongs to the form it was sent from. Dismissing that form and opening it
+  // again for the same patient starts another draft: the earlier answer closes and empties nothing of it.
+  const resetToasts = () => {
+    toastSpy.success.calls.reset();
+    toastSpy.error.calls.reset();
+    toastSpy.info.calls.reset();
+    toastSpy.warning.calls.reset();
+  };
+
+  it('fifth review of #1809: an entry saved after Escape, the form opened again and ONE field changed, empties and closes the form: opened once more it holds nothing of the entry saved, and Save posts no second one', () => {
+    const pending = new Subject<never>();
+    laborSpy.addEntry.and.returnValue(pending as never);
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    const fixture = render([episode('e1', 'ACTIVE')]);
+    const cmp = fixture.componentInstance;
+    cmp.openEntryForm();
+    cmp.entryForm = { fetalHeartRateBpm: 140, cervicalDilationCm: 6, notes: 'first entry' };
+    cmp.submitEntry();
+    fixture.detectChanges();
+    expect(laborSpy.addEntry).toHaveBeenCalledTimes(1);
+    expect(cmp.saving()).toBeTrue();
+
+    // Escape, as the keyboard sends it to the dialog.
+    attached!
+      .querySelector('.modal-backdrop')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(cmp.entryFormOpen()).toBeFalse();
+    // The request is still on its way: it holds the buttons until its answer.
+    expect(cmp.saving()).toBeTrue();
+
+    // The form again: it still holds the entry being saved. One field of it is changed.
+    cmp.openEntryForm();
+    expect(cmp.entryForm).toEqual({
+      fetalHeartRateBpm: 140,
+      cervicalDilationCm: 6,
+      notes: 'first entry',
+    });
+    cmp.entryForm.fetalHeartRateBpm = 142;
+    fixture.detectChanges();
+    const readsBefore = laborSpy.episodes.calls.count();
+    resetToasts();
+
+    pending.next({ id: 'pe1', alerts: [] } as never);
+    pending.complete();
+    fixture.detectChanges();
+
+    // As it always was: the entry is saved, its form emptied and closed.
+    expect(cmp.entryFormOpen()).toBeFalse();
+    expect(cmp.entryForm).toEqual({});
+    expect(toastSpy.success).toHaveBeenCalledWith('LABOR.ENTRY_SAVED');
+    expect(toastSpy.warning).not.toHaveBeenCalled();
+    expect(laborSpy.episodes.calls.count()).toBe(readsBefore + 1);
+    expect(cmp.saving()).toBeFalse();
+
+    // Closed, opened once more: nothing of the entry saved is offered, and Save posts nothing.
+    cmp.closeEntryForm();
+    cmp.openEntryForm();
+    fixture.detectChanges();
+    expect(cmp.entryForm).toEqual({});
+    const save = [
+      ...attached!.querySelectorAll<HTMLButtonElement>('.modal-actions .btn-primary'),
+    ].find((button) => button.textContent?.includes('LABOR.SAVE_ENTRY'))!;
+    save.click();
+    fixture.detectChanges();
+    expect(laborSpy.addEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it('review of #1809: Save, Escape, reopen, Save again posts the partograph entry once: the form dismissed does not free its Save button', () => {
+    const pending = new Subject<never>();
+    laborSpy.addEntry.and.returnValue(pending as never);
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    const fixture = render([episode('e1', 'ACTIVE')]);
+    const cmp = fixture.componentInstance;
+    const save = () =>
+      [...attached!.querySelectorAll<HTMLButtonElement>('.modal-actions .btn-primary')].find(
+        (button) => button.textContent?.includes('LABOR.SAVE_ENTRY'),
+      )!;
+    cmp.openEntryForm();
+    cmp.entryForm = { fetalHeartRateBpm: 140, notes: 'one entry' };
+    fixture.detectChanges();
+    save().click();
+    fixture.detectChanges();
+    expect(laborSpy.addEntry).toHaveBeenCalledTimes(1);
+
+    // The network is slow. Escape, then the form again: what was typed is still in it.
+    attached!
+      .querySelector('.modal-backdrop')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    cmp.openEntryForm();
+    fixture.detectChanges();
+    expect(cmp.entryForm).toEqual({ fetalHeartRateBpm: 140, notes: 'one entry' });
+
+    expect(cmp.saving()).toBeTrue();
+    expect(save().disabled).toBeTrue();
+    save().click();
+    fixture.detectChanges();
+    expect(laborSpy.addEntry).toHaveBeenCalledTimes(1);
+
+    // The first answer frees it, and ends as it always did: the form, opened again on the entry
+    // being saved and left as it was, is emptied and closed (fourth review of #1809).
+    pending.next({ id: 'pe1', alerts: [] } as never);
+    pending.complete();
+    fixture.detectChanges();
+    expect(cmp.saving()).toBeFalse();
+    expect(cmp.entryFormOpen()).toBeFalse();
+    expect(cmp.entryForm).toEqual({});
+    expect(toastSpy.success).toHaveBeenCalledWith('LABOR.ENTRY_SAVED');
+    // Opened once more it is empty: Save sends nothing.
+    cmp.openEntryForm();
+    fixture.detectChanges();
+    expect(save().disabled).toBeFalse();
+    save().click();
+    fixture.detectChanges();
+    expect(laborSpy.addEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it('third review of #1809: an entry saved after Escape is not offered again when « Nouvelle entrée » is opened: Save sends no second entry', () => {
+    const pending = new Subject<never>();
+    laborSpy.addEntry.and.returnValue(pending as never);
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    const fixture = render([episode('e1', 'ACTIVE')]);
+    const cmp = fixture.componentInstance;
+    cmp.openEntryForm();
+    cmp.entryForm = { fetalHeartRateBpm: 90, notes: 'one entry' };
+    cmp.submitEntry();
+    fixture.detectChanges();
+    attached!
+      .querySelector('.modal-backdrop')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+
+    // The save succeeds while the form is closed.
+    pending.next({ id: 'pe1', alerts: [urgent] } as never);
+    pending.complete();
+    fixture.detectChanges();
+    expect(cmp.saving()).toBeFalse();
+
+    cmp.openEntryForm();
+    fixture.detectChanges();
+    expect(cmp.entryForm).toEqual({});
+    const save = [
+      ...attached!.querySelectorAll<HTMLButtonElement>('.modal-actions .btn-primary'),
+    ].find((button) => button.textContent?.includes('LABOR.SAVE_ENTRY'))!;
+    save.click();
+    fixture.detectChanges();
+    expect(laborSpy.addEntry).toHaveBeenCalledTimes(1);
+  });
+
+  const forms: Record<
+    (typeof savePaths)[number]['spy'],
+    {
+      close: (cmp: LaborTabComponent) => void;
+      open: (cmp: LaborTabComponent) => void;
+      isOpen: (cmp: LaborTabComponent) => boolean;
+    }
+  > = {
+    startEpisode: {
+      close: (cmp) => cmp.cancelStart(),
+      open: (cmp) => cmp.openStartForm(),
+      isOpen: (cmp) => cmp.startFormOpen(),
+    },
+    addEntry: {
+      close: (cmp) => cmp.closeEntryForm(),
+      open: (cmp) => cmp.openEntryForm(),
+      isOpen: (cmp) => cmp.entryFormOpen(),
+    },
+    recordDelivery: {
+      close: (cmp) => cmp.cancelDelivery(),
+      open: (cmp) => cmp.openDeliveryForm(),
+      isOpen: (cmp) => cmp.deliveryFormOpen(),
+    },
+    transfer: {
+      close: (cmp) => cmp.cancelTransfer(),
+      open: (cmp) => cmp.openTransfer(),
+      isOpen: (cmp) => cmp.transferOpen(),
+    },
+    arrivalWithoutHandover: {
+      close: (cmp) => cmp.cancelArrival(),
+      open: (cmp) => cmp.openArrival(),
+      isOpen: (cmp) => cmp.arrivalOpen(),
+    },
+  };
+
+  for (const path of savePaths) {
+    for (const outcome of ['saved', 'failed'] as const) {
+      it(`fourth review of #1809: a ${path.name} that ends (${outcome}) after its form was dismissed and opened again for the same patient, untouched, ends as it always did`, () => {
+        const pending = new Subject<never>();
+        laborSpy[path.spy].and.returnValue(pending as never);
+        admissionSpy.leftInLabour.and.returnValue(of([]));
+        const fixture = render(path.episodes());
+        const cmp = fixture.componentInstance;
+        path.send(cmp);
+        expect(laborSpy[path.spy]).toHaveBeenCalledTimes(1);
+        expect(cmp.saving()).toBeTrue();
+
+        const form = forms[path.spy];
+        form.close(cmp);
+        expect(cmp.saving()).toBeTrue(); // held until the answer of its request (review of #1809)
+        form.open(cmp);
+        fixture.detectChanges();
+        const readsBefore = laborSpy.episodes.calls.count();
+        resetToasts();
+
+        if (outcome === 'saved') {
+          pending.next(path.answer() as never);
+          pending.complete();
+        } else {
+          pending.error(refusalOfA);
+        }
+        fixture.detectChanges();
+
+        // Saved: the dialog of that same form closes, with its own words. Failed: its error is shown,
+        // and the form opened again stays open.
+        expect(form.isOpen(cmp)).toBe(outcome === 'failed');
+        const said = [
+          ...toastSpy.success.calls.allArgs(),
+          ...toastSpy.error.calls.allArgs(),
+          ...toastSpy.info.calls.allArgs(),
+          ...toastSpy.warning.calls.allArgs(),
+        ].flat();
+        expect(said.filter((text) => String(text).startsWith('MATERNITY.LATE_SAVE'))).toEqual([]);
+        if (outcome === 'failed') {
+          expect(toastSpy.error).toHaveBeenCalledTimes(1);
+          expect(toastSpy.success).not.toHaveBeenCalled();
+        } else {
+          expect(toastSpy.success).toHaveBeenCalled();
+          // The record is the same patient's: it is read again, as the save always did.
+          expect(laborSpy.episodes.calls.count()).toBeGreaterThan(readsBefore);
+        }
+        // The answer of the request, and nothing before it, freed the buttons.
+        expect(cmp.saving()).toBeFalse();
+      });
+    }
+  }
+
+  it('review of #1809: an entry saved after the tab was left and opened again on the same patient is read by the tab now open', () => {
+    const pending = new Subject<never>();
+    laborSpy.addEntry.and.returnValue(pending as never);
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    const first = render([episode('e1', 'ACTIVE')]);
+    first.componentInstance.openEntryForm();
+    first.componentInstance.entryForm = { fetalHeartRateBpm: 140 };
+    first.componentInstance.submitEntry();
+    first.destroy();
+    const second = render([episode('e1', 'ACTIVE')]);
+    const other = TestBed.createComponent(LaborTabComponent);
+    other.componentInstance.onPatientChange({ id: 'p2' } as PatientResponse);
+    const reads = () => laborSpy.episodes.calls.allArgs().flat();
+    const before = reads();
+
+    pending.next({ id: 'pe1', alerts: [] } as never);
+
+    // Read again for the patient the entry was for, by the tab that shows her; not by another patient's.
+    expect(reads()).toEqual([...before, 'p1']);
+    expect(second.componentInstance.entryFormOpen()).toBeFalse();
+    other.destroy();
+  });
+
+  // Second review of #1809: back on the ward list before a save is answered, the list was read as it
+  // was BEFORE the save. The save that succeeds reads it again.
+  for (const path of savePaths) {
+    it(`second review of #1809: a ${path.name} that succeeds after the ward list was come back to reads the list again`, () => {
+      const pending = new Subject<never>();
+      laborSpy[path.spy].and.returnValue(pending as never);
+      admissionSpy.leftInLabour.and.returnValue(of([]));
+      const fixture = render(path.episodes());
+      const cmp = fixture.componentInstance;
+      path.send(cmp);
+      expect(laborSpy[path.spy]).toHaveBeenCalledTimes(1);
+
+      // Back to the list, which loads before the save is answered.
+      cmp.onPatientChange(null);
+      const listReads = laborSpy.activeEpisodes.calls.count();
+      laborSpy.activeEpisodes.and.returnValue(of([{ ...episode('e-after', 'ACTIVE') }]));
+      pending.next(path.answer() as never);
+      pending.complete();
+
+      expect(laborSpy.activeEpisodes.calls.count()).toBe(listReads + 1);
+      expect(cmp.ward().map((row) => row.id)).toEqual(['e-after']);
+    });
+  }
+
+  it('second review of #1809: a labour saved in a tab since left is read by the tab that shows the ward list now', () => {
+    const pending = new Subject<never>();
+    laborSpy.startEpisode.and.returnValue(pending as never);
+    admissionSpy.leftInLabour.and.returnValue(of([]));
+    const first = render([]);
+    first.componentInstance.openStartForm();
+    first.componentInstance.startForm = { laborOnsetAt: '2026-08-20T06:00' };
+    first.componentInstance.submitStart();
+    first.destroy();
+    const onList = TestBed.createComponent(LaborTabComponent);
+    onList.detectChanges();
+    const listReads = laborSpy.activeEpisodes.calls.count();
+
+    pending.next(episode('e-after', 'ACTIVE') as never);
+
+    expect(laborSpy.activeEpisodes.calls.count()).toBe(listReads + 1);
+    onList.destroy();
   });
 });

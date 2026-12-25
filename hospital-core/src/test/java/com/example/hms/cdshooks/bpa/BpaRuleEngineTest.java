@@ -239,6 +239,43 @@ class BpaRuleEngineTest {
         assertThat(ctx.supplyOf(dispensed)).isEqualTo(BpaRuleContext.OrderSupply.NONE);
     }
 
+    /** Review: a failed read of the supply history costs that history only, never the other advisories. */
+    @Test
+    void aFailedSupplyHistoryReadLeavesTheOtherAdvisoriesStanding() {
+        UUID patientId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        Prescription waiting = order(com.example.hms.enums.PrescriptionStatus.PENDING_STOCK);
+        when(prescriptions.findByPatient_IdAndHospital_Id(patientId, hospitalId)).thenReturn(List.of(waiting));
+        when(prescriptions.findSupplyHistory(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.any()))
+            .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("no connection"));
+        PatientVitalSign fever = PatientVitalSign.builder()
+            .recordedAt(LocalDateTime.now().minusMinutes(10)).temperatureCelsius(40.2).build();
+        when(vitals.findWithinRange(eq(patientId), eq(hospitalId), any(), any(), any())).thenReturn(List.of(fever));
+        // An advisory that reads the vital signs and nothing of the pharmacy.
+        BpaRule vitalSignRule = new BpaRule() {
+            @Override public String id() { return "vital-sign-advisory"; }
+            @Override public List<CdsCard> evaluate(BpaRuleContext c) {
+                return c.recentVitals().stream().anyMatch(v -> v.getTemperatureCelsius() > 39.5)
+                    ? List.of(card("High fever")) : List.of();
+            }
+        };
+        BpaRuleEngine engine = new BpaRuleEngine(List.of(vitalSignRule), vitals, problems, prescriptions);
+
+        BpaRuleContext ctx = engine.buildContext(patient(patientId), hospitalId);
+
+        assertThat(engine.evaluate(ctx)).extracting(CdsCard::summary).containsExactly("High fever");
+        // No history: the order reads as never supplied, so the malaria advisory leans to firing.
+        assertThat(ctx.activePrescriptions()).containsExactly(waiting);
+        assertThat(ctx.supplyOf(waiting)).isEqualTo(BpaRuleContext.OrderSupply.NONE);
+
+        // Under fail-fast (the tests' setting) the failure is not swallowed.
+        engine.setFailFast(true);
+        Patient sameOne = patient(patientId);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> engine.buildContext(sameOne, hospitalId))
+            .isInstanceOf(org.springframework.dao.DataAccessResourceFailureException.class);
+    }
+
     @Test
     void noSupplyHistoryIsReadWhenNoOrderIsWaiting() {
         UUID patientId = UUID.randomUUID();

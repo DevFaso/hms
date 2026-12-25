@@ -2418,6 +2418,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: ['what', 'session'],
     localise: { what: 'phrase:CASH_SESSION_EVENT' },
   },
+  // RT-H: the quantity of a line the system posted, changed with a reason (in the details, with both quantities).
+  {
+    key: 'AUDIT.DESC.INVOICE_LINE_QUANTITY_CHANGED',
+    re: /^Draft line (\S+) of invoice (\S+) quantity changed by hand$/,
+    params: ['line', 'invoice'],
+  },
   // QA D2703: a draft line with no price-list price priced by hand, or set to 0, with a reason (in the details).
   {
     key: 'AUDIT.DESC.INVOICE_LINE_PRICED_MANUALLY',

@@ -143,6 +143,22 @@ class OrderStrengthConflictAtThePharmacyTest {
         assertThat(check.strengthConflictOf(linked("Paracétamol 500 mg", tablet500))).isEmpty();
     }
 
+    /** Review: a count of tablets beside the strength is not interpreted; no item is refused for it. */
+    @Test
+    void anAmountBesideACountThatMayBeTheTakeRefusesNoItem() {
+        for (String name : java.util.List.of("Paracétamol 1 g (2 cp)", "Paracétamol 1 g pour 2 cp",
+                "Paracétamol 1000 mg pour 2 comprimés", "Paracétamol 1 g soit 2 cp", "Paracétamol 1 g = 2 cp",
+                "Paracétamol 1 g - 2 cp", "Paracétamol 1 g 2 cp", "Paracétamol 1 g, 2 cp", "Paracétamol 1 g 4 cp",
+                "Paracétamol 1 g (8 cp)")) {
+            assertThat(check.strengthConflictOf(linked(name, tablet500))).as(name).isEmpty();
+        }
+        // A bare count is not interpreted at all, whatever its size.
+        assertThat(check.strengthConflictOf(linked("Paracétamol 1 g 8 cp", tablet500))).isEmpty();
+        assertThat(check.strengthConflictOf(linked("Paracétamol 500 mg 16 cp", tablet1g))).isEmpty();
+        // A pack its own word names is read through: the item is another strength.
+        assertThat(check.strengthConflictOf(linked("Paracétamol 1 g (boîte de 16)", tablet500))).isPresent();
+    }
+
     @Test
     void anOrderWrittenWithoutACatalogueItemIsFilledAtTheStrengthItsNameStates() {
         Prescription rx = linked("Paracétamol 1 g", null);
@@ -200,5 +216,27 @@ class OrderStrengthConflictAtThePharmacyTest {
         Prescription verified = verification(prescriptions, rx).verify(rx.getId(), null);
 
         assertThat(verified.getPharmacistVerifiedAt()).isNotNull();
+    }
+
+    /** Review: the attestation at the counter is a verification, and the hand-over asks the same question. */
+    @Test
+    void theAttestationAtTheCounterIsRefusedAndNothingIsStamped() {
+        Prescription rx = linked("Paracétamol 1 g", tablet500);
+        PharmacistVerificationService service = verification(mock(PrescriptionRepository.class), rx);
+        User pharmacist = new User();
+        pharmacist.setId(UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.verifyAtCounter(rx, pharmacist))
+            .isInstanceOf(BusinessException.class)
+            .extracting("messageKey").isEqualTo("pharmacy.r7.nameStrengthConflict");
+        assertThat(rx.getPharmacistVerifiedAt()).isNull();
+        assertThatThrownBy(() -> check.refuseStrengthConflict(rx)).isInstanceOf(BusinessException.class)
+            .hasMessageContaining("1000 mg").hasMessageContaining("500 mg").hasMessageContaining("délivrer");
+
+        Prescription agreeing = linked("Paracétamol 500 mg", tablet500);
+        verification(mock(PrescriptionRepository.class), agreeing).verifyAtCounter(agreeing, pharmacist);
+        assertThat(agreeing.getPharmacistVerifiedAt()).isNotNull();
+        check.refuseStrengthConflict(agreeing);
+        check.refuseStrengthConflict(linked("Paracétamol 1 g", null));
     }
 }

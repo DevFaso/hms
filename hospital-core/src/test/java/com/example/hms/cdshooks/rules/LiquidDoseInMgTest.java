@@ -287,6 +287,18 @@ class LiquidDoseInMgTest {
         "5 mL si plus de 10 kg | 120 | mg/5 mL | - | 120",
         "5 mL (enfant de 20 kg) | 120 | mg/5 mL | - | 120",
         "5 mL PO si > 10 kg | 120 | mg/5 mL | - | 120",
+        // Review: a decimal weight is one number.
+        "5 mL si > 7,5 kg | 120 | mg/5 mL | - | 120",
+        "5 mL si > 7.5 kg | 120 | mg/5 mL | - | 120",
+        "500 mg si poids > 37,5 kg | - | - | - | 500",
+        "2 cp (adulte de plus de 50.5 kg) | 500 | mg | - | 1000",
+        "10 ml, PO. le soir | 120 | mg/5 mL | - | 240",
+        // Review: per kilogram per day or per dose is still the dose; so is an interval in words.
+        "15 mg/kg/prise  | -   | -       | - | 300",
+        "15 mg/kg/j      | -   | -       | - | 300",
+        "15 mg/kg par jour | - | -       | - | 300",
+        "15 mg/kg/dose   | -   | -       | - | 300",
+        "15 mg/kg toutes les 6 heures | - | - | - | 300",
         // Per kilogram and a weight condition together.
         "15 mg (par kg) si > 10 kg | - | - | - | 300",
         "1 mL/kg si > 10 kg | 120 | mg/5 mL | - | 480",
@@ -404,12 +416,38 @@ class LiquidDoseInMgTest {
         "10 ml + rinçage | 120 | mg/5 mL | -",
         "10 ml - PO      | 120 | mg/5 mL | -",
         "10 ml /         | 120 | mg/5 mL | -",
+        // Review: an amount per kilogram per minute, per hour or per second is a rate, for a mass and a count too.
+        "5 mcg/kg/min    | -   | -       | -",
+        "5 mcg/kg par minute | - | -     | -",
+        "2 mg/kg/h       | -   | -       | -",
+        "2 mg/kg per hour | -  | -       | -",
+        "2 mg/kg por hora | -  | -       | -",
+        "0,1 mg/kg/s     | -   | -       | -",
+        "10 /kg/h        | -   | -       | -",
+        "1 mL/kg/h       | 120 | mg/5 mL | -",
+        "1 mL/kg/min     | 120 | mg/5 mL | -",
+        "5 mL si > 7,5 kg par heure | 120 | mg/5 mL | -",
         // A kilogram that is neither a clean qualifier nor a weight condition: never a fixed dose.
         "1 mL/kg (max 20 kg) | 120 | mg/5 mL | -",
         "20 mg (per kg) every 6 hours | - | - | -",
         "20 mg (par kg) x 3 | - | -      | -",
         "15 mg kg par kg | -   | -       | -",
         "1 g (poids en kg) | - | -       | -",
+        // Review: an amount to multiply by the weight is a dose per kilogram in words, with a kilogram or without.
+        "60 mg × poids (20 kg) | - | -   | -",
+        "15 mg x poids 20 kg | - | -     | -",
+        "15 mg fois poids 20 kg | - | -  | -",
+        "15 mg multiplié par le poids (20 kg) | - | - | -",
+        "15 mg x weight 20 kg | - | -    | -",
+        "15 mg times the body weight | - | - | -",
+        "15 mg multiplicado por el peso | - | - | -",
+        "15 mg por peso  | -   | -       | -",
+        "15 mg * poids   | -   | -       | -",
+        "15 mg x poids   | -   | -       | -",
+        "15 mg×poids     | -   | -       | -",
+        "1 mL x poids    | 120 | mg/5 mL | -",
+        "1 mL x poids (20 kg) | 120 | mg/5 mL | -",
+        "2 cp x poids    | 500 | mg      | -",
         "1 g selon le poids en kg | - | - | -",
         "3 mL pour 10 kg | 120 | mg/5 mL | -",
         "500 mg pour 10 kg | - | -       | -",
@@ -589,6 +627,10 @@ class LiquidDoseInMgTest {
     void aMassWithNoKilogramReadsAsItDid() {
         assertThat(CdsRuleEngine.parseDoseMg("500 mg", 20d, null, null)).isEqualTo(500.0);
         assertThat(CdsRuleEngine.parseDoseMg("500 mg x 2", 20d, null, null)).isEqualTo(500.0);
+        // A weight stated beside the amount, with no multiplication, is no dose per kilogram.
+        assertThat(CdsRuleEngine.parseDoseMg("300 mg (poids 20 kg)", 20d, null, null)).isEqualTo(300.0);
+        assertThat(CdsRuleEngine.parseDoseMg("300 mg, poids 20 kg", 20d, null, null)).isEqualTo(300.0);
+        assertThat(CdsRuleEngine.parseDoseMg("500 mg x 3 par jour", 20d, null, null)).isEqualTo(500.0);
         assertThat(CdsRuleEngine.parseDoseMg("500 mg toutes les 6 heures", 20d, null, null)).isEqualTo(500.0);
         assertThat(CdsRuleEngine.parseDoseMg("1 g IV", 20d, null, null)).isEqualTo(1000.0);
         assertThat(CdsRuleEngine.parseDoseMg("15 mg/kg toutes les 6 heures", 20d, null, null)).isEqualTo(300.0);
