@@ -12,6 +12,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { BillingInvoiceResponse, BillingService } from '../services/billing.service';
 import {
+  cellContainmentProblems,
   Font,
   FONTS,
   leastWidth,
@@ -169,6 +170,8 @@ describe('invoice list: every column is on screen at a laptop width (QA r117 RT-
         // QA r117: no word is cut over two lines and no number has left its unit, in any font.
         expect(splitWords(scroller.querySelector('tbody')!)).toEqual([]);
         expect(partedUnits(scroller)).toEqual([]);
+        // Review of #1824: a list that scrolls sideways is excused its width, nothing else.
+        expect(cellContainmentProblems(scroller)).toEqual([]);
         if (!SCROLLS.one[font].includes(screen)) {
           expect(listLayoutProblems(scroller)).toEqual([]);
           expect(leastWidth(scroller))
@@ -206,6 +209,8 @@ describe('invoice list: every column is on screen at a laptop width (QA r117 RT-
         // QA r117: no word is cut over two lines and no number has left its unit, in any font.
         expect(splitWords(scroller.querySelector('tbody')!)).toEqual([]);
         expect(partedUnits(scroller)).toEqual([]);
+        // Review of #1824: a list that scrolls sideways is excused its width, nothing else.
+        expect(cellContainmentProblems(scroller)).toEqual([]);
         if (SCROLLS.several[font].includes(screen)) return;
         expect(listLayoutProblems(scroller)).toEqual([]);
         expect(leastWidth(scroller))
