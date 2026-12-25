@@ -502,7 +502,9 @@ public class EncounterServiceImpl implements EncounterService {
                                   LocalDateTime closedAt) {
         UUID actor = com.example.hms.security.CallerIdentity.currentUserId();
         for (com.example.hms.model.BillingInvoice copay : lockedCopays) {
-            if (copay.getAmountPaid() != null && copay.getAmountPaid().signum() > 0) {
+            if ((copay.getStatus() != com.example.hms.enums.InvoiceStatus.DRAFT
+                    && copay.getStatus() != com.example.hms.enums.InvoiceStatus.SENT)
+                    || (copay.getAmountPaid() != null && copay.getAmountPaid().signum() > 0)) {
                 continue;
             }
             copay.setStatus(com.example.hms.enums.InvoiceStatus.CANCELLED);
