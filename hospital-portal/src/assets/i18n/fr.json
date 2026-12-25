@@ -1167,7 +1167,8 @@
       "LAB": "Laboratoire",
       "STAYS": "Hospitalisations",
       "BLOOD_BANK": "Banque de sang",
-      "SIGN_IN": "Connexion"
+      "SIGN_IN": "Connexion",
+      "MESSAGES": "Messages aux patients"
     },
     "FUNCTION": {
       "DISPENSING": "Dispensation",
@@ -1237,7 +1238,9 @@
       "PART_USED": "Ce qui a été utilisé aujourd’hui fonctionne ; personne n’a utilisé le reste.",
       "NOTED": "Bien noté.",
       "BROKE_ONCE": "Vérifié : la panne a eu lieu une fois, et une fois suffit pour l’enregistrer.",
-      "BURST_SEEN": "Vérifié : cela s’est produit, que cela se reproduise ou non."
+      "BURST_SEEN": "Vérifié : cela s’est produit, que cela se reproduise ou non.",
+      "DATA_FOUND": "Mes requêtes réussissent, mais une vérification des données a trouvé des enregistrements incorrects : {{ count }}.",
+      "DATA_FOUND_ONLY": "Une vérification des données a trouvé des enregistrements incorrects : {{ count }}."
     },
     "COLUMN": {
       "NUMBER": "N°",
@@ -1246,6 +1249,40 @@
       "ISSUE": "Problème",
       "OCCURRENCES": "Nombre de fois",
       "LAST_SEEN": "Vu la dernière fois"
+    },
+    "DATA": {
+      "TITLE": "Vérifications des données",
+      "INTRO": "Une requête peut réussir et laisser un enregistrement incorrect. Les agents relisent donc les enregistrements eux-mêmes, sans jamais rien corriger.",
+      "WHAT": "Ce que je vérifie",
+      "RAN_AT": "Dernière lecture :",
+      "HOSPITAL": "Établissement",
+      "NO_HOSPITAL": "Sans établissement",
+      "RECORDS": "Identifiants des enregistrements",
+      "MORE": "Il y en a d’autres : seuls les premiers sont listés.",
+      "PRIVACY": "Seuls des identifiants et des nombres sont affichés : aucun nom, aucun numéro de téléphone, aucun texte saisi.",
+      "SUMMARY": {
+        "CLEAN": "Toutes les vérifications ont été exécutées et n’ont rien trouvé.",
+        "FOUND": "Les requêtes réussissent, mais une vérification des données a trouvé des enregistrements incorrects : {{ count }}.",
+        "FOUND_TOO": "Une vérification des données a trouvé des enregistrements incorrects : {{ count }}.",
+        "NOT_RUN": "Vérifications non exécutées : l’état des données n’est pas connu."
+      },
+      "STATE": {
+        "NOT_RUN": "Non exécutée",
+        "FAILED": "N’a pas pu être exécutée",
+        "OFF": "Non exécutée : ce qu’elle vérifie est désactivé sur ce serveur",
+        "CLEAN": "Rien trouvé",
+        "FOUND": "Enregistrements incorrects"
+      }
+    },
+    "DATA_CHECK": {
+      "INVOICE_TOTAL_NOT_ITS_LINES": "Le total d’une facture émise est égal à la somme de ses lignes, moins ses remises, exonérations et avoirs.",
+      "INVOICE_REFUNDED_ABOVE_RECEIVED": "Le montant remboursé sur une facture ne dépasse jamais le montant reçu.",
+      "TRANSFUSED_ABOVE_THE_BAG": "Le volume transfusé ne dépasse jamais le volume de la poche.",
+      "QC_ACCEPTED_AGAINST_ITS_OWN_RULE": "Un contrôle qualité accepté n’est ni au-delà de 3 écarts-types de sa cible, ni rejeté par une règle de Westgard.",
+      "DISCHARGED_BEFORE_ADMITTED": "La sortie d’un séjour n’est jamais antérieure à son admission.",
+      "TWO_OPEN_STAYS": "Un patient n’a jamais deux séjours ouverts dans le même établissement.",
+      "STOCK_BELOW_ZERO": "Le stock d’un médicament n’est jamais négatif.",
+      "MESSAGE_NOT_SENT": "Un message à un patient ne reste pas en attente d’envoi plus de 15 minutes après l’heure prévue."
     }
   },
   "INTEGRATION_MESSAGES": {

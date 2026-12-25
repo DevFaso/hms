@@ -43,7 +43,7 @@ class WatchConsoleServiceTest {
     void aSaveThatComesWhileThePageReadsWaitsSoNoUseIsCountedTwice() throws InterruptedException {
         ObjectProvider<WatchActivityLog> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(activityLog);
-        WatchConsoleService console = new WatchConsoleService(repository, provider, clock);
+        WatchConsoleService console = new WatchConsoleService(repository, provider, mock(ObjectProvider.class), clock);
         activityLog.note(FUNCTION, "GET", true, "/any", 200, 5);
 
         List<UseRow> stored = new CopyOnWriteArrayList<>();

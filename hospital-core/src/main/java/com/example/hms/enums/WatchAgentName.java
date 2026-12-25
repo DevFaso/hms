@@ -8,5 +8,7 @@ public enum WatchAgentName {
     LAB,
     STAYS,
     BLOOD_BANK,
-    SIGN_IN
+    SIGN_IN,
+    /** Messages to patients. It follows no request yet: it only has data checks ({@link WatchDataCheck}). */
+    MESSAGES
 }
