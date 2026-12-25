@@ -2326,6 +2326,7 @@
       "LAB_CRITICAL_READ_BACK": "Valeur critique de laboratoire relue",
       "MICRO_CULTURE_CREATED": "Culture microbiologique enregistrée",
       "MICRO_CULTURE_UPDATED": "Culture microbiologique modifiée",
+      "ALLERGY_UPDATED": "Allergie modifiée",
       "FAMILY_ACCESS_GRANTED": "Accès famille accordé",
       "FAMILY_ACCESS_REVOKED": "Accès famille retiré"
     },
@@ -2342,6 +2343,7 @@
     "DETAIL_CHANGES": "Modifications",
     "FIELD": {
       "ACTIVE": "État",
+      "VERIFICATION_STATUS": "Vérification",
       "JOB_TITLE": "Fonction",
       "EMPLOYMENT_TYPE": "Type de contrat",
       "HOSPITAL": "Hôpital",
@@ -12384,6 +12386,7 @@
     "ALLERGIES_LOAD_ERROR": "Échec du chargement des allergies",
     "ALLERGY_ADDED": "Allergie ajoutée",
     "ALLERGY_DEACTIVATED": "Allergie désactivée",
+    "ALLERGY_NOT_CURRENT_HINT": "Indiquez pourquoi. L’allergie sera désactivée et ne déclenchera plus d’alerte à la prescription, à la délivrance ni à l’administration.",
     "ALLERGY_SAVE_ERROR": "Échec de l’enregistrement de l’allergie",
     "ALLERGY_UPDATED": "Allergie mise à jour",
     "CATEGORY": "Catégorie",

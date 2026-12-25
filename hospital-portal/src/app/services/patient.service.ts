@@ -251,6 +251,11 @@ export interface PatientAllergyRequest {
   reactionNotes?: string;
   onsetDate?: string;
   active?: boolean;
+  /**
+   * QA r117 (RT-N): required by the server when an edit marks a current allergy refuted or
+   * entered in error; the allergy is then deactivated with this reason.
+   */
+  reason?: string;
 }
 
 export type ProblemStatus = 'ACTIVE' | 'RESOLVED' | 'INACTIVE' | 'RECURRENCE';

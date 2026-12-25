@@ -1533,6 +1533,136 @@ class PatientServiceImplTest {
         verify(patientAllergyRepository, never()).save(any());
     }
 
+    /** A stored allergy edited through the real mapper, by a requester with a staff row at the hospital. */
+    private UUID editorOf(com.example.hms.model.PatientAllergy allergy) {
+        UUID requesterUserId = UUID.randomUUID();
+        Staff staff = new Staff();
+        staff.setId(UUID.randomUUID());
+        when(staffRepository.findByUserIdAndHospitalId(requesterUserId, hospitalId)).thenReturn(Optional.of(staff));
+        org.mockito.Mockito.doAnswer(inv -> {
+            new PatientAllergyMapper().updateEntityFromRequest(inv.getArgument(0), inv.getArgument(1));
+            return null;
+        }).when(patientAllergyMapper).updateEntityFromRequest(any(), any(PatientAllergy.class));
+        return requesterUserId;
+    }
+
+    private com.example.hms.payload.dto.PatientAllergyRequestDTO allergyEdit(
+            com.example.hms.enums.AllergyVerificationStatus status, Boolean active, String reason) {
+        com.example.hms.payload.dto.PatientAllergyRequestDTO edit = new com.example.hms.payload.dto.PatientAllergyRequestDTO();
+        edit.setHospitalId(hospitalId);
+        edit.setAllergenDisplay("Arachide");
+        edit.setVerificationStatus(status);
+        edit.setActive(active);
+        edit.setReason(reason);
+        return edit;
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.EnumSource(value = com.example.hms.enums.AllergyVerificationStatus.class,
+        names = {"REFUTED", "ENTERED_IN_ERROR"})
+    @org.junit.jupiter.api.DisplayName("QA r117 RT-N: an edit cannot stop a current allergy counting without the reason")
+    void anEditCannotMarkACurrentAllergyNotThePatientsWithoutTheReason(com.example.hms.enums.AllergyVerificationStatus status) {
+        UUID allergyId = UUID.randomUUID();
+        com.example.hms.model.PatientAllergy allergy = storedAllergy(allergyId, true);
+        allergy.setVerificationStatus(com.example.hms.enums.AllergyVerificationStatus.CONFIRMED);
+        UUID requesterUserId = editorOf(allergy);
+
+        for (String blank : new String[] {null, "", "   "}) {
+            com.example.hms.payload.dto.PatientAllergyRequestDTO edit = allergyEdit(status, true, blank);
+            assertThatThrownBy(() -> patientService.updatePatientAllergy(patientId, hospitalId, allergyId, requesterUserId, edit))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .extracting("messageKey").isEqualTo("patient.r117.allergyNotCurrentNeedsReason");
+            allergy.setVerificationStatus(com.example.hms.enums.AllergyVerificationStatus.CONFIRMED);
+        }
+        verify(patientAllergyRepository, never()).save(any());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.EnumSource(value = com.example.hms.enums.AllergyVerificationStatus.class,
+        names = {"REFUTED", "ENTERED_IN_ERROR"})
+    @org.junit.jupiter.api.DisplayName("QA r117 RT-N: with the reason the row is deactivated with its trace, and the audit row keeps both statuses")
+    void anEditThatStopsAnAllergyCountingKeepsItsReasonActorAndStatuses(com.example.hms.enums.AllergyVerificationStatus status) {
+        UUID allergyId = UUID.randomUUID();
+        com.example.hms.model.PatientAllergy allergy = storedAllergy(allergyId, true);
+        allergy.setId(allergyId);
+        allergy.setVerificationStatus(com.example.hms.enums.AllergyVerificationStatus.CONFIRMED);
+        UUID requesterUserId = editorOf(allergy);
+        var web = new org.springframework.mock.web.MockHttpServletRequest();
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+            new org.springframework.web.context.request.ServletRequestAttributes(web));
+        try {
+            patientService.updatePatientAllergy(patientId, hospitalId, allergyId, requesterUserId,
+                allergyEdit(status, true, " Confusion avec un autre patient "));
+
+            assertThat(allergy.isActive()).isFalse();
+            assertThat(allergy.countsAsCurrent()).isFalse();
+            assertThat(allergy.getVerificationStatus()).isEqualTo(status);
+            assertThat(allergy.getDeactivationReason()).isEqualTo("Confusion avec un autre patient");
+            assertThat(allergy.getDeactivatedAt()).isNotNull();
+            assertThat(allergy.getDeactivatedByUserId()).isEqualTo(requesterUserId);
+            verify(patientAllergyRepository).save(allergy);
+
+            var audited = (com.example.hms.security.audit.WriteAuditDetail.Detail)
+                web.getAttribute(com.example.hms.security.audit.WriteAuditDetail.class.getName());
+            assertThat(audited.resourceId()).isEqualTo(allergyId);
+            assertThat(audited.patientId()).isEqualTo(patientId);
+            assertThat(audited.details().get(com.example.hms.security.audit.AdminAuditDetail.CHANGES)).isEqualTo(List.of(
+                Map.of("field", "verificationStatus", "from", "CONFIRMED", "to", status.name()),
+                Map.of("field", "active", "from", "true", "to", "false")));
+            assertThat(audited.details().toString()).as("codes only: neither the allergen nor the reason's text")
+                .doesNotContain("Arachide").doesNotContain("Confusion");
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117 RT-N: back to confirmed needs no reason and the allergy counts again; reactivating it as entered in error is refused")
+    void movingBackToConfirmedNeedsNoReasonAndTheAllergyCountsAgain() {
+        UUID allergyId = UUID.randomUUID();
+        com.example.hms.model.PatientAllergy allergy = storedAllergy(allergyId, false);
+        allergy.setVerificationStatus(com.example.hms.enums.AllergyVerificationStatus.ENTERED_IN_ERROR);
+        allergy.setDeactivationReason("Confusion avec un autre patient");
+        allergy.setDeactivatedAt(java.time.LocalDateTime.now());
+        allergy.setDeactivatedByUserId(UUID.randomUUID());
+        UUID requesterUserId = editorOf(allergy);
+
+        com.example.hms.payload.dto.PatientAllergyRequestDTO asItIs =
+            allergyEdit(com.example.hms.enums.AllergyVerificationStatus.ENTERED_IN_ERROR, true, "Encore une raison");
+        assertThatThrownBy(() -> patientService.updatePatientAllergy(patientId, hospitalId, allergyId, requesterUserId, asItIs))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo("patient.r117.allergyReactivateNeedsStatus");
+        verify(patientAllergyRepository, never()).save(any());
+
+        allergy.setActive(false);
+        patientService.updatePatientAllergy(patientId, hospitalId, allergyId, requesterUserId,
+            allergyEdit(com.example.hms.enums.AllergyVerificationStatus.CONFIRMED, true, null));
+
+        assertThat(allergy.countsAsCurrent()).as("it raises its alerts again").isTrue();
+        assertThat(allergy.getDeactivationReason()).isNull();
+        assertThat(allergy.getDeactivatedAt()).isNull();
+        assertThat(allergy.getDeactivatedByUserId()).isNull();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r117 RT-N: a row already active and entered in error is edited as it is, and confirmed without a reason")
+    void aRowAlreadyActiveAndNotThePatientsIsEditedWithoutAReason() {
+        UUID allergyId = UUID.randomUUID();
+        com.example.hms.model.PatientAllergy allergy = storedAllergy(allergyId, true);
+        allergy.setVerificationStatus(com.example.hms.enums.AllergyVerificationStatus.ENTERED_IN_ERROR);
+        UUID requesterUserId = editorOf(allergy);
+
+        patientService.updatePatientAllergy(patientId, hospitalId, allergyId, requesterUserId,
+            allergyEdit(com.example.hms.enums.AllergyVerificationStatus.REFUTED, true, null));
+        assertThat(allergy.isActive()).isTrue();
+        assertThat(allergy.countsAsCurrent()).isFalse();
+        assertThat(allergy.getDeactivationReason()).isNull();
+
+        patientService.updatePatientAllergy(patientId, hospitalId, allergyId, requesterUserId,
+            allergyEdit(com.example.hms.enums.AllergyVerificationStatus.CONFIRMED, true, null));
+        assertThat(allergy.countsAsCurrent()).isTrue();
+    }
+
     @Test
     void deletePatientDiagnosisRequiresReason() {
         UUID requesterUserId = UUID.randomUUID();

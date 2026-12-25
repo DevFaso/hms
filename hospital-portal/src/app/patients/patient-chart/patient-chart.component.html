@@ -859,6 +859,24 @@
             <input id="allergy-onset" appDateField [(ngModel)]="allergyForm.onsetDate" />
           </div>
         </div>
+        <!-- QA r117 (RT-N): this status ends the allergy's alerts, so it takes the reason a
+             deactivation takes; the server refuses the change without it. -->
+        @if (allergyNeedsStatusReason()) {
+          <div class="field" data-testid="allergy-status-reason-field">
+            <label for="allergy-status-reason">{{ 'CHART.REASON' | translate }} *</label>
+            <textarea
+              required
+              id="allergy-status-reason"
+              rows="2"
+              maxlength="500"
+              aria-describedby="allergy-status-reason-hint"
+              [(ngModel)]="allergyStatusReason"
+            ></textarea>
+            <small id="allergy-status-reason-hint">{{
+              'CHART.ALLERGY_NOT_CURRENT_HINT' | translate
+            }}</small>
+          </div>
+        }
         <div class="field">
           <label for="allergy-reaction">{{ 'CHART.REACTION' | translate }}</label>
           <input id="allergy-reaction" type="text" [(ngModel)]="allergyForm.reaction" />

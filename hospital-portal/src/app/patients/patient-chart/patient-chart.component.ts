@@ -271,6 +271,10 @@ export class PatientChartComponent implements OnInit, OnChanges {
   editingAllergyId = signal<string | null>(null);
   allergySaving = signal(false);
   allergyForm: PatientAllergyRequest = this.emptyAllergyForm();
+  /** QA r117 (RT-N): whether the allergy being edited counts today (active, not refuted, not in error). */
+  private editedAllergyCounts = false;
+  /** Why a current allergy is marked refuted or entered in error; the server requires it. */
+  allergyStatusReason = '';
   showAllergyDeactivate = signal(false);
   deactivatingAllergy = signal<PatientAllergy | null>(null);
   deactivateReason = '';
@@ -717,6 +721,8 @@ export class PatientChartComponent implements OnInit, OnChanges {
 
   openAddAllergy(): void {
     this.allergyForm = this.emptyAllergyForm();
+    this.editedAllergyCounts = false;
+    this.allergyStatusReason = '';
     this.editingAllergyId.set(null);
     this.showAllergyModal.set(true);
   }
@@ -733,6 +739,8 @@ export class PatientChartComponent implements OnInit, OnChanges {
       onsetDate: a.onsetDate ?? undefined,
       active: a.active ?? true,
     };
+    this.editedAllergyCounts = a.active !== false && a.countsAsCurrent !== false;
+    this.allergyStatusReason = '';
     this.editingAllergyId.set(a.id);
     this.showAllergyModal.set(true);
   }
@@ -741,9 +749,33 @@ export class PatientChartComponent implements OnInit, OnChanges {
     this.showAllergyModal.set(false);
   }
 
+  /**
+   * QA r117 (RT-N): marking a current allergy refuted or entered in error ends its alerts, so it
+   * is a deactivation: the dialog asks for the reason the server requires.
+   */
+  allergyNeedsStatusReason(): boolean {
+    const status = this.allergyForm.verificationStatus;
+    return (
+      !!this.editingAllergyId() &&
+      this.editedAllergyCounts &&
+      (status === 'REFUTED' || status === 'ENTERED_IN_ERROR')
+    );
+  }
+
   submitAllergy(): void {
-    refuseFields(this.host.nativeElement, [], ['allergy-name']);
+    refuseFields(this.host.nativeElement, [], ['allergy-name', 'allergy-status-reason']);
     if (!this.hospitalId()) return;
+    const stopsCounting = this.allergyNeedsStatusReason();
+    if (stopsCounting && !this.allergyStatusReason.trim()) {
+      refuseFields(
+        this.host.nativeElement,
+        ['allergy-status-reason'],
+        ['allergy-status-reason'],
+        this.translate.instant('CHART.REASON_REQUIRED'),
+      );
+      this.toast.error(this.translate.instant('CHART.REASON_REQUIRED'));
+      return;
+    }
     if (!this.allergyForm.allergenDisplay.trim()) {
       refuseFields(
         this.host.nativeElement,
@@ -759,6 +791,7 @@ export class PatientChartComponent implements OnInit, OnChanges {
       ...this.allergyForm,
       hospitalId: this.hospitalId() || undefined,
       onsetDate: this.allergyForm.onsetDate || undefined,
+      reason: stopsCounting ? this.allergyStatusReason.trim() : undefined,
     };
     const id = this.editingAllergyId();
     const op = id
@@ -766,8 +799,9 @@ export class PatientChartComponent implements OnInit, OnChanges {
       : this.patientService.addAllergy(this.patientId, req);
     op.subscribe({
       next: () => {
+        const done = id ? 'CHART.ALLERGY_UPDATED' : 'CHART.ALLERGY_ADDED';
         this.toast.success(
-          this.translate.instant(id ? 'CHART.ALLERGY_UPDATED' : 'CHART.ALLERGY_ADDED'),
+          this.translate.instant(stopsCounting ? 'CHART.ALLERGY_DEACTIVATED' : done),
         );
         this.allergySaving.set(false);
         this.closeAllergyModal();

@@ -1046,6 +1046,10 @@ describe('AuditDescriptionService: administration writes name their target (QA r
     expect(service.fieldValue('dayOfWeek', 'MONDAY')).toBe('Lundi');
     expect(service.fieldLabel('bedCapacity')).toBe('Lits');
     expect(service.fieldValue('endDate', null)).toBe('—');
+    // QA r117 RT-N: an allergy edit's verification status, before and after.
+    expect(service.fieldLabel('verificationStatus')).toBe('Vérification');
+    expect(service.fieldValue('verificationStatus', 'ENTERED_IN_ERROR')).toBe('Saisie par erreur');
+    expect(service.fieldValue('verificationStatus', 'CONFIRMED')).toBe('Confirmée');
     translate.use('es');
     expect(service.fieldValue('active', 'true')).toBe('Activo');
     translate.use('en');

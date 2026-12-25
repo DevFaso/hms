@@ -2084,12 +2084,16 @@ public class PatientServiceImpl implements PatientService {
         if (Boolean.FALSE.equals(request.getActive()) && allergy.isActive()) {
             throw new FieldBusinessException("active", "patient.r25.allergyDeactivateNeedsReason");
         }
-        if (Boolean.TRUE.equals(request.getActive()) && !allergy.isActive()) {
+        boolean reactivated = Boolean.TRUE.equals(request.getActive()) && !allergy.isActive();
+        if (reactivated) {
             allergy.setDeactivationReason(null);
             allergy.setDeactivatedAt(null);
             allergy.setDeactivatedByUserId(null);
         }
+        boolean countedBefore = allergy.countsAsCurrent();
+        AllergyVerificationStatus statusBefore = allergy.getVerificationStatus();
         patientAllergyMapper.updateEntityFromRequest(request, allergy);
+        String stoppedCountingFor = stopCountingWithItsReason(allergy, request, countedBefore, reactivated, requesterUserId);
         enforceAllergyDisplay(allergy.getAllergenDisplay());
         refuseActiveDuplicate(allergy, effectiveHospitalId);
         if (allergy.getRecordedDate() == null) {
@@ -2097,8 +2101,72 @@ public class PatientServiceImpl implements PatientService {
         }
         patientAllergyRepository.save(allergy);
         allergySummarySync.refresh(allergy.getPatient());
-        logAllergyMutation("UPDATED", patientId, effectiveHospitalId, allergy.getId(), requesterUserId, allergy, null);
+        describeAllergyStatusChange(patientId, allergy, statusBefore, countedBefore, reactivated);
+        logAllergyMutation(stoppedCountingFor != null ? "DEACTIVATED" : "UPDATED", patientId, effectiveHospitalId,
+            allergy.getId(), requesterUserId, allergy, stoppedCountingFor);
         return patientAllergyMapper.toResponseDto(allergy);
+    }
+
+    /**
+     * QA r117 (RT-N), the D1242 class: a refuted or entered-in-error allergy counts for no check
+     * ({@code PatientAllergy#countsAsCurrent}), so an edit that puts one of those two statuses on a
+     * current allergy ends every prescribing, dispensing, administration and renewal stop for it.
+     * That is a deactivation and is kept as one: it needs the written reason, and the row is
+     * deactivated with the reason, its author and the time. An edit cannot reactivate a row and
+     * leave it under one of those statuses either: it would be active and count for nothing, with
+     * no reason kept. A row already in that state (recorded before this rule) is edited as it is.
+     *
+     * @return the reason the row stopped counting for, or null when this edit did not stop it
+     */
+    private String stopCountingWithItsReason(PatientAllergy allergy, PatientAllergyRequestDTO request,
+                                             boolean countedBefore, boolean reactivated, UUID requesterUserId) {
+        AllergyVerificationStatus status = allergy.getVerificationStatus();
+        boolean notThePatients = status == AllergyVerificationStatus.REFUTED
+            || status == AllergyVerificationStatus.ENTERED_IN_ERROR;
+        if (!notThePatients) {
+            return null;
+        }
+        if (reactivated) {
+            throw new FieldBusinessException("verificationStatus", "patient.r117.allergyReactivateNeedsStatus");
+        }
+        if (!countedBefore) {
+            return null;
+        }
+        String reason = normalizeChangeReason(request.getReason());
+        if (reason == null) {
+            throw new FieldBusinessException("reason", "patient.r117.allergyNotCurrentNeedsReason");
+        }
+        allergy.setActive(false);
+        stampDeactivation(allergy, reason, requesterUserId);
+        return reason;
+    }
+
+    /** Why, when and by whom a row was deactivated: the trace of « Deactivate », and of an edit that stops it counting. */
+    private static void stampDeactivation(PatientAllergy allergy, String reason, UUID requesterUserId) {
+        allergy.setDeactivationReason(reason.length() > 500 ? reason.substring(0, 500) : reason);
+        allergy.setDeactivatedAt(LocalDateTime.now(java.time.ZoneId.systemDefault()));
+        allergy.setDeactivatedByUserId(requesterUserId);
+    }
+
+    /**
+     * QA r117 (RT-N): the audit row of an allergy edit keeps the verification status before and
+     * after, and whether the row was deactivated or reactivated by it: codes only, never the
+     * allergen, the reaction or the reason's text (the reason is on the row itself).
+     */
+    private static void describeAllergyStatusChange(UUID patientId, PatientAllergy allergy,
+                                                    AllergyVerificationStatus statusBefore, boolean countedBefore,
+                                                    boolean reactivated) {
+        List<Map<String, String>> changes = com.example.hms.security.audit.AdminAuditDetail.changes();
+        com.example.hms.security.audit.AdminAuditDetail.change(changes, "verificationStatus", statusBefore,
+            allergy.getVerificationStatus());
+        boolean countsNow = allergy.countsAsCurrent();
+        if (reactivated || (countedBefore && !countsNow)) {
+            com.example.hms.security.audit.AdminAuditDetail.change(changes, "active", !reactivated, reactivated);
+        }
+        if (!changes.isEmpty()) {
+            com.example.hms.security.audit.WriteAuditDetail.describe(null, allergy.getId(), patientId,
+                com.example.hms.security.audit.AdminAuditDetail.of(null, changes));
+        }
     }
 
     /**
@@ -2145,9 +2213,7 @@ public class PatientServiceImpl implements PatientService {
         }
         resolveStaffContext(requesterUserId, effectiveHospitalId);
         allergy.setActive(false);
-        allergy.setDeactivationReason(normalizedReason.length() > 500 ? normalizedReason.substring(0, 500) : normalizedReason);
-        allergy.setDeactivatedAt(LocalDateTime.now(java.time.ZoneId.systemDefault()));
-        allergy.setDeactivatedByUserId(requesterUserId);
+        stampDeactivation(allergy, normalizedReason, requesterUserId);
         patientAllergyRepository.save(allergy);
         allergySummarySync.refresh(allergy.getPatient());
         logAllergyMutation("DEACTIVATED", patientId, effectiveHospitalId, allergy.getId(), requesterUserId, allergy, normalizedReason);

@@ -31,22 +31,24 @@ class WriteAuditDetailRouteLabelGuardTest {
         Path.of("../hospital-portal/src/app/audit-logs/audit-description.service.ts");
 
     /** The classes that state details on their audit row, and the write route each serves. */
-    private static final Map<String, List<String>> ROUTE_OF = Map.of(
+    private static final Map<String, List<String>> ROUTE_OF = Map.ofEntries(
         // A culture whose sample was collected before its order was entered keeps the reason.
-        "MicroCultureServiceImpl.java", List.of("POST /micro-cultures", "PUT /micro-cultures/{cultureId}"),
-        "InvoiceEmailService.java", List.of("POST /billing-invoices/{id}/email"),
+        Map.entry("MicroCultureServiceImpl.java", List.of("POST /micro-cultures", "PUT /micro-cultures/{cultureId}")),
+        Map.entry("InvoiceEmailService.java", List.of("POST /billing-invoices/{id}/email")),
         // Review of #1411: a critical finding acknowledged, or a critical value read back, by the person who sent
         // it while also its ordering clinician (selfAcknowledged on the row).
-        "ImagingReportServiceImpl.java", List.of("PUT /imaging/results/{reportId}/acknowledge-critical"),
-        "LabSpecimenController.java", List.of("POST /lab-specimens/{id}/reject"),
-        "LabResultServiceImpl.java", List.of("POST /lab-results/{id}/critical-read-back"),
-        "PatientPortalController.java", List.of("POST /me/patient/proxies"),
+        Map.entry("ImagingReportServiceImpl.java", List.of("PUT /imaging/results/{reportId}/acknowledge-critical")),
+        Map.entry("LabSpecimenController.java", List.of("POST /lab-specimens/{id}/reject")),
+        Map.entry("LabResultServiceImpl.java", List.of("POST /lab-results/{id}/critical-read-back")),
+        Map.entry("PatientPortalController.java", List.of("POST /me/patient/proxies")),
         // QA r111 P3-06: administration writes name their target and keep their field changes.
-        "StaffServiceImpl.java", List.of("POST /staff", "PUT /staff/{id}", "DELETE /staff/{id}"),
-        "DepartmentServiceImpl.java", List.of("POST /departments", "PUT /departments/{id}", "DELETE /departments/{id}"),
-        "SessionTemplateServiceImpl.java", List.of("POST /session-templates", "PUT /session-templates/{id}",
-            "PUT /session-templates/{id}/deactivate", "PUT /session-templates/{id}/reactivate"),
-        "SlotInventoryServiceImpl.java", List.of("POST /slots/generate", "POST /slots/{id}/block"));
+        Map.entry("StaffServiceImpl.java", List.of("POST /staff", "PUT /staff/{id}", "DELETE /staff/{id}")),
+        Map.entry("DepartmentServiceImpl.java", List.of("POST /departments", "PUT /departments/{id}", "DELETE /departments/{id}")),
+        Map.entry("SessionTemplateServiceImpl.java", List.of("POST /session-templates", "PUT /session-templates/{id}",
+            "PUT /session-templates/{id}/deactivate", "PUT /session-templates/{id}/reactivate")),
+        Map.entry("SlotInventoryServiceImpl.java", List.of("POST /slots/generate", "POST /slots/{id}/block")),
+        // QA r117 RT-N: an allergy edit keeps the verification status before and after.
+        Map.entry("PatientServiceImpl.java", List.of("PUT /patients/{id}/allergies/{allergyId}")));
 
     @Test
     void everyHandlerThatKeepsDetailsIsListedWithItsRoute() throws IOException {

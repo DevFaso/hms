@@ -71,6 +71,7 @@ public class PatientRecordPdfService {
     private final AuditEventLogService auditEventLogService;
     private final UserRepository userRepository;
     private final MessageSource messageSource;
+    private final com.example.hms.repository.PatientAllergyRepository allergyRepository;
 
     public byte[] render(UUID patientId) {
         return render(patientId, null, null, false);
@@ -110,8 +111,14 @@ public class PatientRecordPdfService {
             : selfService ? chartReviewService.getPatientReleaseChart(patientId, hospitalId)
             : chartReviewService.getHospitalReleaseChart(patientId, hospitalId);
 
-        byte[] pdf = write(storyboard, chart, requestId == null ? patient.getAllergies() : null, labels, requestId != null,
-            printedByName());
+        // QA r117 (RT-N): patients.allergies is the registration's free text only while the patient has no
+        // allergy row. Once rows exist it is their derived summary, rewritten at each allergy write, so it can
+        // still name a row since refuted or entered in error: the rows decide then (the storyboard, above).
+        String registrationText = requestId == null ? patient.getAllergies() : null;
+        if (registrationText != null && !allergyRepository.findByPatient_Id(patientId).isEmpty()) {
+            registrationText = null;
+        }
+        byte[] pdf = write(storyboard, chart, registrationText, labels, requestId != null, printedByName());
         emitAudit(patient, hospitalId, chart, requestId);
         return pdf;
     }

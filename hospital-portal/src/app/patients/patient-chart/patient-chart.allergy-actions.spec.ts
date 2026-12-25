@@ -179,6 +179,60 @@ describe('PatientChartComponent — allergy actions (QA D527)', () => {
     expect(el.querySelector('[data-testid="allergy-not-current-al-hosp-b"]')).toBeNull();
   });
 
+  it('QA r117 RT-N: marking a current allergy entered in error asks for the reason and sends it', () => {
+    const current = { ...allergy(HOSPITAL_A), countsAsCurrent: true } as PatientAllergy;
+    const { fixture } = setup({
+      role: 'ROLE_DOCTOR',
+      hospitalId: HOSPITAL_A,
+      registrations: [{ id: 'r1', hospitalId: HOSPITAL_A, active: true }],
+      allergies: [current],
+    });
+    const service = TestBed.inject(PatientService) as jasmine.SpyObj<PatientService>;
+    service.updateAllergy = jasmine.createSpy('updateAllergy').and.returnValue(of(current));
+    const component = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+    const reasonField = () => el.querySelector('[data-testid="allergy-status-reason-field"]');
+
+    component.openEditAllergy(current);
+    fixture.detectChanges();
+    expect(reasonField()).withContext('another status needs no reason').toBeNull();
+
+    component.allergyForm.verificationStatus = 'ENTERED_IN_ERROR';
+    fixture.detectChanges();
+    expect(reasonField()?.textContent).toContain('CHART.ALLERGY_NOT_CURRENT_HINT');
+
+    component.submitAllergy();
+    expect(service.updateAllergy).withContext('refused without a reason').not.toHaveBeenCalled();
+
+    component.allergyStatusReason = '  Confusion de dossier ';
+    component.submitAllergy();
+    expect(service.updateAllergy).toHaveBeenCalledTimes(1);
+    const sent = service.updateAllergy.calls.mostRecent().args[2];
+    expect(sent.verificationStatus).toBe('ENTERED_IN_ERROR');
+    expect(sent.reason).toBe('Confusion de dossier');
+  });
+
+  it('QA r117 RT-N: an allergy that already counts for nothing is edited without a reason', () => {
+    const legacy = {
+      ...allergy(HOSPITAL_A),
+      countsAsCurrent: false,
+      verificationStatus: 'ENTERED_IN_ERROR',
+    } as PatientAllergy;
+    const { fixture } = setup({
+      role: 'ROLE_DOCTOR',
+      hospitalId: HOSPITAL_A,
+      registrations: [{ id: 'r1', hospitalId: HOSPITAL_A, active: true }],
+      allergies: [legacy],
+    });
+    const component = fixture.componentInstance;
+    component.openEditAllergy(legacy);
+    component.allergyForm.verificationStatus = 'REFUTED';
+    expect(component.allergyNeedsStatusReason()).toBeFalse();
+    component.openAddAllergy();
+    component.allergyForm.verificationStatus = 'REFUTED';
+    expect(component.allergyNeedsStatusReason()).withContext('a new entry').toBeFalse();
+  });
+
   it('a pharmacist (who cannot read registrations) keeps the role gate alone', () => {
     const { fixture, registrationService } = setup({
       role: 'ROLE_PHARMACIST',

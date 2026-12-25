@@ -54,9 +54,9 @@ class AllergyActiveReadersGuardTest {
         Map.entry("cdshooks/service/MedicationAllergyCdsService.java",
             new Reader("identity.matchingAllergies", "AllergyDrugIdentity and the class matchers skip rows that do not count")),
         Map.entry("service/PrescriptionServiceImpl.java",
-            new Reader("identity.matchingAllergies", "AllergyDrugIdentity and the class matchers skip inactive rows")),
+            new Reader("identity.matchingAllergies", "AllergyDrugIdentity and the class matchers skip rows that do not count")),
         Map.entry("service/allergy/CurrentAllergyRecheck.java",
-            new Reader("identity.matchingAllergies", "QA D1563/D1555: AllergyDrugIdentity, the class matchers and BetaLactamCrossReactivity skip inactive rows")),
+            new Reader("identity.matchingAllergies", "QA D1563/D1555: AllergyDrugIdentity, the class matchers and BetaLactamCrossReactivity skip rows that do not count")),
         Map.entry("service/emar/MarWardReader.java",
             new Reader("findByPatient_IdIn", "hands every row to CurrentAllergyRecheck.cards, listed above, which skips rows that do not count")),
         Map.entry("service/impl/NurseDashboardServiceImpl.java",
@@ -75,6 +75,9 @@ class AllergyActiveReadersGuardTest {
         // QA D3865: the known allergies printed on a prescription (ordonnance, printed copy, partner offer).
         Map.entry("service/pharmacy/PrescriptionAllergyNotice.java",
             new Reader("filter(PatientAllergy::countsAsCurrent)", "the known allergies printed on a prescription: active rows only")),
+        Map.entry("service/PatientRecordPdfService.java",
+            new Reader("findByPatient_Id(patientId).isEmpty()", "asks only whether any row exists: when one does, the derived summary"
+                + " text is not printed and the storyboard's rows (listed above) decide")),
         Map.entry("service/allergy/AllergySharingVisibility.java",
             new Reader("repository.findVisibleAt", "the shared read itself: every row, for the callers above")));
 
@@ -162,6 +165,43 @@ class AllergyActiveReadersGuardTest {
             .contains("boolean countsAsCurrent()")
             .contains("verificationStatus != AllergyVerificationStatus.REFUTED")
             .contains("verificationStatus != AllergyVerificationStatus.ENTERED_IN_ERROR");
+    }
+
+    /**
+     * The scans above skip the repository and know an allergy by its variable's name. The other way
+     * to decide on the flag alone is a query, so the repository hands back whole rows and never
+     * filters on the active flag or on the verification status: neither a JPQL condition nor a
+     * derived method name. A reader then meets the predicate, or the lists above.
+     */
+    @Test
+    @DisplayName("r117 RT-N: no allergy query filters on the active flag or the verification status")
+    void theRepositoryNeverFiltersOnTheFlagOrTheStatus() throws IOException {
+        String repository = SourceScan.stripComments(Files.readString(
+            ROOT.resolve("repository/PatientAllergyRepository.java"), StandardCharsets.UTF_8));
+        assertThat(Pattern.compile("\\ba\\.(?:active|verificationStatus)\\b").matcher(repository).results()
+                .map(m -> m.group()).toList())
+            .as("a JPQL condition on an allergy's active flag or status" + SourceScan.MANDATE).isEmpty();
+        assertThat(Pattern.compile("\\b(?:find|exists|count|delete)\\w*By\\w*(?:Active|VerificationStatus)\\w*\\(")
+                .matcher(repository).results().map(m -> m.group()).toList())
+            .as("a derived query on an allergy's active flag or status" + SourceScan.MANDATE).isEmpty();
+        assertThat(repository).as("the scan reads the allergy queries").contains("SELECT a FROM PatientAllergy a");
+        // Elsewhere, a query that selects allergy rows is written in this repository, where the test above reads it.
+        List<String> elsewhere = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(ROOT)) {
+            for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                String rel = ROOT.relativize(file).toString().replace('\\', '/');
+                if (rel.equals("repository/PatientAllergyRepository.java")) {
+                    continue;
+                }
+                String code = SourceScan.stripComments(Files.readString(file, StandardCharsets.UTF_8));
+                if (Pattern.compile("(?i)\\bFROM\\s+PatientAllergy\\b|clinical\\.patient_allergies").matcher(code).find()
+                    && !rel.equals("model/PatientAllergy.java")) {
+                    elsewhere.add(rel);
+                }
+            }
+        }
+        assertThat(elsewhere).as("allergy rows are queried through PatientAllergyRepository only" + SourceScan.MANDATE)
+            .isEmpty();
     }
 
     @Test

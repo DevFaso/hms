@@ -57,6 +57,7 @@ class PatientRecordPdfServiceTest {
     @Mock private AuditEventLogService auditEventLogService;
     @Mock private UserRepository userRepository;
     @Mock private MessageSource messageSource;
+    @Mock private com.example.hms.repository.PatientAllergyRepository allergyRepository;
     @InjectMocks private PatientRecordPdfService service;
 
     private final UUID patientId = UUID.randomUUID();
@@ -105,6 +106,27 @@ class PatientRecordPdfServiceTest {
         echoKeys();
     }
 
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("QA r117 RT-N: the registration's allergy text is printed only for a patient with no allergy row")
+    void theDerivedAllergyTextDoesNotStandInForRowsThatNoLongerCount() throws Exception {
+        Patient patient = new Patient();
+        patient.setId(patientId);
+        patient.setAllergies("Penicillin");
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(registrationRepository.existsByPatientIdAndHospitalId(patientId, hospitalId)).thenReturn(true);
+        echoKeys();
+        when(storyboardService.getStoryboard(patientId, hospitalId))
+            .thenReturn(PatientStoryboardDTO.builder().allergies(List.of()).build());
+        when(chartReviewService.getCompleteChartReview(patientId, hospitalId)).thenReturn(chart());
+
+        when(allergyRepository.findByPatient_Id(patientId)).thenReturn(List.of());
+        assertThat(textOf(service.render(patientId))).contains("pdf.record.allergies.summary Penicillin");
+
+        // A row exists (refuted since, so it is off the storyboard): the stale text no longer names it.
+        when(allergyRepository.findByPatient_Id(patientId)).thenReturn(List.of(new com.example.hms.model.PatientAllergy()));
+        assertThat(textOf(service.render(patientId))).doesNotContain("Penicillin");
+    }
+
     private void stubHappyPath() {
         stubCommonPath();
         when(storyboardService.getStoryboard(patientId, hospitalId)).thenReturn(storyboard());
@@ -138,7 +160,7 @@ class PatientRecordPdfServiceTest {
         when(chartReviewService.getCompleteChartReview(patientId, hospitalId)).thenReturn(chart);
         var bundles = com.example.hms.i18n.TestMessageSources.bundles();
         var realLabels = new PatientRecordPdfService(patientRepository, registrationRepository,
-            storyboardService, chartReviewService, auditEventLogService, userRepository, bundles);
+            storyboardService, chartReviewService, auditEventLogService, userRepository, bundles, allergyRepository);
         String text = textOf(realLabels.render(patientId));
         assertThat(text).contains("Original conclusion", "v1", "v2", "END-OF-CONCLUSION",
             PdfLabels.of(bundles, locale).fmt(signed), PdfLabels.of(bundles, locale).fmt(signed.plusHours(1)))
