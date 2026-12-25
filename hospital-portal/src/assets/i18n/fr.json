@@ -3200,6 +3200,7 @@
       "PAYER_SHARE_APPLIED_AFTER_A_CREDIT_NOTE": "Part assureur appliquée après un avoir",
       "PAYER_SHARE_REPLACED_AFTER_A_CREDIT_NOTE": "Part assureur remplacée après un avoir",
       "PAYER_SHARE_CANCELLED_WITH_ITS_INVOICE": "Part assureur annulée avec sa facture",
+      "PAYER_SHARE_LEFT_ON_A_DRAFT_CANCELLED_AT_ISSUE": "Part assureur restée sur un brouillon, annulée à l’émission",
       "PAYER_SHARE_CLAIMED": "Part assureur réclamée",
       "PAYER_SHARE_PAID": "Part assureur payée par l’assureur",
       "PAYER_SHARE_REJECTED": "Part assureur refusée par l’assureur"

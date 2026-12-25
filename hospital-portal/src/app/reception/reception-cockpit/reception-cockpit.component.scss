@@ -575,9 +575,11 @@
   white-space: normal;
   /* QA D2252 (r64): « anywhere » let the table squeeze Motif to a letter per
      line at 768 (« Premi ère cons ultati on »). A word now sets the column's
-     minimum; a long one hyphenates. */
+     minimum, and is never cut. It is not hyphenated either: whether « auto » does
+     depends on the browser having a dictionary at that moment, and the queue was
+     laid out in two ways, one of them with « Consul-tation ». */
   overflow-wrap: break-word;
-  hyphens: auto;
+  hyphens: manual;
 }
 /* QA r117: at 1280 px « Alertes » was under the pinned last column. A status was kept on one
    line, and the longest (« Enregistrement sans rendez-vous », 213 px) set the width of

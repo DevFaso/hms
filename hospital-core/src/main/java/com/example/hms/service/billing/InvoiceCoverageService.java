@@ -302,7 +302,9 @@ public class InvoiceCoverageService {
         for (InvoicePayerShare before : cancelled) {
             // A bordereau is one payer's: another plan's share is not put on it.
             boolean samePlan = now != null && java.util.Objects.equals(now.getPayerPlanId(), before.getPayerPlanId());
-            followOnDrafts(before.getId(), samePlan ? now : null, hospitalId);
+            if (claimDraftSync != null) {
+                claimDraftSync.followInPeriod(before.getId(), samePlan ? now : null, hospitalId);
+            }
         }
     }
 

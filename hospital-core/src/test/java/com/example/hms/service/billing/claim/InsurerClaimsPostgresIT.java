@@ -870,16 +870,23 @@ class InsurerClaimsPostgresIT {
         UUID planD = plan(hospitalA, payerD);
         Issued left = issued("Reste", planD, NOVEMBER, "5000", "20000");
         Issued moved = issued("Change", planD, NOVEMBER, "4000");
+        Issued redated = issued("Redate", planD, NOVEMBER, "3000");
         UUID batch = draft(payerD).getId();
         String claimed = "SELECT COALESCE(SUM(claimed_amount), 0) FROM billing.insurer_claim_lines WHERE batch_id = ? AND invoice_id = ?";
         BigDecimal before = money(claimed, batch, left.invoice());
         assertThat(before).as("the share is claimed").isPositive();
-        jdbc.update("UPDATE billing.billing_invoices SET status = 'DRAFT' WHERE id IN (?, ?)", left.invoice(), moved.invoice());
+        jdbc.update("UPDATE billing.billing_invoices SET status = 'DRAFT' WHERE id IN (?, ?, ?)", left.invoice(), moved.invoice(),
+            redated.invoice());
+        jdbc.update("UPDATE billing.billing_invoices SET invoice_date = ? WHERE id = ?", OCTOBER, redated.invoice());
         jdbc.update("UPDATE clinical.patient_insurances SET payer_plan_id = ? WHERE id = ?", planQ, moved.insurance());
 
         issueAgain(left.invoice());
         issueAgain(moved.invoice());
+        issueAgain(redated.invoice());
 
+        assertThat(money(claimed, batch, redated.invoice())).as("dated outside the bordereau's period now").isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM billing.invoice_payer_shares WHERE invoice_id = ? AND status = 'OPEN'",
+            Integer.class, redated.invoice())).as("its share waits for the right period").isEqualTo(1);
         assertThat(money(claimed, batch, left.invoice())).isEqualByComparingTo(before);
         assertThat(jdbc.queryForList("SELECT DISTINCT s.status FROM billing.insurer_claim_lines l JOIN billing.invoice_payer_shares s "
             + "ON s.id = l.share_id WHERE l.batch_id = ?", String.class, batch)).containsExactly("OPEN");

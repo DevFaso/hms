@@ -3202,6 +3202,7 @@
       "PAYER_SHARE_APPLIED_AFTER_A_CREDIT_NOTE": "Insurer share applied after a credit note",
       "PAYER_SHARE_REPLACED_AFTER_A_CREDIT_NOTE": "Insurer share replaced after a credit note",
       "PAYER_SHARE_CANCELLED_WITH_ITS_INVOICE": "Insurer share cancelled with its invoice",
+      "PAYER_SHARE_LEFT_ON_A_DRAFT_CANCELLED_AT_ISSUE": "Parte del asegurador que quedó en un borrador, anulada al emitir",
       "PAYER_SHARE_CLAIMED": "Insurer share claimed",
       "PAYER_SHARE_PAID": "Insurer share paid by the insurer",
       "PAYER_SHARE_REJECTED": "Insurer share rejected by the insurer"
