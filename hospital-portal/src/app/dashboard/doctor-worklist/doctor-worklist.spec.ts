@@ -203,6 +203,39 @@ describe('DoctorWorklistComponent', () => {
       expect(component.canStart('COMPLETED')).toBeFalse();
     });
 
+    it('QA r118 (M-4), rendered: the Start button is on the row of an arrived, a triaged-in and a waiting patient only, and its click asks before an untriaged start', async () => {
+      componentRef.setInput('items', [
+        makeItem({ encounterId: 'e-arrived', patientName: 'A', encounterStatus: 'CHECKED_IN' }),
+        makeItem({ encounterId: 'e-triage', patientName: 'B', encounterStatus: 'TRIAGE' }),
+        makeItem({ encounterId: 'e-waiting', patientName: 'C', encounterStatus: 'WAITING' }),
+        makeItem({ encounterId: 'e-seen', patientName: 'D', encounterStatus: 'IN_PROGRESS' }),
+        makeItem({ encounterId: 'e-done', patientName: 'E', encounterStatus: 'COMPLETED' }),
+      ]);
+      fixture.detectChanges();
+      const buttons = (): HTMLButtonElement[] =>
+        Array.from(
+          (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
+            '[data-testid="worklist-start"]',
+          ),
+        );
+      // Before the fix the template offered it on WAITING only: one button.
+      expect(buttons().length).toBe(3);
+
+      const emitted = spyOn(component.encounterStarted, 'emit');
+      const ask = spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(true);
+      buttons()[0].click();
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(emitted).not.toHaveBeenCalled();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(emitted).toHaveBeenCalledOnceWith('e-arrived');
+
+      // A triaged patient starts at once, with no question.
+      buttons()[2].click();
+      expect(emitted).toHaveBeenCalledWith('e-waiting');
+      expect(ask).toHaveBeenCalledTimes(1);
+    });
+
     it('QA r118 (M-4): a start that skips the triage is emitted only once the doctor confirms', async () => {
       const emitted = spyOn(component.encounterStarted, 'emit');
       const ask = spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(true);

@@ -90,6 +90,68 @@ describe('ActingAssignmentService (R118 M-1)', () => {
     expect(reader.id()).toBe('a-late');
   });
 
+  it('review of #1838: an id read for one hospital is never given out for another', () => {
+    let acting = 'h1';
+    answers = [() => of([at('a-h1', 'h1'), at('a-h2', 'h2')])];
+    const loaded: string[] = [];
+    const reader = TestBed.runInInjectionContext(() =>
+      service.reader(
+        () => acting,
+        (id) => loaded.push(id),
+      ),
+    );
+    reader.read();
+    expect(reader.require()).toBe('a-h1');
+
+    // The acting hospital changes (hospital chip, a clinician who switches hospital).
+    acting = 'h2';
+    expect(reader.require()).toBe('a-h2');
+    expect(reader.id()).toBe('a-h2');
+    expect(loaded).toEqual(['a-h1', 'a-h2']);
+    expect(reads).toBe(2);
+  });
+
+  it('review of #1838: after a hospital change the old id is withheld while the new one is read', () => {
+    let acting = 'h1';
+    const late = new Subject<Assignment[]>();
+    answers = [() => of([at('a-h1', 'h1')]), () => late.asObservable()];
+    const reader = TestBed.runInInjectionContext(() => service.reader(() => acting));
+    reader.read();
+    expect(reader.id()).toBe('a-h1');
+
+    acting = 'h2';
+    expect(reader.id()).toBe('');
+    expect(reader.require()).toBe('');
+    expect(reads).toBe(2);
+
+    late.next([at('a-h1', 'h1'), at('a-h2', 'h2')]);
+    late.complete();
+    expect(reader.id()).toBe('a-h2');
+  });
+
+  it('review of #1838: a read still under way for the previous hospital is dropped, not believed', () => {
+    let acting = 'h1';
+    const first = new Subject<Assignment[]>();
+    answers = [() => first.asObservable(), () => of([at('a-h1', 'h1'), at('a-h2', 'h2')])];
+    const reader = TestBed.runInInjectionContext(() => service.reader(() => acting));
+    reader.read();
+
+    acting = 'h2';
+    expect(reader.require()).toBe('a-h2');
+    // The first read answers late, for h1: it must not replace the acting hospital's id.
+    first.next([at('a-h1', 'h1')]);
+    expect(reader.id()).toBe('a-h2');
+  });
+
+  it('a read that answered « no assignment » is not asked again at every submit', () => {
+    answers = [() => of([])];
+    const reader = TestBed.runInInjectionContext(() => service.reader(() => 'h1'));
+    reader.read();
+    expect(reader.require()).toBe('');
+    expect(reader.require()).toBe('');
+    expect(reads).toBe(1);
+  });
+
   it('takes the active assignment at the hospital the form writes at, not the first one', () => {
     const list = [at('other', 'h2'), at('old', 'h1', false), at('here', 'h1')];
     expect(pickActingAssignment(list, 'h1')?.id).toBe('here');

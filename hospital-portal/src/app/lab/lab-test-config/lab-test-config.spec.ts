@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { LabTestConfigComponent } from './lab-test-config';
 import { RoleContextService } from '../../core/role-context.service';
+import { ToastService } from '../../core/toast.service';
 import { LAB_APPROVAL_QUEUE_ROLES } from '../../core/lab-navigation-access';
 import { routes } from '../../app.routes';
 import { Route } from '@angular/router';
@@ -523,6 +524,83 @@ describe('LabTestConfigComponent', () => {
 
     component.closeDefModal();
     expect(component.showDefModal()).toBeFalse();
+  });
+
+  describe('review of #1838: the assignment is taken when the definition is sent', () => {
+    function scopedPlatformAdmin(): void {
+      const role = TestBed.inject(RoleContextService);
+      spyOn(role, 'isSuperAdmin').and.returnValue(true);
+      spyOn(role, 'effectiveHospitalIdForRequest').and.returnValue('h1');
+    }
+    function fill(): void {
+      component.openCreateDef();
+      component.defForm.testCode = 'HGB';
+      component.defForm.testName = 'Hemoglobin';
+    }
+    const posts = () =>
+      httpMock.match((r) => r.url.includes('/lab-test-definitions') && r.method === 'POST');
+    const assignmentReads = () => httpMock.match((r) => r.url.includes('/assignments'));
+
+    it('a platform administrator in one hospital whose assignment was not read creates nothing global', () => {
+      scopedPlatformAdmin();
+      const toast = spyOn(TestBed.inject(ToastService), 'error');
+      fixture.detectChanges();
+      flushSearch();
+      // The read made when the page opened fails.
+      assignmentReads().forEach((r) => r.flush('down', { status: 503, statusText: 'down' }));
+
+      fill();
+      component.submitDefForm();
+      // Nothing is sent without the assignment (it would be saved for every hospital)...
+      expect(posts().length).toBe(0);
+      expect(toast).toHaveBeenCalledWith('R118.ASSIGNMENT_NEEDED_FOR_HOSPITAL');
+      expect(component.showDefModal()).toBeTrue();
+      expect(component.defForm.testCode).toBe('HGB');
+      // ...and the assignment is read again, with no reload.
+      const again = assignmentReads();
+      expect(again.length).toBe(1);
+      again[0].flush([{ id: 'assign-h1', hospitalId: 'h1', active: true }]);
+
+      component.submitDefForm();
+      const sent = posts();
+      expect(sent.length).toBe(1);
+      expect(sent[0].request.body.assignmentId).toBe('assign-h1');
+      sent[0].flush({ data: mockDefinition({ id: 'def-new' }), success: true });
+      flushSearch();
+    });
+
+    it('a form opened before the assignment arrived is sent with it', () => {
+      scopedPlatformAdmin();
+      fixture.detectChanges();
+      flushSearch();
+      fill();
+      expect(component.defForm.assignmentId).toBeUndefined();
+      assignmentReads().forEach((r) =>
+        r.flush([{ id: 'assign-h1', hospitalId: 'h1', active: true }]),
+      );
+
+      component.submitDefForm();
+      const sent = posts();
+      expect(sent.length).toBe(1);
+      expect(sent[0].request.body.assignmentId).toBe('assign-h1');
+      sent[0].flush({ data: mockDefinition({ id: 'def-new' }), success: true });
+      flushSearch();
+    });
+
+    it('a hospital user with no assignment read is still sent: the server scopes it to the hospital', () => {
+      spyOn(TestBed.inject(RoleContextService), 'effectiveHospitalIdForRequest').and.returnValue(
+        'h1',
+      );
+      fixture.detectChanges();
+      flushSearch();
+      assignmentReads().forEach((r) => r.flush([]));
+      fill();
+      component.submitDefForm();
+      const sent = posts();
+      expect(sent.length).toBe(1);
+      sent[0].flush({ data: mockDefinition({ id: 'def-new' }), success: true });
+      flushSearch();
+    });
   });
 
   it('should submit create definition form', () => {

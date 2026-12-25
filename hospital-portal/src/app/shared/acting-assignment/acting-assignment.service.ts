@@ -46,10 +46,21 @@ export class ActingAssignmentService {
   }
 }
 
-/** One component's view of its acting assignment: the id once known, and a read that can be asked again. */
+/**
+ * One component's view of its acting assignment: the id once known, and a read that can be asked
+ * again. The id belongs to the hospital it was read for: once the acting hospital changes (a
+ * super-admin's hospital chip, a clinician who switches hospital) it is no longer given out, and
+ * the assignment of the new hospital is read.
+ */
 export class ActingAssignmentReader {
   private current = '';
+  /** The hospital `current` was read for. */
+  private currentFor: string | null = null;
+  /** A read has answered for `currentFor` (with an id, or with none: the caller holds no assignment). */
+  private answered = false;
   private pending: Subscription | null = null;
+  /** The hospital the read under way was asked for. */
+  private pendingFor: string | null = null;
 
   constructor(
     private readonly service: ActingAssignmentService,
@@ -57,18 +68,37 @@ export class ActingAssignmentReader {
     private readonly onLoaded?: (id: string) => void,
   ) {}
 
-  /** The id, or '' while it is not known. */
+  /**
+   * The id for the acting hospital, or '' while it is not known. An id read for another hospital
+   * is not known: it is dropped and the acting hospital's is read (a form that opens now gets it
+   * through `onLoaded`).
+   */
   id(): string {
+    if (this.answered && this.currentFor !== this.acting()) {
+      this.answered = false;
+      this.current = '';
+      this.read();
+    }
     return this.current;
   }
 
-  /** Starts a read unless one is already under way. */
+  private acting(): string | null {
+    return this.hospitalId() ?? null;
+  }
+
+  /** Starts a read for the acting hospital unless one for that hospital is already under way. */
   read(): void {
-    if (this.pending) return;
-    const read = this.service.idFor(this.hospitalId()).subscribe({
+    const hospital = this.acting();
+    if (this.pending && this.pendingFor === hospital) return;
+    // A read asked for another hospital answers a question nobody asks any more.
+    this.stop();
+    this.pendingFor = hospital;
+    const read = this.service.idFor(hospital).subscribe({
       next: (id) => {
         this.pending = null;
         this.current = id ?? '';
+        this.currentFor = hospital;
+        this.answered = true;
         if (id) this.onLoaded?.(id);
       },
       error: () => {
@@ -81,12 +111,15 @@ export class ActingAssignmentReader {
   }
 
   /**
-   * The id for a write that is about to be sent. When it is not known yet it is read again now,
-   * unless a read is already under way (the form stays as typed), and '' is returned unless the
-   * answer was immediate: the caller says so and the user submits again.
+   * The id for a write that is about to be sent at the acting hospital. When no read has
+   * answered for that hospital (a failure, a read still under way, a hospital just changed) it is
+   * read now, unless that read is already under way (the form stays as typed), and '' is returned
+   * unless the answer was immediate: the caller says so and the user submits again. A read that
+   * answered « no assignment » is not asked again.
    */
   require(): string {
-    if (!this.current) this.read();
+    const id = this.id();
+    if (!id && !this.answered) this.read();
     return this.current;
   }
 

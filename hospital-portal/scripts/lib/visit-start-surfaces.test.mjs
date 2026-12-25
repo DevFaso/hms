@@ -76,6 +76,19 @@ test('the doctor worklist, whose start the dashboard sends, asks the rule and co
   assert.match(worklist, /\buntriagedStart\.start\(/);
 });
 
+test('review of #1838: the question before an untriaged start claims nothing about what was recorded', () => {
+  // The visit's status says triage was not COMPLETED. Vital signs and an urgency level may already
+  // be on the chart (a nurse who started the triage), so the sentence must not say there are none.
+  const claim =
+    /\bno (vital|urgency|triage has been recorded)|ni constantes|ni nivel|aucun triage n|ningún triaje/i;
+  for (const lang of ['en', 'fr', 'es']) {
+    const file = join(here, '..', '..', 'src', 'assets', 'i18n', `${lang}.json`);
+    const message = JSON.parse(readFileSync(file, 'utf8')).ENCOUNTERS.START_UNTRIAGED_MESSAGE;
+    assert.ok(message, `${lang}: ENCOUNTERS.START_UNTRIAGED_MESSAGE is missing`);
+    assert.doesNotMatch(message, claim, `${lang}: claims nothing was recorded`);
+  }
+});
+
 test('a delegated sender still sends the request', () => {
   const sending = new Set(senders.map((s) => s.file));
   for (const file of Object.keys(DELEGATED)) {

@@ -115,10 +115,33 @@ export class LabTestConfigComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly enumLabels = inject(EnumLabelService);
-  /** R118 M-1: the assignment a definition is saved with (optional here), read again after a failure. */
-  private readonly assignment = inject(ActingAssignmentService).reader(() =>
-    this.roleContext.effectiveHospitalIdForRequest(),
+  /**
+   * R118 M-1: the assignment a definition is saved with, read again after a failure and handed
+   * to a form that was opened before it arrived. It is what ties a definition to a hospital for
+   * a platform administrator: without it the server saves the definition for every hospital.
+   */
+  private readonly assignment = inject(ActingAssignmentService).reader(
+    () => this.roleContext.effectiveHospitalIdForRequest(),
+    (id) => {
+      if (this.defForm && !this.defForm.assignmentId) this.defForm.assignmentId = id;
+    },
   );
+
+  /**
+   * R118 M-1 (review of #1838): the assignment is taken when the definition is SENT, not when
+   * the form was opened. A platform administrator working in one hospital whose assignment
+   * could not be read is refused the creation: sent without it, the definition would be global.
+   * The read is asked again and the form stays as typed.
+   */
+  private assignmentForSubmit(): boolean {
+    const id = this.assignment.require();
+    this.defForm.assignmentId = id || undefined;
+    const scopedPlatformAdmin =
+      this.roleContext.isSuperAdmin() && !!this.roleContext.effectiveHospitalIdForRequest();
+    if (id || this.editingDefCrud() || !scopedPlatformAdmin) return true;
+    this.toast.error(this.translate.instant('R118.ASSIGNMENT_NEEDED_FOR_HOSPITAL'));
+    return false;
+  }
   private readonly roleContext = inject(RoleContextService);
 
   /** GET /lab-reflex-rules backend role list (LAB_DIRECTOR/QUALITY_MANAGER 403 today). */
@@ -503,6 +526,7 @@ export class LabTestConfigComponent implements OnInit {
 
   submitDefForm(): void {
     refuseFields(this.host.nativeElement, [], DEF_CONTROL_IDS, '');
+    if (!this.assignmentForSubmit()) return;
     this.savingDef.set(true);
     // QA D6501: a culture or a grouping is never a bedside test (the server refuses the pair).
     const body = this.withSensitivity({

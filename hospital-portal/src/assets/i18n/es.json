@@ -4954,7 +4954,7 @@
     "START": "Iniciar la consulta",
     "STARTED": "Consulta iniciada",
     "START_UNTRIAGED_TITLE": "¿Iniciar sin triaje?",
-    "START_UNTRIAGED_MESSAGE": "No se ha registrado ningún triaje para este paciente: ni constantes, ni nivel de urgencia. Puede iniciar la consulta ahora; no tendrá triaje, y las constantes podrán registrarse durante la consulta.",
+    "START_UNTRIAGED_MESSAGE": "El triaje de este paciente no se ha completado. Puede iniciar la consulta ahora; lo ya registrado se conserva, y las constantes podrán registrarse durante la consulta.",
     "START_UNTRIAGED_CONFIRM": "Iniciar la consulta",
     "CHECK_OUT": "Dar el alta",
     "NOT_FOUND": "Consulta no encontrada",
@@ -19743,7 +19743,8 @@
     }
   },
   "R118": {
-    "ASSIGNMENT_NOT_LOADED": "Su asignación en este hospital aún no se ha cargado. Se está leyendo de nuevo: envíe otra vez en un momento. Lo que escribió se conserva. Si este mensaje persiste, compruebe la conexión."
+    "ASSIGNMENT_NOT_LOADED": "Su asignación en este hospital aún no se ha cargado. Se está leyendo de nuevo: envíe otra vez en un momento. Lo que escribió se conserva. Si este mensaje persiste, compruebe la conexión.",
+    "ASSIGNMENT_NEEDED_FOR_HOSPITAL": "No se pudo leer su asignación en este hospital, por lo que esta definición se guardaría para todos los hospitales. Se está leyendo de nuevo: envíe otra vez en un momento. Lo que escribió se conserva. Para crear una definición para todos los hospitales, salga primero de la vista del hospital."
   },
   "TREATMENT_DURATION": {
     "HOUR_ONE": "{{count}} hora",
