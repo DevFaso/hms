@@ -311,6 +311,35 @@ describe('RoleContextService', () => {
     });
     afterEach(() => sessionStorage.removeItem('hms.chosenHospital'));
 
+    // Review of #1837: the reload path (a service built afresh from the tab's storage).
+    it('a reload keeps the stored hospital: a service built afresh reads the choice of the tab', () => {
+      svc.setWorkHospitals([A, B]);
+      svc.chooseHospital(B.id);
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({});
+      const reloaded = TestBed.inject(RoleContextService);
+      expect(reloaded).not.toBe(svc);
+
+      expect(reloaded.chosenHospitalId).toBe(B.id);
+      reloaded.setRoles(['ROLE_DOCTOR']);
+      reloaded.setWorkHospitals([A, B]);
+      expect(reloaded.hospitalChoicePending()).withContext('no second question').toBeFalse();
+    });
+
+    it('a reload with nothing stored owes the choice again', () => {
+      svc.setWorkHospitals([A, B]);
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({});
+      const reloaded = TestBed.inject(RoleContextService);
+      reloaded.setRoles(['ROLE_DOCTOR']);
+      reloaded.setWorkHospitals([A, B]);
+
+      expect(reloaded.chosenHospitalId).toBeNull();
+      expect(reloaded.hospitalChoicePending()).toBeTrue();
+    });
+
     it('offers nothing to somebody with one hospital', () => {
       svc.setWorkHospitals([A]);
       expect(svc.hospitalChoices()).toEqual([]);

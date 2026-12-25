@@ -29,6 +29,7 @@ import { PatientService, PatientResponse } from '../services/patient.service';
 import { ProfileService } from '../services/profile.service';
 import { AdmissionService } from '../services/admission.service';
 import { AuthService, isOwnStaffRecord } from '../auth/auth.service';
+import { actingAssignment } from '../core/acting-assignment';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
@@ -303,9 +304,10 @@ export class DischargeComponent implements OnInit {
   private resolveAssignment(): void {
     this.profileService.getAssignments().subscribe({
       next: (assignments) => {
-        const match =
-          assignments.find((a) => a.hospitalId === this.hospitalId) ?? assignments[0] ?? null;
-        this.assignmentId = match?.id ?? null;
+        // Review of #1837: the acting hospital's active assignment; never the first row of
+        // the list standing in for it (that is another hospital's for somebody at two).
+        this.assignmentId =
+          actingAssignment(assignments, this.hospitalId, this.roleContext.activeRole)?.id ?? null;
       },
       error: () => {
         this.assignmentId = null;
