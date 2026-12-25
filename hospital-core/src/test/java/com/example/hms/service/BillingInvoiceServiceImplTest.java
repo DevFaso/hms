@@ -3882,6 +3882,32 @@ class BillingInvoiceServiceImplTest {
         assertEquals(0, BigDecimal.ZERO.compareTo(com.example.hms.utility.InvoiceBalance.refundDueOf(pair[1])));
     }
 
+    /** Review of #1826: a visit closed unseen locks its copays in id order; so does the fold, whatever was read first. */
+    @Test
+    void creditCopay_locksTheVisitsCopaysInIdOrder() {
+        BillingInvoice[] pair = issuedVisitOf("9000");
+        BillingInvoice second = BillingInvoice.builder().patient(pair[1].getPatient()).encounter(pair[1].getEncounter())
+            .totalAmount(new BigDecimal("1000")).amountPaid(new BigDecimal("1000"))
+            .status(InvoiceStatus.PAID).checkInCopay(true).build();
+        pair[1].setId(UUID.fromString("90000000-0000-0000-0000-000000000000"));
+        second.setId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+        List<UUID> locked = new java.util.ArrayList<>();
+        for (BillingInvoice copay : List.of(pair[1], second)) {
+            when(invoiceRepository.findById(copay.getId())).thenReturn(Optional.of(copay));
+            when(invoiceRepository.findLockedById(copay.getId())).thenAnswer(call -> {
+                locked.add(copay.getId());
+                return Optional.of(copay);
+            });
+        }
+        when(invoiceRepository.findByEncounter_IdAndCheckInCopayTrueAndStatus(pair[0].getEncounter().getId(),
+            InvoiceStatus.PAID)).thenReturn(List.of(pair[1], second));
+
+        billingInvoiceService.creditCheckInCopays(pair[0].getId());
+
+        assertEquals(List.of(second.getId(), pair[1].getId()), locked);
+        assertEquals(0, new BigDecimal("3500").compareTo(pair[0].getAmountPaid()));
+    }
+
     @Test
     void creditCopay_equalToTheVisit_foldsAsBefore_noRefund_D1466() {
         BillingInvoice[] pair = issuedVisitOf("2500");
@@ -4225,6 +4251,70 @@ class BillingInvoiceServiceImplTest {
         // D936: folded once. A later pass finds nothing standing.
         billingInvoiceService.creditCheckInCopays(invoice.getId());
         assertEquals(0, new BigDecimal("2000").compareTo(invoice.getAmountPaid()));
+    }
+
+    /** A draft whose insurer part was {@code shown} on the screen and is {@code atIssue} under the coverage's lock. */
+    private BillingInvoice draftSplit(String shown, String atIssue) {
+        BillingInvoice invoice = existingInvoice(InvoiceStatus.DRAFT, "0");
+        invoice.setTotalAmount(new BigDecimal("8000"));
+        com.example.hms.service.billing.InvoiceCoverageService coverage =
+            mock(com.example.hms.service.billing.InvoiceCoverageService.class);
+        when(coverage.previewForDraft(any())).thenReturn(Optional.of(
+            new com.example.hms.service.billing.CoverageCalculator.Result(List.of(), new BigDecimal(shown))));
+        when(coverage.applyAtIssue(eq(invoice), any())).thenAnswer(call -> {
+            invoice.setPayerShareTotal(new BigDecimal(atIssue));
+            return invoice.getPayerShareTotal();
+        });
+        billingInvoiceService.setCoverageService(coverage);
+        return invoice;
+    }
+
+    private BillingInvoiceRequestDTO.BillingInvoiceRequestDTOBuilder issueAsShown(BillingInvoice invoice, String shown) {
+        return editOf().status(InvoiceStatus.SENT).confirmUnpricedLines(true).unpricedLinesReason("Ligne offerte")
+            .seenState(com.example.hms.service.billing.InvoiceState.of(invoice, new BigDecimal(shown), List.of()));
+    }
+
+    @Test
+    void anInvoiceIsNotIssuedWithAnotherSplitThanTheOneShown() {
+        BillingInvoice invoice = draftSplit("5600", "1000");
+        BillingInvoiceRequestDTO issue = issueAsShown(invoice, "5600").build();
+        UUID id = invoice.getId();
+
+        assertThrows(com.example.hms.exception.ConflictException.class,
+            () -> billingInvoiceService.updateInvoice(id, issue, Locale.FRENCH));
+    }
+
+    /** Another invoice uses up the ceiling after the screen's split was checked: a second preview would pass for it. */
+    @Test
+    void theSplitShownIsComputedOnce() {
+        BillingInvoice invoice = draftSplit("5600", "1000");
+        com.example.hms.service.billing.InvoiceCoverageService coverage =
+            mock(com.example.hms.service.billing.InvoiceCoverageService.class);
+        when(coverage.previewForDraft(any())).thenReturn(
+            Optional.of(new com.example.hms.service.billing.CoverageCalculator.Result(List.of(), new BigDecimal("5600"))),
+            Optional.of(new com.example.hms.service.billing.CoverageCalculator.Result(List.of(), new BigDecimal("1000"))));
+        when(coverage.applyAtIssue(eq(invoice), any())).thenAnswer(call -> {
+            invoice.setPayerShareTotal(new BigDecimal("1000"));
+            return invoice.getPayerShareTotal();
+        });
+        billingInvoiceService.setCoverageService(coverage);
+        BillingInvoiceRequestDTO issue = issueAsShown(invoice, "5600").build();
+        UUID id = invoice.getId();
+
+        assertThrows(com.example.hms.exception.ConflictException.class,
+            () -> billingInvoiceService.updateInvoice(id, issue, Locale.FRENCH));
+    }
+
+    @Test
+    void anInvoiceIsIssuedWithTheSplitShown_andWithTheOneItsOwnNewDateGives() {
+        BillingInvoice same = draftSplit("5600", "5600.00");
+        billingInvoiceService.updateInvoice(same.getId(), issueAsShown(same, "5600").build(), Locale.FRENCH);
+        assertEquals(InvoiceStatus.SENT, same.getStatus());
+
+        BillingInvoice redated = draftSplit("5600", "1000");
+        billingInvoiceService.updateInvoice(redated.getId(), issueAsShown(redated, "5600")
+            .invoiceDate(LocalDate.of(2026, 10, 2)).build(), Locale.FRENCH);
+        assertEquals(InvoiceStatus.SENT, redated.getStatus());
     }
 
     @Test
