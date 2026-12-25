@@ -517,6 +517,17 @@
                     {{ changed }}
                   </p>
                 }
+                <!-- The dose could not be read again after that refusal: no pair is shown from an
+                     older reading; the bedside check is made again. -->
+                @if (strengthCheckAgain()) {
+                  <p
+                    class="emar__blocked-body"
+                    role="alert"
+                    data-testid="emar-strength-check-again"
+                  >
+                    {{ 'EMAR.STRENGTH_CHECK_AGAIN' | translate }}
+                  </p>
+                }
                 @if (strengthConflict(); as conflict) {
                   @for (t of [task]; track t.id) {
                     <app-strength-conflict-ack

@@ -242,6 +242,9 @@ export class EmarComponent implements OnInit, OnDestroy {
     const task = this.activeTask();
     if (!task) return null;
     const refused = this.strengthRefusal();
+    // The dose could not be read again after a refusal: what the screen knows of its strengths is
+    // older than the order. No pair is shown until the bedside check is made again.
+    if (this.strengthCheckAgain()) return null;
     // An answer the nurse has begun is to the pair she was shown: the block stays, with that pair,
     // whatever is read since. The server says if the order no longer states it.
     const held = strengthConflictHeld(this.strengthAnswer());
@@ -273,6 +276,11 @@ export class EmarComponent implements OnInit, OnDestroy {
   });
   /** The open dose was read again from the list after a refusal: later than its bedside check. */
   private readonly strengthReadAgain = signal(false);
+  /**
+   * The open dose could not be read again after a refusal for its strengths (the read failed, or
+   * the dose is no longer in the list): the nurse is asked to make the bedside check again.
+   */
+  protected readonly strengthCheckAgain = signal(false);
   /**
    * The server refused the open dose because its order changed since the screen read it (another
    * pair of strengths, or none any more): its own words. Nothing was recorded.
@@ -410,6 +418,7 @@ export class EmarComponent implements OnInit, OnDestroy {
     this.strengthRefusal.set(null);
     this.strengthChanged.set(null);
     this.strengthReadAgain.set(false);
+    this.strengthCheckAgain.set(false);
     this.verification.set(null);
     this.scannerError.set(null);
     this.stopScanner();
@@ -496,6 +505,7 @@ export class EmarComponent implements OnInit, OnDestroy {
         next: (resp) => {
           if (this.activeTask()?.id !== taskIdAtCall) return;
           this.strengthReadAgain.set(false);
+          this.strengthCheckAgain.set(false);
           this.verification.set(resp);
           this.verifyInFlight.set(false);
           if (resp.allPassed) {
@@ -708,13 +718,11 @@ export class EmarComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * QA D1392: a 409 says the order changed under this panel (the prescriber
-   * withdrew it): no dose was recorded and no retry can help. The panel closes,
-   * says why where it stood, and the queue is read again without that order.
-   */
-  /**
    * The open dose as the list says it now, without closing it or touching what was scanned or
-   * typed: after a refusal for its strengths, which the order or its item may have changed.
+   * typed: after a refusal for its strengths, which the order or its item may have changed. When
+   * it cannot be read (the read fails, or the dose has left the list), the bedside check made
+   * before is older than the order: it is dropped with its pair, and the nurse is asked to make it
+   * again; its answer is then the later reading.
    */
   private readOpenDoseAgain(taskId: string): void {
     this.nurseTaskService
@@ -724,16 +732,34 @@ export class EmarComponent implements OnInit, OnDestroy {
         next: (rows) => {
           // Only the open dose is read from it: the list on the screen is read by its own loader.
           const fresh = rows.find((row) => row.id === taskId);
-          if (fresh && this.activeTask()?.id === taskId) {
-            this.activeTask.set(fresh);
-            this.strengthReadAgain.set(true);
+          if (this.activeTask()?.id !== taskId) return;
+          if (!fresh) {
+            this.askBedsideCheckAgain();
+            return;
           }
+          this.activeTask.set(fresh);
+          this.strengthCheckAgain.set(false);
+          this.strengthReadAgain.set(true);
         },
-        // The next attempt is refused again with the server's words; nothing is recorded meanwhile.
-        error: () => undefined,
+        error: () => {
+          if (this.activeTask()?.id === taskId) this.askBedsideCheckAgain();
+        },
       });
   }
 
+  /** The stale bedside check and what was typed under its pair are dropped; the screen asks for a new check. */
+  private askBedsideCheckAgain(): void {
+    this.verification.set(null);
+    this.strengthAnswer.set(null);
+    this.strengthReadAgain.set(false);
+    this.strengthCheckAgain.set(true);
+  }
+
+  /**
+   * QA D1392: a 409 says the order changed under this panel (the prescriber
+   * withdrew it): no dose was recorded and no retry can help. The panel closes,
+   * says why where it stood, and the queue is read again without that order.
+   */
   private closeOnOrderChange(err: HttpErrorResponse): boolean {
     if (err.status !== 409) return false;
     this.closeTask();

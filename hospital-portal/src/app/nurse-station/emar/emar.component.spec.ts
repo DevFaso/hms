@@ -1593,6 +1593,55 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
         );
       });
 
+      for (const reread of ['fails', 'no longer lists the dose'] as const) {
+        it(`the order changed since and the read again ${reread}: no older pair is shown, the bedside check is asked again`, () => {
+          open(withPair, checkedWithPair);
+          type('strength-conflict-given', '500 mg');
+          type('strength-conflict-reason', 'Seuls des comprimés de 500 mg disponibles');
+          nurseSpy.administerMedication.and.returnValue(
+            throwError(
+              () =>
+                new HttpErrorResponse({
+                  status: 400,
+                  error: {
+                    fieldErrors: {
+                      strengthSeenInName: 'Le nom indique 1000 mg, l’article 250 mg.',
+                    },
+                  },
+                }),
+            ),
+          );
+          nurseSpy.getMedicationMAR.and.returnValue(
+            reread === 'fails'
+              ? throwError(() => new HttpErrorResponse({ status: 503 }))
+              : of([sampleTask]),
+          );
+
+          component['administer']('GIVEN');
+          fixture.detectChanges();
+
+          // The dose stays open with the server's words, and nothing of the pair read before.
+          expect(component['activeTask']()?.id).toBe(withPair.id);
+          expect(
+            root().querySelector('[data-testid="emar-strength-changed"]')?.textContent,
+          ).toContain('250 mg');
+          expect(root().querySelector('[data-testid="strength-conflict-warning"]')).toBeNull();
+          expect(component['verification']()).toBeNull();
+          expect(component['strengthAnswer']()).toBeNull();
+          expect(root().querySelector('[data-testid="emar-strength-check-again"]')).not.toBeNull();
+
+          // The bedside check made again is the later reading: its pair is shown and answered.
+          component['strengthCheckAgain'].set(false);
+          component['verification'].set({
+            ...checkedWithPair,
+            strengthOfCatalogItem: '250 mg',
+            strengthOfCatalogItemToken: '250 mg',
+          });
+          fixture.detectChanges();
+          expect(component['strengthConflict']()?.strengthOfCatalogItemToken).toBe('250 mg');
+        });
+      }
+
       it('the order states no conflict any more: the screen says so and asks nothing', () => {
         open(withPair, checkedWithPair);
         type('strength-conflict-given', '500 mg');
