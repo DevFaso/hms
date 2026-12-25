@@ -274,6 +274,38 @@ public class InvoiceCoverageService {
         return result.total();
     }
 
+    /* --------------------------------------------- a draft left with a share */
+
+    /**
+     * Review of #1829: a draft holds no insurer share; one left on it by a race fixed since is cancelled before the
+     * invoice is issued with the share its lines give. The caller then calls {@link #followReplacement}. Empty for any
+     * other draft.
+     *
+     * @throws ConflictException when the payer has already been sent the share or paid it
+     */
+    public List<InvoicePayerShare> takeOffDraft(BillingInvoice invoice, UUID actorId) {
+        if (invoice.getHospital() == null || invoice.getId() == null) {
+            return List.of();
+        }
+        return cancelLive(invoice, actorId, "billing.payerShare.issueOnceClaimed",
+            "Payer share left on a draft cancelled at issue");
+    }
+
+    /** A draft bordereau holding a share {@link #takeOffDraft} cancelled now holds the one that replaces it, or drops it. */
+    public void followReplacement(List<InvoicePayerShare> cancelled, BillingInvoice invoice) {
+        if (cancelled.isEmpty()) {
+            return;
+        }
+        UUID hospitalId = invoice.getHospital().getId();
+        InvoicePayerShare now = shareRepository.findByInvoiceIdAndHospitalIdAndStatusIn(invoice.getId(), hospitalId, LIVE)
+            .stream().findFirst().orElse(null);
+        for (InvoicePayerShare before : cancelled) {
+            // A bordereau is one payer's: another plan's share is not put on it.
+            boolean samePlan = now != null && java.util.Objects.equals(now.getPayerPlanId(), before.getPayerPlanId());
+            followOnDrafts(before.getId(), samePlan ? now : null, hospitalId);
+        }
+    }
+
     /* ---------------------------------------------------------- cancel */
 
     /**
@@ -286,26 +318,31 @@ public class InvoiceCoverageService {
         if (invoice.getHospital() == null || invoice.getId() == null) {
             return;
         }
+        cancelLive(invoice, actorId, "billing.payerShare.cancelOnceClaimed", "Payer share cancelled with its invoice")
+            .forEach(share -> followOnDrafts(share.getId(), null, invoice.getHospital().getId()));
+    }
+
+    /** Cancels the invoice's open shares and takes them off its lines; the draft bordereaux are the caller's to follow. */
+    private List<InvoicePayerShare> cancelLive(BillingInvoice invoice, UUID actorId, String onceClaimedKey, String what) {
         UUID hospitalId = invoice.getHospital().getId();
         List<InvoicePayerShare> live = shareRepository.findByInvoiceIdAndHospitalIdAndStatusIn(invoice.getId(),
             hospitalId, LIVE);
         lockForChange(live, hospitalId);
         if (live.stream().anyMatch(share -> share.getStatus() != PayerShareStatus.OPEN)) {
-            throw new ConflictException(MessageUtil.resolve("billing.payerShare.cancelOnceClaimed"));
+            throw new ConflictException(MessageUtil.resolve(onceClaimedKey));
         }
         LocalDateTime at = LocalDateTime.now(clock);
         for (InvoicePayerShare share : live) {
             claimed(shareRepository.decide(share.getId(), hospitalId, EnumSet.of(PayerShareStatus.OPEN),
                 PayerShareStatus.CANCELLED, actorId, at, null));
             cancelledInMemory(share, actorId, at);
-            followOnDrafts(share.getId(), null, hospitalId);
-            audit(AuditEventType.PAYER_SHARE_CANCELLED, actorId, invoice, share.getId(),
-                "Payer share cancelled with its invoice");
+            audit(AuditEventType.PAYER_SHARE_CANCELLED, actorId, invoice, share.getId(), what);
         }
         if (!live.isEmpty()) {
             linesOf(invoice).forEach(line -> line.setPayerShareAmount(BigDecimal.ZERO));
             invoice.setPayerShareTotal(BigDecimal.ZERO);
         }
+        return live;
     }
 
     /**

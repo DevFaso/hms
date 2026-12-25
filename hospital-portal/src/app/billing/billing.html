@@ -971,7 +971,7 @@
                               {{ lineReasonKey(it) | translate: { reason: it.overrideReason } }}
                             </div>
                           }
-                          @if (it.quantityReason && it.quantityReason !== it.overrideReason) {
+                          @if (it.quantityReason) {
                             <div
                               class="cell-secondary"
                               [attr.data-testid]="'line-quantity-reason-' + it.id"

@@ -702,7 +702,7 @@ describe('BillingComponent', () => {
       expect(component.lineReasonKey(old)).toBe('BILLING.LINE_REASON_VALUE');
     });
 
-    it("a line shows its own reason and its quantity's, each under its name, and the same words once", () => {
+    it("a line shows its own reason and its quantity's, each under its name, the same words or not", () => {
       const shown = (over: Partial<InvoiceItemResponse>): string[] => {
         billingSpy.getInvoice.and.returnValue(of(draft));
         billingSpy.getInvoiceItems.and.returnValue(of([{ ...posted, ...over }]));
@@ -721,6 +721,7 @@ describe('BillingComponent', () => {
       expect(shown({ quantityReason: 'Fait deux fois' })).toEqual(['line-quantity-reason-line-1']);
       expect(shown({ overrideReason: 'Double dose', quantityReason: 'Double dose' })).toEqual([
         'line-priced-reason-line-1',
+        'line-quantity-reason-line-1',
       ]);
     });
 

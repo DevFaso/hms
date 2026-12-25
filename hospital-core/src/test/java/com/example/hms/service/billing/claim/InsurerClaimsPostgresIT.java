@@ -850,6 +850,48 @@ class InsurerClaimsPostgresIT {
             .as("the refused credit note changed nothing").isEqualByComparingTo("5000");
     }
 
+    /** What issuing a draft does with a share left on it: taken off, computed again, followed by the bordereau. */
+    private void issueAgain(UUID invoice) {
+        tx.executeWithoutResult(status -> {
+            BillingInvoice entity = invoices.findLockedById(invoice).orElseThrow();
+            List<com.example.hms.model.InvoicePayerShare> left = coverage.takeOffDraft(entity, accountant);
+            entity.setStatus(InvoiceStatus.SENT);
+            coverage.applyAtIssue(entity, accountant);
+            coverage.followReplacement(left, entity);
+            invoices.save(entity);
+        });
+    }
+
+    @Test
+    @DisplayName("review of #1835: a draft left with its share and issued again keeps its place on the bordereau being "
+        + "prepared, unless its coverage is another payer's now")
+    void aDraftIssuedAgainStaysOnTheBordereau() {
+        UUID payerD = payer(hospitalA, "Mutuelle D35");
+        UUID planD = plan(hospitalA, payerD);
+        Issued left = issued("Reste", planD, NOVEMBER, "5000", "20000");
+        Issued moved = issued("Change", planD, NOVEMBER, "4000");
+        UUID batch = draft(payerD).getId();
+        String claimed = "SELECT COALESCE(SUM(claimed_amount), 0) FROM billing.insurer_claim_lines WHERE batch_id = ? AND invoice_id = ?";
+        BigDecimal before = money(claimed, batch, left.invoice());
+        assertThat(before).as("the share is claimed").isPositive();
+        jdbc.update("UPDATE billing.billing_invoices SET status = 'DRAFT' WHERE id IN (?, ?)", left.invoice(), moved.invoice());
+        jdbc.update("UPDATE clinical.patient_insurances SET payer_plan_id = ? WHERE id = ?", planQ, moved.insurance());
+
+        issueAgain(left.invoice());
+        issueAgain(moved.invoice());
+
+        assertThat(money(claimed, batch, left.invoice())).isEqualByComparingTo(before);
+        assertThat(jdbc.queryForList("SELECT DISTINCT s.status FROM billing.insurer_claim_lines l JOIN billing.invoice_payer_shares s "
+            + "ON s.id = l.share_id WHERE l.batch_id = ?", String.class, batch)).containsExactly("OPEN");
+        assertThat(money(claimed, batch, moved.invoice())).as("the other payer's bordereau").isZero();
+
+        // Already sent to the payer: the draft is not issued, and says why.
+        batches.submit(batch, InsurerClaimBatchSubmitRequestDTO.builder().submittedOn(TODAY.minusDays(40)).build());
+        jdbc.update("UPDATE billing.billing_invoices SET status = 'DRAFT' WHERE id = ?", left.invoice());
+        UUID invoice = left.invoice();
+        assertThatThrownBy(() -> issueAgain(invoice)).hasMessageContaining("le brouillon ne peut pas être émis");
+    }
+
     @Test
     @DisplayName("QA R117-M-01: a credit note that moves the insurer's share, and a cancellation, close the open share "
         + "with who decided it; the database refused both")
