@@ -714,12 +714,20 @@
         <div class="form-row">
           <div class="field">
             <label for="summary-date">{{ 'DISCHARGE.DISCHARGE_DATE' | translate }} *</label>
+            <!-- QA R117 RT-K: never before the day the stay began. -->
             <input
               required
               id="summary-date"
               appDateField
+              [attr.min]="summaryStayStart()"
               [(ngModel)]="summaryForm.dischargeDate"
             />
+            @if (summaryStayStart(); as started) {
+              <small class="field-hint" data-testid="summary-stay-start">{{
+                'DISCHARGE.STAY_STARTED_ON'
+                  | translate: { date: started | serverTime | dateTime: 'date' }
+              }}</small>
+            }
           </div>
           <div class="field">
             <label for="summary-disposition">{{ 'DISCHARGE.DISPOSITION' | translate }} *</label>

@@ -26,10 +26,6 @@ class WorkOfStaffGuardTest {
     private static final Path MODEL = Path.of("src/main/java/com/example/hms/model");
     private static final Pattern STAFF_HOSPITAL = Pattern.compile("(?i)\\b\\w*staff\\.getHospital\\(\\)\\.getId\\(\\)");
 
-    /** The record's own planning, not care given: a follow-up decides what a move does to it. Shrink only. */
-    private static final Set<String> PLANNING = Set.of("StaffAvailability.java", "StaffLeaveRequest.java",
-        "StaffShift.java");
-
     @Test
     @DisplayName("an entity that compares a staff record's hospital with its own does it through WorkOfStaff")
     void theComparisonIsMadeInOnePlace() throws IOException {
@@ -48,7 +44,7 @@ class WorkOfStaffGuardTest {
             }
         }
         assertThat(found).as("extend WorkOfStaff and ask doneByStaffOf(hospital)" + SourceScan.MANDATE)
-            .isEqualTo(new TreeSet<>(PLANNING));
-        assertThat(through).isEqualTo(5);
+            .isEmpty();
+        assertThat(through).isEqualTo(8);
     }
 }

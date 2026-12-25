@@ -120,9 +120,18 @@
           @for (row of rows(); track row.id) {
             <tr>
               <td>
-                <div class="cell-main">{{ row.userName || row.userEmail || '—' }}</div>
-                @if (row.userName && row.userEmail) {
-                  <div class="cell-sub">{{ row.userEmail }}</div>
+                @if (row.userName || row.userEmail) {
+                  <div class="cell-main">{{ row.userName || row.userEmail }}</div>
+                  @if (row.userName && row.userEmail) {
+                    <div class="cell-sub">{{ row.userEmail }}</div>
+                  }
+                } @else {
+                  <!-- QA r117 L3: the server keeps the name of a person this admin could not have
+                       named until they accept (QA D4020); the row says so, not a bare dash. -->
+                  <div class="cell-main" data-test="assignment-holder-hidden">
+                    {{ 'ASSIGN_ADMIN.HOLDER_HIDDEN' | translate }}
+                  </div>
+                  <div class="cell-sub">{{ 'ASSIGN_ADMIN.HOLDER_HIDDEN_HINT' | translate }}</div>
                 }
               </td>
               <td>{{ (row.roleName || row.roleCode | roleLabel) || '—' }}</td>
@@ -599,7 +608,14 @@
           <div class="detail-grid">
             <div>
               <span class="label">{{ 'ASSIGN_ADMIN.USER' | translate }}</span>
-              <span>{{ row.userName || '—' }} ({{ row.userEmail || '—' }})</span>
+              @if (row.userName || row.userEmail) {
+                <span>{{ row.userName || '—' }} ({{ row.userEmail || '—' }})</span>
+              } @else {
+                <span
+                  >{{ 'ASSIGN_ADMIN.HOLDER_HIDDEN' | translate }}.
+                  {{ 'ASSIGN_ADMIN.HOLDER_HIDDEN_HINT' | translate }}</span
+                >
+              }
             </div>
             <div>
               <span class="label">{{ 'ASSIGN_ADMIN.ROLE' | translate }}</span>

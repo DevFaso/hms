@@ -50,13 +50,14 @@ public class WatchConsoleService {
 
     private final WatchFindingRepository findings;
     private final ObjectProvider<WatchActivityLog> activityLogProvider;
+    private final ObjectProvider<WatchDataCheckRunner> dataCheckRunnerProvider;
     private final Clock clock;
 
     @Transactional(readOnly = true)
     public WatchOverviewDTO overview() {
         WatchActivityLog activityLog = activityLogProvider.getIfAvailable();
         if (activityLog == null) {
-            return new WatchOverviewDTO(false, null, List.of(), List.of());
+            return new WatchOverviewDTO(false, null, List.of(), List.of(), List.of());
         }
         List<WatchFinding> standing = findings.findByStatusInOrderByFirstSeenAtAsc(STANDING);
         Map<WatchFunction, Long> usesToday = usesToday(activityLog);
@@ -70,7 +71,8 @@ public class WatchConsoleService {
         standing.forEach(finding -> shown.put(finding.getId(), WatchFindingDTO.of(finding)));
         findings.findByLastSeenAtAfterOrderByLastSeenAtDescIdAsc(LocalDateTime.now(clock).minusDays(1))
             .forEach(finding -> shown.putIfAbsent(finding.getId(), WatchFindingDTO.of(finding)));
-        return new WatchOverviewDTO(true, activityLog.startedAt(), functions, List.copyOf(shown.values()));
+        return new WatchOverviewDTO(true, activityLog.startedAt(), functions, List.copyOf(shown.values()),
+            WatchDataCheckStates.of(dataCheckRunnerProvider.getIfAvailable()));
     }
 
     /** The day's saved count, with what this instance has not added to it yet; read between two saves, never across one. */

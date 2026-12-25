@@ -73,6 +73,7 @@ import { LocalDayService } from '../shared/local-day.service';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 import { injectUnreadableNumberCheck } from '../shared/forms/number-entry';
 import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
 /** QA r117: the vital signs asked at the bedside before a unit is started. */
 type VitalKey = 'temperature' | 'heartRate' | 'systolic' | 'diastolic' | 'respiratoryRate' | 'spo2';
@@ -89,6 +90,7 @@ type VitalKey = 'temperature' | 'heartRate' | 'systolic' | 'diastolic' | 'respir
   selector: 'app-transfusion',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     NumberEntryDirective,
     RevealOnArrivalDirective,
     DateTimeFieldComponent,
@@ -134,6 +136,14 @@ export class TransfusionComponent implements OnInit {
   /** QA R109-05: the tab a link named (`?tab=units`), until it is scrolled into view and focused. */
   readonly arrivalTab = signal<Tab | null>(null);
   loading = signal(false);
+  /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
+  readonly requestsLoadFailed = signal(false);
+  /** Only the latest read's answer is applied; an older one landing late changes nothing. */
+  private requestsRequest = 0;
+  /** The status filter the requests / units on screen answer; a failed read of another drops them. */
+  private requestsView: string | null = null;
+  private unitsView: string | null = null;
+  readonly unitsLoadFailed = signal(false);
 
   requests = signal<TransfusionRequestResponse[]>([]);
   requestStatusFilter = signal<TransfusionRequestStatus | ''>('');
@@ -512,21 +522,32 @@ export class TransfusionComponent implements OnInit {
   /* ── Requests ── */
 
   loadRequests(): void {
+    const request = ++this.requestsRequest;
     this.loading.set(true);
     const filter = this.requestStatusFilter();
     this.transfusion
       .listRequests(filter || undefined)
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.loading.set(false)),
+        finalize(() => {
+          if (request === this.requestsRequest) this.loading.set(false);
+        }),
       )
       .subscribe({
         next: (list) => {
+          if (request !== this.requestsRequest) return;
           this.requests.set(list ?? []);
+          this.requestsView = filter;
           this.requestsLoaded.set(true);
+          this.requestsLoadFailed.set(false);
           this.loading.set(false);
         },
         error: () => {
+          if (request !== this.requestsRequest) return;
+          // QA r117: the requests of the same filter stay, marked as possibly out of date; those
+          // of another filter go.
+          if (filter !== this.requestsView) this.requests.set([]);
+          this.requestsLoadFailed.set(true);
           this.toast.error(this.translate.instant('TRANSFUSION.LOAD_ERROR'));
           this.loading.set(false);
         },
@@ -535,6 +556,12 @@ export class TransfusionComponent implements OnInit {
 
   onRequestStatusFilter(status: string): void {
     this.requestStatusFilter.set(status as TransfusionRequestStatus | '');
+    // Review of #1822: rows a failed refresh kept belong to the filter before; they are not shown
+    // under the new one while its read is on its way.
+    if (this.requestStatusFilter() !== this.requestsView) {
+      this.requests.set([]);
+      this.requestsLoadFailed.set(false);
+    }
     this.loadRequests();
   }
 
@@ -847,10 +874,16 @@ export class TransfusionComponent implements OnInit {
         next: (list) => {
           if (request !== this.unitRequest) return;
           this.units.set(list ?? []);
+          this.unitsView = filter;
           this.unitsLoaded.set(true);
+          this.unitsLoadFailed.set(false);
         },
         error: () => {
           if (request !== this.unitRequest) return;
+          // QA r117: the units of the same filter stay, marked as possibly out of date; those of
+          // another filter go.
+          if (filter !== this.unitsView) this.units.set([]);
+          this.unitsLoadFailed.set(true);
           this.toast.error(this.translate.instant('TRANSFUSION.LOAD_ERROR'));
         },
       });
@@ -858,6 +891,10 @@ export class TransfusionComponent implements OnInit {
 
   onUnitStatusFilter(status: string): void {
     this.unitStatusFilter.set(status as BloodUnitStatus | '');
+    if (this.unitStatusFilter() !== this.unitsView) {
+      this.units.set([]);
+      this.unitsLoadFailed.set(false);
+    }
     this.loadUnits();
   }
 

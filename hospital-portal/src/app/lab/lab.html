@@ -110,11 +110,21 @@
     />
   </div>
 
-  @if (loading()) {
+  @if (loading() && !loadFailed()) {
     <div class="loading-state">
       <div class="spinner"></div>
       <p>{{ 'LAB.LOADING' | translate }}</p>
     </div>
+  }
+
+  @if (loadFailed()) {
+    <!-- QA r117: a failed read is not an empty work list. -->
+    <app-list-load-failed
+      data-testid="lab-orders-load-failed"
+      [stale]="orders().length > 0"
+      [retrying]="loading()"
+      (retry)="loadOrders()"
+    />
   }
 
   @if (!loading() && filtered().length > 0) {
@@ -292,8 +302,8 @@
     />
   }
 
-  @if (!loading() && filtered().length === 0) {
-    <div class="empty-state">
+  @if (!loading() && !(loadFailed() && orders().length === 0) && filtered().length === 0) {
+    <div class="empty-state" data-testid="lab-orders-empty">
       <span class="material-symbols-outlined empty-icon">science</span>
       <h3>{{ 'LAB.NO_RESULTS' | translate }}</h3>
       <p>

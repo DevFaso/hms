@@ -54,6 +54,106 @@ function mockResult(overrides: Record<string, unknown> = {}): Record<string, unk
 }
 
 describe('LabResultsComponent', () => {
+  describe('review of #1822: « Critiques (non confirmés) » has its own failure, loading and empty states', () => {
+    const critical = () =>
+      httpMock.expectOne((r) => r.url.endsWith('/critical/unacknowledged') && r.method === 'GET');
+    const down = { status: 504, statusText: 'Gateway Timeout' };
+    const shown = (id: string) =>
+      (fixture.nativeElement as HTMLElement).querySelector(`[data-testid="${id}"]`);
+    function openCriticalTab(): void {
+      fixture.detectChanges();
+      flushInit([]);
+      const context = TestBed.inject(RoleContextService);
+      spyOn(context, 'effectiveHospitalIdForRequest').and.returnValue('h-1');
+      spyOn(context, 'hasAnyActiveRole').and.returnValue(true);
+      component.setTab('critical');
+      fixture.detectChanges();
+    }
+
+    it('before the read answers it shows the loading state, never « no result »', () => {
+      openCriticalTab();
+      expect(shown('lab-results-loading')).not.toBeNull();
+      expect(shown('lab-results-empty')).toBeNull();
+      critical().flush([]);
+      fixture.detectChanges();
+      expect(shown('lab-results-loading')).toBeNull();
+      expect(shown('lab-results-empty')).not.toBeNull();
+      expect(shown('lab-results-load-failed')).toBeNull();
+    });
+
+    it('a failed read shows the failure, never « no result », and « Réessayer » reads the critical results again', () => {
+      openCriticalTab();
+      critical().flush('down', down);
+      fixture.detectChanges();
+      expect(component.criticalLoadFailed()).toBeTrue();
+      expect(shown('lab-results-load-failed')!.textContent).toContain('COMMON.LIST_LOAD_FAILED');
+      expect(shown('lab-results-empty')).toBeNull();
+
+      shown('lab-results-load-failed')!.querySelector('button')!.click();
+      fixture.detectChanges();
+      // The critical read, not the main list's.
+      httpMock.expectNone((r) => r.url === '/lab-results' && r.method === 'GET');
+      critical().flush([mockResult({ id: 'crit-1', severityFlag: 'CRITICAL' })]);
+      fixture.detectChanges();
+      expect(shown('lab-results-load-failed')).toBeNull();
+      expect(component.filtered().map((r) => r.id)).toEqual(['crit-1']);
+    });
+
+    it('a failed re-read keeps the critical rows, said to be possibly out of date', () => {
+      openCriticalTab();
+      critical().flush([mockResult({ id: 'crit-1', severityFlag: 'CRITICAL' })]);
+      component.loadCritical();
+      critical().flush('down', down);
+      fixture.detectChanges();
+      expect(component.filtered().map((r) => r.id)).toEqual(['crit-1']);
+      expect(shown('lab-results-load-failed')!.textContent).toContain('COMMON.LIST_STALE');
+    });
+
+    it('the other tabs keep the main list’s state: a critical failure is not theirs', () => {
+      openCriticalTab();
+      critical().flush('down', down);
+      component.setTab('all');
+      fixture.detectChanges();
+      expect(shown('lab-results-load-failed')).toBeNull();
+      expect(shown('lab-results-empty')).not.toBeNull();
+      // Back on the tab, its read is asked again.
+      component.setTab('critical');
+      critical().flush([]);
+    });
+
+    it('an older critical answer landing late changes nothing', () => {
+      openCriticalTab();
+      const older = critical();
+      component.loadCritical();
+      const newer = critical();
+      newer.flush('down', down);
+      older.flush([mockResult({ id: 'late', severityFlag: 'CRITICAL' })]);
+      fixture.detectChanges();
+      expect(component.criticalLoadFailed()).toBeTrue();
+      expect(component.criticalList()).toEqual([]);
+    });
+  });
+
+  it('QA r117: results that could not be read are not « no result »; « Réessayer » reads them again', () => {
+    const emptyPage = { data: { content: [], totalElements: 0, totalPages: 1, number: 0 } };
+    const results = () => httpMock.expectOne((r) => r.url === '/lab-results' && r.method === 'GET');
+    fixture.detectChanges();
+    results().flush('down', { status: 504, statusText: 'Gateway Timeout' });
+    httpMock.expectOne((r) => r.url === '/lab-orders' && r.method === 'GET').flush(emptyPage);
+    httpMock.expectOne((r) => r.url.includes('/assignments')).flush([]);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const shown = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+    expect(shown('lab-results-load-failed')).not.toBeNull();
+    expect(shown('lab-results-empty')).toBeNull();
+
+    shown('lab-results-load-failed')!.querySelector('button')!.click();
+    results().flush(emptyPage);
+    fixture.detectChanges();
+    expect(shown('lab-results-load-failed')).toBeNull();
+    expect(shown('lab-results-empty')).not.toBeNull();
+  });
+
   it('keeps critical severity visible while filter buttons announce their selected state', () => {
     fixture.detectChanges();
     flushInit([mockResult({ severityFlag: 'CRITICAL', released: false })]);

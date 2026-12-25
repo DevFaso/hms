@@ -4803,6 +4803,11 @@
         <sqlFile path="V777__r117_crossmatch_invalidation_bedside_vitals_qc_evaluable.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V778: the watch agents' data checks read the invoices written in the last days every 5 minutes. Additive. -->
+    <changeSet id="V778-invoice-updated-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V778__invoice_updated_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
     <!-- V779 (QA r117): a medicine's dispensing class (unclassified by default) and the paper prescription of a counter sale. Additive. -->
     <changeSet id="V779-medication-dispensing-class-and-paper-prescription" author="hms-team" runOnChange="false">
         <sqlFile path="V779__medication_dispensing_class_and_paper_prescription.sql" relativeToChangelogFile="true"

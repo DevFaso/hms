@@ -79,6 +79,7 @@ import { ListEscapeDirective } from '../shared/a11y/list-escape.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
 import { RevealOnShowDirective } from '../shared/a11y/reveal-on-show.directive';
+import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
 /** One recorded step of a lab order's timeline in the drawer. */
 export interface LabTimelineStep {
   key: string;
@@ -126,6 +127,7 @@ const CANCELLABLE_BY_LAB = new Set(['ORDERED', 'PENDING', 'COLLECTED', 'RECEIVED
   selector: 'app-lab',
   standalone: true,
   imports: [
+    ListLoadFailedComponent,
     RevealOnShowDirective,
     DateTimeFieldComponent,
     RangePagerComponent,
@@ -215,6 +217,8 @@ export class LabComponent implements OnInit {
   });
   searchTerm = '';
   loading = signal(true);
+  /** QA r117: the last read failed; said as such with a retry, never as an empty list. */
+  readonly loadFailed = signal(false);
   selectedOrder = signal<LabOrderResponse | null>(null);
 
   activeTab = signal<'all' | 'pending' | 'completed'>('all');
@@ -1368,10 +1372,13 @@ export class LabComponent implements OnInit {
         this.computeStats(list);
         // A reload after an action keeps the page the user is on (clamped to the new list).
         this.applyFilter(false);
+        this.loadFailed.set(false);
         this.loading.set(false);
         this.openLinkedOrder(list);
       },
       error: () => {
+        // QA r117: the orders on screen stay, marked as possibly out of date.
+        this.loadFailed.set(true);
         this.toast.error(this.translate.instant('LAB.TOAST.LOAD_FAILED'));
         this.loading.set(false);
       },

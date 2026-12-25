@@ -124,10 +124,21 @@
     </div>
   }
 
-  @if (loading()) {
+  @if (loadFailed()) {
+    <!-- QA r117: a failed read is not « no review »; over rows it says they may be out of date. -->
+    <app-list-load-failed
+      data-testid="mtm-load-failed"
+      [stale]="reviews().length > 0"
+      [retrying]="loading()"
+      (retry)="loadReviews()"
+    />
+  }
+  @if (loadFailed() && reviews().length === 0) {
+    <!-- Nothing else: the failure above is all there is to say. -->
+  } @else if (loading()) {
     <div class="loading-bar"></div>
   } @else if (reviews().length === 0) {
-    <div class="empty-state">
+    <div class="empty-state" data-testid="mtm-empty">
       <span class="material-symbols-outlined empty-icon">medication</span>
       <h3>{{ 'PHARMACY.MTM_EMPTY' | translate }}</h3>
     </div>
