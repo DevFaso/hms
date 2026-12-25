@@ -4073,8 +4073,13 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         boolean refusedThenGivenUp = Boolean.TRUE.equals(request.getCatalogPickGivenUp()) && !one.isControlled()
             && !com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(request.getMedicationName(), one)
             && !editedNameAgreesWith(request.getMedicationName(), one, named);
+        // A pick given up under a name that states another strength than the one item named: the item is
+        // linked as a name typed alone always was, whatever else the name adds (« LP 1 g », « 1 g IV »,
+        // « + codéine 1 g »), so the strength alert is raised on it.
+        boolean strengthAlertOwed = Boolean.TRUE.equals(request.getCatalogPickGivenUp()) && !writtenWithoutItem
+            && com.example.hms.service.pharmacy.ProductStrength.nameContradictsItem(request.getMedicationName(), one);
         if (!declinesLinkTo(request, one) && !keptWithoutItem && !refusedThenGivenUp
-                && !namedInAnotherForm(request.getMedicationName(), one, withoutItsItem)) {
+                && !namedInAnotherForm(request.getMedicationName(), one, withoutItsItem && !strengthAlertOwed)) {
             request.setMedicationCatalogItemId(one.getId());
             return one;
         }
@@ -4178,7 +4183,9 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         boolean strengthRead = stated == com.example.hms.service.pharmacy.ProductStrength.EditedName.SAME
             || stated == com.example.hms.service.pharmacy.ProductStrength.EditedName.CONTRADICTS;
         // Tenth review of #1819: every word of the name is accounted for by the pick, or it is refused in sight.
-        if (!com.example.hms.service.pharmacy.OrderedDrugIdentity.everyWordIsOfThePick(name, picked, strengthRead)) {
+        if (!com.example.hms.service.pharmacy.OrderedDrugIdentity.everyWordIsOfThePick(name, picked, strengthRead)
+                || strengthRead
+                    && com.example.hms.service.pharmacy.OrderedDrugIdentity.aUnitStandsOutsideTheStrength(name, picked)) {
             return false;
         }
         boolean agrees = switch (stated) {

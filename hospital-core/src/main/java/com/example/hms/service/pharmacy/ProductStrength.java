@@ -344,8 +344,10 @@ public final class ProductStrength {
         String lessPack = withoutItsPack(orderName);
         Value named = read(lessPack).value();
         Value ofItem = readItem(item).value();
+        boolean lentTheItemsUnit = false;
         if (named == null && ofItem != null) {
             named = amountsWrittenWithoutTheirUnit(lessPack, ofItem);
+            lentTheItemsUnit = named != null;
         }
         if (named == null || ofItem == null) {
             return new Compared(named, ofItem, NameRelation.UNKNOWN);
@@ -359,6 +361,12 @@ public final class ProductStrength {
             case UNKNOWN -> ofAnotherForm(inOrder, orderName, ofItem, item)
                 ? NameRelation.OTHER_FORM : NameRelation.UNKNOWN;
         };
+        // The item's unit is not lent to its own figures when the name writes a unit in quotation marks
+        // (« 20/120 'mcg' »): nothing says the strength is the item's. Only ever SAME made not compared: other
+        // figures stay the contradiction they are, and no alert is added.
+        if (lentTheItemsUnit && relation == NameRelation.SAME && A_QUOTED_UNIT.matcher(normalize(lessPack)).find()) {
+            relation = NameRelation.UNKNOWN;
+        }
         return new Compared(inOrder, ofItem, relation);
     }
 
@@ -374,11 +382,20 @@ public final class ProductStrength {
     /**
      * A unit or a measure written anywhere in a name. The amounts written without their unit are read in the
      * item's only when the name has none at all: « 20/120 (en mcg) », « 20/120 = mcg », « 20/120 – mL » state
-     * a unit of their own, however it is tied to the amounts, and nothing is lent to them.
+     * a unit of their own, however it is tied to the amounts, and nothing is lent to them. (A unit right
+     * before an apostrophe is not counted here; see {@link #A_QUOTED_UNIT}.)
      */
     private static final Pattern A_UNIT_SOMEWHERE = Pattern.compile(
         "%|(?<!\\p{L})(?:mg|g|mcg|" + MICRO + "|ug|ui|iu|meq|mmol|ml|cl|l|kg|mui|doses?|gouttes?|puffs?"
             + "|bouff\\p{L}{0,3}+)(?![\\p{L}'\u2019])", FLAGS);
+
+    /**
+     * A unit or a measure closed by a quotation mark, « 20/120 'mcg' », « ‘µg’ », « 'l' »: a unit of the
+     * name's own. Not the French elision, « l'adulte », where a letter follows the apostrophe.
+     */
+    private static final Pattern A_QUOTED_UNIT = Pattern.compile(
+        "(?<!\\p{L})(?:(?:mg|g|mcg|" + MICRO + "|ug|ui|iu|meq|mmol|ml|cl|kg|mui|doses?|gouttes?|puffs?"
+            + "|bouff\\p{L}{0,3}+)['\u2019]|l['\u2019](?!\\p{L}))", FLAGS);
 
     /**
      * Review of #1819: a combination named by its amounts alone, « Artéméther-luméfantrine 20/120 », as boxes
@@ -920,6 +937,29 @@ public final class ProductStrength {
             return Reading.UNREADABLE;
         }
         return Reading.of(new Value(java.util.List.copyOf(amounts), unit, per, perUnit));
+    }
+
+    /**
+     * The name less its pack and less the strength read in it (amounts, their units, what a concentration is
+     * per), for the words that remain: a unit left there is no part of the strength. The whole name less its
+     * pack when no amount with a unit is found.
+     */
+    static String withoutItsStrength(String orderName) {
+        String normalized = normalize(withoutItsPack(orderName));
+        Matcher m = AMOUNT.matcher(normalized);
+        if (!m.find()) {
+            return normalized;
+        }
+        int end = m.end();
+        Matcher further = FURTHER.matcher(normalized);
+        for (int more = 1; more < MAX_COMPONENTS && further.find(end); more++) {
+            end = further.end();
+        }
+        Matcher concentration = PER.matcher(normalized);
+        if (concentration.find(end)) {
+            end = concentration.end();
+        }
+        return normalized.substring(0, m.start()) + " " + normalized.substring(end);
     }
 
     /** NFKC, then every kind of space as one plain space. */
