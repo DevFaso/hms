@@ -278,6 +278,28 @@ describe('global design layer (QA r65)', () => {
       expect(doc.defaultView!.getComputedStyle(header).hyphens).toBe('auto');
     });
 
+    // QA r117 (RT-G defect 5, RT-H Low 5): the compact layout stopped one pixel short of the
+    // 1280 px laptop, whose lists get the same room; it now runs up to 1439 px.
+    it('keeps the compact desktop-fit layout at 1280 and 1366, and drops it at 1440', async () => {
+      for (const [width, compact] of [
+        [1280, true],
+        [1366, true],
+        [1440, false],
+      ] as const) {
+        const doc = await screen(width);
+        doc.body.innerHTML = SQUEEZED;
+        const view = doc.defaultView!;
+        const header = doc.querySelectorAll<HTMLElement>('thead th')[2];
+        const cell = doc.querySelector<HTMLElement>('tbody td')!;
+        expect(view.getComputedStyle(header).hyphens === 'auto')
+          .withContext(`header at ${width}`)
+          .toBe(compact);
+        expect(view.getComputedStyle(cell).paddingLeft === '6px')
+          .withContext(`cell padding at ${width}`)
+          .toBe(compact);
+      }
+    });
+
     // QA D4085 (r81): a tab bar that does not fit scrolls in place and keeps each tab whole.
     it('scrolls a tab bar that does not fit a phone, without squeezing or wrapping its tabs', async () => {
       const doc = await screen(390);

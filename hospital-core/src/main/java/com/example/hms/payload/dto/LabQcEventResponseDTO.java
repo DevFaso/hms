@@ -42,4 +42,12 @@ public class LabQcEventResponseDTO {
     private String westgardRule;
     /** True when {@link #westgardRule} is a rejection rule, false for the warning and for no rule. */
     private boolean rejectedByRule;
+    /**
+     * QA r117: false when no target was set for the test and level: the run could not be judged, it is neither
+     * accepted nor rejected ({@link #passed} is false) and it is not a conforming control for result release.
+     */
+    private boolean evaluable;
+    /** QA r117: the lot the target was set for, and whether the control's lot differs from it (a warning). */
+    private String targetLotNumber;
+    private boolean lotMismatch;
 }

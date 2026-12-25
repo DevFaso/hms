@@ -430,11 +430,12 @@ export class ClaimBatchDetailComponent {
     }
     const sure = await this.confirm.ask({
       titleKey: 'INSURER_CLAIMS.BATCH.SUBMIT_CONFIRM',
-      messageKey: batch.warningCount ? 'INSURER_CLAIMS.BATCH.SUBMIT_WARNINGS' : null,
+      messageKey: this.warningPoints().length ? 'INSURER_CLAIMS.BATCH.SUBMIT_WARNINGS' : null,
       params: {
         payer: batch.payerName ?? '',
         amount: formatCfa(batch.claimedTotal, 'XOF'),
-        count: batch.warningCount ?? 0,
+        // RT-E-02: the points listed, not the lines they are on.
+        count: this.warningPoints().length,
       },
       confirmKey: 'INSURER_CLAIMS.BATCH.SUBMIT',
     });

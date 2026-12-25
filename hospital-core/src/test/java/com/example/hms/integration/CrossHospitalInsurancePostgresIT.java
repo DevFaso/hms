@@ -353,6 +353,8 @@ class CrossHospitalInsurancePostgresIT extends CrossHospitalPostgresSupport {
         dto.put("dueDate", LocalDate.now().plusDays(30).toString());
         dto.put("totalAmount", CONSULTATION);
         dto.put("status", "SENT");
+        dto.put("seenState", json(mvc.perform(get("/billing-invoices/" + invoice).with(as(atB.get(StaffRole.BILLING))))
+            .andExpect(status().isOk()).andReturn()).path("state").asString());
         mvc.perform(put("/billing-invoices/" + invoice).with(as(atB.get(StaffRole.BILLING)))
                 .contentType(MediaType.APPLICATION_JSON).content(body(dto)))
             .andExpect(status().isOk());

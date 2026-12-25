@@ -41,6 +41,7 @@ import { PatientService, PatientResponse } from '../services/patient.service';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
+import { NEW_TARGET, injectLateAnswers } from './late-answers';
 import { labelledRefusalReason, refusalReason } from '../shared/refusal-reason';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import {
@@ -415,6 +416,42 @@ export class MaternityComponent implements OnInit {
       : this.worklists.filter((w) => w !== 'pending-review' && w !== 'specialist-referral'),
   );
 
+  /**
+   * Review of #1802: an answer that comes after another history or referral was opened, after another
+   * list was chosen, or after the page was left, writes and names nothing here (see {@link LateAnswers}).
+   */
+  private readonly late = injectLateAnswers({
+    // Review of #1809: a save sent from this page before it was left and opened again is read here.
+    key: () => (this.hospitalId ? `maternity-page:${this.hospitalId}` : null),
+    reread: () => {
+      if (this.canManageHistory) this.loadBoard();
+      if (this.referralsInitialized) this.rereadReferrals();
+    },
+  });
+  /** One per form: what it is open on, and what its fields hold (fourth review of #1809). */
+  readonly historyScope = this.late.form(
+    () =>
+      this.showHistoryModal()
+        ? (this.editingHistoryId() ?? `${NEW_TARGET}:${this.historyForm.patientId ?? ''}`)
+        : null,
+    () => this.historyForm,
+  );
+  private readonly referralScope = this.late.form(
+    () => (this.showReferralModal() ? `${NEW_TARGET}:${this.referralForm.patientId ?? ''}` : null),
+    () => this.referralForm,
+  );
+  /** The message box of the referral detail: each message is a new one of that thread. */
+  private readonly messageScope = this.late.form(
+    () => (this.viewedReferral() ? `${NEW_TARGET}:message:${this.viewedReferral()!.id}` : null),
+    () => this.messageDraft,
+  );
+  /** The referral detail and the action form opened in it (none: the detail's own buttons). */
+  readonly actionScope = this.late.form(
+    () =>
+      this.viewedReferral() ? `${this.viewedReferral()!.id}:${this.referralAction() ?? ''}` : null,
+    () => [this.referralActionText, this.referralActionUpdateCareTeam],
+  );
+
   ngOnInit(): void {
     this.hospitalId = this.roleContext.effectiveHospitalIdForRequest();
     if (!this.canManageHistory) {
@@ -459,8 +496,10 @@ export class MaternityComponent implements OnInit {
 
   private loadPatientNames(): void {
     if (!this.hospitalId) return;
+    const current = this.late.beginSharedRead('patientNames');
     this.patientService.list(this.hospitalId).subscribe({
       next: (patients) => {
+        if (!current()) return;
         this.patientNames.set(new Map((patients ?? []).map((p) => [p.id, personName(p)])));
       },
       error: () => {
@@ -517,7 +556,22 @@ export class MaternityComponent implements OnInit {
     if (refuseInvalidDates(this.hostEl.nativeElement)) return;
     this.worklist.set(w);
     this.boardPage.set(0);
+    this.forgetBoardRows();
     this.loadBoard(false);
+  }
+
+  /**
+   * Second review of #1809: the rows shown are those of what is chosen NOW. They are emptied the moment
+   * the choice changes (a patient, a filter, a worklist), before the request: a read that then fails
+   * leaves an empty table, never the earlier choice's rows and pages under the new one.
+   */
+  private forgetBoardRows(): void {
+    // The read still on its way was for the earlier choice.
+    this.late.dropRead('board');
+    this.historiesLoading.set(false);
+    this.histories.set([]);
+    this.boardTotalPages.set(0);
+    this.boardTotal.set(0);
   }
 
   boardPrev(): void {
@@ -579,12 +633,16 @@ export class MaternityComponent implements OnInit {
             : this.worklist() === 'psychosocial'
               ? this.maternityService.psychosocialConcerns(hospitalId, page)
               : this.maternityService.search(hospitalId, { page, size: 20 });
+    // The board of the worklist and page chosen last: an answer for an earlier choice is dropped.
+    const current = this.late.beginSharedRead('board');
     source.subscribe({
       next: (result) => {
+        if (!current()) return;
         this.applyBoardPage(result);
         this.historiesLoading.set(false);
       },
       error: () => {
+        if (!current()) return;
         this.toast.error(this.translate.instant('MATERNITY.BOARD_LOAD_ERROR'));
         this.historiesLoading.set(false);
       },
@@ -593,6 +651,10 @@ export class MaternityComponent implements OnInit {
 
   private applyBoardPage(result: PageResponse<MaternalHistoryResponse>): void {
     this.histories.set(result?.content ?? []);
+    // Review of #1809: the detail left open is the same record: a list read again brings it up to date.
+    this.viewedHistory.update(
+      (shown) => (result?.content ?? []).find((history) => history.id === shown?.id) ?? shown,
+    );
     this.boardTotalPages.set(result?.totalPages ?? 0);
     this.boardTotal.set(result?.totalElements ?? 0);
   }
@@ -615,12 +677,16 @@ export class MaternityComponent implements OnInit {
     this.historyVersions.set([]);
     this.historyVersionsLoading.set(true);
     this.historyVersionsError.set(false);
+    // The versions of the history opened last, never those of the one opened before it.
+    const current = this.late.beginSharedRead('historyVersions');
     this.maternityService.versionsForPatient(history.patientId).subscribe({
       next: (versions) => {
+        if (!current()) return;
         this.historyVersions.set(versions ?? []);
         this.historyVersionsLoading.set(false);
       },
       error: () => {
+        if (!current()) return;
         this.historyVersions.set([]);
         this.historyVersionsLoading.set(false);
         this.historyVersionsError.set(true);
@@ -633,40 +699,50 @@ export class MaternityComponent implements OnInit {
   }
 
   markReviewed(history: MaternalHistoryResponse): void {
-    this.reviewBusyId.set(history.id);
+    const settle = this.late.beginSave(this.rowBusy(history.id), null, () => this.loadBoard(false));
     this.maternityService.markReviewed(history.id).subscribe({
-      next: (updated) => {
-        this.toast.success(this.translate.instant('MATERNITY.MARKED_REVIEWED'));
-        this.reviewBusyId.set(null);
-        this.replaceHistory(updated);
-      },
-      error: (err: unknown) => {
-        this.toast.error(refusalReason(err) ?? this.translate.instant('MATERNITY.REVIEW_ERROR'));
-        this.reviewBusyId.set(null);
-      },
+      next: (updated) =>
+        settle(
+          'saved',
+          () => this.toast.success(this.translate.instant('MATERNITY.MARKED_REVIEWED')),
+          // The row is the board's, whatever form was opened or closed meanwhile.
+          () => this.replaceHistory(updated),
+        ),
+      error: (err: unknown) =>
+        settle('failed', () => {
+          this.toast.error(refusalReason(err) ?? this.translate.instant('MATERNITY.REVIEW_ERROR'));
+        }),
     });
   }
 
   calculateRisk(history: MaternalHistoryResponse): void {
-    this.reviewBusyId.set(history.id);
+    const settle = this.late.beginSave(this.rowBusy(history.id), null, () => this.loadBoard(false));
     this.maternityService.calculateRisk(history.id).subscribe({
-      next: (updated) => {
-        this.toast.success(this.translate.instant('MATERNITY.RISK_CALCULATED'));
-        this.reviewBusyId.set(null);
-        this.replaceHistory(updated);
-      },
-      error: (err: unknown) => {
-        this.toast.error(refusalReason(err) ?? this.translate.instant('MATERNITY.RISK_ERROR'));
-        this.reviewBusyId.set(null);
-      },
+      next: (updated) =>
+        settle(
+          'saved',
+          () => this.toast.success(this.translate.instant('MATERNITY.RISK_CALCULATED')),
+          () => this.replaceHistory(updated),
+        ),
+      error: (err: unknown) =>
+        settle('failed', () => {
+          this.toast.error(refusalReason(err) ?? this.translate.instant('MATERNITY.RISK_ERROR'));
+        }),
     });
+  }
+
+  /** The busy mark of one row of the board, as the flag a save holds and releases. */
+  private rowBusy(historyId: string): { set(busy: boolean): void } {
+    return { set: (busy) => this.reviewBusyId.set(busy ? historyId : null) };
   }
 
   private replaceHistory(updated: MaternalHistoryResponse): void {
     this.histories.update((list) => list.map((h) => (h.id === updated.id ? updated : h)));
-    if (this.viewedHistory()?.id === updated.id) {
-      this.viewedHistory.set(updated);
-    }
+    // Third review of #1809: a read of the board still on its way was asked before the save: its
+    // answer would put the row back as it was. It is asked again.
+    if (this.historiesLoading()) this.loadBoard(false);
+    // The detail stays open on the same history: its content is brought up to date, nothing opens.
+    this.viewedHistory.update((shown) => (shown?.id === updated.id ? updated : shown));
   }
 
   /* ── History create/edit ── */
@@ -694,9 +770,12 @@ export class MaternityComponent implements OnInit {
     this.historyForm = this.emptyHistoryForm();
     this.editingHistoryId.set(null);
     this.selectedPatient.set(null);
+    // No history is looked up for what is in the dialog now: a look-up still on its way is dropped.
+    this.late.dropRead('existingHistory');
     this.existingHistory.set(null);
     this.historyHeldElsewhere.set(false);
     this.showHistoryModal.set(true);
+    this.historyScope.opened();
   }
 
   openEditHistory(history: MaternalHistoryResponse): void {
@@ -721,6 +800,8 @@ export class MaternityComponent implements OnInit {
       specialistReferralReason: history.specialistReferralReason ?? '',
     };
     this.editingHistoryId.set(history.id);
+    // No history is looked up for what is in the dialog now: a look-up still on its way is dropped.
+    this.late.dropRead('existingHistory');
     this.existingHistory.set(null);
     this.historyHeldElsewhere.set(false);
     this.selectedPatient.set({
@@ -730,6 +811,7 @@ export class MaternityComponent implements OnInit {
       email: '',
     } as PatientResponse);
     this.showHistoryModal.set(true);
+    this.historyScope.opened();
   }
 
   closeHistoryModal(): void {
@@ -750,8 +832,12 @@ export class MaternityComponent implements OnInit {
   }
 
   onHistoryPatientPicked(p: PatientResponse | null): void {
+    // Review of #1809: another patient in the dialog is another history being written (the patient
+    // is part of what the form is open on): a save sent for the first one leaves this dialog alone.
     this.selectedPatient.set(p);
     this.historyForm.patientId = p?.id ?? '';
+    // No history is looked up for what is in the dialog now: a look-up still on its way is dropped.
+    this.late.dropRead('existingHistory');
     this.existingHistory.set(null);
     this.historyHeldElsewhere.set(false);
     if (p && !this.editingHistoryId()) {
@@ -768,10 +854,12 @@ export class MaternityComponent implements OnInit {
    * lookup that finds nothing readable (404) means it is held elsewhere too.
    */
   private lookUpExistingHistory(patientId: string, afterConflict = false): void {
+    const wanted = this.late.beginSharedRead('existingHistory');
     this.maternityService.currentForPatient(patientId).subscribe({
       next: (current) => {
-        // A late answer for a patient no longer picked is dropped.
-        if (this.historyForm.patientId !== patientId || this.editingHistoryId()) return;
+        // A late answer is dropped: for a patient no longer picked, or from an earlier look-up of her.
+        if (!wanted() || this.historyForm.patientId !== patientId || this.editingHistoryId())
+          return;
         if (current && current.hospitalId === this.hospitalId) {
           this.existingHistory.set(current);
           if (afterConflict) {
@@ -782,7 +870,8 @@ export class MaternityComponent implements OnInit {
         }
       },
       error: (err: unknown) => {
-        if (this.historyForm.patientId !== patientId || this.editingHistoryId()) return;
+        if (!wanted() || this.historyForm.patientId !== patientId || this.editingHistoryId())
+          return;
         if (afterConflict && (err as { status?: number } | null)?.status === 404) {
           this.markHistoryHeldElsewhere(true);
         } else if (afterConflict) {
@@ -810,6 +899,7 @@ export class MaternityComponent implements OnInit {
 
   submitHistory(): void {
     if (!this.hospitalId) return;
+    if (this.late.refuses(this.historyScope)) return;
     // QA D826: a history held by another facility cannot be written here.
     if (!this.editingHistoryId() && this.historyHeldElsewhere()) return;
     const form = this.historyForm;
@@ -849,36 +939,38 @@ export class MaternityComponent implements OnInit {
     refuseFields(this.hostEl.nativeElement, [], HISTORY_FIELD_IDS, '');
     form.hospitalId = this.hospitalId;
     form.recordedByStaffId = this.auth.getUserProfile()?.staffId ?? undefined;
-    this.historySaving.set(true);
+    const settle = this.late.beginSave(this.historySaving, this.historyScope, () =>
+      this.loadBoard(),
+    );
     const editingId = this.editingHistoryId();
     const op = editingId
       ? this.maternityService.update(editingId, withServerDateTimes(form, ['recordedDate']))
       : this.maternityService.create(withServerDateTimes(form, ['recordedDate']));
     op.subscribe({
-      next: () => {
-        this.toast.success(
-          this.translate.instant(
-            editingId ? 'MATERNITY.HISTORY_UPDATED' : 'MATERNITY.HISTORY_CREATED',
-          ),
-        );
-        this.historySaving.set(false);
-        this.closeHistoryModal();
-        this.loadBoard();
-      },
-      error: (err: unknown) => {
-        this.historySaving.set(false);
-        if (!editingId && (err as { status?: number } | null)?.status === 409) {
-          // QA D826: she already has a history (picked before the lookup
-          // answered, written meanwhile, or held by another facility): the
-          // lookup decides between "open it" and "held elsewhere", and says so.
-          this.lookUpExistingHistory(form.patientId, true);
-          return;
-        }
-        this.toast.error(
-          labelledRefusalReason(err, this.translate, HISTORY_LABELS) ??
-            this.translate.instant('MATERNITY.HISTORY_SAVE_ERROR'),
-        );
-      },
+      next: () =>
+        settle('saved', () => {
+          this.toast.success(
+            this.translate.instant(
+              editingId ? 'MATERNITY.HISTORY_UPDATED' : 'MATERNITY.HISTORY_CREATED',
+            ),
+          );
+          this.closeHistoryModal();
+          this.loadBoard();
+        }),
+      error: (err: unknown) =>
+        settle('failed', () => {
+          if (!editingId && (err as { status?: number } | null)?.status === 409) {
+            // QA D826: she already has a history (picked before the lookup
+            // answered, written meanwhile, or held by another facility): the
+            // lookup decides between "open it" and "held elsewhere", and says so.
+            this.lookUpExistingHistory(form.patientId, true);
+            return;
+          }
+          this.toast.error(
+            labelledRefusalReason(err, this.translate, HISTORY_LABELS) ??
+              this.translate.instant('MATERNITY.HISTORY_SAVE_ERROR'),
+          );
+        }),
     });
   }
 
@@ -887,23 +979,32 @@ export class MaternityComponent implements OnInit {
   setReferralMode(mode: ReferralListMode): void {
     this.referralMode.set(mode);
     this.referralPage.set(0);
-    if (mode === 'patient' && !this.referralPatient()) {
-      this.referrals.set([]);
-      this.referralTotalPages.set(0);
-      return;
-    }
+    // Second review of #1809: the rows of the mode left are not shown under the mode chosen, whether
+    // its read is on its way, fails, or is not asked for at all (no patient picked yet).
+    this.clearReferrals();
+    if (mode === 'patient' && !this.referralPatient()) return;
     this.loadReferrals();
   }
 
   onReferralPatientPicked(p: PatientResponse | null): void {
     this.referralPatient.set(p);
     this.referralPage.set(0);
-    if (p) {
-      this.loadReferrals();
-    } else {
-      this.referrals.set([]);
-      this.referralTotalPages.set(0);
-    }
+    // Second review of #1809: never one patient's referrals under another: emptied before the read,
+    // so a read that fails for the second leaves an empty table and no pages of the first.
+    this.clearReferrals();
+    if (p) this.loadReferrals();
+  }
+
+  /**
+   * Review of #1809: what the list was read for is no longer chosen (another patient, another mode,
+   * the patient cleared, none picked yet). The list is emptied AND the read still on its way for the
+   * earlier choice is dropped: its answer put the previous patient's referrals back in the table.
+   */
+  private clearReferrals(): void {
+    this.late.dropRead('referrals');
+    this.referrals.set([]);
+    this.referralTotalPages.set(0);
+    this.referralsLoading.set(false);
   }
 
   referralPrev(): void {
@@ -933,17 +1034,28 @@ export class MaternityComponent implements OnInit {
       source = this.referralService.assignedTo(userId, page);
     } else {
       const patient = this.referralPatient();
-      if (!patient) return;
+      if (!patient) {
+        this.clearReferrals();
+        return;
+      }
       source = this.referralService.byPatient(patient.id, page);
     }
     this.referralsLoading.set(true);
+    // The list of the mode, patient and page chosen last: an answer for an earlier choice is dropped.
+    const current = this.late.beginSharedRead('referrals');
     source.subscribe({
       next: (result) => {
+        if (!current()) return;
         this.referrals.set(result?.content ?? []);
+        // Review of #1809: the detail left open is the same record: a list read again brings it up to date.
+        this.viewedReferral.update(
+          (shown) => (result?.content ?? []).find((referral) => referral.id === shown?.id) ?? shown,
+        );
         this.referralTotalPages.set(result?.totalPages ?? 0);
         this.referralsLoading.set(false);
       },
       error: () => {
+        if (!current()) return;
         this.toast.error(this.translate.instant('MATERNITY.REFERRALS_LOAD_ERROR'));
         this.referralsLoading.set(false);
       },
@@ -951,9 +1063,14 @@ export class MaternityComponent implements OnInit {
   }
 
   loadSummary(): void {
+    const current = this.late.beginSharedRead('summary');
     this.referralService.summary().subscribe({
-      next: (summary) => this.summary.set(summary),
-      error: () => this.summary.set(null),
+      next: (summary) => {
+        if (current()) this.summary.set(summary);
+      },
+      error: () => {
+        if (current()) this.summary.set(null);
+      },
     });
   }
 
@@ -1019,6 +1136,7 @@ export class MaternityComponent implements OnInit {
     this.referralForm = this.emptyReferralForm();
     this.referralFormPatient.set(null);
     this.showReferralModal.set(true);
+    this.referralScope.opened();
   }
 
   closeReferralModal(): void {
@@ -1026,6 +1144,8 @@ export class MaternityComponent implements OnInit {
   }
 
   onReferralFormPatientPicked(p: PatientResponse | null): void {
+    // Review of #1809: another patient in the dialog is another referral being written: a save sent
+    // for the first one leaves this dialog alone.
     this.referralFormPatient.set(p);
     this.referralForm.patientId = p?.id ?? '';
   }
@@ -1052,22 +1172,30 @@ export class MaternityComponent implements OnInit {
     }
     form.hospitalId = this.hospitalId;
     form.referralReason = form.referralReason.trim();
-    this.referralSaving.set(true);
+    const settle = this.late.beginSave(this.referralSaving, this.referralScope, () =>
+      this.rereadReferrals(),
+    );
     this.referralService.create(form).subscribe({
-      next: () => {
-        this.toast.success(this.translate.instant('MATERNITY.REFERRAL_CREATED'));
-        this.referralSaving.set(false);
-        this.closeReferralModal();
-        this.loadSummary();
-        this.loadReferrals();
-      },
-      error: (err: unknown) => {
-        this.toast.error(
-          refusalReason(err) ?? this.translate.instant('MATERNITY.REFERRAL_SAVE_ERROR'),
-        );
-        this.referralSaving.set(false);
-      },
+      next: () =>
+        settle('saved', () => {
+          this.toast.success(this.translate.instant('MATERNITY.REFERRAL_CREATED'));
+          this.closeReferralModal();
+          this.rereadReferrals();
+        }),
+      error: (err: unknown) =>
+        settle('failed', () => {
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('MATERNITY.REFERRAL_SAVE_ERROR'),
+          );
+        }),
     });
+  }
+
+  clearReferralFilters(): void {
+    this.referralSearch.set('');
+    this.referralStatus.set('');
+    this.referralUrgency.set('');
+    this.overdueOnly.set(false);
   }
 
   /* ── Referral detail + lifecycle ── */
@@ -1076,22 +1204,31 @@ export class MaternityComponent implements OnInit {
     this.viewedReferral.set(referral);
     this.messageDraft = '';
     this.loadMessages(referral.id);
+    this.messageScope.opened();
+    this.actionScope.opened();
   }
 
   closeReferral(): void {
     this.viewedReferral.set(null);
+    // No thread is shown: the one still being read is dropped.
+    this.late.dropRead('messages');
     this.messages.set([]);
+    this.messagesLoading.set(false);
     this.referralAction.set(null);
   }
 
   private loadMessages(referralId: string): void {
     this.messagesLoading.set(true);
+    // The thread of the referral opened last, never that of the one opened before it.
+    const current = this.late.beginSharedRead('messages');
     this.referralService.messages(referralId).subscribe({
       next: (messages) => {
+        if (!current()) return;
         this.messages.set(messages ?? []);
         this.messagesLoading.set(false);
       },
       error: () => {
+        if (!current()) return;
         this.messages.set([]);
         this.messagesLoading.set(false);
       },
@@ -1102,19 +1239,35 @@ export class MaternityComponent implements OnInit {
     const referral = this.viewedReferral();
     const body = this.messageDraft.trim();
     if (!referral || !body) return;
-    this.messageSending.set(true);
+    // A message sent on one referral is never added to the thread, nor empties the draft, of the
+    // referral opened since.
+    // Another referral opened since: nothing of it is touched; this one opened again later reads
+    // its thread.
+    const settle = this.late.beginSave(this.messageSending, this.messageScope, () => {
+      if (this.viewedReferral()?.id === referral.id) this.loadMessages(referral.id);
+    });
     this.referralService.postMessage(referral.id, body).subscribe({
-      next: (message) => {
-        this.messages.update((list) => [...list, message]);
-        this.messageDraft = '';
-        this.messageSending.set(false);
-      },
-      error: (err: unknown) => {
-        this.toast.error(
-          refusalReason(err) ?? this.translate.instant('MATERNITY.MESSAGE_SEND_ERROR'),
-        );
-        this.messageSending.set(false);
-      },
+      next: (message) =>
+        settle('saved', () => {
+          // Third review of #1809: the thread still being read was asked before the message was
+          // sent: its answer replaced the thread and the message was gone, as if never sent. The
+          // thread is then read again; otherwise the message joins what is shown.
+          if (this.messagesLoading()) this.loadMessages(referral.id);
+          else
+            this.messages.update((list) =>
+              // The thread read again since (the detail closed and opened) may hold it already.
+              list.some((m) => m.id === message.id) ? list : [...list, message],
+            );
+          // Second review of #1809: the box stays open to the keyboard while its message is sent.
+          // It is emptied only of the text that was sent, never of what was typed since.
+          if (this.messageDraft.trim() === body) this.messageDraft = '';
+        }),
+      error: (err: unknown) =>
+        settle('failed', () => {
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('MATERNITY.MESSAGE_SEND_ERROR'),
+          );
+        }),
     });
   }
 
@@ -1122,6 +1275,7 @@ export class MaternityComponent implements OnInit {
     this.referralAction.set(action);
     this.referralActionText = '';
     this.referralActionUpdateCareTeam = false;
+    this.actionScope.opened();
     // QA D1144 sibling: the keyboard goes to the reason the action asks for.
     focusWhenRendered(this.hostEl.nativeElement, '#referral-action-text');
   }
@@ -1138,10 +1292,18 @@ export class MaternityComponent implements OnInit {
   startReferral(): void {
     const referral = this.viewedReferral();
     if (!referral) return;
-    this.referralActionBusy.set(true);
+    if (this.late.refuses(this.actionScope)) return;
+    const settle = this.late.beginSave(this.referralActionBusy, this.actionScope, () =>
+      this.rereadReferrals(),
+    );
     this.referralService.start(referral.id).subscribe({
-      next: (updated) => this.afterReferralAction(updated, 'MATERNITY.REFERRAL_STARTED'),
-      error: (err: unknown) => this.referralActionError(err),
+      next: (updated) =>
+        settle(
+          'saved',
+          () => this.afterReferralAction('MATERNITY.REFERRAL_STARTED'),
+          () => this.referralChanged(updated),
+        ),
+      error: (err: unknown) => settle('failed', () => this.referralActionError(err)),
     });
   }
 
@@ -1150,7 +1312,10 @@ export class MaternityComponent implements OnInit {
     const action = this.referralAction();
     const text = this.referralActionText.trim();
     if (!referral || !action || !text) return;
-    this.referralActionBusy.set(true);
+    if (this.late.refuses(this.actionScope)) return;
+    const settle = this.late.beginSave(this.referralActionBusy, this.actionScope, () =>
+      this.rereadReferrals(),
+    );
     const op =
       action === 'acknowledge'
         ? this.referralService.acknowledge(referral.id, this.auth.getUserProfile()?.id ?? '', text)
@@ -1164,17 +1329,32 @@ export class MaternityComponent implements OnInit {
           ? 'MATERNITY.REFERRAL_COMPLETED'
           : 'MATERNITY.REFERRAL_CANCELLED';
     op.subscribe({
-      next: (updated) => this.afterReferralAction(updated, successKey),
-      error: (err: unknown) => this.referralActionError(err),
+      next: (updated) =>
+        settle(
+          'saved',
+          () => this.afterReferralAction(successKey),
+          () => this.referralChanged(updated),
+        ),
+      error: (err: unknown) => settle('failed', () => this.referralActionError(err)),
     });
   }
 
-  private afterReferralAction(updated: ObgynReferralResponse, successKey: string): void {
+  /** For the form the action was sent from: its result is said and it closes. */
+  private afterReferralAction(successKey: string): void {
     this.toast.success(this.translate.instant(successKey));
-    this.referralActionBusy.set(false);
-    this.referralAction.set(null);
-    this.viewedReferral.set(updated);
+    this.cancelReferralAction();
+  }
+
+  /**
+   * Review of #1809, for the referral itself: its row, and the detail if it is still the one open,
+   * show what the action made of it, whether the form of the action was dismissed meanwhile or not
+   * (a referral already started was still offered to start).
+   */
+  private referralChanged(updated: ObgynReferralResponse): void {
+    this.viewedReferral.update((shown) => (shown?.id === updated.id ? updated : shown));
     this.referrals.update((list) => list.map((r) => (r.id === updated.id ? updated : r)));
+    // A read of the list asked before the action would put the row back as it was: asked again.
+    if (this.referralsLoading()) this.loadReferrals();
     this.loadSummary();
   }
 
@@ -1183,6 +1363,11 @@ export class MaternityComponent implements OnInit {
     this.toast.error(
       refusalReason(err) ?? this.translate.instant('MATERNITY.REFERRAL_ACTION_ERROR'),
     );
-    this.referralActionBusy.set(false);
+  }
+
+  /** The referral list and its summary, read again after a change (or after one answered late). */
+  private rereadReferrals(): void {
+    this.loadSummary();
+    this.loadReferrals();
   }
 }

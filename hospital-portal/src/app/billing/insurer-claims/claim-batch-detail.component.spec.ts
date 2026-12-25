@@ -208,6 +208,21 @@ describe('ClaimBatchDetailComponent (QA D3983)', () => {
     expect(host().querySelector('[data-testid="rebilled-invoice-line-1"]')).toBeNull();
   });
 
+  it('RT-E-02: counts the points it lists, not the lines they are on', async () => {
+    const flagged = { ...draft.lines![0] };
+    render(['ROLE_CLAIMS_REVIEWER'], {
+      ...draft,
+      warningCount: 2,
+      lines: [flagged, { ...flagged, id: 'line-2', invoiceNumber: 'F-0008' }],
+    });
+
+    expect(host().querySelectorAll('[data-testid="claim-batch-warning-list"] li').length).toBe(1);
+    expect(fixture.componentInstance.warningPoints().length).toBe(1);
+    fixture.componentInstance.submittedOn.set('2026-12-02');
+    await fixture.componentInstance.submit();
+    expect(confirm.ask.calls.mostRecent().args[0].params?.['count']).toBe(1);
+  });
+
   it('a draft shows what to check, the shares still free, and is sent only after a confirmation', async () => {
     render(['ROLE_CLAIMS_REVIEWER'], draft);
 
