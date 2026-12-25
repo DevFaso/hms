@@ -199,7 +199,7 @@
       "why": "r117 survey: a failed read can show the empty state here; not converted yet"
     },
     "src/app/maternity/labor-tab.ts::load-failure-not-empty::episodes": {
-      "count": 2,
+      "count": 1,
       "why": "r117 survey: a failed read can show the empty state here; not converted yet"
     },
     "src/app/maternity/maternity-stay.component.ts::load-failure-not-empty::beds": {
