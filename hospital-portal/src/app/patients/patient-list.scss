@@ -1,4 +1,5 @@
 @use '../shared/styles/page-common';
+@use '../shared/styles/desktop-fit';
 
 .patients-dashboard {
   max-width: none;
@@ -273,7 +274,7 @@ select {
   margin-bottom: 0;
 }
 .data-table {
-  min-width: 980px;
+  @include desktop-fit.scroll-floor(980px);
   thead th {
     position: sticky;
     top: 0;

@@ -343,6 +343,10 @@ class StaffRecordPerHospitalPostgresIT {
         java.util.Map<String, java.util.function.BiFunction<UUID, UUID, Long>> reads = new java.util.LinkedHashMap<>();
         reads.put("open visits", (id, at) -> (long) encounters.findByStaff_IdAndStatus(id, at,
             com.example.hms.enums.EncounterStatus.IN_PROGRESS).size());
+        // QA r117: several statuses in one read, by the same person-and-hospital rule; the visit once.
+        reads.put("open visits, several statuses in one read", (id, at) -> (long) encounters.findByStaff_IdAndStatusIn(id, at,
+            java.util.EnumSet.of(com.example.hms.enums.EncounterStatus.ARRIVED,
+                com.example.hms.enums.EncounterStatus.IN_PROGRESS)).size());
         reads.put("prescriptions to clarify", (id, at) -> prescriptions.countByStaff_IdAndStatus(id, at,
             com.example.hms.enums.PrescriptionStatus.PENDING_CLARIFICATION));
         reads.put("renewals counted", (id, at) -> refills.countByPrescription_Staff_IdAndStatus(id, at,

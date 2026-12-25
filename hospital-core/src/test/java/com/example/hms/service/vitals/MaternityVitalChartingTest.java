@@ -266,4 +266,33 @@ class MaternityVitalChartingTest {
         verify(judgement, times(2)).escalate(any(), org.mockito.ArgumentMatchers.isNull(), any(), any(), any(), any(),
             org.mockito.ArgumentMatchers.eq(new VitalSignJudgement.MaternityCover(true, false)));
     }
+
+    /** QA r117: the reading before a blood unit is started is judged and escalated in full, like a nurse-station set. */
+    @Test
+    void theVitalSignsBeforeABloodUnitAreChartedJudgedAndEscalated_andAStartWithNoneChartsNothing() {
+        com.example.hms.model.TransfusionAdministration start = com.example.hms.model.TransfusionAdministration.builder()
+            .patient(mother).hospital(hospital).startedAt(at)
+            .baselineTemperatureCelsius(new java.math.BigDecimal("39.4")).baselineHeartRateBpm(128)
+            .baselineSystolicBpMmHg(92).baselineDiastolicBpMmHg(58).baselineRespiratoryRateBpm(26)
+            .baselineSpo2Percent(91).build();
+        VitalSignJudgement.Judgement judged = mock(VitalSignJudgement.Judgement.class);
+        when(judgement.judge(any(PatientVitalSign.class))).thenReturn(judged);
+
+        PatientVitalSign vital = charting.chartTransfusionBaseline(start);
+
+        assertThat(vital.getSource()).isEqualTo(MaternityVitalCharting.SOURCE_TRANSFUSION_BASELINE);
+        assertThat(vital.getPatient()).isSameAs(mother);
+        assertThat(vital.getRecordedAt()).isEqualTo(at);
+        assertThat(vital.getTemperatureCelsius()).isEqualTo(39.4);
+        assertThat(vital.getHeartRateBpm()).isEqualTo(128);
+        assertThat(vital.getSystolicBpMmHg()).isEqualTo(92);
+        assertThat(vital.getDiastolicBpMmHg()).isEqualTo(58);
+        assertThat(vital.getRespiratoryRateBpm()).isEqualTo(26);
+        assertThat(vital.getSpo2Percent()).isEqualTo(91);
+        verify(judgement).escalate(vital, judged, mother.getId(), hospital.getId(), null, null);
+
+        assertThat(charting.chartTransfusionBaseline(com.example.hms.model.TransfusionAdministration.builder()
+            .patient(mother).hospital(hospital).startedAt(at).build())).isNull();
+        verify(repository, times(1)).save(any(PatientVitalSign.class));
+    }
 }

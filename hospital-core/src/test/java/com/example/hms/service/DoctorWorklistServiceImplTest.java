@@ -147,7 +147,7 @@ class DoctorWorklistServiceImplTest {
         when(longWait.getEncounterDate()).thenReturn(LocalDateTime.now().minusMinutes(45));
         Encounter shortWait = mock(Encounter.class);
         when(shortWait.getEncounterDate()).thenReturn(LocalDateTime.now().minusMinutes(10));
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
+        when(encounterRepository.findByStaff_IdAndStatusIn(eq(staffId), any(), eq(EncounterStatus.WAITING_FOR_CARE)))
                 .thenReturn(List.of(longWait, shortWait));
 
         // Pending consults
@@ -231,7 +231,7 @@ class DoctorWorklistServiceImplTest {
             assertEquals(2, strip.getCriticalLabsCount());
             assertEquals(2, strip.getActiveSafetyAlertsCount());
             assertEquals(1, strip.getUnsignedNotesCount());
-            verify(encounterRepository).findByStaff_IdAndStatus(recordElsewhere, hospitalId, EncounterStatus.IN_PROGRESS);
+            verify(encounterRepository).findByStaff_IdAndStatusIn(recordElsewhere, hospitalId, EncounterStatus.WAITING_FOR_CARE);
         } finally {
             com.example.hms.security.tenant.ActingScopeTestSupport.clear();
         }
@@ -261,8 +261,6 @@ class DoctorWorklistServiceImplTest {
         org.mockito.ArgumentCaptor<LocalDateTime> floor = org.mockito.ArgumentCaptor.forClass(LocalDateTime.class);
         when(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(eq(staffId), any(), floor.capture())).thenReturn(2L);
         when(labOrderRepository.countByOrderingStaff_IdAndStatusIn(eq(staffId), any(), any())).thenReturn(0L);
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
-                .thenReturn(Collections.emptyList());
         when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
@@ -298,8 +296,6 @@ class DoctorWorklistServiceImplTest {
                 org.mockito.ArgumentCaptor.forClass(java.util.Collection.class);
         when(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(eq(staffId), any(), any(LocalDateTime.class))).thenReturn(0L);
         when(labOrderRepository.countByOrderingStaff_IdAndStatusIn(eq(staffId), any(), statuses.capture())).thenReturn(4L);
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
-                .thenReturn(Collections.emptyList());
         when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenReturn(Collections.emptyList());
 
@@ -328,14 +324,84 @@ class DoctorWorklistServiceImplTest {
 
         when(labResultRepository.countUnacknowledgedCriticalForOrderingStaff(eq(staffId), any(), any(LocalDateTime.class))).thenReturn(0L);
         when(labOrderRepository.countByOrderingStaff_IdAndStatusIn(eq(staffId), any(), any())).thenReturn(0L);
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
-                .thenReturn(Collections.emptyList());
         when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))
                 .thenThrow(new RuntimeException("DB error"));
 
         CriticalStripDTO result = service.getCriticalStrip(userId);
 
         assertEquals(0, result.getPendingConsultsCount());
+    }
+
+    private static Encounter waitingSince(LocalDateTime arrival) {
+        Encounter visit = mock(Encounter.class);
+        lenient().when(visit.getArrivalTimestamp()).thenReturn(arrival);
+        return visit;
+    }
+
+    @Test
+    void getCriticalStrip_longWaitCountsThePatientsStillWaiting_notTheOnesBeingSeen_r117() {
+        UUID userId = UUID.randomUUID();
+        UUID staffId = UUID.randomUUID();
+        givenStaffFor(userId, stubStaff(staffId));
+        LocalDateTime now = LocalDateTime.now();
+        // The doctor's waiting visits (arrived, in triage, waiting for the doctor), in one read: 6 h, 45 min and a
+        // visit left open 7 days ago are long waits; 10 and 29 minutes are under the threshold.
+        // (Built before the stubbing: a mock stubbed inside another stubbing's arguments is an unfinished one.)
+        List<Encounter> waiting = List.of(waitingSince(now.minusHours(6)), waitingSince(now.minusMinutes(10)),
+                waitingSince(now.minusMinutes(45)), waitingSince(now.minusMinutes(29)), waitingSince(now.minusDays(7)));
+        List<Encounter> beingSeen = List.of(waitingSince(now.minusHours(3)));
+        when(encounterRepository.findByStaff_IdAndStatusIn(eq(staffId), any(), eq(EncounterStatus.WAITING_FOR_CARE)))
+                .thenReturn(waiting);
+        // Being seen: nobody is waiting for the doctor any more.
+        lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
+                .thenReturn(beingSeen);
+
+        CriticalStripDTO strip = service.getCriticalStrip(userId);
+
+        assertEquals(3, strip.getWaitingLongCount());
+        verify(encounterRepository, never()).findByStaff_IdAndStatus(any(), any(), any());
+    }
+
+    @Test
+    void getCriticalStrip_longWaitIsOneReadOfTheWaitingStatuses_soAVisitChangingStatusCountsOnce_r117() {
+        // Read status by status, a visit moved from ARRIVED to TRIAGE between two reads was met twice. One read of
+        // the three statuses meets each visit once; the per-status read is never used for this count.
+        UUID userId = UUID.randomUUID();
+        UUID staffId = UUID.randomUUID();
+        givenStaffFor(userId, stubStaff(staffId));
+        Encounter movedMeanwhile = waitingSince(LocalDateTime.now().minusHours(2));
+        List<Encounter> once = List.of(movedMeanwhile);
+        when(encounterRepository.findByStaff_IdAndStatusIn(eq(staffId), any(), eq(EncounterStatus.WAITING_FOR_CARE)))
+                .thenReturn(once);
+        // What the old shape read: the same visit under two statuses.
+        for (EncounterStatus status : EncounterStatus.WAITING_FOR_CARE) {
+            lenient().when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(status))).thenReturn(once);
+        }
+
+        assertEquals(1, service.getCriticalStrip(userId).getWaitingLongCount());
+        verify(encounterRepository, org.mockito.Mockito.times(1)).findByStaff_IdAndStatusIn(any(), any(), any());
+        verify(encounterRepository, never()).findByStaff_IdAndStatus(any(), any(), any());
+    }
+
+    @Test
+    void getCriticalStrip_longWaitIsReadAtTheWorkHospital_likeTheWorklistRows_r117() {
+        // Tenancy: the read names the person's record AND the hospital they work at (StaffRecords.work), the pair
+        // the worklist rows are read with; StaffRecordPerHospitalPostgresIT proves the query keeps to that hospital.
+        UUID userId = UUID.randomUUID();
+        UUID staffId = UUID.randomUUID();
+        UUID workHospital = UUID.randomUUID();
+        Staff staff = stubStaff(staffId);
+        com.example.hms.model.Hospital hospital = mock(com.example.hms.model.Hospital.class);
+        when(hospital.getId()).thenReturn(workHospital);
+        when(staff.getHospital()).thenReturn(hospital);
+        givenStaffFor(userId, staff);
+        List<Encounter> here = List.of(waitingSince(LocalDateTime.now().minusHours(2)));
+        when(encounterRepository.findByStaff_IdAndStatusIn(staffId, workHospital, EncounterStatus.WAITING_FOR_CARE))
+                .thenReturn(here);
+
+        assertEquals(1, service.getCriticalStrip(userId).getWaitingLongCount());
+        verify(encounterRepository).findByStaff_IdAndStatusIn(staffId, workHospital, EncounterStatus.WAITING_FOR_CARE);
+        verify(encounterRepository, org.mockito.Mockito.times(1)).findByStaff_IdAndStatusIn(any(), any(), any());
     }
 
     // ========== getWorklist() ==========
@@ -1165,7 +1231,7 @@ class DoctorWorklistServiceImplTest {
 
         Encounter nullDateEnc = mock(Encounter.class);
         when(nullDateEnc.getEncounterDate()).thenReturn(null);
-        when(encounterRepository.findByStaff_IdAndStatus(eq(staffId), any(), eq(EncounterStatus.IN_PROGRESS)))
+        when(encounterRepository.findByStaff_IdAndStatusIn(eq(staffId), any(), eq(EncounterStatus.WAITING_FOR_CARE)))
                 .thenReturn(List.of(nullDateEnc));
 
         when(consultationRepository.findByConsultant_IdAndStatusOrderByRequestedAtDesc(eq(staffId), any(), eq(ConsultationStatus.REQUESTED)))

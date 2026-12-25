@@ -178,8 +178,9 @@ public class MllpInboundAdtVisitProjectionServiceImpl
         // and nothing said the message had been wrong.
         if (TRIGGER_A01.equalsIgnoreCase(parsed.triggerEvent())
                 && com.example.hms.service.support.StayTimeRule.opensInFuture(parsed.admitDateTime())) {
-            log.warn("ADT visit-sync skipped — A01 admit time is in the future (patient={} hospital={} msgCtrlId={})",
-                patient.getId(), ctx.hospitalId, ctx.loggedControlId);
+            // Debt of #1802: the message is named by its control id; no patient id goes to the log.
+            log.warn("ADT visit-sync skipped — A01 admit time is in the future (visit={} hospital={} msgCtrlId={})",
+                ctx.visitNumber, ctx.hospitalId, ctx.loggedControlId);
             return VisitProjectionResult.SKIPPED_INVALID_TIME;
         }
 
@@ -461,8 +462,8 @@ public class MllpInboundAdtVisitProjectionServiceImpl
 
         if (!registrationRepository.isPatientRegisteredInHospitalFixed(
             ctx.patient.getId(), ctx.hospitalId)) {
-            log.warn("ADT auto-create skipped — patient {} not actively registered at hospital {} (cross-tenant gate)",
-                ctx.patient.getId(), ctx.hospitalId);
+            log.warn("ADT auto-create skipped — the patient is not actively registered at hospital {} (cross-tenant gate; visit={} msgCtrlId={})",
+                ctx.hospitalId, ctx.visitNumber, ctx.loggedControlId);
             return Optional.empty();
         }
 
@@ -497,8 +498,8 @@ public class MllpInboundAdtVisitProjectionServiceImpl
         // rule is no longer the database's, so this path must not race an admission at another hospital.
         if (com.example.hms.service.support.OpenStayRule.refusalUnderPatientLock(
                 patientRepository, admissionRepository, ctx.patient.getId(), ctx.hospitalId).isPresent()) {
-            log.warn("ADT auto-create skipped — patient {} already has an open admission at hospital {}",
-                ctx.patient.getId(), ctx.hospitalId);
+            log.warn("ADT auto-create skipped — the patient already has an open admission at hospital {} (visit={} msgCtrlId={})",
+                ctx.hospitalId, ctx.visitNumber, ctx.loggedControlId);
             return Optional.empty();
         }
         // QA R117 RT-F-02: an A01 dated in the future never reaches this point (projectVisit refuses it
@@ -515,9 +516,9 @@ public class MllpInboundAdtVisitProjectionServiceImpl
                 admission.getId(), null);
         }
 
-        log.info("ADT visit-sync auto-created admission={} visit={} sender={}/{} hospital={} patient={} provider={} msgCtrlId={}",
+        log.info("ADT visit-sync auto-created admission={} visit={} sender={}/{} hospital={} provider={} msgCtrlId={}",
             admission.getId(), ctx.visitNumber, ctx.app, ctx.fac, ctx.hospitalId,
-            ctx.patient.getId(), ac.provider().getId(), ctx.loggedControlId);
+            ac.provider().getId(), ctx.loggedControlId);
         return Optional.of(VisitProjectionResult.ADMISSION_AUTOCREATED);
     }
 
@@ -693,9 +694,9 @@ public class MllpInboundAdtVisitProjectionServiceImpl
         encounter = encounterRepository.save(encounter);
         emitEncounterAutoCreateAudit(encounter, ctx);
 
-        log.info("ADT A04 auto-created encounter={} visit={} sender={}/{} hospital={} patient={} staff={} msgCtrlId={}",
+        log.info("ADT A04 auto-created encounter={} visit={} sender={}/{} hospital={} staff={} msgCtrlId={}",
             encounter.getId(), ctx.visitNumber, ctx.app, ctx.fac, ctx.hospitalId,
-            ctx.patient.getId(), ac.provider().getId(), ctx.loggedControlId);
+            ac.provider().getId(), ctx.loggedControlId);
         return Optional.of(VisitProjectionResult.ENCOUNTER_AUTOCREATED);
     }
 
@@ -824,9 +825,9 @@ public class MllpInboundAdtVisitProjectionServiceImpl
         // conflict-resolution runbook for what to do with the warning
         // (typically: enable per-hospital auto-create OR provision an
         // Admission in-app and stamp external_visit_number manually).
-        log.warn("ADT visit-sync NO_MATCH — visit={} sender={}/{} hospital={} patient={} event={} (no existing Admission or Encounter; auto-create either off or gates failed)",
+        log.warn("ADT visit-sync NO_MATCH — visit={} sender={}/{} hospital={} event={} msgCtrlId={} (no existing Admission or Encounter; auto-create either off or gates failed)",
             ctx.visitNumber, ctx.app, ctx.fac, ctx.hospitalId,
-            ctx.patient.getId(), ctx.parsed.triggerEvent());
+            ctx.parsed.triggerEvent(), ctx.loggedControlId);
     }
 
     private static String trimToNull(String raw) {
