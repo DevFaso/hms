@@ -58,6 +58,16 @@ const INVOICES: BillingInvoiceResponse[] = [
     amountPaid: 100000,
     balanceDue: 25000,
   }),
+  // Review of #1824: a long name with amounts in millions.
+  invoice({
+    id: 'i4',
+    invoiceNumber: 'TNM-2026-000149',
+    patientFullName: 'Nabonswendé Ouédraogo-Compaoré',
+    status: 'PARTIALLY_PAID',
+    totalAmount: 1250000,
+    amountPaid: 250000,
+    balanceDue: 1000000,
+  }),
 ];
 
 /**

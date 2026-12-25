@@ -153,8 +153,11 @@ test('QA r117: the shared rule runs past the 1280 px laptop, and the portal-wide
 // its page had set to `nowrap`, pushed the fourth and fifth button out of the cell, over
 // « Statut ». The cap and the wrap go together, in `desktop-fit.action-rows(n)`: a list opts in.
 // It is NOT a rule for every table: the prescriptions keep one line of icons on purpose (r94,
-// e2e/layout-overflow.spec.ts « prescription row actions fit their cell »), and fit by letting
-// their columns give way.
+// e2e/layout-overflow.spec.ts « prescription row actions fit their cell »).
+// Review of #1824 (owner's decision): a word of that list is never cut any more, so with real
+// medicine and people's names one line of six buttons covered « Statut » at 1280 px. On a
+// laptop only (a max-width query), the strip may be two ordered rows of three: a fixed grid of
+// three 32 px columns, never `flex-wrap: wrap`, whose last line would be ragged. Nothing else.
 test('QA r117: a cap on a row of buttons comes with the wrap, and no blanket rule undoes a one-line strip', () => {
   const shared = readFileSync(join(SRC, SHARED), 'utf8');
   assert.match(
@@ -167,6 +170,38 @@ test('QA r117: a cap on a row of buttons comes with the wrap, and no blanket rul
     readFileSync(join(SRC, 'app/prescriptions/prescriptions.scss'), 'utf8'),
   );
   assert.match(prescriptions, /\n\.action-group \{\s*flex-direction: row;\s*flex-wrap: nowrap;/);
+  // The one other layout of the strip: the grid, defined once and used under a max-width only.
+  assert.match(
+    prescriptions,
+    /@mixin rx-strip-grid \{\s*display: grid;\s*grid-template-columns: repeat\(3, 32px\);\s*gap: 2px;\s*\}/,
+  );
+  const uses = [
+    ...prescriptions.matchAll(
+      /\.action-group:not\(:has\(> \.btn-primary\)\) \{\s*@include rx-strip-grid;\s*\}/g,
+    ),
+  ];
+  assert.equal(uses.length, 2, 'the laptop strip, and the every-hospital view up to 1599 px');
+  assert.equal(
+    [...prescriptions.matchAll(/@include rx-strip-grid/g)].length,
+    uses.length,
+    'the grid is for the strip of buttons only',
+  );
+  for (const use of uses) {
+    const before = prescriptions.slice(0, use.index);
+    const query = before.slice(
+      Math.max(before.lastIndexOf('@include desktop-fit.compact'), before.lastIndexOf('@media')),
+    );
+    assert.match(
+      query,
+      /^(@include desktop-fit\.compact|@media \(max-width: desktop-fit\.\$snug-max\))/,
+    );
+  }
+  // No wrapping strip: `wrap` is for the inline confirmation alone.
+  const wraps = [...prescriptions.matchAll(/\.action-group[^{]*\{[^}]*flex-wrap:\s*wrap/g)];
+  assert.deepEqual(
+    wraps.map((wrap) => wrap[0].split('{')[0].trim()),
+    ['.action-group:has(> .btn-primary)'],
+  );
 });
 
 // CI of #1808: the invoice list fitted a 1024 laptop by 4 px on Windows and not in the Linux

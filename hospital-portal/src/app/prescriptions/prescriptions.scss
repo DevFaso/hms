@@ -674,14 +674,23 @@ td:has(> .action-group) {
   justify-content: center;
 }
 
-/* QA r117 RT-H Low 5: the row's actions stay one line of icons (r94), up to six buttons on a
-   signed order of one's own; every other column gives way beside it (`desktop-fit.absorb`),
-   wrapping at its spaces. QA r117 (dev, 1440 px): « Paracétamo / l 500 mg ». A medicine's
-   name, like every word of the list, is never cut to make room; a number keeps its unit
-   (shared/pipes/medicine-wrap.pipe.ts). So the list is at least as wide as its longest words:
-   872 px at the width of the page's font, which fits from 1280 px (897 px) up. On a 1024
-   laptop (712 px) the list scrolls under its pinned column, its words whole; in a much wider
-   font it does so up to 1366 px. Guarded by prescriptions-list-layout.spec.ts. */
+/* QA r117 RT-H Low 5, then the review of #1824 (owner's decision). A medicine's name, like
+   every word of the list, is never cut to make room (QA r117, dev: « Paracétamo / l 500 mg »),
+   and a number keeps its unit (shared/pipes/medicine-wrap.pipe.ts). So the list is at least as
+   wide as its longest words, and with real names (« Sulfaméthoxazole/triméthoprime 800 mg/160 mg
+   comprimé », a long patient with a long prescriber) one line of six buttons put « Statut »
+   under the pinned column at 1280 px. On a laptop, from 1024 to 1439 px, the strip is therefore
+   two ordered rows of three buttons: a fixed grid, never a ragged wrap. From 1440 px, and under
+   1024 px, it stays one line (r94). The inline confirmation keeps its own layout.
+   Measured in the page's font with those rows: 852 px of the 897 a 1280 px screen leaves, and
+   994 of 1057 at 1440 px. On a 1024 laptop (712 px) the list still scrolls under its pinned
+   column, its words whole. Guarded by prescriptions-list-layout.spec.ts and
+   scripts/lib/desktop-fit.test.mjs. */
+@mixin rx-strip-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 32px);
+  gap: 2px;
+}
 @media (min-width: 1024px) {
   .pharmacy-workspace div.data-table > table {
     > thead > tr > th {
@@ -692,15 +701,51 @@ td:has(> .action-group) {
       @include desktop-fit.absorb(44px);
     }
   }
+  @include desktop-fit.compact {
+    .pharmacy-workspace div.data-table {
+      .action-group:not(:has(> .btn-primary)) {
+        @include rx-strip-grid;
+      }
+      // !important: the laptop inset of every table (styles.scss) is itself !important.
+      > table > thead > tr > th,
+      > table > tbody > tr > td {
+        padding-inline: 4px !important;
+      }
+    }
+  }
+  @media (max-width: desktop-fit.$snug-max) {
+    .pharmacy-workspace div.data-table > table {
+      > thead > tr > th {
+        letter-spacing: 0;
+      }
+      > tbody > tr > td > .status-badge {
+        padding-inline: 0.5rem;
+      }
+    }
+    // The platform's view of every hospital has one column more, « Établissement »: there the
+    // strip keeps its two rows up to 1599 px and the text is a size smaller (863 px, of 897 at
+    // 1280 px and of 1057 at 1440 px; on one line it needed 1108 of 1057).
+    .pharmacy-workspace div.data-table > table:has(> thead > tr > .col-hospital) {
+      .action-group:not(:has(> .btn-primary)) {
+        @include rx-strip-grid;
+      }
+      > thead > tr > th {
+        font-size: 0.75rem;
+      }
+      > tbody > tr > td {
+        font-size: 0.8125rem;
+      }
+    }
+  }
 }
 // QA r117: a medicine's name wraps at its spaces and is never cut, so at 1440 px, where the
-// compact insets stop, the nine columns and the strip of six buttons needed 1025 of 1057 px.
-// The cells sit closer there (desktop-fit.snug).
+// compact insets stop, the nine columns and the one-line strip of six buttons have the least
+// room. The cells sit as close there as on a laptop (desktop-fit.snug).
 @include desktop-fit.snug {
   .pharmacy-workspace div.data-table > table {
     thead th,
     tbody td {
-      padding-inline: 6px;
+      padding-inline: 4px;
     }
   }
 }

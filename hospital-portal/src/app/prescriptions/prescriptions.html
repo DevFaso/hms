@@ -189,7 +189,9 @@
         <thead>
           <tr>
             @if (isSuperAdmin() && globalView()) {
-              <th scope="col">{{ 'HOSPITAL_SCOPE.HOSPITAL_COLUMN' | translate }}</th>
+              <th scope="col" class="col-hospital">
+                {{ 'HOSPITAL_SCOPE.HOSPITAL_COLUMN' | translate }}
+              </th>
             }
             <th scope="col">{{ 'PATIENTS.PATIENT_NAME' | translate }}</th>
             <th scope="col">{{ 'PRESCRIPTIONS.MEDICATION' | translate }}</th>

@@ -8,9 +8,10 @@
   overflow: hidden;
 }
 
-// r117 (style budget: this sheet carries dashboard.scss, 50 kB allowed): what dashboard.scss
-// already says for these classes, with the same values, is not said again here (the layout of
+// r117 (style budget: this sheet carries dashboard.scss, 50 kB allowed): for the .card-* classes,
+// what dashboard.scss already says with the same values is not said again here (the layout of
 // .card-head and .card-title-group, the icon's size, the title's margin, the link's underline).
+// The .wl-* lines taken out with them were not such duplicates: they restated a browser default.
 .card-head {
   border-bottom: 1px solid #e2e8f0;
 }
@@ -349,6 +350,10 @@
   .wl-complaint,
   .wl-room {
     display: none;
+  }
+
+  .wl-row {
+    gap: 8px;
   }
 }
 

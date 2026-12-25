@@ -954,10 +954,12 @@ td.line-actions > .cell-box {
 /* QA r117 RT-H Low 5: at a desktop width every column of the invoice list gives way down to a
    floor (`desktop-fit.absorb`), wrapping at its spaces, so « Statut » stays clear of the pinned
    column. QA r117 (dev): a word is never cut to make room, so a column is at least as wide as
-   its longest word and the list's least width follows the font. At the width of the page's
-   font the list of one hospital fits every desktop width (679 of 712 px on a 1024 laptop);
-   with the « Établissement » column it fits from 1280 px and scrolls on a 1024 laptop. In a
-   much wider font it scrolls at 1024 and 1280 px too. Only the invoice number, one token, may
+   its longest word and the list's least width follows the font and the rows. Measured at the
+   width of the page's font, with a long patient name and amounts in millions: the list of one
+   hospital takes 674 of the 712 px a 1024 laptop leaves and 842 of 897 at 1280 px, so it fits
+   there with little to spare, and a longer name or a larger amount still scrolls it at
+   1024 px; with the « Établissement » column it fits from 1280 px and scrolls on a 1024
+   laptop (730 px). In a much wider font it scrolls at 1024 and 1280 px too. Only the invoice number, one token, may
    be cut (`absorb-token`). An amount keeps its figure and its unit whole; the unit may go under
    the figure. Guarded by billing-list-layout.spec.ts (each width, in two fonts). */
 @media (min-width: 1024px) {
@@ -999,12 +1001,25 @@ td.line-actions > .cell-box {
     }
   }
   @include desktop-fit.tight {
+    // Review of #1824: with a long patient name and amounts in millions the list of one hospital
+    // needed 717 of the 712 px a 1024 laptop leaves (more in the real font), and « Statut » was
+    // under the pinned column. There the cells sit closer (!important: the laptop inset of every
+    // table, in styles.scss, is itself !important), the headers are a size smaller without
+    // their letter spacing, and so is the patient's name.
+    .data-table > table > :is(thead, tbody) > tr > :is(th, td) {
+      padding-inline: 4px !important;
+    }
+    .data-table > table > thead > tr > th {
+      font-size: 0.6875rem;
+      letter-spacing: 0;
+    }
     .data-table > table > tbody > tr > td {
       &.invoice-num {
         min-width: 50px;
       }
       &.patient-cell {
         min-width: 58px;
+        font-size: 0.8125rem;
       }
       // QA r117: a size smaller, so that a day's words (never cut) leave « Statut » its room.
       &.date-cell {

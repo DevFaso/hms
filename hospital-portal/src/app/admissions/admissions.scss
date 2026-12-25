@@ -1010,8 +1010,8 @@ td:has(> .action-group) {
     /* The room comes from the data columns, never from the actions: each gives way down to a
        floor (`desktop-fit.absorb`), wrapping at its spaces. QA r117: a word is never cut to
        make room (« Modéré / e » at 1280 and 1366 px), so a column is at least as wide as its
-       longest word and the list's least width follows the font: 817 px of 897 at 1280 px and
-       678 of 706 on a 1024 laptop, at the width of the page's font. In a much wider font the
+       longest word and the list's least width follows the font: 785 px of 897 at 1280 px and
+       646 of 706 on a 1024 laptop, at the width of the page's font. In a much wider font the
        list scrolls under its pinned column on a 1024 laptop; it fits from 1280 px. */
     > table > thead > tr > th {
       white-space: normal;
@@ -1053,6 +1053,12 @@ td:has(> .action-group) {
     .list-panel .data-table .action-group {
       @include desktop-fit.action-rows(3);
       margin-left: auto;
+    }
+    // CI of #1824: in a much wider font on Linux the list needed 902 of the 897 px a 1280 px
+    // screen leaves. On a laptop the cells sit closer still (!important: the laptop inset of
+    // every table, in styles.scss, is itself !important).
+    .list-panel .data-table > table > :is(thead, tbody) > tr > :is(th, td) {
+      padding-inline: 4px !important;
     }
     .list-panel .data-table {
       td.patient-cell {
