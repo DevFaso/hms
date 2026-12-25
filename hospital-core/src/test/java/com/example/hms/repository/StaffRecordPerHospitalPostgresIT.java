@@ -416,6 +416,14 @@ class StaffRecordPerHospitalPostgresIT {
             java.util.Map.entry("priority", "ROUTINE"), java.util.Map.entry("primary_diagnosis_code", "R73"))));
         work.put(com.example.hms.model.EncounterTreatment.class, plant("clinical", "encounter_treatments",
             java.util.Map.of("encounter_id", visit, "staff_id", atB, "treatment_id", treatment)));
+        java.util.Map<String, Object> planned = java.util.Map.of("staff_id", atB, "hospital_id", hospitalA);
+        work.put(com.example.hms.model.StaffShift.class, plant("hospital", "staff_shifts", with(planned, "shift_date",
+            LocalDate.now(), "start_time", java.time.LocalTime.of(8, 0), "end_time", java.time.LocalTime.of(16, 0),
+            "shift_type", "MORNING", "status", "SCHEDULED")));
+        work.put(com.example.hms.model.StaffAvailability.class, plant("hospital", "staff_availability", with(planned,
+            "date", LocalDate.now(), "day_off", true)));
+        work.put(com.example.hms.model.StaffLeaveRequest.class, plant("hospital", "staff_leave_requests", with(planned,
+            "start_date", LocalDate.now(), "end_date", LocalDate.now(), "leave_type", "VACATION", "status", "PENDING")));
         return work;
     }
 
@@ -434,6 +442,22 @@ class StaffRecordPerHospitalPostgresIT {
             case com.example.hms.model.Appointment booking -> booking.setNotes("Relu");
             case LabOrder order -> order.setNotes("Relu");
             case com.example.hms.model.EncounterTreatment act -> act.setNotes("Relu");
+            case com.example.hms.model.StaffShift shift -> shift.setNotes("Relu");
+            case com.example.hms.model.StaffAvailability day -> day.setNote("Relu");
+            case com.example.hms.model.StaffLeaveRequest leave -> leave.setReason("Relu");
+            default -> throw new IllegalStateException(work.getClass().getName());
+        }
+    }
+
+    private static void moveTo(Object work, com.example.hms.model.Hospital hospital) {
+        switch (work) {
+            case com.example.hms.model.Encounter visit -> visit.setHospital(hospital);
+            case com.example.hms.model.Prescription order -> order.setHospital(hospital);
+            case com.example.hms.model.Appointment booking -> booking.setHospital(hospital);
+            case LabOrder order -> order.setHospital(hospital);
+            case com.example.hms.model.StaffShift shift -> shift.setHospital(hospital);
+            case com.example.hms.model.StaffAvailability day -> day.setHospital(hospital);
+            case com.example.hms.model.StaffLeaveRequest leave -> leave.setHospital(hospital);
             default -> throw new IllegalStateException(work.getClass().getName());
         }
     }
@@ -445,6 +469,9 @@ class StaffRecordPerHospitalPostgresIT {
             case com.example.hms.model.Appointment booking -> booking.setStaff(record);
             case LabOrder order -> order.setOrderingStaff(record);
             case com.example.hms.model.EncounterTreatment act -> act.setStaff(record);
+            case com.example.hms.model.StaffShift shift -> shift.setStaff(record);
+            case com.example.hms.model.StaffAvailability day -> day.setStaff(record);
+            case com.example.hms.model.StaffLeaveRequest leave -> leave.setStaff(record);
             default -> throw new IllegalStateException(work.getClass().getName());
         }
     }
@@ -453,6 +480,7 @@ class StaffRecordPerHospitalPostgresIT {
     @DisplayName("review of #1807: the work of a record since moved is still updated at its hospital; no other record of "
         + "another hospital is written on it")
     void theWorkOfAMovedRecordIsStillUpdated() {
+        UUID elsewhere = hospital();
         UUID stranger = record(account(), hospitalB, "LIC-X" + tag(UUID.randomUUID()), 1);
         TransactionTemplate transaction = new TransactionTemplate(transactions);
 
@@ -462,7 +490,9 @@ class StaffRecordPerHospitalPostgresIT {
                 change(work);
                 entities.flush();
                 entities.clear();
-                assertThat(entities.createQuery("SELECT w.notes FROM " + type.getSimpleName() + " w WHERE w.id = :id",
+                String words = type == com.example.hms.model.StaffAvailability.class ? "note"
+                    : type == com.example.hms.model.StaffLeaveRequest.class ? "reason" : "notes";
+                assertThat(entities.createQuery("SELECT w." + words + " FROM " + type.getSimpleName() + " w WHERE w.id = :id",
                     String.class).setParameter("id", id).getSingleResult()).as(type.getSimpleName()).isEqualTo("Relu");
             });
             assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
@@ -470,6 +500,13 @@ class StaffRecordPerHospitalPostgresIT {
                 entities.flush();
             })).as("%s given to a record of another hospital", type.getSimpleName())
                 .hasStackTraceContaining("IllegalStateException");
+            if (type != com.example.hms.model.EncounterTreatment.class) {
+                // The same record, but the row moved to a third hospital: that record never worked there.
+                assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+                    moveTo(entities.find(type, id), entities.find(com.example.hms.model.Hospital.class, elsewhere));
+                    entities.flush();
+                })).as("%s moved to another hospital", type.getSimpleName()).hasStackTraceContaining("IllegalStateException");
+            }
         });
     }
 
@@ -500,5 +537,70 @@ class StaffRecordPerHospitalPostgresIT {
             }
             assertThat(com.example.hms.service.support.StaffRecords.isTheirs(staff, null, atB)).isFalse();
         });
+    }
+
+    @Autowired private NotificationRepository notices;
+
+    private UUID notice(String username, UUID prescription) {
+        return notices.saveAndFlush(com.example.hms.model.Notification.builder().message("Délivré").type("PHARMACY_EVENT")
+            .recipientUsername(username).subjectId(prescription).createdAt(java.time.LocalDateTime.now()).build()).getId();
+    }
+
+    private java.util.List<UUID> shownAt(String username, UUID hospital) {
+        return shownTo(person, username, hospital);
+    }
+
+    private java.util.List<UUID> shownTo(UUID account, String username, UUID hospital) {
+        return notices.findUnreadPrescriptionNotices(username, account, "PHARMACY_EVENT", hospital).stream()
+            .map(com.example.hms.model.Notification::getId).toList();
+    }
+
+    @Test
+    @DisplayName("review of #1807: a pharmacy notice is shown at the hospital of its prescription, whatever record wrote it")
+    void aPharmacyNoticeIsOfItsPrescriptionsHospital() {
+        String username = users.findById(person).orElseThrow().getUsername();
+        UUID here = plant("clinical", "prescriptions", java.util.Map.of("staff_id", atB, "hospital_id", hospitalA));
+        UUID there = plant("clinical", "prescriptions", java.util.Map.of("staff_id", atB, "hospital_id", hospitalB));
+        UUID ofA = notice(username, here);
+        UUID ofB = notice(username, there);
+        notice(username, null);
+        notice("somebody-else", here);
+
+        assertThat(shownAt(username, hospitalA)).containsExactly(ofA);
+        assertThat(shownAt(username, hospitalB)).containsExactly(ofB);
+        assertThat(shownAt(username, hospital())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("review of #1820: a notice is its prescriber's: not of whoever has taken their login since, and one that "
+        + "names no prescription is in the bell alone")
+    void aPharmacyNoticeIsItsPrescribers() {
+        String username = users.findById(person).orElseThrow().getUsername();
+        UUID theirs = notice(username, plant("clinical", "prescriptions", java.util.Map.of("staff_id", atA, "hospital_id", hospitalA)));
+        notice(username, null);
+        UUID newcomer = account();
+        plant("clinical", "prescriptions", java.util.Map.of("staff_id", record(newcomer, hospitalA, "LIC-N" + tag(newcomer), 1),
+            "hospital_id", hospitalA));
+
+        assertThat(shownAt(username, hospitalA)).containsExactly(theirs);
+        assertThat(shownTo(newcomer, username, hospitalA)).as("the login is theirs now, the notice is not").isEmpty();
+    }
+
+    @Autowired private StaffShiftRepository shifts;
+
+    @Test
+    @DisplayName("review of #1820: the shifts a leave takes are those of its hospital, not of the one the record moved to")
+    void aLeaveOfTheHospitalLeftTakesNoShiftElsewhere() {
+        java.util.Map<UUID, UUID> shiftAt = new java.util.HashMap<>();
+        for (UUID at : java.util.List.of(hospitalA, hospitalB)) {
+            shiftAt.put(at, plant("hospital", "staff_shifts", java.util.Map.of("staff_id", atB, "hospital_id", at,
+                "shift_date", LocalDate.now(), "start_time", java.time.LocalTime.of(at.equals(hospitalA) ? 8 : 14, 0),
+                "end_time", java.time.LocalTime.of(at.equals(hospitalA) ? 12 : 18, 0), "shift_type", "MORNING",
+                "status", "SCHEDULED")));
+        }
+        for (UUID at : java.util.List.of(hospitalA, hospitalB)) {
+            assertThat(shifts.findActiveShiftsBetween(atB, at, LocalDate.now(), LocalDate.now()))
+                .extracting(com.example.hms.model.StaffShift::getId).containsExactly(shiftAt.get(at));
+        }
     }
 }

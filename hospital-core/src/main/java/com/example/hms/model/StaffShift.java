@@ -51,7 +51,7 @@ import java.util.Objects;
 @AllArgsConstructor
 @Builder
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
-public class StaffShift extends BaseEntity {
+public class StaffShift extends WorkOfStaff {
 
     @ManyToOne(optional = false, fetch = FetchType.LAZY)
     @JoinColumn(name = "staff_id", nullable = false,
@@ -123,8 +123,7 @@ public class StaffShift extends BaseEntity {
         if (endTime.equals(startTime)) {
             throw new IllegalStateException("Shift end time must differ from start time");
         }
-        if (staff != null && hospital != null && staff.getHospital() != null
-            && !Objects.equals(staff.getHospital().getId(), hospital.getId())) {
+        if (staff != null && hospital != null && staff.getHospital() != null && !doneByStaffOf(hospital)) {
             throw new IllegalStateException("Shift hospital must match staff hospital");
         }
         if (department != null && hospital != null && department.getHospital() != null
@@ -137,5 +136,15 @@ public class StaffShift extends BaseEntity {
         if (shiftType == null) {
             shiftType = StaffShiftType.FLEX;
         }
+    }
+
+    @Override
+    protected Staff whoDidIt() {
+        return staff;
+    }
+
+    @Override
+    protected BaseEntity whereItWasDone() {
+        return hospital;
     }
 }

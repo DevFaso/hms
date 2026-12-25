@@ -21,7 +21,6 @@ import lombok.EqualsAndHashCode;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.util.Objects;
 
 @Entity
 @Table(
@@ -42,7 +41,7 @@ import java.util.Objects;
 @AllArgsConstructor
 @Builder
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
-public class StaffAvailability extends BaseEntity {
+public class StaffAvailability extends WorkOfStaff {
 
     @NotNull
     @ManyToOne(optional = false, fetch = FetchType.LAZY)
@@ -79,8 +78,7 @@ public class StaffAvailability extends BaseEntity {
     @PreUpdate
     private void validate() {
         // Hospital integrity: availability must be for the staff's hospital
-        if (staff != null && staff.getHospital() != null
-                && !Objects.equals(staff.getHospital().getId(), hospital != null ? hospital.getId() : null)) {
+        if (staff != null && staff.getHospital() != null && !doneByStaffOf(hospital)) {
             throw new IllegalStateException("Availability hospital must match staff.hospital");
         }
         // Time rules
@@ -96,5 +94,15 @@ public class StaffAvailability extends BaseEntity {
                 throw new IllegalStateException("availableTo must differ from availableFrom");
             }
         }
+    }
+
+    @Override
+    protected Staff whoDidIt() {
+        return staff;
+    }
+
+    @Override
+    protected BaseEntity whereItWasDone() {
+        return hospital;
     }
 }
