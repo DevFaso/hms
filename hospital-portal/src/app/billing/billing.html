@@ -1271,7 +1271,7 @@
                 data-testid="adjustment-toggle"
                 [attr.aria-expanded]="showAdjustmentForm()"
                 [attr.aria-controls]="showAdjustmentForm() ? 'invoice-adjustment-form' : null"
-                (click)="showAdjustmentForm.set(!showAdjustmentForm())"
+                (click)="toggleAdjustmentForm(inv)"
               >
                 {{ 'BILLING.ADD_ADJUSTMENT' | translate }}
               </button>

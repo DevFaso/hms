@@ -339,10 +339,9 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         Integer quantityBefore = item.getQuantity();
         String quantityReason = item.isAddedByHand() || dto.getQuantity().equals(quantityBefore) ? null
             : requireReason(dto.getOverrideReason(), "billing.item.quantityReasonRequired");
-        // Kept in the journal. The line's own reason says why its PRICE is what it is, and the day report reads it so:
-        // it is only filled where the price is the price list's and nothing is said yet, never replaced.
-        if (quantityReason != null && item.getOverrideReason() == null
-                && item.getPriceSource() == InvoiceLinePriceSource.TARIFF) {
+        // Kept in the journal. A price set by hand keeps its own reason, which the day report reads; at the price
+        // list's price the line shows the latest quantity's.
+        if (quantityReason != null && item.getPriceSource() == InvoiceLinePriceSource.TARIFF) {
             item.setOverrideReason(quantityReason);
         }
 
