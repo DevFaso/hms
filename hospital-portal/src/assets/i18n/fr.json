@@ -19744,7 +19744,8 @@
   },
   "R118": {
     "ASSIGNMENT_NOT_LOADED": "Votre affectation dans cet hôpital n’est pas encore chargée. Elle est relue en ce moment : validez de nouveau dans un instant. Votre saisie est conservée. Si ce message persiste, vérifiez la connexion.",
-    "ASSIGNMENT_NEEDED_FOR_HOSPITAL": "Votre affectation dans cet hôpital n’a pas pu être lue : cette définition serait enregistrée pour tous les hôpitaux. Elle est relue en ce moment : validez de nouveau dans un instant. Votre saisie est conservée. Pour créer une définition pour tous les hôpitaux, quittez d’abord la vue de l’hôpital."
+    "ASSIGNMENT_NEEDED_FOR_HOSPITAL": "Votre affectation dans cet hôpital n’a pas pu être lue : cette définition serait enregistrée pour tous les hôpitaux. Elle est relue en ce moment : validez de nouveau dans un instant. Votre saisie est conservée. Pour créer une définition pour tous les hôpitaux, quittez d’abord la vue de l’hôpital.",
+    "NO_ASSIGNMENT_AT_HOSPITAL": "Vous n’avez pas d’affectation dans cet hôpital : cette définition serait enregistrée pour tous les hôpitaux. Pour créer une définition pour tous les hôpitaux, quittez d’abord la vue de l’hôpital. Votre saisie est conservée."
   },
   "TREATMENT_DURATION": {
     "HOUR_ONE": "{{count}} heure",

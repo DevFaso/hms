@@ -2,7 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { Observable, Subject, defer, of, throwError } from 'rxjs';
 
 import { Assignment, ProfileService } from '../../services/profile.service';
-import { ActingAssignmentService, pickActingAssignment } from './acting-assignment.service';
+import {
+  ActingAssignmentService,
+  pickActingAssignment,
+  pickAssignmentAtHospital,
+} from './acting-assignment.service';
 
 describe('ActingAssignmentService (R118 M-1)', () => {
   let reads: number;
@@ -168,5 +172,14 @@ describe('ActingAssignmentService (R118 M-1)', () => {
     );
     expect(pickActingAssignment([at('old', 'h1', false)], 'h1')).toBeNull();
     expect(pickActingAssignment(null, 'h1')).toBeNull();
+  });
+
+  it('review of #1838: for a write whose assignment decides the hospital, only one held there counts', () => {
+    const platform = { id: 'p', active: true };
+    const list = [platform, at('a', 'A'), at('b', 'B', false)];
+    expect(pickAssignmentAtHospital(list, 'A')?.id).toBe('a');
+    expect(pickAssignmentAtHospital(list, 'B')).toBeNull();
+    expect(pickAssignmentAtHospital(list, 'C')).toBeNull();
+    expect(pickAssignmentAtHospital([platform], null)?.id).toBe('p');
   });
 });

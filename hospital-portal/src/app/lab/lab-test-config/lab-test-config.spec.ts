@@ -569,6 +569,40 @@ describe('LabTestConfigComponent', () => {
       flushSearch();
     });
 
+    it('a platform administrator who holds no assignment at the hospital is told so, not to try again', () => {
+      scopedPlatformAdmin();
+      const toast = spyOn(TestBed.inject(ToastService), 'error');
+      fixture.detectChanges();
+      flushSearch();
+      // Only a platform assignment, tied to no hospital: the server refuses it for a definition.
+      assignmentReads().forEach((r) => r.flush([{ id: 'assign-platform', active: true }]));
+
+      fill();
+      component.submitDefForm();
+      expect(posts().length).toBe(0);
+      expect(toast).toHaveBeenCalledWith('R118.NO_ASSIGNMENT_AT_HOSPITAL');
+      expect(component.defForm.testCode).toBe('HGB');
+      // The answer was « none »: it is not read again at each submit.
+      expect(assignmentReads().length).toBe(0);
+    });
+
+    it('in the every-hospital view a platform administrator sends no assignment', () => {
+      const role = TestBed.inject(RoleContextService);
+      spyOn(role, 'isSuperAdmin').and.returnValue(true);
+      spyOn(role, 'effectiveHospitalIdForRequest').and.returnValue(null);
+      fixture.detectChanges();
+      flushSearch();
+      assignmentReads().forEach((r) => r.flush([{ id: 'assign-platform', active: true }]));
+
+      fill();
+      component.submitDefForm();
+      const sent = posts();
+      expect(sent.length).toBe(1);
+      expect(sent[0].request.body.assignmentId).toBeUndefined();
+      sent[0].flush({ data: mockDefinition({ id: 'def-new' }), success: true });
+      flushSearch();
+    });
+
     it('a form opened before the assignment arrived is sent with it', () => {
       scopedPlatformAdmin();
       fixture.detectChanges();

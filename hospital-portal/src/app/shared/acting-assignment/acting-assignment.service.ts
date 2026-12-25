@@ -25,22 +25,26 @@ export class ActingAssignmentService {
    * The id of the assignment to write with at `hospitalId`, or null when the caller holds none.
    * One read per subscription: subscribe again to read again.
    */
-  idFor(hospitalId: string | null | undefined): Observable<string | null> {
+  idFor(hospitalId: string | null | undefined, atHospitalOnly = false): Observable<string | null> {
+    const pick = atHospitalOnly ? pickAssignmentAtHospital : pickActingAssignment;
     return this.profile
       .getAssignments()
-      .pipe(map((assignments) => pickActingAssignment(assignments, hospitalId)?.id ?? null));
+      .pipe(map((assignments) => pick(assignments, hospitalId)?.id ?? null));
   }
 
   /**
    * A form's own reader, for the life of its component. Call from a field initializer (it stops
    * with the component). `hospitalId` is asked at each read; `onLoaded` runs when an id arrives,
-   * so a form already open takes it.
+   * so a form already open takes it. `atHospitalOnly` is for a write whose assignment decides the
+   * hospital of what is saved (the lab test catalogue): only an assignment AT the hospital counts,
+   * never a platform role's hospital-less one.
    */
   reader(
     hospitalId: () => string | null | undefined,
     onLoaded?: (id: string) => void,
+    atHospitalOnly = false,
   ): ActingAssignmentReader {
-    const reader = new ActingAssignmentReader(this, hospitalId, onLoaded);
+    const reader = new ActingAssignmentReader(this, hospitalId, onLoaded, atHospitalOnly);
     inject(DestroyRef).onDestroy(() => reader.stop());
     return reader;
   }
@@ -66,7 +70,13 @@ export class ActingAssignmentReader {
     private readonly service: ActingAssignmentService,
     private readonly hospitalId: () => string | null | undefined,
     private readonly onLoaded?: (id: string) => void,
+    private readonly atHospitalOnly = false,
   ) {}
+
+  /** A read has answered for the acting hospital: an empty id then means « holds none ». */
+  known(): boolean {
+    return this.answered && this.currentFor === this.acting();
+  }
 
   /**
    * The id for the acting hospital, or '' while it is not known. An id read for another hospital
@@ -93,7 +103,7 @@ export class ActingAssignmentReader {
     // A read asked for another hospital answers a question nobody asks any more.
     this.stop();
     this.pendingFor = hospital;
-    const read = this.service.idFor(hospital).subscribe({
+    const read = this.service.idFor(hospital, this.atHospitalOnly).subscribe({
       next: (id) => {
         this.pending = null;
         this.current = id ?? '';
@@ -146,4 +156,17 @@ export function pickActingAssignment(
     if (anywhere) return anywhere;
   }
   return active[0] ?? null;
+}
+
+/**
+ * The active assignment held AT the hospital and no other: for a write whose assignment decides
+ * where the record is saved. A hospital-less platform assignment is not one (the server refuses
+ * it for such a write). With no hospital, as `pickActingAssignment`.
+ */
+export function pickAssignmentAtHospital(
+  assignments: readonly Assignment[] | null | undefined,
+  hospitalId: string | null | undefined,
+): Assignment | null {
+  if (!hospitalId) return pickActingAssignment(assignments, hospitalId);
+  return (assignments ?? []).find((a) => a.active && a.hospitalId === hospitalId) ?? null;
 }

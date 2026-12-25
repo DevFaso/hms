@@ -19744,7 +19744,8 @@
   },
   "R118": {
     "ASSIGNMENT_NOT_LOADED": "Su asignación en este hospital aún no se ha cargado. Se está leyendo de nuevo: envíe otra vez en un momento. Lo que escribió se conserva. Si este mensaje persiste, compruebe la conexión.",
-    "ASSIGNMENT_NEEDED_FOR_HOSPITAL": "No se pudo leer su asignación en este hospital, por lo que esta definición se guardaría para todos los hospitales. Se está leyendo de nuevo: envíe otra vez en un momento. Lo que escribió se conserva. Para crear una definición para todos los hospitales, salga primero de la vista del hospital."
+    "ASSIGNMENT_NEEDED_FOR_HOSPITAL": "No se pudo leer su asignación en este hospital, por lo que esta definición se guardaría para todos los hospitales. Se está leyendo de nuevo: envíe otra vez en un momento. Lo que escribió se conserva. Para crear una definición para todos los hospitales, salga primero de la vista del hospital.",
+    "NO_ASSIGNMENT_AT_HOSPITAL": "No tiene ninguna asignación en este hospital, por lo que esta definición se guardaría para todos los hospitales. Para crear una definición para todos los hospitales, salga primero de la vista del hospital. Lo que escribió se conserva."
   },
   "TREATMENT_DURATION": {
     "HOUR_ONE": "{{count}} hora",

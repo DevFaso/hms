@@ -125,6 +125,7 @@ export class LabTestConfigComponent implements OnInit {
     (id) => {
       if (this.defForm && !this.defForm.assignmentId) this.defForm.assignmentId = id;
     },
+    true,
   );
 
   /**
@@ -134,12 +135,23 @@ export class LabTestConfigComponent implements OnInit {
    * The read is asked again and the form stays as typed.
    */
   private assignmentForSubmit(): boolean {
+    const platformAdmin = this.roleContext.isSuperAdmin();
+    if (platformAdmin && !this.roleContext.effectiveHospitalIdForRequest()) {
+      // Every-hospital view: a definition for every hospital names no assignment (the server
+      // refuses a hospital-less one).
+      this.defForm.assignmentId = undefined;
+      return true;
+    }
     const id = this.assignment.require();
     this.defForm.assignmentId = id || undefined;
-    const scopedPlatformAdmin =
-      this.roleContext.isSuperAdmin() && !!this.roleContext.effectiveHospitalIdForRequest();
-    if (id || this.editingDefCrud() || !scopedPlatformAdmin) return true;
-    this.toast.error(this.translate.instant('R118.ASSIGNMENT_NEEDED_FOR_HOSPITAL'));
+    if (id || this.editingDefCrud() || !platformAdmin) return true;
+    this.toast.error(
+      this.translate.instant(
+        this.assignment.known()
+          ? 'R118.NO_ASSIGNMENT_AT_HOSPITAL'
+          : 'R118.ASSIGNMENT_NEEDED_FOR_HOSPITAL',
+      ),
+    );
     return false;
   }
   private readonly roleContext = inject(RoleContextService);
