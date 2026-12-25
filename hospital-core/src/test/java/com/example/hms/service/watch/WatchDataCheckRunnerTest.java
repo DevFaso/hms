@@ -22,7 +22,8 @@ class WatchDataCheckRunnerTest {
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final MockEnvironment environment = new MockEnvironment();
     private final WatchDataCheckRunner runner = new WatchDataCheckRunner(
-        new WatchDataCheckProperties(Duration.ofMinutes(5), Duration.ofDays(14), Duration.ofMinutes(15)),
+        new WatchDataCheckProperties(Duration.ofMinutes(5), Duration.ofDays(14), Duration.ofMinutes(15),
+            Duration.ofHours(48)),
         Clock.fixed(Instant.parse("2026-12-24T10:00:00Z"), ZoneOffset.UTC), environment, transactions);
 
     @Test
