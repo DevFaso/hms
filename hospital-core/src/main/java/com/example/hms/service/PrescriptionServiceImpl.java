@@ -4151,11 +4151,14 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             List<com.example.hms.model.medication.MedicationCatalogItem> named) {
         boolean controlled = picked.isControlled() || named.stream()
             .anyMatch(com.example.hms.model.medication.MedicationCatalogItem::isControlled);
-        // Twelfth review of #1819, the rule for controlled medicines: a name edited after the pick that matches
-        // several items, one of them (or the pick) controlled, never keeps the pick. No comparison with the
-        // neighbours decides it (« sulfate » or a missing form made a neighbour look like another product): the
-        // exact item is asked for, as it always was.
-        if (controlled && named.size() > 1) {
+        boolean theOnlyOneNamed = named.size() == 1 && picked.getId() != null
+            && picked.getId().equals(named.get(0).getId());
+        // Twelfth and thirteenth reviews of #1819, the rule for controlled medicines: a controlled pick (or a
+        // pick beside a controlled item the name matches) is kept on an edited name only when it is THE ONE
+        // item the name matches, which is where a typed name has always linked that same item. No comparison
+        // with the neighbours decides it (« sulfate » or a missing form made a neighbour look like another
+        // product), nor a spelling the pick rule reads and the name match does not (« sulphate », « Morphin »).
+        if (controlled && !theOnlyOneNamed) {
             return false;
         }
         if (com.example.hms.service.pharmacy.OrderedDrugIdentity.contradicts(name, picked)
@@ -4171,8 +4174,6 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         if (!com.example.hms.service.pharmacy.OrderedDrugIdentity.everyWordIsOfThePick(name, picked, strengthRead)) {
             return false;
         }
-        boolean theOnlyOneNamed = named.size() == 1 && picked.getId() != null
-            && picked.getId().equals(named.get(0).getId());
         boolean agrees = switch (stated) {
             case SAME, CONTRADICTS -> true;
             case NOTHING_STATED -> !controlled || theOnlyOneNamed;

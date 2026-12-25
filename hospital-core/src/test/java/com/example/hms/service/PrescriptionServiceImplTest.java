@@ -9928,7 +9928,9 @@ class PrescriptionServiceImplTest {
         com.example.hms.model.medication.MedicationCatalogItem morphine = r117Link_itemOf("Morphine", "Comprimé", "10", "mg");
         morphine.setControlled(true);
         PrescriptionRequestDTO request = buildRequest();
-        request.setMedicationName("Morphina 10 mg");
+        // Thirteenth review of #1819: a name the name match reads as this item (« Morphina » is matched to no
+        // item, so the pick is refused on it: r117Link_aControlledPickIsNotKeptUnderANameThatMatchesNoItem).
+        request.setMedicationName("Morphine 10 mg Comprimé");
         request.setMedicationCode(null);
         request.setQuantity(java.math.BigDecimal.TEN);
         request.setCatalogPickGivenUp(true);
@@ -10294,6 +10296,47 @@ class PrescriptionServiceImplTest {
 
         assertThatThrownBy(() -> prescriptionService.createPrescription(request, Locale.ENGLISH))
             .isInstanceOf(BusinessException.class).hasMessageContaining("Several catalogue items match");
+        assertThat(request.getMedicationCatalogItemId()).isNull();
+        verify(prescriptionRepository, never()).save(any());
+    }
+
+    /**
+     * Thirteenth review of #1819: a controlled pick is kept only when it is the one item the name matches. A
+     * spelling the name match does not read as the pick's (« sulphate ») leaves only the plain neighbour
+     * matched; the LP pick is refused, not kept.
+     */
+    @ParameterizedTest(name = "controlled Morphine sulfate LP picked beside plain Morphine, typed over as \"{0}\": refused, not kept")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "Morphine sulphate 10 mg comprimé", "Morphine sulfat 10 mg comprimé", "Morphine sulfato 10 mg comprimé"})
+    void r117Link_aControlledPickIsNotKeptUnderASpellingTheNameMatchDoesNotRead(String name) {
+        com.example.hms.model.medication.MedicationCatalogItem lp = r117Link_itemOf("Morphine sulfate", "Comprimé LP", "10", "mg");
+        lp.setControlled(true);
+        com.example.hms.model.medication.MedicationCatalogItem plain = r117Link_itemOf("Morphine", "Comprimé", "10", "mg");
+        plain.setControlled(true);
+        PrescriptionRequestDTO request = r117Link_typed(name);
+        r117Link_withAQuantity(request);
+        r117Link_picked(request, lp);
+        catalogueHolds(lp, plain);
+
+        assertThatThrownBy(() -> prescriptionService.createPrescription(request, Locale.ENGLISH))
+            .isInstanceOf(BusinessException.class);
+        assertThat(request.getMedicationCatalogItemId()).isNull();
+        verify(prescriptionRepository, never()).save(any());
+    }
+
+    /** Nor when the name matches no item at all. */
+    @ParameterizedTest(name = "controlled Morphine LP picked, the only item, typed over as \"{0}\": refused on the pick")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"Morphin 10 mg comprimé", "Morfina 10 mg comprimé", "Morphina 10 mg"})
+    void r117Link_aControlledPickIsNotKeptUnderANameThatMatchesNoItem(String name) {
+        com.example.hms.model.medication.MedicationCatalogItem lp = r117Link_itemOf("Morphine", "Comprimé LP", "10", "mg");
+        lp.setControlled(true);
+        PrescriptionRequestDTO request = r117Link_typed(name);
+        r117Link_withAQuantity(request);
+        r117Link_picked(request, lp);
+        catalogueHolds(lp);
+
+        assertThatThrownBy(() -> prescriptionService.createPrescription(request, Locale.ENGLISH))
+            .isInstanceOf(BusinessException.class);
         assertThat(request.getMedicationCatalogItemId()).isNull();
         verify(prescriptionRepository, never()).save(any());
     }
