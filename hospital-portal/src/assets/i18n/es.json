@@ -6810,6 +6810,7 @@
       "TO_GIVE": "Para registrar esta dosis como administrada ahora, indique la concentración realmente administrada y el motivo. Se informa al prescriptor.",
       "GIVEN_LABEL": "Concentración realmente administrada (por ejemplo 500 mg)",
       "REASON_LABEL": "Motivo",
+      "READING": "Se está volviendo a leer la prescripción. Las dos concentraciones se muestran aquí antes de su respuesta.",
       "FLAG": "Concentración: nombre {{named}}, artículo {{item}}"
     },
     "WITNESS": {
@@ -17112,6 +17113,7 @@
     "REASON": "Indique el motivo.",
     "WITNESS": "Elija el testigo (un segundo profesional de este establecimiento).",
     "STRENGTH_GIVEN": "Indique la concentración realmente administrada como una cantidad y su unidad, por ejemplo 500 mg.",
+    "STRENGTH_PAIR": "Espere a que se muestren las dos concentraciones de la prescripción y, después, indique la concentración administrada y el motivo.",
     "STRENGTH_REASON": "Indique el motivo de la administración a pesar de la discrepancia (al menos 10 caracteres)."
   },
   "INLINE_FORM": {

@@ -1382,6 +1382,8 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
       strengthConflict: true,
       strengthInName: '1000 mg',
       strengthOfCatalogItem: '500 mg',
+      strengthInNameToken: '1000 mg',
+      strengthOfCatalogItemToken: '500 mg',
     };
     const checked: MarVerificationResponse = {
       marId: conflicting.id,
@@ -1400,6 +1402,8 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
         strengthConflict: !!task.strengthConflict,
         strengthInName: task.strengthInName,
         strengthOfCatalogItem: task.strengthOfCatalogItem,
+        strengthInNameToken: task.strengthInNameToken,
+        strengthOfCatalogItemToken: task.strengthOfCatalogItemToken,
       };
     }
 
@@ -1448,6 +1452,8 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
         status: 'GIVEN',
         strengthGiven: '500 mg',
         strengthConflictReason: 'Seuls des comprimés de 500 mg disponibles',
+        strengthSeenInName: '1000 mg',
+        strengthSeenOfCatalogItem: '500 mg',
       });
     });
 
@@ -1642,6 +1648,41 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
         });
       }
 
+      it('a refusal that comes back after another dose was opened leaves that dose as it is', () => {
+        open(withPair, checkedWithPair);
+        type('strength-conflict-given', '500 mg');
+        type('strength-conflict-reason', 'Seuls des comprimés de 500 mg disponibles');
+        const late = new Subject<NurseMedicationTask>();
+        nurseSpy.administerMedication.and.returnValue(late.asObservable());
+        component['administer']('GIVEN');
+
+        // The nurse opens another dose and begins its answer before the first one's refusal arrives.
+        const other: NurseMedicationTask = { ...withPair, id: 'task-other' };
+        component['selectTask'](other);
+        component['verification'].set({ ...checkedWithPair, marId: other.id });
+        fixture.detectChanges();
+        type('strength-conflict-given', '250 mg');
+        late.error(
+          new HttpErrorResponse({
+            status: 400,
+            error: {
+              fieldErrors: {
+                strengthSeenInName: 'Refus de la première dose.',
+                strengthConflictReason: 'Refus de la première dose.',
+              },
+            },
+          }),
+        );
+        fixture.detectChanges();
+
+        expect(component['activeTask']()?.id).toBe(other.id);
+        expect(component['strengthAnswer']()?.strengthGiven).toBe('250 mg');
+        expect(component['strengthChanged']()).toBeNull();
+        expect(component['strengthRefusal']()).toBeNull();
+        expect(root().querySelector('[data-testid="emar-strength-changed"]')).toBeNull();
+        expect(component['verification']()?.marId).toBe(other.id);
+      });
+
       it('the order states no conflict any more: the screen says so and asks nothing', () => {
         open(withPair, checkedWithPair);
         type('strength-conflict-given', '500 mg');
@@ -1679,16 +1720,12 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
       type('strength-conflict-given', '500 mg');
       type('strength-conflict-reason', 'Seuls des comprimés de 500 mg disponibles');
 
-      // Checked again: the block leaves with the check and comes back with the next one.
+      // Checked again, with another answer and then the first: the block being filled in stays, as
+      // it was shown, and so does what was typed.
       component['verification'].set({ ...checked, strengthConflict: false });
       fixture.detectChanges();
-      expect(root().querySelector('[data-testid="strength-conflict-warning"]')).toBeNull();
-      component['verification'].set({
-        ...checked,
-        strengthConflict: true,
-        strengthInName: '1000 mg',
-        strengthOfCatalogItem: '500 mg',
-      });
+      expect(root().querySelector('[data-testid="strength-conflict-warning"]')).not.toBeNull();
+      component['verification'].set(checkOf(conflicting));
       fixture.detectChanges();
 
       const given = root().querySelector(

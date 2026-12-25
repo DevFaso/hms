@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 
 import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
@@ -188,16 +188,23 @@ export function strengthConflictHeld(
 export function strengthConflictGap(
   subject: StrengthConflictSubject | null | undefined,
   answer: StrengthConflictAnswer | null,
-): 'STRENGTH_GIVEN' | 'STRENGTH_REASON' | null {
+): 'STRENGTH_PAIR' | 'STRENGTH_GIVEN' | 'STRENGTH_REASON' | null {
   if (!subject?.strengthConflict) return null;
+  // The answer is to a pair the nurse was shown when she began it. Without one there is nothing to
+  // answer yet (the order is being read again), and an answer that has none is never given one after.
+  const typed = !!answer && (answer.strengthGiven.trim() !== '' || answer.reason.trim() !== '');
+  if (typed ? !strengthConflictHeld(answer) : !strengthConflictShownBy(subject)) {
+    return 'STRENGTH_PAIR';
+  }
   if (!answer || !isOneStrength(answer.strengthGiven)) return 'STRENGTH_GIVEN';
   if ((answer.reason.match(/\S/gu) ?? []).length < REASON_MINIMUM) return 'STRENGTH_REASON';
   return null;
 }
 
 /**
- * The request fields of the answer, with the pair the nurse was shown (the one she began to answer,
- * else the one on the screen); none when the order has no conflict.
+ * The request fields of the answer, with the pair the nurse was shown when she began to answer;
+ * none when the order has no conflict. The pair is the answer's own and no other: one read since is
+ * never attached to an answer already typed.
  */
 export function strengthConflictFields(
   subject: StrengthConflictSubject | null | undefined,
@@ -209,7 +216,7 @@ export function strengthConflictFields(
   strengthSeenOfCatalogItem?: string;
 } {
   if (!subject?.strengthConflict || !answer) return {};
-  const shown = strengthConflictHeld(answer) ?? strengthConflictShownBy(subject);
+  const shown = strengthConflictHeld(answer);
   return {
     strengthGiven: answer.strengthGiven.trim(),
     strengthConflictReason: answer.reason.trim(),
@@ -259,6 +266,11 @@ export function strengthConflictFields(
         </p>
       }
       <p class="strength-conflict__body">{{ 'NURSE.STRENGTH_CONFLICT.TO_GIVE' | translate }}</p>
+      @if (!pairKnown()) {
+        <p class="strength-conflict__body" data-testid="strength-conflict-reading">
+          {{ 'NURSE.STRENGTH_CONFLICT.READING' | translate }}
+        </p>
+      }
       <label [for]="inputId() + '-given'">
         {{ 'NURSE.STRENGTH_CONFLICT.GIVEN_LABEL' | translate }} *
       </label>
@@ -272,6 +284,7 @@ export function strengthConflictFields(
         [id]="inputId() + '-given'"
         data-server-field="strengthGiven"
         data-testid="strength-conflict-given"
+        [disabled]="!pairKnown()"
         [value]="answer()?.strengthGiven ?? ''"
         (input)="setGiven($any($event.target).value)"
       />
@@ -288,6 +301,7 @@ export function strengthConflictFields(
         [id]="inputId() + '-reason'"
         data-server-field="strengthConflictReason"
         data-testid="strength-conflict-reason"
+        [disabled]="!pairKnown()"
         [value]="answer()?.reason ?? ''"
         (input)="setReason($any($event.target).value)"
       ></textarea>
@@ -348,17 +362,34 @@ export class StrengthConflictAckComponent {
     this.emit({ strengthGiven: this.answer()?.strengthGiven ?? '', reason: value });
   }
 
-  /** The answer with the pair it is to: the one of the answer already begun, else the one shown now. */
+  /** The pair this block shows, when it says which one it is. */
+  private readonly shownNow = computed(() =>
+    strengthConflictShownBy({
+      strengthConflict: true,
+      strengthInName: this.strengthInName(),
+      strengthOfCatalogItem: this.strengthOfCatalogItem(),
+      strengthInNameToken: this.strengthInNameToken(),
+      strengthOfCatalogItemToken: this.strengthOfCatalogItemToken(),
+    }),
+  );
+
+  /**
+   * Whether there is a pair to answer: the one of the answer already begun, or the one shown now.
+   * Until then (the order is being read again) nothing is typed: an answer is never begun before
+   * its pair is on the screen.
+   */
+  protected readonly pairKnown = computed(
+    () => !!strengthConflictHeld(this.answer()) || !!this.shownNow(),
+  );
+
+  /**
+   * The answer with the pair it is to: its own when it is already begun, the one shown now when it
+   * begins here. Text typed with no pair is never given one afterwards.
+   */
   private emit(answer: StrengthConflictAnswer): void {
-    const shown =
-      strengthConflictHeld(this.answer()) ??
-      strengthConflictShownBy({
-        strengthConflict: true,
-        strengthInName: this.strengthInName(),
-        strengthOfCatalogItem: this.strengthOfCatalogItem(),
-        strengthInNameToken: this.strengthInNameToken(),
-        strengthOfCatalogItemToken: this.strengthOfCatalogItemToken(),
-      });
+    const before = this.answer();
+    const begun = !!before && (before.strengthGiven.trim() !== '' || before.reason.trim() !== '');
+    const shown = begun ? strengthConflictHeld(before) : this.shownNow();
     this.answerChange.emit(shown ? { ...answer, shown } : answer);
   }
 }

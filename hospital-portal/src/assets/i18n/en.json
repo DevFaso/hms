@@ -6810,6 +6810,7 @@
       "TO_GIVE": "To record this dose as given now, state the strength actually given and the reason. The prescriber is told.",
       "GIVEN_LABEL": "Strength actually given (for example 500 mg)",
       "REASON_LABEL": "Reason",
+      "READING": "The order is being read again. Both strengths are shown here before you answer.",
       "FLAG": "Strength: name {{named}}, item {{item}}"
     },
     "WITNESS": {
@@ -17112,6 +17113,7 @@
     "REASON": "Give the reason.",
     "WITNESS": "Choose the witness (a second clinician of this hospital).",
     "STRENGTH_GIVEN": "State the strength actually given as an amount and its unit, for example 500 mg.",
+    "STRENGTH_PAIR": "Wait until both strengths of the order are shown, then state the strength given and the reason.",
     "STRENGTH_REASON": "Give the reason for giving the dose despite the strength conflict (at least 10 characters)."
   },
   "INLINE_FORM": {

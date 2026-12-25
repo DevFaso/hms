@@ -191,7 +191,13 @@ describe('strength conflict at the bedside', () => {
   });
 
   it('says what holds a given dose, in the order the server refuses it', () => {
-    const order = { strengthConflict: true };
+    const shown = {
+      strengthInName: '1000 mg',
+      strengthOfCatalogItem: '500 mg',
+      strengthInNameToken: '1000 mg',
+      strengthOfCatalogItemToken: '500 mg',
+    };
+    const order = { strengthConflict: true, ...shown };
     expect(strengthConflictGap({ strengthConflict: false }, null)).toBeNull();
     expect(strengthConflictGap(null, null)).toBeNull();
     // Owner decision 2026-12-24: a controlled medicine is asked the same, never held outright.
@@ -201,12 +207,12 @@ describe('strength conflict at the bedside', () => {
     expect(
       strengthConflictGap(
         { ...order, controlledSubstance: true },
-        { strengthGiven: '10 mg', reason: 'Une raison assez longue' },
+        { strengthGiven: '10 mg', reason: 'Une raison assez longue', shown },
       ),
     ).toBeNull();
     expect(strengthConflictGap(order, null)).toBe('STRENGTH_GIVEN');
     expect(
-      strengthConflictGap(order, { strengthGiven: '  ', reason: 'Une raison assez longue' }),
+      strengthConflictGap(order, { strengthGiven: '  ', reason: 'Une raison assez longue', shown }),
     ).toBe('STRENGTH_GIVEN');
     // A strength is an amount and its unit, as the server reads it: words alone are not one.
     for (const notAStrength of ['deux comprimés', '500', 'mg', 'Awa Fictive']) {
@@ -214,6 +220,7 @@ describe('strength conflict at the bedside', () => {
         strengthConflictGap(order, {
           strengthGiven: notAStrength,
           reason: 'Une raison assez longue',
+          shown,
         }),
       ).toBe('STRENGTH_GIVEN');
     }
@@ -221,15 +228,25 @@ describe('strength conflict at the bedside', () => {
       strengthConflictGap(order, {
         strengthGiven: '120 mg/5 mL',
         reason: 'Une raison assez longue',
+        shown,
       }),
     ).toBeNull();
     // Ten characters that are not spaces, as the server counts them.
-    expect(strengthConflictGap(order, { strengthGiven: '500 mg', reason: 'a b c d e' })).toBe(
-      'STRENGTH_REASON',
-    );
     expect(
-      strengthConflictGap(order, { strengthGiven: '500 mg', reason: 'abcde fghij' }),
+      strengthConflictGap(order, { strengthGiven: '500 mg', reason: 'a b c d e', shown }),
+    ).toBe('STRENGTH_REASON');
+    expect(
+      strengthConflictGap(order, { strengthGiven: '500 mg', reason: 'abcde fghij', shown }),
     ).toBeNull();
+    // No pair to answer yet (the order is being read again): nothing else is asked first.
+    expect(strengthConflictGap({ strengthConflict: true }, null)).toBe('STRENGTH_PAIR');
+    expect(
+      strengthConflictGap({ strengthConflict: true }, { strengthGiven: ' ', reason: '' }),
+    ).toBe('STRENGTH_PAIR');
+    // Text typed with no pair is never given the pair of the row afterwards.
+    expect(strengthConflictGap(order, { strengthGiven: '500 mg', reason: 'abcde fghij' })).toBe(
+      'STRENGTH_PAIR',
+    );
   });
 
   describe('the answer is to the pair the nurse was shown', () => {
@@ -275,6 +292,39 @@ describe('strength conflict at the bedside', () => {
       expect(answers.at(-1)?.shown?.strengthOfCatalogItemToken).toBe('250 mg');
     });
 
+    it('nothing is typed until the pair is on the screen, and text typed with none never gets one', () => {
+      const fixture = TestBed.createComponent(StrengthConflictAckComponent);
+      fixture.componentRef.setInput('inputId', 'dose-strength');
+      fixture.componentRef.setInput('serverMessage', 'Le nom indique 1000 mg, l’article 500 mg.');
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+      const given = host.querySelector<HTMLInputElement>('#dose-strength-given')!;
+      const reason = host.querySelector<HTMLTextAreaElement>('#dose-strength-reason')!;
+      const answers: StrengthConflictAnswer[] = [];
+      fixture.componentInstance.answerChange.subscribe((answer) => answers.push(answer));
+
+      // The conflict is known from the refusal only: the order is being read again.
+      expect(given.disabled).toBeTrue();
+      expect(reason.disabled).toBeTrue();
+      expect(host.querySelector('[data-testid="strength-conflict-reading"]')).not.toBeNull();
+
+      // The pair arrives: it is shown, and the answer begun now is to it.
+      for (const [name, value] of Object.entries(pair)) fixture.componentRef.setInput(name, value);
+      fixture.detectChanges();
+      expect(given.disabled).toBeFalse();
+      expect(host.querySelector('[data-testid="strength-conflict-reading"]')).toBeNull();
+      given.value = '500 mg';
+      given.dispatchEvent(new Event('input'));
+      expect(answers.at(-1)?.shown).toEqual(pair);
+
+      // An answer that has text and no pair keeps none, whatever is typed next.
+      fixture.componentRef.setInput('answer', { strengthGiven: '500 mg', reason: '' });
+      fixture.detectChanges();
+      reason.value = 'Rupture du dosage prescrit';
+      reason.dispatchEvent(new Event('input'));
+      expect(answers.at(-1)?.shown).toBeUndefined();
+    });
+
     it('an answer begun holds its pair; an empty one holds none', () => {
       expect(strengthConflictHeld({ strengthGiven: '5', reason: '', shown: pair })).toEqual(pair);
       expect(strengthConflictHeld({ strengthGiven: '', reason: 'x', shown: pair })).toEqual(pair);
@@ -291,10 +341,10 @@ describe('strength conflict at the bedside', () => {
       expect(strengthConflictShownBy({ strengthConflict: false, ...pair })).toBeNull();
     });
 
-    it('the pair is sent back with the answer: the one answered, else the one on the screen', () => {
+    it('the pair sent back is the one the answer was begun under, and no other', () => {
       const answer = { strengthGiven: '500 mg', reason: 'Rupture du dosage prescrit' };
       const row = { strengthConflict: true, ...pair };
-      expect(strengthConflictFields(row, answer)).toEqual({
+      expect(strengthConflictFields(row, { ...answer, shown: pair })).toEqual({
         strengthGiven: '500 mg',
         strengthConflictReason: 'Rupture du dosage prescrit',
         strengthSeenInName: '1000 mg',
@@ -305,7 +355,11 @@ describe('strength conflict at the bedside', () => {
       expect(
         strengthConflictFields(later, { ...answer, shown: pair }).strengthSeenOfCatalogItem,
       ).toBe('500 mg');
-      expect(strengthConflictFields(later, answer).strengthSeenOfCatalogItem).toBe('250 mg');
+      // An answer with no pair of its own is not given the row's: it is sent with none.
+      expect(strengthConflictFields(later, answer)).toEqual({
+        strengthGiven: '500 mg',
+        strengthConflictReason: 'Rupture du dosage prescrit',
+      });
     });
 
     it('reads the refusal of an order that changed, and no other refusal', () => {

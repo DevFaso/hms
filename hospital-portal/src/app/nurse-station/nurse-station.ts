@@ -1186,8 +1186,10 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         this.earlyDose.set(null);
         // The order's strengths conflict and the prompt did not ask (or asked less): the two fields are
         // shown at once, with the server's words; the toast says it too.
+        // Only for the prompt that was sent: another dose's prompt opened since keeps what was typed in it.
+        const stillOpen = this.reasonPrompt() === prompt;
         const strength = strengthConflictRefusal(err);
-        if (strength && prompt.action === 'GIVEN') {
+        if (strength && prompt.action === 'GIVEN' && stillOpen) {
           this.strengthRefusal.set({ taskId: prompt.taskId, message: strength });
           // The list is read again: the block then shows both strengths, and says which pair it is.
           this.loadFast$().subscribe();
@@ -1195,7 +1197,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         // The order changed since the prompt read it: the answer was to a pair it no longer states.
         // Nothing of it is kept; the prompt says so in the server's words and reads the order again.
         const changed = strengthChangedRefusal(err);
-        if (changed && prompt.action === 'GIVEN') {
+        if (changed && prompt.action === 'GIVEN' && stillOpen) {
           this.strengthAnswer.set(null);
           this.strengthRefusal.set(null);
           this.strengthChanged.set({ taskId: prompt.taskId, message: changed });

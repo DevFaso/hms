@@ -6810,6 +6810,7 @@
       "TO_GIVE": "Pour enregistrer cette dose comme administrée maintenant, indiquez le dosage réellement administré et le motif. Le prescripteur est informé.",
       "GIVEN_LABEL": "Dosage réellement administré (par exemple 500 mg)",
       "REASON_LABEL": "Motif",
+      "READING": "La prescription est en cours de relecture. Les deux dosages s’affichent ici avant votre réponse.",
       "FLAG": "Dosage : nom {{named}}, article {{item}}"
     },
     "WITNESS": {
@@ -17112,6 +17113,7 @@
     "REASON": "Indiquez le motif.",
     "WITNESS": "Choisissez le témoin (un second soignant de cet établissement).",
     "STRENGTH_GIVEN": "Indiquez le dosage réellement administré sous la forme d’une quantité et de son unité, par exemple 500 mg.",
+    "STRENGTH_PAIR": "Attendez que les deux dosages de la prescription soient affichés, puis indiquez le dosage administré et le motif.",
     "STRENGTH_REASON": "Indiquez le motif de l’administration malgré l’écart de dosage (au moins 10 caractères)."
   },
   "INLINE_FORM": {

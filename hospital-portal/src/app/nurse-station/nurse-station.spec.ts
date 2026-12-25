@@ -1830,6 +1830,14 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(component.reasonPrompt()).toBeNull();
     });
 
+    /** The two strengths of a conflict as a row gives them: as read, and as written for no reader. */
+    const shownPair = {
+      strengthInName: '1000 mg',
+      strengthOfCatalogItem: '500 mg',
+      strengthInNameToken: '1000 mg',
+      strengthOfCatalogItemToken: '500 mg',
+    };
+
     it('a strength conflict: Give waits for the strength given and the reason, and sends them', () => {
       nurseServiceSpy.administerMedication.and.returnValue(of({} as any));
       component.medications.set([
@@ -1837,8 +1845,7 @@ describe('NurseStationComponent — two-tier polling', () => {
           id: 'rx-para',
           medication: 'Paracétamol 1 g',
           strengthConflict: true,
-          strengthInName: '1000 mg',
-          strengthOfCatalogItem: '500 mg',
+          ...shownPair,
         } as any,
         { id: 'rx-plain', medication: 'Amoxicilline 500 mg' } as any,
       ]);
@@ -1851,7 +1858,7 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(nurseServiceSpy.administerMedication).not.toHaveBeenCalled();
       expect(toastSpy.error).toHaveBeenCalledWith('SUBMIT_GUARD.STRENGTH_GIVEN');
 
-      component.strengthAnswer.set({ strengthGiven: '500 mg', reason: 'court' });
+      component.strengthAnswer.set({ strengthGiven: '500 mg', reason: 'court', shown: shownPair });
       component.confirmHoldRefuse();
       expect(nurseServiceSpy.administerMedication).not.toHaveBeenCalled();
       expect(toastSpy.error).toHaveBeenCalledWith('SUBMIT_GUARD.STRENGTH_REASON');
@@ -1859,6 +1866,7 @@ describe('NurseStationComponent — two-tier polling', () => {
       component.strengthAnswer.set({
         strengthGiven: '500 mg',
         reason: 'Seuls des 500 mg disponibles',
+        shown: shownPair,
       });
       expect(component.confirmBlockReason()).toBeNull();
       component.confirmHoldRefuse();
@@ -1867,6 +1875,8 @@ describe('NurseStationComponent — two-tier polling', () => {
         overrideReason: 'Pas de scanner au chevet',
         strengthGiven: '500 mg',
         strengthConflictReason: 'Seuls des 500 mg disponibles',
+        strengthSeenInName: '1000 mg',
+        strengthSeenOfCatalogItem: '500 mg',
       });
 
       // What was typed is not carried to the next dose, and an order without the conflict asks nothing.
@@ -1946,6 +1956,44 @@ describe('NurseStationComponent — two-tier polling', () => {
         expect(fixture.nativeElement.querySelector('#mar-strength-given')).toBeNull();
       });
 
+      it('a refusal that comes back after another dose was opened leaves that dose as it is', () => {
+        const late = new Subject<never>();
+        nurseServiceSpy.administerMedication.and.returnValue(late.asObservable());
+        fixture.detectChanges();
+        spyOn(component, 'loadFast$').and.returnValue(of(undefined));
+        const other = { ...conflicting, id: 'rx-other', medication: 'Amoxicilline 1 g' };
+        component.medications.set([conflicting as any, other as any]);
+        component.administerMedication('rx-para');
+        component.reasonText.set('Pas de scanner au chevet');
+        fixture.detectChanges();
+        type('#mar-strength-given', '500 mg');
+        type('#mar-strength-reason', 'Seuls des 500 mg disponibles');
+        component.confirmHoldRefuse();
+
+        // The nurse opens another dose and begins its answer before the first one's refusal arrives.
+        component.cancelHoldRefuse();
+        component.administerMedication('rx-other');
+        fixture.detectChanges();
+        type('#mar-strength-given', '250 mg');
+        late.error({
+          status: 400,
+          error: {
+            fieldErrors: {
+              strengthSeenInName: 'Refus de la première dose.',
+              strengthConflictReason: 'Refus de la première dose.',
+            },
+          },
+        });
+        fixture.detectChanges();
+
+        expect(component.strengthAnswer()?.strengthGiven).toBe('250 mg');
+        expect(component.promptStrengthChanged()).toBeNull();
+        expect(component.promptStrengthRefusal()).toBeNull();
+        expect(
+          fixture.nativeElement.querySelector('[data-testid="give-prompt-strength-changed"]'),
+        ).toBeNull();
+      });
+
       it('the order changed since: the answer is dropped, the prompt says so and reads the list again', () => {
         nurseServiceSpy.administerMedication.and.returnValue(
           throwError(() => ({
@@ -2008,8 +2056,19 @@ describe('NurseStationComponent — two-tier polling', () => {
 
       expect(component.promptStrengthConflict()?.strengthConflict).toBeTrue();
       expect(component.promptStrengthRefusal()).toContain('1000 mg');
+      // Nothing is answered before the list read again has put both strengths on the screen.
+      expect(component.confirmBlockReason()).toContain('SUBMIT_GUARD.STRENGTH_PAIR');
+      component.medications.set([
+        {
+          id: 'rx-para',
+          medication: 'Paracétamol 1 g',
+          strengthConflict: true,
+          ...shownPair,
+        } as any,
+      ]);
       expect(component.confirmBlockReason()).toContain('SUBMIT_GUARD.STRENGTH_GIVEN');
       // Asked for this dose only, and forgotten when another prompt opens.
+      component.medications.set([{ id: 'rx-para', medication: 'Paracétamol 1 g' } as any]);
       component.administerMedication('rx-para');
       expect(component.promptStrengthConflict()).toBeNull();
     });
@@ -2052,7 +2111,11 @@ describe('NurseStationComponent — two-tier polling', () => {
       ]);
       component.administerMedication('rx-mor');
       component.reasonText.set('Pas de scanner au chevet');
-      component.strengthAnswer.set({ strengthGiven: '10 mg', reason: 'Une raison assez longue' });
+      component.strengthAnswer.set({
+        strengthGiven: '10 mg',
+        reason: 'Une raison assez longue',
+        shown: shownPair,
+      });
       fixture.detectChanges();
 
       expect(component.promptAwaitsPharmacist()).toBeTrue();
@@ -2101,6 +2164,7 @@ describe('NurseStationComponent — two-tier polling', () => {
           medication: 'Morphine 30 mg',
           strengthConflict: true,
           controlledSubstance: true,
+          ...shownPair,
         } as any,
       ]);
       component.administerMedication('rx-mor');
@@ -2111,7 +2175,11 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(nurseServiceSpy.administerMedication).not.toHaveBeenCalled();
       expect(toastSpy.error).toHaveBeenCalledWith('SUBMIT_GUARD.STRENGTH_GIVEN');
 
-      component.strengthAnswer.set({ strengthGiven: '10 mg', reason: 'Une raison assez longue' });
+      component.strengthAnswer.set({
+        strengthGiven: '10 mg',
+        reason: 'Une raison assez longue',
+        shown: shownPair,
+      });
       component.confirmHoldRefuse();
       expect(nurseServiceSpy.administerMedication).toHaveBeenCalledTimes(1);
       const sent = nurseServiceSpy.administerMedication.calls.mostRecent().args[1];

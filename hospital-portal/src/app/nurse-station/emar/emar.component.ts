@@ -694,8 +694,10 @@ export class EmarComponent implements OnInit, OnDestroy {
           if (this.closeOnOrderChange(err)) return;
           // The order's strengths conflict and the screen did not ask (or asked less): the two fields
           // are shown at once, with the server's words.
+          // Only for the dose that was sent: another dose opened since keeps what was typed under it.
+          const stillOpen = this.activeTask()?.id === taskId;
           const strength = strengthConflictRefusal(err);
-          if (strength) {
+          if (strength && stillOpen) {
             this.strengthRefusal.set(strength);
             // The dose is read again: the block then shows both strengths, and says which pair it is.
             this.readOpenDoseAgain(taskId);
@@ -703,7 +705,7 @@ export class EmarComponent implements OnInit, OnDestroy {
           // The order changed since the screen read it: the answer was to a pair it no longer
           // states. Nothing of it is kept; the screen says so and reads the dose again.
           const changed = strengthChangedRefusal(err);
-          if (changed) {
+          if (changed && stillOpen) {
             this.strengthAnswer.set(null);
             this.strengthRefusal.set(null);
             this.strengthChanged.set(changed);
