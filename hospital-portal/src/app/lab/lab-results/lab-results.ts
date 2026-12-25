@@ -32,7 +32,6 @@ import {
 } from '../../services/lab.service';
 import { ToastService } from '../../core/toast.service';
 import { ProfileService } from '../../services/profile.service';
-import { actingAssignment } from '../../core/acting-assignment';
 import { RoleContextService } from '../../core/role-context.service';
 import { AuthService } from '../../auth/auth.service';
 import { HospitalScopeUrlService } from '../../core/hospital-scope-url.service';
@@ -478,14 +477,8 @@ export class LabResultsComponent implements OnInit {
     });
     this.profileService.getAssignments().subscribe({
       next: (assignments) => {
-        // Review of #1837: the acting hospital's assignment, not the first row of the list
-        // (somebody at two hospitals was refused at the one the list did not start with).
-        const acting = actingAssignment(
-          assignments,
-          this.roleContext.effectiveHospitalIdForRequest(),
-          this.roleContext.activeRole,
-        );
-        if (acting) this.activeAssignmentId = acting.id;
+        const active = assignments.find((a: { active: boolean }) => a.active);
+        if (active) this.activeAssignmentId = active.id;
       },
     });
   }
