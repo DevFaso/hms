@@ -215,7 +215,7 @@ public class KeycloakHospitalContextFilter extends OncePerRequestFilter {
                     log.warn("[OIDC] Refusing request — user's organization is blocked by tenant lifecycle");
                     HospitalContextHolder.clear();
                     SecurityContextHolder.clearContext();
-                    HospitalScopeResponses.writeTenantBlocked(response);
+                    HospitalScopeResponses.writeTenantBlocked(response, tenantLifecycleGate.noticeFor(context));
                     return;
                 }
 

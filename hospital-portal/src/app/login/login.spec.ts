@@ -1,15 +1,21 @@
+import {
+  clearTenantBlock,
+  pendingTenantBlock,
+  rememberTenantBlock,
+} from '../core/tenant-block-notice';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpClient, provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 
 import { Login } from './login';
 import { OidcAuthService } from '../auth/oidc-auth.service';
 import { AuthService, SessionBootstrapResponse } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
+import { SessionEndService } from '../core/session-end.service';
 import { environment } from '../../environments/environment';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import es from '../../assets/i18n/es.json';
@@ -228,6 +234,31 @@ describe('Login — password flow leaves SUPER_ADMIN in global view', () => {
       'ROLE_DOCTOR',
       'ROLE_SUPER_ADMIN',
     ]);
+    roleContext.clearSession();
+  });
+
+  it('QA PC-2: a sign-in whose first call is refused for a suspended facility gives the form back, with the reason', () => {
+    // The scope read is still out when the interceptor, on the 423, remembers the
+    // notice and signs out: the read then completes without an answer.
+    const bootstrap = new Subject<SessionBootstrapResponse>();
+    authSpy.sessionBootstrap.and.returnValue(bootstrap);
+    authSpy.getRoles.and.returnValue(['ROLE_DOCTOR']);
+    const navigate = spyOn(TestBed.inject(Router), 'navigateByUrl');
+    component.username = 'dr.test';
+    component.password = 'irrelevant';
+    component.submit();
+    httpMock
+      .expectOne((req) => req.url.endsWith('/auth/login'))
+      .flush({ token: 'fake-jwt', id: 'user-1', username: 'dr.test' });
+    expect(component.loading).toBeTrue();
+
+    rememberTenantBlock({ code: 'HOSPITAL_SUSPENDED', facilityName: 'Centre Test', reason: null });
+    TestBed.inject(SessionEndService).end();
+
+    expect(component.loading).toBeFalse();
+    expect(component.error).toBe('LOGIN.FACILITY_SUSPENDED');
+    expect(navigate).not.toHaveBeenCalled();
+    clearTenantBlock();
     roleContext.clearSession();
   });
 
@@ -762,6 +793,43 @@ describe('Login — the lock-screen lockout notice (D2001)', () => {
 
   it('ignores any other reason value', () => {
     expect(createWith('expired').error).toBe('');
+  });
+
+  describe("the account's facility is suspended (r123 PC-2)", () => {
+    afterEach(() => clearTenantBlock());
+
+    it('says which facility is suspended, with the reason when one was written', () => {
+      rememberTenantBlock({
+        code: 'HOSPITAL_SUSPENDED',
+        facilityName: 'Centre Test',
+        reason: 'Audit',
+      });
+      expect(createWith(null).error).toBe('LOGIN.FACILITY_SUSPENDED_REASON');
+      TestBed.resetTestingModule();
+      rememberTenantBlock({
+        code: 'HOSPITAL_SUSPENDED',
+        facilityName: 'Centre Test',
+        reason: null,
+      });
+      expect(createWith(null).error).toBe('LOGIN.FACILITY_SUSPENDED');
+    });
+
+    it('says the general sentence for any other block', () => {
+      rememberTenantBlock({ code: 'TENANT_BLOCKED', facilityName: null, reason: null });
+      expect(createWith(null).error).toBe('LOGIN.TENANT_BLOCKED');
+    });
+
+    it('forgets the notice when a new sign-in is sent', () => {
+      rememberTenantBlock({ code: 'TENANT_BLOCKED', facilityName: null, reason: null });
+      const component = createWith(null);
+      component.username = 'someone';
+      component.password = 'a-password';
+      component.submit();
+
+      expect(pendingTenantBlock()).toBeNull();
+      expect(component.error).toBe('');
+      TestBed.inject(HttpTestingController).match(() => true);
+    });
   });
 
   it('opens the forgot-password dialog for a reader sent here for a new reset link', () => {
