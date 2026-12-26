@@ -7,14 +7,15 @@ import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpClient, provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 
 import { Login } from './login';
 import { OidcAuthService } from '../auth/oidc-auth.service';
 import { AuthService, SessionBootstrapResponse } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
+import { SessionEndService } from '../core/session-end.service';
 import { environment } from '../../environments/environment';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import es from '../../assets/i18n/es.json';
@@ -233,6 +234,31 @@ describe('Login — password flow leaves SUPER_ADMIN in global view', () => {
       'ROLE_DOCTOR',
       'ROLE_SUPER_ADMIN',
     ]);
+    roleContext.clearSession();
+  });
+
+  it('QA PC-2: a sign-in whose first call is refused for a suspended facility gives the form back, with the reason', () => {
+    // The scope read is still out when the interceptor, on the 423, remembers the
+    // notice and signs out: the read then completes without an answer.
+    const bootstrap = new Subject<SessionBootstrapResponse>();
+    authSpy.sessionBootstrap.and.returnValue(bootstrap);
+    authSpy.getRoles.and.returnValue(['ROLE_DOCTOR']);
+    const navigate = spyOn(TestBed.inject(Router), 'navigateByUrl');
+    component.username = 'dr.test';
+    component.password = 'irrelevant';
+    component.submit();
+    httpMock
+      .expectOne((req) => req.url.endsWith('/auth/login'))
+      .flush({ token: 'fake-jwt', id: 'user-1', username: 'dr.test' });
+    expect(component.loading).toBeTrue();
+
+    rememberTenantBlock({ code: 'HOSPITAL_SUSPENDED', facilityName: 'Centre Test', reason: null });
+    TestBed.inject(SessionEndService).end();
+
+    expect(component.loading).toBeFalse();
+    expect(component.error).toBe('LOGIN.FACILITY_SUSPENDED');
+    expect(navigate).not.toHaveBeenCalled();
+    clearTenantBlock();
     roleContext.clearSession();
   });
 

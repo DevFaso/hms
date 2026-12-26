@@ -667,6 +667,31 @@ describe('errorInterceptor', () => {
       expect(pendingTenantBlock()).toBeNull();
     });
 
+    it('an answer to a request sent for a support session no longer on screen ends no session', () => {
+      // The super-admin's own session is back; the stop of the ended support session answers late.
+      auth.getToken.and.returnValue('super-admin-token');
+      impersonation.isActive.and.returnValue(false);
+      impersonation.currentSupportSession.and.returnValue(null);
+      const said = spyOn(toast, 'error');
+      let error: HttpErrorResponse | undefined;
+      http
+        .post(
+          '/super-admin/impersonation/stop',
+          {},
+          { context: new HttpContext().set(SUPPORT_SESSION, 1) },
+        )
+        .subscribe({ error: (e: HttpErrorResponse) => (error = e) });
+      httpMock
+        .expectOne('/super-admin/impersonation/stop')
+        .flush(suspended, { status: 423, statusText: 'Locked' });
+
+      expect(error?.status).toBe(423);
+      expect(auth.logout).not.toHaveBeenCalled();
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(said).not.toHaveBeenCalled();
+      expect(pendingTenantBlock()).toBeNull();
+    });
+
     it("a support session on such an account: said on the page, the super-admin's session stays", () => {
       auth.getToken.and.returnValue('support-token');
       impersonation.isActive.and.returnValue(true);

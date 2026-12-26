@@ -108,13 +108,65 @@ class TenantBlockNoticeTest {
     }
 
     @Test
-    @DisplayName("a reason the platform stored as a code is not a sentence for the staff: the facility alone")
-    void aStoredCodeIsNotShown() {
+    @DisplayName("a value the platform stored itself is not a sentence for the staff: the facility alone")
+    void aPlatformValueIsNotShown() {
         when(hospitals.getBlockedHospitalIds()).thenReturn(Set.of(MINE));
-        stored(MINE, "Pharmacie Test", HospitalLifecycleState.SUSPENDED, "PROVIDER_PENDING_VERIFICATION");
+        for (String stored : TenantBlockNotice.PLATFORM_REASONS) {
+            stored(MINE, "Pharmacie Test", HospitalLifecycleState.SUSPENDED, stored);
 
-        assertThat(gate.noticeFor(staffOf(MINE)))
-            .isEqualTo(new TenantBlockNotice(TenantBlockNotice.HOSPITAL_SUSPENDED, "Pharmacie Test", null));
+            assertThat(gate.noticeFor(staffOf(MINE))).as(stored)
+                .isEqualTo(new TenantBlockNotice(TenantBlockNotice.HOSPITAL_SUSPENDED, "Pharmacie Test", null));
+        }
+    }
+
+    @Test
+    @DisplayName("a reason a person typed is shown whatever its form: one word in capitals, with an underscore")
+    void aTypedReasonIsShownWhateverItsForm() {
+        when(hospitals.getBlockedHospitalIds()).thenReturn(Set.of(MINE));
+        for (String typed : new String[] {"FRAUDE", "IMPAYE", "NON_PAIEMENT", "Audit 2026"}) {
+            stored(MINE, "Centre Test", HospitalLifecycleState.SUSPENDED, typed);
+
+            assertThat(gate.noticeFor(staffOf(MINE)).reason()).isEqualTo(typed);
+        }
+    }
+
+    @Test
+    @DisplayName("every value the code itself stores as a suspension reason is one of the platform's listed values")
+    void everyStoredValueIsListed() throws Exception {
+        java.util.regex.Pattern writer =
+            java.util.regex.Pattern.compile("\\.(?:setSuspensionReason|suspensionReason)\\(\\s*([^)]*?)\\s*\\)");
+        java.util.regex.Pattern constant = java.util.regex.Pattern.compile(
+            "String\\s+(\\w+_REASON)\\s*=\\s*\"([^\"]*)\"");
+        java.util.Map<String, String> constants = new java.util.TreeMap<>();
+        java.util.List<String[]> writes = new java.util.ArrayList<>();
+        java.nio.file.Path main = java.nio.file.Path.of("src/main/java");
+        try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.walk(main)) {
+            for (java.nio.file.Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                String source = java.nio.file.Files.readString(file);
+                java.util.regex.Matcher declared = constant.matcher(source);
+                while (declared.find()) {
+                    constants.put(declared.group(1), declared.group(2));
+                }
+                java.util.regex.Matcher written = writer.matcher(source);
+                while (written.find()) {
+                    writes.add(new String[] {file.getFileName().toString(), written.group(1)});
+                }
+            }
+        }
+        assertThat(writes).as("the writers of the suspension reason").hasSizeGreaterThanOrEqualTo(6);
+
+        for (String[] write : writes) {
+            String argument = write[1].substring(write[1].lastIndexOf('.') + 1);
+            // What a person typed, a copy of the stored value, or nothing.
+            if (argument.equals("reason") || argument.equals("null") || argument.endsWith("getSuspensionReason(")) {
+                continue;
+            }
+            assertThat(constants).as("%s stores %s", write[0], write[1]).containsKey(argument);
+            assertThat(TenantBlockNotice.PLATFORM_REASONS)
+                .as("%s stores %s as a suspension reason: list its value in PLATFORM_REASONS, or the staff "
+                    + "are shown an internal value", write[0], write[1])
+                .contains(constants.get(argument));
+        }
     }
 
     @Test

@@ -5,7 +5,7 @@ package com.example.hms.security;
  *
  * <p>{@link #HOSPITAL_SUSPENDED} names the caller's own suspended hospital and
  * carries the reason its suspension was recorded with, when a person wrote
- * one. {@link #TENANT_BLOCKED} is every other block (an organisation, an
+ * one (the platform's own stored values are not shown). {@link #TENANT_BLOCKED} is every other block (an organisation, an
  * archived or purged hospital): the general sentence, nothing named.
  *
  * @param code         {@link #HOSPITAL_SUSPENDED} or {@link #TENANT_BLOCKED}
@@ -27,21 +27,24 @@ public record TenantBlockNotice(String code, String facilityName, String reason)
     }
 
     /**
-     * The reason as a person wrote it. The platform's own suspensions (a
-     * deactivated form, a provider awaiting verification) store a code such as
-     * {@code PROVIDER_PENDING_VERIFICATION}: an internal value, not a sentence
-     * for the staff, so it is not shown.
+     * The reasons the platform itself stores on a suspension it makes: a
+     * facility deactivated from its form, a provider awaiting verification, a
+     * verification revoked. Internal values, not sentences for the staff.
+     * {@code TenantBlockNoticeTest} fails when a writer of the suspension
+     * reason stores a value that is neither typed by a person nor listed here.
+     */
+    static final java.util.Set<String> PLATFORM_REASONS = java.util.Set.of(
+        "HOSPITAL_DEACTIVATED", "PROVIDER_PENDING_VERIFICATION", "PROVIDER_VERIFICATION_REVOKED");
+
+    /**
+     * The reason as a person wrote it, whatever its form (a single word in
+     * capitals is a reason too). Only the platform's own values are left out.
      */
     private static String writtenReason(String reason) {
         if (reason == null || reason.isBlank()) {
             return null;
         }
         String trimmed = reason.trim();
-        boolean code = true;
-        for (int i = 0; i < trimmed.length() && code; i++) {
-            char c = trimmed.charAt(i);
-            code = c == '_' || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
-        }
-        return code ? null : trimmed;
+        return PLATFORM_REASONS.contains(trimmed) ? null : trimmed;
     }
 }

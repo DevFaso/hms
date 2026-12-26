@@ -547,6 +547,12 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       // once, and the sign-in page says why; until this branch the page went blank.
       const blocked = tenantBlockOf(error);
       if (blocked !== null) {
+        // As for a 401 (review of #1742): an answer to a request sent for a support session
+        // that is no longer on screen says nothing about the session now, so it ends none.
+        const blockedFor = req.context.get(SUPPORT_SESSION);
+        if (blockedFor !== null && blockedFor !== impersonation.currentSupportSession()) {
+          return throwError(() => error);
+        }
         if (impersonation.isActive()) {
           // A support session on an account of a suspended facility: the
           // super-admin's own session is not the one refused. Said on the page.

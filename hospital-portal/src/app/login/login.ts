@@ -203,11 +203,7 @@ export class Login implements OnInit, AfterViewInit {
       this.error = this.translate.instant('LOGIN.SESSION_LIFETIME_REACHED');
     }
     // QA PC-2 (r123): the session ended because the account's facility is suspended.
-    const blocked = pendingTenantBlock();
-    if (blocked) {
-      const said = tenantBlockMessage(blocked);
-      this.error = this.translate.instant(said.key, said.params);
-    }
+    this.showTenantBlock();
     // The identity provider's sign-in was refused twice (OidcAuthService.signInAgain).
     if (takeSsoSignInRefused()) {
       this.error = this.translate.instant('LOGIN.SSO_SIGN_IN_REFUSED');
@@ -366,6 +362,14 @@ export class Login implements OnInit, AfterViewInit {
       });
   }
 
+  /** QA PC-2 (r123): says why the account cannot be used, when the server said so. */
+  private showTenantBlock(): void {
+    const blocked = pendingTenantBlock();
+    if (!blocked) return;
+    const said = tenantBlockMessage(blocked);
+    this.error = this.translate.instant(said.key, said.params);
+  }
+
   submit(selectedRole?: string): void {
     if (!this.isBrowser || this.loading) return;
     // A new sign-in is a new answer: a facility restored since is not announced as suspended.
@@ -509,6 +513,7 @@ export class Login implements OnInit, AfterViewInit {
           // ── Session scope (E9 #55b): the live session decides, never the token ──
           // The login body is DB-fresh, so it stands in when the server cannot
           // be asked; the JWT claims are not consulted on either path.
+          let resolved = false;
           this.sessionScope
             .hydrate({
               forcePasswordChange: res.forcePasswordChange ?? false,
@@ -517,6 +522,7 @@ export class Login implements OnInit, AfterViewInit {
               licenseNumber: res.licenseNumber,
             })
             .subscribe((bootstrap) => {
+              resolved = true;
               const forcePasswordChange = res.forcePasswordChange ?? false;
               const forceUsernameChange = res.forceUsernameChange ?? false;
 
@@ -561,6 +567,15 @@ export class Login implements OnInit, AfterViewInit {
                 : (returnUrl ?? this.auth.resolveLandingPath());
               void this.router.navigateByUrl(dest);
               this.loading = false;
+            })
+            // The session ended while its scope was being read (QA PC-2: the account's
+            // facility is suspended, so the first call was refused and the interceptor
+            // signed out). The read then completes without an answer and this page is
+            // still the one on screen: the form is given back, with the reason.
+            .add(() => {
+              if (resolved) return;
+              this.loading = false;
+              this.showTenantBlock();
             });
         },
         error: (err) => {
