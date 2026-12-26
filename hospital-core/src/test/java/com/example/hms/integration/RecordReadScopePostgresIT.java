@@ -267,13 +267,14 @@ class RecordReadScopePostgresIT extends CrossHospitalPostgresSupport {
     void multiHospitalSummaryIsTheActingHospitalsOwn() throws Exception {
         Hospital hospitalC;
         Patient seenAtAAndC;
+        com.example.hms.model.PatientHospitalRegistration atC;
         HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
         try {
             hospitalC = hospitals.save(Hospital.builder().name("Cross hospital C " + tag).code("XHC" + tag)
                 .city("Ouagadougou").country("Burkina Faso").address("3 Main St").phoneNumber(phone())
                 .email("xhc" + tag.toLowerCase() + "@hospital.test").organization(organisationA).active(true).build());
             seenAtAAndC = patientOnlyAt(hospitalA, "Salif");
-            register(seenAtAAndC, hospitalC, "XHC" + tag);
+            atC = register(seenAtAAndC, hospitalC, "XHC" + tag);
         } finally {
             HospitalContextHolder.clear();
         }
@@ -290,6 +291,18 @@ class RecordReadScopePostgresIT extends CrossHospitalPostgresSupport {
             assertThat(atHospitalB.body()).doesNotContain(seenAtAAndC.getId().toString())
                 .doesNotContain(hospitalC.getId().toString()).doesNotContain("Only" + tag);
         }
+        // A registration that was deactivated is neither counted nor named: one active hospital is not several.
+        HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
+        try {
+            atC.setActive(false);
+            registrations.save(atC);
+        } finally {
+            HospitalContextHolder.clear();
+        }
+        Answer afterDeactivation = read("/registrations/multi-hospital", bothAtA);
+        assertThat(afterDeactivation.status()).isEqualTo(200);
+        assertThat(afterDeactivation.body()).doesNotContain(seenAtAAndC.getId().toString())
+            .doesNotContain(hospitalC.getId().toString());
     }
 
     @Test

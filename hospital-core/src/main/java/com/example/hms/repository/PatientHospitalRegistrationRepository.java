@@ -319,8 +319,8 @@ public interface PatientHospitalRegistrationRepository
 
     /**
      * {@link #findPatientsRegisteredInMultipleHospitals()} for the patients registered at one hospital: every
-     * registration of each, that hospital's and the others'. Which of the others a caller may be shown is the
-     * service's to decide.
+     * active registration of each, that hospital's and the others'. A registration that was deactivated is
+     * neither counted nor named. Which of the others a caller may be shown is the service's to decide.
      */
     default List<PatientMultiHospitalSummaryDTO> findPatientsRegisteredInMultipleHospitalsIncluding(UUID hospitalId) {
         return findMultiHospitalRegistrationRowsIncluding(hospitalId).stream()
@@ -335,9 +335,11 @@ public interface PatientHospitalRegistrationRepository
         FROM PatientHospitalRegistration r
         JOIN r.patient p
         JOIN r.hospital h
-        WHERE p.id IN (
+        WHERE r.active = true
+        AND p.id IN (
             SELECT r2.patient.id
             FROM PatientHospitalRegistration r2
+            WHERE r2.active = true
             GROUP BY r2.patient.id
             HAVING COUNT(DISTINCT r2.hospital.id) > 1
         )
@@ -345,6 +347,7 @@ public interface PatientHospitalRegistrationRepository
             SELECT r3.patient.id
             FROM PatientHospitalRegistration r3
             WHERE r3.hospital.id = :hospitalId
+              AND r3.active = true
         )
     """)
     List<MultiHospitalRegistrationRow> findMultiHospitalRegistrationRowsIncluding(@Param("hospitalId") UUID hospitalId);

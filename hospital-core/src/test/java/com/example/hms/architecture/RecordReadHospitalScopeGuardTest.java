@@ -64,7 +64,6 @@ class RecordReadHospitalScopeGuardTest {
     static final Pattern CHECK = Pattern.compile(
         "TenantOwnership\\.|recordReadScope\\.|[cC]hartAccess\\.|readableHospitalIds|requireActiveHospitalId"
             + "|pinnedHospitalId|[aA]ctingHospital|[aA]ctiveHospital|Scope\\b|scope\\(|[rR]eadHospital\\(|AtHospital\\("
-            + "|patientRepository\\.(?:existsById|findById)\\("
             + "|\\.equals\\([^;]*[hH]ospital|[hH]ospital[^;]*\\.equals\\(");
 
     private static final String PORTAL = "the patient's own record: PatientPortalServiceImpl resolves the patient "
@@ -92,6 +91,17 @@ class RecordReadHospitalScopeGuardTest {
         NOT_HOSPITAL_BOUND.put("TreatmentSecurityService.isTreatmentCreator",
             "an authorisation predicate (did the caller write this treatment): it returns no row");
     }
+
+    /**
+     * Reads that are held to a hospital in a change of their own (#1839), which owns that file. Unlike
+     * {@link #NOT_HOSPITAL_BOUND} an entry here may already be fixed: the two changes land in either order.
+     * Delete the list once #1839 is on the base branch; nothing else is ever added to it.
+     */
+    static final Set<String> HELD_IN_ITS_OWN_CHANGE = Set.of(
+        "FamilyHistoryServiceImpl.getFamilyHistoriesByConditionCategory",
+        "FamilyHistoryServiceImpl.getFamilyHistoriesByPatientId",
+        "FamilyHistoryServiceImpl.getGeneticConditions",
+        "FamilyHistoryServiceImpl.getScreeningRecommendations");
 
     private record Method(String visibility, String name, String parameters, String body) { }
 
@@ -217,6 +227,7 @@ class RecordReadHospitalScopeGuardTest {
                 .forEach((method, finder) -> found.add(source.name() + "." + method));
         }
         assertThat(services).as("the scan still finds the services").isGreaterThan(300);
+        found.removeAll(HELD_IN_ITS_OWN_CHANGE);
         assertThat(found).as("a read of a hospital's row that names no hospital: hold it to the acting hospital "
             + "(RecordReadScope, TenantOwnership), or list it in NOT_HOSPITAL_BOUND with the reason; an entry of "
             + "that list that no longer applies is removed" + SourceScan.MANDATE)
@@ -244,6 +255,10 @@ class RecordReadHospitalScopeGuardTest {
         // Not a read, and not a hospital's row.
         assertThat(unboundedReads(fields + "public Dto updateThing(UUID id) { return map(things.findById(id)); } "
             + "public Dto getOther(UUID id) { return map(others.findById(id)); } }", repositories)).isEmpty();
+        // That the patient exists says nothing of the hospital a row belongs to.
+        assertThat(unboundedReads(fields + "public List<Dto> listForPatient(UUID patientId) { "
+            + "if (!patientRepository.existsById(patientId)) { throw gone(); } "
+            + "return things.findByPatientId(patientId); } }", repositories)).containsOnlyKeys("listForPatient");
         // A private method that only maps the row is not a check.
         assertThat(unboundedReads(fields + "public Dto getThing(UUID id) { return map(things.findById(id)); } "
             + "private Dto map(Thing t) { return new Dto(t.getHospital().getName()); } }", repositories))
