@@ -91,6 +91,10 @@ public class PatientAccessAuditInterceptor implements HandlerInterceptor {
     public static final String NOTHING_RETURNED_ATTRIBUTE =
         PatientAccessAuditInterceptor.class.getName() + ".nothingReturned";
 
+    /** Set by {@link PatientReadAnswerProbe} to the patient ({@link UUID}) the returned record names. */
+    public static final String ANSWER_PATIENT_ATTRIBUTE =
+        PatientAccessAuditInterceptor.class.getName() + ".answerPatient";
+
     /**
      * Resolved lazily rather than injected directly so that a {@code @WebMvcTest}
      * slice can build this interceptor without an {@link AuditEventLogService}
@@ -258,6 +262,10 @@ public class PatientAccessAuditInterceptor implements HandlerInterceptor {
     /**
      * Convention first, annotation as the override.
      *
+     * <p>In order: the name the annotation gives; a {@code {patientId}} path
+     * variable; {@code {id}} under {@code /patients/**}; a {@code patientId}
+     * request parameter; the patient the returned record names.
+     *
      * <p>{@code {id}} only counts under {@code /patients/**}. Elsewhere it is
      * the id of whatever that controller owns — an appointment, an invoice, a
      * ward — and reading it as a patient id would file the access against a
@@ -282,7 +290,23 @@ public class PatientAccessAuditInterceptor implements HandlerInterceptor {
         if (pattern != null && pattern.toString().startsWith(PATIENTS_PREFIX)) {
             return parseUuid(pathVariables.get(ID_VAR));
         }
-        return null;
+
+        UUID byParameter = patientParameter(request);
+        if (byParameter != null) {
+            return byParameter;
+        }
+        // Last: the request named no patient, the record it returned does.
+        return request.getAttribute(ANSWER_PATIENT_ATTRIBUTE) instanceof UUID fromAnswer ? fromAnswer : null;
+    }
+
+    /**
+     * {@code ?patientId=}: the chart's lists (encounters, prescriptions, lab
+     * orders…) name their patient this way. The first value, the one Spring
+     * binds to a single {@code UUID} parameter when the name is given twice:
+     * the patient recorded is the patient the handler read.
+     */
+    private static UUID patientParameter(HttpServletRequest request) {
+        return parseUuid(request.getParameter(PATIENT_ID_VAR));
     }
 
     @SuppressWarnings("unchecked")

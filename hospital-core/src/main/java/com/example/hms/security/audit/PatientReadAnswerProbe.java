@@ -21,6 +21,7 @@ import java.lang.reflect.Array;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Tells {@link PatientAccessAuditInterceptor} when a read answered with
@@ -34,6 +35,10 @@ import java.util.Optional;
  * handler built it (after the role shapings, which may empty it) and marks
  * the request; the interceptor then writes no row, and counts no
  * break-the-glass read.
+ *
+ * <p>It also tells the interceptor which patient a returned record names
+ * ({@link PatientOfAnswer}), for the reads whose request names a
+ * prescription, an encounter or an order and no patient.
  *
  * <p>Empty means: no body, an empty collection, array or map, a page with
  * no row at all (a page past the end that still counts rows is an answer),
@@ -59,11 +64,31 @@ public class PatientReadAnswerProbe implements ResponseBodyAdvice<Object> {
                                   @NonNull ServerHttpRequest request, @NonNull ServerHttpResponse response) {
         if (request instanceof ServletServerHttpRequest servletRequest) {
             HttpServletRequest raw = servletRequest.getServletRequest();
-            if ("GET".equalsIgnoreCase(raw.getMethod()) && returnsNothing(body)) {
-                raw.setAttribute(PatientAccessAuditInterceptor.NOTHING_RETURNED_ATTRIBUTE, Boolean.TRUE);
+            if ("GET".equalsIgnoreCase(raw.getMethod())) {
+                if (returnsNothing(body)) {
+                    raw.setAttribute(PatientAccessAuditInterceptor.NOTHING_RETURNED_ATTRIBUTE, Boolean.TRUE);
+                } else {
+                    notePatientOfAnswer(body, returnType, raw);
+                }
             }
         }
         return body;
+    }
+
+    /**
+     * The patient the returned record names, for a read whose request names
+     * none ({@code GET /prescriptions/{id}}). The interceptor uses it only
+     * when neither the path nor a parameter gave a patient.
+     */
+    private static void notePatientOfAnswer(Object body, MethodParameter returnType, HttpServletRequest raw) {
+        PatientAccessAudited annotation = returnType.getMethodAnnotation(PatientAccessAudited.class);
+        if (annotation != null && annotation.skip()) {
+            return;
+        }
+        UUID patientId = PatientOfAnswer.of(body, annotation != null && annotation.fromAnswer());
+        if (patientId != null) {
+            raw.setAttribute(PatientAccessAuditInterceptor.ANSWER_PATIENT_ATTRIBUTE, patientId);
+        }
     }
 
     /** Whether an answer carries nothing of a record. */

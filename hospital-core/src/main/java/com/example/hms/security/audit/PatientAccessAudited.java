@@ -10,17 +10,21 @@ import java.lang.annotation.Target;
  * Overrides how {@link PatientAccessAuditInterceptor} treats one endpoint.
  *
  * <p>The interceptor finds the patient by convention — a {@code {patientId}}
- * path variable, or {@code {id}} under {@code /patients/**}. That covers most
+ * path variable, {@code {id}} under {@code /patients/**}, a {@code patientId}
+ * request parameter, or the patient the returned record names
+ * ({@code PatientOfAnswer}). That covers most
  * of the patient-scoped reads in this codebase, and covering them by default
  * is the point: the gap this closes formed precisely because every audit event
  * had to be remembered and written by hand, so the endpoints added later were
  * the ones that emitted nothing.
  *
- * <p>This annotation exists for the two cases convention cannot reach:
+ * <p>This annotation exists for the cases convention cannot reach:
  *
  * <ul>
- *   <li>the patient id is under a different name, or arrives as a request
- *       parameter — give that name as {@link #value()};</li>
+ *   <li>the patient id is under a different name — give that name as
+ *       {@link #value()};</li>
+ *   <li>the endpoint returns a list whose rows all belong to one patient and
+ *       the request does not name them — set {@link #fromAnswer()};</li>
  *   <li>the endpoint should not be recorded at all — set {@link #skip()}.</li>
  * </ul>
  *
@@ -44,6 +48,17 @@ public @interface PatientAccessAudited {
      * <p>Empty means "use the convention".
      */
     String value() default "";
+
+    /**
+     * The endpoint returns a list of one patient's rows (the specimens of an
+     * order, the dispensings of a prescription) and its request names the
+     * order or the prescription, not the patient: read the patient from the
+     * rows. Nothing is recorded when the rows name several patients.
+     *
+     * <p>Not for a worklist. A single returned record needs no flag: it is
+     * read by default.
+     */
+    boolean fromAnswer() default false;
 
     /**
      * Record nothing for this endpoint.

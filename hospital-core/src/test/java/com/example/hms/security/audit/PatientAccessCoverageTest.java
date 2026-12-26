@@ -1,8 +1,22 @@
 package com.example.hms.security.audit;
 
+import com.example.hms.payload.dto.ApiResponseWrapper;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.Field;
+import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.Parameter;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.lang.reflect.WildcardType;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -12,8 +26,12 @@ import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,14 +48,28 @@ import static org.assertj.core.api.Assertions.assertThat;
  * mentions it. That is precisely how the gap this closes came to exist, so
  * the convention is enforced here rather than left to memory.
  *
- * <p><b>What this can and cannot prove.</b> It checks every GET whose route
- * mentions a patient. It cannot decide, from a URL, whether
- * {@code /lab-results/{id}} returns patient data — so passing this test is not
- * proof of complete coverage, only that nothing whose route says "patient"
- * fails the convention silently. Endpoints that serve patient data under a
- * route that never says so still need {@link PatientAccessAudited} and a
- * person to notice; that limit is real and is why this file does not claim
- * more.
+ * <p><b>Three checks, one per way an endpoint can say whose record it reads.</b>
+ *
+ * <ol>
+ *   <li>The route: every GET whose route mentions a patient resolves to one.</li>
+ *   <li>The request parameters: a parameter that holds a patient id is named
+ *       {@code patientId}, the name the interceptor reads, or the endpoint
+ *       says which name it uses.</li>
+ *   <li>The answer: every GET whose answer type names a patient, and whose
+ *       request does not, is either a single record (read at run time by
+ *       {@link PatientOfAnswer}) or declared: a list of one patient's rows
+ *       ({@link PatientAccessAudited#fromAnswer()}), an opt-out with its
+ *       reason, or a line of {@code patient-read-worklists.txt}, the register
+ *       of the lists that show many patients.</li>
+ * </ol>
+ *
+ * <p>So a new endpoint that returns a prescription, an encounter or a list
+ * of them is audited, or fails here until someone says what it is.
+ *
+ * <p><b>What this cannot prove.</b> An answer typed {@code Object}, a
+ * {@code Map} or a file names no patient a compiler can see; such an endpoint
+ * is covered only when its route or its request names the patient. That limit
+ * is real and is why this file does not claim more.
  */
 @DisplayName("Patient-access audit coverage")
 class PatientAccessCoverageTest {
@@ -123,15 +155,233 @@ class PatientAccessCoverageTest {
     }
 
     private static boolean isAttributable(String route, Method method) {
-        PatientAccessAudited annotation =
-            AnnotatedElementUtils.findMergedAnnotation(method, PatientAccessAudited.class);
-        if (annotation != null && (annotation.skip() || !annotation.value().isBlank())) {
+        if (isDeclared(method)) {
             return true;
         }
         if (route.contains("{patientId}")) {
             return true;
         }
         return route.startsWith("/patients/") && route.contains("{id}");
+    }
+
+    private static boolean isDeclared(Method method) {
+        PatientAccessAudited annotation =
+            AnnotatedElementUtils.findMergedAnnotation(method, PatientAccessAudited.class);
+        return annotation != null
+            && (annotation.skip() || annotation.fromAnswer() || !annotation.value().isBlank());
+    }
+
+    // ------------------------------------------------------------------ request parameters
+
+    @Test
+    @DisplayName("a request parameter that holds a patient id is named patientId, or the endpoint says which name it uses")
+    void everyPatientParameterIsRead() {
+        Set<String> unread = new TreeSet<>();
+        for (Class<?> controller : controllers()) {
+            String prefix = classPrefix(controller);
+            for (Method method : controller.getDeclaredMethods()) {
+                GetMapping get = AnnotatedElementUtils.findMergedAnnotation(method, GetMapping.class);
+                if (get == null || isDeclared(method)) {
+                    continue;
+                }
+                List<String> names = requestParameterNames(method);
+                if (names.contains(PATIENT_ID)) {
+                    continue;
+                }
+                for (String name : names) {
+                    if (holdsAPatientId(name)) {
+                        unread.add(routes(prefix, get) + "  (" + controller.getSimpleName() + "#"
+                            + method.getName() + ", parameter " + name + ")");
+                    }
+                }
+            }
+        }
+        assertThat(unread)
+            .withFailMessage("""
+                These GET endpoints take a patient id in a request parameter the access auditor \
+                does not read, so the read is recorded against nobody:
+
+                %s
+
+                Name the parameter patientId, or annotate the method \
+                @PatientAccessAudited("<the parameter>"). If the endpoint is not a read of that \
+                patient's record, say so with @PatientAccessAudited(skip = true) and the reason.""",
+                String.join("\n", unread))
+            .isEmpty();
+    }
+
+    /** {@code patientId}, {@code motherPatientId}, {@code patientUuid}, {@code patient}: an id, not a name or a count. */
+    private static boolean holdsAPatientId(String name) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        return lower.equals("patient") || lower.endsWith("patientid") || lower.endsWith("patientuuid");
+    }
+
+    /** The names a request can carry: {@code @RequestParam}s, and the fields of a bound filter object. */
+    private static List<String> requestParameterNames(Method method) {
+        List<String> names = new ArrayList<>();
+        for (Parameter parameter : method.getParameters()) {
+            RequestParam requestParam = parameter.getAnnotation(RequestParam.class);
+            if (requestParam != null) {
+                String declared = !requestParam.name().isEmpty() ? requestParam.name() : requestParam.value();
+                names.add(declared.isEmpty() ? parameter.getName() : declared);
+            } else if (parameter.getAnnotation(PathVariable.class) == null
+                    && parameter.getAnnotation(RequestHeader.class) == null
+                    && parameter.getType().getName().startsWith("com.example.hms.payload")) {
+                for (Class<?> type = parameter.getType(); type != null && type != Object.class;
+                        type = type.getSuperclass()) {
+                    for (Field field : type.getDeclaredFields()) {
+                        if (!Modifier.isStatic(field.getModifiers())) {
+                            names.add(field.getName());
+                        }
+                    }
+                }
+            }
+        }
+        return names;
+    }
+
+    // ------------------------------------------------------------------ answers
+
+    private static final String PATIENT_ID = "patientId";
+    private static final String WORKLISTS = "/security/patient-read-worklists.txt";
+
+    /** Properties that make a row about one identified patient, whatever else it holds. */
+    private static final List<String> PATIENT_IDENTITY = List.of(
+        "getPatientId", PATIENT_ID, "getPatient", "patient", "getPatientName", "patientName",
+        "getPatientFullName", "patientFullName", "getPatientMrn", "patientMrn");
+
+    private record Answer(boolean rows, Class<?> type) { }
+
+    @Test
+    @DisplayName("every answer that names a patient is attributed to them, or declared for what it is")
+    void everyAnswerThatNamesAPatientIsAttributedOrDeclared() throws IOException {
+        Set<String> worklists = worklists();
+        Set<String> undeclared = new TreeSet<>();
+        Set<String> seen = new TreeSet<>();
+
+        for (Class<?> controller : controllers()) {
+            String prefix = classPrefix(controller);
+            for (Method method : controller.getDeclaredMethods()) {
+                GetMapping get = AnnotatedElementUtils.findMergedAnnotation(method, GetMapping.class);
+                if (get == null) {
+                    continue;
+                }
+                String name = controller.getSimpleName() + "#" + method.getName();
+                List<String> routes = routes(prefix, get);
+                if (!answerNeedsADeclaration(routes, method)) {
+                    continue;
+                }
+                seen.add(name);
+                if (!worklists.contains(name)) {
+                    undeclared.add(name + "  " + routes);
+                }
+            }
+        }
+
+        assertThat(undeclared)
+            .withFailMessage("""
+                These GET endpoints return records that name a patient, and the access auditor \
+                cannot tell whose record was read: the request names no patient, and the answer \
+                is a list (or names the patient without an id).
+
+                %s
+
+                Say what the endpoint is:
+                  - the rows of ONE patient (the specimens of an order): \
+                @PatientAccessAudited(fromAnswer = true);
+                  - the patient is named by a request parameter: call it patientId;
+                  - a worklist of MANY patients: add "Controller#method" to \
+                src/test/resources%s;
+                  - not a read of a patient's record: @PatientAccessAudited(skip = true), with the reason.""",
+                String.join("\n", undeclared), WORKLISTS)
+            .isEmpty();
+
+        Set<String> stale = new TreeSet<>(worklists);
+        stale.removeAll(seen);
+        assertThat(stale)
+            .withFailMessage("%s lists endpoints that no longer need a line (removed, renamed, or now "
+                + "attributed): %s", WORKLISTS, stale)
+            .isEmpty();
+    }
+
+    /**
+     * True for a read the auditor attributes to nobody although its answer
+     * names a patient. A single record with a readable patient id is
+     * attributed at run time, so it needs nothing.
+     */
+    private static boolean answerNeedsADeclaration(List<String> routes, Method method) {
+        if (isDeclared(method) || requestParameterNames(method).contains(PATIENT_ID)) {
+            return false;
+        }
+        // /me/**: a person's own lists (a patient's own record, a clinician's own worklists).
+        if (routes.stream().allMatch(route -> route.startsWith("/me/") || isAttributable(route, method))) {
+            return false;
+        }
+        Optional<Answer> answer = answerOf(method.getGenericReturnType());
+        if (answer.isEmpty()) {
+            return false;
+        }
+        boolean readable = PatientOfAnswer.namesPatient(answer.get().type());
+        if (!answer.get().rows() && readable) {
+            return false;
+        }
+        return readable || carriesPatientIdentity(answer.get().type());
+    }
+
+    private static boolean carriesPatientIdentity(Class<?> type) {
+        if (type.getName().startsWith("java.")) {
+            return false;
+        }
+        for (Method accessor : type.getMethods()) {
+            if (accessor.getParameterCount() == 0 && PATIENT_IDENTITY.contains(accessor.getName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The record type an endpoint answers with, and whether it answers with rows of it. */
+    private static Optional<Answer> answerOf(Type declared) {
+        Type type = declared;
+        boolean rows = false;
+        for (int depth = 0; depth < 6; depth++) {
+            if (type instanceof WildcardType wildcard && wildcard.getUpperBounds().length == 1) {
+                type = wildcard.getUpperBounds()[0];
+            } else if (type instanceof GenericArrayType array) {
+                rows = true;
+                type = array.getGenericComponentType();
+            } else if (type instanceof Class<?> raw && raw.isArray()) {
+                rows = true;
+                type = raw.getComponentType();
+            } else if (type instanceof ParameterizedType parameterized
+                    && parameterized.getRawType() instanceof Class<?> raw
+                    && parameterized.getActualTypeArguments().length == 1) {
+                if (Iterable.class.isAssignableFrom(raw)) {
+                    rows = true;
+                } else if (raw != ResponseEntity.class && raw != ApiResponseWrapper.class && raw != Optional.class) {
+                    return Optional.empty();
+                }
+                type = parameterized.getActualTypeArguments()[0];
+            } else {
+                break;
+            }
+        }
+        return type instanceof Class<?> record && !record.isPrimitive()
+            ? Optional.of(new Answer(rows, record)) : Optional.empty();
+    }
+
+    private static Set<String> worklists() throws IOException {
+        Set<String> names = new TreeSet<>();
+        try (InputStream in = PatientAccessCoverageTest.class.getResourceAsStream(WORKLISTS)) {
+            assertThat(in).withFailMessage("%s is missing from the test resources", WORKLISTS).isNotNull();
+            for (String line : new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
+                String entry = line.strip();
+                if (!entry.isEmpty() && !entry.startsWith("#")) {
+                    names.add(entry);
+                }
+            }
+        }
+        return names;
     }
 
     private static List<Class<?>> controllers() {

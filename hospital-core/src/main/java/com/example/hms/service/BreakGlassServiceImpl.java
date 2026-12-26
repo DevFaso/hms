@@ -338,18 +338,21 @@ public class BreakGlassServiceImpl implements BreakGlassService {
             return Optional.empty();
         }
         BreakGlassSession session = maybe.get();
-        // Atomic UPDATE to defeat the read-modify-write race under concurrent
-        // reads. The in-memory copy is then bumped purely so the response DTO
-        // reflects the new value without a re-fetch.
+        // The count moves in one UPDATE and nowhere else. The loaded row is
+        // left as it was read: setting the new value on it marked the entity
+        // dirty, and its flush at commit then wrote "the count this request
+        // read, plus one" over whatever other reads had added meanwhile.
         sessionRepository.incrementAuditCount(session.getId());
-        session.setAuditCount(session.getAuditCount() + 1);
 
         emitAudit(AuditEventType.BREAK_GLASS_ACCESS, session.getUser(),
             session.getHospital(), session.getPatient(),
             "BREAK_GLASS read: " + (purpose == null ? "(no purpose given)" : purpose),
             session.getId(), AuditStatus.SUCCESS);
 
-        return Optional.of(toDto(session));
+        // The answer shows this read counted, without touching the entity.
+        BreakGlassSessionResponseDTO dto = toDto(session);
+        dto.setAuditCount(session.getAuditCount() + 1);
+        return Optional.of(dto);
     }
 
     // ---------------------------------------------------------------------
