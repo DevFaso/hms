@@ -1,5 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { LaborTabComponent } from './labor-tab';
@@ -11,6 +10,7 @@ import {
 import { ToastService } from '../core/toast.service';
 import { PatientResponse, PatientService } from '../services/patient.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * PR #1714 review (round 2): an unreadable fetal heart rate beside a valid
@@ -38,7 +38,7 @@ describe('LaborTabComponent: an unreadable partograph number', () => {
     patientSpy.lookup.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [LaborTabComponent, TranslateModule.forRoot()],
+      imports: [LaborTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,

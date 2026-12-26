@@ -1,7 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { PaymentPendingPanelComponent, newestPayment } from './payment-pending-panel.component';
 import { BillingService, PaymentRow } from '../../services/billing.service';
-import { TranslateModule } from '@ngx-translate/core';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { HttpResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { ReceptionService } from '../reception.service';
@@ -9,6 +8,7 @@ import { ToastService } from '../../core/toast.service';
 import { of } from 'rxjs';
 import { amountStillDue, pendingDeclared } from '../../shared/payment-prefill';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('PaymentPendingPanelComponent', () => {
   let component: PaymentPendingPanelComponent;
@@ -32,7 +32,7 @@ describe('PaymentPendingPanelComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [PaymentPendingPanelComponent, TranslateModule.forRoot()],
+      imports: [PaymentPendingPanelComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {

@@ -13,7 +13,7 @@ import {
   InBasketSummary,
   InBasketItem,
 } from '../../services/in-basket.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { RoleContextService } from '../../core/role-context.service';
 import { Router, provideRouter } from '@angular/router';
 
@@ -51,6 +51,7 @@ function mockPage(items: InBasketItem[] = [mockItem()]): InBasketPage {
 
 import { UrgentAlertsService } from '../../services/urgent-alerts.service';
 import { UrgentAlertsStub, urgentAlertsStub } from '../../testing/urgent-alerts.stub';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 registerLocaleData(localeFr);
 
@@ -73,7 +74,7 @@ describe('InBasketPanelComponent', () => {
     inBasketSpy.getSummary.and.returnValue(of(mockSummary()));
 
     await TestBed.configureTestingModule({
-      imports: [InBasketPanelComponent, TranslateModule.forRoot()],
+      imports: [InBasketPanelComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

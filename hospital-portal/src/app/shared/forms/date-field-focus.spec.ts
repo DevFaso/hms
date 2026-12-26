@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { installFocusRescue, rescueFocus, uninstallFocusRescue } from '../a11y/focus-rescue';
 import { DateFieldDirective } from './date-field.directive';
 import { DateTimeFieldComponent } from './date-time-field.component';
 import { TimeFieldDirective } from './time-field.directive';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 @Component({
   standalone: true,
@@ -45,7 +45,7 @@ describe('date and time fields: leaving a field never brings focus back (QA r117
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [HostComponent, TranslateModule.forRoot()],
+      imports: [HostComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
     fixture = TestBed.createComponent(HostComponent);
     root = fixture.nativeElement as HTMLElement;

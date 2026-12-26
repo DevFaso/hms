@@ -10,7 +10,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   OrderItemType,
@@ -138,7 +138,7 @@ import { NumberEntryDirective } from '../../shared/forms/number-entry.directive'
     CommonModule,
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,

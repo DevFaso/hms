@@ -7,14 +7,14 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { InsuranceIssue } from '../reception.service';
 import { DashPipe } from '../../shared/pipes/dash.pipe';
 
 @Component({
   selector: 'app-insurance-issues-panel',
   standalone: true,
-  imports: [DashPipe, CommonModule, TranslateModule],
+  imports: [DashPipe, CommonModule, TranslatePipe],
   templateUrl: './insurance-issues-panel.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './insurance-issues-panel.component.scss',

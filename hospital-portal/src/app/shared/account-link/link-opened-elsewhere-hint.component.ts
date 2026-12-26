@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 /** The query parameter that opens the "forgot password" dialog of the sign-in page. */
 export const FORGOT_PASSWORD_QUERY = { forgot: 'password' } as const;
@@ -15,7 +15,7 @@ export const FORGOT_PASSWORD_QUERY = { forgot: 'password' } as const;
 @Component({
   selector: 'app-link-opened-elsewhere-hint',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <p class="link-hint" data-testid="link-hint">

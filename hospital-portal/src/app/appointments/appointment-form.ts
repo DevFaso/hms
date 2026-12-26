@@ -26,7 +26,7 @@ import { StaffService, isClinicalProvider, StaffResponse } from '../services/sta
 import { HospitalService, HospitalResponse } from '../services/hospital.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { localDateString } from '../shared/date-utils';
 import { PatientSublinePipe } from '../shared/patient-picker/patient-subline';
@@ -65,7 +65,7 @@ interface DeptOption {
     PatientSublinePipe,
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     PatientSearchNoticeComponent,
   ],

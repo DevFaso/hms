@@ -1,6 +1,5 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { AdmissionsComponent } from './admissions';
@@ -18,6 +17,7 @@ import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { AuthService } from '../auth/auth.service';
 import { BedService } from '../services/bed.service';
 import { roleContextStub } from '../testing/role-context.stub';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D1122 (round 20, fix-induced by D1100): the "Libérer le lit" dialog was a
@@ -60,7 +60,7 @@ describe('AdmissionsComponent "Libérer le lit" by mouse (QA D1122)', () => {
     ]);
     departments.getActiveDepartments.and.returnValue(of([]));
     TestBed.configureTestingModule({
-      imports: [AdmissionsComponent, TranslateModule.forRoot()],
+      imports: [AdmissionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,

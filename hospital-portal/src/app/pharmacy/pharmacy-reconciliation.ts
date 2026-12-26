@@ -12,7 +12,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
 import { DocumentContextService } from '../core/document-context.service';
 import { refusalReason, refusedFieldReasons } from '../shared/refusal-reason';
@@ -52,7 +52,7 @@ import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-fa
     FormControlStyleDirective,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     CfaPipe,
     DashPipe,
     ServerTimePipe,

@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
 import { DocumentContextService } from '../core/document-context.service';
 import {
@@ -68,7 +68,7 @@ function localIsoDate(d: Date): string {
     SubmitGuardDirective,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     ServerTimePipe,
     DateTimePipe,
     EnumLabelPipe,

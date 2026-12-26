@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
 
 import { ProviderContextService } from '../../core/provider-context.service';
@@ -19,7 +19,7 @@ import { followFacility } from '../follow-facility';
 @Component({
   selector: 'app-provider-home',
   standalone: true,
-  imports: [RouterLink, TranslateModule, EnumLabelPipe],
+  imports: [RouterLink, TranslatePipe, EnumLabelPipe],
   templateUrl: './provider-home.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: '../provider-pages.scss',

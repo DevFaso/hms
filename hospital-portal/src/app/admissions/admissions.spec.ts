@@ -3,7 +3,7 @@ import { formatDate } from '@angular/common';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { AdmissionsComponent } from './admissions';
@@ -27,6 +27,7 @@ import {
   EXPECTED_PICKER_SUBLINES,
   renderPickerSublines,
 } from '../testing/patient-subline.fixtures';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D176 (regression of D84/D123): the server refused a nurse or a midwife as
@@ -1109,7 +1110,7 @@ describe('AdmissionsComponent row actions (rendered, D527)', () => {
     ]);
     departments.getActiveDepartments.and.returnValue(of([]));
     TestBed.configureTestingModule({
-      imports: [AdmissionsComponent, TranslateModule.forRoot()],
+      imports: [AdmissionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,

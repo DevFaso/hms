@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   AdvanceDirectiveRequest,
@@ -94,7 +94,7 @@ const DIRECTIVE_LABEL_KEYS: Readonly<Record<string, string>> = {
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
   ],
   templateUrl: './advance-directives-tab.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,

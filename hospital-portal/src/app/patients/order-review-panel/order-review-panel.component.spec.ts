@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { RoleContextService } from '../../core/role-context.service';
@@ -8,6 +7,7 @@ import { OrderReviewRow, OrderReviewService } from '../../services/order-review.
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { expectEmptySubmitRefusal, expectFieldsMarked } from '../../testing/form-refusal-behaviour';
 import { OrderReviewPanelComponent } from './order-review-panel.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function row(overrides: Partial<OrderReviewRow> = {}): OrderReviewRow {
   return {
@@ -45,7 +45,7 @@ describe('OrderReviewPanelComponent', () => {
     confirm = jasmine.createSpyObj('ConfirmService', ['ask']);
     confirm.ask.and.resolveTo(true);
     await TestBed.configureTestingModule({
-      imports: [OrderReviewPanelComponent, TranslateModule.forRoot()],
+      imports: [OrderReviewPanelComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: OrderReviewService, useValue: spy },
         { provide: ConfirmService, useValue: confirm },

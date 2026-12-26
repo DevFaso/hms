@@ -2,7 +2,7 @@ import { ElementRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ActivatedRoute } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { TreatmentPlansComponent } from './treatment-plans';
@@ -28,6 +28,7 @@ import {
   EXPECTED_PICKER_SUBLINES,
   renderPickerSublines,
 } from '../testing/patient-subline.fixtures';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('TreatmentPlansComponent (QA D890)', () => {
   let component: TreatmentPlansComponent;
@@ -179,7 +180,7 @@ describe('TreatmentPlansComponent patient picker (rendered, QA D912)', () => {
   // phone-only patient, instead of this hospital's MRN.
   it('names the patient by MRN in the chip and the options', () => {
     TestBed.configureTestingModule({
-      imports: [TreatmentPlansComponent, TranslateModule.forRoot()],
+      imports: [TreatmentPlansComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         {
@@ -310,7 +311,7 @@ describe('TreatmentPlansComponent author and refusals (rendered, QA D1332 / D125
 
   function render(superAdmin: boolean, create: jasmine.Spy) {
     TestBed.configureTestingModule({
-      imports: [TreatmentPlansComponent, TranslateModule.forRoot()],
+      imports: [TreatmentPlansComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         {

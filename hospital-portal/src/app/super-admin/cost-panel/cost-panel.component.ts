@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   ChargebackReport,
@@ -55,7 +55,7 @@ const COST_MAX_WINDOW_DAYS = 92;
     FormControlStyleDirective,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     DecimalPipe,
     CfaPipe,
     ServerTimePipe,

@@ -11,7 +11,7 @@ import {
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LabCorrectionBadgeComponent } from '../../lab/shared/lab-correction-badge.component';
 import { Subject, Subscription, takeUntil } from 'rxjs';
 
@@ -99,7 +99,7 @@ const FIRST_PAGES: Record<ChartReviewTab, number> = {
     LabCorrectionBadgeComponent,
     ServerTimePipe,
     CommonModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     MedicationRoutePipe,
     MedicationLinePipe,

@@ -1,6 +1,5 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { AdmissionsComponent } from './admissions';
@@ -18,6 +17,7 @@ import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { AuthService } from '../auth/auth.service';
 import { BedResponse, BedService } from '../services/bed.service';
 import { roleContextStub } from '../testing/role-context.stub';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D1124 (round 20 merge): the bed-assign and discharge buttons were
@@ -66,7 +66,7 @@ describe('AdmissionsComponent submit buttons say why they refuse (QA D1124)', ()
     const auth = jasmine.createSpyObj<AuthService>('AuthService', ['getUserProfile']);
     auth.getUserProfile.and.returnValue(null);
     TestBed.configureTestingModule({
-      imports: [AdmissionsComponent, TranslateModule.forRoot()],
+      imports: [AdmissionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,

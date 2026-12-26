@@ -15,7 +15,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   AboGroup,
@@ -107,7 +107,7 @@ type VitalKey = 'temperature' | 'heartRate' | 'systolic' | 'diastolic' | 'respir
     DateTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     PatientPickerComponent,
     OPositiveReleasesComponent,

@@ -1,5 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { NurseTaskService } from '../../services/nurse-task.service';
 import {
@@ -9,11 +8,12 @@ import {
   wasteFields,
 } from './witness-picker.component';
 import { typeNotANumber, typeNumber } from '../../shared/forms/number-entry.testing';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('witness picker native design', () => {
   it('skins the existing select and preserves its original selected-user output', async () => {
     TestBed.configureTestingModule({
-      imports: [WitnessPickerComponent, TranslateModule.forRoot()],
+      imports: [WitnessPickerComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: NurseTaskService,
@@ -53,7 +53,7 @@ describe('witness picker native design', () => {
       }),
     );
     TestBed.configureTestingModule({
-      imports: [WitnessPickerComponent, TranslateModule.forRoot()],
+      imports: [WitnessPickerComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: NurseTaskService,
@@ -129,7 +129,7 @@ describe('witness picker native design', () => {
    */
   it('reports a quantity that is not a number as invalid, not as nothing typed', async () => {
     TestBed.configureTestingModule({
-      imports: [WitnessPickerComponent, TranslateModule.forRoot()],
+      imports: [WitnessPickerComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: NurseTaskService,

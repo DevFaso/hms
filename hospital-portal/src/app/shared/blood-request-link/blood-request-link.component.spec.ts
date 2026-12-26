@@ -1,10 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { BloodRequestLinkComponent } from './blood-request-link.component';
 import { RoleContextService } from '../../core/role-context.service';
 import { bloodRequestState, takeBloodRequestPatient } from '../blood-request-handoff';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** QA D3220: « Demander du sang » beside the blood group, on the cards where bleeding is seen. */
 describe('BloodRequestLinkComponent (QA D3220)', () => {
@@ -14,7 +14,7 @@ describe('BloodRequestLinkComponent (QA D3220)', () => {
   function create(canRequest: boolean, patientId: string | null): HTMLAnchorElement | null {
     asked = [];
     TestBed.configureTestingModule({
-      imports: [BloodRequestLinkComponent, TranslateModule.forRoot()],
+      imports: [BloodRequestLinkComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         {

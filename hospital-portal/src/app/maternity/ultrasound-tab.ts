@@ -21,7 +21,7 @@ import { hasClinicalContent, isRecorded } from '../shared/forms/clinical-content
 import { focusWhenRendered } from '../shared/a11y/focus-when-rendered';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   UltrasoundService,
@@ -321,7 +321,7 @@ export function noFetusContradictsObservation(
     EnumLabelPipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     PatientPickerComponent,
   ],
   templateUrl: './ultrasound-tab.html',

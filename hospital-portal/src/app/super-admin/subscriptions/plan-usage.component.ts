@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { OrganizationPlanUse, OutOfPlanModuleUse } from '../../services/subscription.model';
 import { SubscriptionService } from '../../services/subscription.service';
@@ -20,7 +20,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 @Component({
   selector: 'app-plan-usage',
   standalone: true,
-  imports: [TranslateModule, DateTimePipe, ServerTimePipe, OrgTextPipe],
+  imports: [TranslatePipe, DateTimePipe, ServerTimePipe, OrgTextPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="pu-card" data-testid="plan-usage" aria-labelledby="pu-title">

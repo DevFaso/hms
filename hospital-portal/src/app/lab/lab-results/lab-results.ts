@@ -18,7 +18,7 @@ import { actionRoles } from '../../core/action-permissions';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   LabService,
   CriticalAckChannel,
@@ -97,7 +97,7 @@ const ORDER_STATUSES_WITHOUT_NEW_RESULT: ReadonlySet<string> = new Set([
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     HospitalScopeChipComponent,
     EnumLabelPipe,
     RouterLink,

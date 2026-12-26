@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { ModalDialogDirective } from '../a11y/modal-dialog.directive';
 import { SubmitGuardDirective } from '../forms/submit-guard.directive';
@@ -37,7 +37,7 @@ let nextId = 0;
 @Component({
   selector: 'app-reason-dialog',
   standalone: true,
-  imports: [FormsModule, TranslateModule, ModalDialogDirective, SubmitGuardDirective],
+  imports: [FormsModule, TranslatePipe, ModalDialogDirective, SubmitGuardDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="modal-backdrop" tabindex="-1" (click)="cancel()" (keydown.escape)="cancel()">

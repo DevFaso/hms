@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, output, signal } fr
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 /** How far the platform got with a request (PlatformRequestService.Status). */
 export type PlatformRequestStatus = 'SENT' | 'READ' | 'HANDLED';
@@ -38,7 +38,7 @@ export interface SentPlatformRequestPage {
 @Component({
   selector: 'app-sent-platform-requests',
   standalone: true,
-  imports: [TranslateModule, ServerTimePipe, DateTimePipe],
+  imports: [TranslatePipe, ServerTimePipe, DateTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="sent-requests" data-testid="sent-platform-requests">

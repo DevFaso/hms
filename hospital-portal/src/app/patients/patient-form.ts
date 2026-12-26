@@ -29,7 +29,7 @@ import { HospitalService, HospitalResponse } from '../services/hospital.service'
 import { RoleContextService } from '../core/role-context.service';
 import { ReceptionService, DuplicateCandidate } from '../reception/reception.service';
 import { RegistrationRequest, RegistrationService } from '../services/registration.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { switchMap, catchError, debounceTime, distinctUntilChanged, map, Subject } from 'rxjs';
 import { of } from 'rxjs';
 import { labelledRefusalReason } from '../shared/refusal-reason';
@@ -104,7 +104,7 @@ export function matchBasisSuffix(matches: readonly Pick<RegistrationMatch, 'matc
     ModalDialogDirective,
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     ServerTimePipe,
   ],
   templateUrl: './patient-form.html',

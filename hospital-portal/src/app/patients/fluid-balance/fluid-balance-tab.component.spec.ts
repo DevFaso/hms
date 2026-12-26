@@ -1,5 +1,5 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 import { FluidBalanceTabComponent } from './fluid-balance-tab.component';
 import {
@@ -9,6 +9,7 @@ import {
 } from '../../services/fluid-balance.service';
 import { ToastService } from '../../core/toast.service';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('FluidBalanceTabComponent', () => {
   let fixture: ComponentFixture<FluidBalanceTabComponent>;
@@ -46,7 +47,7 @@ describe('FluidBalanceTabComponent', () => {
     toastSpy = jasmine.createSpyObj('ToastService', ['success', 'error', 'info']);
 
     await TestBed.configureTestingModule({
-      imports: [FluidBalanceTabComponent, TranslateModule.forRoot()],
+      imports: [FluidBalanceTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         { provide: FluidBalanceService, useValue: fluidServiceSpy },

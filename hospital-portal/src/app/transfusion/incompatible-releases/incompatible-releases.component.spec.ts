@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { IncompatibleReleasesComponent } from './incompatible-releases.component';
@@ -12,6 +11,7 @@ import { ToastService } from '../../core/toast.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { roleContextStub } from '../../testing/role-context.stub';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function decision(over: Partial<IncompatibleReleaseDecision> = {}): IncompatibleReleaseDecision {
   return {
@@ -105,7 +105,7 @@ describe('IncompatibleReleasesComponent (V381)', () => {
     tx.listIncompatibleReleases.and.returnValue(of(rows));
     toast = jasmine.createSpyObj('ToastService', ['success', 'error']);
     await TestBed.configureTestingModule({
-      imports: [IncompatibleReleasesComponent, TranslateModule.forRoot()],
+      imports: [IncompatibleReleasesComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: TransfusionService, useValue: tx },
         { provide: ToastService, useValue: toast },

@@ -1,11 +1,11 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { EMPTY, of, Subject, throwError } from 'rxjs';
 
 import { WatchFinding, WatchOverview } from '../../services/watch.model';
 import { WatchService } from '../../services/watch.service';
 import { ToastService } from '../../core/toast.service';
 import { WATCH_BEAT_MS, WATCH_REFRESH_MS, WatchComponent } from './watch';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const finding = (overrides: Partial<WatchFinding> = {}): WatchFinding => ({
   id: 'f-1',
@@ -74,7 +74,7 @@ describe('WatchComponent', () => {
     ]);
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['error']);
     TestBed.configureTestingModule({
-      imports: [WatchComponent, TranslateModule.forRoot()],
+      imports: [WatchComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: WatchService, useValue: service },
         { provide: ToastService, useValue: toast },

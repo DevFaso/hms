@@ -1,10 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import en from '../../assets/i18n/en.json';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
 import { EnumLabelService } from './enum-label.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D619 (regression of D528): the admin dashboard's "Activité récente" card
@@ -29,7 +30,7 @@ describe('EnumLabelService.auditEntityLabel (QA D619)', () => {
   let translate: TranslateService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     translate = TestBed.inject(TranslateService);
     translate.setTranslation('en', en);
     translate.setTranslation('fr', fr);

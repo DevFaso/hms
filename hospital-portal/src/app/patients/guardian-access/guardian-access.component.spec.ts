@@ -1,12 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { GuardianAccessComponent, GuardianAccessOverview } from './guardian-access.component';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA D4803 (r82): the desk gives a parent access to a minor's record once the parent read back the code sent to their
@@ -53,7 +53,7 @@ describe('GuardianAccessComponent', () => {
   function setUp(desk: boolean): void {
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info']);
     TestBed.configureTestingModule({
-      imports: [GuardianAccessComponent, TranslateModule.forRoot()],
+      imports: [GuardianAccessComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

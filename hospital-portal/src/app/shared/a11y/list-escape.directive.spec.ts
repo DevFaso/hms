@@ -1,9 +1,9 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { ListEscapeDirective } from './list-escape.directive';
 import { ModalDialogDirective } from './modal-dialog.directive';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA D1259 (round 26): Escape in the waitlist's provider field, with its list
@@ -39,7 +39,7 @@ describe('ListEscapeDirective (QA D1259)', () => {
   let el: HTMLElement;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [HostComponent, TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [HostComponent, TranslateTestingModule.forRoot()] });
     fixture = TestBed.createComponent(HostComponent);
     fixture.detectChanges();
     el = fixture.nativeElement as HTMLElement;

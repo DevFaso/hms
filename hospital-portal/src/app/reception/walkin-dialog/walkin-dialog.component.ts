@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { HttpClient } from '@angular/common/http';
 import { debounceTime, Subject, switchMap, catchError, of } from 'rxjs';
 import { PatientService, PatientResponse } from '../../services/patient.service';
@@ -56,7 +56,7 @@ type EncounterType = 'CONSULTATION' | 'FOLLOW_UP' | 'EMERGENCY' | 'OUTPATIENT' |
     DialogFocusDirective,
     PatientSublinePipe,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     PatientSearchNoticeComponent,
     DateTimePipe,
     ServerTimePipe,

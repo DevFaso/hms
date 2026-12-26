@@ -9,7 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { ToastService } from '../../core/toast.service';
 import {
@@ -53,7 +53,7 @@ const RELEASE_FIELD_IDS: Readonly<Record<string, string>> = {
   imports: [
     RuleStatusComponent,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     DateTimePipe,
     ServerTimePipe,
     InlineSubFormDirective,

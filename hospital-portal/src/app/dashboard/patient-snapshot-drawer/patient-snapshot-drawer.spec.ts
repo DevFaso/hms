@@ -1,9 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { PatientSnapshotDrawerComponent } from './patient-snapshot-drawer';
 import { PatientSnapshot } from '../../services/dashboard.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * These three badges used to print words the SERVER had already chosen the
@@ -47,7 +48,7 @@ describe('PatientSnapshotDrawerComponent — server-stamped type badges', () => 
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [PatientSnapshotDrawerComponent, TranslateModule.forRoot()],
+      imports: [PatientSnapshotDrawerComponent, TranslateTestingModule.forRoot()],
       providers: [provideRouter([])],
     }).compileComponents();
 
@@ -198,7 +199,7 @@ describe('PatientSnapshotDrawerComponent — states with no snapshot', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [PatientSnapshotDrawerComponent, TranslateModule.forRoot()],
+      imports: [PatientSnapshotDrawerComponent, TranslateTestingModule.forRoot()],
       providers: [provideRouter([])],
     }).compileComponents();
 

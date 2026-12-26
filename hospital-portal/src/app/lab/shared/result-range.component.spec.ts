@@ -1,11 +1,13 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { ResultRangeComponent } from './result-range.component';
 import { LabResultResponse } from '../../services/lab.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('ResultRangeComponent', () => {
   it('shows the dated result, exact limits and marker with an accessible text equivalent', () => {
-    TestBed.configureTestingModule({ imports: [ResultRangeComponent, TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({
+      imports: [ResultRangeComponent, TranslateTestingModule.forRoot()],
+    });
     const fixture = TestBed.createComponent(ResultRangeComponent);
     fixture.componentRef.setInput('result', {
       id: 'cdx-result',
@@ -32,7 +34,7 @@ describe('ResultRangeComponent', () => {
   describe('r44: one severity word', () => {
     function render(severityFlag: string | null, value = '1.05') {
       TestBed.configureTestingModule({
-        imports: [ResultRangeComponent, TranslateModule.forRoot()],
+        imports: [ResultRangeComponent, TranslateTestingModule.forRoot()],
       });
       const fixture = TestBed.createComponent(ResultRangeComponent);
       fixture.componentRef.setInput('result', {

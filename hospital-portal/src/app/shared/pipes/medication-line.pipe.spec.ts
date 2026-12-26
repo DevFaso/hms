@@ -1,16 +1,17 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { MedicationLinePipe, medicationFromTitle } from './medication-line.pipe';
 import en from '../../../assets/i18n/en.json';
 import fr from '../../../assets/i18n/fr.json';
 import es from '../../../assets/i18n/es.json';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('medication line (QA R96-N6)', () => {
   let translate: TranslateService;
   let pipe: MedicationLinePipe;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     translate = TestBed.inject(TranslateService);
     translate.setTranslation('en', en);
     translate.setTranslation('fr', fr);

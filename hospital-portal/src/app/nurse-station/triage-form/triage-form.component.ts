@@ -28,7 +28,7 @@ import { refuseFields, type FieldRefusal } from '../../shared/forms/invalid-fiel
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   EncounterService,
   EncounterResponse,
@@ -72,7 +72,7 @@ const REQUIRED_VITAL_IDS = TRIAGE_VITAL_IDS.slice(0, 6);
     MaternalConcernsComponent,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     RovingFocusDirective,
     ModalDialogDirective,
   ],

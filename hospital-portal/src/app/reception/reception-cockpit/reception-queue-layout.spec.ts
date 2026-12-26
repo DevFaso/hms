@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import fr from '../../../assets/i18n/fr.json';
@@ -21,6 +21,7 @@ import {
 import { closeScreens } from '../../testing/screen-frame';
 import { ReceptionQueueItem, ReceptionService } from '../reception.service';
 import { ReceptionCockpitComponent } from './reception-cockpit.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * The desk's queue of the report: a visit with every alert and the check-in button, a long
@@ -109,7 +110,7 @@ describe('reception queue: « Alertes » is on screen on a laptop (QA r117)', ()
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ReceptionCockpitComponent, TranslateModule.forRoot()],
+      imports: [ReceptionCockpitComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,

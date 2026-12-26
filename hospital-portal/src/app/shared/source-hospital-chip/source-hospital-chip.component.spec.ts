@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { SourceHospitalChipComponent } from './source-hospital-chip.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** QA R116-P5-02: a chart-review row recorded at another hospital names it. */
 describe('SourceHospitalChipComponent', () => {
@@ -9,7 +9,7 @@ describe('SourceHospitalChipComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [SourceHospitalChipComponent, TranslateModule.forRoot()],
+      imports: [SourceHospitalChipComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
     fixture = TestBed.createComponent(SourceHospitalChipComponent);
   });

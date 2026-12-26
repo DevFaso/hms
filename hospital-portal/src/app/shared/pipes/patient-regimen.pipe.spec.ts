@@ -1,10 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { PatientRegimenPipe } from './patient-regimen.pipe';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('PatientRegimenPipe', () => {
   it('keeps the server dose, translates picker frequencies and omits missing parts', () => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     const translate = TestBed.inject(TranslateService);
     spyOn(translate, 'instant').and.returnValue('3 fois par jour');
     const pipe = TestBed.runInInjectionContext(() => new PatientRegimenPipe());

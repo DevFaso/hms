@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 /**
  * QA D1016 (the D931 class): a corrected lab result says so wherever it is
@@ -21,7 +21,7 @@ import { TranslateModule } from '@ngx-translate/core';
 @Component({
   selector: 'app-lab-correction-badge',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   // QA D1167 / D1137 (round 21): a word space on each side of the badge, from
   // the badge itself. Angular drops the whitespace-only text between

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { BlockedPdfService } from './blocked-pdf.service';
 
@@ -10,7 +10,7 @@ import { BlockedPdfService } from './blocked-pdf.service';
 @Component({
   selector: 'app-blocked-pdf-offer',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (pdf.blocked(); as blocked) {

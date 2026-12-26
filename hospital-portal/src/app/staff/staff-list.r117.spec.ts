@@ -1,6 +1,6 @@
 import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { StaffListComponent } from './staff-list';
@@ -13,6 +13,7 @@ import { PermissionService } from '../core/permission.service';
 import { AuthService } from '../auth/auth.service';
 import { DepartmentLookupService } from '../services/department-lookup.service';
 import fr from '../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA r117 (RT-J): « Modifier le personnel » moved a person to another hospital on a plain save, and
@@ -45,7 +46,7 @@ describe('QA r117: the staff edit dialog never moves a person to another hospita
       { id: 'h-2', name: 'Clinique B FICTIF' },
     ];
     TestBed.configureTestingModule({
-      imports: [StaffListComponent, TranslateModule.forRoot()],
+      imports: [StaffListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: StaffService, useValue: staff },

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { DiagnosisSlice } from '../morbidity.service';
 
 /**
@@ -38,7 +38,7 @@ export function diseaseLabel(translate: TranslateService, slice: DiagnosisSlice)
 @Component({
   selector: 'app-diagnosis-bars',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './diagnosis-bars.component.html',
   styleUrl: './diagnosis-bars.component.scss',

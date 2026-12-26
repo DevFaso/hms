@@ -9,7 +9,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
 import { refusalReason, refusedFieldReasons } from '../shared/refusal-reason';
 import { refuseFields } from '../shared/forms/invalid-fields';
@@ -52,7 +52,7 @@ type Step = 'approve' | 'reject' | 'cancel' | 'review';
     RuleStatusComponent,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     CfaPipe,
     DashPipe,
     KeyLabelPipe,

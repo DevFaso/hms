@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { DrugInteractionEntry, DrugInteractionService } from '../services/drug-interaction.service';
 import { InteractionSeverity } from '../services/medication-timeline.service';
@@ -50,7 +50,7 @@ const DDI_FIELD_IDS = [
     SubmitGuardDirective,
     ModalDialogDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
   ],
   templateUrl: './drug-interactions.html',
   changeDetection: ChangeDetectionStrategy.Eager,

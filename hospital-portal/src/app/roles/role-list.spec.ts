@@ -1,10 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { RoleListComponent } from './role-list';
 import { RoleResponse, RoleService } from '../services/role.service';
 import { ToastService } from '../core/toast.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D868: the role cards were titled 'ROLE_DOCTOR ROLE_DOCTOR' and every role
@@ -42,7 +43,7 @@ describe('RoleListComponent (QA D868)', () => {
     );
     roles.listPermissions.and.returnValue(of([]));
     await TestBed.configureTestingModule({
-      imports: [RoleListComponent, TranslateModule.forRoot()],
+      imports: [RoleListComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: RoleService, useValue: roles },
         {

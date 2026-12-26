@@ -13,7 +13,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { HospitalService, HospitalResponse } from '../../services/hospital.service';
 import { HospitalScopeChipComponent } from '../hospital-scope-chip/hospital-scope-chip.component';
 
@@ -21,7 +21,7 @@ import { HospitalScopeChipComponent } from '../hospital-scope-chip/hospital-scop
 @Component({
   selector: 'app-hospital-network-workspace',
   standalone: true,
-  imports: [FormsModule, TranslateModule, HospitalScopeChipComponent, RangePagerComponent],
+  imports: [FormsModule, TranslatePipe, HospitalScopeChipComponent, RangePagerComponent],
   templateUrl: './hospital-network-workspace.html',
   styleUrl: './hospital-network-workspace.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

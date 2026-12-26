@@ -1,10 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { Error403Component } from './error-403';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * D7: a super-admin who picked an inherited role at sign-in was bounced off
@@ -18,7 +18,7 @@ describe('Error403Component', () => {
   beforeEach(() => {
     auth = jasmine.createSpyObj<AuthService>('AuthService', ['logout']);
     TestBed.configureTestingModule({
-      imports: [Error403Component, TranslateModule.forRoot()],
+      imports: [Error403Component, TranslateTestingModule.forRoot()],
       providers: [provideRouter([]), { provide: AuthService, useValue: auth }],
     });
     roleContext = TestBed.inject(RoleContextService);

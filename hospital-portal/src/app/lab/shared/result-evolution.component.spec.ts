@@ -1,11 +1,12 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { ResultEvolutionComponent } from './result-evolution.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('ResultEvolutionComponent', () => {
   function setup() {
     TestBed.configureTestingModule({
-      imports: [ResultEvolutionComponent, TranslateModule.forRoot()],
+      imports: [ResultEvolutionComponent, TranslateTestingModule.forRoot()],
     });
     const fixture = TestBed.createComponent(ResultEvolutionComponent);
     fixture.componentRef.setInput('resultId', 'result-a');

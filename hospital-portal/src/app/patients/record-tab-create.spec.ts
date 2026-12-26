@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { PatientDetailComponent } from './patient-detail';
@@ -23,6 +22,7 @@ import { AuthService } from '../auth/auth.service';
 import { FluidBalanceService } from '../services/fluid-balance.service';
 import { MicroService } from '../services/micro.service';
 import { AdvanceDirectiveService } from '../services/advance-directive.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D6008 guard: every record tab that lists entries a care role writes offers
@@ -115,7 +115,7 @@ describe('Patient record tabs: the create action for each role that may create (
     directiveSpy.listForPatient.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [PatientDetailComponent, TranslateModule.forRoot()],
+      imports: [PatientDetailComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),

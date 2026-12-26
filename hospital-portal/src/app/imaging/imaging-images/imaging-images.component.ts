@@ -15,7 +15,7 @@ import {
 import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl, SafeUrl } from '@angular/platform-browser';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { finalize, Subscription } from 'rxjs';
 
 import { ToastService } from '../../core/toast.service';
@@ -72,7 +72,7 @@ const PAN_STEP = 40;
   imports: [
     FormControlStyleDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     ModalDialogDirective,
     ReasonDialogComponent,
     DateTimePipe,

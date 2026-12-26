@@ -74,7 +74,7 @@ import {
   PortalInvoice,
   CareTeamDTO,
 } from '../services/patient-portal.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LabCorrectionBadgeComponent } from '../lab/shared/lab-correction-badge.component';
 import { forkJoin, Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
@@ -220,7 +220,7 @@ export function safetyAlertsCard(
     ServerTimePipe,
     CommonModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     PluralKeyPipe,
     DoctorWorklistComponent,
     DoctorPatientFlowComponent,
@@ -296,7 +296,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   userName = signal('');
   userTitle = signal('');
   currentTime = signal(this.formatTime(new Date()));
-  todayLabel = signal(this.formatTodayLabel(this.translate.currentLang));
+  todayLabel = signal(this.formatTodayLabel(this.translate.getCurrentLang()));
   private clockInterval?: ReturnType<typeof setInterval>;
 
   // ── Loading States ───────────────────────────────────────────
@@ -2511,7 +2511,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       displayTimeZone();
       untracked(() => {
         this.currentTime.set(this.formatTime(new Date()));
-        this.todayLabel.set(this.formatTodayLabel(this.translate.currentLang));
+        this.todayLabel.set(this.formatTodayLabel(this.translate.getCurrentLang()));
         this.initGreeting();
       });
     });
@@ -2641,7 +2641,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.langTick.update((v) => v + 1);
       this.initGreeting();
       this.initProfile();
-      this.todayLabel.set(this.formatTodayLabel(this.translate.currentLang));
+      this.todayLabel.set(this.formatTodayLabel(this.translate.getCurrentLang()));
       this.currentTime.set(this.formatTime(new Date()));
     });
 
@@ -2734,7 +2734,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   /** Locale-aware version of the long-form date shown beneath the hero greeting. */
-  private formatTodayLabel(lang: string | undefined): string {
+  private formatTodayLabel(lang: string | null | undefined): string {
     const localeTag = this.toBrowserLocaleTag(lang);
     return new Date().toLocaleDateString(
       localeTag,
@@ -2748,7 +2748,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   /** Maps the i18n key (`fr`, `en`, `es`) to a BCP-47 locale tag for the browser APIs. */
-  private toBrowserLocaleTag(lang: string | undefined): string {
+  private toBrowserLocaleTag(lang: string | null | undefined): string {
     switch ((lang ?? '').toLowerCase()) {
       case 'fr':
         return 'fr-FR';
@@ -3679,12 +3679,12 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const [h, m] = time.split(':').map(Number);
     const sample = new Date();
     sample.setHours(h ?? 0, m ?? 0, 0, 0);
-    const locale = this.toBrowserLocaleTag(this.translate.currentLang);
+    const locale = this.toBrowserLocaleTag(this.translate.getCurrentLang());
     return sample.toLocaleTimeString(locale, clockTimeOptions(locale));
   }
 
   private formatTime(d: Date): string {
-    const locale = this.toBrowserLocaleTag(this.translate.currentLang);
+    const locale = this.toBrowserLocaleTag(this.translate.getCurrentLang());
     return d.toLocaleTimeString(locale, inHospitalZone(clockTimeOptions(locale)));
   }
 

@@ -21,7 +21,7 @@ import {
 import { stateColor as lifecycleStateColor } from './organization-detail';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { EnumLabelService } from '../core/enum-label.service';
 import { OrgTextPipe, seededOrgTextKey } from '../shared/pipes/org-text.pipe';
@@ -39,7 +39,7 @@ import { missingRequiredMessage } from '../shared/required-fields';
     ModalDialogDirective,
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     OrgTextPipe,
   ],

@@ -1,7 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { LockScreenComponent } from './lock-screen';
@@ -11,6 +10,7 @@ import { SessionEndService } from '../core/session-end.service';
 import { OidcAuthService } from '../auth/oidc-auth.service';
 import { SSO_TAB_KEY } from '../core/browser-storage';
 import { signal, WritableSignal } from '@angular/core';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Regression cover for the unlock path.
@@ -70,7 +70,7 @@ describe('LockScreenComponent — unlock', () => {
     ]);
 
     await TestBed.configureTestingModule({
-      imports: [LockScreenComponent, TranslateModule.forRoot()],
+      imports: [LockScreenComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -370,7 +370,7 @@ describe('LockScreenComponent — a tab signed in at the identity provider (r81 
     reauthenticated = signal(false);
     reauthenticate = jasmine.createSpy('reauthenticate');
     await TestBed.configureTestingModule({
-      imports: [LockScreenComponent, TranslateModule.forRoot()],
+      imports: [LockScreenComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

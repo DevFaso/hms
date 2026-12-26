@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { OrganizationDetailComponent } from './organization-detail';
@@ -12,6 +11,7 @@ import {
   TenantLifecycleResponse,
 } from '../services/organization.service';
 import { ToastService } from '../core/toast.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const fakeOrg = (): OrganizationResponse => ({
   id: 'o1',
@@ -50,7 +50,7 @@ describe('OrganizationDetailComponent', () => {
 
   function setup(): OrganizationDetailComponent {
     TestBed.configureTestingModule({
-      imports: [OrganizationDetailComponent, TranslateModule.forRoot()],
+      imports: [OrganizationDetailComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

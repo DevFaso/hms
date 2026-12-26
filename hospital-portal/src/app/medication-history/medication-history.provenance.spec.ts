@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import en from '../../assets/i18n/en.json';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
@@ -11,6 +11,7 @@ import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { roleContextStub } from '../testing/role-context.stub';
 import { AuthService } from '../auth/auth.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * E9 #61 — provenance on the medication-timeline row. The backend has put
@@ -23,7 +24,7 @@ describe('MedicationHistoryComponent — row provenance', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [MedicationHistoryComponent, TranslateModule.forRoot()],
+      imports: [MedicationHistoryComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),

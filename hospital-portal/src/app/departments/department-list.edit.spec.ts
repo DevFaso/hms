@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of, Subject } from 'rxjs';
-import { TranslateModule } from '@ngx-translate/core';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { DepartmentListComponent } from './department-list';
 import { ToastService } from '../core/toast.service';
@@ -12,6 +11,7 @@ import { HospitalService } from '../services/hospital.service';
 import { StaffService, StaffResponse } from '../services/staff.service';
 import { ProfileService } from '../services/profile.service';
 import { resetStoredLangForTests } from '../shared/i18n/app-locale';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * D1790: the API's DepartmentResponseDTO sends `departmentCode` and only the
@@ -56,7 +56,7 @@ describe('DepartmentListComponent — edit form (D1790)', () => {
 
   function setup(superAdmin: boolean, query: Record<string, string> = {}, depts = [apiDept]): void {
     TestBed.configureTestingModule({
-      imports: [DepartmentListComponent, TranslateModule.forRoot()],
+      imports: [DepartmentListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

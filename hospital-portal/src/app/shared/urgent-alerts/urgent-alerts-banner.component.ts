@@ -11,7 +11,7 @@ import {
   untracked,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { InBasketItem, InBasketService } from '../../services/in-basket.service';
 import { UrgentAlertsService } from '../../services/urgent-alerts.service';
 import { RoleContextService } from '../../core/role-context.service';
@@ -62,7 +62,7 @@ export function groupByPatient(items: readonly InBasketItem[]): UrgentAlertGroup
 @Component({
   selector: 'app-urgent-alerts-banner',
   standalone: true,
-  imports: [TranslateModule, RouterLink],
+  imports: [TranslatePipe, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (reads() && waiting() > 0) {

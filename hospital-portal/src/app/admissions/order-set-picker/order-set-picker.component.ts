@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Subject, Subscription, debounceTime, switchMap, takeUntil } from 'rxjs';
 
 import {
@@ -61,13 +61,7 @@ const ROUTE_CODES: Readonly<Record<string, string>> = {
 @Component({
   selector: 'app-order-set-picker',
   standalone: true,
-  imports: [
-    FormsModule,
-    TranslateModule,
-    CdsCardListComponent,
-    EnumLabelPipe,
-    RevealOnShowDirective,
-  ],
+  imports: [FormsModule, TranslatePipe, CdsCardListComponent, EnumLabelPipe, RevealOnShowDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="order-set-picker" data-testid="order-set-picker" [attr.data-state]="state()">

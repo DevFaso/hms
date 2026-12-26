@@ -5,11 +5,11 @@ import {
   provideHttpClientTesting,
   TestRequest,
 } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { ToastService } from '../../core/toast.service';
 import { UnbilledOrdersComponent } from './unbilled-orders.component';
 import { UnbilledOrder } from './unbilled-orders.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('UnbilledOrdersComponent (QA r115)', () => {
   const URL = '/billing-invoices/unbilled-orders';
@@ -56,7 +56,7 @@ describe('UnbilledOrdersComponent (QA r115)', () => {
   beforeEach(() => {
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
     TestBed.configureTestingModule({
-      imports: [UnbilledOrdersComponent, TranslateModule.forRoot()],
+      imports: [UnbilledOrdersComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

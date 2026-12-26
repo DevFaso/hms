@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { EMPTY, NEVER, of, throwError } from 'rxjs';
 
 import { ImagingStudyViewerComponent } from './imaging-study-viewer.component';
@@ -8,6 +7,7 @@ import {
   ImagingStudyViewer,
   ImagingViewerStatus,
 } from '../../services/imaging-pacs.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('ImagingStudyViewerComponent', () => {
   let fixture: ComponentFixture<ImagingStudyViewerComponent>;
@@ -41,7 +41,7 @@ describe('ImagingStudyViewerComponent', () => {
     spyOn(URL, 'createObjectURL').and.returnValue('blob:frame');
     spyOn(URL, 'revokeObjectURL');
     await TestBed.configureTestingModule({
-      imports: [ImagingStudyViewerComponent, TranslateModule.forRoot()],
+      imports: [ImagingStudyViewerComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: ImagingPacsService, useValue: pacs }],
     }).compileComponents();
     fixture = TestBed.createComponent(ImagingStudyViewerComponent);

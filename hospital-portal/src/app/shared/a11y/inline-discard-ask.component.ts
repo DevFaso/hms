@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { InlineSubFormDirective } from './inline-sub-form.directive';
 
@@ -11,7 +11,7 @@ import { InlineSubFormDirective } from './inline-sub-form.directive';
 @Component({
   selector: 'app-inline-discard-ask',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (form().asking()) {

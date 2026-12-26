@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { actionRoles } from '../../core/action-permissions';
@@ -62,7 +62,7 @@ const RECORD_OPEN: readonly ImagingOrderStatus[] = ['IN_PROGRESS', 'COMPLETED'];
     FormControlStyleDirective,
     RuleStatusComponent,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     SubmitGuardDirective,
     ReasonDialogComponent,
     DateTimePipe,

@@ -1,7 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { MedicalHistoryTabComponent } from './medical-history-tab.component';
 import { MedicalHistoryService } from '../../services/medical-history.service';
@@ -9,6 +8,7 @@ import { AuthService } from '../../auth/auth.service';
 import { ToastService } from '../../core/toast.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { roleContextStub } from '../../testing/role-context.stub';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('MedicalHistoryTabComponent — past PEV doses (QA D1003)', () => {
   let component: MedicalHistoryTabComponent;
@@ -29,7 +29,7 @@ describe('MedicalHistoryTabComponent — past PEV doses (QA D1003)', () => {
     auth.getUserProfile.and.returnValue({ staffId: 'staff-me' });
     auth.hasAnyRole.and.returnValue(true);
     await TestBed.configureTestingModule({
-      imports: [MedicalHistoryTabComponent, TranslateModule.forRoot()],
+      imports: [MedicalHistoryTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -300,7 +300,7 @@ describe('MedicalHistoryTabComponent — entries recorded at another hospital (Q
     const auth = jasmine.createSpyObj('AuthService', ['getUserProfile']);
     auth.getUserProfile.and.returnValue({ staffId: 'staff-me' });
     await TestBed.configureTestingModule({
-      imports: [MedicalHistoryTabComponent, TranslateModule.forRoot()],
+      imports: [MedicalHistoryTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

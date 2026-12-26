@@ -1,8 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { MaternalConcern } from '../maternal-concerns';
 import { MaternalConcernsComponent } from './maternal-concerns.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** Policy 2026-11-20 (provisional): the optional tick list of the maternal score's additional concerns. */
 describe('MaternalConcernsComponent', () => {
@@ -11,7 +11,7 @@ describe('MaternalConcernsComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [MaternalConcernsComponent, TranslateModule.forRoot()],
+      imports: [MaternalConcernsComponent, TranslateTestingModule.forRoot()],
     });
     fixture = TestBed.createComponent(MaternalConcernsComponent);
     emitted = [];

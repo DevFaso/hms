@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { LabResultComponent } from '../../services/lab.service';
 import { LabValuePipe } from './lab-value.pipe';
 import { formatLabReferenceRange } from './reference-range-text';
@@ -14,7 +14,7 @@ import { LabCorrectionBadgeComponent } from './lab-correction-badge.component';
 @Component({
   selector: 'app-lab-panel-values',
   standalone: true,
-  imports: [TranslateModule, LabValuePipe, LabCorrectionBadgeComponent],
+  imports: [TranslatePipe, LabValuePipe, LabCorrectionBadgeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="panel-values" role="region" [attr.aria-label]="'LAB_PANEL.TITLE' | translate">

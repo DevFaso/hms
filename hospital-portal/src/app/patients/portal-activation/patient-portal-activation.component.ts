@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
 
 import {
@@ -86,7 +86,7 @@ export function cooldownClock(ms: number): string {
 @Component({
   selector: 'app-patient-portal-activation',
   standalone: true,
-  imports: [TranslateModule, ServerTimePipe, DateTimePipe],
+  imports: [TranslatePipe, ServerTimePipe, DateTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="info-card portal-activation" data-testid="portal-activation">

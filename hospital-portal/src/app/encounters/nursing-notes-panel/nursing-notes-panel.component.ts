@@ -20,7 +20,7 @@ import { refusalReason, refusedFieldReasons } from '../../shared/refusal-reason'
 import { refuseFields } from '../../shared/forms/invalid-fields';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { NursingNote, NursingNoteService } from '../../services/nursing-note.service';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
@@ -51,7 +51,7 @@ export interface NursingNotePart {
     CommonModule,
     FormsModule,
     SubmitGuardDirective,
-    TranslateModule,
+    TranslatePipe,
     ServerTimePipe,
     DateTimePipe,
     EnumLabelPipe,

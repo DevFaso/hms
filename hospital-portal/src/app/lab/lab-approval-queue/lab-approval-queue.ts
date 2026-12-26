@@ -23,7 +23,7 @@ import {
 } from '../../services/lab.service';
 import { AuthService } from '../../auth/auth.service';
 import { ToastService } from '../../core/toast.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { localDateString } from '../../shared/date-utils';
 
@@ -47,7 +47,7 @@ import { textMatches } from '../../shared/person-search';
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     LeveyJenningsChartComponent,
   ],

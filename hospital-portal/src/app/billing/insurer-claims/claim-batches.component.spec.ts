@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { ClaimBatchesComponent, previousMonth } from './claim-batches.component';
@@ -10,6 +9,7 @@ import { BillingService } from '../../services/billing.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** Insurer claims PR 2 (QA D3983): « Bordereaux », the list and the draft form. */
 describe('ClaimBatchesComponent (QA D3983)', () => {
@@ -54,7 +54,7 @@ describe('ClaimBatchesComponent (QA D3983)', () => {
     );
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info']);
     TestBed.configureTestingModule({
-      imports: [ClaimBatchesComponent, TranslateModule.forRoot()],
+      imports: [ClaimBatchesComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: InsurerClaimsService, useValue: claims },

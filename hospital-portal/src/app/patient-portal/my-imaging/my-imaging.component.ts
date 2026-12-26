@@ -10,7 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import {
   PatientImagingImage,
   PatientImagingReport,
@@ -39,7 +39,7 @@ import { PrintIdentityComponent } from '../../shared/print/print-identity.compon
   selector: 'app-my-imaging',
   standalone: true,
   imports: [
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     ServerTimePipe,
     DateTimePipe,

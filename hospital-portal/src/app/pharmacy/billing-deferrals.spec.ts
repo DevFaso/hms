@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { typeKeys } from '../shared/forms/number-entry.testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { BillingDeferralsComponent } from './billing-deferrals';
 import { BillingDeferralChoiceComponent } from './billing-deferral-choice';
@@ -12,6 +11,7 @@ import {
 import { ToastService } from '../core/toast.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Policy rule 6 (provisional, V345): « à facturer » is asked for by one person, approved by another, executed by
@@ -81,7 +81,7 @@ describe('BillingDeferralsComponent (policy rule 6: the work list)', () => {
       p ? (of({ data: p }) as never) : throwError(() => ({ status: 403 })),
     );
     TestBed.configureTestingModule({
-      imports: [BillingDeferralsComponent, TranslateModule.forRoot()],
+      imports: [BillingDeferralsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: BillingDeferralService, useValue: api },
         { provide: ToastService, useValue: toast },
@@ -468,7 +468,7 @@ describe('BillingDeferralChoiceComponent (policy rule 6: the counter)', () => {
   function render(open: BillingDeferral[], onOpenStay = false): HTMLElement {
     api.counter.and.returnValue(of({ data: { onOpenStay, open } }) as never);
     TestBed.configureTestingModule({
-      imports: [BillingDeferralChoiceComponent, TranslateModule.forRoot()],
+      imports: [BillingDeferralChoiceComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: BillingDeferralService, useValue: api },
         { provide: ToastService, useValue: toast },

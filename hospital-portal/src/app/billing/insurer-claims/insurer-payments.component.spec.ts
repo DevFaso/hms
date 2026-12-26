@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { InsurerPaymentsComponent, proposeAllocation } from './insurer-payments.component';
@@ -17,6 +16,7 @@ import {
   expectFieldsMarked,
   fieldErrorsResponse,
 } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** Insurer claims PR 3 (QA D3983): « Règlements assureurs ». */
 describe('InsurerPaymentsComponent (QA D3983)', () => {
@@ -75,7 +75,7 @@ describe('InsurerPaymentsComponent (QA D3983)', () => {
     claims.reversePayment.and.returnValue(of({ ...recorded, status: 'REVERSED' }));
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info']);
     TestBed.configureTestingModule({
-      imports: [InsurerPaymentsComponent, TranslateModule.forRoot()],
+      imports: [InsurerPaymentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: InsurerClaimsService, useValue: claims },

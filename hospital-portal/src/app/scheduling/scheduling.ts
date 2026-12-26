@@ -26,7 +26,7 @@ import { StaffService, StaffResponse } from '../services/staff.service';
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 import { currentLocale, formatClockTime } from '../shared/i18n/app-locale';
@@ -49,7 +49,7 @@ import { TimeFieldDirective } from '../shared/forms/time-field.directive';
     SubmitGuardDirective,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     RoleLabelPipe,
     ModalDialogDirective,

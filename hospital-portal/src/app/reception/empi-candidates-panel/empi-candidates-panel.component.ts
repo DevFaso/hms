@@ -14,7 +14,7 @@ import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { EmpiCandidateMatch, EmpiCandidateQuery, EmpiService } from '../../services/empi.service';
 import { ToastService } from '../../core/toast.service';
@@ -62,7 +62,7 @@ const EMPI_FIELD_IDS = ['empi-first', 'empi-last', 'empi-dob', 'empi-sex', 'empi
 @Component({
   selector: 'app-empi-candidates-panel',
   standalone: true,
-  imports: [DateFieldDirective, MeasurePipe, CommonModule, FormsModule, TranslateModule],
+  imports: [DateFieldDirective, MeasurePipe, CommonModule, FormsModule, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './empi-candidates-panel.component.html',
   styleUrl: './empi-candidates-panel.component.scss',

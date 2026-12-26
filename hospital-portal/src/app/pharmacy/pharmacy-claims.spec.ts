@@ -1,11 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { PharmacyClaimsComponent } from './pharmacy-claims';
 import { PharmacyClaimResponse, PharmacyService } from '../services/pharmacy.service';
 import { ToastService } from '../core/toast.service';
 import { answerReasonDialog, reasonDialog } from '../shared/reason-dialog/reason-dialog.testing';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('PharmacyClaimsComponent', () => {
   let fixture: ComponentFixture<PharmacyClaimsComponent>;
@@ -38,7 +38,7 @@ describe('PharmacyClaimsComponent', () => {
     ]);
     pharmacy.listClaimsByHospital.and.returnValue(of({ data: { content: rows } }) as never);
     await TestBed.configureTestingModule({
-      imports: [PharmacyClaimsComponent, TranslateModule.forRoot()],
+      imports: [PharmacyClaimsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PharmacyService, useValue: pharmacy },
         {

@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 
@@ -10,6 +10,7 @@ import { StaffSchedulingService } from '../services/staff-scheduling.service';
 import { CredentialingService } from '../services/credentialing.service';
 import { ToastService } from '../core/toast.service';
 import { AuthService } from '../auth/auth.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Staff detail — the general credentialing entry point (Tier 2 item 40).
@@ -68,7 +69,7 @@ describe('StaffDetailComponent — credentialing entry point', () => {
     auth.hasAnyRole.and.callFake((expected: string[]) => expected.some((r) => roles.includes(r)));
 
     await TestBed.configureTestingModule({
-      imports: [StaffDetailComponent, TranslateModule.forRoot()],
+      imports: [StaffDetailComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: StaffService, useValue: staffService },
         { provide: StaffSchedulingService, useValue: scheduling },

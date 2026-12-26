@@ -19,7 +19,7 @@ import {
   AuditEventTypeStatus,
 } from '../services/audit-log.service';
 import { ToastService } from '../core/toast.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AuditTabsComponent } from '../super-admin/audit-tabs.component';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
@@ -47,7 +47,7 @@ const SEARCH_DEBOUNCE_MS = 300;
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     RoleLabelPipe,
     AuditTabsComponent,

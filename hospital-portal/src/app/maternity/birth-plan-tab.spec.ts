@@ -2,7 +2,7 @@ import { expectKeyboardModal } from '../testing/modal-dialog-keyboard';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { BirthPlanTabComponent } from './birth-plan-tab';
@@ -12,6 +12,7 @@ import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextStub, roleContextStub } from '../testing/role-context.stub';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * The birth-plan worklist of the maternity page. Asserted through the rendered
@@ -76,7 +77,7 @@ describe('BirthPlanTabComponent', () => {
     auth.getHospitalId.and.returnValue('h-1');
 
     TestBed.configureTestingModule({
-      imports: [BirthPlanTabComponent, TranslateModule.forRoot()],
+      imports: [BirthPlanTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

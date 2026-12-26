@@ -227,6 +227,19 @@ describe('BootFirstTranslateLoader (go-live O2, QA D4062)', () => {
     expect(translate.instant('NAV.HOME')).toBe('Accueil');
   }));
 
+  it('a language whose download failed is selected once its file lands', fakeAsync(() => {
+    setUp(false);
+    translate.use('fr').subscribe({ error: () => undefined });
+    backend.expectOne(WHOLE).error(new ProgressEvent('error'));
+    expect(translate.getCurrentLang()).toBeNull();
+
+    void loader.loadRest();
+    backend.expectOne(WHOLE).flush({ NAV: { HOME: 'Accueil' } });
+    flushMicrotasks();
+    expect(translate.getCurrentLang()).toBe('fr');
+    expect(translate.instant('NAV.HOME')).toBe('Accueil');
+  }));
+
   it('boot file failed and the whole file never answers: the route is refused after the wait, not held for ever', fakeAsync(() => {
     setUp(true);
     translate.use('fr');

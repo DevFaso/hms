@@ -3,7 +3,7 @@ import { allRows } from '../../../shared/all-pages';
 import { ChangeDetectionStrategy, Component, OnDestroy, inject, signal } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
 
 import { Dhis2Service } from '../../../services/integrations/dhis2.service';
@@ -28,7 +28,7 @@ import { ConfirmService } from '../../../shared/confirm-dialog/confirm.service';
 @Component({
   selector: 'app-dhis2-mapping-editor',
   standalone: true,
-  imports: [FormControlStyleDirective, SubmitGuardDirective, FormsModule, TranslateModule],
+  imports: [FormControlStyleDirective, SubmitGuardDirective, FormsModule, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="dhis2-mappings" data-testid="dhis2-mapping-editor">

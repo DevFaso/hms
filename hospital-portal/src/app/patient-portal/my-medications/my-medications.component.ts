@@ -11,7 +11,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   PatientPortalService,
   MedicationSummary,
@@ -46,7 +46,7 @@ import { TreatmentDurationPipe } from '../../shared/treatment-duration';
     ServerTimePipe,
     CommonModule,
     EnumLabelPipe,
-    TranslateModule,
+    TranslatePipe,
     PrescriptionDocumentComponent,
   ],
   templateUrl: './my-medications.component.html',

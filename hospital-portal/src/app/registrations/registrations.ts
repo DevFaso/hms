@@ -25,7 +25,7 @@ import {
   throwError,
 } from 'rxjs';
 import { HospitalResponse, HospitalService } from '../services/hospital.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   RegistrationService,
@@ -65,7 +65,7 @@ const DEACTIVATION_REASON_FIELD = 'reg-deactivation-reason';
   imports: [
     SubmitGuardDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     PatientPickerComponent,
     ModalDialogDirective,
     ReasonDialogComponent,

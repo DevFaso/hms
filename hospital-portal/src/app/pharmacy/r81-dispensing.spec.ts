@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { PharmacyCheckoutComponent } from './pharmacy-checkout';
@@ -9,13 +8,14 @@ import { AuthService } from '../auth/auth.service';
 import { ToastService } from '../core/toast.service';
 import { PatientIdLineComponent } from '../shared/patient-id-line/patient-id-line.component';
 import { AllergyReviewStateComponent } from '../shared/allergy-acknowledgement/allergy-review-state.component';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /** QA r81, dispensing lane: D4185 (identity line), D4186 (receipt history), D3945 (voided review). */
 describe('r81 dispensing lane', () => {
   describe('D4185: the patient identity line', () => {
     function render(mrn: string | null, dateOfBirth: string | null): HTMLElement {
       TestBed.configureTestingModule({
-        imports: [PatientIdLineComponent, TranslateModule.forRoot()],
+        imports: [PatientIdLineComponent, TranslateTestingModule.forRoot()],
       });
       const fixture = TestBed.createComponent(PatientIdLineComponent);
       fixture.componentRef.setInput('mrn', mrn);
@@ -106,7 +106,7 @@ describe('r81 dispensing lane', () => {
       );
       svc.getPayment.and.returnValue(of({ data: paid }) as never);
       TestBed.configureTestingModule({
-        imports: [PharmacyCheckoutComponent, TranslateModule.forRoot()],
+        imports: [PharmacyCheckoutComponent, TranslateTestingModule.forRoot()],
         providers: [
           {
             provide: ActingCapabilitiesService,
@@ -182,7 +182,7 @@ describe('r81 dispensing lane', () => {
   describe('D3945: a review that no longer counts is explained', () => {
     function render(review: unknown): HTMLElement {
       TestBed.configureTestingModule({
-        imports: [AllergyReviewStateComponent, TranslateModule.forRoot()],
+        imports: [AllergyReviewStateComponent, TranslateTestingModule.forRoot()],
       });
       const fixture = TestBed.createComponent(AllergyReviewStateComponent);
       fixture.componentRef.setInput('review', review);

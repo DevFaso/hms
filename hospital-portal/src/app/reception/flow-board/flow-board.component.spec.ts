@@ -1,9 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { FlowBoardComponent } from './flow-board.component';
 import { DragDropModule, CdkDragDrop } from '@angular/cdk/drag-drop';
 import { ToastService } from '../../core/toast.service';
 import { ReceptionQueueItem } from '../reception.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const makeItem = (overrides: Partial<ReceptionQueueItem> = {}): ReceptionQueueItem => ({
   patientId: 'p1',
@@ -53,7 +54,7 @@ describe('FlowBoardComponent', () => {
     toastSpy = jasmine.createSpyObj('ToastService', ['info', 'success', 'error']);
 
     await TestBed.configureTestingModule({
-      imports: [FlowBoardComponent, DragDropModule, TranslateModule.forRoot()],
+      imports: [FlowBoardComponent, DragDropModule, TranslateTestingModule.forRoot()],
       providers: [{ provide: ToastService, useValue: toastSpy }],
     }).compileComponents();
 

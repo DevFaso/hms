@@ -1,13 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { MedicalCertificateDialogComponent } from './medical-certificate-dialog.component';
 import { MedicalCertificateService } from '../../services/medical-certificate.service';
 import { EncounterResponse } from '../../services/encounter.service';
 import { PatientDocumentResponse } from '../../services/patient-portal.service';
 import { ToastService } from '../../core/toast.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('MedicalCertificateDialogComponent (QA D961)', () => {
   let component: MedicalCertificateDialogComponent;
@@ -16,7 +16,7 @@ describe('MedicalCertificateDialogComponent (QA D961)', () => {
   beforeEach(async () => {
     service = jasmine.createSpyObj('MedicalCertificateService', ['issue']);
     await TestBed.configureTestingModule({
-      imports: [MedicalCertificateDialogComponent, TranslateModule.forRoot()],
+      imports: [MedicalCertificateDialogComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

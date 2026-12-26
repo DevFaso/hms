@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { AdminAssignmentsComponent } from './admin-assignments';
@@ -17,6 +17,7 @@ import { HospitalService } from '../services/hospital.service';
 import { RoleService } from '../services/role.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import fr from '../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * R112-K3-02 (go-live K3): an administrator sees, on the assignments list, that
@@ -66,7 +67,7 @@ describe('AdminAssignmentsComponent — failed activation messages (R112-K3-02)'
       of({ content: [row], totalElements: 1, totalPages: 1, size: 20, number: 0 }) as never,
     );
     TestBed.configureTestingModule({
-      imports: [AdminAssignmentsComponent, TranslateModule.forRoot()],
+      imports: [AdminAssignmentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: AuthService,

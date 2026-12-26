@@ -115,7 +115,6 @@ export const appConfig: ApplicationConfig = {
     // 140 kB on a slow phone) before fr.json and showed "Sign In" first.
     provideTranslateService({
       parser: provideTranslateParser(FrenchTranslateParser),
-      defaultLanguage: DEFAULT_LANG,
       fallbackLang: DEFAULT_LANG,
     }),
     // ngx-translate owns the strings; this owns the dates, numbers and

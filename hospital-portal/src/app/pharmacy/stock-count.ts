@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Observable, catchError, concatMap, forkJoin, from, map, of, toArray } from 'rxjs';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -119,7 +119,7 @@ import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
     CatalogFormPipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     CountUnitPipe,
     DashPipe,
     DateTimePipe,

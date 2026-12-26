@@ -1,7 +1,7 @@
 import { Component, ChangeDetectionStrategy, Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { routes } from '../app.routes';
 import { PrivacyPolicyComponent } from '../privacy-policy/privacy-policy';
@@ -9,6 +9,7 @@ import { CguComponent } from './cgu';
 import { initialLegalLang } from './legal-lang';
 import { LegalLinksComponent } from './legal-links';
 import { MentionsLegalesComponent } from './mentions-legales';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D6400 / D6401 / D6402 (r94): the public legal pages of e-Keneya — privacy
@@ -133,7 +134,7 @@ class LinksHost {}
 describe('LegalLinksComponent (QA D6402)', () => {
   it('links the three legal pages, in the portal language, inside a named navigation', async () => {
     await TestBed.configureTestingModule({
-      imports: [LinksHost, TranslateModule.forRoot()],
+      imports: [LinksHost, TranslateTestingModule.forRoot()],
       providers: [provideRouter([])],
     }).compileComponents();
     const translate = TestBed.inject(TranslateService);

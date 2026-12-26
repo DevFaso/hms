@@ -9,7 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
 import { RoleContextService } from '../../core/role-context.service';
 import { ChartReviewMedication, ChartReviewService } from '../../services/chart-review.service';
@@ -34,7 +34,7 @@ const PAGE = 100;
 @Component({
   selector: 'app-active-medications-summary',
   standalone: true,
-  imports: [TranslateModule, ServerTimePipe, DateTimePipe, FrequencyLabelPipe, MedicationLinePipe],
+  imports: [TranslatePipe, ServerTimePipe, DateTimePipe, FrequencyLabelPipe, MedicationLinePipe],
   templateUrl: './active-medications-summary.component.html',
   styleUrl: './active-medications-summary.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

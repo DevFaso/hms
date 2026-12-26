@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Observable, of, throwError } from 'rxjs';
 import * as axe from 'axe-core';
 import { MyLabResultsComponent } from './my-lab-results.component';
@@ -9,6 +9,7 @@ import {
   LabResultSummary,
   PatientPortalService,
 } from '../../services/patient-portal.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function lab(overrides: Partial<LabResultSummary> = {}): LabResultSummary {
   return {
@@ -55,7 +56,7 @@ describe('MyLabResultsComponent', () => {
   async function render(rows: LabResultSummary[] = []): Promise<HTMLElement> {
     results = rows;
     await TestBed.configureTestingModule({
-      imports: [MyLabResultsComponent, TranslateModule.forRoot()],
+      imports: [MyLabResultsComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: PatientPortalService, useValue: mockPortalService }],
     }).compileComponents();
 

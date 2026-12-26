@@ -13,7 +13,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Observable, map } from 'rxjs';
 
 import {
@@ -39,7 +39,7 @@ import { serverDateOrInstant } from '../../shared/date-utils';
 @Component({
   selector: 'app-witness-confirm',
   standalone: true,
-  imports: [DateTimePipe, TranslateModule, ServerTimePipe, SubmitGuardDirective],
+  imports: [DateTimePipe, TranslatePipe, ServerTimePipe, SubmitGuardDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './witness-confirm.component.html',
   styles: `

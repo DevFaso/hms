@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import en from '../../assets/i18n/en.json';
 import es from '../../assets/i18n/es.json';
@@ -14,13 +14,14 @@ import {
   isUnitlessDuration,
   parseTreatmentDuration,
 } from './treatment-duration';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /** QA R108-03: « Durée du traitement : 3 » - a duration is shown with its unit, in the reader's language. */
 describe('treatment duration', () => {
   let translate: TranslateService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', fr);
     translate.setTranslation('en', en);

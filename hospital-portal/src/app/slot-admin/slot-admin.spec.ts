@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { SlotAdminComponent, templateStateKey } from './slot-admin';
@@ -18,6 +17,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { roleContextStub } from '../testing/role-context.stub';
 import { AuthService } from '../auth/auth.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Slot-inventory administration (P2 #11) — the populator without which
@@ -104,7 +104,7 @@ describe('SlotAdminComponent', () => {
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info']);
 
     TestBed.configureTestingModule({
-      imports: [SlotAdminComponent, TranslateModule.forRoot()],
+      imports: [SlotAdminComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

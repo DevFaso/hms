@@ -16,7 +16,7 @@ import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 import { auditTargetKey, recordedAuditValue } from './audit-presentation';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { catchError, of } from 'rxjs';
 
 import {
@@ -95,7 +95,7 @@ import { DateTimePipe } from '../shared/pipes/date-time.pipe';
     PluralPipe,
     CommonModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     TimeZoneNoteComponent,
   ],

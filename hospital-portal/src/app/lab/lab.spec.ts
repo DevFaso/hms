@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { EncounterService, EncounterResponse } from '../services/encounter.service';
@@ -32,6 +32,7 @@ import { isSubmitBlocked } from '../shared/forms/submit-guard.testing';
 import { toLocalInputValue, toServerDateTime } from '../shared/date-utils';
 import { expectReadableSeparator } from '../testing/readable-separators';
 import { installFocusRescue, uninstallFocusRescue } from '../shared/a11y/focus-rescue';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Audit gap B1 on the order form and the worklist: a provider can send an
@@ -167,7 +168,7 @@ describe('LabComponent — performing laboratory', () => {
     } as unknown as ReturnType<AuthService['getUserProfile']>);
 
     await TestBed.configureTestingModule({
-      imports: [LabComponent, TranslateModule.forRoot()],
+      imports: [LabComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -1979,7 +1980,7 @@ describe('LabComponent worklist tabs', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [LabComponent, TranslateModule.forRoot()],
+      imports: [LabComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])],
     });
     // No detectChanges: ngOnInit would fetch; the tabs are pure over orders().

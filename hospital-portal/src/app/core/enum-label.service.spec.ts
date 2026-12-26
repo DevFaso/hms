@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { EnumLabelService } from './enum-label.service';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * The three-tier lookup itself is covered by the pipe's own spec, which has
@@ -16,7 +17,7 @@ describe('EnumLabelService', () => {
   let translate: TranslateService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     translate = TestBed.inject(TranslateService);
     translate.setFallbackLang('en');
     translate.use('en');

@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { MfaChallengeComponent } from './mfa-challenge';
@@ -8,6 +8,7 @@ import { AuthService } from '../auth/auth.service';
 import { MfaService, MfaVerifyLoginResponse } from '../auth/mfa.service';
 import { RoleContextService } from '../core/role-context.service';
 import { SessionScopeService } from '../core/session-scope.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * The second factor at sign-in. Asserted through the rendered DOM in French,
@@ -60,7 +61,7 @@ describe('MfaChallengeComponent', () => {
     };
 
     TestBed.configureTestingModule({
-      imports: [MfaChallengeComponent, TranslateModule.forRoot()],
+      imports: [MfaChallengeComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: MfaService, useValue: mfa },
         { provide: AuthService, useValue: auth },

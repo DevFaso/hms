@@ -1,5 +1,9 @@
 import { Injectable } from '@angular/core';
-import { InterpolationParameters, TranslateDefaultParser } from '@ngx-translate/core';
+import {
+  InterpolationParameters,
+  TranslateDefaultParser,
+  type InterpolationContext,
+} from '@ngx-translate/core';
 import { storedLang } from './app-locale';
 import { FrenchPreposition } from './french-phrase';
 import { FrenchPhrasePipe } from '../pipes/french-phrase.pipe';
@@ -26,15 +30,23 @@ const PLACE_PARAMETERS = new Set([
 export class FrenchTranslateParser extends TranslateDefaultParser {
   private readonly phrases = new FrenchPhrasePipe();
 
-  protected override interpolateString(expr: string, params?: InterpolationParameters): string {
-    if (storedLang() !== 'fr' || !params) return super.interpolateString(expr, params);
+  protected override interpolateString(
+    expr: string,
+    params?: InterpolationParameters,
+    context?: InterpolationContext,
+  ): string {
+    if (storedLang() !== 'fr' || !params) return super.interpolateString(expr, params, context);
     // One replacement pass: a patient's name containing {{...}} is never interpreted again.
     const pattern =
       /(?<![\p{L}\p{N}_])(auprès de|de|à)\s+\{\{\s?([^{}\s]*)\s?\}\}|\{\{\s?([^{}\s]*)\s?\}\}/giu;
     return expr.replace(
       pattern,
       (original, preposition: string | undefined, phraseKey: string, key: string) => {
-        const replacement = this.getInterpolationReplacement(params, preposition ? phraseKey : key);
+        const replacement = this.getInterpolationReplacement(
+          params,
+          preposition ? phraseKey : key,
+          context,
+        );
         if (replacement === undefined) return original;
         return preposition
           ? this.phrases.transform(

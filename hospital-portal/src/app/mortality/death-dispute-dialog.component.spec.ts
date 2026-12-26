@@ -1,11 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { DeathDispute, MortalityService } from '../services/mortality.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { expectEmptySubmitRefusal, expectFieldsMarked } from '../testing/form-refusal-behaviour';
 import { DeathDisputeDialogComponent } from './death-dispute-dialog.component';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('DeathDisputeDialogComponent', () => {
   let fixture: ComponentFixture<DeathDisputeDialogComponent>;
@@ -18,7 +18,7 @@ describe('DeathDisputeDialogComponent', () => {
     confirm = jasmine.createSpyObj('ConfirmService', ['ask']);
     confirm.ask.and.resolveTo(true);
     await TestBed.configureTestingModule({
-      imports: [DeathDisputeDialogComponent, TranslateModule.forRoot()],
+      imports: [DeathDisputeDialogComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: MortalityService, useValue: spy },
         { provide: ConfirmService, useValue: confirm },

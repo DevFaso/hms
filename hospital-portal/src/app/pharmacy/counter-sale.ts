@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../auth/auth.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -144,7 +144,7 @@ type LotsState = 'loading' | 'failed' | 'ready';
     HospitalOfPipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     CfaPipe,
     ServerTimePipe,
     CountUnitPipe,

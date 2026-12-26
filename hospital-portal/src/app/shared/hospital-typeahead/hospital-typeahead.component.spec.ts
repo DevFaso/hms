@@ -1,10 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { HospitalResponse } from '../../services/hospital.service';
 import { HospitalTypeaheadComponent } from './hospital-typeahead.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * Unit tests for the cross-tenant scope chip's typeahead.
@@ -55,7 +55,7 @@ describe('HospitalTypeaheadComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [HospitalTypeaheadComponent, TranslateModule.forRoot()],
+      imports: [HospitalTypeaheadComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(withXhr()), provideHttpClientTesting()],
     });
     fixture = TestBed.createComponent(HospitalTypeaheadComponent);

@@ -2,13 +2,13 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { HospitalDetailComponent, localDay } from './hospital-detail';
 import { HospitalLifecycleResponse } from '../services/hospital-lifecycle.model';
 import { HospitalLifecycleService } from '../services/hospital-lifecycle.service';
 import { HospitalResponse, HospitalService } from '../services/hospital.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const fakeHospital = (): HospitalResponse => ({
   id: 'h-1',
@@ -58,7 +58,7 @@ describe('HospitalDetailComponent (MVP-c2-frontend)', () => {
 
   function setup(): HospitalDetailComponent {
     TestBed.configureTestingModule({
-      imports: [HospitalDetailComponent, TranslateModule.forRoot()],
+      imports: [HospitalDetailComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

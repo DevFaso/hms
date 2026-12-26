@@ -17,7 +17,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   MaternityService,
@@ -200,7 +200,7 @@ type MaternityTab =
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     PatientPickerComponent,
     UltrasoundTabComponent,
     BirthPlanTabComponent,
@@ -622,7 +622,7 @@ export class MaternityComponent implements OnInit {
   }
 
   isFrench(): boolean {
-    return (this.translate.currentLang || 'fr').toLowerCase().startsWith('fr');
+    return (this.translate.getCurrentLang() || 'fr').toLowerCase().startsWith('fr');
   }
 
   loadBoard(refreshCounts = true): void {

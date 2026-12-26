@@ -9,7 +9,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   LaborService,
   LaborEpisodeResponse,
@@ -227,7 +227,7 @@ const DELIVERY_IDS = [
     MeasurePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     PatientPickerComponent,
     PartographChartComponent,
     RouterLink,

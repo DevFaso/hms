@@ -35,7 +35,7 @@ import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { isHospitalIdShape } from '../core/hospital-scope-gate.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { PatientChartComponent } from './patient-chart/patient-chart.component';
 import { ActiveMedicationsSummaryComponent } from './active-medications/active-medications-summary.component';
 import {
@@ -124,7 +124,7 @@ type TabKey = PatientRecordTab;
     SafeguardingBannerComponent,
     OrderReviewPanelComponent,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     PatientChartComponent,
     ActiveMedicationsSummaryComponent,
     AdvanceDirectivesTabComponent,
@@ -1084,7 +1084,8 @@ export class PatientDetailComponent implements OnInit {
     let months = (now.getFullYear() - birth.getFullYear()) * 12 + now.getMonth() - birth.getMonth();
     if (now.getDate() < birth.getDate()) months--;
     const singular = (n: number) =>
-      n === 1 || (n === 0 && (this.translate.currentLang || 'fr').toLowerCase().startsWith('fr'));
+      n === 1 ||
+      (n === 0 && (this.translate.getCurrentLang() || 'fr').toLowerCase().startsWith('fr'));
     if (months < 1) {
       const days = Math.max(0, Math.floor((now.getTime() - birth.getTime()) / 86_400_000));
       return this.translate.instant(singular(days) ? 'PATIENTS.AGE_DAY' : 'PATIENTS.AGE_DAYS', {

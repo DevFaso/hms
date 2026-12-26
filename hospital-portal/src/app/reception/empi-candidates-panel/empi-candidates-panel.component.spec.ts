@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subject, of, throwError } from 'rxjs';
 
@@ -12,6 +11,7 @@ import {
 } from '../../services/empi.service';
 import { ToastService } from '../../core/toast.service';
 import { RoleContextService } from '../../core/role-context.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('EmpiCandidatesPanelComponent', () => {
   let fixture: ComponentFixture<EmpiCandidatesPanelComponent>;
@@ -41,7 +41,7 @@ describe('EmpiCandidatesPanelComponent', () => {
     roleContext.hasAnyActiveRole.and.returnValue(true); // admin by default in specs
 
     await TestBed.configureTestingModule({
-      imports: [EmpiCandidatesPanelComponent, TranslateModule.forRoot()],
+      imports: [EmpiCandidatesPanelComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: EmpiService, useValue: empi },
         { provide: ToastService, useValue: toast },

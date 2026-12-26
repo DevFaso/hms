@@ -13,7 +13,7 @@ import {
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { ElapsedPipe } from '../../shared/pipes/elapsed.pipe';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
 import { PatientFlowItem } from '../../services/dashboard.service';
 
@@ -27,7 +27,7 @@ interface FlowColumn {
 @Component({
   selector: 'app-doctor-patient-flow',
   standalone: true,
-  imports: [TranslateModule, ElapsedPipe, DateTimePipe, ServerTimePipe],
+  imports: [TranslatePipe, ElapsedPipe, DateTimePipe, ServerTimePipe],
   templateUrl: './doctor-patient-flow.html',
   styleUrl: './doctor-patient-flow.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

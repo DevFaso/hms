@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { MyCareTeamComponent } from './my-care-team.component';
 import {
@@ -10,6 +10,7 @@ import {
   PatientPortalService,
   PrimaryCareEntry,
 } from '../../services/patient-portal.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * The care team as GET /me/patient/care-team returns it: CareTeamDTO
@@ -48,7 +49,7 @@ describe('MyCareTeamComponent', () => {
   beforeEach(() => {
     portal = jasmine.createSpyObj<PatientPortalService>('PatientPortalService', ['getMyCareTeam']);
     TestBed.configureTestingModule({
-      imports: [MyCareTeamComponent, TranslateModule.forRoot()],
+      imports: [MyCareTeamComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(),

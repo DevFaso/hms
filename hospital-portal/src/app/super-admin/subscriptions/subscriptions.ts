@@ -10,7 +10,7 @@ import {
 
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LiveRequiredMessage } from '../../shared/required-fields';
 import { catchError, of } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -61,7 +61,7 @@ const FRESH_REQUEST: SubscriptionPlanRequest = {
     NumberEntryDirective,
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     InlineSubFormDirective,
     InlineDiscardAskComponent,
     SubmitGuardDirective,

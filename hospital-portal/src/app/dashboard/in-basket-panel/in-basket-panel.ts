@@ -13,7 +13,7 @@ import {
   untracked,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Router } from '@angular/router';
 import { InBasketService, InBasketItem, InBasketSummary } from '../../services/in-basket.service';
 import { ToastService } from '../../core/toast.service';
@@ -68,7 +68,7 @@ export const CRITICAL_FILTER = 'CRITICAL';
   imports: [
     PluralPipe,
     CommonModule,
-    TranslateModule,
+    TranslatePipe,
     RovingFocusDirective,
     AllergyReviewDialogComponent,
     ImagingPreAuthEntryComponent,

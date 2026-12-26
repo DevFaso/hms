@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { PostpartumTabComponent } from './postpartum-tab';
@@ -24,6 +24,7 @@ import { enterDateTime } from '../testing/date-time-entry';
 import { toServerDateTime } from '../shared/date-utils';
 import { ToastService } from '../core/toast.service';
 import { PatientService, PatientResponse } from '../services/patient.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Covers the mental-health screening card (Tier 2 item 47). The instrument
@@ -134,7 +135,7 @@ describe('PostpartumTabComponent — screening', () => {
     authSpy.getUserProfile.and.returnValue({ staffId: 's1' });
 
     await TestBed.configureTestingModule({
-      imports: [PostpartumTabComponent, TranslateModule.forRoot()],
+      imports: [PostpartumTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PostpartumService, useValue: postpartumSpy },
         { provide: LaborService, useValue: laborSpy },

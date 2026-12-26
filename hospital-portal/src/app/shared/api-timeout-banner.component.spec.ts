@@ -1,17 +1,18 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { ApiTimeoutBannerComponent } from './api-timeout-banner.component';
 import { ApiTimeoutService } from '../core/api-timeout.service';
 import en from '../../assets/i18n/en.json';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('D3602 shared API timeout notice', () => {
   let fixture: ComponentFixture<ApiTimeoutBannerComponent>;
   let notice: ApiTimeoutService;
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [ApiTimeoutBannerComponent, TranslateModule.forRoot()],
+      imports: [ApiTimeoutBannerComponent, TranslateTestingModule.forRoot()],
     });
     notice = TestBed.inject(ApiTimeoutService);
     fixture = TestBed.createComponent(ApiTimeoutBannerComponent);

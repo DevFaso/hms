@@ -11,7 +11,7 @@ import {
 
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   LabInstrumentService,
   LabInstrumentResponse,
@@ -63,7 +63,7 @@ const INSTRUMENT_DATE_FIELDS = [
     ServerTimePipe,
     RouterModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
   ],
   templateUrl: './lab-instruments.html',
   changeDetection: ChangeDetectionStrategy.Eager,

@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import {
@@ -14,6 +13,7 @@ import { UrgentAlertIncident, UrgentAlertsService } from '../services/urgent-ale
 import { RoleContextService } from '../core/role-context.service';
 import { roleContextStub } from '../testing/role-context.stub';
 import { UrgentAlertsStub, urgentAlertsStub } from '../testing/urgent-alerts.stub';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function line(overrides: Partial<UrgentAlertIncident>): UrgentAlertIncident {
   return {
@@ -42,7 +42,7 @@ describe('UrgentIncidentRegisterComponent (QA D4102)', () => {
 
   function setup(roles: string[]): void {
     TestBed.configureTestingModule({
-      imports: [UrgentIncidentRegisterComponent, TranslateModule.forRoot()],
+      imports: [UrgentIncidentRegisterComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: UrgentAlertsService, useValue: alerts },

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { DateTimePipe } from '../pipes/date-time.pipe';
 import { ServerTimePipe } from '../pipes/server-time.pipe';
@@ -21,7 +21,7 @@ import { AllergyReviewState } from './allergy-acknowledgement';
 @Component({
   selector: 'app-allergy-review-state',
   standalone: true,
-  imports: [TranslateModule, DateTimePipe, ServerTimePipe],
+  imports: [TranslatePipe, DateTimePipe, ServerTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (review(); as r) {

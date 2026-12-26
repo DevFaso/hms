@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import {
   holdsUnreadableNumber,
@@ -16,6 +16,7 @@ import {
 } from './number-entry';
 import { SubmitGuardDirective, isBlank } from './submit-guard.directive';
 import { refuseFields } from './invalid-fields';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const MESSAGE = 'Saisissez un nombre valide, par exemple 37.';
 
@@ -132,7 +133,7 @@ describe('SubmitGuardDirective: a number field holding unreadable text', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [VitalsHostComponent, TranslateModule.forRoot()],
+      imports: [VitalsHostComponent, TranslateTestingModule.forRoot()],
     });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', { COMMON: { NUMBER_INVALID: MESSAGE } });
@@ -231,7 +232,7 @@ class LotSaveHostComponent {
 describe('injectUnreadableNumberCheck: a save that is no guarded submit', () => {
   it("refuses its own unreadable field, marks and focuses it, and ignores the others'", () => {
     TestBed.configureTestingModule({
-      imports: [LotSaveHostComponent, TranslateModule.forRoot()],
+      imports: [LotSaveHostComponent, TranslateTestingModule.forRoot()],
     });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', { COMMON: { NUMBER_INVALID: MESSAGE } });
@@ -290,7 +291,7 @@ describe('SubmitGuardDirective: each Save of one form reads the number fields it
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [ItemWithLotRowHostComponent, TranslateModule.forRoot()],
+      imports: [ItemWithLotRowHostComponent, TranslateTestingModule.forRoot()],
     });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', { COMMON: { NUMBER_INVALID: MESSAGE } });
@@ -467,7 +468,7 @@ describe("number entry: another check's mark on the same field", () => {
 
 describe('injectUnreadableNumberCheck: a component built outside a template', () => {
   it('works without an element (nothing to read) instead of throwing', () => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     const check = TestBed.runInInjectionContext(() => injectUnreadableNumberCheck());
     expect(check()).toBeFalse();
     expect(check(['any'])).toBeFalse();

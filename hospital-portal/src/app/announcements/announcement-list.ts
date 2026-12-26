@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AnnouncementService, AnnouncementResponse } from '../services/announcement.service';
 import { ToastService } from '../core/toast.service';
 import { AuthService } from '../auth/auth.service';
@@ -32,7 +32,7 @@ const TEXT_FIELD_ID = 'announcementText';
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
   ],
   templateUrl: './announcement-list.html',
   changeDetection: ChangeDetectionStrategy.Eager,

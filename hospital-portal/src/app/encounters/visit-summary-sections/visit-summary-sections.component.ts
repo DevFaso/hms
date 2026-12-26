@@ -3,7 +3,7 @@ import { BloodGroupStatusComponent } from '../../shared/blood-group-status/blood
 import { NoteAddendaComponent } from '../../shared/note-addenda/note-addenda.component';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import {
   AfterVisitSummary,
   AvsCurrentMedication,
@@ -160,7 +160,7 @@ const ENDED_UNRESULTED: ReadonlySet<string> = new Set(['CANCELLED', 'ENTERED_IN_
     BloodGroupStatusComponent,
     NoteAddendaComponent,
     CommonModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     MeasurePipe,
     LabValuePipe,

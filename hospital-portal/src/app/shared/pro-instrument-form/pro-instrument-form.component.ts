@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, model } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { ProAnswers, ProInstrumentView } from '../../services/pro-screening.service';
 
@@ -21,7 +21,7 @@ export function unansweredItems(instrument: ProInstrumentView, answers: ProAnswe
 @Component({
   selector: 'app-pro-instrument-form',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   templateUrl: './pro-instrument-form.component.html',
   styleUrl: './pro-instrument-form.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

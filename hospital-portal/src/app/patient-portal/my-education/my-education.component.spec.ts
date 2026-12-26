@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { MyEducationComponent } from './my-education.component';
@@ -9,6 +8,7 @@ import {
   PatientEducationQuestion,
 } from '../../services/patient-portal.service';
 import { ToastService } from '../../core/toast.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('MyEducationComponent', () => {
   let fixture: ComponentFixture<MyEducationComponent>;
@@ -73,7 +73,7 @@ describe('MyEducationComponent', () => {
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info']);
 
     await TestBed.configureTestingModule({
-      imports: [MyEducationComponent, TranslateModule.forRoot()],
+      imports: [MyEducationComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PatientPortalService, useValue: portal },
         { provide: ToastService, useValue: toast },

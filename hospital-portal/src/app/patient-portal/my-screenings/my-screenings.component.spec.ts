@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { MyScreeningsComponent } from './my-screenings.component';
 import {
@@ -9,6 +8,7 @@ import {
   ProSelfReportEntry,
 } from '../../services/pro-screening.service';
 import { ToastService } from '../../core/toast.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * Tier 2 item 47. Two things this page must never do: tell a patient "no
@@ -85,7 +85,7 @@ describe('MyScreeningsComponent', () => {
     toast.warning.calls.reset();
 
     await TestBed.configureTestingModule({
-      imports: [MyScreeningsComponent, TranslateModule.forRoot()],
+      imports: [MyScreeningsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: ProScreeningService, useValue: service },
         { provide: ToastService, useValue: toast },

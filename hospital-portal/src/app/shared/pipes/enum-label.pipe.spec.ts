@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { EnumLabelPipe } from './enum-label.pipe';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * EnumLabelPipe contract:
@@ -17,7 +18,7 @@ describe('EnumLabelPipe', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
+      imports: [TranslateTestingModule.forRoot()],
     });
     translate = TestBed.inject(TranslateService);
     // ngx-translate v17 renamed `setDefaultLang` → `setFallbackLang`.

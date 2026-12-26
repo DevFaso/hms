@@ -38,7 +38,7 @@ import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { OrderSetPickerComponent } from './order-set-picker/order-set-picker.component';
 import { AuthService } from '../auth/auth.service';
 import { ActionKey, actionRoles } from '../core/action-permissions';
@@ -126,7 +126,7 @@ const OPEN_STATUSES: ReadonlySet<string> = new Set([
     PatientSublinePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     OrderSetPickerComponent,
     DischargeOpenAlertsComponent,
     HospitalScopeChipComponent,

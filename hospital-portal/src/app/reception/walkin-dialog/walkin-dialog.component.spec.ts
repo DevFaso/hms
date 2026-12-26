@@ -1,7 +1,6 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { WalkInDialogComponent } from './walkin-dialog.component';
 import { SUBLINE_AWA, SUBLINE_FATIMATA } from '../../testing/patient-subline.fixtures';
-import { TranslateModule } from '@ngx-translate/core';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { PatientService } from '../../services/patient.service';
@@ -12,6 +11,7 @@ import { of, throwError } from 'rxjs';
 import { displayTimeZone } from '../../shared/hospital-clock';
 
 import { LocalDayService } from '../../shared/local-day.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('WalkInDialogComponent', () => {
   let component: WalkInDialogComponent;
@@ -31,7 +31,7 @@ describe('WalkInDialogComponent', () => {
   beforeEach(async () => {
     requestScope = 'h1';
     await TestBed.configureTestingModule({
-      imports: [WalkInDialogComponent, TranslateModule.forRoot()],
+      imports: [WalkInDialogComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

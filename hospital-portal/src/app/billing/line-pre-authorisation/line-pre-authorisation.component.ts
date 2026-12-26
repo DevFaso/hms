@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { BillingService, InvoiceItemResponse, InvoiceStatus } from '../../services/billing.service';
 import { RoleContextService } from '../../core/role-context.service';
@@ -38,7 +38,7 @@ export function preAuthFieldId(line: { id: string }): string {
 @Component({
   selector: 'app-line-pre-authorisation',
   standalone: true,
-  imports: [FormControlStyleDirective, FormsModule, TranslateModule],
+  imports: [FormControlStyleDirective, FormsModule, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (!editing()) {

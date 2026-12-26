@@ -1,8 +1,8 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { Router, NavigationStart, NavigationEnd, NavigationCancel, Event } from '@angular/router';
 import { Subject } from 'rxjs';
-import { TranslateModule } from '@ngx-translate/core';
 import { RouteLoadingComponent } from './route-loading.component';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('Route loading feedback', () => {
   let fixture: ComponentFixture<RouteLoadingComponent>;
@@ -10,7 +10,7 @@ describe('Route loading feedback', () => {
   beforeEach(() => {
     events = new Subject<Event>();
     TestBed.configureTestingModule({
-      imports: [RouteLoadingComponent, TranslateModule.forRoot()],
+      imports: [RouteLoadingComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: Router, useValue: { navigated: false, events } }],
     });
   });

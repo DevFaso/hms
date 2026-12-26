@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { DashboardComponent, currentMedications, safetyAlertsCard } from './dashboard';
 import { PatientPortalService } from '../services/patient-portal.service';
 import { HospitalDayService } from '../shared/hospital-day.service';
@@ -31,6 +31,7 @@ import {
   PatientSnapshot,
 } from '../services/dashboard.service';
 import { currentLocale } from '../shared/i18n/app-locale';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Every route literal the dashboard links to (tiles, quick actions, fetch
@@ -125,7 +126,7 @@ describe('Dashboard navigation & RBAC', () => {
     };
 
     TestBed.configureTestingModule({
-      imports: [DashboardComponent, TranslateModule.forRoot()],
+      imports: [DashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -587,7 +588,7 @@ describe('Dashboard navigation & RBAC', () => {
   });
 
   it('roleLabel should resolve the lab-director key for ROLE_LAB_DIRECTOR', () => {
-    // The test harness installs TranslateModule.forRoot() with no loader, so
+    // The test harness installs TranslateTestingModule.forRoot() with no loader, so
     // translate.instant() returns the key itself. We assert on the key (proves
     // the right branch fired) — the rendered French/English string is verified
     // by the i18n JSON snapshots.
@@ -1215,7 +1216,7 @@ describe('Dashboard onStartEncounter', () => {
     };
 
     TestBed.configureTestingModule({
-      imports: [DashboardComponent, TranslateModule.forRoot()],
+      imports: [DashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -1287,7 +1288,7 @@ describe('Dashboard onStartEncounter', () => {
 
 /**
  * Coverage-focused tests for the i18n refactor on this branch.
- * These do not assert on rendered strings (TranslateModule.forRoot() has no
+ * These do not assert on rendered strings (TranslateTestingModule.forRoot() has no
  * loader, so translate.instant returns the key) — they cover the new code
  * paths so Sonar's new-code coverage gate is satisfied.
  */
@@ -1320,7 +1321,7 @@ describe('Dashboard i18n refactor coverage', () => {
     };
 
     TestBed.configureTestingModule({
-      imports: [DashboardComponent, TranslateModule.forRoot()],
+      imports: [DashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -1725,7 +1726,7 @@ describe('Dashboard live tracker refresh', () => {
     trackerWsSpy.getEvents.and.returnValue(wsEvents$.asObservable());
 
     TestBed.configureTestingModule({
-      imports: [DashboardComponent, TranslateModule.forRoot()],
+      imports: [DashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -1830,7 +1831,7 @@ describe('result review queue - acknowledge and failure state', () => {
     } as never);
 
     TestBed.configureTestingModule({
-      imports: [DashboardComponent, TranslateModule.forRoot()],
+      imports: [DashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -2013,7 +2014,7 @@ describe('dashboard - review queue and snapshot follow the hospital scope', () =
     dashboardService.getClinicalDashboard.and.returnValue(of({} as ClinicalDashboard));
 
     TestBed.configureTestingModule({
-      imports: [DashboardComponent, TranslateModule.forRoot()],
+      imports: [DashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -2300,7 +2301,7 @@ describe('Dashboard patient care-team card', () => {
       active: true,
     } as never);
     TestBed.configureTestingModule({
-      imports: [DashboardComponent, TranslateModule.forRoot()],
+      imports: [DashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -2390,7 +2391,7 @@ describe('Dashboard invoice aging (QA D283)', () => {
       active: true,
     } as any);
     TestBed.configureTestingModule({
-      imports: [DashboardComponent, TranslateModule.forRoot()],
+      imports: [DashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -2521,7 +2522,7 @@ describe('QA D254: dashboard billing widget', () => {
       active: true,
     } as never);
     TestBed.configureTestingModule({
-      imports: [DashboardComponent, TranslateModule.forRoot()],
+      imports: [DashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

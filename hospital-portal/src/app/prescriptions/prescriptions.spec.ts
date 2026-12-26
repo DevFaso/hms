@@ -9,7 +9,7 @@ import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/h
 import { MfaService } from '../auth/mfa.service';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { signal } from '@angular/core';
 import { BehaviorSubject, Observable, of, Subject, throwError } from 'rxjs';
 import { map } from 'rxjs/operators';
@@ -46,6 +46,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { isSubmitBlocked } from '../shared/forms/submit-guard.testing';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Regression guard for the "Send prescription by SMS" dialog.
@@ -121,7 +122,7 @@ describe('PrescriptionsComponent — SMS dispatch modal', () => {
     ]);
 
     await TestBed.configureTestingModule({
-      imports: [PrescriptionsComponent, TranslateModule.forRoot()],
+      imports: [PrescriptionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -665,7 +666,7 @@ describe('PrescriptionsComponent — signing', () => {
     ]);
 
     await TestBed.configureTestingModule({
-      imports: [PrescriptionsComponent, TranslateModule.forRoot()],
+      imports: [PrescriptionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -3472,7 +3473,7 @@ describe('PrescriptionsComponent — pharmacist verification', () => {
     ]);
 
     await TestBed.configureTestingModule({
-      imports: [PrescriptionsComponent, TranslateModule.forRoot()],
+      imports: [PrescriptionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -4021,7 +4022,7 @@ describe('PrescriptionsComponent — prescriber pharmacy visibility (G7/G10/G11)
     ]);
 
     await TestBed.configureTestingModule({
-      imports: [PrescriptionsComponent, TranslateModule.forRoot()],
+      imports: [PrescriptionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -5876,7 +5877,7 @@ describe('PrescriptionsComponent — answering a pharmacist clarification', () =
     ]);
 
     await TestBed.configureTestingModule({
-      imports: [PrescriptionsComponent, TranslateModule.forRoot()],
+      imports: [PrescriptionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -6026,7 +6027,7 @@ describe('PrescriptionsComponent — row actions per role and status (QA D611/D6
     const toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info']);
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
-      imports: [PrescriptionsComponent, TranslateModule.forRoot()],
+      imports: [PrescriptionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,

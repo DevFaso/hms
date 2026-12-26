@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { RestrictedRows } from '../../services/patient.service';
 
@@ -17,7 +17,7 @@ import { RestrictedRows } from '../../services/patient.service';
 @Component({
   selector: 'app-restricted-rows',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './restricted-rows.component.html',
   styleUrl: './restricted-rows.component.scss',

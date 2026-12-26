@@ -7,7 +7,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import {
   DashboardService,
   PlatformAnalytics,
@@ -40,7 +40,7 @@ interface StatCard {
   imports: [
     MeasurePipe,
     CommonModule,
-    TranslateModule,
+    TranslatePipe,
     KpiCardsComponent,
     EnumLabelPipe,
     HospitalScopeChipComponent,

@@ -3,7 +3,7 @@ import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@ang
 
 import { FormsModule } from '@angular/forms';
 import { PageHeaderComponent } from '../shared/page-header/page-header.component';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   NotificationService,
   NotificationPreferenceUpdate,
@@ -36,7 +36,7 @@ interface PrefRow {
     PatientRecipientVerificationComponent,
     SubmitGuardDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     PageHeaderComponent,
   ],
   template: `

@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { RoleContextService } from '../core/role-context.service';
 import { PatientService } from '../services/patient.service';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
@@ -13,6 +13,7 @@ import { normalizedNationalUniqueId } from './national-unique-id';
 import en from '../../assets/i18n/en.json';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('Optional protected national IU', () => {
   beforeEach(() => {
@@ -21,7 +22,7 @@ describe('Optional protected national IU', () => {
         PatientPickerComponent,
         NationalUniqueIdEditorComponent,
         NationalUniqueIdViewComponent,
-        TranslateModule.forRoot(),
+        TranslateTestingModule.forRoot(),
       ],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });

@@ -49,7 +49,7 @@ import { MedicalCertificateDialogComponent } from './medical-certificate-dialog/
 import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EncounterNoteFormComponent } from './encounter-note-form/encounter-note-form.component';
 import { EligibilityCheckDialogComponent } from './eligibility-check-dialog/eligibility-check-dialog.component';
 import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospital-scope-chip.component';
@@ -104,7 +104,7 @@ import { isRecordAbsent } from '../shared/load-failure';
     VisitSummaryDialogComponent,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EncounterNoteFormComponent,
     EligibilityCheckDialogComponent,
     CloseUnseenDialogComponent,

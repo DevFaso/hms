@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { PatientChartComponent } from './patient-chart.component';
@@ -12,6 +11,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import { roleContextStub } from '../../testing/role-context.stub';
 import { AuthService } from '../../auth/auth.service';
 import { SensitivityTag } from '../../shared/sensitivity/sensitivity-category';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA D2730 (review): the problem filter read a tag nothing wrote. The problem
@@ -58,7 +58,7 @@ describe('PatientChartComponent - the sensitive category of a diagnosis (QA D273
     patientService.setDiagnosisSensitivity.and.returnValue(of({ id: 'pb-2' } as SensitivityTag));
     patientService.addDiagnosis.and.returnValue(of(asthma));
     TestBed.configureTestingModule({
-      imports: [PatientChartComponent, TranslateModule.forRoot()],
+      imports: [PatientChartComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),

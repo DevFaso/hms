@@ -1,5 +1,4 @@
 import { TestBed, ComponentFixture, fakeAsync, tick } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { CoverageTabComponent } from './coverage-tab.component';
 import { PatientInsuranceService } from '../../services/patient-insurance.service';
@@ -12,6 +11,7 @@ import {
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { Payer, PayerCatalogueService } from '../../services/payer-catalogue.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('CoverageTabComponent (P3 #21 additions)', () => {
   let fixture: ComponentFixture<CoverageTabComponent>;
@@ -116,7 +116,7 @@ describe('CoverageTabComponent (P3 #21 additions)', () => {
     roleCtxSpy.hasAnyActiveRole.and.returnValue(true);
 
     await TestBed.configureTestingModule({
-      imports: [CoverageTabComponent, TranslateModule.forRoot()],
+      imports: [CoverageTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PatientInsuranceService, useValue: insuranceSpy },
         { provide: RegistrationService, useValue: registrationSpy },

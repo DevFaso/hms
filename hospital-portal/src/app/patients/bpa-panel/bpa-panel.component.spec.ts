@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { Observable, Subject, of, throwError } from 'rxjs';
 
 import { BpaPanelComponent } from './bpa-panel.component';
@@ -8,6 +7,7 @@ import { CdsAcknowledgementService } from '../../services/cds-acknowledgement.se
 import { CdsCard } from '../../shared/cds-card/cds-card.model';
 import { RoleContextService } from '../../core/role-context.service';
 import { RoleContextStub, roleContextStub } from '../../testing/role-context.stub';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('BpaPanelComponent', () => {
   let fixture: ComponentFixture<BpaPanelComponent>;
@@ -24,7 +24,7 @@ describe('BpaPanelComponent', () => {
     ]);
 
     await TestBed.configureTestingModule({
-      imports: [BpaPanelComponent, TranslateModule.forRoot()],
+      imports: [BpaPanelComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: BpaService, useValue: bpaSpy },
         { provide: CdsAcknowledgementService, useValue: ackSpy },

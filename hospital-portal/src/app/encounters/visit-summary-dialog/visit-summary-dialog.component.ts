@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { AfterVisitSummary } from '../../services/encounter.service';
 import {
   VisitSummarySectionsComponent,
@@ -20,7 +20,7 @@ import { printOnly } from '../../shared/print/print-only';
 @Component({
   selector: 'app-visit-summary-dialog',
   standalone: true,
-  imports: [CommonModule, TranslateModule, ModalDialogDirective, VisitSummarySectionsComponent],
+  imports: [CommonModule, TranslatePipe, ModalDialogDirective, VisitSummarySectionsComponent],
   templateUrl: './visit-summary-dialog.component.html',
   styleUrl: './visit-summary-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

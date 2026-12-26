@@ -1,10 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { ToastService } from '../core/toast.service';
 import { FeatureFlagsComponent } from './feature-flags';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA r65 D2768: at 390 px each flag row was 423 to 470 px wide inside a
@@ -14,7 +14,7 @@ import { FeatureFlagsComponent } from './feature-flags';
 describe('FeatureFlagsComponent — the rows fit a phone (QA r65 D2768)', () => {
   it('no row is wider than its card at 1366, 1024, 768 and 390 px, with keys as long as the real ones', () => {
     TestBed.configureTestingModule({
-      imports: [FeatureFlagsComponent, TranslateModule.forRoot()],
+      imports: [FeatureFlagsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

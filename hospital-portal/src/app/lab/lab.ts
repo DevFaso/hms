@@ -40,7 +40,7 @@ import { ActingAssignmentService } from '../shared/acting-assignment/acting-assi
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { PrintLabelService, printFileName } from '../services/print-label.service';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { encounterOptionLabel, takeRequestedEncounter } from '../shared/encounter-option-label';
@@ -141,7 +141,7 @@ const CANCELLABLE_BY_LAB = new Set(['ORDERED', 'PENDING', 'COLLECTED', 'RECEIVED
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     LabValuePipe,
     ResultRangeComponent,

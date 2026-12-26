@@ -1,7 +1,7 @@
 import fr from '../../../assets/i18n/fr.json';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { EmergencyComponent, RESET_ALL_PHRASE } from './emergency';
 import { EmergencyControlService } from '../../services/emergency-control.service';
@@ -12,6 +12,7 @@ import { signal } from '@angular/core';
 import { EmergencyActionResponse } from '../../services/emergency-control.model';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const ok = (affectedRows: number): EmergencyActionResponse => ({
   action: 'FORCE_MFA_REENROL',
@@ -65,7 +66,7 @@ describe('EmergencyComponent — MFA-reset picker', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [EmergencyComponent, TranslateModule.forRoot()],
+      imports: [EmergencyComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: EmergencyControlService, useValue: controls },
@@ -258,7 +259,7 @@ describe('EmergencyComponent — every action asks, and a blank form marks its f
     hospitals.list.and.returnValue(of([]));
     toggle = jasmine.createSpy('toggle').and.returnValue(of({ readOnly: true }));
     await TestBed.configureTestingModule({
-      imports: [EmergencyComponent, TranslateModule.forRoot()],
+      imports: [EmergencyComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: EmergencyControlService, useValue: controls },
@@ -431,7 +432,7 @@ describe('EmergencyComponent — hospital scope directory', () => {
       toggle: jasmine.createSpy('toggle').and.returnValue(of(null)),
     };
     await TestBed.configureTestingModule({
-      imports: [EmergencyComponent, TranslateModule.forRoot()],
+      imports: [EmergencyComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: EmergencyControlService, useValue: controls },

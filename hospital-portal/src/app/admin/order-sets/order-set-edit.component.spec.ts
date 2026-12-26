@@ -5,7 +5,6 @@ import type { Page } from '../../services/pharmacy.service';
 import es from '../../../assets/i18n/es.json';
 import fr from '../../../assets/i18n/fr.json';
 import { ActivatedRoute, provideRouter, Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { OrderSetEditComponent } from './order-set-edit.component';
@@ -13,6 +12,7 @@ import { OrderSetService, OrderSetSummary } from '../../services/order-set.servi
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { AuthService } from '../../auth/auth.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('OrderSetEditComponent', () => {
   let fixture: ComponentFixture<OrderSetEditComponent>;
@@ -72,7 +72,7 @@ describe('OrderSetEditComponent', () => {
     });
 
     await TestBed.configureTestingModule({
-      imports: [OrderSetEditComponent, TranslateModule.forRoot()],
+      imports: [OrderSetEditComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: OrderSetService, useValue: svc },
@@ -400,7 +400,7 @@ describe('OrderSetEditComponent', () => {
         (o) => (o as HTMLOptionElement).value,
       );
 
-    // TranslateModule.forRoot() with no translations answers the key itself,
+    // TranslateTestingModule.forRoot() with no translations answers the key itself,
     // so a translated option shows its key here and a raw one its code.
     expect(labels('order-set-item-type-0')).toContain('ORDER_SETS.ITEM_TYPE.MEDICATION');
     expect(labels('order-set-item-type-0')).not.toContain('MEDICATION');

@@ -5,7 +5,6 @@ import { signal } from '@angular/core';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Route, Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject } from 'rxjs';
 
 import { MOBILE_SIDEBAR_QUERY, ShellComponent } from './shell';
@@ -33,6 +32,7 @@ import { HospitalScopeGateService } from '../core/hospital-scope-gate.service';
 import en from '../../assets/i18n/en.json';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 interface NavItem {
   route: string;
@@ -107,7 +107,7 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
     const idleStub = jasmine.createSpyObj<IdleService>('IdleService', ['start', 'stop', 'release']);
 
     TestBed.configureTestingModule({
-      imports: [ShellComponent, TranslateModule.forRoot()],
+      imports: [ShellComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -1394,7 +1394,7 @@ describe('ShellComponent — onNavKeydown (row 11 keyboard reorder)', () => {
     const idleStub = jasmine.createSpyObj<IdleService>('IdleService', ['start', 'stop', 'release']);
 
     TestBed.configureTestingModule({
-      imports: [ShellComponent, TranslateModule.forRoot()],
+      imports: [ShellComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -1616,7 +1616,7 @@ describe('ShellComponent — inbox surfaces live in the topbar', () => {
     Object.defineProperty(downtimeStub, 'status', { value: () => null });
 
     TestBed.configureTestingModule({
-      imports: [ShellComponent, TranslateModule.forRoot()],
+      imports: [ShellComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

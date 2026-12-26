@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   AssignmentPublicService,
@@ -40,7 +40,7 @@ type PageState =
     SubmitGuardDirective,
     FormsModule,
     RouterModule,
-    TranslateModule,
+    TranslatePipe,
     RoleLabelPipe,
   ],
   templateUrl: './role-welcome.html',

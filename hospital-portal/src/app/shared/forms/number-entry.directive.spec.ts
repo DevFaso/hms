@@ -1,12 +1,13 @@
 import { ApplicationRef, Component, ViewChild, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormsModule, NgModel, ReactiveFormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { refuseFields } from './invalid-fields';
 import { withUnreadableNumbers } from './number-entry';
 import { NumberEntryDirective } from './number-entry.directive';
 import { typeKeys } from './number-entry.testing';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA R110-01: the nurse vitals dialog binds `[value]="model ?? ''"` and filled the model from `(input)`.
@@ -75,7 +76,7 @@ describe('NumberEntryDirective: text that is not a number stays, and stays refus
   const field = (id: string) => root.querySelector<HTMLInputElement>(`#${id}`)!;
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ imports: [HostComponent, TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [HostComponent, TranslateTestingModule.forRoot()] });
     fixture = TestBed.createComponent(HostComponent);
     root = fixture.nativeElement as HTMLElement;
     document.body.appendChild(root);

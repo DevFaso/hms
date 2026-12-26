@@ -5,7 +5,6 @@ import {
   TestBed,
 } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { NEVER, of, throwError } from 'rxjs';
 
 import { RefillApprovalListComponent } from './refill-approval-list.component';
@@ -17,6 +16,7 @@ import {
 import { ToastService } from '../core/toast.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { StoryboardService } from '../services/storyboard.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('RefillApprovalListComponent', () => {
   let fixture: ComponentFixture<RefillApprovalListComponent>;
@@ -87,7 +87,7 @@ describe('RefillApprovalListComponent', () => {
 
     storyboardReads = 0;
     await TestBed.configureTestingModule({
-      imports: [RefillApprovalListComponent, TranslateModule.forRoot()],
+      imports: [RefillApprovalListComponent, TranslateTestingModule.forRoot()],
       // The patient-safety band waits for its card to come into view: the specs say when it does.
       deferBlockBehavior: DeferBlockBehavior.Manual,
       providers: [

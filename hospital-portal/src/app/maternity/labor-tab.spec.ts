@@ -1,7 +1,7 @@
 import { nowLocalDatetime, toServerDateTime } from '../shared/date-utils';
 import { enterDateTime } from '../testing/date-time-entry';
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { LaborTabComponent, PARTOGRAPH_LIMITS } from './labor-tab';
@@ -27,6 +27,7 @@ import { PatientStoryboard, StoryboardService } from '../services/storyboard.ser
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function episode(id: string, status: LaborEpisodeResponse['status']): LaborEpisodeResponse {
   return {
@@ -113,7 +114,7 @@ describe('LaborTabComponent', () => {
     patientSpy.lookup.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [LaborTabComponent, TranslateModule.forRoot()],
+      imports: [LaborTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {
@@ -1036,7 +1037,7 @@ describe('LaborTabComponent recent-delivery override (rendered, QA D1339 / D1340
     patientSpy.search.and.returnValue(of([]));
     patientSpy.lookup.and.returnValue(of([]));
     await TestBed.configureTestingModule({
-      imports: [LaborTabComponent, TranslateModule.forRoot()],
+      imports: [LaborTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {
@@ -1240,7 +1241,7 @@ describe('LaborTabComponent labour transfer (provisional rule, 2026-11-12)', () 
     patientSpy.search.and.returnValue(of([]));
     patientSpy.lookup.and.returnValue(of([]));
     await TestBed.configureTestingModule({
-      imports: [LaborTabComponent, TranslateModule.forRoot()],
+      imports: [LaborTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {
@@ -1505,7 +1506,7 @@ describe('LaborTabComponent newborns (QA D1592)', () => {
     patientSpy.search.and.returnValue(of([]));
     patientSpy.lookup.and.returnValue(of([]));
     await TestBed.configureTestingModule({
-      imports: [LaborTabComponent, TranslateModule.forRoot()],
+      imports: [LaborTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {
@@ -1744,7 +1745,7 @@ describe('LaborTabComponent: the stay left open by a labour transfer (re-test of
     patientSpy.search.and.returnValue(of([]));
     patientSpy.lookup.and.returnValue(of([]));
     await TestBed.configureTestingModule({
-      imports: [LaborTabComponent, TranslateModule.forRoot()],
+      imports: [LaborTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         {

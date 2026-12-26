@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Route } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { ShellComponent } from './shell';
 import { routes as appRoutes } from '../app.routes';
@@ -20,6 +19,7 @@ import {
   navGroupForRoute,
 } from './nav-groups';
 import { SHELL_GUARD_ROLES } from './shell-startup-endpoints';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 interface NavItem {
   route: string;
@@ -66,7 +66,7 @@ describe('Sidebar entries (QA r65 D2760 / D2777 class guards)', () => {
     Object.defineProperty(authStub, 'currentProfile', { value: () => null });
 
     TestBed.configureTestingModule({
-      imports: [ShellComponent, TranslateModule.forRoot()],
+      imports: [ShellComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

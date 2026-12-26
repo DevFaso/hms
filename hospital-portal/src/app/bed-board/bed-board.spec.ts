@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError, Subject } from 'rxjs';
 import { HospitalService, HospitalResponse } from '../services/hospital.service';
 
@@ -25,6 +25,7 @@ import { RoleContextStub, roleContextStub } from '../testing/role-context.stub';
 import { answerReasonDialog, reasonDialog } from '../shared/reason-dialog/reason-dialog.testing';
 import { mouseClick } from '../testing/mouse-click';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function occupant(overrides: Partial<BedOccupant> = {}): BedOccupant {
   return {
@@ -172,7 +173,7 @@ describe('BedBoardComponent', () => {
     });
 
     await TestBed.configureTestingModule({
-      imports: [BedBoardComponent, TranslateModule.forRoot()],
+      imports: [BedBoardComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {

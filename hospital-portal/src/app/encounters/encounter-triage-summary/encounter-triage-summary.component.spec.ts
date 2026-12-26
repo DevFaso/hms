@@ -1,6 +1,5 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { EncounterTriageSummaryComponent } from './encounter-triage-summary.component';
@@ -8,6 +7,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import { EncounterResponse } from '../../services/encounter.service';
 import { VitalSignResponse, VitalSignService } from '../../services/vital-sign.service';
 import { roleContextStub } from '../../testing/role-context.stub';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('EncounterTriageSummaryComponent (QA r97 R97-05)', () => {
   let vitals: jasmine.SpyObj<VitalSignService>;
@@ -39,7 +39,7 @@ describe('EncounterTriageSummaryComponent (QA r97 R97-05)', () => {
 
   function render(encounter: EncounterResponse, roles: string[]) {
     TestBed.configureTestingModule({
-      imports: [EncounterTriageSummaryComponent, TranslateModule.forRoot()],
+      imports: [EncounterTriageSummaryComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: VitalSignService, useValue: vitals },

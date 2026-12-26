@@ -1,12 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpEvent, HttpEventType, HttpResponse } from '@angular/common/http';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of } from 'rxjs';
 
 import { ImagingImagesComponent } from './imaging-images.component';
 import { ImagingImagesService, ImagingStudyImage } from '../../services/imaging-images.service';
 import { ToastService } from '../../core/toast.service';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function image(id: string, patch: Partial<ImagingStudyImage> = {}): ImagingStudyImage {
   return {
@@ -45,7 +45,7 @@ describe('ImagingImagesComponent (V316)', () => {
     confirm = jasmine.createSpyObj('ConfirmService', ['ask']);
 
     await TestBed.configureTestingModule({
-      imports: [ImagingImagesComponent, TranslateModule.forRoot()],
+      imports: [ImagingImagesComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: ImagingImagesService, useValue: service },
         {

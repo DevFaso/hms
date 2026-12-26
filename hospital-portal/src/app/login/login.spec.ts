@@ -8,7 +8,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpClient, provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Subject, of } from 'rxjs';
 
 import { Login } from './login';
@@ -19,6 +19,7 @@ import { SessionEndService } from '../core/session-end.service';
 import { environment } from '../../environments/environment';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import es from '../../assets/i18n/es.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('Login — KC-2b SSO entry point', () => {
   let component: Login;
@@ -40,7 +41,7 @@ describe('Login — KC-2b SSO entry point', () => {
     oidcSpy.discoveryFailed.and.returnValue(false);
 
     TestBed.configureTestingModule({
-      imports: [Login, TranslateModule.forRoot()],
+      imports: [Login, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -195,7 +196,7 @@ describe('Login — password flow leaves SUPER_ADMIN in global view', () => {
     authSpy.resolveLandingPath.and.returnValue('/dashboard');
 
     TestBed.configureTestingModule({
-      imports: [Login, TranslateModule.forRoot()],
+      imports: [Login, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -634,7 +635,7 @@ describe('Login — bootstrap phone field (QA D906)', () => {
     oidcSpy.discoveryFailed.and.returnValue(false);
 
     TestBed.configureTestingModule({
-      imports: [Login, TranslateModule.forRoot()],
+      imports: [Login, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -736,7 +737,7 @@ describe('Login — bootstrap phone field (QA D906)', () => {
 describe('Login — the lock-screen lockout notice (D2001)', () => {
   function createWith(reason: string | null, forgot: string | null = null): Login {
     TestBed.configureTestingModule({
-      imports: [Login, TranslateModule.forRoot()],
+      imports: [Login, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -863,7 +864,7 @@ describe('Login — split-screen page', () => {
     confirmSpy = jasmine.createSpyObj<ConfirmService>('ConfirmService', ['ask']);
     confirmSpy.ask.and.resolveTo(false);
     await TestBed.configureTestingModule({
-      imports: [Login, TranslateModule.forRoot()],
+      imports: [Login, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

@@ -12,7 +12,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EncounterService, UnseenVisitOutcome } from '../../services/encounter.service';
 import { ToastService } from '../../core/toast.service';
 
@@ -30,7 +30,7 @@ const REASON_IDS = ['closeUnseenReason'];
 @Component({
   selector: 'app-close-unseen-dialog',
   standalone: true,
-  imports: [SubmitGuardDirective, DialogFocusDirective, FormsModule, TranslateModule],
+  imports: [SubmitGuardDirective, DialogFocusDirective, FormsModule, TranslatePipe],
   templateUrl: './close-unseen-dialog.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: [

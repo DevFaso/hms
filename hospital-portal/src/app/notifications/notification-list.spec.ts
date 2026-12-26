@@ -1,10 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { NotificationListComponent } from './notification-list';
 import { NotificationService } from '../services/notification.service';
 import { ToastService } from '../core/toast.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 it('shows a notification message once when its title is missing or repeats it', () => {
   const rows = [
@@ -19,7 +19,7 @@ it('shows a notification message once when its title is missing or repeats it', 
     createdAt: '2026-11-27T10:00:00Z',
   }));
   TestBed.configureTestingModule({
-    imports: [NotificationListComponent, TranslateModule.forRoot()],
+    imports: [NotificationListComponent, TranslateTestingModule.forRoot()],
     providers: [
       provideRouter([]),
       {

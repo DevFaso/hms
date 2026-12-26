@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   PatientPortalService,
   PortalInvoice,
@@ -62,7 +62,7 @@ const PAY_FIELDS = ['payAmount', 'payOperator', 'payRef'];
     CommonModule,
     FormsModule,
     EnumLabelPipe,
-    TranslateModule,
+    TranslatePipe,
     CfaPipe,
     DialogA11yDirective,
   ],

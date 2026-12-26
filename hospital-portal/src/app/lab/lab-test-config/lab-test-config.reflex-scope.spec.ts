@@ -2,13 +2,13 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { LabTestConfigComponent } from './lab-test-config';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { roleContextStub } from '../../testing/role-context.stub';
 import { LabReflexRule } from '../../services/lab.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * A reflex rule is maintained where its trigger test is defined: a rule on a
@@ -56,7 +56,7 @@ describe('LabTestConfigComponent - who maintains a reflex rule', () => {
 
   function setup(superAdmin: boolean, hospitalId: string | null, roles: string[]): void {
     TestBed.configureTestingModule({
-      imports: [LabTestConfigComponent, TranslateModule.forRoot()],
+      imports: [LabTestConfigComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

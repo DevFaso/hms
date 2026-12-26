@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { RoleContextService } from '../../core/role-context.service';
 
 /**
@@ -11,7 +11,7 @@ import { RoleContextService } from '../../core/role-context.service';
 @Component({
   selector: 'app-hospital-scope-hint',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (!hasHospitalScope()) {

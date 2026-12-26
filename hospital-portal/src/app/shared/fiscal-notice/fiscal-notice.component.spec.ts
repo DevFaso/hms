@@ -1,14 +1,15 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { FiscalNoticeComponent } from './fiscal-notice.component';
 import fr from '../../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('FiscalNoticeComponent (scorecard M6)', () => {
   let fixture: ComponentFixture<FiscalNoticeComponent>;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [FiscalNoticeComponent, TranslateModule.forRoot()],
+      imports: [FiscalNoticeComponent, TranslateTestingModule.forRoot()],
     });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('en', {

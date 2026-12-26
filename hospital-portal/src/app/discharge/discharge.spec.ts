@@ -2,19 +2,19 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { NEVER, throwError } from 'rxjs';
 import { DischargeComponent } from './discharge';
 import { EncounterResponse } from '../services/encounter.service';
 import { DischargeSummary } from '../services/discharge.service';
 import { currentLocale } from '../shared/i18n/app-locale';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('DischargeComponent — encounter picker label', () => {
   let component: DischargeComponent;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [DischargeComponent, TranslateModule.forRoot()],
+      imports: [DischargeComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     }).compileComponents();
     component = TestBed.createComponent(DischargeComponent).componentInstance;

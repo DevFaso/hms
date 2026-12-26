@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { RoiRequest, RoiRequestKind } from '../../services/roi.service';
 import { PatientHospitalRecord } from '../../services/patient-portal.service';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
@@ -35,7 +35,7 @@ import { blobRefusalReason } from '../../shared/blob-refusal';
     DateTimePipe,
     PortalWriteDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     ServerTimePipe,
     SubmitGuardDirective,
   ],

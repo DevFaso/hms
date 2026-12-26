@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { IntegrationHealthComponent } from './integration-health';
@@ -13,6 +12,7 @@ import {
   IntegrationHistoryBucket,
   IntegrationProbeResult,
 } from '../../services/integration-health.model';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const fakeSummary = (): IntegrationHealthSummary => ({
   totalIntegrations: 2,
@@ -85,7 +85,7 @@ describe('IntegrationHealthComponent', () => {
 
   function setupFixture() {
     TestBed.configureTestingModule({
-      imports: [IntegrationHealthComponent, TranslateModule.forRoot()],
+      imports: [IntegrationHealthComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

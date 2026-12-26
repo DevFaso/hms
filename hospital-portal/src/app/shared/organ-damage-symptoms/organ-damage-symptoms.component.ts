@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { ORGAN_DAMAGE_SYMPTOMS, OrganDamageSymptom } from '../organ-damage-symptoms';
 
 /**
@@ -11,7 +11,7 @@ import { ORGAN_DAMAGE_SYMPTOMS, OrganDamageSymptom } from '../organ-damage-sympt
 @Component({
   selector: 'app-organ-damage-symptoms',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <fieldset class="organ-damage" data-testid="organ-damage-symptoms">

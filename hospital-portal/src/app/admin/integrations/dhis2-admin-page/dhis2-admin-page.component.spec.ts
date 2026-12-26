@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { Dhis2AdminPageComponent } from './dhis2-admin-page.component';
@@ -8,6 +8,7 @@ import { Dhis2Service } from '../../../services/integrations/dhis2.service';
 import { Dhis2FacilityConfig } from '../../../services/integrations/dhis2.model';
 import { RoleContextService } from '../../../core/role-context.service';
 import { ToastService } from '../../../core/toast.service';
+import { TranslateTestingModule } from '../../../testing/translate-testing.module';
 
 describe('Dhis2AdminPageComponent', () => {
   let fixture: ComponentFixture<Dhis2AdminPageComponent>;
@@ -39,7 +40,7 @@ describe('Dhis2AdminPageComponent', () => {
     );
     toast = jasmine.createSpyObj('ToastService', ['success', 'error']);
     TestBed.configureTestingModule({
-      imports: [Dhis2AdminPageComponent, TranslateModule.forRoot()],
+      imports: [Dhis2AdminPageComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: Dhis2Service, useValue: dhis2 },
         {

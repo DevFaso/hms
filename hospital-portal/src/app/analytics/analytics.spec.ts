@@ -4,7 +4,7 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { AnalyticsComponent } from './analytics';
@@ -16,6 +16,7 @@ import {
   DEFAULT_HOSPITAL_TIME_ZONE,
   HospitalTimeZoneService,
 } from '../shared/hospital-time-zone.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * The eight stat cards carried their English inline (`label: 'Total
@@ -73,7 +74,7 @@ describe('AnalyticsComponent', () => {
     dashboard.getKpiDashboard.and.returnValue(throwError(() => new Error('not under test')));
 
     TestBed.configureTestingModule({
-      imports: [AnalyticsComponent, TranslateModule.forRoot()],
+      imports: [AnalyticsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

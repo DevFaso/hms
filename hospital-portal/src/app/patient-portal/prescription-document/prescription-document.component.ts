@@ -9,7 +9,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { PortalPrescription } from '../../services/patient-portal.service';
 import { DialogA11yDirective } from '../../shared/a11y/dialog-a11y.directive';
@@ -36,7 +36,7 @@ import { TreatmentDurationPipe } from '../../shared/treatment-duration';
     ServerTimePipe,
     DateTimePipe,
     MedicationRoutePipe,
-    TranslateModule,
+    TranslatePipe,
     DialogA11yDirective,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,

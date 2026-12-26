@@ -3,7 +3,7 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { PatientDetailComponent } from './patient-detail';
 import { PatientService } from '../services/patient.service';
@@ -31,6 +31,7 @@ import {
 import { AuthService } from '../auth/auth.service';
 import { FluidBalanceService } from '../services/fluid-balance.service';
 import { MicroService } from '../services/micro.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('PatientDetailComponent', () => {
   let component: PatientDetailComponent;
@@ -146,7 +147,7 @@ describe('PatientDetailComponent', () => {
     );
 
     await TestBed.configureTestingModule({
-      imports: [PatientDetailComponent, TranslateModule.forRoot()],
+      imports: [PatientDetailComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),

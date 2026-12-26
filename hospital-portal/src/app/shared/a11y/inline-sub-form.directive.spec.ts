@@ -1,12 +1,13 @@
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { FocusOnRenderDirective } from './focus-on-render.directive';
 import { installFocusRescue, uninstallFocusRescue } from './focus-rescue';
 import { InlineDiscardAskComponent } from './inline-discard-ask.component';
 import { InlineSubFormDirective } from './inline-sub-form.directive';
 import { ModalDialogDirective } from './modal-dialog.directive';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA D1220 (round 23; the D1191 / D1195 focus sibling): Escape or "Abandonner
@@ -23,7 +24,7 @@ import { ModalDialogDirective } from './modal-dialog.directive';
 @Component({
   standalone: true,
   imports: [
-    TranslateModule,
+    TranslatePipe,
     InlineSubFormDirective,
     InlineDiscardAskComponent,
     FocusOnRenderDirective,
@@ -104,7 +105,7 @@ describe('inline sub-form: focus back to the opener after Escape or Discard (QA 
   };
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ imports: [HostComponent, TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [HostComponent, TranslateTestingModule.forRoot()] });
     fixture = TestBed.createComponent(HostComponent);
     host = fixture.nativeElement as HTMLElement;
     installFocusRescue(document);

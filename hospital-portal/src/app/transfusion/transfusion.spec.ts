@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { TransfusionComponent } from './transfusion';
@@ -28,6 +27,7 @@ import { crossMidnight } from '../testing/local-day-clock';
 import { AuthService } from '../auth/auth.service';
 import { answerReasonDialog, reasonDialog } from '../shared/reason-dialog/reason-dialog.testing';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function mockRequest(
   overrides: Partial<TransfusionRequestResponse> = {},
@@ -139,7 +139,7 @@ describe('TransfusionComponent', () => {
     });
 
     await TestBed.configureTestingModule({
-      imports: [TransfusionComponent, TranslateModule.forRoot()],
+      imports: [TransfusionComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -695,7 +695,7 @@ describe('TransfusionComponent — platelet pairing pending confirmation', () =>
     txSpy.listAssignableUnits.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [TransfusionComponent, TranslateModule.forRoot()],
+      imports: [TransfusionComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -817,7 +817,7 @@ describe('TransfusionComponent: a transfusion in progress (QA CX-008)', () => {
     txSpy.listAdministrationsForPatient.and.returnValue(of([administration()]));
     toastSpy = jasmine.createSpyObj('ToastService', ['success', 'error']);
     await TestBed.configureTestingModule({
-      imports: [TransfusionComponent, TranslateModule.forRoot()],
+      imports: [TransfusionComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

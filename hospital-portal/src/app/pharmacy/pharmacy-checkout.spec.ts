@@ -1,12 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { typeKeys } from '../shared/forms/number-entry.testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { Observable, of, throwError } from 'rxjs';
 import { PharmacyCheckoutComponent } from './pharmacy-checkout';
 import { PharmacyService } from '../services/pharmacy.service';
 import { AuthService } from '../auth/auth.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { ToastService } from '../core/toast.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 type DispenseResult =
   ReturnType<PharmacyService['getDispense']> extends Observable<infer T> ? T : never;
@@ -54,7 +54,7 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
       } as unknown as DispenseResult),
     );
     TestBed.configureTestingModule({
-      imports: [PharmacyCheckoutComponent, TranslateModule.forRoot()],
+      imports: [PharmacyCheckoutComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,

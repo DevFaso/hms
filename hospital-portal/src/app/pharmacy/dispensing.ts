@@ -24,7 +24,7 @@ import { focusFirstInvalid, refuseFields } from '../shared/forms/invalid-fields'
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   MonoTypeOperatorFunction,
   NEVER,
@@ -219,7 +219,7 @@ import { unreadableNumberIn } from '../shared/forms/number-entry';
     DateTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     PrescriptionClarificationComponent,
     DialogFocusDirective,

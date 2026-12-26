@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import {
   PatientPortalService,
   HealthSummaryDTO,
@@ -44,7 +44,7 @@ export const CONDITION_CARD_ROWS = 5;
     CommonModule,
     RouterLink,
     EnumLabelPipe,
-    TranslateModule,
+    TranslatePipe,
     RecordRightsComponent,
   ],
   templateUrl: './my-records.component.html',

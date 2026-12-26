@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { PacsSettingsComponent } from './pacs-settings.component';
@@ -13,6 +12,7 @@ import {
   expectFieldsMarked,
   fieldErrorsResponse,
 } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('PacsSettingsComponent', () => {
   let fixture: ComponentFixture<PacsSettingsComponent>;
@@ -60,7 +60,7 @@ describe('PacsSettingsComponent', () => {
     hospitals.list.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [PacsSettingsComponent, TranslateModule.forRoot()],
+      imports: [PacsSettingsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: ImagingPacsService, useValue: pacs },
         { provide: HospitalService, useValue: hospitals },

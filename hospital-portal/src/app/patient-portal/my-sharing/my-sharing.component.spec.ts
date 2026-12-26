@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { MySharingComponent } from './my-sharing.component';
 import {
@@ -12,6 +12,7 @@ import {
 import { ToastService } from '../../core/toast.service';
 import { PortalRights } from '../minor-rights';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * "Who accessed my record" (E9 #66). The access-log half of these specs
@@ -91,7 +92,7 @@ describe('MySharingComponent', () => {
     mockToast.error.calls.reset();
 
     await TestBed.configureTestingModule({
-      imports: [MySharingComponent, TranslateModule.forRoot()],
+      imports: [MySharingComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PatientPortalService, useValue: portal },
         { provide: ToastService, useValue: mockToast },

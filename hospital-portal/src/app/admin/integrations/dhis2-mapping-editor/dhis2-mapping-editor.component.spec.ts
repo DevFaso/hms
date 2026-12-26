@@ -1,7 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject } from 'rxjs';
 
 import { Dhis2MappingEditorComponent } from './dhis2-mapping-editor.component';
@@ -9,6 +8,7 @@ import { Dhis2Service } from '../../../services/integrations/dhis2.service';
 import { RoleContextService } from '../../../core/role-context.service';
 import { ToastService } from '../../../core/toast.service';
 import { ConfirmService } from '../../../shared/confirm-dialog/confirm.service';
+import { TranslateTestingModule } from '../../../testing/translate-testing.module';
 
 describe('Dhis2MappingEditorComponent', () => {
   let fixture: ComponentFixture<Dhis2MappingEditorComponent>;
@@ -31,7 +31,7 @@ describe('Dhis2MappingEditorComponent', () => {
     toast = jasmine.createSpyObj('ToastService', ['success', 'error']);
 
     TestBed.configureTestingModule({
-      imports: [Dhis2MappingEditorComponent, TranslateModule.forRoot()],
+      imports: [Dhis2MappingEditorComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: Dhis2Service, useValue: dhis2 },
         { provide: RoleContextService, useValue: roleContext },

@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Observable } from 'rxjs';
 
 import {
@@ -44,7 +44,7 @@ import { ListLoadFailedComponent } from '../../shared/list-load-failed/list-load
     ListLoadFailedComponent,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     ServerTimePipe,
     DateTimePipe,
     FormControlStyleDirective,

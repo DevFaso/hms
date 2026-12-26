@@ -2,7 +2,7 @@ import { computed } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import type { CalendarApi, FullCalendarComponent } from '@fullcalendar/angular';
 
@@ -19,6 +19,7 @@ import {
 import { StaffService } from '../../services/staff.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { resetStoredLangForTests } from '../../shared/i18n/app-locale';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('AppointmentCalendarComponent', () => {
   let fixture: ComponentFixture<AppointmentCalendarComponent>;
@@ -78,7 +79,7 @@ describe('AppointmentCalendarComponent', () => {
     });
 
     await TestBed.configureTestingModule({
-      imports: [AppointmentCalendarComponent, TranslateModule.forRoot()],
+      imports: [AppointmentCalendarComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: AppointmentCalendarService, useValue: calendarSvc },

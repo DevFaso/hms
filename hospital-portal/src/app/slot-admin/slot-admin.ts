@@ -10,7 +10,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   AppointmentSlotResponse,
@@ -89,7 +89,7 @@ export function templateStateKey(tpl: Pick<SessionTemplateResponse, 'active' | '
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     RangePagerComponent,
   ],
   templateUrl: './slot-admin.html',

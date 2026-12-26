@@ -8,7 +8,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { localizeDecimals } from '../../shared/i18n/app-locale';
 import { refusalReason } from '../../shared/refusal-reason';
 import {
@@ -38,7 +38,7 @@ interface VitalGroup {
     ServerTimePipe,
     CommonModule,
     EnumLabelPipe,
-    TranslateModule,
+    TranslatePipe,
     RangePagerComponent,
   ],
   templateUrl: './my-vitals.component.html',

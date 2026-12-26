@@ -1,11 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { CostPanelComponent } from './cost-panel.component';
 import { localDateString } from '../../shared/date-utils';
 import { shiftDay } from '../../shared/local-day.service';
 import { ChargebackReport, ChargebackService } from '../../services/chargeback.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('CostPanelComponent', () => {
   let fixture: ComponentFixture<CostPanelComponent>;
@@ -50,7 +50,7 @@ describe('CostPanelComponent', () => {
     svc.report.and.returnValue(of(sample));
 
     await TestBed.configureTestingModule({
-      imports: [CostPanelComponent, TranslateModule.forRoot()],
+      imports: [CostPanelComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: ChargebackService, useValue: svc }],
     }).compileComponents();
 

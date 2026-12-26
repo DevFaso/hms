@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Observable, of, throwError } from 'rxjs';
 
 import { OrganisationTotalsComponent } from './organisation-totals.component';
@@ -9,6 +9,7 @@ import {
   OrganisationSummary,
 } from '../../services/hospital.service';
 import fr from '../../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * Platform admin rules 2026-11-20, rule 1b: the organisation admin reads
@@ -43,7 +44,7 @@ describe('OrganisationTotalsComponent — totals only, small counts withheld (pl
   function render(): ComponentFixture<OrganisationTotalsComponent> {
     calls = 0;
     TestBed.configureTestingModule({
-      imports: [OrganisationTotalsComponent, TranslateModule.forRoot()],
+      imports: [OrganisationTotalsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: HospitalService,

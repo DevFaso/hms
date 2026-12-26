@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { LabResultReferenceRange, LabResultTrendPoint } from '../../services/lab.service';
 import { DayMonthPipe } from '../../shared/pipes/day-month.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
@@ -36,7 +36,7 @@ import { serverInstant } from '../../shared/date-utils';
     FormControlStyleDirective,
     FormsModule,
     DayMonthPipe,
-    TranslateModule,
+    TranslatePipe,
     DateTimePipe,
     ServerTimePipe,
     LabValuePipe,

@@ -2,11 +2,11 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { RoleContextService } from '../../core/role-context.service';
 import { HospitalResponse } from '../../services/hospital.service';
 import { HospitalScopeChipComponent } from './hospital-scope-chip.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * Unit tests for the cross-tenant scope chip
@@ -30,7 +30,7 @@ describe('HospitalScopeChipComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [HospitalScopeChipComponent, TranslateModule.forRoot()],
+      imports: [HospitalScopeChipComponent, TranslateTestingModule.forRoot()],
       // The chip injects ActivatedRoute + Router via HospitalScopeUrlService
       // for `?hospitalId=` URL round-trip, so provide a stub router.
       providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])],

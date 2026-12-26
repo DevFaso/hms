@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   DiagnosisSlice,
   HospitalOption,
@@ -43,7 +43,7 @@ import { LocalDayService } from '../shared/local-day.service';
 @Component({
   selector: 'app-morbidity',
   standalone: true,
-  imports: [FormsModule, TranslateModule, DiagnosisBarsComponent, PluralPipe],
+  imports: [FormsModule, TranslatePipe, DiagnosisBarsComponent, PluralPipe],
   templateUrl: './morbidity.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './morbidity.scss',
@@ -209,7 +209,7 @@ export class MorbidityComponent implements OnInit {
 
   /** Localize the display while retaining yyyy-MM for the API and navigation. */
   monthLabel(): string {
-    const locale = this.translate.currentLang || 'fr';
+    const locale = this.translate.getCurrentLang() || 'fr';
     if (this.periodType() === 'WEEK') {
       const [, week] = MorbidityComponent.isoWeek(this.weekStart()).split('-W');
       const format = new Intl.DateTimeFormat(locale, {

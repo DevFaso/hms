@@ -2,10 +2,10 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { DepartmentDetailComponent } from './department-detail';
 import { ToastService } from '../core/toast.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /** QA r121 S-1: a department that failed to load is not « department not found ». */
 describe('DepartmentDetailComponent: a failed load is not an absence', () => {
@@ -17,7 +17,7 @@ describe('DepartmentDetailComponent: a failed load is not an absence', () => {
   beforeEach(async () => {
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
     await TestBed.configureTestingModule({
-      imports: [DepartmentDetailComponent, TranslateModule.forRoot()],
+      imports: [DepartmentDetailComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

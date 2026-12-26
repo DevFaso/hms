@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { PartographChartComponent } from './partograph-chart.component';
 import { PartographEntryResponse } from '../services/labor.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function point(
   hours: number | null,
@@ -45,7 +45,7 @@ function point(
 describe('PartographChartComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [PartographChartComponent, TranslateModule.forRoot()],
+      imports: [PartographChartComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
   });
 

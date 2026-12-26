@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   StaffInvitationReceived,
   StaffInvitationService,
@@ -21,7 +21,7 @@ import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 @Component({
   selector: 'app-staff-invitations-banner',
   standalone: true,
-  imports: [CommonModule, TranslateModule, RoleLabelPipe, DateTimePipe, ServerTimePipe],
+  imports: [CommonModule, TranslatePipe, RoleLabelPipe, DateTimePipe, ServerTimePipe],
   templateUrl: './staff-invitations-banner.html',
   styleUrl: './staff-invitations-banner.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

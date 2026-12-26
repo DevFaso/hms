@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { LegalLinksComponent } from '../legal/legal-links';
 import { BrandMarkComponent } from '../shared/brand-mark/brand-mark.component';
@@ -15,7 +15,7 @@ import { BrandMarkComponent } from '../shared/brand-mark/brand-mark.component';
 @Component({
   selector: 'app-public-not-found',
   standalone: true,
-  imports: [RouterLink, TranslateModule, BrandMarkComponent, LegalLinksComponent],
+  imports: [RouterLink, TranslatePipe, BrandMarkComponent, LegalLinksComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="nf-page">

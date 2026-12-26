@@ -2,11 +2,12 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { DischargeComponent } from './discharge';
 import { DischargeSummary } from '../services/discharge.service';
 import { SYSTEM_FOLLOW_UP_TYPE_KEYS } from './follow-up-type';
 import fr from '../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D3152 (r70a): « Voir » showed « DISCHARGE_FOLLOW_UP — (29 nov. 2026) »: the
@@ -15,7 +16,7 @@ import fr from '../../assets/i18n/fr.json';
 describe('DischargeComponent — r70a (D3152: the follow-up in words, with its purpose)', () => {
   function render(followUps: DischargeSummary['followUpAppointments']): HTMLElement {
     TestBed.configureTestingModule({
-      imports: [DischargeComponent, TranslateModule.forRoot()],
+      imports: [DischargeComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
     const translate = TestBed.inject(TranslateService);

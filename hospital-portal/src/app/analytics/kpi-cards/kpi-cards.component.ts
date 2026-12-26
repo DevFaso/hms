@@ -10,7 +10,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { DashboardService, KpiDashboard } from '../../services/dashboard.service';
 import { KpiSparklineComponent } from './kpi-sparkline.component';
@@ -64,7 +64,7 @@ interface KpiCard {
 @Component({
   selector: 'app-kpi-cards',
   standalone: true,
-  imports: [TranslateModule, KpiSparklineComponent],
+  imports: [TranslatePipe, KpiSparklineComponent],
   templateUrl: './kpi-cards.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './kpi-cards.component.scss',

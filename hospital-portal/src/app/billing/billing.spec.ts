@@ -8,7 +8,7 @@ import {
   withXhr,
 } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { defer, NEVER, of, Subject, throwError } from 'rxjs';
 import { PAYMENT_RETRY_DELAY_MS } from '../shared/payment-request-key';
 
@@ -30,6 +30,7 @@ import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { PriceListService } from '../services/price-list.service';
 import frenchCatalog from '../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function mockInvoice(overrides: Partial<BillingInvoiceResponse> = {}): BillingInvoiceResponse {
   return {
@@ -161,7 +162,7 @@ describe('BillingComponent', () => {
     } as unknown as RoleContextService;
 
     await TestBed.configureTestingModule({
-      imports: [BillingComponent, TranslateModule.forRoot()],
+      imports: [BillingComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -3144,7 +3145,7 @@ describe('BillingComponent', () => {
       const permissionSpy = jasmine.createSpyObj('PermissionService', ['hasAnyPermission']);
       permissionSpy.hasAnyPermission.and.returnValue(false);
       await TestBed.configureTestingModule({
-        imports: [BillingComponent, TranslateModule.forRoot()],
+        imports: [BillingComponent, TranslateTestingModule.forRoot()],
         providers: [
           {
             provide: ActingCapabilitiesService,
@@ -3172,7 +3173,7 @@ describe('BillingComponent', () => {
       const permissionSpy = jasmine.createSpyObj('PermissionService', ['hasAnyPermission']);
       permissionSpy.hasAnyPermission.and.returnValue(false);
       await TestBed.configureTestingModule({
-        imports: [BillingComponent, TranslateModule.forRoot()],
+        imports: [BillingComponent, TranslateTestingModule.forRoot()],
         providers: [
           {
             provide: ActingCapabilitiesService,
@@ -3211,7 +3212,7 @@ describe('BillingComponent', () => {
       const permissionSpy = jasmine.createSpyObj('PermissionService', ['hasAnyPermission']);
       permissionSpy.hasAnyPermission.and.returnValue(false);
       await TestBed.configureTestingModule({
-        imports: [BillingComponent, TranslateModule.forRoot()],
+        imports: [BillingComponent, TranslateTestingModule.forRoot()],
         providers: [
           {
             provide: ActingCapabilitiesService,
@@ -3633,7 +3634,7 @@ describe('BillingComponent as a billing specialist (QA D181)', () => {
       hasAnyActiveRole: (roles: string[]) => roles.includes('ROLE_BILLING_SPECIALIST'),
     } as unknown as RoleContextService;
     await TestBed.configureTestingModule({
-      imports: [BillingComponent, TranslateModule.forRoot()],
+      imports: [BillingComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,

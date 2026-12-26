@@ -19,7 +19,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   PatientDemographicsPatch,
   PatientResponse,
@@ -78,7 +78,7 @@ const DEMOGRAPHICS_LABEL_KEYS: Readonly<Record<string, string>> = {
     DateFieldDirective,
     PhoneFieldDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     DialogFocusDirective,
     NationalUniqueIdEditorComponent,
   ],

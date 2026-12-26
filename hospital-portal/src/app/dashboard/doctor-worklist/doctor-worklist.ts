@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ElapsedPipe } from '../../shared/pipes/elapsed.pipe';
 import { Subscription } from 'rxjs';
 import { DoctorWorklistItem } from '../../services/dashboard.service';
@@ -37,7 +37,7 @@ type WorklistTab = 'ALL' | 'WAITING' | 'IN_PROGRESS' | 'CONSULTS' | 'COMPLETED';
     DateFieldDirective,
     CommonModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     ElapsedPipe,
     UrgentAlertMarkComponent,
   ],

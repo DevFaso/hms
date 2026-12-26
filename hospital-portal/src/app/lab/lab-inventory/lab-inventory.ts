@@ -15,7 +15,7 @@ import {
 
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   LabInstrumentService,
   LabInventoryItemResponse,
@@ -66,7 +66,7 @@ const LOT_FIELD_LABELS: Readonly<Record<string, string>> = {
     EnumLabelPipe,
     RouterModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
   ],
   templateUrl: './lab-inventory.html',
   changeDetection: ChangeDetectionStrategy.Eager,

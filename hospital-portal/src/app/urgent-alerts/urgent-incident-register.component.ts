@@ -9,7 +9,7 @@ import {
   untracked,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { RoleContextService } from '../core/role-context.service';
 import { UrgentAlertIncident, UrgentAlertsService } from '../services/urgent-alerts.service';
 import { PageHeaderComponent } from '../shared/page-header/page-header.component';
@@ -101,7 +101,7 @@ export function groupCases(lines: UrgentAlertIncident[]): IncidentCase[] {
 @Component({
   selector: 'app-urgent-incident-register',
   standalone: true,
-  imports: [DateTimePipe, TranslateModule, RouterLink, PageHeaderComponent, ServerTimePipe],
+  imports: [DateTimePipe, TranslatePipe, RouterLink, PageHeaderComponent, ServerTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="incident-page" data-testid="urgent-incident-register">

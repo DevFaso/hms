@@ -10,7 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { ToastService } from '../../core/toast.service';
 import { OrganizationResponse, OrganizationService } from '../../services/organization.service';
@@ -55,7 +55,7 @@ const FORM_FIELD_IDS: readonly string[] = Object.values(FIELD_BY_PROPERTY);
   imports: [
     NumberEntryDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     SubmitGuardDirective,
     DateTimePipe,
     ServerTimePipe,

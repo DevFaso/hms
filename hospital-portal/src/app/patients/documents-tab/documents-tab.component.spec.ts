@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 import { DocumentsTabComponent, PAGE_SIZE } from './documents-tab.component';
 import {
@@ -10,6 +9,7 @@ import {
 import { ToastService } from '../../core/toast.service';
 import { currentLocale, formatFileSize } from '../../shared/i18n/app-locale';
 import { PatientDocumentResponse } from '../../services/patient-portal.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const doc = (over: Partial<PatientDocumentResponse> = {}): PatientDocumentResponse => ({
   id: 'd1',
@@ -56,7 +56,7 @@ describe('DocumentsTabComponent', () => {
     serviceSpy.list.and.returnValue(of(page([doc()])));
 
     await TestBed.configureTestingModule({
-      imports: [DocumentsTabComponent, TranslateModule.forRoot()],
+      imports: [DocumentsTabComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PatientDocumentsService, useValue: serviceSpy },
         { provide: ToastService, useValue: toastSpy },

@@ -15,7 +15,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   BedBoard,
@@ -79,7 +79,7 @@ const INFANT_WARD_TYPES: readonly string[] = ['NICU', 'MATERNITY', 'PEDIATRIC', 
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     ModalDialogDirective,
     UrgentAlertMarkComponent,
@@ -118,7 +118,7 @@ export class BedBoardComponent implements OnInit {
   showWardType(ward: WardBoard): boolean {
     const label = this.enumLabels.transform(ward.wardType, 'wardType');
     return (
-      label.trim().localeCompare(ward.wardName.trim(), this.translate.currentLang || 'fr', {
+      label.trim().localeCompare(ward.wardName.trim(), this.translate.getCurrentLang() || 'fr', {
         sensitivity: 'base',
       }) !== 0
     );

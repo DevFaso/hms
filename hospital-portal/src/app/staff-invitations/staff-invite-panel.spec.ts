@@ -1,5 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { of, throwError } from 'rxjs';
 
@@ -10,6 +9,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { expectEmptySubmitRefusal, expectFieldsMarked } from '../testing/form-refusal-behaviour';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('StaffInvitePanelComponent (V755)', () => {
   let service: jasmine.SpyObj<StaffInvitationService>;
@@ -19,7 +19,7 @@ describe('StaffInvitePanelComponent (V755)', () => {
 
   function setup(roles: string[], hospitalId: string | null) {
     TestBed.configureTestingModule({
-      imports: [StaffInvitePanelComponent, TranslateModule.forRoot()],
+      imports: [StaffInvitePanelComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: StaffInvitationService, useValue: service },
         { provide: DepartmentLookupService, useValue: departments },

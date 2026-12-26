@@ -2,7 +2,7 @@ import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { catchError, of } from 'rxjs';
 
 import { OrganizationRegion } from '../../services/data-residency.model';
@@ -42,7 +42,7 @@ interface EditState {
     KeyLabelPipe,
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     ServerTimePipe,
     InlineSubFormDirective,
     InlineDiscardAskComponent,
