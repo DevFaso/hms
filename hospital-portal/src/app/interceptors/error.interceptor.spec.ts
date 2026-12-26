@@ -692,6 +692,42 @@ describe('errorInterceptor', () => {
       expect(pendingTenantBlock()).toBeNull();
     });
 
+    it('an answer to a request of the person who has since signed out is not said to the next one', () => {
+      auth.getToken.and.returnValue('first-token');
+      let error: HttpErrorResponse | undefined;
+      http.get('/me/hospital').subscribe({ error: (e: HttpErrorResponse) => (error = e) });
+
+      // They sign out; someone else signs in at the same workstation before the answer comes.
+      TestBed.inject(SessionEndService).end();
+      auth.getToken.and.returnValue('second-token');
+      httpMock.expectOne('/me/hospital').flush(suspended, { status: 423, statusText: 'Locked' });
+
+      expect(error?.status).toBe(423);
+      expect(auth.logout).not.toHaveBeenCalled();
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(pendingTenantBlock()).toBeNull();
+    });
+
+    it('the replay after a renewed token is refused the same way: the session ends and says why', () => {
+      auth.getToken.and.returnValue('expired');
+      auth.getRefreshToken.and.returnValue('r1');
+      auth.refreshTokenRequest.and.returnValue(of({ accessToken: 'fresh', refreshToken: 'r2' }));
+      let error: HttpErrorResponse | undefined;
+      http.get('/dashboard/summary').subscribe({ error: (e: HttpErrorResponse) => (error = e) });
+      httpMock
+        .expectOne('/dashboard/summary')
+        .flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      httpMock
+        .expectOne('/dashboard/summary')
+        .flush(suspended, { status: 423, statusText: 'Locked' });
+
+      expect(error?.status).toBe(423);
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+      expect(router.navigate).toHaveBeenCalledOnceWith(['/login']);
+      expect(pendingTenantBlock()?.facilityName).toBe('Centre Test');
+    });
+
     it("a support session on such an account: said on the page, the super-admin's session stays", () => {
       auth.getToken.and.returnValue('support-token');
       impersonation.isActive.and.returnValue(true);

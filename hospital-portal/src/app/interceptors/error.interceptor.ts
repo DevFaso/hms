@@ -530,6 +530,39 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   // Resolved only when a refusal asks for it: most sessions never touch the provider.
   const injector = inject(Injector);
 
+  // The person this request was sent for has left the screen (a sign-out, a support session started or
+  // stopped) by the time an answer says so: what the answer says of their facility is not said to the next.
+  let senderLeft = false;
+  const watchingSender = sessionEnd.identityEnded$.subscribe(() => (senderLeft = true));
+
+  /**
+   * QA PC-2 (r123): the caller's facility is suspended (or otherwise not active).
+   * The server refuses every request of the account, so the session ends here,
+   * once, and the sign-in page says why; until this the page went blank.
+   * True when the error is that refusal, acted on or not. Asked of the request's
+   * first answer and of the answer to its replay after a renewed token.
+   */
+  const refusedForFacility = (error: unknown): boolean => {
+    const blocked = tenantBlockOf(error);
+    if (blocked === null) return false;
+    // As for a 401 (review of #1742): an answer to a request sent for a support session
+    // that is no longer on screen says nothing about the session now, so it ends none.
+    const blockedFor = req.context.get(SUPPORT_SESSION);
+    if (blockedFor !== null && blockedFor !== impersonation.currentSupportSession()) return true;
+    if (senderLeft) return true;
+    if (impersonation.isActive()) {
+      // A support session on an account of a suspended facility: the
+      // super-admin's own session is not the one refused. Said on the page.
+      const said = tenantBlockMessage(blocked);
+      toast.error(injector.get(TranslateService).instant(said.key, said.params));
+    } else if (auth.getToken() && !req.url.includes('/auth/logout')) {
+      rememberTenantBlock(blocked);
+      auth.logout();
+      void router.navigate(['/login']);
+    }
+    return true;
+  };
+
   return next(req).pipe(
     catchError((error: HttpErrorResponse) => {
       // The start-up session restore reports its own refusal (session-restore.ts).
@@ -542,27 +575,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       if (req.context.get(STEP_UP_REQUEST) && isStepUpRefusal(error)) {
         return throwError(() => error);
       }
-      // QA PC-2 (r123): the caller's facility is suspended (or otherwise not active).
-      // The server refuses every request of the account, so the session ends here,
-      // once, and the sign-in page says why; until this branch the page went blank.
-      const blocked = tenantBlockOf(error);
-      if (blocked !== null) {
-        // As for a 401 (review of #1742): an answer to a request sent for a support session
-        // that is no longer on screen says nothing about the session now, so it ends none.
-        const blockedFor = req.context.get(SUPPORT_SESSION);
-        if (blockedFor !== null && blockedFor !== impersonation.currentSupportSession()) {
-          return throwError(() => error);
-        }
-        if (impersonation.isActive()) {
-          // A support session on an account of a suspended facility: the
-          // super-admin's own session is not the one refused. Said on the page.
-          const said = tenantBlockMessage(blocked);
-          toast.error(injector.get(TranslateService).instant(said.key, said.params));
-        } else if (auth.getToken() && !req.url.includes('/auth/logout')) {
-          rememberTenantBlock(blocked);
-          auth.logout();
-          void router.navigate(['/login']);
-        }
+      if (refusedForFacility(error)) {
         return throwError(() => error);
       }
       if (error.status === 401) {
@@ -648,6 +661,12 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             roleContext,
             isVerifyPassword,
             sessionEnd.identityEnded$,
+          ).pipe(
+            // The replay with the renewed token does not come back through this interceptor.
+            catchError((replayError: unknown) => {
+              refusedForFacility(replayError);
+              return throwError(() => replayError);
+            }),
           );
         }
 
@@ -731,5 +750,6 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       }
       return throwError(() => error);
     }),
+    finalize(() => watchingSender.unsubscribe()),
   );
 };
