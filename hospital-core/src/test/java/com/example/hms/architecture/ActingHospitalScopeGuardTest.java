@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A request acts at ONE hospital. For a caller who works at several and selected one, what the
  * request reads and manages is that hospital's, exactly as for a colleague who works only there;
  * another hospital's rows are reached through the sharing rule ({@code RecordAccessPolicy}) and
- * nothing else. Held for the whole class, in three places a new service could slip past:
+ * nothing else. Held for the whole class, in four places a new service could slip past:
  * <ol>
  *   <li><b>The caller's hospitals as a set.</b> Every hospital a caller holds
  *       ({@code getPermittedHospitalIds()}, {@code workingHospitalIds(}, {@code heldHospitals(},
@@ -32,6 +32,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  *       also asks whether the request acts there ({@code actsAtAnotherHospitalThan}, or
  *       {@code requirePinned()} compared with the row), or is recorded here with its reason. A
  *       caller of A and B holds the role at A while acting at B; the role alone is not enough.</li>
+ *   <li><b>The caller's assignments.</b> A file that reads every active assignment of a user
+ *       ({@code findByUser_IdAndActiveTrue}) to decide what the CALLER may read, administer or grant
+ *       keeps the rows of the hospital acted at ({@code actsAtAnotherHospital},
+ *       {@code actsAtAnotherHospitalThan}), or is recorded here with its reason.</li>
  *   <li><b>The two resolvers themselves</b> keep the rule: the repository scope and the service
  *       scope both answer the pinned hospital first.</li>
  * </ol>
@@ -82,6 +86,54 @@ class ActingHospitalScopeGuardTest {
         "an inbound interface message: the configured admitting provider's role, no caller",
         "service/platform/impl/AdtIntakeProviderConfigServiceImpl.java",
         "the role of the provider named in the configuration, not the caller's");
+
+    private static final String EVERY_ASSIGNMENT = "findByUser_IdAndActiveTrue(";
+
+    /** The spellings that keep a caller's assignments to the hospital the request acts at. */
+    private static final List<String> KEPT_TO_THE_ACTING_HOSPITAL = List.of(
+        "actsAtAnotherHospital(", "actsAtAnotherHospitalThan(");
+
+    /** Reads of every assignment that are not the caller's reach over rows, and why. */
+    private static final Map<String, String> EVERY_ASSIGNMENT_NOT_A_REACH = Map.of(
+        "repository/UserRoleHospitalAssignmentRepository.java", "the query's declaration",
+        "security/provider/FacilityAssignmentGuard.java",
+        "the facility kinds of the person being assigned, not the caller's reach",
+        "service/AuditEventLogServiceImpl.java",
+        "where a sign-in row is filed, and the organisation administrator's reach (the organisation, by rule)",
+        "service/DashboardConfigurationServiceImpl.java",
+        "the caller's own dashboard layout, one per assignment: no row of any hospital",
+        "service/LabOrderServiceImpl.java", "the ordering clinician's assignment AT the order's hospital",
+        "service/provider/ProviderDirectoryServiceImpl.java", "filtered to the hospital acted at (actingHospitalId)",
+        "service/provider/ProviderSeatResolver.java", "the provider seat: it establishes the scope",
+        "service/recordaccess/CrossHospitalReachRecorder.java",
+        "the assignment an audit row is filed under, at the hospital acted at");
+
+    @Test
+    @DisplayName("a caller's assignments decide a reach only at the hospital the request acts at")
+    void theCallersAssignmentsAreKeptToTheActingHospital() throws IOException {
+        List<String> problems = new ArrayList<>();
+        List<String> users = filesContaining(EVERY_ASSIGNMENT);
+        for (String file : users) {
+            if (EVERY_ASSIGNMENT_NOT_A_REACH.containsKey(file)) {
+                continue;
+            }
+            String source = codeOf(read(MAIN.resolve(file)));
+            if (KEPT_TO_THE_ACTING_HOSPITAL.stream().noneMatch(source::contains)) {
+                problems.add(file + " reads every active assignment of a user without keeping those of the hospital "
+                    + "the request acts at: filter with ActingScopeResolver.actsAtAnotherHospital / "
+                    + "TenantOwnership.actsAtAnotherHospitalThan, or record why it is not the caller's reach");
+            }
+        }
+        for (String recorded : EVERY_ASSIGNMENT_NOT_A_REACH.keySet()) {
+            if (!users.contains(recorded)) {
+                problems.add(recorded + " no longer reads " + EVERY_ASSIGNMENT + ": remove it, the list only shrinks");
+            }
+        }
+        assertThat(problems).as("a caller's assignments used as a reach").isEmpty();
+        assertThat(methodBody(read(MAIN.resolve("service/support/UserAccountAccess.java")), "private Caller caller("))
+            .as("the account rules read the caller at the hospital acted at")
+            .contains("atTheHospitalActedAt(active)");
+    }
 
     @Test
     @DisplayName("every hospital a caller holds is read only where recorded; everything else asks the resolver")

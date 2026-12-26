@@ -149,7 +149,10 @@ public class FamilyHistoryServiceImpl implements FamilyHistoryService {
      * caller of several hospitals who selected none keep the rows as loaded.
      */
     private List<PatientFamilyHistory> sharedHere(UUID patientId, List<PatientFamilyHistory> rows) {
-        UUID actingHospitalId = com.example.hms.security.tenant.ActingScopeResolver.pinnedHospitalIdOrNull();
+        // A request with no hospital to act at is refused here: only a super-admin in global view
+        // and a patient reading their own record keep every row.
+        UUID actingHospitalId =
+            com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobalOrOwnPatient();
         if (actingHospitalId == null) {
             return rows;
         }

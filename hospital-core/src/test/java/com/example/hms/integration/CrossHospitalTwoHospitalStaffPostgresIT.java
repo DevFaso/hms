@@ -21,7 +21,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 /**
  * Staff who work at hospital A AND hospital B, through the real filters and a real database: a
@@ -173,6 +175,105 @@ class CrossHospitalTwoHospitalStaffPostgresIT extends CrossHospitalPostgresSuppo
             .isEqualTo(json.readTree(colleague.getResponse().getContentAsString()));
         assertThat(atA.getResponse().getContentAsString()).as("at A, A's own row is shown")
             .contains("Hypertension notee a A " + tag);
+    }
+
+    @Test
+    @DisplayName("acting at B, an administrator of both reads and changes no account or role held at A alone")
+    void actingAtBTheOtherHospitalsStaffAreNotAdministered() throws Exception {
+        Staff nurseOfA = atA.get(StaffRole.NURSE);
+        Staff billingOfA = atA.get(StaffRole.BILLING);
+        UUID nurseId = nurseOfA.user().getId();
+        UUID nurseRow = assignments.findByUserIdAndHospitalIdAndRole_CodeIgnoreCaseAndActiveTrue(
+            nurseId, hospitalA.getId(), StaffRole.NURSE.code).orElseThrow().getId();
+        String firstName = nurseOfA.user().getFirstName();
+
+        MvcResult account = mvc.perform(get("/users/{id}", nurseId).with(reading(adminAtB))).andReturn();
+        MvcResult role = mvc.perform(get("/assignments/{id}", nurseRow).with(reading(adminAtB))).andReturn();
+        MvcResult edit = mvc.perform(put("/users/{id}", nurseId).with(as(adminAtB))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"firstName\":\"Changed\",\"lastName\":\"Elsewhere\"}"))
+            .andReturn();
+        MvcResult switchOff = mvc.perform(patch("/assignments/{id}/deactivate", nurseRow).with(as(adminAtB))).andReturn();
+        MvcResult removal = mvc.perform(delete("/users/{id}", billingOfA.user().getId()).with(as(adminAtB))).andReturn();
+        MvcResult directory = mvc.perform(get("/users").param("size", "200").with(reading(adminAtB))).andReturn();
+        MvcResult colleagues = mvc.perform(get("/users/chat-recipients").with(reading(adminAtB))).andReturn();
+
+        for (MvcResult refused : java.util.List.of(account, role, edit, switchOff, removal)) {
+            assertThat(refused.getResponse().getStatus())
+                .as(refused.getRequest().getMethod() + " " + refused.getRequest().getRequestURI()
+                    + ": " + refused.getResponse().getContentAsString())
+                .isIn(403, 404);
+        }
+        assertThat(jdbc.queryForObject("SELECT first_name FROM security.users WHERE id = ?", String.class, nurseId))
+            .isEqualTo(firstName);
+        assertThat(jdbc.queryForObject("SELECT is_active FROM security.user_role_hospital_assignment WHERE id = ?",
+            Boolean.class, nurseRow)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT is_deleted FROM security.users WHERE id = ?", Boolean.class,
+            billingOfA.user().getId())).isFalse();
+        assertThat(directory.getResponse().getStatus()).as(directory.getResponse().getContentAsString()).isEqualTo(200);
+        assertThat(directory.getResponse().getContentAsString())
+            .as("the directory at B lists nobody of A alone").doesNotContain(nurseId.toString());
+        assertThat(colleagues.getResponse().getStatus()).isEqualTo(200);
+        assertThat(colleagues.getResponse().getContentAsString())
+            .as("the colleagues offered at B are B's").doesNotContain(nurseId.toString())
+            .contains(nurseOfBAlone.user().getId().toString());
+
+        // Acting at A, the same administrator administers A's staff.
+        MvcResult atHome = mvc.perform(get("/users/{id}", nurseId).with(reading(adminAtA))).andReturn();
+        assertThat(atHome.getResponse().getStatus()).as(atHome.getResponse().getContentAsString()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("acting at B, an administrator of both grants no role at A: one hospital or a list of them")
+    void actingAtBNoRoleIsGrantedAtTheOtherHospital() throws Exception {
+        UUID nurseOfB = nurseOfBAlone.user().getId();
+        UUID labOfB = atB.get(StaffRole.LAB).user().getId();
+
+        MvcResult several = mvc.perform(post("/assignments/multi-scope").with(as(adminAtB))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"userId\":\"" + nurseOfB + "\",\"roleName\":\"ROLE_NURSE\",\"hospitalIds\":[\""
+                + hospitalA.getId() + "\"],\"sendNotifications\":false}")).andReturn();
+        MvcResult single = mvc.perform(post("/assignments").with(as(adminAtB))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"userId\":\"" + labOfB + "\",\"roleName\":\"" + StaffRole.LAB.code + "\",\"hospitalId\":\""
+                + hospitalA.getId() + "\",\"active\":true}")).andReturn();
+
+        assertThat(several.getResponse().getStatus()).as(several.getResponse().getContentAsString()).isEqualTo(403);
+        assertThat(single.getResponse().getStatus()).as(single.getResponse().getContentAsString()).isEqualTo(403);
+        assertThat(jdbc.queryForObject(
+            "SELECT count(*) FROM security.user_role_hospital_assignment WHERE user_id IN (?, ?) AND hospital_id = ?",
+            Long.class, nurseOfB, labOfB, hospitalA.getId())).isZero();
+    }
+
+    @Test
+    @DisplayName("the diagnoses page of an administrator of both is the hospital acted at, with no other offered")
+    void theDiagnosesPageOffersNoOtherHospital() throws Exception {
+        MvcResult page = mvc.perform(get("/morbidity/top-diagnoses").with(reading(adminAtB))).andReturn();
+        MvcResult other = mvc.perform(get("/morbidity/top-diagnoses")
+            .param("hospitalId", hospitalA.getId().toString()).with(reading(adminAtB))).andReturn();
+
+        assertThat(page.getResponse().getStatus()).as(page.getResponse().getContentAsString()).isEqualTo(200);
+        JsonNode body = json.readTree(page.getResponse().getContentAsString());
+        assertThat(body.path("scope").asText()).isEqualTo("HOSPITAL");
+        assertThat(body.path("hospitalName").asText()).isEqualTo(hospitalB.getName());
+        assertThat(body.path("hospitalOptions")).isEmpty();
+        assertThat(other.getResponse().getStatus()).as(other.getResponse().getContentAsString()).isIn(403, 404);
+    }
+
+    @Test
+    @DisplayName("with no hospital selected, a doctor of both is not shown a patient's family history across hospitals")
+    void withNoHospitalSelectedTheFamilyHistoryIsNotRead() throws Exception {
+        familyHistories.save(PatientFamilyHistory.builder()
+            .patient(patient).hospital(hospitalA).recordedDate(LocalDate.now())
+            .relationship("Mother").conditionDisplay("Notee a A " + tag).build());
+
+        MvcResult unselected = mvc.perform(get("/medical-history/patient/{id}/family", patient.getId())
+            .with(request -> {
+                request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + doctorAtB.token());
+                return request;
+            })).andReturn();
+
+        assertThat(unselected.getResponse().getStatus()).isNotEqualTo(200);
+        assertThat(unselected.getResponse().getContentAsString()).doesNotContain("Notee a A " + tag);
     }
 
     /* --------------------------------------------------------------------- */

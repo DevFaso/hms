@@ -95,6 +95,13 @@ describe('AdminAssignmentsComponent — the role dropdown lists only grantable r
     { id: 'r-nurse', code: 'ROLE_NURSE', name: 'ROLE_NURSE', authority: 'ROLE_NURSE' },
   ] as RoleResponse[];
 
+  /** The caller works at both; the request acts at hosp-a. */
+  const heldHospitals = [
+    { id: 'hosp-a', name: 'A' },
+    { id: 'hosp-b', name: 'B' },
+  ];
+  let offeredHospitals: string[] = [];
+
   function render(superAdmin: boolean) {
     const service = jasmine.createSpyObj<AssignmentAdminService>('AssignmentAdminService', [
       'list',
@@ -107,7 +114,7 @@ describe('AdminAssignmentsComponent — the role dropdown lists only grantable r
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         { provide: AssignmentAdminService, useValue: service },
-        { provide: HospitalService, useValue: { list: () => of([]) } },
+        { provide: HospitalService, useValue: { list: () => of(heldHospitals) } },
         { provide: RoleService, useValue: { list: () => of(roleRows) } },
         {
           provide: RoleContextService,
@@ -131,6 +138,7 @@ describe('AdminAssignmentsComponent — the role dropdown lists only grantable r
     });
     const fixture = TestBed.createComponent(AdminAssignmentsComponent);
     fixture.detectChanges();
+    offeredHospitals = fixture.componentInstance.hospitals().map((h) => h.id);
     fixture.componentInstance.openCreate();
     fixture.detectChanges();
     const select = (fixture.nativeElement as HTMLElement).querySelector(
@@ -143,6 +151,14 @@ describe('AdminAssignmentsComponent — the role dropdown lists only grantable r
 
   it('offers a hospital admin neither the patient role nor any admin role', () => {
     expect(render(false)).toEqual(['r-nurse']);
+  });
+
+  it('offers a hospital admin of two hospitals the one acted at, a super-admin every hospital', () => {
+    render(false);
+    expect(offeredHospitals).toEqual(['hosp-a']);
+    TestBed.resetTestingModule();
+    render(true);
+    expect(offeredHospitals).toEqual(['hosp-a', 'hosp-b']);
   });
 
   it('offers a super-admin the admin roles, but never the patient role', () => {
