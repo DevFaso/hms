@@ -71,8 +71,11 @@ public class TenantLifecycleGate {
      * suspended hospital of the caller can be named (an organisation block, an
      * archived hospital, a failed read), the general notice.
      *
-     * <p>The hospital named is one the caller holds a role at, and the reason
-     * is the one its suspension was recorded with: nothing of another tenant.
+     * <p>The hospital named is one the caller works at (a role other than
+     * PATIENT), and the reason is the one its suspension was recorded with:
+     * nothing of another tenant. The suspension window promises the reason to
+     * the staff; someone only treated there is refused the same and is told
+     * the general notice.
      */
     public TenantBlockNotice noticeFor(HospitalContext context) {
         HospitalRepository repository =
@@ -82,7 +85,11 @@ public class TenantLifecycleGate {
         }
         try {
             // Sorted, so several suspended hospitals always name the same one.
+            Set<UUID> worksAt = context.getStaffHospitalIds();
             for (UUID hospitalId : blockedHospitalsOf(context)) {
+                if (!worksAt.contains(hospitalId)) {
+                    continue;
+                }
                 Optional<HospitalRepository.LifecycleNotice> row = repository.findLifecycleNoticeById(hospitalId);
                 if (row.isPresent() && row.get().getLifecycleState() == HospitalLifecycleState.SUSPENDED) {
                     return TenantBlockNotice.hospitalSuspended(row.get().getName(), row.get().getSuspensionReason());

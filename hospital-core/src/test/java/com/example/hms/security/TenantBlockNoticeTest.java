@@ -76,7 +76,8 @@ class TenantBlockNoticeTest {
     }
 
     private static HospitalContext staffOf(UUID... hospitalIds) {
-        return HospitalContext.builder().permittedHospitalIds(Set.of(hospitalIds)).build();
+        return HospitalContext.builder()
+            .permittedHospitalIds(Set.of(hospitalIds)).staffHospitalIds(Set.of(hospitalIds)).build();
     }
 
     // ------------------------------------------------------------------ what the gate tells
@@ -100,10 +101,37 @@ class TenantBlockNoticeTest {
         when(hospitals.getBlockedHospitalIds()).thenReturn(Set.of(MINE_TOO));
         stored(MINE_TOO, "Clinique Test", HospitalLifecycleState.SUSPENDED, "Inspection en cours");
         HospitalContext context = HospitalContext.builder()
-            .permittedHospitalIds(Set.of(MINE, MINE_TOO)).activeHospitalId(MINE).headerOverridden(true).build();
+            .permittedHospitalIds(Set.of(MINE, MINE_TOO)).staffHospitalIds(Set.of(MINE, MINE_TOO))
+            .activeHospitalId(MINE).headerOverridden(true).build();
 
         assertThat(gate.isBlocked(context)).as("the server rule is unchanged: one suspended blocks all").isTrue();
         assertThat(gate.noticeFor(context).facilityName()).isEqualTo("Clinique Test");
+        verify(repository, never()).findLifecycleNoticeById(MINE);
+    }
+
+    @Test
+    @DisplayName("someone only treated at the suspended facility is refused the same and told the general notice")
+    void aPatientOfTheFacilityIsToldTheGeneralNotice() {
+        when(hospitals.getBlockedHospitalIds()).thenReturn(Set.of(MINE));
+        stored(MINE, "Centre Test", HospitalLifecycleState.SUSPENDED, "Contrat à renouveler");
+        HospitalContext treatedThere = HospitalContext.builder().permittedHospitalIds(Set.of(MINE)).build();
+
+        assertThat(gate.isBlocked(treatedThere)).as("the server rule is unchanged").isTrue();
+        assertThat(gate.noticeFor(treatedThere)).isEqualTo(TenantBlockNotice.general());
+        verify(repository, never()).findLifecycleNoticeById(MINE);
+    }
+
+    @Test
+    @DisplayName("treated at one suspended facility, working at another: only the workplace is ever named")
+    void onlyAWorkplaceIsNamed() {
+        when(hospitals.getBlockedHospitalIds()).thenReturn(Set.of(MINE, MINE_TOO));
+        stored(MINE, "Centre Test", HospitalLifecycleState.SUSPENDED, "Contrat à renouveler");
+        stored(MINE_TOO, "Clinique Test", HospitalLifecycleState.SUSPENDED, "Inspection en cours");
+        HospitalContext context = HospitalContext.builder()
+            .permittedHospitalIds(Set.of(MINE, MINE_TOO)).staffHospitalIds(Set.of(MINE_TOO)).build();
+
+        assertThat(gate.noticeFor(context)).isEqualTo(
+            new TenantBlockNotice(TenantBlockNotice.HOSPITAL_SUSPENDED, "Clinique Test", "Inspection en cours"));
         verify(repository, never()).findLifecycleNoticeById(MINE);
     }
 

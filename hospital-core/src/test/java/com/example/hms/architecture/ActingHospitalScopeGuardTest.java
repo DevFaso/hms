@@ -70,6 +70,7 @@ class ActingHospitalScopeGuardTest {
             "security/ActingHospitalRoles.java", "the roles of the session, read where the request acts",
             "controller/AuditEventLogController.java", "the caller's own audit trail",
             "security/chart/RestrictedChartGate.java", "whether the caller is staff anywhere, not a read scope",
+            "security/TenantLifecycleGate.java", "which blocked facility a refusal may name: a workplace, no read scope",
             "security/WebSocketSubscriptionInterceptor.java", "a socket has no acting hospital: its own topic rule"));
 
     private static final String ROLE_AT_HOSPITAL = "existsActiveByUserAndHospitalAndAnyRoleCode(";
