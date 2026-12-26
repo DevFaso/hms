@@ -11,6 +11,7 @@ import com.example.hms.service.AuditEventLogService;
 import com.example.hms.utility.TransactionCallbacks;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -36,6 +37,7 @@ public class OpenStaffInvitations {
      * invitation first and the row next, and so does this. One its person declined is withdrawn alike, as when an
      * administrator withdraws it: the hospital's list says nothing about the answer.
      */
+    @Transactional
     public void withdrawFor(Collection<UserRoleHospitalAssignment> rows, UUID actorId) {
         LocalDateTime now = LocalDateTime.now();
         for (UserRoleHospitalAssignment row : rows) {

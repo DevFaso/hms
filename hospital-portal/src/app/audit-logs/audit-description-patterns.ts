@@ -2666,6 +2666,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: [],
   },
   {
+    key: 'AUDIT.DESC.STAFF_INVITATION_WITHDRAWN_WITH_ROLE',
+    re: /^Staff invitation withdrawn with the role it was for$/,
+    params: [],
+  },
+  {
     key: 'AUDIT.DESC.EXISTING_ACCOUNT_LINKED_TO_PATIENT',
     re: /^Patient record registered on an existing staff account of another hospital$/,
     params: [],
