@@ -451,6 +451,63 @@ class ObgynReferralServiceImplTest {
         assertThat(result.getOverdue()).isEqualTo(4L);
     }
 
+    /** The summary a hospital reads counts its own referrals, never another hospital's. */
+    @Test void getStatusSummary_actingAtAHospital_countsThatHospitalOnly() {
+        HospitalContextHolder.setContext(HospitalContext.builder()
+            .principalUserId(userId)
+            .activeHospitalId(hospitalId)
+            .permittedHospitalIds(Set.of(hospitalId))
+            .superAdmin(false)
+            .build());
+        when(referralRepository.countByStatusAndHospital_Id(any(), eq(hospitalId))).thenReturn(1L);
+        when(referralRepository.countByStatusAndHospital_Id(ObgynReferralStatus.CANCELLED, hospitalId)).thenReturn(3L);
+        when(referralRepository.countByStatusAndHospital_IdAndSlaDueAtBefore(any(), eq(hospitalId), any())).thenReturn(2L);
+        // What the other hospitals hold must not reach the answer.
+        lenient().when(referralRepository.countByStatus(any())).thenReturn(50L);
+        lenient().when(referralRepository.countByStatusAndSlaDueAtBefore(any(), any())).thenReturn(20L);
+
+        ReferralStatusSummaryDTO result = service.getStatusSummary();
+
+        assertThat(result.getSubmitted()).isEqualTo(1L);
+        assertThat(result.getAcknowledged()).isEqualTo(1L);
+        assertThat(result.getInProgress()).isEqualTo(1L);
+        assertThat(result.getCompleted()).isEqualTo(1L);
+        assertThat(result.getCancelled()).isEqualTo(3L);
+        assertThat(result.getOverdue()).isEqualTo(4L);
+        verify(referralRepository, never()).countByStatus(any());
+        verify(referralRepository, never()).countByStatusAndSlaDueAtBefore(any(), any());
+    }
+
+    /** A super-admin who selected a hospital reads that hospital's summary, as its staff do. */
+    @Test void getStatusSummary_superAdminWhoSelectedAHospital_countsThatHospitalOnly() {
+        HospitalContextHolder.setContext(HospitalContext.builder()
+            .principalUserId(userId)
+            .activeHospitalId(hospitalId)
+            .superAdmin(true)
+            .headerOverridden(true)
+            .build());
+        when(referralRepository.countByStatusAndHospital_Id(any(), eq(hospitalId))).thenReturn(1L);
+
+        assertThat(service.getStatusSummary().getSubmitted()).isEqualTo(1L);
+        verify(referralRepository, never()).countByStatus(any());
+    }
+
+    /** The verified super-admin's global view keeps the platform's totals. */
+    @Test void getStatusSummary_superAdminGlobalView_countsEveryHospital() {
+        HospitalContextHolder.setContext(HospitalContext.builder()
+            .principalUserId(userId)
+            .superAdmin(true)
+            .build());
+        when(referralRepository.countByStatus(any())).thenReturn(5L);
+        when(referralRepository.countByStatusAndSlaDueAtBefore(any(), any())).thenReturn(2L);
+
+        ReferralStatusSummaryDTO result = service.getStatusSummary();
+
+        assertThat(result.getSubmitted()).isEqualTo(5L);
+        assertThat(result.getOverdue()).isEqualTo(4L);
+        verify(referralRepository, never()).countByStatusAndHospital_Id(any(), any());
+    }
+
     @AfterEach
     void clearHospitalContext() {
         HospitalContextHolder.clear();
