@@ -40,6 +40,14 @@ public interface StaffInvitationRepository extends JpaRepository<StaffInvitation
     @Query("select i from StaffInvitation i where i.id = :id and i.hospitalId = :hospitalId")
     Optional<StaffInvitation> findForWithdrawal(@Param("id") UUID id, @Param("hospitalId") UUID hospitalId);
 
+    /** The invitations of one person to one role of one hospital still open at {@code now}, locked: see OpenStaffInvitations. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select i from StaffInvitation i where i.inviteeUserId = :inviteeUserId and i.hospitalId = :hospitalId "
+        + "and i.roleId = :roleId and i.expiresAt > :now and i.status = com.example.hms.enums.StaffInvitationStatus.PENDING "
+        + "order by i.id")
+    List<StaffInvitation> findOpenForClosing(@Param("inviteeUserId") UUID inviteeUserId, @Param("hospitalId") UUID hospitalId,
+                                             @Param("roleId") UUID roleId, @Param("now") LocalDateTime now);
+
     /**
      * The invitations of one admin, or of one hospital, one at a time until the transaction ends: two sent at once
      * would both read the count, or the invitations already open, before either is in them. False when another is being

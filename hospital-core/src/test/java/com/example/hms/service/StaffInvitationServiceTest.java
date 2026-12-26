@@ -230,12 +230,15 @@ class StaffInvitationServiceTest {
     @DisplayName("an account already holding the role here, or already invited to it, answers as a match too")
     void alreadyHereOrAlreadyInvitedAnswersAlike() {
         MessageResponse first = invite("awa.nurse");
-        when(assignmentRepository.existsByUserIdAndHospitalIdAndRoleId(nurseOfB.getId(), hospitalC, doctor.getId()))
-            .thenReturn(true);
+        List<UserRoleHospitalAssignment> elsewhere = assignmentRepository.findByUserId(nurseOfB.getId());
+        Hospital here = new Hospital();
+        here.setId(hospitalC);
+        when(assignmentRepository.findByUserId(nurseOfB.getId()))
+            .thenReturn(List.of(elsewhere.get(0), row(nurseOfB, here, doctor, true)));
         assertThat(invite("awa.nurse").getMessage()).isEqualTo(first.getMessage());
         assertThat(saved.get(saved.size() - 1).getInviteeUserId()).isNull();
 
-        when(assignmentRepository.existsByUserIdAndHospitalIdAndRoleId(any(), any(), any())).thenReturn(false);
+        when(assignmentRepository.findByUserId(nurseOfB.getId())).thenReturn(elsewhere);
         when(invitations.existsByInviteeUserIdAndHospitalIdAndRoleIdAndStatusAndExpiresAtAfter(eq(nurseOfB.getId()),
             eq(hospitalC), eq(doctor.getId()), eq(StaffInvitationStatus.PENDING), any())).thenReturn(true);
         assertThat(invite("awa.nurse").getMessage()).isEqualTo(first.getMessage());

@@ -82,6 +82,26 @@ public class UserRoleHospitalAssignment extends BaseEntity {
     @Column(name = "confirmation_verified_at")
     private LocalDateTime confirmationVerifiedAt;
 
+    /**
+     * V758: when the holder accepted this row, kept while a new code waits for them. Without it a new code erased the
+     * only trace that they ever worked here, and the hospital could no longer act on the person's row.
+     */
+    @Column(name = "previously_verified_at")
+    private LocalDateTime previouslyVerifiedAt;
+
+    /** A verification that starts over keeps the date of the one before. */
+    public void setConfirmationVerifiedAt(LocalDateTime verifiedAt) {
+        if (verifiedAt == null && confirmationVerifiedAt != null) {
+            previouslyVerifiedAt = confirmationVerifiedAt;
+        }
+        confirmationVerifiedAt = verifiedAt;
+    }
+
+    /** The holder accepted this row, now or before its present code was issued. */
+    public boolean everVerified() {
+        return confirmationVerifiedAt != null || previouslyVerifiedAt != null;
+    }
+
     // No password is kept here in any form. The legacy temp_plain_password
     // column is no longer mapped; V366 emptied it and V367 keeps it empty.
     // A first password is issued, hashed, when the code is confirmed

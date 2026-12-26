@@ -349,6 +349,218 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
         }
     }
 
+    // ── a role that was deactivated here ─────────────────────────────────
+
+    /** They accepted, worked at B, and B's admin deactivated their role there; that role. */
+    private UUID deactivatedAtB() throws Exception {
+        ok(doctorOfA, accept(invited()));
+        UUID role = jdbc.queryForObject("SELECT id FROM security.user_role_hospital_assignment WHERE user_id = ? "
+            + "AND hospital_id = ?", UUID.class, doctorOfA.user().getId(), hospitalB.getId());
+        ok(adminOfB, body(patch("/assignments/{id}/deactivate", role), "{}"));
+        assertThat(activeRolesAtB()).isZero();
+        return role;
+    }
+
+    @Test
+    @DisplayName("somebody whose role was deactivated is invited again: they receive it, and accepting gives that role back")
+    void invitedAgainAfterADeactivation() throws Exception {
+        UUID role = deactivatedAtB();
+
+        ok(adminOfB, invitationTo(doctorOfA.user().getUsername()));
+
+        List<String> received = JsonPath.read(ok(doctorOfA, get("/me/staff-invitations")), "$[*].id");
+        assertThat(received).as("the invitation reached them").hasSize(1);
+        ok(doctorOfA, accept(UUID.fromString(received.get(0))));
+        assertThat(jdbc.queryForList("SELECT id FROM security.user_role_hospital_assignment WHERE user_id = ? "
+            + "AND hospital_id = ? AND is_active AND confirmation_verified_at IS NOT NULL AND confirmation_code IS NULL",
+            UUID.class, doctorOfA.user().getId(), hospitalB.getId())).as("the same row, once").containsExactly(role);
+        assertThat(recordAtB()).containsEntry("active", true).containsEntry("job_title", "DOCTOR");
+        leadsAVisitAndPrescribesAtB((UUID) recordAtB().get("id"));
+    }
+
+    @Test
+    @DisplayName("a new code issued without sending it is read by the admin who issued it, can be sent, and brings the person back")
+    void aCodeNotSentIsNotLost() throws Exception {
+        UUID role = deactivatedAtB();
+        // Registered by somebody else: the code is read by whoever issued it.
+        jdbc.update("UPDATE security.user_role_hospital_assignment SET registered_by_user_id = ? WHERE id = ?",
+            atA.get(StaffRole.ADMIN).user().getId(), role);
+
+        String issued = ok(adminOfB, post("/assignments/{id}/regenerate-code", role).param("resendNotifications", "false"));
+
+        assertThat(JsonPath.<List<String>>read(issued, "$.availableActions"))
+            .contains("REVEAL_CODE", "RESEND_ACTIVATION", "REGENERATE_CODE");
+        String code = JsonPath.read(ok(adminOfB, post("/assignments/{id}/activation-code", role)), "$.confirmationCode");
+        assertThat(code).isNotBlank();
+        assertThat(JsonPath.<List<String>>read(ok(adminOfB, body(post("/assignments/term-search"),
+            "{\"search\":\"" + doctorOfA.user().getUsername() + "\"}")),
+            "$.content[*].id")).as("found by the person's name in the list").contains(role.toString());
+        ok(adminOfB, body(post("/assignments/{id}/confirm", role), "{\"confirmationCode\":\"" + code + "\"}"));
+        assertThat(activeRolesAtB()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("a role deactivated after the invitation was sent is not given back by it; one sent afterwards is")
+    void anInvitationSentBeforeADeactivationIsClosed() throws Exception {
+        UUID role = deactivatedAtB();
+        ok(adminOfB, post("/assignments/{id}/regenerate-code", role).param("resendNotifications", "false"));
+        String code = JsonPath.read(ok(adminOfB, post("/assignments/{id}/activation-code", role)), "$.confirmationCode");
+        UUID before = invited();
+        ok(adminOfB, body(post("/assignments/{id}/confirm", role), "{\"confirmationCode\":\"" + code + "\"}"));
+
+        ok(adminOfB, body(patch("/assignments/{id}/deactivate", role), "{}"));
+
+        assertThat(send(doctorOfA, accept(before)).getStatus()).isEqualTo(409);
+        assertThat(activeRolesAtB()).isZero();
+        assertThat(JsonPath.<List<String>>read(ok(doctorOfA, get("/me/staff-invitations")), "$[*].id")).isEmpty();
+        assertThat(asSent(before)).as("the hospital reads it as before").containsEntry("status", WAITING);
+        assertThat(filedAt("STAFF_INVITATION_WITHDRAWN", before)).isEmpty();
+        ok(doctorOfA, accept(invited()));
+        assertThat(activeRolesAtB()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("an invitation its person declined is closed with the role like any other")
+    void aDeclinedInvitationIsClosedAlike() throws Exception {
+        UUID role = deactivatedAtB();
+        UUID declined = invited();
+        ok(doctorOfA, decline(declined));
+
+        ok(adminOfB, body(patch("/assignments/{id}/deactivate", role), "{}"));
+
+        assertThat(asSent(declined)).containsEntry("status", WAITING);
+    }
+
+    @Test
+    @DisplayName("an invitation sent after the deactivation survives an edit that changes neither the role nor its state")
+    void anEditOfTheStartDateClosesNothing() throws Exception {
+        UUID role = deactivatedAtB();
+        UUID after = invited();
+
+        ok(adminOfB, body(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/assignments/{id}", role),
+            """
+            {"userId":"%s","roleId":"%s","hospitalId":"%s","startDate":"2026-01-05"}
+            """.formatted(doctorOfA.user().getId(), roles.findByCode("ROLE_DOCTOR").orElseThrow().getId(), hospitalB.getId())));
+
+        ok(doctorOfA, accept(after));
+        assertThat(activeRolesAtB()).isEqualTo(1);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"role", "hospital"})
+    @DisplayName("race: a role changed or moved by somebody else while its deactivation waits is left as they set it")
+    void aDeactivationNeverActsOnAnotherRole(String changed) throws Exception {
+        ok(doctorOfA, accept(invited()));
+        UUID role = assignments.findFirstByUser_IdAndHospital_IdAndActiveTrue(doctorOfA.user().getId(), hospitalB.getId())
+            .orElseThrow().getId();
+        UUID nurse = roles.findByCode("ROLE_NURSE").orElseThrow().getId();
+        // One row per person, hospital and role: their role at A makes room for the one moved there.
+        jdbc.update("UPDATE security.user_role_hospital_assignment SET role_id = ? WHERE id = ?", nurse, assignmentOf(doctorOfA));
+        boolean moved = "hospital".equals(changed);
+        String column = moved ? "hospital_id" : "role_id";
+        UUID value = moved ? hospitalA.getId() : nurse;
+        java.util.concurrent.ExecutorService other = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try (java.sql.Connection edit = java.util.Objects.requireNonNull(jdbc.getDataSource()).getConnection()) {
+            edit.setAutoCommit(false);
+            try (java.sql.Statement sql = edit.createStatement()) {
+                sql.execute("UPDATE security.user_role_hospital_assignment SET " + column + " = '" + value + "' WHERE id = '" + role + "'");
+                java.util.concurrent.Future<MockHttpServletResponse> answer = other.submit(
+                    () -> send(adminOfB, body(patch("/assignments/{id}/deactivate", role), "{}")));
+                org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(20)).until(() -> jdbc.queryForObject(
+                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
+                        + "AND query ILIKE '%user_role_hospital_assignment%'", Long.class) > 0);
+                edit.commit();
+                assertThat(answer.get(30, java.util.concurrent.TimeUnit.SECONDS).getStatus()).isEqualTo(409);
+            }
+        } finally {
+            other.shutdownNow();
+        }
+        assertThat(jdbc.queryForMap("SELECT " + column + ", is_active FROM security.user_role_hospital_assignment WHERE id = ?", role))
+            .containsEntry(column, value).containsEntry("is_active", true);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"the role", "the staff record", "every role of the person"})
+    @DisplayName("race: a removal that waited for an acceptance being saved takes the role away all the same")
+    void aRemovalSeesTheAcceptanceItWaitedFor(String what) throws Exception {
+        UUID role = deactivatedAtB();
+        UUID open = invited();
+        UUID record = (UUID) recordAtB().get("id");
+        MockHttpServletRequestBuilder removal = switch (what) {
+            case "the role" -> body(patch("/assignments/{id}/deactivate", role), "{}");
+            case "the staff record" -> org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .delete("/staff/{id}", record);
+            default -> org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .delete("/assignments/user/{id}", doctorOfA.user().getId());
+        };
+        java.util.concurrent.ExecutorService other = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try (java.sql.Connection acceptance = java.util.Objects.requireNonNull(jdbc.getDataSource()).getConnection()) {
+            acceptance.setAutoCommit(false);
+            try (java.sql.Statement sql = acceptance.createStatement()) {
+                sql.execute("SELECT 1 FROM security.staff_invitations WHERE id = '" + open + "' FOR UPDATE");
+                java.util.concurrent.Future<MockHttpServletResponse> answer = other.submit(() -> send(adminOfB, removal));
+                org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(20)).until(() -> jdbc.queryForObject(
+                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ILIKE '%staff_invitations%'",
+                    Long.class) > 0);
+                sql.execute("UPDATE security.staff_invitations SET status = 'ACCEPTED' WHERE id = '" + open + "'");
+                sql.execute("UPDATE security.user_role_hospital_assignment SET is_active = true WHERE id = '" + role + "'");
+                acceptance.commit();
+                assertThat(answer.get(30, java.util.concurrent.TimeUnit.SECONDS).getStatus()).isBetween(200, 299);
+            }
+        } finally {
+            other.shutdownNow();
+        }
+        assertThat(activeRolesAtB()).isZero();
+    }
+
+    @Test
+    @DisplayName("a nurse's role edited to doctor, then accepted: the record does not keep the nurse's licence")
+    void anEditedRoleDoesNotCarryTheFormerLicence() throws Exception {
+        assign(doctorOfA.user(), hospitalB, StaffRole.NURSE.code);
+        UUID role = jdbc.queryForObject("SELECT id FROM security.user_role_hospital_assignment WHERE user_id = ? "
+            + "AND hospital_id = ?", UUID.class, doctorOfA.user().getId(), hospitalB.getId());
+        UUID record = formerRecordAtB("NURSE");
+        jdbc.update("UPDATE hospital.staff SET active = true, end_date = NULL, assignment_id = ? WHERE id = ?", role, record);
+        jdbc.update("UPDATE security.user_role_hospital_assignment SET confirmation_verified_at = now() WHERE id = ?", role);
+        ok(adminOfB, body(patch("/assignments/{id}/deactivate", role), "{}"));
+        ok(adminOfB, body(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/assignments/{id}", role),
+            """
+            {"userId":"%s","roleId":"%s","hospitalId":"%s"}
+            """.formatted(doctorOfA.user().getId(), roles.findByCode("ROLE_DOCTOR").orElseThrow().getId(), hospitalB.getId())));
+
+        ok(doctorOfA, accept(invited()));
+
+        assertThat(recordAtB()).containsEntry("id", record).containsEntry("job_title", "DOCTOR")
+            .containsEntry("license_number", null).containsEntry("specialization", null);
+    }
+
+    @Test
+    @DisplayName("V758: a row already left waiting that way is given the date its holder accepted it")
+    void rowsAlreadyWaitingAreRepaired() throws Exception {
+        UUID role = deactivatedAtB();
+        ok(adminOfB, post("/assignments/{id}/regenerate-code", role).param("resendNotifications", "false"));
+        jdbc.update("UPDATE security.user_role_hospital_assignment SET previously_verified_at = NULL WHERE id = ?", role);
+
+        jdbc.execute(new org.springframework.core.io.ClassPathResource(
+            "db/migration/V758__assignment_previously_verified.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+
+        assertThat(jdbc.queryForObject("SELECT a.previously_verified_at = i.responded_at FROM "
+            + "security.user_role_hospital_assignment a JOIN security.staff_invitations i ON i.assignment_id = a.id "
+            + "WHERE a.id = ?", Boolean.class, role)).isTrue();
+    }
+
+    @Test
+    @DisplayName("somebody left waiting for a code nobody gave them is invited, and answers from their own account")
+    void anInvitationReplacesACodeThatWaits() throws Exception {
+        UUID role = deactivatedAtB();
+        ok(adminOfB, post("/assignments/{id}/regenerate-code", role).param("resendNotifications", "false"));
+
+        ok(doctorOfA, accept(invited()));
+
+        assertThat(jdbc.queryForMap("SELECT is_active, confirmation_code FROM security.user_role_hospital_assignment "
+            + "WHERE id = ?", role)).containsEntry("is_active", true).containsEntry("confirmation_code", null);
+    }
+
     @Test
     @DisplayName("somebody back in the same profession keeps the licence and the specialization recorded there")
     void theSameProfessionKeepsItsLicence() throws Exception {

@@ -233,6 +233,11 @@ public interface UserRoleHospitalAssignmentRepository extends JpaRepository<User
     /** Any assignment, active or not, whose role is not the given one (QA D24: is this a staff account?). */
     boolean existsByUserIdAndRole_CodeNot(UUID userId, String roleCode);
 
+    /** Locks one row, and nothing it points at, until the transaction ends; empty when it is gone. */
+    @Query(value = "SELECT CAST(a.id AS varchar) FROM security.user_role_hospital_assignment a WHERE a.id = :id FOR UPDATE",
+        nativeQuery = true)
+    Optional<String> lockRow(@Param("id") UUID id);
+
     boolean existsByUserIdAndHospitalIdAndRoleId(UUID userId, UUID hospitalId, UUID roleId);
 
     boolean existsByUserIdAndHospitalIdAndRoleIdAndActiveTrue(UUID userId, UUID hospitalId, UUID roleId);

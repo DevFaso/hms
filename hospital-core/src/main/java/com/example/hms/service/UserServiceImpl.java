@@ -2495,7 +2495,7 @@ public class UserServiceImpl implements UserService {
     private boolean hasSignedInOrConfirmed(User user) {
         return user.getLastLoginAt() != null
                 || assignmentRepository.findByUserId(user.getId()).stream()
-                        .anyMatch(a -> a.getConfirmationVerifiedAt() != null);
+                        .anyMatch(UserRoleHospitalAssignment::everVerified);
     }
 
     /**

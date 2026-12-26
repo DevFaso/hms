@@ -4771,6 +4771,11 @@
         <sqlFile path="V757__prescription_kept_credentials.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <!-- V758 (follow-up of #1834): when a role was accepted, kept while a new activation code waits. Additive. -->
+    <changeSet id="V758-assignment-previously-verified" author="hms-team" runOnChange="false">
+        <sqlFile path="V758__assignment_previously_verified.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
     <!-- V770 (owner decision, lab): why a sample was collected before its order was entered, on the specimen and on
          the culture report. Additive. V747-V769 are reserved for branches in flight. -->
     <changeSet id="V770-lab-collected-before-order-reason" author="hms-team" runOnChange="false">

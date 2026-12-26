@@ -280,9 +280,13 @@ public class StaffInvitationService {
         if (activeInAnotherProfession(inviteeId, invitation.getHospitalId(), roleCode)) {
             throw new ConflictException(MSG_OTHER_PROFESSION);
         }
+        // Read before the grant, which may switch back on the very role their record here hangs on.
+        boolean onStaffAlready = staffRepository.findByUserIdAndHospitalId(inviteeId, invitation.getHospitalId())
+            .filter(staff -> staff.isActive() && holdsRoleNow(staff))
+            .isPresent();
         UUID assignmentId = assignmentService.grantAcceptedStaffInvitation(inviteeId, invitation.getRoleId(),
             invitation.getHospitalId(), invitation.getInvitedByUserId());
-        ensureStaffRecordHere(inviteeId, invitation, assignmentId);
+        ensureStaffRecordHere(inviteeId, invitation, assignmentId, onStaffAlready);
         invitation.setStatus(StaffInvitationStatus.ACCEPTED);
         invitation.setRespondedAt(now);
         invitation.setAssignmentId(assignmentId);
@@ -382,8 +386,8 @@ public class StaffInvitationService {
     /**
      * The account the identifier names exactly, when it may be invited to this role here: a live account (not
      * deleted, not switched off, not locked out), not the admin's own, not a super-admin's, holding a staff role
-     * its holder accepted somewhere (so never a patient-only account), with no row of this role at this hospital,
-     * no open invitation to it, and no conflict with the kind of facility it works at. Otherwise empty, and the
+     * its holder accepted somewhere (so never a patient-only account), not holding this role at this hospital now
+     * (a deactivated one is taken up again on acceptance), with no open invitation to it, and no conflict with the kind of facility it works at. Otherwise empty, and the
      * caller answers exactly as for an unknown identifier.
      */
     private Optional<User> eligibleInvitee(String identifier, Hospital hospital, Role role, UUID adminId,
@@ -403,12 +407,13 @@ public class StaffInvitationService {
         boolean acceptedStaff = rows.stream().anyMatch(row -> {
             String code = bare(roleCodeOf(row));
             return !code.isEmpty() && !PATIENT.equals(code)
-                && (row.getConfirmationVerifiedAt() != null || Boolean.TRUE.equals(row.getActive()));
+                && (row.everVerified() || Boolean.TRUE.equals(row.getActive()));
         });
         if (superAdmin || !acceptedStaff || accountAccess.isPatientOnly(account, rows)) {
             return Optional.empty();
         }
-        if (assignmentRepository.existsByUserIdAndHospitalIdAndRoleId(account.getId(), hospital.getId(), role.getId())
+        // Only a role they hold now: one deactivated here is what the invitation gives back.
+        if (rows.stream().anyMatch(row -> !Boolean.FALSE.equals(row.getActive()) && isAt(row, hospital.getId(), role.getId()))
                 || invitations.existsByInviteeUserIdAndHospitalIdAndRoleIdAndStatusAndExpiresAtAfter(account.getId(),
                     hospital.getId(), role.getId(), StaffInvitationStatus.PENDING, now)) {
             return Optional.empty();
@@ -447,11 +452,12 @@ public class StaffInvitationService {
      * again. Their records at other hospitals are neither read nor changed: the licence and the specialization are
      * for this hospital to record.
      */
-    private void ensureStaffRecordHere(UUID userId, StaffInvitation invitation, UUID assignmentId) {
+    private void ensureStaffRecordHere(UUID userId, StaffInvitation invitation, UUID assignmentId,
+                                       boolean onStaffAlready) {
         UserRoleHospitalAssignment assignment = assignmentRepository.findById(assignmentId)
             .orElseThrow(() -> new ResourceNotFoundException(MSG_NOT_FOUND));
         Staff staff = staffRepository.findByUserIdAndHospitalId(userId, invitation.getHospitalId()).orElse(null);
-        if (staff != null && staff.isActive() && holdsRoleNow(staff)) {
+        if (staff != null && onStaffAlready) {
             // Already staff here, now with one more role: the record keeps its title, and takes a department if it has none.
             if (staff.getDepartment() == null) {
                 departmentOf(invitation).ifPresent(staff::setDepartment);
@@ -500,11 +506,20 @@ public class StaffInvitationService {
             .anyMatch(title -> title == null || title != StaffJobTitles.forRoleCode(roleCode));
     }
 
-    /** The role the record was made for, or its title: a surgeon registered as a doctor comes back as one. */
+    private static boolean isAt(UserRoleHospitalAssignment row, UUID hospitalId, UUID roleId) {
+        return row.getHospital() != null && hospitalId.equals(row.getHospital().getId())
+            && row.getRole() != null && roleId.equals(row.getRole().getId());
+    }
+
+    /**
+     * The record's title, or the role it was made for: a surgeon registered as a doctor comes back as one. The role
+     * counts only while the title fits it: an edit changes the role of a nurse's row, not the licence on their record.
+     */
     private static boolean sameProfession(Staff staff, String roleCode) {
         JobTitle title = StaffJobTitles.forRoleCode(roleCode);
         return (title != null && title == staff.getJobTitle())
-            || (staff.getAssignment() != null && bare(roleCodeOf(staff.getAssignment())).equals(bare(roleCode)));
+            || (staff.getAssignment() != null && bare(roleCodeOf(staff.getAssignment())).equals(bare(roleCode))
+                && StaffJobTitles.fits(staff.getJobTitle(), roleCode));
     }
 
     /** The record of somebody whose role here has ended stays active, on that role: it is taken up again, not kept. */

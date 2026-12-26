@@ -162,6 +162,7 @@ public final class UserRoleHospitalAssignmentSpecification {
     private static final String ROLE = "role";
     private static final String CODE = "code";
     private static final String VERIFIED_AT = "confirmationVerifiedAt";
+    private static final String VERIFIED_BEFORE_AT = "previouslyVerifiedAt";
     private static final List<String> PATIENT_CODES = List.of("PATIENT", "ROLE_PATIENT");
 
     /** The SQL form of {@code HolderReach.knowsHolderOf} for the row at {@code root}. */
@@ -176,7 +177,8 @@ public final class UserRoleHospitalAssignmentSpecification {
             cb.notEqual(a.get("id"), root.get("id")),
             in(cb, a.join(HOSPITAL, JoinType.LEFT).get("id"), reach),
             cb.not(cb.upper(a.join(ROLE, JoinType.LEFT).get(CODE)).in(PATIENT_CODES)),
-            cb.or(cb.isNotNull(a.get(VERIFIED_AT)), cb.isTrue(a.get("active"))));
+            cb.or(cb.isNotNull(a.get(VERIFIED_AT)), cb.isNotNull(a.get(VERIFIED_BEFORE_AT)),
+                cb.isTrue(a.get("active"))));
         // A patient row of the same holder at a hospital the caller administers.
         Subquery<UUID> ownPatient = query.subquery(UUID.class);
         Root<UserRoleHospitalAssignment> p = ownPatient.from(UserRoleHospitalAssignment.class);
@@ -195,6 +197,7 @@ public final class UserRoleHospitalAssignmentSpecification {
             cb.or(cb.isNull(outsideHospital), cb.not(in(cb, outsideHospital, reach))));
         return cb.or(
             cb.isNotNull(root.get(VERIFIED_AT)),
+            cb.isNotNull(root.get(VERIFIED_BEFORE_AT)),
             cb.upper(roleJoin.get(CODE)).in(PATIENT_CODES),
             cb.exists(accepted),
             cb.exists(ownPatient),
