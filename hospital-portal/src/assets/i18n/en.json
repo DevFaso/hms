@@ -11480,6 +11480,7 @@
     "SECURITY_TITLE": "Security & Sign-in"
   },
   "SHELL": {
+    "ACTIVE_HOSPITAL": "Facility in use:",
     "AVATAR_ALT": "Avatar",
     "DRAG_REORDER": "Drag to reorder",
     "MAIN_CONTENT_ARIA": "Main content",
