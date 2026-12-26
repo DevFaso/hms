@@ -272,6 +272,36 @@ describe('ReferralsComponent', () => {
     expect(nav).toHaveBeenCalledWith(['/patients', 'p-9']);
   });
 
+  it('QA r121 S-1: a chart check that did not get through is not "register the patient"; pressing again retries', () => {
+    fixture.detectChanges();
+    flushInitRequests();
+    const router = TestBed.inject(Router);
+    const nav = spyOn(router, 'navigate');
+    component.viewDetail({ id: 'r-7', patientId: 'p-9', hospitalId: 'h-B' } as any);
+    for (const status of [503, 500, 403]) {
+      component.openPatientChart({ id: 'r-7', patientId: 'p-9' } as any);
+      httpMock
+        .expectOne((req) => req.url.includes('/patients/p-9'))
+        .flush({}, { status, statusText: 'Failed' });
+      expect(component.chartCheck()).withContext(`${status}`).toBe('failed');
+    }
+    component.openPatientChart({ id: 'r-7', patientId: 'p-9' } as any);
+    httpMock
+      .expectOne((req) => req.url.includes('/patients/p-9'))
+      .error(new ProgressEvent('error'));
+    expect(component.chartCheck()).toBe('failed');
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).not.toContain('REFERRALS.CHART_UNAVAILABLE');
+    expect(el.querySelector('[data-testid="chart-check-failed"]')?.textContent).toContain(
+      'REFERRALS.CHART_CHECK_FAILED',
+    );
+    expect(component.chartChecking()).toBeFalse();
+    component.openPatientChart({ id: 'r-7', patientId: 'p-9' } as any);
+    httpMock.expectOne((req) => req.url.includes('/patients/p-9')).flush({ id: 'p-9' });
+    expect(nav).toHaveBeenCalledWith(['/patients', 'p-9']);
+  });
+
   it('QA D955: the referrer is offered no receiving step on her own internal referral', () => {
     const own = { id: 'r-6', hospitalId: 'h-A', referringProviderId: 'staff-1' } as any;
     expect(component.isReceivingSide(own)).toBeFalse();

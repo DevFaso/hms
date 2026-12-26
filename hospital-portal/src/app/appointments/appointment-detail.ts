@@ -73,6 +73,7 @@ import type { ReceptionQueueItem } from '../reception/reception.service';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { LocalDayService } from '../shared/local-day.service';
 import { TimeFieldDirective } from '../shared/forms/time-field.directive';
+import { isRecordAbsent } from '../shared/load-failure';
 @Component({
   selector: 'app-appointment-detail',
   standalone: true,
@@ -261,16 +262,29 @@ export class AppointmentDetailComponent implements OnInit {
     this.loadAppointment(id);
   }
 
+  /** QA r121 S-1: the appointment could not be read; it is not said to be missing. */
+  readonly loadFailed = signal(false);
+
+  retryLoad(): void {
+    this.loadAppointment(this.appointmentId);
+  }
+
   loadAppointment(id: string): void {
     this.loading.set(true);
+    this.loadFailed.set(false);
     this.appointmentService.getById(id).subscribe({
       next: (appt) => {
         this.appointment.set(appt);
         this.loading.set(false);
       },
-      error: () => {
-        this.toast.error(this.translate.instant('APPOINTMENTS.NOT_FOUND'));
+      error: (err: unknown) => {
         this.loading.set(false);
+        if (!isRecordAbsent(err)) {
+          // QA r121 S-1: a dropped connection or a server error is not "not found": stay and offer to retry.
+          this.loadFailed.set(true);
+          return;
+        }
+        this.toast.error(this.translate.instant('APPOINTMENTS.NOT_FOUND'));
         void this.router.navigate(['/appointments']);
       },
     });

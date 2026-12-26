@@ -339,6 +339,72 @@ describe('PatientDetailComponent', () => {
     expect(toastSpy.error).not.toHaveBeenCalled();
   });
 
+  describe('QA r121 S-1: a chart that failed to load is not "register the patient at the front desk"', () => {
+    const failures: [string, HttpErrorResponse][] = [
+      [
+        'a dropped connection',
+        new HttpErrorResponse({ status: 0, error: new ProgressEvent('error') }),
+      ],
+      ['a 503', new HttpErrorResponse({ status: 503, statusText: 'Service Unavailable' })],
+      ['a 500', new HttpErrorResponse({ status: 500, statusText: 'Server Error' })],
+      ['a gateway timeout', new HttpErrorResponse({ status: 504, statusText: 'Gateway Timeout' })],
+      [
+        'a refusal that is not the restricted chart',
+        new HttpErrorResponse({ status: 403, error: { code: 'hospital_scope_refused' } }),
+      ],
+    ];
+
+    for (const [name, failure] of failures) {
+      it(`${name} shows "could not load" with a retry, and no word on registering`, () => {
+        patientServiceSpy.getById.and.returnValue(throwError(() => failure));
+
+        fixture.detectChanges();
+
+        const el = fixture.nativeElement as HTMLElement;
+        expect(component.loadFailed()).toBeTrue();
+        expect(component.unavailable()).toBeFalse();
+        expect(el.querySelector('[data-testid="chart-unavailable"]')).toBeNull();
+        expect(el.textContent).not.toContain('REFERRALS.CHART_UNAVAILABLE');
+        expect(el.textContent).not.toContain('PATIENTS.CHART_UNAVAILABLE_TITLE');
+        const state = el.querySelector('[data-testid="chart-load-failed"]');
+        expect(state?.textContent).toContain('PATIENTS.CHART_LOAD_FAILED_TITLE');
+        expect(state?.textContent).toContain('PATIENTS.CHART_LOAD_FAILED_BODY');
+        expect(el.querySelector('[data-testid="chart-load-retry"]')).not.toBeNull();
+      });
+    }
+
+    it('the retry button reads the chart again and opens it', () => {
+      patientServiceSpy.getById.and.returnValue(
+        throwError(() => new HttpErrorResponse({ status: 503 })),
+      );
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      patientServiceSpy.getById.calls.reset();
+      patientServiceSpy.getById.and.returnValue(of(mockPatient));
+
+      (el.querySelector('[data-testid="chart-load-retry"]') as HTMLButtonElement).click();
+      fixture.detectChanges();
+
+      expect(patientServiceSpy.getById).toHaveBeenCalledTimes(1);
+      expect(component.loadFailed()).toBeFalse();
+      expect(component.patient()).toEqual(mockPatient);
+      expect(el.querySelector('[data-testid="chart-load-failed"]')).toBeNull();
+    });
+
+    it('only the 404 is "not available at this hospital", with no retry state', () => {
+      patientServiceSpy.getById.and.returnValue(
+        throwError(() => new HttpErrorResponse({ status: 404, statusText: 'Not Found' })),
+      );
+
+      fixture.detectChanges();
+
+      const el = fixture.nativeElement as HTMLElement;
+      expect(component.unavailable()).toBeTrue();
+      expect(component.loadFailed()).toBeFalse();
+      expect(el.querySelector('[data-testid="chart-load-failed"]')).toBeNull();
+    });
+  });
+
   it('D61: the age reads in the active language, not a hard-coded "years"', () => {
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation(

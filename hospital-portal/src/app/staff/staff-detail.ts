@@ -26,6 +26,7 @@ import { currentLocale, formatClockTime } from '../shared/i18n/app-locale';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 import { serverDateOrInstant, localDateString } from '../shared/date-utils';
 import { inHospitalZone } from '../shared/hospital-clock';
+import { isRecordAbsent } from '../shared/load-failure';
 
 type TabType = 'overview' | 'employment' | 'department' | 'schedule';
 
@@ -112,16 +113,33 @@ export class StaffDetailComponent implements OnInit {
     }
   }
 
+  /**
+   * QA r121 S-1: the member could not be read. The page said "not found" for any failure; that is
+   * now kept for the server's 404, and anything else offers to try again.
+   */
+  readonly loadFailed = signal(false);
+
+  retryLoad(): void {
+    const id = this.route.snapshot.paramMap.get('id');
+    if (id) this.loadStaff(id);
+  }
+
   loadStaff(id: string): void {
     this.loading.set(true);
+    this.loadFailed.set(false);
     this.staffService.getById(id).subscribe({
       next: (data) => {
         this.staff.set(data);
         this.loading.set(false);
       },
-      error: () => {
-        this.toast.error(this.translate.instant('STAFF.LOAD_MEMBER_FAILED'));
+      error: (err: unknown) => {
         this.loading.set(false);
+        if (!isRecordAbsent(err)) {
+          this.staff.set(null);
+          this.loadFailed.set(true);
+          return;
+        }
+        this.toast.error(this.translate.instant('STAFF.LOAD_MEMBER_FAILED'));
       },
     });
   }
