@@ -6,16 +6,14 @@ import com.example.hms.enums.NotificationChannel;
 import com.example.hms.model.Patient;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
 import com.example.hms.repository.PatientRepository;
-import com.example.hms.service.AuditEventLogService;
+import com.example.hms.service.RequiredAuditEventLogPort;
 import com.example.hms.utility.PhoneNumbers;
-import com.example.hms.utility.TransactionCallbacks;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
@@ -38,14 +36,13 @@ import org.springframework.stereotype.Service;
  * </ul>
  * Consent and channel choices are not read or written here; the proof is cleared, as before, by the
  * record's own setters of its primary phone and e-mail when the record's contact changes.
- * Runs in the caller's transaction; the audit rows carry ids only.
+ * Runs in the caller's transaction, audit rows included (ids only): proof and row commit together.
  */
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class OwnContactRecipientProof {
     private final PatientRepository patients;
-    private final AuditEventLogService audit;
+    private final RequiredAuditEventLogPort audit;
     private final Clock clock;
 
     /** {@code provenPhone}: the international number the holder just confirmed with a code. */
@@ -100,29 +97,28 @@ public class OwnContactRecipientProof {
         return provenE164.equals(PhoneNumbers.toE164(compact, PhoneNumbers.DEFAULT_CALLING_CODE));
     }
 
+    /**
+     * One row per proved record, written in the SAME transaction as the proof: a record is never left
+     * verified without its row. If the row cannot be written the proof, and the verification that asked
+     * for it, roll back and the holder tries again.
+     */
     private void auditProved(UUID accountId, List<UUID> patientIds, NotificationChannel channel) {
-        if (patientIds.isEmpty()) return;
-        List<UUID> ids = List.copyOf(patientIds);
-        TransactionCallbacks.afterCommit(() -> {
-            for (UUID patientId : ids) {
-                try {
-                    audit.logEvent(AuditEventRequestDTO.builder()
-                        .userId(accountId)
-                        .eventType(AuditEventType.PATIENT_UPDATE)
-                        .eventDescription(channel == NotificationChannel.SMS
-                            ? "Notification phone verified by the patient with a code sent to it"
-                            : "Notification e-mail verified by the patient with a code sent to it")
-                        .patientId(patientId)
-                        .subjectUserId(accountId)
-                        .resourceId(patientId.toString())
-                        .entityType("PATIENT")
-                        .status(AuditStatus.SUCCESS)
-                        .build());
-                } catch (RuntimeException ex) {
-                    log.warn("Recipient proof of patient {} (account {}) not audited: {}", patientId, accountId,
-                        ex.getClass().getSimpleName());
-                }
+        for (UUID patientId : patientIds) {
+            var written = audit.logRequiredEvent(AuditEventRequestDTO.builder()
+                .userId(accountId)
+                .eventType(AuditEventType.PATIENT_UPDATE)
+                .eventDescription(channel == NotificationChannel.SMS
+                    ? "Notification phone verified by the patient with a code sent to it"
+                    : "Notification e-mail verified by the patient with a code sent to it")
+                .patientId(patientId)
+                .subjectUserId(accountId)
+                .resourceId(patientId.toString())
+                .entityType("PATIENT")
+                .status(AuditStatus.SUCCESS)
+                .build());
+            if (written == null || written.getId() == null) {
+                throw new IllegalStateException("recipientVerification.auditMissing");
             }
-        });
+        }
     }
 }

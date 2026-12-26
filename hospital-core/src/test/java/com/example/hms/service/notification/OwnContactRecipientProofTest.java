@@ -1,6 +1,7 @@
 package com.example.hms.service.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -16,7 +17,9 @@ import com.example.hms.model.Patient;
 import com.example.hms.model.User;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
 import com.example.hms.repository.PatientRepository;
-import com.example.hms.service.AuditEventLogService;
+import com.example.hms.payload.dto.AuditEventLogResponseDTO;
+import com.example.hms.service.RequiredAuditEventLogPort;
+import org.junit.jupiter.api.BeforeEach;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -32,11 +35,16 @@ class OwnContactRecipientProofTest {
     private static final String PROVEN = "+22670000045";
     private static final String PROVEN_EMAIL = "holder@example.invalid";
     private final PatientRepository patients = mock(PatientRepository.class);
-    private final AuditEventLogService audit = mock(AuditEventLogService.class);
+    private final RequiredAuditEventLogPort audit = mock(RequiredAuditEventLogPort.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-26T09:00:00Z"), ZoneOffset.UTC);
     private final OwnContactRecipientProof proof = new OwnContactRecipientProof(patients, audit, clock);
     private final PatientRecipientVerification gate = new PatientRecipientVerification();
     private final UUID accountId = UUID.randomUUID();
+
+    @BeforeEach void theAuditStoreAccepts() {
+        when(audit.logRequiredEvent(any())).thenAnswer(call ->
+            AuditEventLogResponseDTO.builder().id(UUID.randomUUID()).build());
+    }
 
     private Patient recordOf(UUID owner, String phone, String email) {
         Patient patient = new Patient();
@@ -56,7 +64,7 @@ class OwnContactRecipientProofTest {
 
     private List<AuditEventRequestDTO> auditRows(int expected) {
         ArgumentCaptor<AuditEventRequestDTO> rows = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
-        verify(audit, times(expected)).logEvent(rows.capture());
+        verify(audit, times(expected)).logRequiredEvent(rows.capture());
         return rows.getAllValues();
     }
 
@@ -193,12 +201,20 @@ class OwnContactRecipientProofTest {
         verifyNoInteractions(audit);
     }
 
-    @Test void anAuditFailureDoesNotUndoTheProof() {
+    @Test void aRowThatCannotBeWrittenFailsTheProofSoBothRollBackTogether() {
+        Patient own = recordOf(accountId, PROVEN, PROVEN_EMAIL);
+        accountHas(own);
+        // Thrown inside the caller's transaction: the stamp above it is rolled back with it.
+        doThrow(new IllegalStateException("audit store down")).when(audit).logRequiredEvent(any());
+        assertThatThrownBy(() -> proof.phoneProven(accountId, PROVEN)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> proof.emailProven(accountId, PROVEN_EMAIL)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test void aRowTheStoreDidNotKeepIsAFailureToo() {
         Patient own = recordOf(accountId, PROVEN, null);
         accountHas(own);
-        doThrow(new IllegalStateException("audit store down")).when(audit).logEvent(any());
-
-        assertThat(proof.phoneProven(accountId, PROVEN)).containsExactly(own.getId());
-        assertThat(own.getVerifiedSmsRecipient()).isEqualTo(PROVEN);
+        when(audit.logRequiredEvent(any())).thenReturn(null);
+        assertThatThrownBy(() -> proof.phoneProven(accountId, PROVEN))
+            .isInstanceOf(IllegalStateException.class).hasMessage("recipientVerification.auditMissing");
     }
 }

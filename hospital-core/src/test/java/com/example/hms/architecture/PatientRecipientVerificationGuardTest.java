@@ -68,6 +68,8 @@ class PatientRecipientVerificationGuardTest {
             .contains("recipientProof.emailProven(userId, email)", "recipientProof.emailProven(userId, user.getEmail())");
         assertThat(Files.readString(MAIN.resolve("service/OwnEmailChangeService.java"))).doesNotContain("recipientProof");
         String proof = Files.readString(MAIN.resolve("service/notification/OwnContactRecipientProof.java"));
+        // The audit row is written in the proof's own transaction, never after it and never best-effort.
+        assertThat(proof).contains("audit.logRequiredEvent(").doesNotContain("afterCommit", "audit.logEvent(");
         assertThat(proof).contains("patients.findIdsByUserId(accountId)", "patients.lockByIdUnscoped(id)",
             "ownedBy(patient, accountId)", "samePhone(patient.getPhoneNumberPrimary(), provenPhone)");
         // It proves a contact; it never moves one, and reads no consent or channel choice.
