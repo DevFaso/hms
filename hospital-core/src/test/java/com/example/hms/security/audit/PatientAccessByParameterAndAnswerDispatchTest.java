@@ -124,6 +124,12 @@ class PatientAccessByParameterAndAnswerDispatchTest {
             return List.of("37.2");
         }
 
+        /** Takes the patient in a filter object bound from the query string. */
+        @GetMapping("/recalls")
+        List<String> byFilterObject(com.example.hms.payload.dto.AuditDispatchPatientFilter filter) {
+            return filter.getPatientId() == null ? List.of("everyone") : List.of(filter.getPatientId().toString());
+        }
+
         @GetMapping("/worklist")
         List<Prescription> worklistOfOne() {
             return List.of(rx(PATIENT));
@@ -278,6 +284,48 @@ class PatientAccessByParameterAndAnswerDispatchTest {
 
         mockMvc.perform(get("/vitals").param("patientId", PATIENT.toString())).andExpect(status().isOk());
         assertThat(emitted().getPatientId()).isEqualTo(PATIENT);
+    }
+
+    @Test
+    @DisplayName("an id given with surrounding blanks is the id the handler read: recorded and counted")
+    void anIdWithSurroundingBlanksIsRecorded() throws Exception {
+        mockMvc.perform(get("/vitals").param("patientId", "  " + PATIENT + " ")).andExpect(status().isOk());
+
+        assertThat(emitted().getPatientId()).isEqualTo(PATIENT);
+        verify(breakGlass).consumeReadIfLive(eq(PATIENT), eq(DOCTOR), any(), eq("GET /vitals"));
+    }
+
+    @Test
+    @DisplayName("rows that name their patient are recorded whatever form the taken parameter had")
+    void theRowsNameThePatientWhateverTheFormOfTheParameter() throws Exception {
+        mockMvc.perform(get("/prescriptions").param("patientId", " " + PATIENT + "  ")).andExpect(status().isOk());
+
+        assertThat(emitted().getPatientId()).isEqualTo(PATIENT);
+    }
+
+    @Test
+    @DisplayName("a filter object: patientId and its patientId[] form are both the patient the handler read")
+    void aFilterObjectBindsThePatient() throws Exception {
+        mockMvc.perform(get("/recalls").param("patientId", PATIENT.toString()))
+            .andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                .jsonPath("$[0]").value(PATIENT.toString()));
+        assertThat(emitted().getPatientId()).isEqualTo(PATIENT);
+
+        mockMvc.perform(get("/recalls").param("patientId[]", OTHER_PATIENT.toString()))
+            .andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                .jsonPath("$[0]").value(OTHER_PATIENT.toString()));
+        verify(breakGlass).consumeReadIfLive(eq(OTHER_PATIENT), eq(DOCTOR), any(), eq("GET /recalls"));
+    }
+
+    @Test
+    @DisplayName("patientId[] is not a form a @RequestParam takes: the handler read no patient by it")
+    void theArrayFormIsNotTakenByARequestParam() throws Exception {
+        mockMvc.perform(get("/encounters").param("patientId[]", PATIENT.toString())).andExpect(status().isOk());
+
+        verify(auditService, never()).logEvent(any());
+        verify(breakGlass, never()).consumeReadIfLive(any(), any(), any(), any());
     }
 
     @Test

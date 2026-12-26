@@ -353,8 +353,8 @@ class PatientAccessCoverageTest {
                 break;
             }
         }
-        return type instanceof Class<?> record && !record.isPrimitive()
-            ? Optional.of(new Answer(rows, record)) : Optional.empty();
+        return type instanceof Class<?> answerType && !answerType.isPrimitive()
+            ? Optional.of(new Answer(rows, answerType)) : Optional.empty();
     }
 
     private static Set<String> worklists() throws IOException {

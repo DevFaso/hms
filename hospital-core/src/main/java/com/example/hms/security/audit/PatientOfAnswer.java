@@ -122,12 +122,12 @@ final class PatientOfAnswer {
         Object answer = body;
         // Two layers at most in this codebase: a wrapper around an optional.
         for (int depth = 0; depth < 4; depth++) {
-            if (answer instanceof ApiResponseWrapper<?> wrapper) {
-                answer = wrapper.getData();
-            } else if (answer instanceof Optional<?> optional) {
-                answer = optional.orElse(null);
-            } else {
-                return answer;
+            switch (answer) {
+                case ApiResponseWrapper<?> wrapper -> answer = wrapper.getData();
+                case Optional<?> optional -> answer = optional.orElse(null);
+                case null, default -> {
+                    return answer;
+                }
             }
         }
         return answer;

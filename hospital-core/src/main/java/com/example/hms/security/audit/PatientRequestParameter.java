@@ -60,6 +60,34 @@ final class PatientRequestParameter {
         return false;
     }
 
+    /**
+     * The value the handler was given for {@code patientId}, as Spring binds
+     * it, or null when the handler binds no such parameter or the request has
+     * none. The first value when the name is given twice. A filter object is
+     * also bound from {@code patientId[]} (the data binder's alias for a
+     * field); a {@code @RequestParam} is not.
+     */
+    static String valueFor(Method handler, jakarta.servlet.http.HttpServletRequest request) {
+        boolean byRequestParam = false;
+        boolean byFilterObject = false;
+        for (Parameter parameter : handler.getParameters()) {
+            RequestParam requestParam = parameter.getAnnotation(RequestParam.class);
+            if (requestParam != null) {
+                byRequestParam |= NAME.equals(nameOf(requestParam, parameter));
+            } else {
+                byFilterObject |= isFilterObject(parameter) && HAS_PATIENT_FIELD.get(parameter.getType());
+            }
+        }
+        if (!byRequestParam && !byFilterObject) {
+            return null;
+        }
+        String value = request.getParameter(NAME);
+        if (value == null && byFilterObject) {
+            value = request.getParameter(NAME + "[]");
+        }
+        return value == null || value.isBlank() ? null : value;
+    }
+
     /** Every name the handler binds from the query string: its {@code @RequestParam}s and its filter objects' fields. */
     static List<String> namesOf(Method handler) {
         List<String> names = new ArrayList<>();
@@ -75,7 +103,7 @@ final class PatientRequestParameter {
     }
 
     private static String nameOf(RequestParam requestParam, Parameter parameter) {
-        String declared = !requestParam.name().isEmpty() ? requestParam.name() : requestParam.value();
+        String declared = requestParam.name().isEmpty() ? requestParam.value() : requestParam.name();
         return declared.isEmpty() ? parameter.getName() : declared;
     }
 

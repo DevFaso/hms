@@ -313,23 +313,23 @@ public class PatientAccessAuditInterceptor implements HandlerInterceptor {
      *
      * <p>Only when the handler binds that parameter
      * ({@link PatientRequestParameter}): a parameter the handler does not take
-     * chose nothing it read. The value is the first one, the one Spring binds
-     * to a single {@code UUID} when the name is given twice.
+     * chose nothing it read. The value is the one Spring binds: the first when
+     * the name is given twice, with surrounding blanks ignored.
      *
      * <p>And only as far as the answer agrees: rows that name one patient
      * name the patient read, whatever the parameter said; rows that name
      * several are not one patient's record.
      */
     private static UUID patientParameter(HttpServletRequest request, HandlerMethod handlerMethod) {
-        UUID asked = parseUuid(request.getParameter(PatientRequestParameter.NAME));
-        if (asked == null || !PatientRequestParameter.boundBy(handlerMethod.getMethod())) {
+        String asked = PatientRequestParameter.valueFor(handlerMethod.getMethod(), request);
+        if (asked == null) {
             return null;
         }
         Object rows = request.getAttribute(ANSWER_ROWS_ATTRIBUTE);
         if (rows instanceof UUID named) {
             return named;
         }
-        return rows == null ? asked : null;
+        return rows == null ? parseUuid(asked) : null;
     }
 
     @SuppressWarnings("unchecked")
@@ -343,7 +343,8 @@ public class PatientAccessAuditInterceptor implements HandlerInterceptor {
             return null;
         }
         try {
-            return UUID.fromString(candidate);
+            // Trimmed, as Spring's own conversion to UUID does: the id recorded is the id the handler was given.
+            return UUID.fromString(candidate.trim());
         } catch (IllegalArgumentException notAUuid) {
             // Plenty of these paths accept a code, an MRN or a slug. Not a
             // patient id we can attribute, so not an access we can record.
