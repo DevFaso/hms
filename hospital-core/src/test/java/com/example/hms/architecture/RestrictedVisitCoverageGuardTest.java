@@ -177,6 +177,8 @@ class RestrictedVisitCoverageGuardTest {
         Map.entry("service/impl/NewbornAssessmentServiceImpl.java", "newborn assessments: no visit link"),
         Map.entry("service/impl/PostpartumCareServiceImpl.java", "postpartum observations: no visit link"),
         Map.entry("service/impl/UltrasoundServiceImpl.java", "ultrasound orders and reports: no visit link"),
+        Map.entry("service/support/RecordReadScope.java", "the hospital check of reads with no visit link: the pregnancy"
+            + " record, the social history, the registrations of a patient"),
         Map.entry("service/vitals/SevereHypertension.java", "whether the patient is pregnant or delivered recently:"
             + " labour, delivery and pregnancy records, no visit link"));
 

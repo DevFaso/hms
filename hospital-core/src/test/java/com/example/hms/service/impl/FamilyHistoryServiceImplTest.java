@@ -44,6 +44,7 @@ class FamilyHistoryServiceImplTest {
     @Mock private FamilyHistoryMapper familyHistoryMapper;
     @Mock private com.example.hms.service.recordaccess.RecordAccessPolicy recordAccessPolicy;
     @Mock private com.example.hms.service.recordaccess.CrossHospitalReachRecorder reachRecorder;
+    @Mock private com.example.hms.service.support.RecordReadScope recordReadScope;
 
     @InjectMocks
     private FamilyHistoryServiceImpl service;
@@ -105,8 +106,19 @@ class FamilyHistoryServiceImplTest {
         PatientFamilyHistory entity = new PatientFamilyHistory();
         FamilyHistoryResponseDTO response = new FamilyHistoryResponseDTO();
         when(familyHistoryRepository.findById(historyId)).thenReturn(Optional.of(entity));
+        when(recordReadScope.admits(any(), any(), any())).thenReturn(true);
         when(familyHistoryMapper.toResponseDTO(entity)).thenReturn(response);
         assertThat(service.getFamilyHistoryById(historyId)).isEqualTo(response);
+    }
+
+    /** An entry the caller may not read at the acting hospital answers as an unknown id. */
+    @Test
+    void getFamilyHistoryById_notReadableHere_answersAsUnknown() {
+        PatientFamilyHistory entity = new PatientFamilyHistory();
+        when(familyHistoryRepository.findById(historyId)).thenReturn(Optional.of(entity));
+        when(recordReadScope.admits(any(), any(), any())).thenReturn(false);
+        assertThatThrownBy(() -> service.getFamilyHistoryById(historyId)).isInstanceOf(ResourceNotFoundException.class);
+        verify(familyHistoryMapper, never()).toResponseDTO(any());
     }
 
     @Test

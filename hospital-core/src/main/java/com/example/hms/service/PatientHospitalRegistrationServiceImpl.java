@@ -57,6 +57,8 @@ public class PatientHospitalRegistrationServiceImpl implements PatientHospitalRe
     private final com.example.hms.repository.PatientRecordSharingOptOutRepository optOutRepository;
     private final com.example.hms.service.support.DeskAccountLookupThrottle lookupThrottle;
     private final CrossOrganisationLinkNotifier linkNotifier;
+    /** Which other hospitals of a patient the multi-hospital summary names to a caller. */
+    private final com.example.hms.service.support.RecordReadScope recordReadScope;
 
     // -------------------- CREATE --------------------
 
@@ -462,7 +464,42 @@ public class PatientHospitalRegistrationServiceImpl implements PatientHospitalRe
     @Override
     @Transactional(readOnly = true)
     public List<PatientMultiHospitalSummaryDTO> getPatientsRegisteredInMultipleHospitals() {
-        return registrationRepository.findPatientsRegisteredInMultipleHospitals();
+        // A verified super-admin in global view reads the platform's list. Staff read their own hospital's
+        // patients, and of each patient's other hospitals only those the sharing rule opens to them here: a
+        // patient who is then left with one hospital is not listed, so the summary never says that a patient
+        // is known somewhere it may not name.
+        UUID actingHospitalId = recordReadScope.actingHospitalIdOrNullForGlobal();
+        if (actingHospitalId == null) {
+            return registrationRepository.findPatientsRegisteredInMultipleHospitals();
+        }
+        java.util.Map<UUID, List<PatientMultiHospitalSummaryDTO>> byPatient = new java.util.LinkedHashMap<>();
+        for (PatientMultiHospitalSummaryDTO row
+                : registrationRepository.findPatientsRegisteredInMultipleHospitalsIncluding(actingHospitalId)) {
+            byPatient.computeIfAbsent(row.getPatientId(), id -> new java.util.ArrayList<>()).add(row);
+        }
+        // One question for the whole list: the sharing rule is not asked once per patient.
+        java.util.Map<UUID, java.util.Set<UUID>> registeredAt = new java.util.LinkedHashMap<>();
+        byPatient.forEach((patientId, rows) -> registeredAt.put(patientId, rows.stream()
+            .map(PatientMultiHospitalSummaryDTO::getHospitalId)
+            .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new))));
+        java.util.Map<UUID, java.util.Set<UUID>> readableByPatient =
+            recordReadScope.registrationHospitalIdsByPatient(registeredAt, actingHospitalId);
+        List<PatientMultiHospitalSummaryDTO> shown = new java.util.ArrayList<>();
+        java.util.Map<UUID, List<UUID>> namedByPatient = new java.util.LinkedHashMap<>();
+        byPatient.forEach((patientId, rows) -> {
+            java.util.Set<UUID> readable = readableByPatient.getOrDefault(patientId, java.util.Set.of());
+            List<PatientMultiHospitalSummaryDTO> named = rows.stream()
+                .filter(row -> readable.contains(row.getHospitalId()))
+                .toList();
+            if (named.size() > 1) {
+                shown.addAll(named);
+                namedByPatient.put(patientId, named.stream().map(PatientMultiHospitalSummaryDTO::getHospitalId).toList());
+            }
+        });
+        // Naming another hospital of a patient is a disclosure: it is accounted, once for the list.
+        recordReadScope.recordReachOfMany(namedByPatient, actingHospitalId,
+            "Cross-hospital registration summary read at the registering hospital");
+        return shown;
     }
 
     // -------------------- UPDATE --------------------

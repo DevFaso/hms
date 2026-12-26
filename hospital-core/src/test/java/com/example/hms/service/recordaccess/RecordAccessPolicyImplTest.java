@@ -84,6 +84,107 @@ class RecordAccessPolicyImplTest {
         RequestContextHolder.resetRequestAttributes();
     }
 
+    /** A second hospital that registers the patient too, and lets its records be read on the presumption. */
+    private Hospital otherHospital() {
+        Hospital other = new Hospital();
+        other.setId(UUID.randomUUID());
+        other.setIsolationMode(TenantIsolationMode.ROW_LEVEL);
+        other.setRecordAccessPosture(RecordAccessPosture.TREATMENT_PRESUMED);
+        return other;
+    }
+
+    @Test
+    @DisplayName("many patients at once: the plain ones are answered without a query each, as one at a time")
+    void manyPatientsAtOnce() {
+        Hospital other = otherHospital();
+        Hospital consentOnly = otherHospital();
+        consentOnly.setRecordAccessPosture(RecordAccessPosture.EXPLICIT_CONSENT);
+        UUID second = UUID.randomUUID();
+        when(registrationRepository.findHospitalsOfPatientsRegisteredAt(hospitalId))
+            .thenReturn(java.util.List.of(hospital, other, consentOnly));
+
+        java.util.Map<UUID, Set<UUID>> readable = policy.registrationHospitalIdsByPatient(actor, java.util.Map.of(
+            patient, Set.of(hospitalId, other.getId()),
+            second, Set.of(hospitalId, consentOnly.getId())), hospitalId);
+
+        assertThat(readable.get(patient)).containsExactlyInAnyOrder(hospitalId, other.getId());
+        assertThat(readable.get(second)).containsExactly(hospitalId);
+        // Asked once for the list, never once per patient; the reader's staff record is not asked for.
+        verify(staffRepository, never()).findByUserIdAndHospitalId(any(), any());
+        verify(optOutRepository, never()).existsByPatient_IdAndRevokedAtIsNull(any());
+        verify(registrationRepository, never()).findByPatientId(any());
+        verify(registrationRepository, never()).findByPatientIdAndHospitalId(any(), any());
+        verify(resolver, never()).resolve(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("many patients at once: an opt-out, a restricted chart and a patient not registered here are decided alone")
+    void manyPatientsAtOnce_theSpecialOnesGoThroughEveryGate() {
+        Hospital other = otherHospital();
+        UUID optedOut = UUID.randomUUID();
+        UUID restricted = UUID.randomUUID();
+        UUID notRegisteredHere = UUID.randomUUID();
+        when(registrationRepository.findHospitalsOfPatientsRegisteredAt(hospitalId))
+            .thenReturn(java.util.List.of(hospital, other));
+        when(optOutRepository.findOptedOutPatientIdsRegisteredAt(hospitalId)).thenReturn(java.util.List.of(optedOut));
+        when(registrationRepository.findChartRestrictedPatientIdsRegisteredAt(hospitalId))
+            .thenReturn(java.util.List.of(restricted));
+        when(optOutRepository.existsByPatient_IdAndRevokedAtIsNull(optedOut)).thenReturn(true);
+        PatientHospitalRegistration here = new PatientHospitalRegistration();
+        here.setId(UUID.randomUUID());
+        when(registrationRepository.findByPatientIdAndHospitalId(restricted, hospitalId)).thenReturn(Optional.of(here));
+        com.example.hms.model.Patient restrictedPatient = new com.example.hms.model.Patient();
+        restrictedPatient.setChartRestricted(true);
+        when(patientRepository.findByIdUnscoped(restricted)).thenReturn(Optional.of(restrictedPatient));
+        when(breakGlassGate.liveSession(any(), any(), any())).thenReturn(Optional.empty());
+        when(resolver.resolve(notRegisteredHere, hospitalId, actor)).thenReturn(Optional.empty());
+
+        java.util.Map<UUID, Set<UUID>> readable = policy.registrationHospitalIdsByPatient(actor, java.util.Map.of(
+            optedOut, Set.of(hospitalId, other.getId()),
+            restricted, Set.of(hospitalId, other.getId()),
+            notRegisteredHere, Set.of(other.getId())), hospitalId);
+
+        assertThat(readable.get(optedOut)).containsExactly(hospitalId);
+        assertThat(readable.get(restricted)).containsExactly(hospitalId);
+        assertThat(readable.get(notRegisteredHere)).containsExactly(hospitalId);
+        for (UUID alone : java.util.List.of(optedOut, restricted, notRegisteredHere)) {
+            assertThat(readable.get(alone)).as("the same answer as one patient at a time")
+                .isEqualTo(policy.readableHospitalIds(actor, alone, hospitalId));
+        }
+    }
+
+    @Test
+    @DisplayName("many patients at once: a reader with no staff record here (an administrator, a super-admin) is answered the same")
+    void manyPatientsAtOnce_noStaffRecordIsAskedFor() {
+        Hospital other = otherHospital();
+        when(staffRepository.findByUserIdAndHospitalId(actor, hospitalId)).thenReturn(Optional.empty());
+        when(registrationRepository.findHospitalsOfPatientsRegisteredAt(hospitalId))
+            .thenReturn(java.util.List.of(hospital, other));
+
+        assertThat(policy.registrationHospitalIdsByPatient(actor,
+            java.util.Map.of(patient, Set.of(hospitalId, other.getId())), hospitalId).get(patient))
+            .containsExactlyInAnyOrder(hospitalId, other.getId());
+        // The one-patient rule, which opens a chart, still asks for it.
+        assertThat(policy.readableHospitalIds(actor, patient, hospitalId)).containsExactly(hospitalId);
+    }
+
+    @Test
+    @DisplayName("many patients at once: a gate shut for the hospital gives every patient the one-patient answer")
+    void manyPatientsAtOnce_aSharedGateShut() {
+        UUID elsewhere = UUID.randomUUID();
+        java.util.Map<UUID, Set<UUID>> registeredAt = java.util.Map.of(patient, Set.of(hospitalId, elsewhere));
+
+        hospital.setRecordAccessPosture(RecordAccessPosture.EXPLICIT_CONSENT);
+        assertThat(policy.registrationHospitalIdsByPatient(actor, registeredAt, hospitalId).get(patient))
+            .containsExactly(hospitalId);
+
+        hospital.setFacilityType(FacilityType.PHARMACY);
+        assertThat(policy.registrationHospitalIdsByPatient(actor, registeredAt, hospitalId).get(patient)).isEmpty();
+        assertThat(policy.registrationHospitalIdsByPatient(actor, registeredAt, null).get(patient)).isEmpty();
+        assertThat(policy.registrationHospitalIdsByPatient(actor, java.util.Map.of(), hospitalId)).isEmpty();
+        verify(registrationRepository, never()).findHospitalsOfPatientsRegisteredAt(any());
+    }
+
     @Test
     @DisplayName("every gate open → PERMITTED with the carrier attached")
     void permitted() {

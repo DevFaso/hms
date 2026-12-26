@@ -195,7 +195,34 @@ public class MedicationHistoryServiceImpl implements MedicationHistoryService {
     public PharmacyFillResponseDTO getPharmacyFillById(UUID fillId, Locale locale) {
         PharmacyFill fill = pharmacyFillRepository.findById(fillId)
             .orElseThrow(() -> new ResourceNotFoundException(PHARMACY_FILL_NOT_FOUND_KEY, fillId));
+        // Read by id as the patient's fill list reads it: at the hospital that recorded the fill, or under
+        // the sharing rule (accounted), less a fill of a visit withheld from this hospital.
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobal();
+        if (actingHospitalId != null && !readableAt(actingHospitalId, fill)) {
+            throw new ResourceNotFoundException(PHARMACY_FILL_NOT_FOUND_KEY, fillId);
+        }
         return pharmacyFillMapper.toResponseDTO(fill);
+    }
+
+    private boolean readableAt(UUID actingHospitalId, PharmacyFill fill) {
+        UUID rowHospitalId = CrossHospitalReachRecorder.hospitalIdOf(fill.getHospital());
+        if (actingHospitalId.equals(rowHospitalId)) {
+            return true;
+        }
+        UUID patientId = fill.getPatient() != null ? fill.getPatient().getId() : null;
+        if (rowHospitalId == null || patientId == null) {
+            return false;
+        }
+        UUID requesterUserId = HospitalContextHolder.getContextOrEmpty().getPrincipalUserId();
+        if (!recordAccessPolicy.readableHospitalIds(requesterUserId, patientId, actingHospitalId).contains(rowHospitalId)
+            || !RestrictedVisitScope.of(recordAccessPolicy.withheldVisits(requesterUserId, patientId, actingHospitalId),
+                actingHospitalId).admits(fill)) {
+            return false;
+        }
+        reachRecorder.recordReach(patientId, actingHospitalId, requesterUserId, null,
+            java.util.Map.of(rowHospitalId.toString(), 1L),
+            "Cross-hospital pharmacy fill read on the treatment relationship");
+        return true;
     }
 
     @Override

@@ -2547,6 +2547,7 @@
       "CROSS_TENANT_READ": "Lectura del superadministrador en todos los hospitales: {{view}} ({{rows}} filas)",
       "CROSS_HOSPITAL_READ_LAB": "Solicitud de laboratorio de otro hospital consultada por el laboratorio que la realiza",
       "CROSS_HOSPITAL_READ_LAB_RESULT": "Resultado de laboratorio de otro hospital consultado por el laboratorio que lo realiza",
+      "CROSS_HOSPITAL_READ_REGISTRATIONS": "Otros hospitales donde está registrado el paciente, citados en la lista de pacientes registrados en varios hospitales",
       "CROSS_HOSPITAL_READ_DISPENSE_ALLERGIES": "Alergias de otro hospital consultadas durante una dispensación",
       "CROSS_HOSPITAL_READ_MEDICINE_CHECK": "El control de medicamentos mostró una prescripción de otro hospital",
       "CROSS_HOSPITAL_READ_DISPENSE_WEIGHT": "Peso de otro hospital consultado durante una dispensación",
@@ -3005,7 +3006,9 @@
       "STORYBOARD": "vista general del paciente",
       "ULTRASOUND_ORDER": "solicitud de ecografía",
       "VITAL_SIGNS": "signos vitales",
-      "OBSTETRIC_RECORD": "registro obstétrico"
+      "OBSTETRIC_RECORD": "registro obstétrico",
+      "FAMILY_HISTORY": "antecedentes familiares",
+      "SOCIAL_HISTORY": "hábitos y estilo de vida"
     },
     "CROSS_HOSPITAL_PURPOSE": {
       "TO_OPEN_A_LABOUR_EPISODE": ", para abrir un trabajo de parto"

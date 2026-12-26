@@ -47,6 +47,8 @@ class SocialHistoryServiceImplTest {
     @org.mockito.Mock
     private com.example.hms.service.support.PatientRegistrationGuard patientRegistrationGuard;
 
+    @Mock private com.example.hms.service.support.RecordReadScope recordReadScope;
+
     @InjectMocks
     private SocialHistoryServiceImpl service;
 
@@ -123,9 +125,66 @@ class SocialHistoryServiceImplTest {
         SocialHistoryResponseDTO responseDTO = new SocialHistoryResponseDTO();
 
         when(socialHistoryRepository.findById(historyId)).thenReturn(Optional.of(entity));
+        when(recordReadScope.admits(any(), any(), any())).thenReturn(true);
         when(socialHistoryMapper.toResponseDTO(entity)).thenReturn(responseDTO);
 
         assertThat(service.getSocialHistoryById(historyId)).isEqualTo(responseDTO);
+    }
+
+    /** A version the caller's hospital may not read answers exactly as an id nobody holds. */
+    @Test
+    void getSocialHistoryById_answersAsUnknownWhenTheHospitalMayNotReadIt() {
+        PatientSocialHistory entity = new PatientSocialHistory();
+        entity.setId(historyId);
+        entity.setHospital(hospital);
+        entity.setPatient(patient);
+        when(socialHistoryRepository.findById(historyId)).thenReturn(Optional.of(entity));
+        when(recordReadScope.admits(eq(hospitalId), eq(patientId), any())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.getSocialHistoryById(historyId))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verify(socialHistoryMapper, org.mockito.Mockito.never()).toResponseDTO(any());
+    }
+
+    /** At a hospital, the list holds that hospital's versions and the ones the sharing rule opens. */
+    @Test
+    void getSocialHistoriesByPatientId_keepsToTheHospitalsTheCallerMayRead() {
+        UUID elsewhereId = UUID.randomUUID();
+        Hospital elsewhere = new Hospital();
+        elsewhere.setId(elsewhereId);
+        PatientSocialHistory here = new PatientSocialHistory();
+        here.setId(UUID.randomUUID());
+        here.setHospital(hospital);
+        PatientSocialHistory there = new PatientSocialHistory();
+        there.setId(UUID.randomUUID());
+        there.setHospital(elsewhere);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(patientChartAccess.require(patientId, hospitalId)).thenReturn(patient);
+        when(socialHistoryRepository.findByPatient_IdOrderByRecordedDateDesc(patientId)).thenReturn(List.of(here, there));
+        when(recordReadScope.readableHospitalIds(patientId, hospitalId)).thenReturn(java.util.Set.of(hospitalId));
+        SocialHistoryResponseDTO dto = new SocialHistoryResponseDTO();
+        when(socialHistoryMapper.toResponseDTO(here)).thenReturn(dto);
+
+        assertThat(service.getSocialHistoriesByPatientId(patientId)).containsExactly(dto);
+        verify(socialHistoryMapper, org.mockito.Mockito.never()).toResponseDTO(there);
+        verify(recordReadScope).recordReach(eq(patientId), eq(hospitalId), eq(List.of(hospitalId)), any());
+    }
+
+    /** The current version another hospital recorded is not shown where that hospital's rows are not read. */
+    @Test
+    void getCurrentSocialHistory_isNoneWhenItsHospitalMayNotBeRead() {
+        Hospital elsewhere = new Hospital();
+        elsewhere.setId(UUID.randomUUID());
+        PatientSocialHistory there = new PatientSocialHistory();
+        there.setHospital(elsewhere);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(patientChartAccess.require(patientId, hospitalId)).thenReturn(patient);
+        when(socialHistoryRepository.findFirstByPatient_IdAndActiveTrueOrderByRecordedDateDesc(patientId))
+                .thenReturn(Optional.of(there));
+        when(recordReadScope.readableHospitalIds(patientId, hospitalId)).thenReturn(java.util.Set.of(hospitalId));
+
+        assertThat(service.getCurrentSocialHistory(patientId)).isNull();
+        verify(socialHistoryMapper, org.mockito.Mockito.never()).toResponseDTO(any());
     }
 
     @Test

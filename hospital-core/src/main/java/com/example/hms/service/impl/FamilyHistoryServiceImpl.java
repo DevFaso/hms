@@ -38,6 +38,8 @@ public class FamilyHistoryServiceImpl implements FamilyHistoryService {
     private final FamilyHistoryMapper familyHistoryMapper;
     private final com.example.hms.service.recordaccess.RecordAccessPolicy recordAccessPolicy;
     private final com.example.hms.service.recordaccess.CrossHospitalReachRecorder reachRecorder;
+    /** The hospital check of the read by id: the rule the patient's lists follow. */
+    private final com.example.hms.service.support.RecordReadScope recordReadScope;
 
     @Override
     public FamilyHistoryResponseDTO createFamilyHistory(FamilyHistoryRequestDTO requestDTO) {
@@ -70,6 +72,14 @@ public class FamilyHistoryServiceImpl implements FamilyHistoryService {
         
         PatientFamilyHistory familyHistory = familyHistoryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(FAMILY_HISTORY_NOT_FOUND_KEY, id));
+        // Read by id as the patient's lists read it: at the hospital that recorded it, or under the
+        // sharing rule (accounted); any other caller gets the unknown id's answer.
+        if (!recordReadScope.admits(
+                com.example.hms.service.recordaccess.CrossHospitalReachRecorder.hospitalIdOf(familyHistory.getHospital()),
+                familyHistory.getPatient() != null ? familyHistory.getPatient().getId() : null,
+                "Cross-hospital family history read on the treatment relationship")) {
+            throw new ResourceNotFoundException(FAMILY_HISTORY_NOT_FOUND_KEY, id);
+        }
 
         return familyHistoryMapper.toResponseDTO(familyHistory);
     }

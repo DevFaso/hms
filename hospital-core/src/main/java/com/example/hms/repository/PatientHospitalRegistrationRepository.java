@@ -318,6 +318,60 @@ public interface PatientHospitalRegistrationRepository
     List<MultiHospitalRegistrationRow> findMultiHospitalRegistrationRows();
 
     /**
+     * {@link #findPatientsRegisteredInMultipleHospitals()} for the patients registered at one hospital: every
+     * active registration of each, that hospital's and the others'. A registration that was deactivated is
+     * neither counted nor named. Which of the others a caller may be shown is the service's to decide.
+     */
+    default List<PatientMultiHospitalSummaryDTO> findPatientsRegisteredInMultipleHospitalsIncluding(UUID hospitalId) {
+        return findMultiHospitalRegistrationRowsIncluding(hospitalId).stream()
+            .sorted(MultiHospitalRegistrationRow.ORDER)
+            .map(MultiHospitalRegistrationRow::toSummary)
+            .toList();
+    }
+
+    @Query("""
+        SELECT new com.example.hms.repository.MultiHospitalRegistrationRow(
+            p.id, p.firstName, p.middleName, p.lastName, h.id, h.name)
+        FROM PatientHospitalRegistration r
+        JOIN r.patient p
+        JOIN r.hospital h
+        WHERE r.active = true
+        AND p.id IN (
+            SELECT r2.patient.id
+            FROM PatientHospitalRegistration r2
+            WHERE r2.active = true
+            GROUP BY r2.patient.id
+            HAVING COUNT(DISTINCT r2.hospital.id) > 1
+        )
+        AND p.id IN (
+            SELECT r3.patient.id
+            FROM PatientHospitalRegistration r3
+            WHERE r3.hospital.id = :hospitalId
+              AND r3.active = true
+        )
+    """)
+    List<MultiHospitalRegistrationRow> findMultiHospitalRegistrationRowsIncluding(@Param("hospitalId") UUID hospitalId);
+
+    /** The patients a hospital registers whose chart is restricted, in one query. */
+    @Query("""
+        SELECT DISTINCT r.patient.id
+        FROM PatientHospitalRegistration r
+        WHERE r.hospital.id = :hospitalId
+          AND r.patient.chartRestricted = true
+        """)
+    List<UUID> findChartRestrictedPatientIdsRegisteredAt(@Param("hospitalId") UUID hospitalId);
+
+    /** Every hospital that registers a patient of this hospital (itself included), in one query. */
+    @Query("""
+        SELECT DISTINCT h
+        FROM PatientHospitalRegistration r
+        JOIN r.hospital h
+        WHERE r.patient.id IN (
+            SELECT r3.patient.id FROM PatientHospitalRegistration r3 WHERE r3.hospital.id = :hospitalId)
+        """)
+    List<com.example.hms.model.Hospital> findHospitalsOfPatientsRegisteredAt(@Param("hospitalId") UUID hospitalId);
+
+    /**
      * QA r115: this patient's registration here, locked until the caller's transaction ends, so two orders carried out
      * without a visit are billed one after the other.
      */

@@ -688,6 +688,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Cross-hospital lab result read at the performing laboratory$/,
   },
   {
+    // The list of a hospital's patients who are registered at several hospitals.
+    key: 'AUDIT.DESC.CROSS_HOSPITAL_READ_REGISTRATIONS',
+    re: /^Cross-hospital registration summary read at the registering hospital$/,
+  },
+  {
     // R116-RT1-M1: the patient strip of the dispense form.
     key: 'AUDIT.DESC.CROSS_HOSPITAL_READ_DISPENSE_ALLERGIES',
     re: /^Cross-hospital allergies read while dispensing$/,

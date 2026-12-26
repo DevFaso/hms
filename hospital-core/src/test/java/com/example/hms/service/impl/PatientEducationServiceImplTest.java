@@ -79,6 +79,8 @@ class PatientEducationServiceImplTest {
     private EncounterRepository encounterRepository;
     @Mock
     private EducationProgressWrites progressWrites;
+    @Mock
+    private com.example.hms.service.support.RecordReadScope recordReadScope;
 
     private EducationResourceMapper resourceMapper;
     private PatientEducationProgressMapper progressMapper;
@@ -116,6 +118,7 @@ class PatientEducationServiceImplTest {
             hospitalRepository,
             encounterRepository,
             progressWrites,
+            recordReadScope,
             resourceMapper,
             progressMapper,
             documentationMapper,
@@ -123,6 +126,8 @@ class PatientEducationServiceImplTest {
         );
 
         hospitalId = UUID.randomUUID();
+        // The caller acts at the hospital of the rows these tests build, unless a test says otherwise.
+        when(recordReadScope.admitsOwn(any())).thenAnswer(call -> hospitalId.equals(call.getArgument(0)));
         patientId = UUID.randomUUID();
         staffId = UUID.randomUUID();
         resourceId = UUID.randomUUID();
@@ -688,7 +693,7 @@ class PatientEducationServiceImplTest {
         PatientEducationServiceImpl serviceWithNullingMapper = new PatientEducationServiceImpl(
             resourceRepository, progressRepository, documentationRepository, questionRepository,
             patientRepository, patientRegistrationGuard, staffRepository, hospitalRepository, encounterRepository,
-            progressWrites, resourceMapper, progressMapper, documentationMapper, nullingMapper);
+            progressWrites, recordReadScope, resourceMapper, progressMapper, documentationMapper, nullingMapper);
 
         PatientEducationQuestionRequestDTO requestDTO = PatientEducationQuestionRequestDTO.builder()
             .questionText("Anything")
@@ -1027,5 +1032,70 @@ class PatientEducationServiceImplTest {
         verify(questionRepository).findByIsAnsweredFalseOrderByIsUrgentDescCreatedAtDesc();
         verify(questionRepository, never())
             .findByIsAnsweredFalseAndHospitalIdOrderByIsUrgentDescCreatedAtDesc(any());
+    }
+
+    // ---- The hospital check of the reads ----
+
+    @Test
+    void readsByIdAnswerAsUnknownForARowOfAnotherHospital() {
+        UUID elsewhere = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        PatientEducationProgress progress = PatientEducationProgress.builder()
+            .patientId(patientId).resourceId(resourceId).hospitalId(elsewhere).build();
+        VisitEducationDocumentation note = VisitEducationDocumentation.builder()
+            .patientId(patientId).hospitalId(elsewhere).staffId(staffId).topicDiscussed("Nutrition").build();
+        PatientEducationQuestion question = PatientEducationQuestion.builder()
+            .patientId(patientId).hospitalId(elsewhere).question("Anything").build();
+        when(progressRepository.findById(id)).thenReturn(Optional.of(progress));
+        when(documentationRepository.findById(id)).thenReturn(Optional.of(note));
+        when(questionRepository.findById(id)).thenReturn(Optional.of(question));
+
+        assertThatThrownBy(() -> service.getProgressById(id)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.getVisitDocumentationById(id)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.getQuestionById(id)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void patientReadsOpenThePatientFirstAndKeepToTheActingHospitalsRows() {
+        UUID elsewhere = UUID.randomUUID();
+        when(recordReadScope.requirePatient(patientId)).thenReturn(hospitalId);
+        PatientEducationProgress here = PatientEducationProgress.builder()
+            .patientId(patientId).resourceId(resourceId).hospitalId(hospitalId).progressPercentage(100).build();
+        PatientEducationProgress there = PatientEducationProgress.builder()
+            .patientId(patientId).resourceId(resourceId).hospitalId(elsewhere).progressPercentage(40).build();
+        VisitEducationDocumentation noteThere = VisitEducationDocumentation.builder()
+            .patientId(patientId).hospitalId(elsewhere).staffId(staffId).topicDiscussed("Nutrition").build();
+        PatientEducationQuestion questionThere = PatientEducationQuestion.builder()
+            .patientId(patientId).hospitalId(elsewhere).question("Anything").build();
+        when(progressRepository.findByPatientIdOrderByLastAccessedAtDesc(patientId)).thenReturn(List.of(here, there));
+        when(progressRepository.findInProgressResources(patientId)).thenReturn(List.of(there));
+        when(progressRepository.findCompletedResources(patientId)).thenReturn(List.of(here, there));
+        when(documentationRepository.findByPatientIdOrderByCreatedAtDesc(patientId)).thenReturn(List.of(noteThere));
+        when(documentationRepository.findByPatientIdAndCategoryOrderByCreatedAtDesc(patientId, EducationCategory.NUTRITION))
+            .thenReturn(List.of(noteThere));
+        when(questionRepository.findByPatientIdOrderByCreatedAtDesc(patientId)).thenReturn(List.of(questionThere));
+
+        assertThat(service.getPatientProgress(patientId)).extracting(PatientEducationProgressResponseDTO::getProgressPercentage)
+            .containsExactly(100);
+        assertThat(service.getInProgressResources(patientId)).isEmpty();
+        assertThat(service.getCompletedResources(patientId)).hasSize(1);
+        assertThat(service.countCompletedResources(patientId)).isEqualTo(1L);
+        assertThat(service.getPatientVisitDocumentation(patientId)).isEmpty();
+        assertThat(service.hasDiscussedCategory(patientId, EducationCategory.NUTRITION)).isFalse();
+        assertThat(service.getPatientQuestions(patientId)).isEmpty();
+        verify(recordReadScope, org.mockito.Mockito.times(7)).requirePatient(patientId);
+    }
+
+    @Test
+    void aPatientTheActingHospitalCannotOpenIsRefusedBeforeAnyRowIsRead() {
+        when(recordReadScope.requirePatient(patientId))
+            .thenThrow(new ResourceNotFoundException("patient.notFound", patientId));
+
+        assertThatThrownBy(() -> service.getPatientProgress(patientId)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.countCompletedResources(patientId)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.hasDiscussedCategory(patientId, EducationCategory.NUTRITION))
+            .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.getPatientQuestions(patientId)).isInstanceOf(ResourceNotFoundException.class);
+        org.mockito.Mockito.verifyNoInteractions(progressRepository, documentationRepository, questionRepository);
     }
 }

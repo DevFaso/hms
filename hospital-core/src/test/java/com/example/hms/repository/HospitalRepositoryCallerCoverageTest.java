@@ -125,6 +125,8 @@ class HospitalRepositoryCallerCoverageTest {
             ANY_TYPE + "the role/facility compatibility check is about providers (slice 1)"),
         entry("RecordAccessPolicyImpl.evaluate#findById", ANY_TYPE + "loads the acting facility to refuse a provider (AC-9)"),
         entry("RecordAccessPolicyImpl.actsAtProvider#findById", ANY_TYPE + "an empty readable set at a provider (AC-9)"),
+        entry("RecordAccessPolicyImpl.presumesTreatment#findById",
+            ANY_TYPE + "the hospital-level gates of evaluate, asked once for a list: a provider is refused (AC-9)"),
         entry("HospitalServiceImpl.deleteHospital#findByIdForUpdate", ANY_TYPE + "super-admin delete of a never-verified provider (slice 1)"),
         // Review of #1246: the edit loads the row under a lock, then keeps clinical hospitals only.
         entry("HospitalServiceImpl.updateHospital#findByIdForUpdate",
