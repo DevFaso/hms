@@ -36,11 +36,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  * row the caller already resolved (an id, a patient, a user, an order…). The built-in {@code count()} of a
  * repository whose entity carries a hospital, and is not under the repository tenant filter, is one too.
  *
- * <p>The rule: a method that calls one decides between a hospital and none in its own body (the
+ * <p>The rule: the call is the "no hospital" arm of a conditional on the hospital the caller acts at (the
  * {@code actingHospitalId == null ? all : ofThisHospital} shape every scoped summary uses, so the total of
- * all hospitals is the verified super-admin's global view only), or it is listed in {@link #PLATFORM_TOTALS}
- * with the reason the platform's total is right there. The list is exact: an entry that is fixed, renamed or
- * removed fails until the list follows.
+ * all hospitals is the verified super-admin's global view only), or its method is listed in
+ * {@link #PLATFORM_TOTALS} with the reason the platform's total is right there. A null check elsewhere in the
+ * method does not count: {@code if (hospitalId == null) throw …; return repository.countByStatus(x);} gives
+ * every hospital the platform's total. The list is exact: an entry that is fixed, renamed or removed fails
+ * until the list follows.
  *
  * <p>The behaviour is in {@code RecordReadScopePostgresIT} (two hospitals over HTTP) and in the services' own
  * tests.
@@ -65,8 +67,14 @@ class HospitalCountScopeGuardTest {
         "\\b(?:public|private|protected)\\s+(?:static\\s+|final\\s+)*[\\w<>\\[\\], .?]+\\s+(\\w+)\\s*\\(([^)]*)\\)[^{;=]*\\{");
     private static final Pattern CALL = Pattern.compile("\\b(\\w+)\\s*\\.\\s*(\\w+)\\(");
 
-    /** The caller decides between a hospital and none: the total of all hospitals is its global branch. */
-    static final Pattern HOSPITAL_OR_GLOBAL = Pattern.compile("\\b\\w*(?:[hH]ospital|[sS]cope)\\w*\\s*[!=]=\\s*null");
+    /** A conditional on a hospital or a scope: group 1 is its operator, and what follows is its first arm. */
+    static final Pattern HOSPITAL_CONDITIONAL =
+        Pattern.compile("\\b\\w*(?:[hH]ospital|[sS]cope)\\w*\\s*([!=])=\\s*null\\s*\\)?\\s*\\?");
+    /** An {@code if} on a hospital or a scope being absent, read up to the brace that opens its block. */
+    private static final Pattern IF_NO_HOSPITAL =
+        Pattern.compile("\\bif\\s*\\(\\s*\\w*(?:[hH]ospital|[sS]cope)\\w*\\s*==\\s*null\\s*\\)\\s*$");
+    /** The colon between the two arms of a conditional; a method reference ({@code ::}) is not one. */
+    private static final Pattern ARM_SEPARATOR = Pattern.compile("(?<!:):(?!:)");
 
     private static final String SUPER_ADMIN = "platform figures: the controller admits the super-admin only";
     private static final String WATCH = "a scheduled platform watch job: no caller, and no figure is returned to one";
@@ -77,6 +85,7 @@ class HospitalCountScopeGuardTest {
     static {
         for (String platform : List.of("PlatformAnalyticsServiceImpl.getAnalytics",
                 "PlatformAnalyticsServiceImpl.buildDepartmentUtilization",
+                "SuperAdminDashboardServiceImpl.getSummary",
                 "SuperAdminPlatformRegistryServiceImpl.getRegistrySummary",
                 "SuperAdminIntegrationMessageServiceImpl.search",
                 "SuperAdminAuditAggregationServiceImpl.fetchFrontendRows",
@@ -166,7 +175,37 @@ class HospitalCountScopeGuardTest {
         return false;
     }
 
-    /** The methods of one class that read an unbounded aggregate with no hospital-or-global branch. */
+    /**
+     * True when the call at {@code call} is the arm a conditional takes when there is no hospital: in the same
+     * statement, after {@code hospital == null ?} and before its colon, or after the colon of
+     * {@code hospital != null ? … :}; or directly in the block of {@code if (hospital == null) { … }}.
+     */
+    static boolean isTheNoHospitalArm(String body, int call) {
+        int depth = 0;
+        for (int i = call - 1; i >= 0; i--) {
+            char ch = body.charAt(i);
+            if (ch == '}') {
+                depth++;
+            } else if (ch == '{' && depth-- == 0) {
+                if (IF_NO_HOSPITAL.matcher(body.substring(0, i)).find()) {
+                    return true;
+                }
+                break;
+            }
+        }
+        int statement = Math.max(body.lastIndexOf(';', call), Math.max(body.lastIndexOf('{', call),
+            body.lastIndexOf('}', call))) + 1;
+        String before = body.substring(statement, call);
+        Matcher conditional = HOSPITAL_CONDITIONAL.matcher(before);
+        boolean noHospitalArm = false;
+        while (conditional.find()) {
+            boolean pastTheColon = ARM_SEPARATOR.matcher(before.substring(conditional.end())).find();
+            noHospitalArm = "=".equals(conditional.group(1)) != pastTheColon;
+        }
+        return noHospitalArm;
+    }
+
+    /** The methods of one class that read an unbounded aggregate outside the "no hospital" arm of a conditional. */
     static Map<String, String> platformTotals(String code, Set<String> unbounded) {
         Map<String, String> fields = new HashMap<>();
         Matcher field = REPOSITORY_FIELD.matcher(code);
@@ -181,13 +220,11 @@ class HospitalCountScopeGuardTest {
                 continue;
             }
             String body = code.substring(declared.end(), end);
-            if (HOSPITAL_OR_GLOBAL.matcher(body).find()) {
-                continue;
-            }
             Matcher call = CALL.matcher(body);
             while (call.find()) {
                 String aggregate = fields.get(call.group(1)) + "." + call.group(2);
-                if (fields.containsKey(call.group(1)) && unbounded.contains(aggregate)) {
+                if (fields.containsKey(call.group(1)) && unbounded.contains(aggregate)
+                        && !isTheNoHospitalArm(body, call.start())) {
                     found.put(declared.group(1), aggregate);
                 }
             }
@@ -219,7 +256,8 @@ class HospitalCountScopeGuardTest {
                 .forEach((method, aggregate) -> found.add(source.name() + "." + method));
         }
         assertThat(found).as("a count over every hospital's rows: count for the acting hospital, and keep the total "
-            + "for the global view (actingHospitalId == null ? all : ofThisHospital), or list the method in "
+            + "as the other arm of the same conditional (actingHospitalId == null ? all : ofThisHospital), or list "
+            + "the method in "
             + "PLATFORM_TOTALS with the reason; an entry of that list that no longer applies is removed"
             + SourceScan.MANDATE)
             .containsExactlyInAnyOrderElementsOf(PLATFORM_TOTALS.keySet());
@@ -253,6 +291,27 @@ class HospitalCountScopeGuardTest {
         assertThat(platformTotals(fields + "public Dto getSummary() { UUID actingHospitalId = acting(); "
             + "return new Dto(actingHospitalId == null ? things.countByStatus(OPEN) "
             + ": things.countByStatusAndHospital_Id(OPEN, actingHospitalId)); } }", unbounded)).isEmpty();
+        assertThat(platformTotals(fields + "public Dto getSummary() { UUID hospitalId = acting(); "
+            + "return new Dto((hospitalId != null)\n ? things.countByStatusAndHospital_Id(OPEN, hospitalId)\n"
+            + " : things.countByStatus(OPEN)); } }", unbounded)).isEmpty();
+        assertThat(platformTotals(fields + "public List<Object[]> breakdown() { Set<UUID> scope = scope(); "
+            + "List<Object[]> rows; if (scope == null) { rows = things.perStatus(); } else { rows = things.perStatusAt(scope); } "
+            + "return rows; } }", unbounded)).isEmpty();
+        // A null check elsewhere in the method bounds nothing: every hospital would read the total.
+        assertThat(platformTotals(fields + "public long open() { UUID hospitalId = acting(); "
+            + "if (hospitalId == null) { throw refused(); } return things.countByStatus(OPEN); } }", unbounded))
+            .containsOnlyKeys("open");
+        assertThat(platformTotals(fields + "public Dto getSummary() { UUID scope = acting(); "
+            + "long here = scope != null ? things.countByStatusAndHospital_Id(OPEN, scope) : 0; "
+            + "return new Dto(here, things.count()); } }", unbounded)).containsOnlyKeys("getSummary");
+        assertThat(platformTotals(fields + "public List<Object[]> breakdown() { Set<UUID> scope = scope(); "
+            + "if (scope == null) { log(); } else { return things.perStatus(); } return List.of(); } }", unbounded))
+            .containsOnlyKeys("breakdown");
+        // The total in the arm taken WITH a hospital is the defect itself.
+        assertThat(platformTotals(fields + "public long open() { UUID hospitalId = acting(); "
+            + "return hospitalId != null ? things.countByStatus(OPEN) : 0; } }", unbounded)).containsOnlyKeys("open");
+        assertThat(platformTotals(fields + "public long open() { UUID hospitalId = acting(); "
+            + "return hospitalId == null ? 0 : things.countByStatus(OPEN); } }", unbounded)).containsOnlyKeys("open");
         // A count that names the hospital, or a row the caller resolved, is not a platform total.
         assertThat(platformTotals(fields + "public long here(UUID h) { return things.countByStatusAndHospital_Id(OPEN, h); } "
             + "public long ofPatient(UUID p) { return things.countByPatient_Id(p); } }", unbounded)).isEmpty();

@@ -492,6 +492,21 @@ class ObgynReferralServiceImplTest {
         verify(referralRepository, never()).countByStatus(any());
     }
 
+    /** Somebody who works at several hospitals and selected none is refused: no total stands in for a choice. */
+    @Test void getStatusSummary_noHospitalSelected_refused() {
+        HospitalContextHolder.setContext(HospitalContext.builder()
+            .principalUserId(userId)
+            .permittedHospitalIds(Set.of(hospitalId, UUID.randomUUID()))
+            .superAdmin(false)
+            .build());
+
+        assertThatThrownBy(() -> service.getStatusSummary())
+            .isInstanceOfSatisfying(BusinessException.class, refused -> assertThat(refused.getMessageKey())
+                .isEqualTo(com.example.hms.utility.RoleValidator.HOSPITAL_CONTEXT_REQUIRED));
+        verify(referralRepository, never()).countByStatus(any());
+        verify(referralRepository, never()).countByStatusAndHospital_Id(any(), any());
+    }
+
     /** The verified super-admin's global view keeps the platform's totals. */
     @Test void getStatusSummary_superAdminGlobalView_countsEveryHospital() {
         HospitalContextHolder.setContext(HospitalContext.builder()
