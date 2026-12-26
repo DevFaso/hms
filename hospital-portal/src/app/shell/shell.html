@@ -240,7 +240,7 @@
   <!-- QA D1153: the page behind the open phone drawer is out of reach (Tab, clicks, readers). -->
   <div class="main-area" [attr.inert]="phoneDrawerOpen() ? '' : null">
     <!-- Header -->
-    <header class="topbar" role="banner">
+    <header class="topbar" role="banner" [class.topbar--hospital]="topbarHospitalName()">
       <div class="topbar-left">
         <button
           class="mobile-toggle"
@@ -251,6 +251,16 @@
         </button>
         <h2 class="page-title">{{ 'SHELL.PAGE_TITLE' | translate }}</h2>
       </div>
+
+      @if (topbarHospitalName(); as hospitalName) {
+        <!-- QA r119 (L-3): whoever works at several hospitals sees, on every page, which one
+             this session acts at. A phone gives it a row of its own. -->
+        <p class="topbar-hospital" data-testid="shell-topbar-hospital" [title]="hospitalName">
+          <span class="material-symbols-outlined" aria-hidden="true">local_hospital</span>
+          <span class="sr-only">{{ 'SHELL.ACTIVE_HOSPITAL' | translate }}&nbsp;</span>
+          <span class="topbar-hospital__name">{{ hospitalName }}</span>
+        </p>
+      }
 
       <div class="topbar-right">
         <!--
@@ -496,7 +506,7 @@
                   (click)="chooseHospital(hospital.id)"
                 >
                   <span class="material-symbols-outlined" aria-hidden="true">local_hospital</span>
-                  {{ hospital.name }}
+                  <span class="pm-item__label">{{ hospital.name }}</span>
                 </button>
               </li>
             }

@@ -11480,6 +11480,7 @@
     "SECURITY_TITLE": "Seguridad e inicio de sesión"
   },
   "SHELL": {
+    "ACTIVE_HOSPITAL": "Establecimiento en uso:",
     "AVATAR_ALT": "Avatar",
     "DRAG_REORDER": "Arrastrar para reordenar",
     "MAIN_CONTENT_ARIA": "Contenido principal",

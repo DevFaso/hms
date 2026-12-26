@@ -11480,6 +11480,7 @@
     "SECURITY_TITLE": "Sécurité et connexion"
   },
   "SHELL": {
+    "ACTIVE_HOSPITAL": "Établissement en cours :",
     "AVATAR_ALT": "Avatar",
     "DRAG_REORDER": "Glisser pour réorganiser",
     "MAIN_CONTENT_ARIA": "Contenu principal",
