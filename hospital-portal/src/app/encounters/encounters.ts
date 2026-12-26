@@ -85,6 +85,7 @@ import { SensitivityCategory, SensitivityTag } from '../shared/sensitivity/sensi
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { isRecordAbsent } from '../shared/load-failure';
 @Component({
   selector: 'app-encounters',
   standalone: true,
@@ -496,7 +497,13 @@ export class EncountersComponent implements OnInit {
     if (deepLinkId) {
       this.encounterService.getById(deepLinkId).subscribe({
         next: (enc) => this.selectEncounter(enc),
-        error: () => this.toast.error(this.translate.instant('ENCOUNTERS.NOT_FOUND')),
+        // QA r121 S-1: "not found" only on the server's 404; any other failure is a failed read.
+        error: (err: unknown) =>
+          this.toast.error(
+            this.translate.instant(
+              isRecordAbsent(err) ? 'ENCOUNTERS.NOT_FOUND' : 'COMMON.RECORD_LOAD_FAILED',
+            ),
+          ),
       });
     }
 

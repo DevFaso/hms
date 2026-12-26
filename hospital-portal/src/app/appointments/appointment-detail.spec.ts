@@ -129,6 +129,58 @@ describe('AppointmentDetailComponent', () => {
     expect(component.appointment()?.id).toBe('appt-1');
   });
 
+  it('QA r121 S-1: an appointment that failed to load is not « not found »: the page stays and offers to retry', () => {
+    const navigate = spyOn(router, 'navigate');
+    for (const status of [0, 500, 503]) {
+      mockToastService.error.calls.reset();
+      mockAppointmentService.getById.and.returnValue(throwError(() => ({ status })));
+      component.loadAppointment('appt-1');
+      fixture.detectChanges();
+      expect(component.loadFailed()).withContext(`${status}`).toBeTrue();
+      expect(mockToastService.error).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+    }
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="record-load-failed"]')?.textContent).toContain(
+      'COMMON.RECORD_LOAD_FAILED',
+    );
+    mockAppointmentService.getById.calls.reset();
+    mockAppointmentService.getById.and.returnValue(of(mockAppointment));
+    (el.querySelector('[data-testid="record-load-failed"] button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(mockAppointmentService.getById).toHaveBeenCalledOnceWith('appt-1');
+    expect(component.loadFailed()).toBeFalse();
+    expect(el.querySelector('[data-testid="record-load-failed"]')).toBeNull();
+  });
+
+  it('QA r121 S-1: a refresh that fails after a check-in does not leave the old status and its actions on screen', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain(mockAppointment.patientName);
+    mockAppointmentService.getById.and.returnValue(throwError(() => ({ status: 503 })));
+
+    component.onCheckedIn();
+    fixture.detectChanges();
+
+    expect(component.appointment()).toBeNull();
+    expect(el.textContent).not.toContain(mockAppointment.patientName);
+    expect(el.querySelector('[data-testid="record-load-failed"]')).not.toBeNull();
+    mockAppointmentService.getById.and.returnValue(of(mockAppointment));
+    component.retryLoad();
+    fixture.detectChanges();
+    expect(el.textContent).toContain(mockAppointment.patientName);
+  });
+
+  it('QA r121 S-1: only the 404 says « not found » and returns to the list', () => {
+    const navigate = spyOn(router, 'navigate');
+    mockToastService.error.calls.reset();
+    mockAppointmentService.getById.and.returnValue(throwError(() => ({ status: 404 })));
+    component.loadAppointment('appt-1');
+    expect(component.loadFailed()).toBeFalse();
+    expect(mockToastService.error).toHaveBeenCalledWith('APPOINTMENTS.NOT_FOUND');
+    expect(navigate).toHaveBeenCalledWith(['/appointments']);
+    mockAppointmentService.getById.and.returnValue(of(mockAppointment));
+  });
+
   it('links the appointment patient to their record with the owning hospital', () => {
     const link = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>(
       '[data-testid="appointment-patient-link"]',
