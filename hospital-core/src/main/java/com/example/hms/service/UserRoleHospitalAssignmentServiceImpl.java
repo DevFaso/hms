@@ -396,26 +396,30 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         facilityAssignmentGuard.requireCompatible(roleCode, hospital);
         FacilityAssignmentGuard.requireOpenForAssignment(hospital);
         facilityAssignmentGuard.requireSingleFacilityKind(user, roleCode, hospital, null);
-        checkExistingAssignment(user, role, hospital, locale);
+        // One row per person, hospital and role: the one deactivated here earlier is taken up again.
+        UserRoleHospitalAssignment assignment = assignmentRepository
+            .findByUserIdAndHospitalIdAndRoleId(userId, hospitalId, roleId)
+            .filter(row -> Boolean.FALSE.equals(row.getActive()))
+            .orElse(null);
+        if (assignment == null) {
+            checkExistingAssignment(user, role, hospital, locale);
+            assignment = UserRoleHospitalAssignment.builder().user(user).hospital(hospital).role(role).build();
+            assignment.setAssignmentCode(generateAssignCode(user, hospital));
+        }
 
         LocalDateTime now = LocalDateTime.now();
-        UserRoleHospitalAssignment assignment = UserRoleHospitalAssignment.builder()
-            .user(user)
-            .hospital(hospital)
-            .role(role)
-            .startDate(LocalDate.now())
-            .active(true)
-            .build();
-        assignment.setAssignmentCode(generateAssignCode(user, hospital));
+        assignment.setStartDate(LocalDate.now());
+        assignment.setActive(true);
         // No code: the person accepted from their own signed-in account, which is what a confirmed code proves.
         assignment.setConfirmationCode(null);
         assignment.setConfirmationVerifiedAt(now);
         assignment.setRegisteredBy(invitedByUserId == null ? null : userRepository.findById(invitedByUserId).orElse(null));
         UserRoleHospitalAssignment saved = assignmentRepository.save(assignment);
+        resolveActivationDeliveries(saved.getId(), ActivationDeliveryState.RESOLUTION_ACTIVATED);
         syncLegacyRole(user, role);
         // After the commit: the audit's own transaction cannot see the row before, and would file it at no hospital.
         com.example.hms.utility.TransactionCallbacks.afterCommit(() -> recordAssignmentConfirmationAudit(saved, user));
-        log.info("✅ Assignment '{}' created from an accepted staff invitation (role '{}', hospital {})",
+        log.info("✅ Assignment '{}' granted from an accepted staff invitation (role '{}', hospital {})",
             saved.getId(), roleCode, hospital.getId());
         return saved.getId();
     }
@@ -659,10 +663,16 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         User newRegistrar = reinvite ? requireCallerAccount() : null;
         boolean wasActive = Boolean.TRUE.equals(target.getActive());
 
+        boolean samePersonAndHospital = target.getUser() != null && newUser.getId().equals(target.getUser().getId())
+            && !hasDifferentHospital(target.getHospital(), newHospital);
         mapper.updateEntity(target, dto, newHospital, newRole);
         target.setUser(newUser);
         if (reinvite) {
             restartInvitation(target, newUser, newHospital, newRegistrar);
+        }
+        if (!samePersonAndHospital) {
+            // Accepted by somebody else, or at another hospital: it says nothing about this one.
+            target.setPreviouslyVerifiedAt(null);
         }
 
         if (Boolean.TRUE.equals(target.getActive())) {
@@ -1472,6 +1482,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         // Rule 1c: a fresh code is how a switched-off row comes back on, so
         // nobody sends one to their own account.
         requireNotSelfGrant(target.getUser());
+        // As for a re-invite (restartInvitation): whoever issues the code is the one who may read it and hand it over.
+        target.setRegisteredBy(requireCallerAccount());
         return toCallerView(reissueCode(target, resendNotifications));
     }
 

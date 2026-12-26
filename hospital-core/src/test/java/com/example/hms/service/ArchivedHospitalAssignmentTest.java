@@ -277,6 +277,25 @@ class ArchivedHospitalAssignmentTest {
     }
 
     @Test
+    @DisplayName("accepting a staff invitation to a hospital archived since does not switch the deactivated row back on")
+    void acceptedInvitationIsRefused() {
+        UserRoleHospitalAssignment retired = row(nurse, archived, false);
+        org.mockito.Mockito.lenient().when(assignmentRepository.findByUserIdAndHospitalIdAndRoleId(assignee.getId(),
+            archived.getId(), nurse.getId())).thenReturn(Optional.of(retired));
+        when(userRepository.findById(assignee.getId())).thenReturn(Optional.of(assignee));
+        when(roleRepository.findById(nurse.getId())).thenReturn(Optional.of(nurse));
+        when(hospitalRepository.findById(archived.getId())).thenReturn(Optional.of(archived));
+
+        UUID userId = assignee.getId();
+        UUID roleId = nurse.getId();
+        UUID hospitalId = archived.getId();
+        assertThatThrownBy(() -> service.grantAcceptedStaffInvitation(userId, roleId, hospitalId, callerId))
+            .isInstanceOf(ConflictException.class);
+        assertThat(retired.getActive()).isFalse();
+        verify(assignmentRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("PUT that switches a row on at an archived hospital is refused")
     void updateThatActivatesIsRefused() {
         UserRoleHospitalAssignment existing = row(nurse, archived, false);

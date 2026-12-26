@@ -206,6 +206,18 @@ describe('AdminAssignmentsComponent — QA r117: the invitation outcome shown is
     expect(said('info').join(' ')).toContain('Remettez le code en main propre');
   });
 
+  it('« Régénérer » without sending says where the code is read, to be handed over', () => {
+    const { component } = render([row()]);
+    service.regenerateCode.and.returnValue(of(row({ activationDelivery: undefined })));
+    component.selected.set(row());
+    component.regenResend.set(false);
+
+    component.submitRegen();
+
+    expect(service.regenerateCode).toHaveBeenCalledWith(row().id, false);
+    expect(said('info').join(' ')).toContain('Remettez le code en main propre');
+  });
+
   it('L3: a row whose holder the server keeps hidden says so, not a bare dash', () => {
     const { fixture } = render([row({ userName: undefined, userEmail: undefined })]);
     const root = fixture.nativeElement as HTMLElement;

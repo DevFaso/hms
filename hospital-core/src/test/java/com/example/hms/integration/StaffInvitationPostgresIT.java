@@ -349,6 +349,68 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
         }
     }
 
+    // ── a role that was deactivated here ─────────────────────────────────
+
+    /** They accepted, worked at B, and B's admin deactivated their role there; that role. */
+    private UUID deactivatedAtB() throws Exception {
+        ok(doctorOfA, accept(invited()));
+        UUID role = jdbc.queryForObject("SELECT id FROM security.user_role_hospital_assignment WHERE user_id = ? "
+            + "AND hospital_id = ?", UUID.class, doctorOfA.user().getId(), hospitalB.getId());
+        ok(adminOfB, body(patch("/assignments/{id}/deactivate", role), "{}"));
+        assertThat(activeRolesAtB()).isZero();
+        return role;
+    }
+
+    @Test
+    @DisplayName("somebody whose role was deactivated is invited again: they receive it, and accepting gives that role back")
+    void invitedAgainAfterADeactivation() throws Exception {
+        UUID role = deactivatedAtB();
+
+        ok(adminOfB, invitationTo(doctorOfA.user().getUsername()));
+
+        List<String> received = JsonPath.read(ok(doctorOfA, get("/me/staff-invitations")), "$[*].id");
+        assertThat(received).as("the invitation reached them").hasSize(1);
+        ok(doctorOfA, accept(UUID.fromString(received.get(0))));
+        assertThat(jdbc.queryForList("SELECT id FROM security.user_role_hospital_assignment WHERE user_id = ? "
+            + "AND hospital_id = ? AND is_active AND confirmation_verified_at IS NOT NULL AND confirmation_code IS NULL",
+            UUID.class, doctorOfA.user().getId(), hospitalB.getId())).as("the same row, once").containsExactly(role);
+        assertThat(recordAtB()).containsEntry("active", true).containsEntry("job_title", "DOCTOR");
+        leadsAVisitAndPrescribesAtB((UUID) recordAtB().get("id"));
+    }
+
+    @Test
+    @DisplayName("a new code issued without sending it is read by the admin who issued it, can be sent, and brings the person back")
+    void aCodeNotSentIsNotLost() throws Exception {
+        UUID role = deactivatedAtB();
+        // Registered by somebody else: the code is read by whoever issued it.
+        jdbc.update("UPDATE security.user_role_hospital_assignment SET registered_by_user_id = ? WHERE id = ?",
+            atA.get(StaffRole.ADMIN).user().getId(), role);
+
+        String issued = ok(adminOfB, post("/assignments/{id}/regenerate-code", role).param("resendNotifications", "false"));
+
+        assertThat(JsonPath.<List<String>>read(issued, "$.availableActions"))
+            .contains("REVEAL_CODE", "RESEND_ACTIVATION", "REGENERATE_CODE");
+        String code = JsonPath.read(ok(adminOfB, post("/assignments/{id}/activation-code", role)), "$.confirmationCode");
+        assertThat(code).isNotBlank();
+        assertThat(JsonPath.<List<String>>read(ok(adminOfB, body(post("/assignments/term-search"),
+            "{\"search\":\"" + doctorOfA.user().getUsername() + "\"}")),
+            "$.content[*].id")).as("found by the person's name in the list").contains(role.toString());
+        ok(adminOfB, body(post("/assignments/{id}/confirm", role), "{\"confirmationCode\":\"" + code + "\"}"));
+        assertThat(activeRolesAtB()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("somebody left waiting for a code nobody gave them is invited, and answers from their own account")
+    void anInvitationReplacesACodeThatWaits() throws Exception {
+        UUID role = deactivatedAtB();
+        ok(adminOfB, post("/assignments/{id}/regenerate-code", role).param("resendNotifications", "false"));
+
+        ok(doctorOfA, accept(invited()));
+
+        assertThat(jdbc.queryForMap("SELECT is_active, confirmation_code FROM security.user_role_hospital_assignment "
+            + "WHERE id = ?", role)).containsEntry("is_active", true).containsEntry("confirmation_code", null);
+    }
+
     @Test
     @DisplayName("somebody back in the same profession keeps the licence and the specialization recorded there")
     void theSameProfessionKeepsItsLicence() throws Exception {

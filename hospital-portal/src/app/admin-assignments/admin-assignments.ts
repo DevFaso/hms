@@ -686,6 +686,10 @@ export class AdminAssignmentsComponent implements OnInit {
       (r) => (r.purpose ?? 'ACTIVATION') === 'ACTIVATION' && r.outcome === 'UNKNOWN',
     );
     if (sent || unconfirmed) return;
+    this.sayWhereTheCodeIs(row);
+  }
+
+  private sayWhereTheCodeIs(row: AssignmentResponse): void {
     // Only the person who created the assignment can show its code: anyone else is told who.
     this.toast.info(
       this.isRegistrar(row)
@@ -700,11 +704,14 @@ export class AdminAssignmentsComponent implements OnInit {
     const row = this.selected();
     if (!row) return;
     this.saving.set(true);
-    this.service.regenerateCode(row.id, this.regenResend()).subscribe({
+    const send = this.regenResend();
+    this.service.regenerateCode(row.id, send).subscribe({
       next: (updated) => {
         this.saving.set(false);
         this.toast.success(this.translate.instant('ASSIGN_ADMIN.REGENERATED'));
         this.reportInvitation(updated);
+        // Not sent on request: say where the person who issued the code reads it.
+        if (!send) this.sayWhereTheCodeIs(updated);
         this.patchRow(updated);
         // R112-K3-02: the new code went out after the answer was written; re-read the row so its
         // last delivery outcome is the one of this send.
