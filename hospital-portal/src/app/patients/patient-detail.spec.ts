@@ -411,6 +411,48 @@ describe('PatientDetailComponent', () => {
       expect(el.textContent).toContain(mockPatient.lastName);
     });
 
+    it('review of #1857: loaded, then a failed refresh, then a retry answered 404: the earlier chart stays hidden', () => {
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.textContent).toContain(mockPatient.lastName);
+      patientServiceSpy.getById.and.returnValue(
+        throwError(() => new HttpErrorResponse({ status: 503 })),
+      );
+      component.loadPatient('p1');
+      fixture.detectChanges();
+      patientServiceSpy.getById.and.returnValue(
+        throwError(() => new HttpErrorResponse({ status: 404 })),
+      );
+
+      (el.querySelector('[data-testid="chart-load-retry"]') as HTMLButtonElement).click();
+      fixture.detectChanges();
+
+      expect(component.unavailable()).toBeTrue();
+      expect(el.querySelector('[data-testid="chart-unavailable"]')).not.toBeNull();
+      expect(el.querySelector('[data-testid="chart-load-failed"]')).toBeNull();
+      expect(el.textContent).not.toContain(mockPatient.lastName);
+    });
+
+    it('review of #1857: a refusal that carries the server reason shows it, not "check the connection"', () => {
+      patientServiceSpy.getById.and.returnValue(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 400,
+              error: { message: 'Choisissez un hôpital pour ouvrir ce dossier.' },
+            }),
+        ),
+      );
+
+      fixture.detectChanges();
+
+      const reason = (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="chart-load-failed-reason"]',
+      );
+      expect(reason?.textContent).toContain('Choisissez un hôpital pour ouvrir ce dossier.');
+      expect(reason?.textContent).not.toContain('PATIENTS.CHART_LOAD_FAILED_BODY');
+    });
+
     it('only the 404 is "not available at this hospital", with no retry state', () => {
       patientServiceSpy.getById.and.returnValue(
         throwError(() => new HttpErrorResponse({ status: 404, statusText: 'Not Found' })),

@@ -467,6 +467,8 @@ export class PatientDetailComponent implements OnInit {
    * try again. Only the server's 404 means "not at this hospital" ({@link unavailable}).
    */
   readonly loadFailed = signal(false);
+  /** The server's own reason when it refused the read (a 4xx with a message); else the general text. */
+  readonly loadFailureReason = signal<string | null>(null);
 
   /** The urgent dispute of a recorded death: a doctor here; the server asks the role at this hospital. */
   showDeathDispute = signal(false);
@@ -485,6 +487,7 @@ export class PatientDetailComponent implements OnInit {
     this.restricted.set(false);
     this.unavailable.set(false);
     this.loadFailed.set(false);
+    this.loadFailureReason.set(null);
     const hospitalId = this.scopedHospitalId() ?? undefined;
     const scopeRevision = this.roleContext.scopeRevision;
     this.patientService.getById(id, hospitalId).subscribe({
@@ -531,6 +534,7 @@ export class PatientDetailComponent implements OnInit {
           this.unavailable.set(true);
           return;
         }
+        this.loadFailureReason.set(refusalReason(err));
         this.loadFailed.set(true);
       },
     });

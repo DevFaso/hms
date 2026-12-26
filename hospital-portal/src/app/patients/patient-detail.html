@@ -23,7 +23,9 @@
     <section class="restricted-state" data-testid="chart-load-failed" role="alert">
       <span class="material-symbols-outlined" aria-hidden="true">cloud_off</span>
       <h2>{{ 'PATIENTS.CHART_LOAD_FAILED_TITLE' | translate }}</h2>
-      <p>{{ 'PATIENTS.CHART_LOAD_FAILED_BODY' | translate }}</p>
+      <p data-testid="chart-load-failed-reason">
+        {{ loadFailureReason() ?? ('PATIENTS.CHART_LOAD_FAILED_BODY' | translate) }}
+      </p>
       <button
         type="button"
         class="btn-secondary"
@@ -48,7 +50,7 @@
     </section>
   }
 
-  @if (!loading() && !restricted() && !loadFailed() && patient(); as p) {
+  @if (!loading() && !restricted() && !loadFailed() && !unavailable() && patient(); as p) {
     <!-- Header -->
     <div class="detail-header">
       <app-patient-photo
