@@ -2,11 +2,11 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { LabTestConfigComponent } from './lab-test-config';
 import { RoleContextService } from '../../core/role-context.service';
 import { roleContextStub } from '../../testing/role-context.stub';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA D2730 (review): a test's sensitive category could be set through the API
@@ -34,7 +34,7 @@ describe('LabTestConfigComponent - the sensitive category of a test (QA D2730)',
 
   function setup(roles: string[], content: Record<string, unknown>[]): void {
     TestBed.configureTestingModule({
-      imports: [LabTestConfigComponent, TranslateModule.forRoot()],
+      imports: [LabTestConfigComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

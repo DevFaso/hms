@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { MaternityStayComponent, MaternityStayKind } from './maternity-stay.component';
 import { AdmissionResponse, AdmissionService } from '../services/admission.service';
@@ -16,6 +16,7 @@ import {
   expectFieldsMarked,
   fieldErrorsResponse,
 } from '../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /** QA D2594 (r65): a woman in labour and her newborn get a stay and a bed from the labour screen. */
 describe('MaternityStayComponent (QA D2594)', () => {
@@ -28,7 +29,7 @@ describe('MaternityStayComponent (QA D2594)', () => {
 
   function render(kind: MaternityStayKind = 'LABOR_DELIVERY') {
     TestBed.configureTestingModule({
-      imports: [MaternityStayComponent, TranslateModule.forRoot()],
+      imports: [MaternityStayComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: AdmissionService, useValue: admissions },
@@ -271,7 +272,7 @@ describe('MaternityStayComponent (QA D2594)', () => {
       of([{ id: 'old', admissionDateTime: '2026-11-21T08:00:00' } as unknown as AdmissionResponse]),
     );
     TestBed.configureTestingModule({
-      imports: [MaternityStayComponent, TranslateModule.forRoot()],
+      imports: [MaternityStayComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: AdmissionService, useValue: admissions },

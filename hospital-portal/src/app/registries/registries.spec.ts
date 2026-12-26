@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { RegistriesComponent } from './registries';
@@ -18,6 +18,7 @@ import { ToastService } from '../core/toast.service';
 import en from '../../assets/i18n/en.json';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function enrollment(overrides: Partial<ProgramEnrollment> = {}): ProgramEnrollment {
   return {
@@ -81,7 +82,7 @@ describe('RegistriesComponent', () => {
     scope = roleContextStub({ superAdmin: false, hospitalId: 'h1', roles: ['ROLE_DOCTOR'] });
 
     await TestBed.configureTestingModule({
-      imports: [RegistriesComponent, TranslateModule.forRoot()],
+      imports: [RegistriesComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

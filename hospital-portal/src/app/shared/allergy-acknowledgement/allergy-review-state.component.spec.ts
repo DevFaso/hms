@@ -2,11 +2,12 @@ import en from '../../../assets/i18n/en.json';
 import fr from '../../../assets/i18n/fr.json';
 import es from '../../../assets/i18n/es.json';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { AllergyHold, AllergyReviewState, allergyHoldRefusal } from './allergy-acknowledgement';
 import { AllergyHoldDialogComponent } from './allergy-hold-dialog.component';
 import { AllergyReviewStateComponent } from './allergy-review-state.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA D1584 / D1585: the review state beside a gate's allergy card, and the hold dialog's title, follow
@@ -27,7 +28,7 @@ describe('AllergyReviewStateComponent (QA D1584)', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [AllergyReviewStateComponent, TranslateModule.forRoot()],
+      imports: [AllergyReviewStateComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
     fixture = TestBed.createComponent(AllergyReviewStateComponent);
   });
@@ -138,7 +139,7 @@ describe('AllergyHoldDialogComponent title (QA D1585)', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [AllergyHoldDialogComponent, TranslateModule.forRoot()],
+      imports: [AllergyHoldDialogComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
     fixture = TestBed.createComponent(AllergyHoldDialogComponent);
   });

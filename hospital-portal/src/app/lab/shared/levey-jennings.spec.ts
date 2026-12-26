@@ -1,9 +1,9 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { LabQcEvent } from '../../services/lab.service';
 import { buildLeveyJenningsGroups, LjGroup } from './levey-jennings';
 import { LeveyJenningsChartComponent } from './levey-jennings-chart.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function run(measuredValue: number, recordedAt: string, target = true): LabQcEvent {
   return {
@@ -126,7 +126,7 @@ class HostComponent {
 
 describe('LeveyJenningsChartComponent (r96 QC3)', () => {
   it('draws a full-width plot with the legend and the axis labels outside it', () => {
-    TestBed.configureTestingModule({ imports: [HostComponent, TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [HostComponent, TranslateTestingModule.forRoot()] });
     const fixture = TestBed.createComponent(HostComponent);
     fixture.componentInstance.group = buildLeveyJenningsGroups([
       run(4.02, '2026-11-27T05:52:00'),

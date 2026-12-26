@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { ConfirmDialogComponent } from '../confirm-dialog/confirm-dialog.component';
 import { ReasonDialogComponent } from '../reason-dialog/reason-dialog.component';
@@ -9,6 +9,7 @@ import { DialogA11yDirective } from './dialog-a11y.directive';
 import { DialogFocusDirective } from './dialog-focus.directive';
 import { ModalDialogDirective } from './modal-dialog.directive';
 import { openLayerCount } from './overlay-stack';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA D1209 / D1201 (round 23): every shape of "a dialog opened from inside a
@@ -21,7 +22,7 @@ import { openLayerCount } from './overlay-stack';
 @Component({
   standalone: true,
   imports: [
-    TranslateModule,
+    TranslatePipe,
     ModalDialogDirective,
     DialogA11yDirective,
     DialogFocusDirective,
@@ -136,7 +137,7 @@ describe('overlay stack: a dialog opened from inside a dialog (QA D1209)', () =>
   let host: HTMLElement;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [HostComponent, TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [HostComponent, TranslateTestingModule.forRoot()] });
     fixture = TestBed.createComponent(HostComponent);
     fixture.detectChanges();
     host = fixture.nativeElement as HTMLElement;

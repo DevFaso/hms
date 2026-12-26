@@ -5,7 +5,7 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { signal } from '@angular/core';
 import {
   LabResultsComponent,
@@ -18,6 +18,7 @@ import { LabOrderResponse, LabResultResponse } from '../../services/lab.service'
 import { RoleContextService } from '../../core/role-context.service';
 import { expandRoleEquivalents } from '../../core/role-equivalence';
 import { enterDateTime } from '../../testing/date-time-entry';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function mockResult(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -184,7 +185,7 @@ describe('LabResultsComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [LabResultsComponent, TranslateModule.forRoot()],
+      imports: [LabResultsComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])],
     });
 
@@ -1434,7 +1435,7 @@ describe('LabResultsComponent', () => {
 describe('LabResultsComponent — read-back role gate', () => {
   function createWithRoles(activeRoles: string[]): LabResultsComponent {
     TestBed.configureTestingModule({
-      imports: [LabResultsComponent, TranslateModule.forRoot()],
+      imports: [LabResultsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -1505,7 +1506,7 @@ describe('LabResultsComponent — read-back role gate', () => {
     // control there would withhold it from the one role that always has it.
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
-      imports: [LabResultsComponent, TranslateModule.forRoot()],
+      imports: [LabResultsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -1636,7 +1637,7 @@ describe('LabResultsComponent — QA lab-results defects', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [LabResultsComponent, TranslateModule.forRoot()],
+      imports: [LabResultsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -1721,7 +1722,7 @@ describe('LabResultsComponent — QA lab-results defects', () => {
       `#lr-orderId option[value="${order.id}"]`,
     );
     expect(option).not.toBeNull();
-    // TranslateModule.forRoot() echoes the key; the label is built from the key
+    // TranslateTestingModule.forRoot() echoes the key; the label is built from the key
     // and its params, so assert the key is used, not the raw UUID alone.
     expect(option?.textContent).toContain('LAB_RESULTS.ORDER_OPTION');
     expect(option?.textContent).not.toContain(order.labOrderCode);
@@ -1798,7 +1799,7 @@ describe('LabResultsComponent — rendered delete gate and order picker', () => 
 
   function setup(activeRoles: string[]): void {
     TestBed.configureTestingModule({
-      imports: [LabResultsComponent, TranslateModule.forRoot()],
+      imports: [LabResultsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -2330,7 +2331,7 @@ describe('LabResultsComponent — deep link to one result', () => {
 
   function create(query: Record<string, string>): void {
     TestBed.configureTestingModule({
-      imports: [LabResultsComponent, TranslateModule.forRoot()],
+      imports: [LabResultsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

@@ -1,6 +1,6 @@
 import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject } from 'rxjs';
 
 import { StaffListComponent, joinReasons } from './staff-list';
@@ -11,6 +11,7 @@ import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { PermissionService } from '../core/permission.service';
 import { AuthService } from '../auth/auth.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const authStub = { getUserProfile: () => ({ id: 'me' }), getUserId: () => 'me' };
 
@@ -195,7 +196,7 @@ describe('StaffListComponent — no deactivate on your own card (QA D916)', () =
       ] as StaffResponse[]),
     );
     TestBed.configureTestingModule({
-      imports: [StaffListComponent, TranslateModule.forRoot()],
+      imports: [StaffListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: StaffService, useValue: staffService },
@@ -272,7 +273,7 @@ describe('D4021: staff deactivation is visible and reactivation follows the assi
     });
     const toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
     TestBed.configureTestingModule({
-      imports: [StaffListComponent, TranslateModule.forRoot()],
+      imports: [StaffListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: StaffService, useValue: staff },
@@ -324,7 +325,7 @@ describe('review of #1732: the deactivation preview shows the member whose dialo
     staff.list.and.returnValue(of([]));
     staff.deactivationImpact.and.callFake((id: string) => answers[id].asObservable());
     TestBed.configureTestingModule({
-      imports: [StaffListComponent, TranslateModule.forRoot()],
+      imports: [StaffListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: StaffService, useValue: staff },
@@ -381,7 +382,7 @@ describe('QA R107-07: staff row actions follow the server', () => {
       ] as Partial<StaffResponse>[] as StaffResponse[]),
     );
     TestBed.configureTestingModule({
-      imports: [StaffListComponent, TranslateModule.forRoot()],
+      imports: [StaffListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: StaffService, useValue: staff },
@@ -407,7 +408,7 @@ describe('r96: the staff directory prints the role once', () => {
     const staff = jasmine.createSpyObj<StaffService>('StaffService', ['list']);
     staff.list.and.returnValue(of(members as StaffResponse[]));
     TestBed.configureTestingModule({
-      imports: [StaffListComponent, TranslateModule.forRoot()],
+      imports: [StaffListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: StaffService, useValue: staff },

@@ -36,7 +36,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { PermissionService } from '../core/permission.service';
 import { AuthService } from '../auth/auth.service';
 import { PluralPipe } from '../shared/i18n/plural';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 import { localDateString } from '../shared/date-utils';
@@ -82,7 +82,7 @@ function canonicalJobTitle(title: string | null | undefined): string {
     RouterLink,
     SubmitGuardDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     PluralPipe,
     EnumLabelPipe,
     RoleLabelPipe,

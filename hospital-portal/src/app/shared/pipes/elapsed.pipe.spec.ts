@@ -1,13 +1,14 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { ElapsedPipe } from './elapsed.pipe';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('ElapsedPipe (QA D1479)', () => {
   let pipe: ElapsedPipe;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', {
       ELAPSED: {

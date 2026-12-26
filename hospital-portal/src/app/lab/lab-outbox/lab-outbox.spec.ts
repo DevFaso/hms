@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { expectKeyboardModal } from '../../testing/modal-dialog-keyboard';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 import { resetStoredLangForTests, currentLocale } from '../../shared/i18n/app-locale';
 
@@ -15,6 +14,7 @@ import { AuthService } from '../../auth/auth.service';
 import { ToastService } from '../../core/toast.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { roleContextStub } from '../../testing/role-context.stub';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * The instrument outbox monitor (P2 #17).
@@ -80,7 +80,7 @@ describe('LabOutboxComponent', () => {
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info']);
 
     TestBed.configureTestingModule({
-      imports: [LabOutboxComponent, TranslateModule.forRoot()],
+      imports: [LabOutboxComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: InstrumentOutboxService, useValue: outboxService },
         { provide: AuthService, useValue: auth },

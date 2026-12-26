@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, ViewChild } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormsModule, NgModel } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { DateTimeFieldComponent } from './date-time-field.component';
 import { clearRefusedDates, invalidDateInputs, refuseInvalidDates } from './date-submit-guard';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 @Component({
   standalone: true,
@@ -47,7 +48,7 @@ describe('DateTimeFieldComponent (QA R101-06)', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [HostComponent, TranslateModule.forRoot()],
+      imports: [HostComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
     fixture = TestBed.createComponent(HostComponent);
     fixture.detectChanges();

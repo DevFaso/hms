@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { ToastService } from '../../core/toast.service';
 import { refusalReason } from '../../shared/refusal-reason';
@@ -33,7 +33,7 @@ export const PLATFORM_REQUEST_MESSAGE_MAX = 2000;
 @Component({
   selector: 'app-platform-request',
   standalone: true,
-  imports: [FormsModule, TranslateModule, SentPlatformRequestsComponent],
+  imports: [FormsModule, TranslatePipe, SentPlatformRequestsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="platform-request" data-testid="platform-request">

@@ -1,11 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { PendingNewbornRegistration, ReceptionService } from '../reception.service';
 import { NewbornsPanelComponent } from './newborns-panel.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const TWINS: PendingNewbornRegistration = {
   deliveryRecordId: 'd1',
@@ -37,7 +37,7 @@ describe('NewbornsPanelComponent', () => {
       info: jasmine.createSpy('info'),
     };
     TestBed.configureTestingModule({
-      imports: [NewbornsPanelComponent, TranslateModule.forRoot()],
+      imports: [NewbornsPanelComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: ReceptionService, useValue: reception },
         { provide: ToastService, useValue: toast },

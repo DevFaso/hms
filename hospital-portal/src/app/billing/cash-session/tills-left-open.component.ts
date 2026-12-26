@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { CashSession } from '../../services/cash-session.service';
 import { CfaPipe } from '../../shared/pipes/cfa.pipe';
@@ -14,7 +14,7 @@ import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 @Component({
   selector: 'app-tills-left-open',
   standalone: true,
-  imports: [TranslateModule, CfaPipe, DayMonthPipe, KeyLabelPipe],
+  imports: [TranslatePipe, CfaPipe, DayMonthPipe, KeyLabelPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (sessions().length > 0) {

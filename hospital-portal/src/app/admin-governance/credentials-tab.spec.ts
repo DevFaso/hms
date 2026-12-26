@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { CredentialsTabComponent } from './credentials-tab';
 import {
@@ -9,6 +9,7 @@ import {
 import en from '../../assets/i18n/en.json';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('D2006: recovery types on the administrator detail', () => {
   for (const [language, bundle, expected] of [
@@ -28,7 +29,7 @@ describe('D2006: recovery types on the administrator detail', () => {
   ] as const) {
     it(`labels every backend type in ${language}`, () => {
       TestBed.configureTestingModule({
-        imports: [CredentialsTabComponent, TranslateModule.forRoot()],
+        imports: [CredentialsTabComponent, TranslateTestingModule.forRoot()],
         providers: [
           { provide: SuperAdminGovernanceService, useValue: { credentialHealth: () => of([]) } },
         ],

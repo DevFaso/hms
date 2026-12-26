@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 
 import { Router, RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { storedLang, switchLanguage } from '../shared/i18n/app-locale';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -32,7 +32,7 @@ const SUPPORTED_LANGS = [
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [RouterLink, TranslateModule],
+  imports: [RouterLink, TranslatePipe],
   templateUrl: './settings.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './settings.scss',

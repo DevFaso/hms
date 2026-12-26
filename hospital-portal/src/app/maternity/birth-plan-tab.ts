@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   BirthPlanService,
@@ -48,7 +48,7 @@ type BirthPlanFilter = 'all' | 'pending-review' | 'reviewed';
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     PatientPickerComponent,
   ],
   templateUrl: './birth-plan-tab.html',

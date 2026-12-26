@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { EMPTY, Subject, of } from 'rxjs';
 import { LOCAL_DAY_CHECK_MS, LocalDayService } from '../../shared/local-day.service';
 import { crossMidnight, pinCalendar } from '../../testing/local-day-clock';
@@ -19,6 +19,7 @@ import {
   clearOnTodayThenLeave,
   clearThenTypeADay,
 } from '../../testing/day-picker-clear';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * Billing-money plan PR 10 (QA r65 D2325, D2714, D2326): the cashier's counted close and the supervisor's view.
@@ -102,7 +103,7 @@ describe('CashSessionComponent (billing plan PR 10)', () => {
     const confirm = jasmine.createSpyObj<ConfirmService>('ConfirmService', ['ask']);
     confirm.ask.and.resolveTo(confirmed);
     TestBed.configureTestingModule({
-      imports: [CashSessionComponent, TranslateModule.forRoot()],
+      imports: [CashSessionComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: CashSessionService, useValue: api },
         { provide: ToastService, useValue: toast },
@@ -311,7 +312,7 @@ describe('CashSessionComponent: the day shown just after midnight (review of 569
     api.mine.and.returnValue(of([]));
     api.leftOpen.and.returnValue(of([]));
     TestBed.configureTestingModule({
-      imports: [CashSessionComponent, TranslateModule.forRoot()],
+      imports: [CashSessionComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: CashSessionService, useValue: api },
@@ -359,7 +360,7 @@ describe('CashSupervisorComponent (billing plan PR 10, QA D2326)', () => {
       'warning',
     ]);
     TestBed.configureTestingModule({
-      imports: [CashSupervisorComponent, TranslateModule.forRoot()],
+      imports: [CashSupervisorComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: CashSessionService, useValue: api },
@@ -528,7 +529,7 @@ describe('CashSupervisorComponent (billing plan PR 10, QA D2326)', () => {
       api.removedLines.and.returnValue(of([]));
       api.leftOpen.and.returnValue(of([]));
       TestBed.configureTestingModule({
-        imports: [CashSupervisorComponent, TranslateModule.forRoot()],
+        imports: [CashSupervisorComponent, TranslateTestingModule.forRoot()],
         providers: [
           provideRouter([]),
           { provide: CashSessionService, useValue: api },

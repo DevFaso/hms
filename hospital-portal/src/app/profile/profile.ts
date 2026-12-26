@@ -29,7 +29,7 @@ import { MFA_STEP_UP_MESSAGES, MfaService, MfaEnrollmentResponse } from '../auth
 import { OidcAuthService } from '../auth/oidc-auth.service';
 import { AuditDescriptionService } from '../audit-logs/audit-description.service';
 import { ToastService } from '../core/toast.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   ProfileService,
   UserProfile,
@@ -77,7 +77,7 @@ const PASSWORD_FIELD_IDS = ['pwdNew', 'pwdConfirm'];
     PhonePipe,
     DashPipe,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     RoleLabelPipe,
     PasswordRulesComponent,

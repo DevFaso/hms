@@ -1,9 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { MyMedicalHistoryComponent } from './my-medical-history.component';
 import { PatientPortalService } from '../../services/patient-portal.service';
 import { clearUserDrafts } from '../../core/browser-storage';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('MyMedicalHistoryComponent', () => {
   let component: MyMedicalHistoryComponent;
@@ -59,7 +59,7 @@ describe('MyMedicalHistoryComponent', () => {
     clearUserDrafts();
 
     await TestBed.configureTestingModule({
-      imports: [MyMedicalHistoryComponent, TranslateModule.forRoot()],
+      imports: [MyMedicalHistoryComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: PatientPortalService, useValue: mockPortalService }],
     }).compileComponents();
 
@@ -117,7 +117,7 @@ describe('MyMedicalHistoryComponent', () => {
     };
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
-      imports: [MyMedicalHistoryComponent, TranslateModule.forRoot()],
+      imports: [MyMedicalHistoryComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: PatientPortalService,

@@ -1,4 +1,3 @@
-import { TranslateModule } from '@ngx-translate/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { MyPharmacyInvoicesComponent } from './my-pharmacy-invoices.component';
@@ -7,6 +6,7 @@ import {
   PharmacyService,
   PharmacyPaymentResponse,
 } from '../../services/pharmacy.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('MyPharmacyInvoicesComponent', () => {
   let component: MyPharmacyInvoicesComponent;
@@ -66,7 +66,7 @@ describe('MyPharmacyInvoicesComponent', () => {
     pharmacyServiceSpy.listMyPharmacyClaims.and.callFake(claimResponseFactory as never);
 
     await TestBed.configureTestingModule({
-      imports: [MyPharmacyInvoicesComponent, TranslateModule.forRoot()],
+      imports: [MyPharmacyInvoicesComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: PharmacyService, useValue: pharmacyServiceSpy }],
     }).compileComponents();
 

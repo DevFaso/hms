@@ -4,7 +4,7 @@ import { expectKeyboardModal } from '../testing/modal-dialog-keyboard';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import fr from '../../assets/i18n/fr.json';
@@ -23,6 +23,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextStub, roleContextStub } from '../testing/role-context.stub';
 import { isSubmitBlocked } from '../shared/forms/submit-guard.testing';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * The maternity page's tab strip: which tabs a role sees, where it lands and
@@ -76,7 +77,7 @@ describe('MaternityComponent — tabs', () => {
     roleCtx = roleContextStub({ superAdmin: false, hospitalId: 'h-1', roles: [] });
 
     TestBed.configureTestingModule({
-      imports: [MaternityComponent, TranslateModule.forRoot()],
+      imports: [MaternityComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),
@@ -362,7 +363,7 @@ describe('MaternityComponent — new history for a patient who already has one (
     ]);
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['error', 'success']);
     TestBed.configureTestingModule({
-      imports: [MaternityComponent, TranslateModule.forRoot()],
+      imports: [MaternityComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -833,7 +834,7 @@ describe('MaternityComponent — referral action forms keep Escape (QA D1155)', 
       'getUserProfile',
     ]);
     TestBed.configureTestingModule({
-      imports: [MaternityComponent, TranslateModule.forRoot()],
+      imports: [MaternityComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -943,7 +944,7 @@ describe('MaternityComponent: an answer that comes late touches nothing of what 
       'warning',
     ]);
     TestBed.configureTestingModule({
-      imports: [MaternityComponent, TranslateModule.forRoot()],
+      imports: [MaternityComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

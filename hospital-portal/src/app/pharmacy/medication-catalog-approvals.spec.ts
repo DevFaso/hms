@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { MedicationCatalogApprovalsComponent } from './medication-catalog-approvals';
@@ -11,6 +10,7 @@ import {
 import { ToastService } from '../core/toast.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { answerReasonDialog, reasonDialog } from '../shared/reason-dialog/reason-dialog.testing';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const strengthChange: MedicationCatalogVersion = {
   id: 'v-1',
@@ -75,7 +75,7 @@ describe('MedicationCatalogApprovalsComponent (go-live D2)', () => {
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
     confirm = jasmine.createSpyObj<ConfirmService>('ConfirmService', ['ask']);
     TestBed.configureTestingModule({
-      imports: [MedicationCatalogApprovalsComponent, TranslateModule.forRoot()],
+      imports: [MedicationCatalogApprovalsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PharmacyService, useValue: svc },
         { provide: ToastService, useValue: toast },

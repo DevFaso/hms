@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import {
   PROVIDER_FACILITY_TYPES,
@@ -40,7 +40,7 @@ import { SubmitGuardDirective } from '../../../shared/forms/submit-guard.directi
   imports: [
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     ProviderEvidenceFormComponent,
     SubmitGuardDirective,

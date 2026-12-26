@@ -1,6 +1,5 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -9,6 +8,7 @@ import { MinorReadOnlyBannerComponent } from './minor-read-only-banner.component
 import { MinorReadOnlyService } from './minor-read-only.service';
 import { PortalRights, isPortalReadOnly, readOnlyBannerKey } from './minor-rights';
 import { PortalWriteDirective } from './portal-write.directive';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function rights(band: PortalRights['band'], writeOwnRecord?: boolean): PortalRights {
   return {
@@ -49,7 +49,7 @@ describe('QA D6403: a read-only minor is not offered the portal writes', () => {
     profileCalls = 0;
     activeRole = 'ROLE_PATIENT';
     TestBed.configureTestingModule({
-      imports: [HostComponent, TranslateModule.forRoot()],
+      imports: [HostComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: PatientPortalService,

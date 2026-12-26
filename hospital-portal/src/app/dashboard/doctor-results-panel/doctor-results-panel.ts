@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 
 import { RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LabCorrectionBadgeComponent } from '../../lab/shared/lab-correction-badge.component';
 import { DoctorResultQueueItem } from '../../services/dashboard.service';
 import { HospitalScopeChipComponent } from '../../shared/hospital-scope-chip/hospital-scope-chip.component';
@@ -46,7 +46,7 @@ export function criticalAwaitingReview(item: DoctorResultQueueItem): boolean {
   imports: [
     LabCorrectionBadgeComponent,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     HospitalScopeChipComponent,
     HospitalScopeHintComponent,
     LabValuePipe,
@@ -133,7 +133,7 @@ export class DoctorResultsPanelComponent {
   formatDate(iso: string): string {
     if (!iso) return '';
     const d = new Date(SERVER_TIME.transform(iso));
-    const lang = this.translate.currentLang || this.translate.defaultLang || 'en';
+    const lang = this.translate.getCurrentLang() || this.translate.getFallbackLang() || 'en';
     const locale = LOCALE_MAP[lang] ?? 'en-US';
     // 12-hour « 2:04 AM » for English; « 02:04 » for French and Spanish (QA Low 2026-12-16: « 2:04 »).
     return d.toLocaleTimeString(locale, inHospitalZone(clockTimeOptions(locale)));

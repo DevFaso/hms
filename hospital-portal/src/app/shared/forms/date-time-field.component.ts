@@ -19,7 +19,7 @@ import {
   ValidationErrors,
   Validator,
 } from '@angular/forms';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { DateFieldDirective } from './date-field.directive';
 import { FormControlStyleDirective } from './form-control-style.directive';
@@ -57,7 +57,7 @@ function split(value: unknown): { day: string; time: string } {
   standalone: true,
   imports: [
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     DateFieldDirective,
     TimeFieldDirective,
     FormControlStyleDirective,

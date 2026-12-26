@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import {
   DoctorResultsPanelComponent,
@@ -9,6 +9,7 @@ import {
 } from './doctor-results-panel';
 import { DoctorResultQueueItem } from '../../services/dashboard.service';
 import { DEFAULT_HOSPITAL_TIME_ZONE, displayTimeZone } from '../../shared/hospital-clock';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * `DashboardService.getResultReviewQueue` no longer turns a failure into an
@@ -33,7 +34,7 @@ describe('DoctorResultsPanelComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [DoctorResultsPanelComponent, TranslateModule.forRoot()],
+      imports: [DoctorResultsPanelComponent, TranslateTestingModule.forRoot()],
       providers: [provideRouter([])],
     }).compileComponents();
 

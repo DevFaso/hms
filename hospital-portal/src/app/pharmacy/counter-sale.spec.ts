@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { CounterSaleComponent } from './counter-sale';
 import { PharmacyService } from '../services/pharmacy.service';
@@ -15,6 +14,7 @@ import { displayTimeZone } from '../shared/hospital-clock';
 import { HospitalDayService } from '../shared/hospital-day.service';
 import { TranslateService } from '@ngx-translate/core';
 import fr from '../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D2309: the pharmacy had no counter-sale screen although POST /pharmacy-sales
@@ -129,7 +129,7 @@ describe('CounterSaleComponent', () => {
     sales.createSale.and.returnValue(of(saleResponse as any));
 
     await TestBed.configureTestingModule({
-      imports: [CounterSaleComponent, TranslateModule.forRoot()],
+      imports: [CounterSaleComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PharmacyService, useValue: pharmacy },
         { provide: PharmacySaleService, useValue: sales },

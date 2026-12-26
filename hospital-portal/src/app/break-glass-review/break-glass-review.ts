@@ -10,7 +10,7 @@ import {
 import { SlicePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
@@ -39,7 +39,7 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
     SlicePipe,
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     HospitalScopeHintComponent,
   ],
   templateUrl: './break-glass-review.html',

@@ -1,6 +1,5 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { AdminAssignmentsComponent } from './admin-assignments';
@@ -11,6 +10,7 @@ import { AssignmentAdminService, AssignmentResponse } from '../services/assignme
 import { HospitalService } from '../services/hospital.service';
 import { RoleService } from '../services/role.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * R112-06: a member who was deactivated (verified once, now inactive) is brought back by a hospital admin with a new
@@ -43,7 +43,7 @@ describe('AdminAssignmentsComponent — Réactiver with a new code (R112-06)', (
     );
     service.getById.and.returnValue(of(row));
     TestBed.configureTestingModule({
-      imports: [AdminAssignmentsComponent, TranslateModule.forRoot()],
+      imports: [AdminAssignmentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: AuthService,

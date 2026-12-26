@@ -11,7 +11,7 @@ import {
   untracked,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -74,7 +74,7 @@ interface SignDraft {
     DateFieldDirective,
     RuleVersionPipe,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     ModalDialogDirective,
     SubmitGuardDirective,
     PageHeaderComponent,

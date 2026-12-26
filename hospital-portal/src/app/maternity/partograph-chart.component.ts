@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { PartographEntryResponse } from '../services/labor.service';
 
 interface ChartPoint {
@@ -23,7 +23,7 @@ interface ChartPoint {
 @Component({
   selector: 'app-partograph-chart',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <figure class="partograph-figure">

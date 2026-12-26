@@ -1,10 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { MyAppointmentsComponent } from './my-appointments.component';
 import { PatientPortalService, SchedulingDepartment } from '../../services/patient-portal.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA r65 D2731: on a freshly set-up hospital a patient could not book at all.
@@ -40,7 +40,7 @@ describe('MyAppointmentsComponent — a hospital with nothing to book says so (Q
     portal.getRescheduleSlots.and.returnValue(of([]));
 
     TestBed.configureTestingModule({
-      imports: [MyAppointmentsComponent, TranslateModule.forRoot()],
+      imports: [MyAppointmentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PatientPortalService, useValue: portal },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => null } } } },

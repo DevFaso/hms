@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { TransfusionComponent } from './transfusion';
@@ -16,6 +15,7 @@ import {
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { roleContextStub } from '../testing/role-context.stub';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA r117, blood bank.
@@ -112,7 +112,7 @@ describe('TransfusionComponent — r117 (invalidated crossmatch, volume, bedside
     toast = jasmine.createSpyObj('ToastService', ['success', 'error', 'warning', 'info']);
 
     TestBed.configureTestingModule({
-      imports: [TransfusionComponent, TranslateModule.forRoot()],
+      imports: [TransfusionComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

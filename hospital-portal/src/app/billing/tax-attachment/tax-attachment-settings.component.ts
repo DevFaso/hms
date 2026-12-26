@@ -1,7 +1,7 @@
 import { RouterLink } from '@angular/router';
 import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../../core/toast.service';
 import { refusalReason } from '../../shared/refusal-reason';
 import {
@@ -19,7 +19,7 @@ import {
   selector: 'app-tax-attachment-settings',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslateModule, RouterLink, FormControlStyleDirective],
+  imports: [TranslatePipe, RouterLink, FormControlStyleDirective],
   styleUrl: './tax-attachment-settings.component.scss',
   template: `
     <div class="page-container" data-testid="tax-attachment-page">

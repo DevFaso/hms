@@ -2,13 +2,13 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { BreakGlassReviewComponent } from './break-glass-review';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { BreakGlassService, BreakGlassSession } from '../services/break-glass.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * E8 #54 — the review page works the queue of the effective hospital and
@@ -60,7 +60,7 @@ describe('BreakGlassReviewComponent', () => {
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
 
     await TestBed.configureTestingModule({
-      imports: [BreakGlassReviewComponent, TranslateModule.forRoot()],
+      imports: [BreakGlassReviewComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

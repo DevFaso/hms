@@ -7,7 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { ConnectivityService } from '../../core/connectivity.service';
 import { ChunkRecoveryService } from '../../core/chunk-recovery.service';
@@ -26,7 +26,7 @@ export const RESTORED_NOTICE_MS = 4000;
 @Component({
   selector: 'app-connectivity-banner',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (shown()) {

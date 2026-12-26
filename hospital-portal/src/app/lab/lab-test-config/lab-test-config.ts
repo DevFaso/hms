@@ -14,7 +14,7 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { LocaleNumberPipe } from '../../shared/pipes/lab-value.pipe';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   LabService,
   LabTestDefinition,
@@ -90,7 +90,7 @@ const DEF_CONTROL_IDS = [...new Set(Object.values(DEF_FIELD_IDS))];
     RouterLink,
     LocaleNumberPipe,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
   ],
   templateUrl: './lab-test-config.html',

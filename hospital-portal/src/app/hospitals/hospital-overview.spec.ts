@@ -1,10 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { HospitalOverviewComponent } from './hospital-overview';
 import { HospitalResponse, HospitalService } from '../services/hospital.service';
 import fr from '../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 const hospital = {
   id: 'h-1',
   name: 'Centre A',
@@ -25,7 +26,7 @@ describe('HospitalOverviewComponent read-only scope', () => {
     service.getById.and.returnValue(of(hospital));
     params = new BehaviorSubject(convertToParamMap({ id: 'h-1' }));
     TestBed.configureTestingModule({
-      imports: [HospitalOverviewComponent, TranslateModule.forRoot()],
+      imports: [HospitalOverviewComponent, TranslateTestingModule.forRoot()],
       providers: [provideRouter([]), { provide: HospitalService, useValue: service }],
     });
     TestBed.overrideProvider(ActivatedRoute, {

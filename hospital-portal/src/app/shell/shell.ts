@@ -27,7 +27,7 @@ import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Subscription, filter, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { PluralPipe } from '../shared/i18n/plural';
 import { AuthService, LoginUserProfile } from '../auth/auth.service';
 import { PermissionService } from '../core/permission.service';
@@ -109,7 +109,7 @@ import { UnbrokenIdsPipe } from '../shared/identifiers/unbroken-ids.pipe';
     HospitalScopeChipComponent,
     HospitalScopeHintComponent,
     HospitalNetworkWorkspaceComponent,
-    TranslateModule,
+    TranslatePipe,
     PluralPipe,
     SkipLinkComponent,
     BrandMarkComponent,

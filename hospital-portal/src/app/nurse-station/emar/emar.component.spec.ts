@@ -3,7 +3,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import { formatDate } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Observable, of, Subject, throwError } from 'rxjs';
 
 import { EmarComponent } from './emar.component';
@@ -18,6 +18,7 @@ import { reasonDialog } from '../../shared/reason-dialog/reason-dialog.testing';
 import { installFocusRescue, uninstallFocusRescue } from '../../shared/a11y/focus-rescue';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
 import { typeNotANumber, typeNumber } from '../../shared/forms/number-entry.testing';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
   let fixture: ComponentFixture<EmarComponent>;
@@ -54,7 +55,7 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
     ]);
 
     await TestBed.configureTestingModule({
-      imports: [EmarComponent, TranslateModule.forRoot()],
+      imports: [EmarComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: RoleContextService, useValue: { hasAnyActiveRole: () => true } },
         { provide: NurseTaskService, useValue: nurseSpy },

@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, ViewChild } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormsModule, NgModel } from '@angular/forms';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { TimeFieldDirective, parseTypedTime } from './time-field.directive';
 import { invalidDateInputs } from './date-submit-guard';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 @Component({
   standalone: true,
@@ -45,7 +45,7 @@ describe('TimeFieldDirective (QA R101-06)', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [HostComponent, TranslateModule.forRoot()],
+      imports: [HostComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
     fixture = TestBed.createComponent(HostComponent);
     fixture.detectChanges();

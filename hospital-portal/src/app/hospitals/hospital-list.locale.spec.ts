@@ -1,7 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { HOSPITAL_CODE_PATTERN, HospitalListComponent } from './hospital-list';
@@ -15,6 +14,7 @@ import {
 } from '../services/hospital.service';
 import { OrganizationPage, OrganizationService } from '../services/organization.service';
 import { expectFieldsMarked, fieldErrorsResponse } from '../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA r65 D2500 / D2501: the super-admin chooses a hospital's code, currency
@@ -67,7 +67,7 @@ describe('HospitalListComponent — code, currency and time zone (QA r65 D2500 /
     const orgService = jasmine.createSpyObj<OrganizationService>('OrganizationService', ['list']);
     orgService.list.and.returnValue(of({ content: [] } as unknown as OrganizationPage));
     TestBed.configureTestingModule({
-      imports: [HospitalListComponent, TranslateModule.forRoot()],
+      imports: [HospitalListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: HospitalService, useValue: hospitalService },

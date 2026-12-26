@@ -1,10 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { CriticalEscalationSettingsComponent } from './critical-escalation-settings.component';
 import { CriticalEscalationSettings, LabService } from '../../services/lab.service';
 import { ToastService } from '../../core/toast.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** QA r70 (scorecard C5): the per-hospital steps of the critical-result escalation ladder. */
 describe('CriticalEscalationSettingsComponent', () => {
@@ -32,7 +32,7 @@ describe('CriticalEscalationSettingsComponent', () => {
     ]);
     labSpy.criticalEscalationSettings.and.returnValue(of(settings()));
     await TestBed.configureTestingModule({
-      imports: [CriticalEscalationSettingsComponent, TranslateModule.forRoot()],
+      imports: [CriticalEscalationSettingsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: LabService, useValue: labSpy },
         {

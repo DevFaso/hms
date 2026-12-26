@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Route } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { Observable, of, throwError } from 'rxjs';
 
 import { USER_ACCOUNT_ADMIN_ROLES, USER_REGISTRAR_ROLES, UserListComponent } from './user-list';
@@ -12,6 +11,7 @@ import { HospitalService } from '../services/hospital.service';
 import { ImpersonationService } from '../services/impersonation.service';
 import { RoleService } from '../services/role.service';
 import { UserService } from '../services/user.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA r65 D2762: an administrator (ROLE_ADMIN) reads the user directory and was
@@ -62,7 +62,7 @@ describe('UserListComponent — « Inscrire » only for a role the server lets r
     adminRegister = jasmine.createSpy('adminRegister').and.returnValue(of({ id: 'u-new' }));
     const page = { content: [manageableUser], number: 0, totalPages: 1, totalElements: 1 };
     TestBed.configureTestingModule({
-      imports: [UserListComponent, TranslateModule.forRoot()],
+      imports: [UserListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         {

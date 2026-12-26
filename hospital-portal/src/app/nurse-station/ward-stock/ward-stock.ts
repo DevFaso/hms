@@ -8,7 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../../core/toast.service';
 import {
   WardDrawResult,
@@ -41,7 +41,7 @@ function folded(text: string): string {
   imports: [
     NumberEntryDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     CountUnitPipe,
     CatalogFormPipe,
     FormControlStyleDirective,

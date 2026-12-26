@@ -3,7 +3,6 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { DataResidencyComponent } from './data-residency';
@@ -15,6 +14,7 @@ import {
 } from '../../services/data-residency.model';
 import { ToastService } from '../../core/toast.service';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const REGIONS: OrganizationRegion[] = [
   'BF',
@@ -49,7 +49,7 @@ describe('DataResidencyComponent (MVP-9)', () => {
 
   function setup(): DataResidencyComponent {
     TestBed.configureTestingModule({
-      imports: [DataResidencyComponent, TranslateModule.forRoot()],
+      imports: [DataResidencyComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

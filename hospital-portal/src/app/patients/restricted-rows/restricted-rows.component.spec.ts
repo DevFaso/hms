@@ -1,8 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { RestrictedRowsComponent } from './restricted-rows.component';
 import { RestrictedRows } from '../../services/patient.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * E9 #64 — "Dossier restreint (hôpital, département, n)" with "Ouvrir avec
@@ -14,7 +14,7 @@ describe('RestrictedRowsComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [RestrictedRowsComponent, TranslateModule.forRoot()],
+      imports: [RestrictedRowsComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
     fixture = TestBed.createComponent(RestrictedRowsComponent);
   });
@@ -41,7 +41,7 @@ describe('RestrictedRowsComponent', () => {
 
     const lines = fixture.nativeElement.querySelectorAll('[data-testid="restricted-row"]');
     expect(lines.length).toBe(2);
-    // TranslateModule.forRoot() with no loader echoes the key; the parameters
+    // TranslateTestingModule.forRoot() with no loader echoes the key; the parameters
     // are what the component must hand over, and they are asserted through
     // the two keys it chooses between.
     expect(lines[0].textContent).toContain('RECORD_ACCESS.RESTRICTED_ROW_DEPT');

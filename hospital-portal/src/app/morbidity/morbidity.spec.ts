@@ -1,10 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { MorbidityComponent } from './morbidity';
 import { MorbidityDashboard, MorbidityService } from './morbidity.service';
 import { ToastService } from '../core/toast.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function hospitalScoped(): MorbidityDashboard {
   return {
@@ -50,7 +51,7 @@ describe('MorbidityComponent', () => {
 
   async function build(): Promise<void> {
     await TestBed.configureTestingModule({
-      imports: [MorbidityComponent, TranslateModule.forRoot()],
+      imports: [MorbidityComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: MorbidityService, useValue: mockService },
         { provide: ToastService, useValue: mockToast },

@@ -16,7 +16,7 @@ import {
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Subject, Subscription, takeUntil } from 'rxjs';
 
 import {
@@ -109,7 +109,7 @@ const FIVE_RIGHTS_LABEL_KEYS: Record<FiveRightsCheck, string> = {
     RevealOnShowDirective,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     ServerTimePipe,
     CdsCardListComponent,
     MedicationRoutePipe,

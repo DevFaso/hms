@@ -20,7 +20,7 @@ import {
   StaffLeaveResponse,
 } from '../services/staff-scheduling.service';
 import { ToastService } from '../core/toast.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { currentLocale, formatClockTime } from '../shared/i18n/app-locale';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
@@ -32,7 +32,7 @@ type TabType = 'overview' | 'employment' | 'department' | 'schedule';
 @Component({
   selector: 'app-staff-detail',
   standalone: true,
-  imports: [RouterLink, TranslateModule, EnumLabelPipe, CredentialRenewalComponent, RoleLabelPipe],
+  imports: [RouterLink, TranslatePipe, EnumLabelPipe, CredentialRenewalComponent, RoleLabelPipe],
   templateUrl: './staff-detail.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './staff-detail.scss',

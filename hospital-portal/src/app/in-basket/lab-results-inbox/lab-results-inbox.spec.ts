@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { LabResultsInboxComponent } from './lab-results-inbox';
@@ -11,6 +10,7 @@ import { DashboardService, DoctorResultQueueItem } from '../../services/dashboar
 import { LabService, LabResultResponse } from '../../services/lab.service';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
 import { HttpErrorResponse } from '@angular/common/http';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('LabResultsInboxComponent', () => {
   let fixture: ComponentFixture<LabResultsInboxComponent>;
@@ -59,7 +59,7 @@ describe('LabResultsInboxComponent', () => {
     ]);
 
     TestBed.configureTestingModule({
-      imports: [LabResultsInboxComponent, TranslateModule.forRoot()],
+      imports: [LabResultsInboxComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),

@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { WitnessConfirmComponent } from './witness-confirm.component';
@@ -13,6 +12,7 @@ import {
   StockWitnessCandidate,
   WitnessConfirmation,
 } from '../../services/pharmacy.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA D2679: the witness of a controlled-drug movement confirms with their own password or authenticator code.
@@ -59,7 +59,7 @@ describe('WitnessConfirmComponent (QA D2679)', () => {
   beforeEach(() => {
     svc = jasmine.createSpyObj<PharmacyService>('PharmacyService', ['confirmWitness']);
     TestBed.configureTestingModule({
-      imports: [WitnessConfirmComponent, TranslateModule.forRoot()],
+      imports: [WitnessConfirmComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: PharmacyService, useValue: svc }],
     });
     fixture = TestBed.createComponent(WitnessConfirmComponent);

@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../../core/toast.service';
 import {
   FluidBalanceService,
@@ -57,7 +57,7 @@ const IO_FIELDS = [IO_ROUTE_ID, IO_VOLUME_ID];
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
   ],
   templateUrl: './fluid-balance-tab.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,

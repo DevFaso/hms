@@ -7,7 +7,7 @@ import {
   input,
 } from '@angular/core';
 import { formatDate } from '@angular/common';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 /**
  * QA D4185 (r81): what tells two patients with the same name apart, shown beside the name on every
@@ -25,7 +25,7 @@ import { TranslateModule } from '@ngx-translate/core';
 @Component({
   selector: 'app-patient-id-line',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (mrn() || born()) {

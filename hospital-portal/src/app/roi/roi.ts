@@ -13,7 +13,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { finalize, forkJoin, of, Subject, Subscription, switchMap } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
@@ -68,7 +68,7 @@ type DecisionKind = 'fulfil' | 'deny' | 'cancel';
     CommonModule,
     FormsModule,
     RouterModule,
-    TranslateModule,
+    TranslatePipe,
     PatientPickerComponent,
     ModalDialogDirective,
   ],

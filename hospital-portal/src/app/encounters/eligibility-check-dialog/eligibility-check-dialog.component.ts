@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   EligibilityCheckType,
   EligibilityResponse,
@@ -44,7 +44,7 @@ interface SchemeOption {
   imports: [
     DateTimePipe,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     ServerTimePipe,
     ModalDialogDirective,

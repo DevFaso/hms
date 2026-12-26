@@ -23,7 +23,7 @@ import { OrganizationService, OrganizationResponse } from '../services/organizat
 
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { OrgTextPipe } from '../shared/pipes/org-text.pipe';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
@@ -92,7 +92,7 @@ const REQUIRED_HOSPITAL_FIELDS: readonly {
     ModalDialogDirective,
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     OrgTextPipe,
   ],
   templateUrl: './hospital-list.html',

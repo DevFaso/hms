@@ -6,7 +6,6 @@ import {
   copayAmountMessageKey,
 } from './checkin-dialog.component';
 import { markServerFieldErrors, scopeOf } from '../../shared/forms/server-field-errors';
-import { TranslateModule } from '@ngx-translate/core';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import {
@@ -19,6 +18,7 @@ import { ToastService } from '../../core/toast.service';
 import { defer, of, throwError } from 'rxjs';
 import { HttpErrorResponse, HttpHeaders, HttpResponse } from '@angular/common/http';
 import { BillingService } from '../../services/billing.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('CheckinDialogComponent', () => {
   let component: CheckinDialogComponent;
@@ -118,7 +118,7 @@ describe('CheckinDialogComponent', () => {
     mockToastService = jasmine.createSpyObj('ToastService', ['success', 'error', 'warning']);
 
     await TestBed.configureTestingModule({
-      imports: [CheckinDialogComponent, TranslateModule.forRoot()],
+      imports: [CheckinDialogComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

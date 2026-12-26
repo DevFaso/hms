@@ -1,7 +1,7 @@
 import { Component, ElementRef, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { AuthService } from '../auth/auth.service';
 import { MFA_STEP_UP_MESSAGES, MfaService } from '../auth/mfa.service';
@@ -17,7 +17,7 @@ const TOTP_FIELD_IDS = ['mfa-enroll-code'];
 @Component({
   selector: 'app-mfa-enroll',
   standalone: true,
-  imports: [FormsModule, TranslateModule],
+  imports: [FormsModule, TranslatePipe],
   templateUrl: './mfa-enroll.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./mfa-enroll.scss'],

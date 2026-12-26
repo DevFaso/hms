@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NursingIntakeFormComponent } from './nursing-intake-form.component';
-import { TranslateModule } from '@ngx-translate/core';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import {
@@ -12,6 +11,7 @@ import { ToastService } from '../../core/toast.service';
 import { Subject, of, throwError } from 'rxjs';
 import { PatientAllergy, PatientService } from '../../services/patient.service';
 import { PrescriptionResponse, PrescriptionService } from '../../services/prescription.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('NursingIntakeFormComponent', () => {
   let component: NursingIntakeFormComponent;
@@ -41,7 +41,7 @@ describe('NursingIntakeFormComponent', () => {
     mockToastService = jasmine.createSpyObj('ToastService', ['success', 'error']);
 
     await TestBed.configureTestingModule({
-      imports: [NursingIntakeFormComponent, TranslateModule.forRoot()],
+      imports: [NursingIntakeFormComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -266,7 +266,7 @@ describe('NursingIntakeFormComponent — carried-in chart data (QA D951/D992)', 
       ]),
     );
     await TestBed.configureTestingModule({
-      imports: [NursingIntakeFormComponent, TranslateModule.forRoot()],
+      imports: [NursingIntakeFormComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

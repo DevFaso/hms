@@ -14,7 +14,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { CfaPipe } from '../../shared/pipes/cfa.pipe';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ReceptionService, FrontDeskPatientSnapshot } from '../reception.service';
 import { ToastService } from '../../core/toast.service';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
@@ -30,7 +30,7 @@ import { refusalReason } from '../../shared/refusal-reason';
     CfaPipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
   ],
   templateUrl: './patient-snapshot-drawer.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,

@@ -1,10 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { PlanUsageComponent } from './plan-usage.component';
 import { OrganizationPlanUse } from '../../services/subscription.model';
 import { SubscriptionService } from '../../services/subscription.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** R115-P4b-M1: the platform sees every organisation's overage without picking a hospital. */
 describe('PlanUsageComponent (R115-P4b-M1)', () => {
@@ -24,7 +24,7 @@ describe('PlanUsageComponent (R115-P4b-M1)', () => {
 
   function render(): ComponentFixture<PlanUsageComponent> {
     TestBed.configureTestingModule({
-      imports: [PlanUsageComponent, TranslateModule.forRoot()],
+      imports: [PlanUsageComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: SubscriptionService, useValue: subscriptions }],
     });
     const fixture = TestBed.createComponent(PlanUsageComponent);

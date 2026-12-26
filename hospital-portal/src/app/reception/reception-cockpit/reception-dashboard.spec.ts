@@ -2,7 +2,7 @@ import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { ReceptionCockpitComponent } from './reception-cockpit.component';
 import {
@@ -14,6 +14,7 @@ import {
 } from '../reception.service';
 import { ToastService } from '../../core/toast.service';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('Reception dashboard', () => {
   let service: jasmine.SpyObj<ReceptionService>;
@@ -66,7 +67,7 @@ describe('Reception dashboard', () => {
     service.getFlowBoard.and.returnValue(of(flow));
     service.getPendingNewborns.and.returnValue(of([]));
     TestBed.configureTestingModule({
-      imports: [ReceptionCockpitComponent, TranslateModule.forRoot()],
+      imports: [ReceptionCockpitComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {

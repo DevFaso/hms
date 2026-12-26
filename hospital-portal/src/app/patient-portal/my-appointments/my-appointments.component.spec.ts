@@ -1,11 +1,12 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { MyAppointmentsComponent } from './my-appointments.component';
 import { PatientPortalService, PortalAppointment } from '../../services/patient-portal.service';
 import { DEFAULT_HOSPITAL_TIME_ZONE, displayTimeZone } from '../../shared/hospital-clock';
 import { HospitalDayService } from '../../shared/hospital-day.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('MyAppointmentsComponent', () => {
   let component: MyAppointmentsComponent;
@@ -38,7 +39,7 @@ describe('MyAppointmentsComponent', () => {
     spy.bookAppointment.and.returnValue(of({} as PortalAppointment));
 
     await TestBed.configureTestingModule({
-      imports: [MyAppointmentsComponent, TranslateModule.forRoot()],
+      imports: [MyAppointmentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PatientPortalService, useValue: spy },
         {
@@ -329,7 +330,7 @@ describe('MyAppointmentsComponent', () => {
 
     it('should set error when required fields are missing', () => {
       component.submitBooking();
-      // No translations are loaded in TranslateModule.forRoot(); instant() returns the key.
+      // No translations are loaded in TranslateTestingModule.forRoot(); instant() returns the key.
       expect(component.bookingError()).toBe('COMMON.MISSING_REQUIRED_FIELDS');
       expect(portalService.bookAppointment).not.toHaveBeenCalled();
     });
@@ -600,7 +601,7 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
     portal.getRescheduleSlots.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [MyAppointmentsComponent, TranslateModule.forRoot()],
+      imports: [MyAppointmentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PatientPortalService, useValue: portal },
         // No deep link in this block — the component reads the snapshot on

@@ -1,7 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { AdminAssignmentsComponent } from './admin-assignments';
@@ -16,6 +15,7 @@ import {
 import { HospitalService } from '../services/hospital.service';
 import { RoleService } from '../services/role.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA r65 D2764: « Remettez le code en main propre » was a dead end, because
@@ -64,7 +64,7 @@ describe('AdminAssignmentsComponent — the activation code, handed over in pers
       of({ content: [row], totalElements: 1, totalPages: 1, size: 20, number: 0 }) as never,
     );
     TestBed.configureTestingModule({
-      imports: [AdminAssignmentsComponent, TranslateModule.forRoot()],
+      imports: [AdminAssignmentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: AuthService,

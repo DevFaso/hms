@@ -1,7 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TriageFormComponent } from './triage-form.component';
 import { typeKeys } from '../../shared/forms/number-entry.testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import {
@@ -12,6 +11,7 @@ import {
 import { ToastService } from '../../core/toast.service';
 import { of, throwError } from 'rxjs';
 import { PatientService, PatientResponse } from '../../services/patient.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('TriageFormComponent', () => {
   let component: TriageFormComponent;
@@ -47,7 +47,7 @@ describe('TriageFormComponent', () => {
     mockPatientService.getById.and.returnValue(throwError(() => new Error('not asked')));
 
     await TestBed.configureTestingModule({
-      imports: [TriageFormComponent, TranslateModule.forRoot()],
+      imports: [TriageFormComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

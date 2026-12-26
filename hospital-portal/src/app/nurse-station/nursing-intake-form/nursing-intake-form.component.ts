@@ -13,7 +13,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   EncounterService,
   EncounterResponse,
@@ -33,7 +33,7 @@ import { PrescriptionResponse, PrescriptionService } from '../../services/prescr
 @Component({
   selector: 'app-nursing-intake-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, ModalDialogDirective, SubmitGuardDirective],
+  imports: [CommonModule, FormsModule, TranslatePipe, ModalDialogDirective, SubmitGuardDirective],
   templateUrl: './nursing-intake-form.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './nursing-intake-form.component.scss',

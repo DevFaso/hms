@@ -13,7 +13,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule, Location } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Subject, filter, of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { ToastService } from '../core/toast.service';
@@ -62,7 +62,7 @@ import { foldSearchText } from '../shared/person-search';
     DateTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     HospitalScopeHintComponent,
     HospitalScopeChipComponent,

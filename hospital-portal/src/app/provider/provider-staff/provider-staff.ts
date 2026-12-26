@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
 
 import { ProviderContextService } from '../../core/provider-context.service';
@@ -39,7 +39,7 @@ import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
 @Component({
   selector: 'app-provider-staff',
   standalone: true,
-  imports: [TranslateModule, RoleLabelPipe, ProviderStaffRegisterComponent, ModalDialogDirective],
+  imports: [TranslatePipe, RoleLabelPipe, ProviderStaffRegisterComponent, ModalDialogDirective],
   templateUrl: './provider-staff.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: '../provider-pages.scss',

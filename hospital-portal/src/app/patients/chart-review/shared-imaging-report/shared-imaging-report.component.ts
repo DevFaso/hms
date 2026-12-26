@@ -10,7 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { ImagingImagesComponent } from '../../../imaging/imaging-images/imaging-images.component';
 import { ImagingReportResponse, ImagingService } from '../../../services/imaging.service';
@@ -36,7 +36,7 @@ import { ServerTimePipe } from '../../../shared/pipes/server-time.pipe';
   selector: 'app-shared-imaging-report',
   standalone: true,
   imports: [
-    TranslateModule,
+    TranslatePipe,
     ModalDialogDirective,
     ImagingImagesComponent,
     EnumLabelPipe,

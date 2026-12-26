@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { By } from '@angular/platform-browser';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
 import { EMPTY, of, throwError } from 'rxjs';
@@ -19,6 +19,7 @@ import {
   ImpersonationIdentityChangedError,
   ImpersonationService,
 } from '../services/impersonation.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Registration: no username or password is asked (the server generates
@@ -52,7 +53,7 @@ describe('UserListComponent registration', () => {
     ]);
 
     TestBed.configureTestingModule({
-      imports: [UserListComponent, TranslateModule.forRoot()],
+      imports: [UserListComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         provideRouter([]),
@@ -605,7 +606,7 @@ describe('UserListComponent create modal as a hospital admin (QA D189, D195)', (
     users.list.and.returnValue(of(page) as never);
     users.search.and.returnValue(of(page) as never);
     TestBed.configureTestingModule({
-      imports: [UserListComponent, TranslateModule.forRoot()],
+      imports: [UserListComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         provideRouter([]),
@@ -690,7 +691,7 @@ describe('UserListComponent onboarding as a hospital admin (D201)', () => {
     users.search.and.returnValue(of(page) as never);
     users.adminRegister.and.returnValue(of({ id: 'u1' } as UserDetail));
     TestBed.configureTestingModule({
-      imports: [UserListComponent, TranslateModule.forRoot()],
+      imports: [UserListComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         provideRouter([]),
@@ -747,7 +748,7 @@ describe('UserListComponent — the Profil column is labelled (QA D528/D663)', (
     users.list.and.returnValue(of(page) as never);
     users.search.and.returnValue(of(page) as never);
     TestBed.configureTestingModule({
-      imports: [UserListComponent, TranslateModule.forRoot()],
+      imports: [UserListComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         provideRouter([]),
@@ -803,7 +804,7 @@ describe('UserListComponent — no archived hospital in the create picker (QA D8
       of({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 20 }) as never,
     );
     TestBed.configureTestingModule({
-      imports: [UserListComponent, TranslateModule.forRoot()],
+      imports: [UserListComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         provideRouter([]),
@@ -850,7 +851,7 @@ describe('UserListComponent — the onboarding checklist link opens one hospital
       of({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 20 }) as never,
     );
     TestBed.configureTestingModule({
-      imports: [UserListComponent, TranslateModule.forRoot()],
+      imports: [UserListComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         provideRouter([]),
@@ -914,7 +915,7 @@ describe('UserListComponent — no edit or delete on an account the caller may n
     users.list.and.returnValue(of(page) as never);
     users.search.and.returnValue(of(page) as never);
     TestBed.configureTestingModule({
-      imports: [UserListComponent, TranslateModule.forRoot()],
+      imports: [UserListComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         provideRouter([]),
@@ -1000,7 +1001,7 @@ describe('UserListComponent — no edit or delete on an account the caller may n
     users.list.and.returnValue(of(page) as never);
     users.search.and.returnValue(of(page) as never);
     TestBed.configureTestingModule({
-      imports: [UserListComponent, TranslateModule.forRoot()],
+      imports: [UserListComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
         provideRouter([]),
@@ -1066,7 +1067,7 @@ describe('UserListComponent — two-step verification reset', () => {
       'info',
     ]);
     TestBed.configureTestingModule({
-      imports: [UserListComponent, TranslateModule.forRoot()],
+      imports: [UserListComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: AuthService,

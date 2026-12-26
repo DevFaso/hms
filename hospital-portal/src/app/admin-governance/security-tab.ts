@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { GovernanceNamePipe } from './default-names';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -34,7 +34,7 @@ import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
   ],
   templateUrl: './security-tab.html',
   styleUrl: './admin-governance.scss',

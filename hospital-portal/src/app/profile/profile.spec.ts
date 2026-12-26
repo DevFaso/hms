@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { signal, WritableSignal } from '@angular/core';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { ProfileComponent, isInternalAddress } from './profile';
 import { NO_BREAK_SPACE } from '../shared/pipes/phone.pipe';
@@ -25,6 +25,7 @@ import { closeScreens, openScreen } from '../testing/screen-frame';
 import en from '../../assets/i18n/en.json';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const profile = (email: string, firstName = 'Awa'): UserProfile => ({
   id: 'u1',
@@ -106,7 +107,7 @@ describe('ProfileComponent — editing the profile', () => {
     );
 
     await TestBed.configureTestingModule({
-      imports: [ProfileComponent, TranslateModule.forRoot()],
+      imports: [ProfileComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: ProfileService, useValue: profiles },

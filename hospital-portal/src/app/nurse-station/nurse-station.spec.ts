@@ -3,7 +3,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { formatDate } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, Subscription, throwError } from 'rxjs';
 import { localInputToUtcIso, NurseStationComponent } from './nurse-station';
 import { installFocusRescue, uninstallFocusRescue } from '../shared/a11y/focus-rescue';
@@ -24,6 +24,7 @@ import {
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
 import { typeKeys, typeNotANumber, typeNumber } from '../shared/forms/number-entry.testing';
 import { fieldControlFor } from '../shared/forms/server-field-errors';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('NurseStationComponent — two-tier polling', () => {
   let component: NurseStationComponent;
@@ -104,7 +105,7 @@ describe('NurseStationComponent — two-tier polling', () => {
     trackerWsSpy.getConnectionState.and.returnValue(of(false));
 
     await TestBed.configureTestingModule({
-      imports: [NurseStationComponent, TranslateModule.forRoot()],
+      imports: [NurseStationComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: NurseTaskService, useValue: nurseServiceSpy },
         { provide: ToastService, useValue: toastSpy },

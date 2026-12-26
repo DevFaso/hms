@@ -2,12 +2,13 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { DataResidencyPolicyComponent } from './data-residency-policy';
 import { RegionPolicyService } from '../../services/region-policy.service';
 import { RegionPolicyRow } from '../../services/region-policy.model';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const fakePolicies = (): RegionPolicyRow[] => [
   {
@@ -33,7 +34,7 @@ describe('DataResidencyPolicyComponent (MVP-9c)', () => {
 
   function setup(): DataResidencyPolicyComponent {
     TestBed.configureTestingModule({
-      imports: [DataResidencyPolicyComponent, TranslateModule.forRoot()],
+      imports: [DataResidencyPolicyComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -73,7 +74,7 @@ describe('DataResidencyPolicyComponent (MVP-9c)', () => {
   it('QA D867: the table shows the export format and the actor in words, and a local date', () => {
     service.list.and.returnValue(of(fakePolicies()));
     TestBed.configureTestingModule({
-      imports: [DataResidencyPolicyComponent, TranslateModule.forRoot()],
+      imports: [DataResidencyPolicyComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -228,7 +229,7 @@ describe('DataResidencyPolicyComponent (MVP-9c)', () => {
     service.capabilities.and.returnValue(of({ remoteProvisioningCapable: false }));
 
     TestBed.configureTestingModule({
-      imports: [DataResidencyPolicyComponent, TranslateModule.forRoot()],
+      imports: [DataResidencyPolicyComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

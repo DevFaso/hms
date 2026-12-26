@@ -9,8 +9,8 @@ import {
   QuestionnaireDTO,
   PatientProfileDTO,
 } from '../../../services/patient-portal.service';
-import { TranslateModule } from '@ngx-translate/core';
 import { FormsModule } from '@angular/forms';
+import { TranslateTestingModule } from '../../../testing/translate-testing.module';
 
 describe('PreCheckinFormComponent', () => {
   let component: PreCheckinFormComponent;
@@ -68,7 +68,7 @@ describe('PreCheckinFormComponent', () => {
     );
 
     await TestBed.configureTestingModule({
-      imports: [PreCheckinFormComponent, TranslateModule.forRoot(), FormsModule],
+      imports: [PreCheckinFormComponent, TranslateTestingModule.forRoot(), FormsModule],
       providers: [{ provide: PatientPortalService, useValue: portalSpy }],
     }).compileComponents();
 

@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { InvoicePayerSharesComponent } from './invoice-payer-shares.component';
@@ -15,6 +14,7 @@ import {
   expectFieldsMarked,
   fieldErrorsResponse,
 } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** Billing-money plan PR 7: "Part assureur / Part patient" and the payer's decisions on an invoice's detail. */
 describe('InvoicePayerSharesComponent (billing-money plan PR 7)', () => {
@@ -57,7 +57,7 @@ describe('InvoicePayerSharesComponent (billing-money plan PR 7)', () => {
     ]);
     billing.listPayerShares.and.returnValue(of(rows));
     TestBed.configureTestingModule({
-      imports: [InvoicePayerSharesComponent, TranslateModule.forRoot()],
+      imports: [InvoicePayerSharesComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: BillingService, useValue: billing },
         {

@@ -16,7 +16,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { AuthService, type LoginUserProfile } from '../auth/auth.service';
 import { OidcAuthService } from '../auth/oidc-auth.service';
@@ -51,7 +51,7 @@ const SUPER_ADMIN_ROLE = 'ROLE_SUPER_ADMIN';
     ModalDialogDirective,
     FormsModule,
     RouterModule,
-    TranslateModule,
+    TranslatePipe,
     BrandMarkComponent,
     LegalLinksComponent,
     RoleLabelPipe,

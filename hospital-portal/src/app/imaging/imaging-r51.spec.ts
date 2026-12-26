@@ -4,7 +4,7 @@ import { LOCALE_ID } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { ImagingComponent } from './imaging';
@@ -24,6 +24,7 @@ import { actionRoles } from '../core/action-permissions';
 import en from '../../assets/i18n/en.json';
 import es from '../../assets/i18n/es.json';
 import fr from '../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA r51 (D1820, D1821, D1823, D1826): the Imagerie screen could not start
@@ -118,7 +119,7 @@ describe('ImagingComponent — r51 study workflow and labels', () => {
     toast = jasmine.createSpyObj('ToastService', ['success', 'error']);
 
     TestBed.configureTestingModule({
-      imports: [ImagingComponent, TranslateModule.forRoot()],
+      imports: [ImagingComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

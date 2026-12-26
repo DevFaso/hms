@@ -2,7 +2,7 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { PatientDetailComponent } from './patient-detail';
 import { PatientResponse, PatientService } from '../services/patient.service';
@@ -13,6 +13,7 @@ import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { roleContextStub } from '../testing/role-context.stub';
 import { contactsWithheld } from './contacts-withheld';
 import fr from '../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA R109-03: on a record of another organisation the server leaves the emergency contact out and
@@ -55,7 +56,7 @@ describe('PatientDetailComponent — withheld contacts and the tab a link opens'
     const notes = jasmine.createSpyObj<NursingNoteService>('NursingNoteService', ['listRecent']);
     notes.listRecent.and.returnValue(of([]));
     TestBed.configureTestingModule({
-      imports: [PatientDetailComponent, TranslateModule.forRoot()],
+      imports: [PatientDetailComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),

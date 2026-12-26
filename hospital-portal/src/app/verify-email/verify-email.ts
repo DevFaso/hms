@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { LinkOpenedElsewhereHintComponent } from '../shared/account-link/link-opened-elsewhere-hint.component';
 import { linkToken } from '../shared/account-link/link-token';
@@ -50,7 +50,7 @@ export type VerifyEmailState = 'verifying' | 'verified' | 'failed' | 'missing';
     FormControlStyleDirective,
     SubmitGuardDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     BrandMarkComponent,
     LegalLinksComponent,
     LinkOpenedElsewhereHintComponent,

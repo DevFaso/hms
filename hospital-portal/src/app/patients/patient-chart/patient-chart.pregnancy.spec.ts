@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { Observable, of } from 'rxjs';
 
 import { PatientChartComponent } from './patient-chart.component';
@@ -12,6 +11,7 @@ import { ToastService } from '../../core/toast.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { roleContextStub } from '../../testing/role-context.stub';
 import { AuthService } from '../../auth/auth.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA D1067: the D1005 chart line ("Grossesse en cours : 39 SA") stayed on the
@@ -52,7 +52,7 @@ describe('PatientChartComponent — pregnancy line', () => {
     ]);
     maternity.currentForPatient.and.returnValue(current);
     TestBed.configureTestingModule({
-      imports: [PatientChartComponent, TranslateModule.forRoot()],
+      imports: [PatientChartComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),

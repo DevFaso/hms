@@ -1,7 +1,7 @@
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { forkJoin } from 'rxjs';
 import {
   PatientPortalService,
@@ -15,7 +15,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 @Component({
   selector: 'app-my-medical-history',
   standalone: true,
-  imports: [ServerTimePipe, CommonModule, DateTimePipe, TranslateModule],
+  imports: [ServerTimePipe, CommonModule, DateTimePipe, TranslatePipe],
   templateUrl: './my-medical-history.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./my-medical-history.component.scss', '../patient-portal-pages.scss'],

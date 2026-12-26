@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { AllergyConflict, PrescriptionService } from '../../services/prescription.service';
@@ -10,6 +9,7 @@ import {
   expectFieldsMarked,
   fieldErrorsResponse,
 } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * Policy 4 (pending clinical approval): the prescriber's review of an allergy conflict. The dialog
@@ -51,7 +51,7 @@ describe('AllergyReviewDialogComponent (Policy 4)', () => {
     ]);
     prescriptions.getAllergyConflict.and.returnValue(of(conflict));
     await TestBed.configureTestingModule({
-      imports: [AllergyReviewDialogComponent, TranslateModule.forRoot()],
+      imports: [AllergyReviewDialogComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: PrescriptionService, useValue: prescriptions }],
     }).compileComponents();
     fixture = TestBed.createComponent(AllergyReviewDialogComponent);
@@ -169,7 +169,7 @@ describe('AllergyReviewDialogComponent (Policy 4)', () => {
 describe('AllergyHoldDialogComponent (Policy 4)', () => {
   it('shows the hold and who was notified, and only closes: no reason field, no release', async () => {
     await TestBed.configureTestingModule({
-      imports: [AllergyHoldDialogComponent, TranslateModule.forRoot()],
+      imports: [AllergyHoldDialogComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
     const fixture = TestBed.createComponent(AllergyHoldDialogComponent);
     fixture.componentRef.setInput('refusal', {

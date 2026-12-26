@@ -1,7 +1,6 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { WaitlistPanelComponent } from './waitlist-panel.component';
 import { SUBLINE_AWA, SUBLINE_FATIMATA } from '../../testing/patient-subline.fixtures';
-import { TranslateModule } from '@ngx-translate/core';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { ReceptionService, WaitlistEntryResponse } from '../reception.service';
@@ -13,6 +12,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { of, Subject, throwError } from 'rxjs';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function entry(overrides: Partial<WaitlistEntryResponse> = {}): WaitlistEntryResponse {
   return {
@@ -78,7 +78,7 @@ describe('WaitlistPanelComponent', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [WaitlistPanelComponent, TranslateModule.forRoot()],
+      imports: [WaitlistPanelComponent, TranslateTestingModule.forRoot()],
       providers: [
         // The hospital's write capabilities are open; these specs test the page's own rules.
         {

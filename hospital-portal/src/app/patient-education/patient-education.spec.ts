@@ -3,7 +3,6 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { HospitalService } from '../services/hospital.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject } from 'rxjs';
 
 import { PatientEducationComponent } from './patient-education';
@@ -12,6 +11,7 @@ import { PatientService } from '../services/patient.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { roleContextStub } from '../testing/role-context.stub';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('PatientEducationComponent dashboard metrics', () => {
   let fixture: ComponentFixture<PatientEducationComponent>;
@@ -33,7 +33,7 @@ describe('PatientEducationComponent dashboard metrics', () => {
     ]);
     service.listResources.and.returnValue(of(resources));
     await TestBed.configureTestingModule({
-      imports: [PatientEducationComponent, TranslateModule.forRoot()],
+      imports: [PatientEducationComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

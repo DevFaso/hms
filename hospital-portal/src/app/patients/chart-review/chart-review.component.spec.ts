@@ -1,6 +1,6 @@
 import { formatDate } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Observable, Subject, of, throwError } from 'rxjs';
 
 import { ChartReviewComponent } from './chart-review.component';
@@ -9,6 +9,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import en from '../../../assets/i18n/en.json';
 import es from '../../../assets/i18n/es.json';
 import fr from '../../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('ChartReviewComponent', () => {
   let fixture: ComponentFixture<ChartReviewComponent>;
@@ -18,7 +19,7 @@ describe('ChartReviewComponent', () => {
     chartSpy = jasmine.createSpyObj<ChartReviewService>('ChartReviewService', ['getChartReview']);
 
     await TestBed.configureTestingModule({
-      imports: [ChartReviewComponent, TranslateModule.forRoot()],
+      imports: [ChartReviewComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: ChartReviewService, useValue: chartSpy }],
     }).compileComponents();
 

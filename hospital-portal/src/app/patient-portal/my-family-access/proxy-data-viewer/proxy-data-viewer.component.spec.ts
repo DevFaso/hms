@@ -2,12 +2,12 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { resetStoredLangForTests } from '../../../shared/i18n/app-locale';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { ProxyDataViewerComponent } from './proxy-data-viewer.component';
 import { PatientPortalService, ProxyResponse } from '../../../services/patient-portal.service';
 import { PatientImagingService } from '../../../services/patient-imaging.service';
+import { TranslateTestingModule } from '../../../testing/translate-testing.module';
 
 describe('ProxyDataViewerComponent', () => {
   let fixture: ComponentFixture<ProxyDataViewerComponent>;
@@ -55,7 +55,7 @@ describe('ProxyDataViewerComponent', () => {
     imaging.studies.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [ProxyDataViewerComponent, TranslateModule.forRoot()],
+      imports: [ProxyDataViewerComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: PatientPortalService, useValue: portal },

@@ -1,7 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { MortalityComponent } from './mortality';
@@ -18,6 +17,7 @@ import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function mockDeath(overrides: Partial<DeathRecordResponse> = {}): DeathRecordResponse {
   return {
@@ -77,7 +77,7 @@ describe('MortalityComponent, QA D1488 / D1490', () => {
     confirmSpy = jasmine.createSpyObj('ConfirmService', ['ask']);
     confirmSpy.ask.and.resolveTo(true);
     await TestBed.configureTestingModule({
-      imports: [MortalityComponent, TranslateModule.forRoot()],
+      imports: [MortalityComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -241,7 +241,7 @@ describe('MortalityComponent', () => {
     } as unknown as RoleContextService;
 
     await TestBed.configureTestingModule({
-      imports: [MortalityComponent, TranslateModule.forRoot()],
+      imports: [MortalityComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -700,7 +700,7 @@ describe('MortalityComponent, finding MO3: who may mark a death entered in error
     spy.openDisputes.and.returnValue(of([]));
     spy.getRegister.and.returnValue(of(mockRegister()));
     await TestBed.configureTestingModule({
-      imports: [MortalityComponent, TranslateModule.forRoot()],
+      imports: [MortalityComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

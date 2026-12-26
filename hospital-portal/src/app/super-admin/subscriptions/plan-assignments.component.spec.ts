@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { PlanAssignmentsComponent } from './plan-assignments.component';
@@ -14,6 +13,7 @@ import {
   expectFieldsMarked,
   fieldErrorsResponse,
 } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** QA r65 D2766: a plan can be assigned to an organisation from the plans page. */
 describe('PlanAssignmentsComponent (QA r65 D2766)', () => {
@@ -57,7 +57,7 @@ describe('PlanAssignmentsComponent (QA r65 D2766)', () => {
     ],
   ) {
     TestBed.configureTestingModule({
-      imports: [PlanAssignmentsComponent, TranslateModule.forRoot()],
+      imports: [PlanAssignmentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: SubscriptionService, useValue: subscriptions },
         {

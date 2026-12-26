@@ -9,7 +9,7 @@ import {
   withInterceptors,
 } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import {
   apiTimeoutInterceptor,
   API_REQUEST_TIMEOUT_MS,
@@ -23,6 +23,7 @@ import {
 } from '../shared/payment-request-key';
 import fr from '../../assets/i18n/fr.json';
 import { API_TIMEOUT_PROFILE, API_EXPORT_TIMEOUT_MS } from '../core/api-request-timeout';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('D3602 API request deadline', () => {
   let client: HttpClient;
@@ -30,7 +31,7 @@ describe('D3602 API request deadline', () => {
   let notice: ApiTimeoutService;
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
+      imports: [TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withInterceptors([apiTimeoutInterceptor])),
         provideHttpClientTesting(),

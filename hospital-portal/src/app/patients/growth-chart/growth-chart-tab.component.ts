@@ -9,7 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   GrowthChartResponse,
   GrowthPoint,
@@ -63,7 +63,7 @@ interface ChartModel {
 @Component({
   selector: 'app-growth-chart-tab',
   standalone: true,
-  imports: [DateTimePipe, ServerTimePipe, EnumLabelPipe, CommonModule, TranslateModule],
+  imports: [DateTimePipe, ServerTimePipe, EnumLabelPipe, CommonModule, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './growth-chart-tab.component.html',
   styleUrl: './growth-chart-tab.component.scss',

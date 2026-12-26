@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../../core/toast.service';
 import { ImagingPacsService } from '../../services/imaging-pacs.service';
 import { refusalReason } from '../../shared/refusal-reason';
@@ -29,7 +29,7 @@ type UltrasoundReporting = 'PHYSICIANS_ONLY' | 'NON_PHYSICIAN';
 @Component({
   selector: 'app-imaging-reporting-settings',
   standalone: true,
-  imports: [FormsModule, TranslateModule],
+  imports: [FormsModule, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="reporting-settings" data-testid="imaging-reporting-settings">

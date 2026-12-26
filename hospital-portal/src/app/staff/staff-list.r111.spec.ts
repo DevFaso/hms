@@ -1,6 +1,6 @@
 import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject } from 'rxjs';
 
 import { StaffListComponent } from './staff-list';
@@ -17,6 +17,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { PermissionService } from '../core/permission.service';
 import { AuthService } from '../auth/auth.service';
 import { DepartmentLookupService } from '../services/department-lookup.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const authStub = { getUserProfile: () => ({ id: 'me' }), getUserId: () => 'me' };
 
@@ -73,7 +74,7 @@ function setUp(rows: Partial<StaffResponse>[], extra: Partial<jasmine.SpyObj<Sta
   const toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
   const users = jasmine.createSpyObj('UserService', ['list', 'search']);
   TestBed.configureTestingModule({
-    imports: [StaffListComponent, TranslateModule.forRoot()],
+    imports: [StaffListComponent, TranslateTestingModule.forRoot()],
     providers: [
       provideRouter([]),
       { provide: StaffService, useValue: staff },

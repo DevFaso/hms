@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, ActivatedRoute, Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { NEVER, of, throwError, Subject } from 'rxjs';
 import { AppointmentDetailComponent } from './appointment-detail';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
@@ -11,6 +10,7 @@ import { ReceptionService } from '../reception/reception.service';
 import { ToastService } from '../core/toast.service';
 import { AuthService } from '../auth/auth.service';
 import { PermissionService } from '../core/permission.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('AppointmentDetailComponent', () => {
   let component: AppointmentDetailComponent;
@@ -75,7 +75,7 @@ describe('AppointmentDetailComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [AppointmentDetailComponent, TranslateModule.forRoot()],
+      imports: [AppointmentDetailComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,

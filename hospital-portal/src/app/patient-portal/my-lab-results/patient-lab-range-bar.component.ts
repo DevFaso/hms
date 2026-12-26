@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { LabCorrectionBadgeComponent } from '../../lab/shared/lab-correction-badge.component';
 import { LabResultSummary } from '../../services/patient-portal.service';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
@@ -15,7 +15,7 @@ import { labRangeBar } from './lab-range-trend';
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-patient-lab-range-bar',
-  imports: [TranslateModule, EnumLabelPipe, LabValuePipe, LabCorrectionBadgeComponent],
+  imports: [TranslatePipe, EnumLabelPipe, LabValuePipe, LabCorrectionBadgeComponent],
   template: `
     @if (bar(); as b) {
       <section class="range-bar" [attr.aria-labelledby]="id() + '-title'" data-testid="range-bar">

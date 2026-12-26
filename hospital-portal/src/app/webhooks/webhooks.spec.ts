@@ -1,6 +1,5 @@
 import { WritableSignal, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
@@ -14,6 +13,7 @@ import {
 import { HospitalService } from '../services/hospital.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function key(overrides: Partial<ApiKey> = {}): ApiKey {
   return {
@@ -85,7 +85,7 @@ describe('WebhooksComponent', () => {
     hospitalSpy.list.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [WebhooksComponent, TranslateModule.forRoot()],
+      imports: [WebhooksComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: IntegrationKeysService, useValue: api },

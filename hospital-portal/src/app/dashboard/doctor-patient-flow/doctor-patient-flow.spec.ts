@@ -1,16 +1,16 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { DoctorPatientFlowComponent } from './doctor-patient-flow';
 import { PatientFlowItem } from '../../services/dashboard.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('DoctorPatientFlowComponent — card source label (QA D994)', () => {
   let component: DoctorPatientFlowComponent;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [DoctorPatientFlowComponent, TranslateModule.forRoot()],
+      imports: [DoctorPatientFlowComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
     component = TestBed.createComponent(DoctorPatientFlowComponent).componentInstance;
@@ -55,7 +55,7 @@ describe('DoctorPatientFlowComponent — card source label (QA D994)', () => {
 describe('DoctorPatientFlowComponent — empty columns (QA D2267)', () => {
   it('shows the stage name of an empty column on screen, not only in a tooltip', async () => {
     await TestBed.configureTestingModule({
-      imports: [DoctorPatientFlowComponent, TranslateModule.forRoot()],
+      imports: [DoctorPatientFlowComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
     const fixture = TestBed.createComponent(DoctorPatientFlowComponent);
@@ -79,7 +79,7 @@ describe('DoctorPatientFlowComponent — empty columns (QA D2267)', () => {
 describe('r94 completed patient flow', () => {
   it('keeps completed cards visible without a running waiting-time alert', async () => {
     await TestBed.configureTestingModule({
-      imports: [DoctorPatientFlowComponent, TranslateModule.forRoot()],
+      imports: [DoctorPatientFlowComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
     const fixture = TestBed.createComponent(DoctorPatientFlowComponent);
@@ -109,7 +109,7 @@ describe('r94 completed patient flow', () => {
 describe('flow card recorded starts', () => {
   it('distinguishes repeated patients without deduplicating visits or inventing dates', async () => {
     await TestBed.configureTestingModule({
-      imports: [DoctorPatientFlowComponent, TranslateModule.forRoot()],
+      imports: [DoctorPatientFlowComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
     const fixture = TestBed.createComponent(DoctorPatientFlowComponent);

@@ -39,7 +39,7 @@ import {
   ImpersonationService,
 } from '../services/impersonation.service';
 import { ActivatedRoute, Router } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { isStepUpRefusal, stepUpRefusalKey } from '../services/step-up';
@@ -171,7 +171,7 @@ export function directoryStatusOf(statusFilter: string): DirectoryStatus | null 
     SubmitGuardDirective,
     DialogFocusDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     RoleLabelPipe,
     EnumLabelPipe,
   ],

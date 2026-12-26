@@ -1,5 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { ToastService } from '../../core/toast.service';
 import { WardStockService } from '../../services/ward-stock.service';
@@ -9,6 +8,7 @@ import {
   expectFieldsMarked,
   fieldErrorsResponse,
 } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** QA D2681 (r65 to r82): the nurse reads the ward store and records what the ward takes off it. */
 describe('WardStockComponent (QA D2681)', () => {
@@ -36,7 +36,7 @@ describe('WardStockComponent (QA D2681)', () => {
       ]),
     );
     TestBed.configureTestingModule({
-      imports: [WardStockComponent, TranslateModule.forRoot()],
+      imports: [WardStockComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: WardStockService, useValue: api },
         {

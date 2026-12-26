@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Subject, Subscription, takeUntil } from 'rxjs';
 
 import { CdsCardListComponent } from '../../shared/cds-card/cds-card.component';
@@ -41,7 +41,7 @@ import { refusalReason } from '../../shared/refusal-reason';
 @Component({
   selector: 'app-bpa-panel',
   standalone: true,
-  imports: [ModalDialogDirective, FormsModule, TranslateModule, CdsCardListComponent],
+  imports: [ModalDialogDirective, FormsModule, TranslatePipe, CdsCardListComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './bpa-panel.component.html',
   styleUrls: ['./bpa-panel.component.scss'],

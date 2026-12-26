@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { CdsCard, CdsIndicator } from './cds-card.model';
 
@@ -21,7 +21,7 @@ import { CdsCard, CdsIndicator } from './cds-card.model';
 @Component({
   selector: 'app-cds-card-list',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (hasCards()) {

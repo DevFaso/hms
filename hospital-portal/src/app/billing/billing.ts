@@ -42,7 +42,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { actionRoles } from '../core/action-permissions';
 import { Subscription } from 'rxjs';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { CashSessionComponent } from './cash-session/cash-session.component';
 import { InvoiceRefundsComponent } from './refunds/invoice-refunds.component';
 import { InvoicePayerSharesComponent } from './payer-shares/invoice-payer-shares.component';
@@ -185,7 +185,7 @@ function billedToAnother(shown: BillingInvoiceResponse, now: BillingInvoiceRespo
     PersonNamePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     DashPipe,
     PatientPickerComponent,
@@ -2287,7 +2287,7 @@ export class BillingComponent implements OnInit {
         to,
         cc: cc.length ? cc : undefined,
         message: this.emailMessage().trim() || undefined,
-        locale: this.translate.currentLang || 'fr',
+        locale: this.translate.getCurrentLang() || 'fr',
         attachPdf: this.emailAttachPdf(),
         // Sent only for an address on no file (or when the list on file could
         // not be read and the clerk typed one): the server ignores it otherwise.

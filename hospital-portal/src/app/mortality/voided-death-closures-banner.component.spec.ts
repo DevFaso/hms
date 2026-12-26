@@ -1,9 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { MortalityService, VoidedDeathClosures } from '../services/mortality.service';
 import { VoidedDeathClosuresBannerComponent } from './voided-death-closures-banner.component';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /** QA D1516: the chart shows what a death entered in error had closed, and nothing otherwise. */
 describe('VoidedDeathClosuresBannerComponent', () => {
@@ -31,7 +31,7 @@ describe('VoidedDeathClosuresBannerComponent', () => {
   beforeEach(() => {
     mortality = jasmine.createSpyObj<MortalityService>('MortalityService', ['voidedClosures']);
     TestBed.configureTestingModule({
-      imports: [VoidedDeathClosuresBannerComponent, TranslateModule.forRoot()],
+      imports: [VoidedDeathClosuresBannerComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: MortalityService, useValue: mortality }],
     });
   });

@@ -1,6 +1,5 @@
 import { HospitalService } from '../services/hospital.service';
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError, Subject } from 'rxjs';
 
 import { BedManagementComponent } from './bed-management';
@@ -9,6 +8,7 @@ import { ToastService } from '../core/toast.service';
 import { DepartmentLookupService } from '../services/department-lookup.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function ward(id: string, code: string, totalBeds = 0): WardResponse {
   return {
@@ -75,7 +75,7 @@ describe('BedManagementComponent', () => {
     deptSpy.getActiveDepartments.and.returnValue(of([{ id: 'd1', name: 'Médecine' }]));
 
     await TestBed.configureTestingModule({
-      imports: [BedManagementComponent, TranslateModule.forRoot()],
+      imports: [BedManagementComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: BedService, useValue: bedServiceSpy },
         { provide: HospitalService, useValue: { list: () => of([]) } },

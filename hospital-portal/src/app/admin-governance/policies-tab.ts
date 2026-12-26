@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@ang
 
 import { FormsModule } from '@angular/forms';
 import { GovernanceNamePipe, isPlatformWritten } from './default-names';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   OrgSecurityService,
@@ -36,7 +36,7 @@ import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
     SubmitGuardDirective,
     ModalDialogDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     OrgTextPipe,
   ],
   templateUrl: './policies-tab.html',

@@ -1,7 +1,7 @@
 import { countUnit } from '../shared/pipes/count-unit.pipe';
 import { AuthService } from '../auth/auth.service';
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Observable, of, NEVER, throwError } from 'rxjs';
 import { StockAdjustmentComponent } from './stock-adjustment';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
@@ -10,6 +10,7 @@ import { PharmacyService } from '../services/pharmacy.service';
 import { PharmacyMoneyService } from '../services/pharmacy-money.service';
 import { ToastService } from '../core/toast.service';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 type LotsPage =
   ReturnType<PharmacyService['listLotsByInventoryItem']> extends Observable<infer T> ? T : never;
@@ -61,7 +62,7 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
     );
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info']);
     TestBed.configureTestingModule({
-      imports: [StockAdjustmentComponent, TranslateModule.forRoot()],
+      imports: [StockAdjustmentComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,

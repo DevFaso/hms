@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { SubscriptionsComponent } from './subscriptions';
@@ -11,13 +11,14 @@ import { SubscriptionPlan } from '../../services/subscription.model';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { ToastService } from '../../core/toast.service';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('SubscriptionsComponent', () => {
   let service: jasmine.SpyObj<SubscriptionService>;
 
   function setup(): SubscriptionsComponent {
     TestBed.configureTestingModule({
-      imports: [SubscriptionsComponent, TranslateModule.forRoot()],
+      imports: [SubscriptionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -198,7 +199,7 @@ describe('SubscriptionsComponent', () => {
 
   it('QA CX-004: an empty plan marks name and tier code, starred, and sends nothing', () => {
     TestBed.configureTestingModule({
-      imports: [SubscriptionsComponent, TranslateModule.forRoot()],
+      imports: [SubscriptionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

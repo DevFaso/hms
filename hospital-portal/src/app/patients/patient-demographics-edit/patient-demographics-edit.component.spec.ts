@@ -1,10 +1,11 @@
 import { RoleContextService } from '../../core/role-context.service';
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { PatientDemographicsEditComponent } from './patient-demographics-edit.component';
 import { PatientResponse, PatientService } from '../../services/patient.service';
 import { ToastService } from '../../core/toast.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('PatientDemographicsEditComponent (QA D926)', () => {
   const patient: PatientResponse = {
@@ -27,7 +28,7 @@ describe('PatientDemographicsEditComponent (QA D926)', () => {
     patients = jasmine.createSpyObj<PatientService>('PatientService', ['patchDemographics']);
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'warning']);
     TestBed.configureTestingModule({
-      imports: [PatientDemographicsEditComponent, TranslateModule.forRoot()],
+      imports: [PatientDemographicsEditComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PatientService, useValue: patients },
         { provide: ToastService, useValue: toast },
@@ -100,7 +101,7 @@ describe('PatientDemographicsEditComponent (QA D926)', () => {
     patients = jasmine.createSpyObj<PatientService>('PatientService', ['patchDemographics']);
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'warning']);
     TestBed.configureTestingModule({
-      imports: [PatientDemographicsEditComponent, TranslateModule.forRoot()],
+      imports: [PatientDemographicsEditComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PatientService, useValue: patients },
         { provide: ToastService, useValue: toast },
@@ -142,7 +143,7 @@ describe('PatientDemographicsEditComponent (QA D926)', () => {
     patients = jasmine.createSpyObj<PatientService>('PatientService', ['patchDemographics']);
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'warning']);
     TestBed.configureTestingModule({
-      imports: [PatientDemographicsEditComponent, TranslateModule.forRoot()],
+      imports: [PatientDemographicsEditComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PatientService, useValue: patients },
         { provide: ToastService, useValue: toast },
@@ -204,7 +205,7 @@ describe('PatientDemographicsEditComponent (QA D926)', () => {
       patients = jasmine.createSpyObj<PatientService>('PatientService', ['patchDemographics']);
       toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'warning']);
       TestBed.configureTestingModule({
-        imports: [PatientDemographicsEditComponent, TranslateModule.forRoot()],
+        imports: [PatientDemographicsEditComponent, TranslateTestingModule.forRoot()],
         providers: [
           { provide: PatientService, useValue: patients },
           { provide: ToastService, useValue: toast },
@@ -479,7 +480,7 @@ describe('PatientDemographicsEditComponent (QA D926)', () => {
     patients = jasmine.createSpyObj<PatientService>('PatientService', ['patchDemographics']);
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'warning']);
     TestBed.configureTestingModule({
-      imports: [PatientDemographicsEditComponent, TranslateModule.forRoot()],
+      imports: [PatientDemographicsEditComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PatientService, useValue: patients },
         { provide: ToastService, useValue: toast },

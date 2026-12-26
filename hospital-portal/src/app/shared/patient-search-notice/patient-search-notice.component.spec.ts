@@ -1,7 +1,7 @@
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import en from '../../../assets/i18n/en.json';
 import es from '../../../assets/i18n/es.json';
@@ -12,6 +12,7 @@ import {
 } from '../../core/patient-search-notice.service';
 import { patientSearchNoticeInterceptor } from '../../interceptors/patient-search-notice.interceptor';
 import { PatientSearchNoticeComponent } from './patient-search-notice.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('Patient search notice', () => {
   let fixture: ComponentFixture<PatientSearchNoticeComponent>;
@@ -21,7 +22,7 @@ describe('Patient search notice', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [PatientSearchNoticeComponent, TranslateModule.forRoot()],
+      imports: [PatientSearchNoticeComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withInterceptors([patientSearchNoticeInterceptor])),
         provideHttpClientTesting(),

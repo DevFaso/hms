@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { LabCorrectionBadgeComponent } from '../../lab/shared/lab-correction-badge.component';
 
 import { RoleContextService } from '../../core/role-context.service';
@@ -113,7 +113,7 @@ function isQualitativeValue(value: string | null | undefined): boolean {
     FormControlStyleDirective,
     LabCorrectionBadgeComponent,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     HospitalScopeChipComponent,
     HospitalScopeHintComponent,
     LabValuePipe,

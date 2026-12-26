@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { Observable, Subscription } from 'rxjs';
 
 import {
@@ -56,7 +56,7 @@ const SEVERE: ReadonlySet<AllergySeverity> = new Set(['SEVERE', 'LIFE_THREATENIN
   imports: [
     DateTimePipe,
     DecimalPipe,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     KeyLabelPipe,
     ServerTimePipe,

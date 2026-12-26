@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, of, throwError } from 'rxjs';
 import es from '../../assets/i18n/es.json';
 import fr from '../../assets/i18n/fr.json';
@@ -15,6 +15,7 @@ import {
 import { ToastService } from '../core/toast.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { RoleContextService } from '../core/role-context.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Patient notification sends (V312, scorecard K3): the hospital administrator
@@ -91,7 +92,7 @@ describe('PatientNotificationsComponent', () => {
     confirm.ask.and.resolveTo(true);
 
     TestBed.configureTestingModule({
-      imports: [PatientNotificationsComponent, TranslateModule.forRoot()],
+      imports: [PatientNotificationsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: PatientNotificationDeliveryService, useValue: service },

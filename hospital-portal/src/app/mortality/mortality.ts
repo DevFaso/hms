@@ -12,7 +12,7 @@ import {
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   DeathClosureSummary,
@@ -76,7 +76,7 @@ import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-fa
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     PatientPickerComponent,
     PluralPipe,

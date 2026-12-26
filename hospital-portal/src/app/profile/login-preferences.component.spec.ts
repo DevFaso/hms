@@ -4,11 +4,11 @@ import {
   fieldErrorsResponse,
 } from '../testing/form-refusal-behaviour';
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { LoginPreferencesComponent } from './login-preferences.component';
 import { LoginPreferencesService } from './login-preferences.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('LoginPreferencesComponent', () => {
   const state = {
@@ -31,7 +31,7 @@ describe('LoginPreferencesComponent', () => {
     ]);
     service.read.and.returnValue(of(state));
     await TestBed.configureTestingModule({
-      imports: [LoginPreferencesComponent, TranslateModule.forRoot()],
+      imports: [LoginPreferencesComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: LoginPreferencesService, useValue: service },
         { provide: AuthService, useValue: { getUserId: () => owner } },

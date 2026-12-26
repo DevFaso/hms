@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { PrescriptionClarificationComponent } from './prescription-clarification.component';
@@ -7,6 +6,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import { roleContextStub } from '../../testing/role-context.stub';
 import { ToastService } from '../../core/toast.service';
 import { PrescriptionResponse, PrescriptionService } from '../../services/prescription.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * Gap G5. The point of these specs is the ROLE GATE and the CONSEQUENCE
@@ -70,7 +70,7 @@ describe('PrescriptionClarificationComponent', () => {
     toast = jasmine.createSpyObj('ToastService', ['success', 'error']);
 
     await TestBed.configureTestingModule({
-      imports: [PrescriptionClarificationComponent, TranslateModule.forRoot()],
+      imports: [PrescriptionClarificationComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PrescriptionService, useValue: prescriptions },
         { provide: ToastService, useValue: toast },

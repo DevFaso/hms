@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { PreviousReaction } from '../../services/transfusion.service';
 import { DateTimePipe } from '../pipes/date-time.pipe';
@@ -13,7 +13,7 @@ import { ServerTimePipe } from '../pipes/server-time.pipe';
 @Component({
   selector: 'app-previous-reactions',
   standalone: true,
-  imports: [TranslateModule, ServerTimePipe, DateTimePipe],
+  imports: [TranslatePipe, ServerTimePipe, DateTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (reactions()?.length) {

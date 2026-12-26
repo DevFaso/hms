@@ -3,7 +3,7 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { LabTestConfigComponent } from './lab-test-config';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
@@ -11,6 +11,7 @@ import { LAB_APPROVAL_QUEUE_ROLES } from '../../core/lab-navigation-access';
 import { routes } from '../../app.routes';
 import { Route } from '@angular/router';
 import { expectEmptySubmitRefusal, expectFieldsMarked } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function mockDefinition(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -104,7 +105,7 @@ describe('LabTestConfigComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [LabTestConfigComponent, TranslateModule.forRoot()],
+      imports: [LabTestConfigComponent, TranslateTestingModule.forRoot()],
       providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])],
     });
 

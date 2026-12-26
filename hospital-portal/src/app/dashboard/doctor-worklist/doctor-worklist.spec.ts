@@ -1,12 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { DoctorWorklistComponent } from './doctor-worklist';
 import { DoctorWorklistItem } from '../../services/dashboard.service';
 import { ComponentRef } from '@angular/core';
 import { clearTypeThenLeaveEmpty } from '../../testing/day-picker-clear';
 import { crossMidnight } from '../../testing/local-day-clock';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function makeItem(overrides: Partial<DoctorWorklistItem> = {}): DoctorWorklistItem {
   return {
@@ -30,7 +30,7 @@ describe('DoctorWorklistComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [DoctorWorklistComponent, TranslateModule.forRoot()],
+      imports: [DoctorWorklistComponent, TranslateTestingModule.forRoot()],
       providers: [provideRouter([])],
     }).compileComponents();
 
@@ -170,7 +170,7 @@ describe('DoctorWorklistComponent', () => {
   });
 
   describe('Status Labels', () => {
-    // With TranslateModule.forRoot() and no loader, instant() returns the key
+    // With TranslateTestingModule.forRoot() and no loader, instant() returns the key
     // string, which is exactly what we want to assert here — the mapping from
     // domain status to translation key is what this test owns.
     it('should map CHECKED_IN to its translation key', () => {

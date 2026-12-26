@@ -1,6 +1,6 @@
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { MarDoseHistoryEntry } from '../../services/nurse-task.service';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
@@ -20,7 +20,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 @Component({
   selector: 'app-mar-dose-history',
   standalone: true,
-  imports: [DateTimePipe, TranslateModule, EnumLabelPipe, ServerTimePipe],
+  imports: [DateTimePipe, TranslatePipe, EnumLabelPipe, ServerTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (doses().length) {

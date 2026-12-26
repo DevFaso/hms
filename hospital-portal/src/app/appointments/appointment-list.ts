@@ -36,7 +36,7 @@ import { PermissionService } from '../core/permission.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { localDateString } from '../shared/date-utils';
@@ -69,7 +69,7 @@ type SortDir = 'asc' | 'desc';
     CommonModule,
     RouterLink,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     CardSortComponent,
   ],

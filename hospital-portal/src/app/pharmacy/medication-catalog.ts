@@ -13,7 +13,7 @@ import {
 
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -80,7 +80,7 @@ const APPROVED_FIELDS = [
     DashPipe,
     SubmitGuardDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     ModalDialogDirective,
     KeyLabelPipe,

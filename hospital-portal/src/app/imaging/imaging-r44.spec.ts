@@ -4,7 +4,7 @@ import { LOCALE_ID } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { ImagingComponent } from './imaging';
@@ -19,6 +19,7 @@ import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
 import fr from '../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * r44 imaging review: the Imagerie list, the request drawer and the report
@@ -142,7 +143,7 @@ describe('ImagingComponent — r44 imaging review (French)', () => {
     patientSpy.list.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [ImagingComponent, TranslateModule.forRoot()],
+      imports: [ImagingComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

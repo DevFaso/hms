@@ -8,13 +8,13 @@ import {
   NavigationSkipped,
 } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 /** Keeps the initial router outlet informative while lazy bundles or session guards are pending. */
 @Component({
   selector: 'app-route-loading',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `@if (loading()) {
     <section

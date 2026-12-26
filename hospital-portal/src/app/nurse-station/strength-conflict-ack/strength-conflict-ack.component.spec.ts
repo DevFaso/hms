@@ -1,5 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import {
   StrengthConflictAckComponent,
@@ -12,6 +11,7 @@ import {
   strengthConflictRefusal,
   strengthConflictShownBy,
 } from './strength-conflict-ack.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('strength conflict at the bedside', () => {
   it('takes the strength given only when the whole text is one strength', () => {
@@ -80,7 +80,7 @@ describe('strength conflict at the bedside', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [StrengthConflictAckComponent, TranslateModule.forRoot()],
+      imports: [StrengthConflictAckComponent, TranslateTestingModule.forRoot()],
     });
   });
 

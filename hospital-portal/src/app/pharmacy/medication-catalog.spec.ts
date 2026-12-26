@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
 import { of, Subject, throwError } from 'rxjs';
@@ -12,6 +12,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { expandRoleEquivalents } from '../core/role-equivalence';
 import { ToastService } from '../core/toast.service';
 import { answerReasonDialog, reasonDialog } from '../shared/reason-dialog/reason-dialog.testing';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const item = {
   id: 'm-1',
@@ -36,7 +37,7 @@ describe('MedicationCatalogComponent (QA D50)', () => {
       of({ content: [item], totalElements: 1, totalPages: 1, size: 20, number: 0 }),
     );
     TestBed.configureTestingModule({
-      imports: [MedicationCatalogComponent, TranslateModule.forRoot()],
+      imports: [MedicationCatalogComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PharmacyService, useValue: svc },
         {
@@ -174,7 +175,7 @@ describe('MedicationCatalogComponent: save, tag and deactivate (r66 D2901)', () 
   function render(roles: string[], rows: MedicationCatalogItemResponse[]): void {
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
     TestBed.configureTestingModule({
-      imports: [MedicationCatalogComponent, TranslateModule.forRoot()],
+      imports: [MedicationCatalogComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -646,7 +647,7 @@ describe('MedicationCatalogComponent — the category column is labelled (QA D52
       }),
     );
     TestBed.configureTestingModule({
-      imports: [MedicationCatalogComponent, TranslateModule.forRoot()],
+      imports: [MedicationCatalogComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PharmacyService, useValue: svc },
         {
@@ -692,7 +693,7 @@ describe('Medication catalogue search ordering', () => {
     );
     const toast = jasmine.createSpyObj<ToastService>('ToastService', ['error']);
     TestBed.configureTestingModule({
-      imports: [MedicationCatalogComponent, TranslateModule.forRoot()],
+      imports: [MedicationCatalogComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PharmacyService, useValue: svc },
         { provide: ToastService, useValue: toast },
@@ -732,7 +733,7 @@ describe('Medication catalogue search ordering', () => {
     );
     svc.searchMedications.and.returnValues(old, latest);
     TestBed.configureTestingModule({
-      imports: [MedicationCatalogComponent, TranslateModule.forRoot()],
+      imports: [MedicationCatalogComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PharmacyService, useValue: svc },
         {
@@ -811,7 +812,7 @@ describe('MedicationCatalogComponent: the national list (QA r82)', () => {
   ): void {
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
     TestBed.configureTestingModule({
-      imports: [MedicationCatalogComponent, TranslateModule.forRoot()],
+      imports: [MedicationCatalogComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

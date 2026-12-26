@@ -3,7 +3,6 @@ import localeFr from '@angular/common/locales/fr';
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { UrgentAlertsBannerComponent } from './urgent-alerts-banner.component';
@@ -14,6 +13,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { roleContextStub } from '../../testing/role-context.stub';
 import { UrgentAlertsStub, urgentAlertsStub } from '../../testing/urgent-alerts.stub';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function item(id: string): InBasketItem {
   return {
@@ -47,7 +47,7 @@ describe('UrgentAlertsBannerComponent (QA D4100, D4101)', () => {
     inBasket = jasmine.createSpyObj<InBasketService>('InBasketService', ['acknowledge']);
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
     TestBed.configureTestingModule({
-      imports: [UrgentAlertsBannerComponent, TranslateModule.forRoot()],
+      imports: [UrgentAlertsBannerComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: UrgentAlertsService, useValue: alerts },

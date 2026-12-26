@@ -1,11 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, Subject, of, throwError } from 'rxjs';
 
 import { StoryboardBannerComponent } from './storyboard-banner.component';
 import { PatientStoryboard, StoryboardService } from '../../services/storyboard.service';
 import { PatientChartChanges } from '../../interceptors/patient-chart-change.interceptor';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('StoryboardBannerComponent', () => {
   let fixture: ComponentFixture<StoryboardBannerComponent>;
@@ -15,7 +16,7 @@ describe('StoryboardBannerComponent', () => {
     storyboardSpy = jasmine.createSpyObj<StoryboardService>('StoryboardService', ['getStoryboard']);
 
     await TestBed.configureTestingModule({
-      imports: [StoryboardBannerComponent, TranslateModule.forRoot()],
+      imports: [StoryboardBannerComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: StoryboardService, useValue: storyboardSpy }],
     }).compileComponents();
 

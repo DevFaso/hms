@@ -1,7 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { TranslateModule } from '@ngx-translate/core';
 
 import {
   ChannelChoice,
@@ -10,6 +9,7 @@ import {
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { NOTICE_TYPES } from '../../shared/notification-channel-choices';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** QA D2203: the desk sees and records a patient's SMS / e-mail choices. */
 describe('PatientChannelPreferencesComponent', () => {
@@ -29,7 +29,7 @@ describe('PatientChannelPreferencesComponent', () => {
   function setUp(desk: boolean): void {
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info']);
     TestBed.configureTestingModule({
-      imports: [PatientChannelPreferencesComponent, TranslateModule.forRoot()],
+      imports: [PatientChannelPreferencesComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

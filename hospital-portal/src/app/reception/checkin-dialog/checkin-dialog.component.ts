@@ -20,7 +20,7 @@ import {
 
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   ReceptionService,
   CheckInVisitType,
@@ -99,7 +99,7 @@ export function checkInVisitType(input: string): CheckInVisitType {
     ServerTimePipe,
     DialogFocusDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     CfaPipe,
     DayMonthPipe,
     DecimalPipe,

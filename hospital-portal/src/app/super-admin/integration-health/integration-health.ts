@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { catchError, map, of } from 'rxjs';
 
 import { IntegrationHealthService } from '../../services/integration-health.service';
@@ -67,7 +67,7 @@ interface HistoryState {
     ServerTimePipe,
     CommonModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     OrgTextPipe,
     EnumLabelPipe,
   ],

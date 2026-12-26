@@ -1,11 +1,12 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { FrequencyLabelPipe } from './frequency-label.pipe';
 import en from '../../../assets/i18n/en.json';
 import fr from '../../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 describe('frequency display labels', () => {
   it('translates exact picker phrases and preserves every qualified or unknown clinical instruction', () => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('en', en);
     translate.setTranslation('fr', fr);

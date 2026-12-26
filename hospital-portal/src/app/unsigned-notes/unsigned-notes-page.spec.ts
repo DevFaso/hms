@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { UnsignedNotesPageComponent } from './unsigned-notes-page';
 import { UnsignedNoteOverdue, UnsignedNotesService } from './unsigned-notes.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /** Provisional platform rule: the administrator's list of notes unsigned for more than 72 hours. */
 describe('UnsignedNotesPageComponent', () => {
@@ -21,7 +22,7 @@ describe('UnsignedNotesPageComponent', () => {
   beforeEach(() => {
     service = jasmine.createSpyObj<UnsignedNotesService>('UnsignedNotesService', ['getOverdue']);
     TestBed.configureTestingModule({
-      imports: [UnsignedNotesPageComponent, TranslateModule.forRoot()],
+      imports: [UnsignedNotesPageComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: UnsignedNotesService, useValue: service }],
     });
     const translate = TestBed.inject(TranslateService);

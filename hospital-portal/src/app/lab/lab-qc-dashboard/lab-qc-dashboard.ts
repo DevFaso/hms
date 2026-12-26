@@ -8,7 +8,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { forkJoin, of } from 'rxjs';
 import {
   LabService,
@@ -55,7 +55,7 @@ const TARGET_FIELD_IDS: Readonly<Record<string, string>> = {
     ServerTimePipe,
     DateTimePipe,
     CommonModule,
-    TranslateModule,
+    TranslatePipe,
     LocaleNumberPipe,
     LeveyJenningsChartComponent,
   ],

@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError, Subject } from 'rxjs';
 
 import { AuditSearchService } from '../services/audit-search.service';
@@ -20,6 +20,7 @@ import { PlatformService, PlatformSummary } from '../services/platform.service';
 import { IntegrationHealthService } from '../services/integration-health.service';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Empty {@link SuperAdminRecentActivityBundle} for tests — F5 from
@@ -123,7 +124,7 @@ describe('SuperAdminComponent', () => {
 
   function setup(): SuperAdminComponent {
     TestBed.configureTestingModule({
-      imports: [SuperAdminComponent, TranslateModule.forRoot()],
+      imports: [SuperAdminComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -671,7 +672,7 @@ describe('SuperAdminComponent', () => {
     platform.getSummary.and.returnValue(of(fakePlatformSummary()));
 
     TestBed.configureTestingModule({
-      imports: [SuperAdminComponent, TranslateModule.forRoot()],
+      imports: [SuperAdminComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

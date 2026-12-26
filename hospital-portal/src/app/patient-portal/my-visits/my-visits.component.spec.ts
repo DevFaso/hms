@@ -1,8 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { MyVisitsComponent } from './my-visits.component';
 import { PatientPortalService, PortalEncounter } from '../../services/patient-portal.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * The patient's visit history. Asserted through the rendered DOM in French
@@ -46,7 +47,7 @@ describe('MyVisitsComponent', () => {
       'getMyEncounters',
     ]);
     TestBed.configureTestingModule({
-      imports: [MyVisitsComponent, TranslateModule.forRoot()],
+      imports: [MyVisitsComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: PatientPortalService, useValue: portal }],
     });
     const translate = TestBed.inject(TranslateService);

@@ -241,7 +241,7 @@ export function composeTreatmentDuration(count: number, unit: DurationUnit): str
 /** The duration as the reader reads it, in the translate service's language; '' for none. */
 export function formatTreatmentDuration(
   text: string | null | undefined,
-  translate: Pick<TranslateService, 'instant' | 'currentLang'>,
+  translate: Pick<TranslateService, 'instant' | 'getCurrentLang'>,
 ): string {
   const parsed = parseTreatmentDuration(text);
   if (!parsed) return '';
@@ -250,7 +250,7 @@ export function formatTreatmentDuration(
     return translate.instant('TREATMENT_DURATION.UNIT_MISSING', { value: parsed.count });
   }
   const keys = UNIT_KEYS[parsed.unit];
-  const singular = isSingular(parsed.count, translate.currentLang || currentLocale());
+  const singular = isSingular(parsed.count, translate.getCurrentLang() || currentLocale());
   return translate.instant(singular ? keys.one : keys.other, { count: parsed.count });
 }
 

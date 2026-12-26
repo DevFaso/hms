@@ -3,16 +3,17 @@ import fr from '@angular/common/locales/fr';
 import es from '@angular/common/locales/es';
 import { LOCALE_ID } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { RangePagerComponent } from './range-pager.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('RangePagerComponent (QA D1379 / D1380 / D1390)', () => {
   let fixture: ComponentFixture<RangePagerComponent>;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [RangePagerComponent, TranslateModule.forRoot()],
+      imports: [RangePagerComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('en', {
@@ -80,7 +81,7 @@ for (const [locale, data, expected] of [
     it('groups all three displayed counts while emitting numeric page indices', async () => {
       if (data) registerLocaleData(data);
       await TestBed.configureTestingModule({
-        imports: [RangePagerComponent, TranslateModule.forRoot()],
+        imports: [RangePagerComponent, TranslateTestingModule.forRoot()],
         providers: [{ provide: LOCALE_ID, useValue: locale }],
       }).compileComponents();
       const translate = TestBed.inject(TranslateService);

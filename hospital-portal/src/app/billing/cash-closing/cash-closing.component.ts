@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { BillingService, CashClosing } from '../../services/billing.service';
 import { CfaPipe } from '../../shared/pipes/cfa.pipe';
@@ -30,7 +30,7 @@ import { LocalDayService, followingToday } from '../../shared/local-day.service'
     KeyLabelPipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     CfaPipe,
     ServerTimePipe,
     DateTimePipe,

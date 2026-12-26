@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { RegistrationsComponent } from './registrations';
@@ -12,6 +12,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { ALL_PAGES_SIZE } from '../shared/all-pages';
 import { roleContextStub, RoleContextStub } from '../testing/role-context.stub';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * RCPT-CLIN: the desk neither reads the discharge note nor writes it, and the server keeps
@@ -20,7 +21,7 @@ import { roleContextStub, RoleContextStub } from '../testing/role-context.stub';
 describe('RegistrationsComponent discharge note', () => {
   function openFormAs(roles: string[]): HTMLElement {
     TestBed.configureTestingModule({
-      imports: [RegistrationsComponent, TranslateModule.forRoot()],
+      imports: [RegistrationsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -65,7 +66,7 @@ describe('RegistrationsComponent deactivation', () => {
 
   function page() {
     TestBed.configureTestingModule({
-      imports: [RegistrationsComponent, TranslateModule.forRoot()],
+      imports: [RegistrationsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -169,7 +170,7 @@ describe('RegistrationsComponent dashboard', () => {
     role = roleContextStub({ superAdmin: true, hospitalId: 'h1', roles: ['ROLE_SUPER_ADMIN'] });
     role.scopeToHospital('h2');
     TestBed.configureTestingModule({
-      imports: [RegistrationsComponent, TranslateModule.forRoot()],
+      imports: [RegistrationsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: RegistrationService, useValue: service },
         { provide: RoleContextService, useValue: role },
@@ -349,7 +350,7 @@ describe('RegistrationsComponent dashboard', () => {
 describe('RegistrationsComponent global super-admin view', () => {
   function page() {
     TestBed.configureTestingModule({
-      imports: [RegistrationsComponent, TranslateModule.forRoot()],
+      imports: [RegistrationsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

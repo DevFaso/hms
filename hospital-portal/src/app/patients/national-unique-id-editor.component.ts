@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { PatientService } from '../services/patient.service';
 import { RoleContextService } from '../core/role-context.service';
 import { PATIENT_IDENTITY_EDIT_ROLES } from './patient-chart/chart-access';
@@ -29,7 +29,7 @@ import {
   changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-national-unique-id-editor',
   standalone: true,
-  imports: [FormsModule, RouterLink, TranslateModule],
+  imports: [FormsModule, RouterLink, TranslatePipe],
   template: `
     <div class="form-group">
       <label [for]="inputId">{{ 'NATIONAL_IU.LABEL' | translate }}</label>

@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject } from 'rxjs';
 
 import { ImagingComponent } from './imaging';
@@ -14,6 +13,7 @@ import { EncounterResponse, EncounterService } from '../services/encounter.servi
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D3154 (r70a): an imaging order placed from the portal names the visit it
@@ -59,7 +59,7 @@ describe('ImagingComponent — r70a (D3154: the order names its visit)', () => {
     patients.list.and.returnValue(of([]));
 
     TestBed.configureTestingModule({
-      imports: [ImagingComponent, TranslateModule.forRoot()],
+      imports: [ImagingComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

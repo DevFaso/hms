@@ -1,16 +1,16 @@
 import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { ReassignPanelComponent } from './reassign-panel.component';
 import { AppointmentToReassign, AppointmentService } from '../../services/appointment.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** QA r111 P3-01: reception works through the visits of a deactivated practitioner, none cancelled. */
 describe('ReassignPanelComponent (QA r111 P3-01)', () => {
   function render(toReassign: jasmine.Spy) {
     TestBed.configureTestingModule({
-      imports: [ReassignPanelComponent, TranslateModule.forRoot()],
+      imports: [ReassignPanelComponent, TranslateTestingModule.forRoot()],
       providers: [provideRouter([]), { provide: AppointmentService, useValue: { toReassign } }],
     });
     const fixture = TestBed.createComponent(ReassignPanelComponent);
@@ -54,7 +54,7 @@ describe('ReassignPanelComponent (QA r111 P3-01)', () => {
       .createSpy('toReassign')
       .and.callFake((page: number) => of({ content: [rowOn(page)], totalElements: 60 }));
     TestBed.configureTestingModule({
-      imports: [ReassignPanelComponent, TranslateModule.forRoot()],
+      imports: [ReassignPanelComponent, TranslateTestingModule.forRoot()],
       providers: [provideRouter([]), { provide: AppointmentService, useValue: { toReassign } }],
     });
     const fixture = TestBed.createComponent(ReassignPanelComponent);
@@ -86,7 +86,7 @@ describe('ReassignPanelComponent (QA r111 P3-01)', () => {
       .createSpy('toReassign')
       .and.returnValue(of({ content: [], totalElements: 0 }));
     TestBed.configureTestingModule({
-      imports: [ReassignPanelComponent, TranslateModule.forRoot()],
+      imports: [ReassignPanelComponent, TranslateTestingModule.forRoot()],
       providers: [provideRouter([]), { provide: AppointmentService, useValue: { toReassign } }],
     });
     const fixture = TestBed.createComponent(ReassignPanelComponent);

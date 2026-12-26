@@ -13,7 +13,7 @@ import {
 import { Subscription } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ToastService } from '../core/toast.service';
 import { AuthService } from '../auth/auth.service';
@@ -48,7 +48,7 @@ import { DateTimeFieldComponent } from '../shared/forms/date-time-field.componen
     PluralPipe,
     ModalDialogDirective,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
   ],
   templateUrl: './digital-signatures.html',

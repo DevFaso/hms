@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { NEVER, of } from 'rxjs';
 
 import fr from '../../assets/i18n/fr.json';
@@ -25,6 +25,7 @@ import {
 } from '../testing/list-layout';
 import { closeScreens } from '../testing/screen-frame';
 import { BillingComponent } from './billing';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const invoice = (over: Partial<BillingInvoiceResponse>): BillingInvoiceResponse =>
   ({
@@ -130,7 +131,7 @@ describe('invoice list: every column is on screen at a laptop width (QA r117 RT-
     billing.countDraftInvoices.and.returnValue(of(1));
     billing.countCancelledInvoices.and.returnValue(of(0));
     await TestBed.configureTestingModule({
-      imports: [BillingComponent, TranslateModule.forRoot()],
+      imports: [BillingComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { PatientSearchNoticeService } from '../../core/patient-search-notice.service';
 
@@ -14,7 +14,7 @@ import { PatientSearchNoticeService } from '../../core/patient-search-notice.ser
 @Component({
   selector: 'app-patient-search-notice',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (notice.wordStart()) {

@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { of } from 'rxjs';
 
@@ -11,6 +10,7 @@ import {
 } from '../../services/billing.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** Billing-money plan PR 8 (QA D1900): the refunds of an invoice, asked for, approved by another person, handed over. */
 describe('InvoiceRefundsComponent (QA D1900)', () => {
@@ -54,7 +54,7 @@ describe('InvoiceRefundsComponent (QA D1900)', () => {
     ]);
     billing.listRefunds.and.returnValue(of(rows));
     TestBed.configureTestingModule({
-      imports: [InvoiceRefundsComponent, TranslateModule.forRoot()],
+      imports: [InvoiceRefundsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: BillingService, useValue: billing },
         {

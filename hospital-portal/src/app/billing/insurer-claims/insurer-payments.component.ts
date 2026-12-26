@@ -10,7 +10,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
 import { RoleContextService } from '../../core/role-context.service';
@@ -74,7 +74,7 @@ const FIELD_IDS: Readonly<Record<string, string>> = {
     DateFieldDirective,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     FormControlStyleDirective,
     CfaPipe,
     DayMonthPipe,

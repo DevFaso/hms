@@ -12,14 +12,14 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { LoginPreferences, LoginPreferencesService } from './login-preferences.service';
 
 @Component({
   selector: 'app-login-preferences',
   standalone: true,
-  imports: [FormsModule, TranslateModule, FormControlStyleDirective, SubmitGuardDirective],
+  imports: [FormsModule, TranslatePipe, FormControlStyleDirective, SubmitGuardDirective],
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [
     `

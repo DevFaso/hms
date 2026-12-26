@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { ToastService } from '../../core/toast.service';
 import { PharmacyMoneyService } from '../../services/pharmacy-money.service';
@@ -11,6 +10,7 @@ import {
   fieldErrorsResponse,
 } from '../../testing/form-refusal-behaviour';
 import { PackSizeStepComponent } from './pack-size-step.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('PackSizeStepComponent (R116-P5-03)', () => {
   let fixture: ComponentFixture<PackSizeStepComponent>;
@@ -23,7 +23,7 @@ describe('PackSizeStepComponent (R116-P5-03)', () => {
     money.setPackSize.and.returnValue(of({ data: {} }) as never);
     toast = jasmine.createSpyObj('ToastService', ['success', 'error']);
     TestBed.configureTestingModule({
-      imports: [PackSizeStepComponent, TranslateModule.forRoot()],
+      imports: [PackSizeStepComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PharmacyMoneyService, useValue: money },
         { provide: ToastService, useValue: toast },

@@ -1,7 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { evidenceOf } from '../../../services/provider.model';
@@ -9,13 +8,14 @@ import { SuperAdminProviderService } from '../../../services/super-admin-provide
 import { providerFixture } from '../../../testing/provider-fixtures';
 import { ProviderEvidenceFormComponent } from '../provider-evidence-form/provider-evidence-form';
 import { ProviderFormComponent } from './provider-form';
+import { TranslateTestingModule } from '../../../testing/translate-testing.module';
 
 describe('ProviderFormComponent', () => {
   let service: jasmine.SpyObj<SuperAdminProviderService>;
 
   function setup(id: string | null): { cmp: ProviderFormComponent; host: HTMLElement } {
     TestBed.configureTestingModule({
-      imports: [ProviderFormComponent, TranslateModule.forRoot()],
+      imports: [ProviderFormComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: SuperAdminProviderService, useValue: service },
@@ -132,7 +132,7 @@ describe('ProviderFormComponent', () => {
 describe('ProviderEvidenceFormComponent', () => {
   it('edits each layer immutably and labels the professional layer by facility type', () => {
     TestBed.configureTestingModule({
-      imports: [ProviderEvidenceFormComponent, TranslateModule.forRoot()],
+      imports: [ProviderEvidenceFormComponent, TranslateTestingModule.forRoot()],
     });
     const fixture = TestBed.createComponent(ProviderEvidenceFormComponent);
     const before = evidenceOf(providerFixture());

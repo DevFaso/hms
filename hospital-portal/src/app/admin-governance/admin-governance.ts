@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { MatrixTabComponent } from './matrix-tab';
 import { PoliciesTabComponent } from './policies-tab';
 import { UsersTabComponent } from './users-tab';
@@ -19,7 +19,7 @@ type TabKey = 'matrix' | 'policies' | 'users' | 'credentials' | 'security';
   selector: 'app-admin-governance',
   standalone: true,
   imports: [
-    TranslateModule,
+    TranslatePipe,
     MatrixTabComponent,
     PoliciesTabComponent,
     UsersTabComponent,

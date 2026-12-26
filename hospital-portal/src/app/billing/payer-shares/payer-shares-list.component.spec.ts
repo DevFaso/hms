@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { PayerSharesListComponent } from './payer-shares-list.component';
@@ -9,6 +8,7 @@ import { PayerCatalogueService } from '../../services/payer-catalogue.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** QA D2706 (r70): « Parts assureurs », the claims reviewer's list of the hospital's insurer shares. */
 describe('PayerSharesListComponent (QA D2706)', () => {
@@ -63,7 +63,7 @@ describe('PayerSharesListComponent (QA D2706)', () => {
     billing.searchHospitalPayerShares.and.returnValue(of(pageOf(rows, totalPages)));
     billing.decidePayerShare.and.returnValue(of([]));
     TestBed.configureTestingModule({
-      imports: [PayerSharesListComponent, TranslateModule.forRoot()],
+      imports: [PayerSharesListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: BillingService, useValue: billing },

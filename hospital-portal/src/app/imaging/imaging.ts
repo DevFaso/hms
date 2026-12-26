@@ -46,7 +46,7 @@ import { encounterOptionLabel, takeRequestedEncounter } from '../shared/encounte
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import { actionRoles } from '../core/action-permissions';
@@ -241,7 +241,7 @@ const ORDER_FIELD_LABELS: Readonly<Record<string, string>> = {
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     PatientPickerComponent,
     InlineSubFormDirective,

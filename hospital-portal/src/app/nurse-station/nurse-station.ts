@@ -84,7 +84,7 @@ import {
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import { PatientResponse, PatientService } from '../services/patient.service';
 import { ToastService } from '../core/toast.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   fromServerDateTime,
   isServerTimeToday,
@@ -201,7 +201,7 @@ const RECORD_RETURN_PATTERN =
     CommonModule,
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     TriageFormComponent,
     NursingNotesPanelComponent,
     InBasketPanelComponent,

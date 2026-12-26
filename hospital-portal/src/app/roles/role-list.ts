@@ -15,7 +15,7 @@ import {
   PermissionResponse,
 } from '../services/role.service';
 import { ToastService } from '../core/toast.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { roleDescriptionKey } from './role-description';
 import { EnumLabelService } from '../core/enum-label.service';
 import { PermissionService } from '../core/permission.service';
@@ -28,7 +28,7 @@ import { PluralPipe } from '../shared/i18n/plural';
 @Component({
   selector: 'app-role-list',
   standalone: true,
-  imports: [PluralPipe, SubmitGuardDirective, FormsModule, TranslateModule, ModalDialogDirective],
+  imports: [PluralPipe, SubmitGuardDirective, FormsModule, TranslatePipe, ModalDialogDirective],
   templateUrl: './role-list.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './role-list.scss',

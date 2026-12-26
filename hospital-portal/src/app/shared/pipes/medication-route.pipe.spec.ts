@@ -1,11 +1,12 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import {
   MEDICATION_ROUTE_CODES,
   MedicationRoutePipe,
   canonicalRoute,
 } from './medication-route.pipe';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('medicationRoute (QA D950)', () => {
   it('reads codes, words and form labels as one route code', () => {
@@ -22,7 +23,7 @@ describe('medicationRoute (QA D950)', () => {
   });
 
   it('shows a known route in the reader language and anything else as written', () => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', { PRESCRIPTIONS: { ROUTES: { IV: 'Intraveineuse (IV)' } } });
     translate.use('fr');

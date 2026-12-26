@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { DashboardComponent } from './dashboard';
 import { routes as appRoutes } from '../app.routes';
@@ -13,6 +12,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { EmergencyBroadcastService } from '../services/emergency-broadcast.service';
 import { NotificationService } from '../services/notification.service';
 import { ShellComponent } from '../shell/shell';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * Platform admin rules 2026-11-20, rule 1b (review of #1246): the organisation's
@@ -54,7 +54,7 @@ describe('Dashboard — the organisation admin reads no patient data (platform a
     Object.defineProperty(auth, 'getHospitalId', { value: () => 'h1' });
 
     TestBed.configureTestingModule({
-      imports: [ShellComponent, DashboardComponent, TranslateModule.forRoot()],
+      imports: [ShellComponent, DashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

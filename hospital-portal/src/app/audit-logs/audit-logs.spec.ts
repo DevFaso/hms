@@ -1,17 +1,18 @@
 import { EnumLabelService } from '../core/enum-label.service';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { AuditLogService, AuditEventLog } from '../services/audit-log.service';
 import { ToastService } from '../core/toast.service';
 import { AuditLogsComponent } from './audit-logs';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('AuditLogsComponent (QA D330)', () => {
   let component: AuditLogsComponent;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [AuditLogsComponent, TranslateModule.forRoot()],
+      imports: [AuditLogsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: AuditLogService,
@@ -190,7 +191,7 @@ describe('AuditLogsComponent (QA D794: the server searches every page)', () => {
   beforeEach(() => {
     list = jasmine.createSpy('list').and.returnValue(page([]));
     TestBed.configureTestingModule({
-      imports: [AuditLogsComponent, TranslateModule.forRoot()],
+      imports: [AuditLogsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuditLogService, useValue: { list, getEventTypeStatus: () => of([]) } },
         {
@@ -290,7 +291,7 @@ describe('AuditLogsComponent: the detail of a row (QA D4226, round 81)', () => {
 
   function mount(first: AuditEventLog = mailed) {
     TestBed.configureTestingModule({
-      imports: [AuditLogsComponent, TranslateModule.forRoot()],
+      imports: [AuditLogsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: AuditLogService,
@@ -354,7 +355,7 @@ describe('AuditLogsComponent: the detail of a row (QA D4226, round 81)', () => {
 describe('r94 audit count presentation', () => {
   it('groups the KPI and renders a complete total sentence', () => {
     TestBed.configureTestingModule({
-      imports: [AuditLogsComponent, TranslateModule.forRoot()],
+      imports: [AuditLogsComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: AuditLogService,
@@ -417,7 +418,7 @@ describe('AuditLogsComponent date-time filters (review of #1674)', () => {
       .createSpy('list')
       .and.returnValue(of({ content: [], totalElements: 60, totalPages: 3 }));
     TestBed.configureTestingModule({
-      imports: [AuditLogsComponent, TranslateModule.forRoot()],
+      imports: [AuditLogsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: AuditLogService, useValue: { list, getEventTypeStatus: () => of([]) } },
         {

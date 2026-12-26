@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   PatientPortalService,
   AccessLogEntry,
@@ -63,7 +63,7 @@ const FAMILY_GRANT_KEYS: Readonly<Record<string, string>> = {
     CommonModule,
     EnumLabelPipe,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
   ],
   templateUrl: './my-sharing.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,

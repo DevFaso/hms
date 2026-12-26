@@ -2,14 +2,15 @@ import { TestBed } from '@angular/core/testing';
 import { LOCALE_ID } from '@angular/core';
 import { registerLocaleData } from '@angular/common';
 import frLocale from '@angular/common/locales/fr';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import fr from '../../assets/i18n/fr.json';
 import { RuleVersionPipe } from './rule-version.pipe';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 registerLocaleData(frLocale, 'fr-FR');
 describe('RuleVersionPipe display projection', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
+      imports: [TranslateTestingModule.forRoot()],
       providers: [{ provide: LOCALE_ID, useValue: 'fr-FR' }],
     });
     const translate = TestBed.inject(TranslateService);

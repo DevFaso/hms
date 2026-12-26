@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import { IntegrationMessagesComponent } from './integration-messages';
@@ -16,6 +16,7 @@ import {
   IntegrationMessageEvent,
   IntegrationMessagePage,
 } from '../../services/integration-messages.model';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const fakeEvent = (overrides: Partial<IntegrationMessageEvent> = {}): IntegrationMessageEvent => ({
   id: overrides.id ?? 'msg-1',
@@ -58,7 +59,7 @@ describe('IntegrationMessagesComponent (MVP-c3)', () => {
 
   function setupFixture(extraProviders: unknown[] = []) {
     TestBed.configureTestingModule({
-      imports: [IntegrationMessagesComponent, TranslateModule.forRoot()],
+      imports: [IntegrationMessagesComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

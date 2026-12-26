@@ -10,7 +10,7 @@ import {
 
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Observable, of, takeUntil, tap } from 'rxjs';
 
 import { AuthService } from '../auth/auth.service';
@@ -27,13 +27,7 @@ import { DialogFocusDirective } from '../shared/a11y/dialog-focus.directive';
 @Component({
   selector: 'app-lock-screen',
   standalone: true,
-  imports: [
-    SubmitGuardDirective,
-    DialogFocusDirective,
-    FormsModule,
-    TranslateModule,
-    RoleLabelPipe,
-  ],
+  imports: [SubmitGuardDirective, DialogFocusDirective, FormsModule, TranslatePipe, RoleLabelPipe],
   templateUrl: './lock-screen.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './lock-screen.scss',

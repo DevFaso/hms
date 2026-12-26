@@ -12,7 +12,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { EmergencyControlService } from '../../services/emergency-control.service';
 import { EmergencyActionResponse } from '../../services/emergency-control.model';
@@ -74,7 +74,7 @@ const DOWNTIME_MESSAGE_ID = 'emergency-downtime-message';
     CommonModule,
     FormsModule,
     RouterLink,
-    TranslateModule,
+    TranslatePipe,
     RoleLabelPipe,
   ],
   templateUrl: './emergency.html',

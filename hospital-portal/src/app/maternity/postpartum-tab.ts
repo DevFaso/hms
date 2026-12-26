@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
   PostpartumService,
@@ -233,7 +233,7 @@ import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
     MeasurePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     PatientPickerComponent,
     ProInstrumentFormComponent,
     EnumLabelPipe,
@@ -1028,7 +1028,7 @@ export class PostpartumTabComponent {
     this.screeningAnswers.set({});
     this.screeningNotes = '';
     this.screeningAdministeredAt = nowLocalDatetime();
-    this.screeningLanguage = this.translate.currentLang || '';
+    this.screeningLanguage = this.translate.getCurrentLang() || '';
     this.showScreeningModal.set(true);
     this.screeningScope.opened();
     this.loadInstrument(this.screeningLanguage);

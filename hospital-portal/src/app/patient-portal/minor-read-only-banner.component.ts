@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { MinorReadOnlyService } from './minor-read-only.service';
 
 /**
@@ -9,7 +9,7 @@ import { MinorReadOnlyService } from './minor-read-only.service';
 @Component({
   selector: 'app-minor-read-only-banner',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `@if (minor.bannerKey(); as key) {
     <div class="minor-read-only-banner" role="note" data-testid="minor-read-only-banner">

@@ -104,7 +104,7 @@
     "@fullcalendar/angular": "7.2.0",
     "@grafana/faro-web-sdk": "^2.18.0",
     "@grafana/faro-web-tracing": "^2.18.0",
-    "@ngx-translate/core": "17.0.0",
+    "@ngx-translate/core": "18.2.0",
     "@ngx-translate/http-loader": "18.2.0",
     "@stomp/stompjs": "^7.5.0",
     "angular-oauth2-oidc": "^22.0.2",

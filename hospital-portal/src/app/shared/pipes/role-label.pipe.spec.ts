@@ -1,8 +1,9 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { RoleLabelPipe } from './role-label.pipe';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * The bug this pipe exists for: a French admin opening the user-registration
@@ -19,7 +20,7 @@ describe('RoleLabelPipe', () => {
   let translate: TranslateService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     translate = TestBed.inject(TranslateService);
     translate.setFallbackLang('fr');
     translate.use('fr');
@@ -96,7 +97,9 @@ describe('RoleLabelPipe — the expression shapes the templates use', () => {
   }
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [RoleHostComponent, TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({
+      imports: [RoleHostComponent, TranslateTestingModule.forRoot()],
+    });
     const translate = TestBed.inject(TranslateService);
     translate.setFallbackLang('fr');
     translate.use('fr');

@@ -1,12 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { AuthService, LoginUserProfile } from '../auth/auth.service';
 import { ProfileService } from '../services/profile.service';
 import { AccountSetupComponent, SETUP_SIGN_OUT_DELAY_MS } from './account-setup';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function profile(overrides: Partial<LoginUserProfile> = {}): LoginUserProfile {
   return {
@@ -56,7 +56,7 @@ describe('AccountSetupComponent', () => {
       'changePassword',
     ]);
     TestBed.configureTestingModule({
-      imports: [AccountSetupComponent, TranslateModule.forRoot()],
+      imports: [AccountSetupComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: auth },

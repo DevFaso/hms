@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import {
   Observable,
   Subject,
@@ -25,7 +25,7 @@ const loading: OverviewState = { status: 'loading', hospital: null };
 @Component({
   selector: 'app-hospital-overview',
   standalone: true,
-  imports: [TranslateModule, PageHeaderComponent, PhonePipe],
+  imports: [TranslatePipe, PageHeaderComponent, PhonePipe],
   templateUrl: './hospital-overview.html',
   styleUrl: './hospital-overview.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { RoleContextService } from '../../core/role-context.service';
@@ -7,6 +6,7 @@ import { ToastService } from '../../core/toast.service';
 import { SafeguardingReview, SafeguardingService } from '../../services/safeguarding.service';
 import { expectEmptySubmitRefusal, expectFieldsMarked } from '../../testing/form-refusal-behaviour';
 import { SafeguardingBannerComponent } from './safeguarding-banner.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** r53 (provisional rule 2026-11-14): the open safeguarding review on a minor's chart, for the treating team only. */
 describe('SafeguardingBannerComponent', () => {
@@ -41,7 +41,7 @@ describe('SafeguardingBannerComponent', () => {
       'recordReview',
     ]);
     TestBed.configureTestingModule({
-      imports: [SafeguardingBannerComponent, TranslateModule.forRoot()],
+      imports: [SafeguardingBannerComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: SafeguardingService, useValue: safeguarding },
         {

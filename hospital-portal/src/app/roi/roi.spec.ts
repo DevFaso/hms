@@ -1,7 +1,6 @@
 import { WritableSignal, signal } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of, throwError, EMPTY } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
@@ -13,6 +12,7 @@ import { HospitalService } from '../services/hospital.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { ToastService } from '../core/toast.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function request(overrides: Partial<RoiRequest> = {}): RoiRequest {
   return {
@@ -86,7 +86,7 @@ describe('RoiComponent', () => {
     hospitalSpy.list.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [RoiComponent, TranslateModule.forRoot()],
+      imports: [RoiComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,

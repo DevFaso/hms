@@ -4,9 +4,9 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { VerifyEmailComponent } from './verify-email';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('VerifyEmailComponent — the e-mail activation link lands somewhere', () => {
   let httpMock: HttpTestingController;
@@ -16,7 +16,7 @@ describe('VerifyEmailComponent — the e-mail activation link lands somewhere', 
     fragment: string | null = null,
   ): ComponentFixture<VerifyEmailComponent> {
     TestBed.configureTestingModule({
-      imports: [VerifyEmailComponent, TranslateModule.forRoot()],
+      imports: [VerifyEmailComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

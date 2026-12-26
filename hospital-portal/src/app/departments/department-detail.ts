@@ -10,7 +10,7 @@ import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { NavAccessService } from '../core/nav-access.service';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { refusalReason } from '../shared/refusal-reason';
 
 /** The backend's DepartmentResponseDTO (guarded by scripts/check-department-dto.test.mjs). */
@@ -59,7 +59,7 @@ interface DepartmentStats {
 @Component({
   selector: 'app-department-detail',
   standalone: true,
-  imports: [RouterLink, TranslateModule, EnumLabelPipe],
+  imports: [RouterLink, TranslatePipe, EnumLabelPipe],
   templateUrl: './department-detail.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './department-detail.scss',

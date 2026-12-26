@@ -1,13 +1,13 @@
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { PatientTrackerComponent } from './patient-tracker.component';
 import { PatientTrackerBoard, PatientTrackerService } from '../services/patient-tracker.service';
 import { PatientTrackerWsService } from '../services/patient-tracker-ws.service';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('Patient tracker polling', () => {
   it('polls the selected hospital, skips in-flight reads and retains stale data until recovery', fakeAsync(() => {
@@ -26,7 +26,7 @@ describe('Patient tracker polling', () => {
     ws.getEvents.and.returnValue(of());
     ws.getConnectionState.and.returnValue(connection);
     TestBed.configureTestingModule({
-      imports: [PatientTrackerComponent, TranslateModule.forRoot()],
+      imports: [PatientTrackerComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

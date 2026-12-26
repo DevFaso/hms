@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { ConfirmService } from './confirm.service';
 import { SessionEndService } from '../../core/session-end.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * QA D1229 (round 24): the in-app confirmation that replaces the browser's
@@ -12,7 +12,7 @@ describe('ConfirmService', () => {
   let service: ConfirmService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     service = TestBed.inject(ConfirmService);
   });
 

@@ -1,8 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { DiagnosisBarsComponent } from './diagnosis-bars.component';
 import { DiagnosisSlice } from '../morbidity.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('DiagnosisBarsComponent', () => {
   let component: DiagnosisBarsComponent;
@@ -10,7 +10,7 @@ describe('DiagnosisBarsComponent', () => {
 
   async function build(slices: DiagnosisSlice[]): Promise<void> {
     await TestBed.configureTestingModule({
-      imports: [DiagnosisBarsComponent, TranslateModule.forRoot()],
+      imports: [DiagnosisBarsComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
 
     fixture = TestBed.createComponent(DiagnosisBarsComponent);

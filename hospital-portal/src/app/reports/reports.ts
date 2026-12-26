@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   ReportDefinitionResponse,
   ReportPeriod,
@@ -114,7 +114,7 @@ export interface RunNotice {
     PluralKeyPipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     ModalDialogDirective,
   ],
   templateUrl: './reports.html',
@@ -165,7 +165,7 @@ export class ReportsComponent implements OnInit {
 
   /** Render known report tokens without changing the identifier sent to the server. */
   periodLabel(token: string, period: ReportPeriod): string {
-    const language = this.translate.currentLang || 'fr';
+    const language = this.translate.getCurrentLang() || 'fr';
     const locale = language === 'en' || language === 'es' ? language : 'fr';
     if (period === 'MONTHLY' && /^\d{6}$/.test(token)) {
       const year = Number(token.slice(0, 4));

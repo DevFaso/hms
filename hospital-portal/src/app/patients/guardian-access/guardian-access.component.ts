@@ -14,7 +14,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
@@ -121,7 +121,7 @@ interface HolderCodeSent {
 @Component({
   selector: 'app-guardian-access',
   standalone: true,
-  imports: [DateTimePipe, FormsModule, TranslateModule, ServerTimePipe, SubmitGuardDirective],
+  imports: [DateTimePipe, FormsModule, TranslatePipe, ServerTimePipe, SubmitGuardDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (canManage && overview(); as o) {

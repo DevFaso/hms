@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { typeKeys } from '../shared/forms/number-entry.testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Router } from '@angular/router';
 import { DispensingComponent, lotFitsOrderUnit } from './dispensing';
 import { PharmacyService } from '../services/pharmacy.service';
@@ -21,6 +21,7 @@ import { BillingDeferralService } from '../services/billing-deferral.service';
 import { PrescriptionClarificationComponent } from '../shared/prescription-clarification/prescription-clarification.component';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
 import { expectReadableSeparator } from '../testing/readable-separators';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('DispensingComponent', () => {
   let component: DispensingComponent;
@@ -202,7 +203,7 @@ describe('DispensingComponent', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [DispensingComponent, TranslateModule.forRoot()],
+      imports: [DispensingComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -2523,7 +2524,7 @@ describe('DispensingComponent — refill context on the work queue', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [DispensingComponent, TranslateModule.forRoot()],
+      imports: [DispensingComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -2693,7 +2694,7 @@ describe('DispensingComponent — clarification control on the work queue', () =
     };
 
     await TestBed.configureTestingModule({
-      imports: [DispensingComponent, TranslateModule.forRoot()],
+      imports: [DispensingComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -2997,7 +2998,7 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [DispensingComponent, TranslateModule.forRoot()],
+      imports: [DispensingComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,

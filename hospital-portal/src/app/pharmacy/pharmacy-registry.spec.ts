@@ -1,18 +1,18 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { HospitalService } from '../services/hospital.service';
 import { PharmacyService } from '../services/pharmacy.service';
 import { PharmacyRegistryComponent } from './pharmacy-registry';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('PharmacyRegistryComponent (QA D336)', () => {
   let roles: string[];
 
   function create(): PharmacyRegistryComponent {
     TestBed.configureTestingModule({
-      imports: [PharmacyRegistryComponent, TranslateModule.forRoot()],
+      imports: [PharmacyRegistryComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: PharmacyService,

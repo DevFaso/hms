@@ -1,8 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { CdsCardListComponent } from './cds-card.component';
 import { CdsCard } from './cds-card.model';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('CdsCardListComponent', () => {
   let fixture: ComponentFixture<CdsCardListComponent>;
@@ -10,7 +10,7 @@ describe('CdsCardListComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [CdsCardListComponent, TranslateModule.forRoot()],
+      imports: [CdsCardListComponent, TranslateTestingModule.forRoot()],
     }).compileComponents();
 
     fixture = TestBed.createComponent(CdsCardListComponent);

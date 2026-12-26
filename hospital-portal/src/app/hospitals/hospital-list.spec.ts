@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { HospitalListComponent } from './hospital-list';
@@ -12,6 +12,7 @@ import { ToastService } from '../core/toast.service';
 import fr from '../../assets/i18n/fr.json';
 import en from '../../assets/i18n/en.json';
 import es from '../../assets/i18n/es.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const hospital: HospitalResponse = {
   id: 'h-1',
@@ -46,7 +47,7 @@ describe('HospitalListComponent (QA D36)', () => {
     orgService = jasmine.createSpyObj<OrganizationService>('OrganizationService', ['list']);
     orgService.list.and.returnValue(of({ content: [] } as unknown as OrganizationPage));
     TestBed.configureTestingModule({
-      imports: [HospitalListComponent, TranslateModule.forRoot()],
+      imports: [HospitalListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: HospitalService, useValue: hospitalService },
@@ -131,7 +132,7 @@ describe('HospitalListComponent (QA D36)', () => {
     const orgService = jasmine.createSpyObj<OrganizationService>('OrganizationService', ['list']);
     orgService.list.and.returnValue(of({ content: [] } as unknown as OrganizationPage));
     TestBed.configureTestingModule({
-      imports: [HospitalListComponent, TranslateModule.forRoot()],
+      imports: [HospitalListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: HospitalService, useValue: hospitalService },
@@ -168,7 +169,7 @@ describe('HospitalListComponent (QA D36)', () => {
     const orgService = jasmine.createSpyObj<OrganizationService>('OrganizationService', ['list']);
     orgService.list.and.returnValue(of({ content: [] } as unknown as OrganizationPage));
     TestBed.configureTestingModule({
-      imports: [HospitalListComponent, TranslateModule.forRoot()],
+      imports: [HospitalListComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: HospitalService, useValue: hospitalService },
@@ -227,7 +228,7 @@ describe('HospitalListComponent (QA D36)', () => {
       const orgService = jasmine.createSpyObj<OrganizationService>('OrganizationService', ['list']);
       orgService.list.and.returnValue(of({ content: [] } as unknown as OrganizationPage));
       TestBed.configureTestingModule({
-        imports: [HospitalListComponent, TranslateModule.forRoot()],
+        imports: [HospitalListComponent, TranslateTestingModule.forRoot()],
         providers: [
           provideRouter([]),
           { provide: HospitalService, useValue: hospitalService },

@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { LabQcDashboardComponent } from './lab-qc-dashboard';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { resetStoredLangForTests } from '../../shared/i18n/app-locale';
 import {
   LabService,
@@ -15,6 +15,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { of, throwError } from 'rxjs';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('LabQcDashboardComponent', () => {
   let component: LabQcDashboardComponent;
@@ -84,7 +85,7 @@ describe('LabQcDashboardComponent', () => {
     activeRoles = ['ROLE_LAB_DIRECTOR'];
 
     await TestBed.configureTestingModule({
-      imports: [LabQcDashboardComponent, TranslateModule.forRoot()],
+      imports: [LabQcDashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

@@ -1,13 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { LabCorrectionBadgeComponent } from '../../lab/shared/lab-correction-badge.component';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { AfterVisitSummary } from '../../services/encounter.service';
 import { formatMeasure } from '../../shared/i18n/app-locale';
 import {
   VisitSummarySectionsComponent,
   hasContentSections,
 } from './visit-summary-sections.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /** User decision 2026-11-12: each content section shows with data and hides without it. */
 describe('VisitSummarySectionsComponent', () => {
@@ -49,7 +50,7 @@ describe('VisitSummarySectionsComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [VisitSummarySectionsComponent, TranslateModule.forRoot()],
+      imports: [VisitSummarySectionsComponent, TranslateTestingModule.forRoot()],
     });
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', {

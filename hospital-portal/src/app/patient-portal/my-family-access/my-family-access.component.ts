@@ -10,7 +10,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   PatientPortalService,
   ProxyResponse,
@@ -53,7 +53,7 @@ const GUARDIAN_RELATIONSHIPS: ReadonlySet<string> = new Set(['PARENT', 'LEGAL_GU
     FormsModule,
     RouterLink,
     EnumLabelPipe,
-    TranslateModule,
+    TranslatePipe,
   ],
   templateUrl: './my-family-access.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,

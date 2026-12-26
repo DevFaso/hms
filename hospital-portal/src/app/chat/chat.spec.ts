@@ -1,13 +1,13 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { ChatComponent } from './chat';
 import { AuthService } from '../auth/auth.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * #776 closed `GET /users` (the staff directory) to patients, and the
@@ -38,7 +38,7 @@ describe('ChatComponent new-conversation picker', () => {
     toast = jasmine.createSpyObj('ToastService', ['error', 'warning', 'success', 'info']);
 
     TestBed.configureTestingModule({
-      imports: [ChatComponent, TranslateModule.forRoot()],
+      imports: [ChatComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -380,7 +380,7 @@ describe('ChatComponent opened from a chat notification (QA D983)', () => {
     auth.getUserId.and.returnValue('user-self');
     auth.getRoles.and.returnValue(['ROLE_PATIENT']);
     TestBed.configureTestingModule({
-      imports: [ChatComponent, TranslateModule.forRoot()],
+      imports: [ChatComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -427,7 +427,7 @@ describe('ChatComponent opened from a chat notification (QA D983)', () => {
     auth.getUserId.and.returnValue('user-self');
     auth.getRoles.and.returnValue(['ROLE_DOCTOR']);
     TestBed.configureTestingModule({
-      imports: [ChatComponent, TranslateModule.forRoot()],
+      imports: [ChatComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -474,7 +474,7 @@ describe('ChatComponent opened from a chat notification (QA D983)', () => {
     auth.getUserId.and.returnValue('user-self');
     auth.getRoles.and.returnValue(['ROLE_PATIENT']);
     TestBed.configureTestingModule({
-      imports: [ChatComponent, TranslateModule.forRoot()],
+      imports: [ChatComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

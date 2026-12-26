@@ -3,13 +3,14 @@ import en from '../../assets/i18n/en.json';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { InventoryDashboardComponent } from './inventory-dashboard';
 import { InventoryItemResponse, PharmacyService } from '../services/pharmacy.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('InventoryDashboardComponent savePrice (QA D264)', () => {
   it('does not send the stale quantityOnHand, so a stock movement cannot block the price', () => {
@@ -17,7 +18,7 @@ describe('InventoryDashboardComponent savePrice (QA D264)', () => {
     svc.updateInventoryItem.and.returnValue(of({ data: { unitPrice: 250 } } as any));
     const toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
     TestBed.configureTestingModule({
-      imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
+      imports: [InventoryDashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -108,7 +109,7 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
     );
     svc.updateInventoryItem.and.returnValue(of({ data: { unitPrice: 30 } }) as never);
     TestBed.configureTestingModule({
-      imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
+      imports: [InventoryDashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -373,7 +374,7 @@ describe('InventoryDashboardComponent reorder trigger (QA D965)', () => {
     svc.listStores.and.returnValue(of({ content: [] }) as never);
     svc.getReorderAlertsByPharmacy.and.returnValue(of({ data: [] }) as never);
     TestBed.configureTestingModule({
-      imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
+      imports: [InventoryDashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -420,7 +421,7 @@ describe('Inventory workspace scoped reads', () => {
       'getExpiringSoon',
     ]);
     TestBed.configureTestingModule({
-      imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
+      imports: [InventoryDashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
@@ -510,7 +511,7 @@ describe('InventoryDashboard expiry day wording', () => {
   ] as const) {
     it(`uses singular for one day in ${language}`, () => {
       TestBed.configureTestingModule({
-        imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
+        imports: [InventoryDashboardComponent, TranslateTestingModule.forRoot()],
         providers: [
           {
             provide: ActingCapabilitiesService,
@@ -556,7 +557,7 @@ describe('InventoryDashboardComponent expiry report (QA D4184)', () => {
       }) as never,
     );
     TestBed.configureTestingModule({
-      imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
+      imports: [InventoryDashboardComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,

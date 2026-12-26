@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { ActiveMedicationsSummaryComponent } from './active-medications-summary.component';
 import { durationDays, hospitalDay, isActiveMedication } from './active-medications';
@@ -12,6 +12,7 @@ import {
 import { RoleContextService } from '../../core/role-context.service';
 import { roleContextStub } from '../../testing/role-context.stub';
 import fr from '../../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('active medications (QA R96-N5)', () => {
   const NOW = new Date(2026, 11, 11, 10, 0, 0);
@@ -123,7 +124,7 @@ describe('active medications (QA R96-N5)', () => {
 
     function render(roles: string[], hospitalId: string | null = 'h1') {
       TestBed.configureTestingModule({
-        imports: [ActiveMedicationsSummaryComponent, TranslateModule.forRoot()],
+        imports: [ActiveMedicationsSummaryComponent, TranslateTestingModule.forRoot()],
         providers: [
           { provide: ChartReviewService, useValue: service },
           {

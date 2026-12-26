@@ -5,7 +5,7 @@ import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testin
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { ImagingComponent } from './imaging';
@@ -23,6 +23,7 @@ import { AuthService } from '../auth/auth.service';
 import en from '../../assets/i18n/en.json';
 import es from '../../assets/i18n/es.json';
 import fr from '../../assets/i18n/fr.json';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA r53 imaging (D1921 to D1923, D1926): the duplicate warning, the order's
@@ -119,7 +120,7 @@ describe('ImagingComponent — r53 imaging', () => {
     toast = jasmine.createSpyObj('ToastService', ['success', 'error', 'warning']);
 
     TestBed.configureTestingModule({
-      imports: [ImagingComponent, TranslateModule.forRoot()],
+      imports: [ImagingComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

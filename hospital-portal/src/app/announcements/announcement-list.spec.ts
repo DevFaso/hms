@@ -1,6 +1,5 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { AnnouncementListComponent } from './announcement-list';
@@ -8,6 +7,7 @@ import { AnnouncementResponse, AnnouncementService } from '../services/announcem
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('AnnouncementListComponent: who may change an announcement', () => {
   const own: AnnouncementResponse = { id: 'a-1', text: 'Own', date: '2026-11-27T10:00:00' };
@@ -24,7 +24,7 @@ describe('AnnouncementListComponent: who may change an announcement', () => {
 
   function render(roles: string[]): HTMLElement {
     TestBed.configureTestingModule({
-      imports: [AnnouncementListComponent, TranslateModule.forRoot()],
+      imports: [AnnouncementListComponent, TranslateTestingModule.forRoot()],
       providers: [
         {
           provide: AnnouncementService,

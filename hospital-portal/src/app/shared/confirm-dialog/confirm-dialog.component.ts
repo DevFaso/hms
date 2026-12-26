@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { ModalDialogDirective } from '../a11y/modal-dialog.directive';
 
@@ -28,7 +28,7 @@ let nextId = 0;
 @Component({
   selector: 'app-confirm-dialog',
   standalone: true,
-  imports: [TranslateModule, ModalDialogDirective],
+  imports: [TranslatePipe, ModalDialogDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="modal-backdrop" tabindex="-1" (click)="cancel()" (keydown.escape)="cancel()">

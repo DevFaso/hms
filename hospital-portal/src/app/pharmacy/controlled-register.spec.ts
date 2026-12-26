@@ -1,10 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of, throwError, takeUntil } from 'rxjs';
 import { ControlledRegisterComponent } from './controlled-register';
 import { PharmacyService } from '../services/pharmacy.service';
 import { ToastService } from '../core/toast.service';
 import { DocumentContextService } from '../core/document-context.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('ControlledRegisterComponent (QA D967)', () => {
   let fixture: ComponentFixture<ControlledRegisterComponent>;
@@ -68,7 +68,7 @@ describe('ControlledRegisterComponent (QA D967)', () => {
     svc.getControlledRegister.and.returnValue(of({ data: register }) as never);
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
     await TestBed.configureTestingModule({
-      imports: [ControlledRegisterComponent, TranslateModule.forRoot()],
+      imports: [ControlledRegisterComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PharmacyService, useValue: svc },
         { provide: ToastService, useValue: toast },

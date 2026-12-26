@@ -3,7 +3,7 @@ import { FormControlStyleDirective } from '../../../shared/forms/form-control-st
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { Dhis2Service } from '../../../services/integrations/dhis2.service';
 import {
@@ -44,7 +44,7 @@ type Tab = 'config' | 'mappings' | 'exports';
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     Dhis2ExportPanelComponent,
     Dhis2MappingEditorComponent,
     PageHeaderComponent,

@@ -25,7 +25,7 @@ import { HospitalService, HospitalResponse } from '../services/hospital.service'
 import { StaffService, isClinicalProvider, StaffResponse } from '../services/staff.service';
 import { PatientService, PatientResponse } from '../services/patient.service';
 import { ToastService } from '../core/toast.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { RoleContextService } from '../core/role-context.service';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospital-scope-chip.component';
@@ -56,7 +56,7 @@ import { DateFieldDirective } from '../shared/forms/date-field.directive';
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     HospitalScopeChipComponent,
     EnumLabelPipe,
   ],

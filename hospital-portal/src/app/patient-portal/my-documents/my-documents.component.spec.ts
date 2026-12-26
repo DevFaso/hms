@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { MAX_PATIENT_DOCUMENT_BYTES, MyDocumentsComponent } from './my-documents.component';
 import { PatientPortalService } from '../../services/patient-portal.service';
@@ -7,6 +7,7 @@ import { ToastService } from '../../core/toast.service';
 import { currentLocale, formatFileSize } from '../../shared/i18n/app-locale';
 import { isSubmitBlocked } from '../../shared/forms/submit-guard.testing';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 const mockDoc = {
   id: 'doc-1',
@@ -43,7 +44,7 @@ describe('MyDocumentsComponent', () => {
     portalService.deleteDocument.and.returnValue(of(void 0));
 
     await TestBed.configureTestingModule({
-      imports: [MyDocumentsComponent, TranslateModule.forRoot()],
+      imports: [MyDocumentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PatientPortalService, useValue: portalService },
         { provide: ToastService, useValue: toastService },
@@ -240,7 +241,7 @@ describe('MyDocumentsComponent - file size', () => {
     portalService.listDocuments.and.returnValue(of({ content: [], totalElements: 0 }));
     toastService = jasmine.createSpyObj('ToastService', ['success', 'error']);
     TestBed.configureTestingModule({
-      imports: [MyDocumentsComponent, TranslateModule.forRoot()],
+      imports: [MyDocumentsComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PatientPortalService, useValue: portalService },
         { provide: ToastService, useValue: toastService },

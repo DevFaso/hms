@@ -16,7 +16,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { ActivatedRoute } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { HospitalScopeUrlService } from '../../core/hospital-scope-url.service';
 import { RoleContextService } from '../../core/role-context.service';
@@ -47,7 +47,7 @@ import { HospitalTypeaheadComponent } from '../hospital-typeahead/hospital-typea
 @Component({
   selector: 'app-hospital-scope-chip',
   standalone: true,
-  imports: [TranslateModule, HospitalTypeaheadComponent],
+  imports: [TranslatePipe, HospitalTypeaheadComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './hospital-scope-chip.component.html',
   styleUrl: './hospital-scope-chip.component.scss',

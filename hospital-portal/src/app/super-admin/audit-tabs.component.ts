@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { RoleContextService } from '../core/role-context.service';
 
@@ -23,7 +23,7 @@ export const SUPER_ADMIN_AUDIT_TABS: readonly { route: string; labelKey: string 
 @Component({
   selector: 'app-audit-tabs',
   standalone: true,
-  imports: [RouterLink, RouterLinkActive, TranslateModule],
+  imports: [RouterLink, RouterLinkActive, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (show()) {

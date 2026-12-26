@@ -1,13 +1,13 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { Dhis2ExportPanelComponent } from './dhis2-export-panel.component';
 import { Dhis2Service } from '../../../services/integrations/dhis2.service';
 import { RoleContextService } from '../../../core/role-context.service';
 import { ToastService } from '../../../core/toast.service';
+import { TranslateTestingModule } from '../../../testing/translate-testing.module';
 
 describe('Dhis2ExportPanelComponent', () => {
   let fixture: ComponentFixture<Dhis2ExportPanelComponent>;
@@ -51,7 +51,7 @@ describe('Dhis2ExportPanelComponent', () => {
     );
 
     TestBed.configureTestingModule({
-      imports: [Dhis2ExportPanelComponent, TranslateModule.forRoot()],
+      imports: [Dhis2ExportPanelComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: Dhis2Service, useValue: dhis2 },
         { provide: RoleContextService, useValue: roleContext },

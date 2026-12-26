@@ -1,5 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { CashClosingComponent } from './cash-closing.component';
@@ -13,6 +12,7 @@ import {
 /** QA D1059: the cashier's daily cash closing. */
 import { LOCAL_DAY_CHECK_MS } from '../../shared/local-day.service';
 import { crossMidnight, pinCalendar } from '../../testing/local-day-clock';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('CashClosingComponent (QA D1059)', () => {
   const closing: CashClosing = {
@@ -44,7 +44,7 @@ describe('CashClosingComponent (QA D1059)', () => {
     const billing = jasmine.createSpyObj<BillingService>('BillingService', ['getCashClosing']);
     billing.getCashClosing.and.returnValue(of(answer));
     TestBed.configureTestingModule({
-      imports: [CashClosingComponent, TranslateModule.forRoot()],
+      imports: [CashClosingComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: BillingService, useValue: billing }],
     });
     const fixture = TestBed.createComponent(CashClosingComponent);

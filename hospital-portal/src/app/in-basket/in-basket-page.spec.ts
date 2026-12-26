@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { InBasketPageComponent } from './in-basket-page';
@@ -12,6 +11,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { roleContextStub } from '../testing/role-context.stub';
 import { UrgentAlertsService } from '../services/urgent-alerts.service';
 import { urgentAlertsStub } from '../testing/urgent-alerts.stub';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('InBasketPageComponent', () => {
   let fixture: ComponentFixture<InBasketPageComponent>;
@@ -41,7 +41,7 @@ describe('InBasketPageComponent', () => {
     );
 
     TestBed.configureTestingModule({
-      imports: [InBasketPageComponent, TranslateModule.forRoot()],
+      imports: [InBasketPageComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),

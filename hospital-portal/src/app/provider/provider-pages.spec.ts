@@ -3,7 +3,6 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { Observable, Subject, of, throwError } from 'rxjs';
 
 import { ProviderContextService, ProviderContextStatus } from '../core/provider-context.service';
@@ -22,6 +21,7 @@ import { ProviderHomeComponent } from './provider-home/provider-home';
 import { ProviderProfileComponent } from './provider-profile/provider-profile';
 import { ProviderStaffRegisterComponent } from './provider-staff-register/provider-staff-register';
 import { ProviderStaffComponent } from './provider-staff/provider-staff';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 const NOT_AVAILABLE = new HttpErrorResponse({ status: 404 });
 
@@ -79,7 +79,7 @@ describe('provider shell pages', () => {
 
   function configure(): void {
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
+      imports: [TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         provideHttpClient(withXhr()),
@@ -807,7 +807,7 @@ describe('ProviderStaffRegisterComponent', () => {
 
   function render(roles: string[]): ProviderStaffRegisterComponent {
     TestBed.configureTestingModule({
-      imports: [ProviderStaffRegisterComponent, TranslateModule.forRoot()],
+      imports: [ProviderStaffRegisterComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: UserService, useValue: users }],
     });
     const fixture = TestBed.createComponent(ProviderStaffRegisterComponent);

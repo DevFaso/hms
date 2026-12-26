@@ -1,8 +1,8 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { MicroTabComponent } from './micro-tab.component';
 import { MicroCultureResponse, MicroService } from '../../services/micro.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('MicroTabComponent', () => {
   let fixture: ComponentFixture<MicroTabComponent>;
@@ -42,7 +42,7 @@ describe('MicroTabComponent', () => {
     microServiceSpy.listForPatient.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [MicroTabComponent, TranslateModule.forRoot()],
+      imports: [MicroTabComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: MicroService, useValue: microServiceSpy }],
     }).compileComponents();
 

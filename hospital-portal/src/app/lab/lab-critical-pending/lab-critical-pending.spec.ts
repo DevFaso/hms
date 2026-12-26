@@ -1,12 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { LabCriticalPendingComponent } from './lab-critical-pending';
 import { LabResultResponse } from '../../services/lab.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { roleContextStub } from '../../testing/role-context.stub';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * r65 D2183: the hospital admin paged from escalation round 2 sees what is
@@ -33,7 +33,7 @@ describe('LabCriticalPendingComponent', () => {
 
   function setup(hospitalId: string | null): void {
     TestBed.configureTestingModule({
-      imports: [LabCriticalPendingComponent, TranslateModule.forRoot()],
+      imports: [LabCriticalPendingComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

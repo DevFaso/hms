@@ -2,7 +2,6 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { MicrobiologyComponent } from './microbiology';
 import { MicroCultureResponse, MicroService } from '../services/micro.service';
@@ -13,6 +12,7 @@ import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { RoleContextStub, roleContextStub } from '../testing/role-context.stub';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 describe('MicrobiologyComponent', () => {
   const EVERY_ROLE = [
@@ -86,7 +86,7 @@ describe('MicrobiologyComponent', () => {
     scope = roleContextStub({ superAdmin: false, hospitalId: 'h1', roles: EVERY_ROLE });
 
     await TestBed.configureTestingModule({
-      imports: [MicrobiologyComponent, TranslateModule.forRoot()],
+      imports: [MicrobiologyComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -673,7 +673,7 @@ describe('MicrobiologyComponent — QA D4145', () => {
     const lab = jasmine.createSpyObj<LabService>('LabService', ['listOrders']);
     lab.listOrders.and.returnValue(of([]));
     await TestBed.configureTestingModule({
-      imports: [MicrobiologyComponent, TranslateModule.forRoot()],
+      imports: [MicrobiologyComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),

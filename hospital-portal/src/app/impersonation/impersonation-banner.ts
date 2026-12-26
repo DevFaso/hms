@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 
 import { Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 import { ImpersonationService } from '../services/impersonation.service';
 import { AuthService } from '../auth/auth.service';
@@ -10,7 +10,7 @@ import { personName } from '../shared/pipes/person-name.pipe';
 @Component({
   selector: 'app-impersonation-banner',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslatePipe],
   templateUrl: './impersonation-banner.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './impersonation-banner.scss',

@@ -11,7 +11,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -60,7 +60,7 @@ export type MaternityStayKind = 'LABOR_DELIVERY' | 'NEWBORN';
     FormControlStyleDirective,
     RuleStatusComponent,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
     RouterLink,
     EnumLabelPipe,
     SubmitGuardDirective,

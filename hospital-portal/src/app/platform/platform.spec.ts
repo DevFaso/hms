@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { of, throwError, Observable, Subject } from 'rxjs';
 
 import { PlatformComponent, HospitalLinkRow } from './platform';
@@ -21,6 +21,7 @@ import { ToastService } from '../core/toast.service';
 import fr from '../../assets/i18n/fr.json';
 import { isSubmitBlocked } from '../shared/forms/submit-guard.testing';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 function org(
   id: string,
@@ -162,7 +163,7 @@ describe('PlatformComponent', () => {
     );
 
     TestBed.configureTestingModule({
-      imports: [PlatformComponent, TranslateModule.forRoot()],
+      imports: [PlatformComponent, TranslateTestingModule.forRoot()],
       providers: [
         { provide: PlatformService, useValue: platform },
         { provide: OrganizationService, useValue: orgs },

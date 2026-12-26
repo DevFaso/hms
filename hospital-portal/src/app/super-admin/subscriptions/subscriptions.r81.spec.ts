@@ -1,6 +1,5 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { ToastService } from '../../core/toast.service';
@@ -8,6 +7,7 @@ import { SubscriptionPlan } from '../../services/subscription.model';
 import { SubscriptionService } from '../../services/subscription.service';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { SubscriptionsComponent } from './subscriptions';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 function plan(overrides: Partial<SubscriptionPlan>): SubscriptionPlan {
   return {
@@ -49,7 +49,7 @@ describe('SubscriptionsComponent (QA r81)', () => {
     confirm = jasmine.createSpyObj<ConfirmService>('ConfirmService', ['ask']);
     confirm.ask.and.resolveTo(true);
     TestBed.configureTestingModule({
-      imports: [SubscriptionsComponent, TranslateModule.forRoot()],
+      imports: [SubscriptionsComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: SubscriptionService, useValue: service },

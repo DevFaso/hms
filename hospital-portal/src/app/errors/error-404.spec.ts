@@ -3,7 +3,7 @@ import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, Routes } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import { routes } from '../app.routes';
 import { AuthGuard } from '../auth/auth.guard';
@@ -11,6 +11,7 @@ import { AuthService } from '../auth/auth.service';
 import { Error404Component } from './error-404';
 import { PublicNotFoundComponent } from './public-not-found';
 import { unknownAddressGuard } from './unknown-address.guard';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 @Component({ template: 'home', changeDetection: ChangeDetectionStrategy.OnPush })
 class HomeStub {}
@@ -22,7 +23,7 @@ class HomeStub {}
 describe('Error404Component (QA D2802)', () => {
   it('says the page was not found, in French, with one title and a way back', async () => {
     await TestBed.configureTestingModule({
-      imports: [Error404Component, TranslateModule.forRoot()],
+      imports: [Error404Component, TranslateTestingModule.forRoot()],
       providers: [provideRouter([])],
     }).compileComponents();
     const translate = TestBed.inject(TranslateService);
@@ -76,7 +77,7 @@ describe('Error404Component (QA D2802)', () => {
       },
     ];
     await TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
+      imports: [TranslateTestingModule.forRoot()],
       providers: [
         provideRouter(stubRoutes),
         { provide: AuthService, useValue: { isAuthenticated: () => signedIn } },
@@ -104,7 +105,7 @@ describe('Error404Component (QA D2802)', () => {
   it('signed out, a protected address that exists still goes to /login with its return address', async () => {
     const catchAll = routes[routes.length - 1];
     await TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
+      imports: [TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([
           { path: 'login', component: HomeStub },

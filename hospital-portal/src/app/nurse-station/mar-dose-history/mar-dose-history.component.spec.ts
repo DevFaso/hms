@@ -1,12 +1,12 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { MarDoseHistoryComponent } from './mar-dose-history.component';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('MAR dose history: a dose given at another strength than the order states', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [MarDoseHistoryComponent, TranslateModule.forRoot()],
+      imports: [MarDoseHistoryComponent, TranslateTestingModule.forRoot()],
     });
   });
 

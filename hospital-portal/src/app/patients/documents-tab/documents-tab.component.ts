@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, finalize, of, Subject, switchMap, tap } from 'rxjs';
 import {
@@ -77,7 +77,7 @@ type ListOutcome = { ok: true; page: PatientDocumentPage } | { ok: false; messag
     ServerTimePipe,
     CommonModule,
     FormsModule,
-    TranslateModule,
+    TranslatePipe,
   ],
   templateUrl: './documents-tab.component.html',
   styleUrl: './documents-tab.component.scss',

@@ -2,10 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
 
 import { PatientDetailComponent } from './patient-detail';
 import { RoleContextService } from '../core/role-context.service';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * The Documents tab is the only place on the patient chart that mounts a
@@ -39,7 +39,7 @@ describe('PatientDetailComponent — documents scope', () => {
 
   it('tracks the live scope rather than a value captured once', () => {
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
+      imports: [TranslateTestingModule.forRoot()],
       providers: [provideRouter([]), provideHttpClient(withXhr()), provideHttpClientTesting()],
     });
     const ctx = roleContext();
@@ -62,7 +62,7 @@ describe('PatientDetailComponent — documents scope', () => {
 
   it('keeps emergency access in the selected hospital rather than the primary one', () => {
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
+      imports: [TranslateTestingModule.forRoot()],
       providers: [provideRouter([]), provideHttpClient(withXhr()), provideHttpClientTesting()],
     });
     const ctx = roleContext();
@@ -75,7 +75,7 @@ describe('PatientDetailComponent — documents scope', () => {
 
   it('reports the assignment for a plain clinician, and null for no scope at all', () => {
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
+      imports: [TranslateTestingModule.forRoot()],
       providers: [provideRouter([]), provideHttpClient(withXhr()), provideHttpClientTesting()],
     });
     const ctx = TestBed.inject(RoleContextService);

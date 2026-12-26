@@ -1,8 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 import { MySummariesComponent } from './my-summaries.component';
 import { AfterVisitSummary, PatientPortalService } from '../../services/patient-portal.service';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 /**
  * The patient's after-visit summaries. Asserted through the rendered DOM in
@@ -54,7 +55,7 @@ describe('MySummariesComponent', () => {
     ]);
     portal.getAfterVisitSummaries.and.returnValue(of([]));
     TestBed.configureTestingModule({
-      imports: [MySummariesComponent, TranslateModule.forRoot()],
+      imports: [MySummariesComponent, TranslateTestingModule.forRoot()],
       providers: [{ provide: PatientPortalService, useValue: portal }],
     });
     const translate = TestBed.inject(TranslateService);

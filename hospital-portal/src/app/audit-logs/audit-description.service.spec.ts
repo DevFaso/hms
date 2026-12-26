@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 
 import en from '../../assets/i18n/en.json';
 import fr from '../../assets/i18n/fr.json';
@@ -10,6 +10,7 @@ import {
   auditRowDetail,
 } from './audit-description.service';
 import { AUDIT_DESCRIPTION_PATTERNS } from './audit-description-patterns';
+import { TranslateTestingModule } from '../testing/translate-testing.module';
 
 /**
  * QA D894: the super-admin audit log in French still showed "Super-admin
@@ -23,7 +24,7 @@ describe('AuditDescriptionService (QA D894)', () => {
   let translate: TranslateService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     translate = TestBed.inject(TranslateService);
     translate.setTranslation('en', en);
     translate.setTranslation('fr', fr);
@@ -671,7 +672,7 @@ describe('AuditDescriptionService: adolescent confidentiality age (r66 D2904)', 
   let service: AuditDescriptionService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     translate = TestBed.inject(TranslateService);
     translate.setTranslation('en', en);
     translate.setTranslation('fr', fr);
@@ -783,7 +784,7 @@ describe('AuditDescriptionService: routes that name their own action (QA D4226, 
   let service: AuditDescriptionService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     translate = TestBed.inject(TranslateService);
     translate.setTranslation('en', en);
     translate.setTranslation('fr', fr);
@@ -906,7 +907,7 @@ describe('AuditDescriptionService: administration writes name their target (QA r
   let translate: TranslateService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    TestBed.configureTestingModule({ imports: [TranslateTestingModule.forRoot()] });
     translate = TestBed.inject(TranslateService);
     translate.setTranslation('en', en);
     translate.setTranslation('fr', fr);

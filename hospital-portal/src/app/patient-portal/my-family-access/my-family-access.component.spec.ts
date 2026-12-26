@@ -1,7 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { MyFamilyAccessComponent } from './my-family-access.component';
 import {
@@ -12,6 +11,7 @@ import {
 import { ToastService } from '../../core/toast.service';
 import { PortalRights } from '../minor-rights';
 import { expectFieldsMarked } from '../../testing/form-refusal-behaviour';
+import { TranslateTestingModule } from '../../testing/translate-testing.module';
 
 describe('MyFamilyAccessComponent', () => {
   let component: MyFamilyAccessComponent;
@@ -33,7 +33,7 @@ describe('MyFamilyAccessComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [MyFamilyAccessComponent, TranslateModule.forRoot()],
+      imports: [MyFamilyAccessComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: PatientPortalService, useValue: mockPortalService },
@@ -120,7 +120,7 @@ describe('MyFamilyAccessComponent — proxy scopes and drill-in', () => {
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info']);
 
     await TestBed.configureTestingModule({
-      imports: [MyFamilyAccessComponent, TranslateModule.forRoot()],
+      imports: [MyFamilyAccessComponent, TranslateTestingModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: PatientPortalService, useValue: portal },

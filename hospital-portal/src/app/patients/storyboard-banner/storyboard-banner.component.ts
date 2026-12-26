@@ -12,7 +12,7 @@ import {
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { Subject, Subscription, takeUntil } from 'rxjs';
 
 import {
@@ -55,7 +55,7 @@ const SEVERE_SEVERITIES: ReadonlySet<AllergySeverity> = new Set(['SEVERE', 'LIFE
     KeyLabelPipe,
     ServerTimePipe,
     CommonModule,
-    TranslateModule,
+    TranslatePipe,
     EnumLabelPipe,
     RestrictedRowsComponent,
   ],
