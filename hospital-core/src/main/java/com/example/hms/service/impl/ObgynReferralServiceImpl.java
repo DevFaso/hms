@@ -302,14 +302,17 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
     @Transactional(readOnly = true)
     public ReferralStatusSummaryDTO getStatusSummary() {
         LocalDateTime now = LocalDateTime.now();
+        // The summary is the acting hospital's: each hospital counts its own referrals. A verified
+        // super-admin in global view (no acting hospital) reads the platform's totals.
+        UUID actingHospitalId = com.example.hms.security.tenant.TenantOwnership.actingHospitalIdOrNullForGlobal();
 
-        long submitted = referralRepository.countByStatus(ObgynReferralStatus.SUBMITTED);
-        long acknowledged = referralRepository.countByStatus(ObgynReferralStatus.ACKNOWLEDGED);
-        long inProgress = referralRepository.countByStatus(ObgynReferralStatus.IN_PROGRESS);
-        long completed = referralRepository.countByStatus(ObgynReferralStatus.COMPLETED);
-        long cancelled = referralRepository.countByStatus(ObgynReferralStatus.CANCELLED);
-        long overdue = referralRepository.countByStatusAndSlaDueAtBefore(ObgynReferralStatus.SUBMITTED, now)
-            + referralRepository.countByStatusAndSlaDueAtBefore(ObgynReferralStatus.ACKNOWLEDGED, now);
+        long submitted = countInStatus(ObgynReferralStatus.SUBMITTED, actingHospitalId);
+        long acknowledged = countInStatus(ObgynReferralStatus.ACKNOWLEDGED, actingHospitalId);
+        long inProgress = countInStatus(ObgynReferralStatus.IN_PROGRESS, actingHospitalId);
+        long completed = countInStatus(ObgynReferralStatus.COMPLETED, actingHospitalId);
+        long cancelled = countInStatus(ObgynReferralStatus.CANCELLED, actingHospitalId);
+        long overdue = countOverdue(ObgynReferralStatus.SUBMITTED, actingHospitalId, now)
+            + countOverdue(ObgynReferralStatus.ACKNOWLEDGED, actingHospitalId, now);
 
         return ReferralStatusSummaryDTO.builder()
             .submitted(submitted)
@@ -319,6 +322,18 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
             .cancelled(cancelled)
             .overdue(overdue)
             .build();
+    }
+
+    private long countInStatus(ObgynReferralStatus status, UUID actingHospitalId) {
+        return actingHospitalId == null
+            ? referralRepository.countByStatus(status)
+            : referralRepository.countByStatusAndHospital_Id(status, actingHospitalId);
+    }
+
+    private long countOverdue(ObgynReferralStatus status, UUID actingHospitalId, LocalDateTime now) {
+        return actingHospitalId == null
+            ? referralRepository.countByStatusAndSlaDueAtBefore(status, now)
+            : referralRepository.countByStatusAndHospital_IdAndSlaDueAtBefore(status, actingHospitalId, now);
     }
 
     private void validateAttachmentsForUrgency(ObgynReferralCreateRequestDTO request) {

@@ -132,6 +132,27 @@ export class MedicalHistoryTabComponent implements OnInit {
     () => !!this.hospitalId() && this.roleContext.hasAnyActiveRole(['ROLE_DOCTOR', 'ROLE_NURSE']),
   );
 
+  /**
+   * QA r120 D-3: an entry is changed at the hospital that recorded it; the server refuses the save
+   * anywhere else. The comparison is on the id; a row with no hospital id is local, as in the chart.
+   */
+  isRecordedElsewhere(row: { hospitalId?: string }): boolean {
+    const mine = this.hospitalId();
+    return !!row.hospitalId && !!mine && row.hospitalId !== mine;
+  }
+
+  canChangeFamily(row: { hospitalId?: string }): boolean {
+    return this.canEditSocialFamily() && !this.isRecordedElsewhere(row);
+  }
+
+  canChangeImmunization(row: { hospitalId?: string }): boolean {
+    return this.canEditImmunizations() && !this.isRecordedElsewhere(row);
+  }
+
+  canMarkReminderFor(row: { hospitalId?: string }): boolean {
+    return this.canMarkReminder() && !this.isRecordedElsewhere(row);
+  }
+
   section = signal<HistorySection>('social');
 
   /* ── Social ── */
@@ -345,6 +366,7 @@ export class MedicalHistoryTabComponent implements OnInit {
   }
 
   openEditFamily(entry: FamilyHistoryResponse): void {
+    if (this.isRecordedElsewhere(entry)) return;
     // PUT is a full replace — round-trip the complete record.
     this.familyForm = {
       ...entry,
@@ -539,6 +561,7 @@ export class MedicalHistoryTabComponent implements OnInit {
   }
 
   openEditImmunization(immunization: ImmunizationResponse): void {
+    if (this.isRecordedElsewhere(immunization)) return;
     this.editedImmunization = immunization;
     // PUT is a full replace — round-trip the complete record.
     this.immunizationForm = {
@@ -670,7 +693,7 @@ export class MedicalHistoryTabComponent implements OnInit {
   }
 
   markReminderSent(immunization: ImmunizationResponse): void {
-    if (!this.hospitalId()) return;
+    if (!this.hospitalId() || this.isRecordedElsewhere(immunization)) return;
     this.reminderBusyId.set(immunization.id);
     this.historyService.markReminderSent(immunization.id).subscribe({
       next: () => {

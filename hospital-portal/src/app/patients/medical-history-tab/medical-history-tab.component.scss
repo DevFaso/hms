@@ -383,3 +383,16 @@ td.actions-cell > .cell-box {
     grid-template-columns: 1fr;
   }
 }
+
+/* QA r120 D-2/D-3: the hospital that recorded a row, and the mark of a row that is read-only here. */
+.hospital-cell {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.read-only-elsewhere {
+  color: var(--text-secondary);
+  font-size: 1.1rem;
+  cursor: help;
+}

@@ -19,6 +19,24 @@
     </section>
   }
 
+  @if (!loading() && loadFailed()) {
+    <section class="restricted-state" data-testid="chart-load-failed" role="alert">
+      <span class="material-symbols-outlined" aria-hidden="true">cloud_off</span>
+      <h2>{{ 'PATIENTS.CHART_LOAD_FAILED_TITLE' | translate }}</h2>
+      <p data-testid="chart-load-failed-reason">
+        {{ loadFailureReason() ?? ('PATIENTS.CHART_LOAD_FAILED_BODY' | translate) }}
+      </p>
+      <button
+        type="button"
+        class="btn-secondary"
+        data-testid="chart-load-retry"
+        (click)="retryLoadPatient()"
+      >
+        {{ 'COMMON.RETRY' | translate }}
+      </button>
+    </section>
+  }
+
   @if (!loading() && restricted()) {
     <section class="restricted-state" data-testid="restricted-chart" role="alert">
       <span class="material-symbols-outlined">lock</span>
@@ -32,7 +50,7 @@
     </section>
   }
 
-  @if (!loading() && !restricted() && patient(); as p) {
+  @if (!loading() && !restricted() && !loadFailed() && !unavailable() && patient(); as p) {
     <!-- Header -->
     <div class="detail-header">
       <app-patient-photo

@@ -48,6 +48,7 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { ListEscapeDirective } from '../shared/a11y/list-escape.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
+import { isRecordAbsent } from '../shared/load-failure';
 @Component({
   selector: 'app-referrals',
   standalone: true,
@@ -92,7 +93,7 @@ export class ReferralsComponent implements OnInit {
    * used to bounce silently back to the list. The chart is checked first and
    * the reason is shown in the referral instead.
    */
-  readonly chartCheck = signal<'idle' | 'checking' | 'unavailable'>('idle');
+  readonly chartCheck = signal<'idle' | 'checking' | 'unavailable' | 'failed'>('idle');
   /** The chart-access check is in flight (the only reason "Open chart" is disabled). */
   readonly chartChecking = computed(() => this.chartCheck() === 'checking');
 
@@ -105,7 +106,9 @@ export class ReferralsComponent implements OnInit {
         this.chartCheck.set('idle');
         this.router.navigate(['/patients', ref.patientId]);
       },
-      error: () => this.chartCheck.set('unavailable'),
+      // QA r121 S-1: only the server's 404 means "not registered here"; any other failure says
+      // the check did not get through, and "Open chart" stays there to try again.
+      error: (err: unknown) => this.chartCheck.set(isRecordAbsent(err) ? 'unavailable' : 'failed'),
     });
   }
 

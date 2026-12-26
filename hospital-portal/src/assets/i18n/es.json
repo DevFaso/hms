@@ -4035,6 +4035,7 @@
     "RESET": "Restablecer",
     "RETRY": "Reintentar",
     "LIST_LOAD_FAILED": "No se pudo cargar esta lista. No está necesariamente vacía: inténtelo de nuevo.",
+    "RECORD_LOAD_FAILED": "No se pudo cargar. Es posible que el elemento exista: compruebe la conexión e inténtelo de nuevo.",
     "LIST_STALE": "La última actualización falló: es posible que esta lista no esté al día.",
     "SAVE": "Guardar",
     "SAVE_CHANGES": "Guardar cambios",
@@ -7459,6 +7460,8 @@
     "AGE_MONTH": "{{count}} mes",
     "AGE_MONTHS": "{{count}} meses",
     "CHART_UNAVAILABLE_TITLE": "Este expediente no se puede abrir aquí",
+    "CHART_LOAD_FAILED_BODY": "El expediente no se cargó. Esto no dice nada sobre el expediente del paciente: compruebe la conexión e inténtelo de nuevo.",
+    "CHART_LOAD_FAILED_TITLE": "No se pudo cargar este expediente",
     "PHONE_GUARDIAN_HINT": "Para un niño, puede dejarlo vacío e indicar el teléfono del padre, la madre o el tutor en «Contacto de emergencia».",
     "PHONE_FROM_GUARDIAN": "Vacío: el teléfono del padre, la madre o el tutor («Contacto de emergencia») se registrará como contacto de este paciente.",
     "SHARED_CONTACT_NOTE": "Este número de teléfono ya es el contacto de otro paciente (por ejemplo, un padre o una madre). Está permitido: este registro crea un expediente distinto.",
@@ -11033,6 +11036,7 @@
     "CANCEL_REFERRAL": "Cancelar referencia",
     "CANCEL_SUCCESS": "Referencia anulada",
     "CHART_UNAVAILABLE": "La historia de este paciente aún no se puede abrir en su establecimiento. Registre al paciente en recepción para abrir su historia aquí.",
+    "CHART_CHECK_FAILED": "No se pudo comprobar el expediente. Inténtelo de nuevo.",
     "CLINICAL_INDICATION": "Indicación clínica",
     "CLINICAL_SUMMARY": "Resumen clínico",
     "CLOSE_DETAIL": "Cerrar detalle",
@@ -14081,7 +14085,8 @@
       "HEPB0": "Hepatitis B (dosis al nacer)"
     },
     "VACCINE_CODE_HINT": "Se rellena a partir de la vacuna del PEV elegida (tabla CVX de los CDC, verificada el 30/10/2026) o de una dosis anterior de la misma vacuna en esta historia. Opcional y editable; MenAfriVac y la vacuna contra la malaria no tienen código CVX.",
-    "SOCIAL_EMPTY": "Registre al menos un elemento (hábitos, ocupación, situación de vida o notas) antes de guardar una nueva versión."
+    "SOCIAL_EMPTY": "Registre al menos un elemento (hábitos, ocupación, situación de vida o notas) antes de guardar una nueva versión.",
+    "READ_ONLY_ELSEWHERE": "Registrado en {{hospital}}: solo se puede modificar allí."
   },
   "MATERNITY": {
     "WORKLIST_COUNT_HELP": "Cantidad de la lista del hospital y del paciente seleccionados. — indica que está cargando o no está disponible. La búsqueda de texto no cambia estas cantidades.",

@@ -4035,6 +4035,7 @@
     "RESET": "Reset",
     "RETRY": "Retry",
     "LIST_LOAD_FAILED": "This list could not be loaded. It is not necessarily empty: try again.",
+    "RECORD_LOAD_FAILED": "This could not be loaded. It may well exist: check the connection and try again.",
     "LIST_STALE": "The last refresh failed: this list may be out of date.",
     "SAVE": "Save",
     "SAVE_CHANGES": "Save Changes",
@@ -7459,6 +7460,8 @@
     "AGE_MONTH": "{{count}} month",
     "AGE_MONTHS": "{{count}} months",
     "CHART_UNAVAILABLE_TITLE": "This chart cannot be opened here",
+    "CHART_LOAD_FAILED_BODY": "The chart did not load. This says nothing about the patient's record: check the connection and try again.",
+    "CHART_LOAD_FAILED_TITLE": "This chart could not be loaded",
     "PHONE_GUARDIAN_HINT": "For a child, you may leave this blank and give the parent's or guardian's phone under Emergency contact.",
     "PHONE_FROM_GUARDIAN": "Left blank: the parent's or guardian's phone (Emergency contact) will be recorded as this patient's contact.",
     "SHARED_CONTACT_NOTE": "This phone number is already the contact of another patient (for example a parent). That is allowed: this registration creates a separate record.",
@@ -11033,6 +11036,7 @@
     "CANCEL_REFERRAL": "Cancel Referral",
     "CANCEL_SUCCESS": "Referral cancelled",
     "CHART_UNAVAILABLE": "This patient's chart cannot be opened at your hospital yet. Register the patient at the front desk to open the chart here.",
+    "CHART_CHECK_FAILED": "The chart could not be checked. Try again.",
     "CLINICAL_INDICATION": "Clinical Indication",
     "CLINICAL_SUMMARY": "Clinical Summary",
     "CLOSE_DETAIL": "Close detail",
@@ -14081,7 +14085,8 @@
       "HEPB0": "Hepatitis B (birth dose)"
     },
     "VACCINE_CODE_HINT": "Filled from the PEV vaccine chosen (CDC CVX table, checked 30 October 2026), or from an earlier dose of the same vaccine in this chart. Optional and editable; MenAfriVac and the malaria vaccine have no CVX code.",
-    "SOCIAL_EMPTY": "Record at least one item (habits, occupation, living situation or notes) before saving a new version."
+    "SOCIAL_EMPTY": "Record at least one item (habits, occupation, living situation or notes) before saving a new version.",
+    "READ_ONLY_ELSEWHERE": "Recorded at {{hospital}}: it can be changed there only."
   },
   "MATERNITY": {
     "WORKLIST_COUNT_HELP": "Worklist count for the selected hospital and patient, if selected. — means loading or unavailable. Text search does not change these counts.",

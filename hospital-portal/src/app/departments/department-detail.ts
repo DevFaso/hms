@@ -12,6 +12,7 @@ import { NavAccessService } from '../core/nav-access.service';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { refusalReason } from '../shared/refusal-reason';
+import { isRecordAbsent } from '../shared/load-failure';
 
 /** The backend's DepartmentResponseDTO (guarded by scripts/check-department-dto.test.mjs). */
 interface DepartmentDetail {
@@ -106,17 +107,31 @@ export class DepartmentDetailComponent implements OnInit {
     this.loadDepartment(id);
   }
 
+  /** QA r121 S-1: the department could not be read; it is not said to be missing. */
+  readonly loadFailed = signal(false);
+
+  retryLoad(): void {
+    const id = this.route.snapshot.paramMap.get('id');
+    if (id) this.loadDepartment(id);
+  }
+
   private loadDepartment(id: string): void {
     this.loading.set(true);
+    this.loadFailed.set(false);
 
     this.http.get<DepartmentDetail>(`/departments/${id}`).subscribe({
       next: (dept) => {
         this.department.set(dept);
         this.loading.set(false);
       },
-      error: () => {
-        this.toast.error(this.translate.instant('DEPARTMENTS.TOAST.NOT_FOUND'));
+      error: (err: unknown) => {
         this.loading.set(false);
+        if (!isRecordAbsent(err)) {
+          // QA r121 S-1: a dropped connection or a server error is not "not found": stay and offer to retry.
+          this.loadFailed.set(true);
+          return;
+        }
+        this.toast.error(this.translate.instant('DEPARTMENTS.TOAST.NOT_FOUND'));
         this.router.navigate(['/departments']);
       },
     });

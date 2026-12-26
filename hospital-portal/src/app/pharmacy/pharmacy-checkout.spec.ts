@@ -260,6 +260,23 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
     expect(svc.createPayment).not.toHaveBeenCalled();
   });
 
+  it('QA r121 S-1: a fill that failed to load is not « not found »; only the 404 is', () => {
+    const c = create(3600, false);
+    const toast = TestBed.inject(ToastService) as jasmine.SpyObj<ToastService>;
+    for (const status of [0, 500, 504]) {
+      toast.error.calls.reset();
+      svc.getDispense.and.returnValue(throwError(() => ({ status })) as never);
+      c.pickDispense('d-1');
+      expect(toast.error)
+        .withContext(`${status}`)
+        .toHaveBeenCalledOnceWith('COMMON.RECORD_LOAD_FAILED');
+    }
+    toast.error.calls.reset();
+    svc.getDispense.and.returnValue(throwError(() => ({ status: 404 })) as never);
+    c.pickDispense('d-1');
+    expect(toast.error).toHaveBeenCalledOnceWith('PHARMACY.CHECKOUT_DISPENSE_NOT_FOUND');
+  });
+
   it('QA D843: an unpaid priced fill is still paid normally', () => {
     const c = create(3600, false);
     svc.createPayment.and.returnValue(of({ data: { id: 'pay-1' } }) as never);

@@ -424,6 +424,26 @@ describe('EncountersComponent', () => {
     expect(component.selectedEncounter()?.id).toBe('e9');
   });
 
+  it('QA r121 S-1: a deep link that failed to load is not « encounter not found »; only the 404 is', () => {
+    const route = TestBed.inject(ActivatedRoute) as unknown as {
+      snapshot: { paramMap?: ReturnType<typeof convertToParamMap> };
+    };
+    route.snapshot.paramMap = convertToParamMap({ id: 'e9' });
+    for (const status of [0, 500, 503]) {
+      toastSpy.error.calls.reset();
+      encounterSpy.getById.and.returnValue(throwError(() => ({ status })));
+      component.ngOnInit();
+      expect(toastSpy.error)
+        .withContext(`${status}`)
+        .toHaveBeenCalledWith('COMMON.RECORD_LOAD_FAILED');
+      expect(toastSpy.error).not.toHaveBeenCalledWith('ENCOUNTERS.NOT_FOUND');
+    }
+    toastSpy.error.calls.reset();
+    encounterSpy.getById.and.returnValue(throwError(() => ({ status: 404 })));
+    component.ngOnInit();
+    expect(toastSpy.error).toHaveBeenCalledWith('ENCOUNTERS.NOT_FOUND');
+  });
+
   // QA D1085: Démarrer is offered per visit on the server's rule.
   it('D1085: offers Start only to the clinician the visit is assigned to; a midwife never on an unassigned one', () => {
     const auth = TestBed.inject(AuthService) as jasmine.SpyObj<AuthService>;

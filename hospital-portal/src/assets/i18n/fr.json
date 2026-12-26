@@ -4035,6 +4035,7 @@
     "RESET": "Réinitialiser",
     "RETRY": "Réessayer",
     "LIST_LOAD_FAILED": "Cette liste n’a pas pu être chargée. Elle n’est pas forcément vide : réessayez.",
+    "RECORD_LOAD_FAILED": "Le chargement a échoué. L’élément existe peut-être : vérifiez la connexion et réessayez.",
     "LIST_STALE": "La dernière actualisation a échoué : cette liste n’est peut-être plus à jour.",
     "SAVE": "Enregistrer",
     "SAVE_CHANGES": "Enregistrer les modifications",
@@ -7459,6 +7460,8 @@
     "AGE_MONTH": "{{count}} mois",
     "AGE_MONTHS": "{{count}} mois",
     "CHART_UNAVAILABLE_TITLE": "Ce dossier ne peut pas être ouvert ici",
+    "CHART_LOAD_FAILED_BODY": "Le dossier ne s’est pas chargé. Cela ne dit rien du dossier du patient : vérifiez la connexion et réessayez.",
+    "CHART_LOAD_FAILED_TITLE": "Ce dossier n’a pas pu être chargé",
     "PHONE_GUARDIAN_HINT": "Pour un enfant, vous pouvez laisser ce champ vide et saisir le téléphone du parent ou du tuteur dans « Contact d’urgence ».",
     "PHONE_FROM_GUARDIAN": "Laissé vide : le téléphone du parent ou du tuteur (« Contact d’urgence ») sera enregistré comme contact de ce patient.",
     "SHARED_CONTACT_NOTE": "Ce numéro de téléphone est déjà le contact d’un autre patient (par exemple un parent). C’est autorisé : cet enregistrement crée un dossier distinct.",
@@ -11033,6 +11036,7 @@
     "CANCEL_REFERRAL": "Annuler l’orientation",
     "CANCEL_SUCCESS": "Orientation annulée",
     "CHART_UNAVAILABLE": "Le dossier de ce patient ne peut pas encore être ouvert dans votre établissement. Enregistrez le patient à l’accueil pour ouvrir son dossier ici.",
+    "CHART_CHECK_FAILED": "Le dossier n’a pas pu être vérifié. Réessayez.",
     "CLINICAL_INDICATION": "Indication clinique",
     "CLINICAL_SUMMARY": "Résumé clinique",
     "CLOSE_DETAIL": "Fermer le détail",
@@ -14081,7 +14085,8 @@
       "HEPB0": "Hépatite B (dose de naissance)"
     },
     "VACCINE_CODE_HINT": "Rempli à partir du vaccin PEV choisi (table CVX du CDC, vérifiée le 30/10/2026) ou d’une dose antérieure du même vaccin dans ce dossier. Facultatif et modifiable ; le MenAfriVac et le vaccin antipaludique n’ont pas de code CVX.",
-    "SOCIAL_EMPTY": "Saisissez au moins un élément (habitudes, profession, conditions de vie ou notes) avant d’enregistrer une nouvelle version."
+    "SOCIAL_EMPTY": "Saisissez au moins un élément (habitudes, profession, conditions de vie ou notes) avant d’enregistrer une nouvelle version.",
+    "READ_ONLY_ELSEWHERE": "Enregistré à {{hospital}} : modifiable dans cet hôpital uniquement."
   },
   "MATERNITY": {
     "WORKLIST_COUNT_HELP": "Nombre dans la liste pour l’hôpital et la patiente sélectionnés. — indique un chargement ou un nombre indisponible. La recherche textuelle ne modifie pas ces nombres.",

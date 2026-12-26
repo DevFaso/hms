@@ -99,6 +99,7 @@ export const PHARMACY_CHECKOUT_METHODS: readonly {
 import { PhonePipe } from '../shared/pipes/phone.pipe';
 import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 import { ListLoadFailedComponent } from '../shared/list-load-failed/list-load-failed.component';
+import { isRecordAbsent } from '../shared/load-failure';
 @Component({
   selector: 'app-pharmacy-checkout',
   standalone: true,
@@ -399,8 +400,14 @@ export class PharmacyCheckoutComponent implements OnInit {
         this.loading.set(false);
       },
       error: (err) => {
+        // QA r121 S-1: "not found" only on the server's 404; any other failure is a failed read.
         this.toast.error(
-          refusalReason(err) ?? this.translate.instant('PHARMACY.CHECKOUT_DISPENSE_NOT_FOUND'),
+          refusalReason(err) ??
+            this.translate.instant(
+              isRecordAbsent(err)
+                ? 'PHARMACY.CHECKOUT_DISPENSE_NOT_FOUND'
+                : 'COMMON.RECORD_LOAD_FAILED',
+            ),
         );
         this.dispense.set(null);
         this.loading.set(false);

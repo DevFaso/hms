@@ -89,6 +89,7 @@ import { BloodGroupStatusComponent } from '../shared/blood-group-status/blood-gr
 import { hasBloodGroupContent } from '../shared/blood-group-status/blood-group-status';
 import { ChartReview, ChartReviewService } from '../services/chart-review.service';
 import { NurseStationRecordAction, PatientRecordTab, RECORD_TAB_CREATE } from './record-tab-create';
+import { isRecordAbsent } from '../shared/load-failure';
 
 /** The chart-restriction reason box: the server names it `reason` in a 400. */
 const RESTRICTION_REASON_FIELD = 'restriction-reason';
@@ -460,6 +461,14 @@ export class PatientDetailComponent implements OnInit {
    * the list with no word on why.
    */
   readonly unavailable = signal(false);
+  /**
+   * QA r121 S-1: the chart could not be read (no connection, a timeout, a server error, a refusal).
+   * Nothing is known about the record, so nothing is said about registering: the page offers to
+   * try again. Only the server's 404 means "not at this hospital" ({@link unavailable}).
+   */
+  readonly loadFailed = signal(false);
+  /** The server's own reason when it refused the read (a 4xx with a message); else the general text. */
+  readonly loadFailureReason = signal<string | null>(null);
 
   /** The urgent dispute of a recorded death: a doctor here; the server asks the role at this hospital. */
   showDeathDispute = signal(false);
@@ -477,6 +486,8 @@ export class PatientDetailComponent implements OnInit {
     this.loading.set(true);
     this.restricted.set(false);
     this.unavailable.set(false);
+    this.loadFailed.set(false);
+    this.loadFailureReason.set(null);
     const hospitalId = this.scopedHospitalId() ?? undefined;
     const scopeRevision = this.roleContext.scopeRevision;
     this.patientService.getById(id, hospitalId).subscribe({
@@ -519,9 +530,19 @@ export class PatientDetailComponent implements OnInit {
           this.restricted.set(true);
           return;
         }
-        this.unavailable.set(true);
+        if (isRecordAbsent(err)) {
+          this.unavailable.set(true);
+          return;
+        }
+        this.loadFailureReason.set(refusalReason(err));
+        this.loadFailed.set(true);
       },
     });
+  }
+
+  /** QA r121 S-1: the same read again, from the "could not load" state. */
+  retryLoadPatient(): void {
+    this.loadPatient(this.patientId);
   }
 
   /** Restricting a chart is the hospital administrator's act (E8 #54). */

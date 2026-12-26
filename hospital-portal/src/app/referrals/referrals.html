@@ -358,6 +358,11 @@
                   {{ 'REFERRALS.CHART_UNAVAILABLE' | translate }}
                 </p>
               }
+              @if (chartCheck() === 'failed') {
+                <p class="chart-unavailable" data-testid="chart-check-failed" role="status">
+                  {{ 'REFERRALS.CHART_CHECK_FAILED' | translate }}
+                </p>
+              }
             </div>
             <div class="detail-field">
               <span class="field-label">{{ 'PATIENTS.MRN' | translate }}</span><span
