@@ -3,7 +3,7 @@
 # Build stage. Compiles with JDK 21, the toolchain the build targets (build.gradle languageVersion 21);
 # on a JDK 25 build image Lombok's annotation processing did not run and compileJava failed.
 # The runtime stage below may run a newer JRE: Java 21 bytecode runs unchanged on it.
-FROM eclipse-temurin:21-jdk-jammy@sha256:d8f38a1b0dd10ea48bfdd161614157d29ef6154ca86371446dcd54cadcda8faf AS build
+FROM eclipse-temurin:21-jdk-jammy@sha256:22f88be5b263ffcbe2e2d70eeea13478a6010736146194f0bfb7f68d91d5bbf1 AS build
 
 WORKDIR /app
 
@@ -36,7 +36,7 @@ COPY hospital-core/src hospital-core/src
 RUN ./gradlew :hospital-core:bootJar -x test --no-daemon
 
 # Runtime stage
-FROM eclipse-temurin:25-jre-jammy@sha256:1c6798886da1ae157e6c751cedb80eacf15d883e651ffe9acdcc534c19f482de
+FROM eclipse-temurin:25-jre-jammy@sha256:61902da0fe68cdaaf5f17c467b2caefad3fe5c82c8de7bc5a994b6d3cb32c9d0
 
 WORKDIR /app
 
