@@ -710,8 +710,8 @@ export class AdminAssignmentsComponent implements OnInit {
         this.saving.set(false);
         this.toast.success(this.translate.instant('ASSIGN_ADMIN.REGENERATED'));
         this.reportInvitation(updated);
-        // Not sent on request: say where the person who issued the code reads it.
-        if (!send) this.sayWhereTheCodeIs(updated);
+        // Not sent on request: say where to read the code, when the server shows it to this caller.
+        if (!send && serverAllows(updated, 'REVEAL_CODE')) this.sayWhereTheCodeIs(updated);
         this.patchRow(updated);
         // R112-K3-02: the new code went out after the answer was written; re-read the row so its
         // last delivery outcome is the one of this send.

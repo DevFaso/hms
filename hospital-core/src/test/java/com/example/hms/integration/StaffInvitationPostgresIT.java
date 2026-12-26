@@ -400,6 +400,38 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
     }
 
     @Test
+    @DisplayName("a role deactivated after the invitation was sent is not given back by it; one sent afterwards is")
+    void anInvitationSentBeforeADeactivationIsClosed() throws Exception {
+        UUID role = deactivatedAtB();
+        ok(adminOfB, post("/assignments/{id}/regenerate-code", role).param("resendNotifications", "false"));
+        String code = JsonPath.read(ok(adminOfB, post("/assignments/{id}/activation-code", role)), "$.confirmationCode");
+        UUID before = invited();
+        ok(adminOfB, body(post("/assignments/{id}/confirm", role), "{\"confirmationCode\":\"" + code + "\"}"));
+
+        ok(adminOfB, body(patch("/assignments/{id}/deactivate", role), "{}"));
+
+        assertThat(send(doctorOfA, accept(before)).getStatus()).isEqualTo(409);
+        assertThat(activeRolesAtB()).isZero();
+        assertThat(JsonPath.<List<String>>read(ok(doctorOfA, get("/me/staff-invitations")), "$[*].id")).isEmpty();
+        assertThat(asSent(before)).containsEntry("status", "WITHDRAWN");
+        assertThat(filedAt("STAFF_INVITATION_WITHDRAWN", before)).containsExactly(hospitalB.getId());
+        ok(doctorOfA, accept(invited()));
+        assertThat(activeRolesAtB()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("an invitation its person declined is closed with the role like any other")
+    void aDeclinedInvitationIsClosedAlike() throws Exception {
+        UUID role = deactivatedAtB();
+        UUID declined = invited();
+        ok(doctorOfA, decline(declined));
+
+        ok(adminOfB, body(patch("/assignments/{id}/deactivate", role), "{}"));
+
+        assertThat(asSent(declined)).containsEntry("status", "WITHDRAWN");
+    }
+
+    @Test
     @DisplayName("a nurse's role edited to doctor, then accepted: the record does not keep the nurse's licence")
     void anEditedRoleDoesNotCarryTheFormerLicence() throws Exception {
         assign(doctorOfA.user(), hospitalB, StaffRole.NURSE.code);

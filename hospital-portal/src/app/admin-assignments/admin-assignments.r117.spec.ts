@@ -208,7 +208,9 @@ describe('AdminAssignmentsComponent — QA r117: the invitation outcome shown is
 
   it('« Régénérer » without sending says where the code is read, to be handed over', () => {
     const { component } = render([row()]);
-    service.regenerateCode.and.returnValue(of(row({ activationDelivery: undefined })));
+    service.regenerateCode.and.returnValue(
+      of(row({ activationDelivery: undefined, availableActions: ['REVEAL_CODE'] })),
+    );
     component.selected.set(row());
     component.regenResend.set(false);
 
@@ -216,6 +218,19 @@ describe('AdminAssignmentsComponent — QA r117: the invitation outcome shown is
 
     expect(service.regenerateCode).toHaveBeenCalledWith(row().id, false);
     expect(said('info').join(' ')).toContain('Remettez le code en main propre');
+  });
+
+  it('« Régénérer » without sending promises no code the server will not show', () => {
+    const { component } = render([row()]);
+    service.regenerateCode.and.returnValue(
+      of(row({ activationDelivery: undefined, availableActions: ['REGENERATE_CODE'] })),
+    );
+    component.selected.set(row());
+    component.regenResend.set(false);
+
+    component.submitRegen();
+
+    expect(toast.info).not.toHaveBeenCalled();
   });
 
   it('L3: a row whose holder the server keeps hidden says so, not a bare dash', () => {

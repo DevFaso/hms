@@ -12,6 +12,7 @@ UPDATE security.user_role_hospital_assignment a
  WHERE i.assignment_id = a.id
    AND i.invitee_user_id = a.user_id
    AND i.hospital_id = a.hospital_id
+   AND i.role_id = a.role_id
    AND i.status = 'ACCEPTED'
    AND a.is_active = FALSE
    AND a.confirmation_verified_at IS NULL
