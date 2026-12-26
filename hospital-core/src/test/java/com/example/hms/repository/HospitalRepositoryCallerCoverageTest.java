@@ -172,6 +172,9 @@ class HospitalRepositoryCallerCoverageTest {
             "names the hospitals of price-list rows already read in the verified super-admin's global view: a label lookup, not a list of tenants"),
         entry("PatientPortalServiceImpl#findAllById",
             "names the hospitals on the patient's own primary-care entries: a label lookup, not a list of tenants"),
+        // QA r118 (Y-1): the session's own permitted hospitals, by name, for the hospital choice.
+        entry("AuthBootstrapServiceImpl#findAllById",
+            "names the hospitals the session is already permitted to act at (live assignments), whatever their type: a label lookup, not a list of tenants"),
         entry("HospitalLifecycleStatusServiceImpl#findIdsByLifecycleStateIn",
             "the lifecycle gate must block a suspended provider as it blocks a hospital: every type, on purpose"),
         entry("LabOrderServiceImpl#findByActiveTrueAndLifecycleStateOrderByNameAsc",

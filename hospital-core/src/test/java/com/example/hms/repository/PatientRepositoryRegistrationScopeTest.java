@@ -175,11 +175,24 @@ class PatientRepositoryRegistrationScopeTest {
     @Test
     @DisplayName("QA D624: break-the-glass reach is exactly what the caller's patient search finds")
     void findableByPatientSearch() {
-        // Caller working at C who also holds a role at A: the search finds the
-        // patient (registered at A), so C may break the glass (D409 kept).
-        scopedToHospitals(elsewhere, Set.of(elsewhere.getId(), first.getId()));
+        // Caller who works at C and at A and selected neither: the search finds the
+        // patient (registered at A), and the reach is the same (D409 kept).
+        HospitalContextHolder.setContext(HospitalContext.builder()
+            .principalUserId(UUID.randomUUID())
+            .permittedHospitalIds(Set.of(elsewhere.getId(), first.getId()))
+            .scopeRefusal(com.example.hms.security.tenant.ActingScope.Reason.AMBIGUOUS)
+            .build());
         assertThat(patientRepository.isFindableByPatientSearch(patientId)).isTrue();
         assertThat(searchFinds()).isTrue();
+
+        // The same caller acting at C: what a caller of C alone finds, in the search and in the reach.
+        scopedToHospitals(elsewhere, Set.of(elsewhere.getId(), first.getId()));
+        assertThat(searchFinds()).isFalse();
+        assertThat(patientRepository.isFindableByPatientSearch(patientId)).isFalse();
+        // And acting at A, where the patient is registered: found.
+        scopedToHospitals(first, Set.of(elsewhere.getId(), first.getId()));
+        assertThat(searchFinds()).isTrue();
+        assertThat(patientRepository.isFindableByPatientSearch(patientId)).isTrue();
 
         // Caller at C alone: search finds nothing, and neither id is reachable.
         scopedTo(elsewhere);

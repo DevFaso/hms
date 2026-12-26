@@ -240,7 +240,7 @@
   <!-- QA D1153: the page behind the open phone drawer is out of reach (Tab, clicks, readers). -->
   <div class="main-area" [attr.inert]="phoneDrawerOpen() ? '' : null">
     <!-- Header -->
-    <header class="topbar" role="banner">
+    <header class="topbar" role="banner" [class.topbar--hospital]="topbarHospitalName()">
       <div class="topbar-left">
         <button
           class="mobile-toggle"
@@ -251,6 +251,16 @@
         </button>
         <h2 class="page-title">{{ 'SHELL.PAGE_TITLE' | translate }}</h2>
       </div>
+
+      @if (topbarHospitalName(); as hospitalName) {
+        <!-- QA r119 (L-3): whoever works at several hospitals sees, on every page, which one
+             this session acts at. A phone gives it a row of its own. -->
+        <p class="topbar-hospital" data-testid="shell-topbar-hospital" [title]="hospitalName">
+          <span class="material-symbols-outlined" aria-hidden="true">local_hospital</span>
+          <span class="sr-only">{{ 'SHELL.ACTIVE_HOSPITAL' | translate }}&nbsp;</span>
+          <span class="topbar-hospital__name">{{ hospitalName }}</span>
+        </p>
+      }
 
       <div class="topbar-right">
         <!--
@@ -474,9 +484,36 @@
           <div>
             <p class="pm-name">{{ userName() }}</p>
             <p class="pm-role">{{ userRole() | roleLabel }}</p>
+            @if (hospitalChoices().length > 0 && activeHospitalName(); as hospitalName) {
+              <!-- QA r118 (Y-1): which of their hospitals this session acts at. -->
+              <p class="pm-role" data-testid="shell-active-hospital">{{ hospitalName }}</p>
+            }
           </div>
         </div>
         <hr />
+        @if (!hospitalChoicePending() && otherHospitals().length > 0) {
+          <!-- QA r118 (Y-1): one role at several hospitals: the way to the others. -->
+          <p class="pm-section" id="shell-hospital-switch-title">
+            {{ 'HOSPITAL_CHOICE.SWITCH_HEADING' | translate }}
+          </p>
+          <ul class="pm-hospitals" aria-labelledby="shell-hospital-switch-title">
+            @for (hospital of otherHospitals(); track hospital.id) {
+              <li>
+                <button
+                  type="button"
+                  class="pm-item"
+                  data-testid="shell-switch-hospital"
+                  (click)="chooseHospital(hospital.id)"
+                >
+                  <span class="material-symbols-outlined" aria-hidden="true">local_hospital</span>
+                  <span class="pm-item__label">{{ hospital.name }}</span>
+                </button>
+              </li>
+            }
+          </ul>
+          <p class="pm-note">{{ 'HOSPITAL_CHOICE.SWITCH_NOTE' | translate }}</p>
+          <hr />
+        }
         <a class="pm-item" routerLink="/profile" (click)="closeOverlays()">
           <span class="material-symbols-outlined" aria-hidden="true">person</span>
           {{ 'SHELL.MY_PROFILE' | translate }}
@@ -516,7 +553,31 @@
       <app-emergency-broadcast-banner />
       <!-- P3 #23a — persistent read-only banner; not dismissible by design. -->
       <app-downtime-banner />
-      @if (scopeGate.showNetworkDirectory()) {
+      @if (hospitalChoicePending()) {
+        <!-- QA r118 (Y-1): one role at several hospitals. Until one is chosen no page is
+             built, so nothing is read or written at a hospital the person did not pick. -->
+        <section class="scope-gate" data-testid="hospital-choice">
+          <h1 class="scope-gate__title">{{ 'HOSPITAL_CHOICE.TITLE' | translate }}</h1>
+          <span class="material-symbols-outlined scope-gate__icon" aria-hidden="true"
+            >local_hospital</span
+          >
+          <p class="hospital-choice__hint">{{ 'HOSPITAL_CHOICE.HINT' | translate }}</p>
+          <ul class="hospital-choice__list">
+            @for (hospital of hospitalChoices(); track hospital.id) {
+              <li>
+                <button
+                  type="button"
+                  class="btn-primary"
+                  data-testid="hospital-choice-option"
+                  (click)="chooseHospital(hospital.id)"
+                >
+                  {{ hospital.name }}
+                </button>
+              </li>
+            }
+          </ul>
+        </section>
+      } @else if (scopeGate.showNetworkDirectory()) {
         <app-hospital-network-workspace [moduleTitleKey]="networkModuleTitleKey()" />
       } @else if (scopeGate.blocked()) {
         <!-- Route-level hospital scope gate (HospitalScopeGateService): a route

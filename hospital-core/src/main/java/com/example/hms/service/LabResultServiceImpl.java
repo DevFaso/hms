@@ -782,6 +782,8 @@ public class LabResultServiceImpl implements LabResultService {
             .map(UserRoleHospitalAssignment::getHospital)
             .filter(Objects::nonNull)
             .map(Hospital::getId)
+            // The hospital the request acts at, not every hospital the caller works at.
+            .filter(hospitalId -> !com.example.hms.security.tenant.TenantOwnership.actsAtAnotherHospitalThan(hospitalId))
             .collect(Collectors.toSet());
 
         if (hospitalIds.isEmpty()) {

@@ -116,7 +116,7 @@ public class ControllerAuthUtils {
     private UUID refusedScope(Authentication auth, ActingScope.Reason reason, boolean requiredForReceptionist,
                               UUID refusedHospitalId) {
         switch (reason) {
-            case NOT_PERMITTED, NO_LONGER_PERMITTED ->
+            case NOT_PERMITTED, NO_LONGER_PERMITTED, OTHER_HOSPITAL ->
                 throw new HospitalScopeRefusedException(reason, ActingScopeResolver.refusalMessage(reason),
                     refusedHospitalId);
             case AMBIGUOUS -> throw new BusinessException(RoleValidator.HOSPITAL_CONTEXT_REQUIRED);

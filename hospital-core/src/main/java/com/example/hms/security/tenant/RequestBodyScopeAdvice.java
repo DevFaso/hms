@@ -43,7 +43,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *       outside the patient portal, a role other than PATIENT). The request
  *       then acts there (the scope is narrowed to it, so the write is recorded
  *       and audited at that hospital); any other hospital is refused with 403,
- *       audited. A hospital of the organisation an organisation admin
+ *       audited, and so is one the caller holds once the request acts at another
+ *       (a hospital selected, or the only one where they work). A hospital of the organisation an organisation admin
  *       administers passes un-narrowed: the administration services bound it
  *       ({@code UserAccountAccess}).</li>
  *   <li><b>{@code patientId}</b>: a patient the caller could open at the acting
@@ -161,13 +162,14 @@ public class RequestBodyScopeAdvice extends RequestBodyAdviceAdapter {
         if (hospitalId.equals(ActingScopeResolver.pinnedHospitalIdOf(context))) {
             return;
         }
-        if (!worksAt(context, hospitalId)) {
+        if (!worksAt(context, hospitalId) || ActingScopeResolver.actsAtAnotherHospital(context)) {
             // A hospital of the organisation an organisation admin administers passes
             // un-narrowed, before narrowTo: it is not a refusal, so none is audited.
             if (insideOrganisationScope(hospitalId)) {
                 return;
             }
-            // Not held: narrowTo audits the refusal and leaves the scope as it was.
+            // Not held, or held while the request acts at another hospital: narrowTo audits
+            // the refusal and leaves the scope as it was.
             if (resolver.narrowTo(hospitalId) instanceof ActingScope.Refused(ActingScope.Reason reason)) {
                 throw new HospitalScopeRefusedException(reason, ActingScopeResolver.refusalMessage(reason), hospitalId);
             }
@@ -176,7 +178,7 @@ public class RequestBodyScopeAdvice extends RequestBodyAdviceAdapter {
         if (!HospitalContextHolder.isSealed() && !HospitalContextHolder.isNarrowed()) {
             resolver.narrowTo(hospitalId);
         }
-        // Read or narrowed already, to another hospital the caller holds: the handler's
+        // Read already by a caller of several hospitals who selected none: the handler's
         // own resolveHospitalScope and its service decide, as they did before.
     }
 

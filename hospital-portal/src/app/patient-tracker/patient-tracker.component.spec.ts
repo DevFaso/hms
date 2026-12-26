@@ -1,5 +1,6 @@
 import { RoleContextService } from '../core/role-context.service';
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { of, throwError, Subject } from 'rxjs';
@@ -352,6 +353,47 @@ describe('PatientTrackerComponent', () => {
     expect(starts.length).withContext('one Start button, on her own visit').toBe(1);
   });
 
+  it('QA r118 (M-4): a doctor starts a walk-in nobody triaged from its card, after confirming', async () => {
+    const roles = TestBed.inject(RoleContextService);
+    roles.setRoles(['ROLE_DOCTOR']);
+    authSpy.getUserId.and.returnValue('u-dr');
+    const arrived = mockItem({
+      encounterId: 'a',
+      currentStatus: 'ARRIVED',
+      assignedProviderUserId: null,
+    });
+    const inTriage = mockItem({
+      encounterId: 't',
+      currentStatus: 'TRIAGE',
+      assignedProviderUserId: null,
+    });
+    const seen = mockItem({
+      encounterId: 's',
+      currentStatus: 'IN_PROGRESS',
+      assignedProviderUserId: null,
+    });
+    expect(component.canStartItem(arrived)).toBeTrue();
+    expect(component.canStartItem(inTriage)).toBeTrue();
+    expect(component.canStartItem(seen)).toBeFalse();
+    trackerSpy.getTrackerBoard.and.returnValue(
+      of(mockBoard({ arrived: [arrived], triage: [inTriage], inProgress: [seen] })),
+    );
+    fixture.detectChanges();
+    const starts = fixture.nativeElement.querySelectorAll('[data-testid="tracker-start"]');
+    expect(starts.length).withContext('on the arrived and the in-triage card').toBe(2);
+
+    const ask = spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(true);
+    const start = jasmine.createSpy('startEncounter').and.returnValue(of({} as never));
+    (encounterSpy as unknown as { startEncounter: jasmine.Spy }).startEncounter = start;
+    component.startVisit(arrived);
+    expect(start).withContext('not before the answer').not.toHaveBeenCalled();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledOnceWith('a');
+  });
+
   it('QA D954: an arrived patient who left unseen is closed from the tracker', () => {
     // QA D1463: the role the user acts in (the action map), not every role held.
     TestBed.inject(RoleContextService).setRoles(['ROLE_NURSE']);
@@ -389,7 +431,10 @@ describe('PatientTrackerComponent', () => {
     authSpy.getUserId.and.returnValue('u-dr');
     fixture.detectChanges();
     expect(component.canEndExamItem(doctorsVisit)).toBeTrue();
-    expect(el.querySelectorAll('.btn-complete-exam').length).toBe(1);
+    // QA r118 (M-4): "Start" on the arrived card wears the same class; it is not an end-exam.
+    expect(
+      el.querySelectorAll('.btn-complete-exam:not([data-testid="tracker-start"])').length,
+    ).toBe(1);
     expect(el.querySelectorAll('.btn-checkout').length).toBe(1);
 
     authSpy.getUserId.and.returnValue('u-other-doctor');

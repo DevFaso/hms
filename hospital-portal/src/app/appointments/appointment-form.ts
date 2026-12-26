@@ -159,9 +159,12 @@ export class AppointmentFormComponent implements OnInit {
   /** Non-null when the logged-in user is scoped to a specific hospital */
   get lockedHospitalId(): string | null {
     const permitted = this.roleContext.permittedHospitalIds;
-    // Only lock when the user belongs to exactly one hospital.
-    // Multi-hospital users select their hospital in the dropdown.
     if (permitted.length === 1) return permitted[0];
+    // QA r118 (Y-1): staff holding a role at several hospitals act at the one they chose
+    // (the shell's hospital choice): the booking is for that hospital. A dropdown here moved
+    // the whole session to another hospital behind the person's back. Only a super-admin,
+    // who belongs to no hospital, picks one in the form.
+    if (!this.roleContext.isSuperAdmin()) return this.roleContext.activeHospitalId;
     return null;
   }
 

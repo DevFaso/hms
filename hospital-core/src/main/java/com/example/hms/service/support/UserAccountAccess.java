@@ -797,7 +797,25 @@ public class UserAccountAccess {
         List<UserRoleHospitalAssignment> active = superAdmin || id == null
             ? List.of()
             : assignmentRepository.findByUser_IdAndActiveTrue(id);
-        return new Caller(id, superAdmin, authorities, active);
+        return new Caller(id, superAdmin, authorities, atTheHospitalActedAt(active));
+    }
+
+    /**
+     * What the caller administers, grants and lists follows the hospital the request acts at: a
+     * person of several hospitals who selected one is, for this request, a person of that hospital
+     * alone. An organisation administrator's own role is kept whatever the hospital selected: its
+     * reach is the organisation, by rule 1a. With no hospital selected the rows are all kept.
+     */
+    private static List<UserRoleHospitalAssignment> atTheHospitalActedAt(List<UserRoleHospitalAssignment> active) {
+        com.example.hms.security.context.HospitalContext context =
+            com.example.hms.security.context.HospitalContextHolder.getContextOrEmpty();
+        if (!com.example.hms.security.tenant.ActingScopeResolver.actsAtAnotherHospital(context)) {
+            return active;
+        }
+        UUID acting = com.example.hms.security.tenant.ActingScopeResolver.pinnedHospitalIdOf(context);
+        return active.stream()
+            .filter(row -> ORGANISATION_ADMIN.equals(roleCode(row.getRole())) || acting.equals(hospitalIdOf(row)))
+            .toList();
     }
 
     /** Hospitals where the caller holds an ACTIVE hospital-admin assignment, if they present the role at all. */

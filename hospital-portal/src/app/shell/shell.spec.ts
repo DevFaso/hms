@@ -11,6 +11,7 @@ import { of, Subject } from 'rxjs';
 import { MOBILE_SIDEBAR_QUERY, ShellComponent } from './shell';
 import { AuthService } from '../auth/auth.service';
 import { PermissionService } from '../core/permission.service';
+import { HOSPITAL_SWITCH_PAGE } from '../core/hospital-switch.service';
 import { RoleContextService } from '../core/role-context.service';
 import { NotificationService } from '../services/notification.service';
 import { expectKeyboardModal } from '../testing/modal-dialog-keyboard';
@@ -379,6 +380,36 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
       component.startSidebarResize(event(350));
       expect(component.sidebarResizing()).toBeFalse();
     });
+  });
+
+  it('QA r118 (Y-1): a doctor at two hospitals owes a choice, then is offered the other one in the profile menu', () => {
+    const a = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Hospital A' };
+    const b = { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'Hospital B' };
+    sessionStorage.removeItem('hms.chosenHospital');
+    const { component } = createComponent({
+      activeRole: 'ROLE_DOCTOR',
+      roles: ['ROLE_DOCTOR'],
+      wildcardPermission: false,
+    });
+    const roleContext = TestBed.inject(RoleContextService);
+    roleContext.forgetChosenHospital();
+    roleContext.setWorkHospitals([a, b]);
+    roleContext.activeHospitalId = a.id;
+    const shell = component as unknown as {
+      hospitalChoicePending: () => boolean;
+      otherHospitals: () => { id: string; name: string }[];
+      activeHospitalName: () => string | null;
+      chooseHospital: (id: string) => void;
+    };
+
+    expect(shell.hospitalChoicePending()).toBeTrue();
+
+    shell.chooseHospital(a.id);
+
+    expect(shell.hospitalChoicePending()).toBeFalse();
+    expect(shell.activeHospitalName()).toBe('Hospital A');
+    expect(shell.otherHospitals()).toEqual([b]);
+    sessionStorage.removeItem('hms.chosenHospital');
   });
 
   it('starts with the drawer closed on a phone, so it does not cover the topbar (D116)', () => {
@@ -1620,6 +1651,66 @@ describe('ShellComponent — inbox surfaces live in the topbar', () => {
     TestBed.inject(RoleContextService).markSessionResolved();
     fixture.detectChanges();
     expect(broadcastSpy().connect).toHaveBeenCalledTimes(1);
+  });
+
+  // Review of #1837: the chooser was only tested through the component's signals.
+  it('QA r118 (Y-1): rendered, the hospital choice stands in place of the page until one is picked', () => {
+    const a = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Hospital A' };
+    const b = { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'Hospital B' };
+    sessionStorage.removeItem('hms.chosenHospital');
+    const fixture = build(['ROLE_DOCTOR'], 'ROLE_DOCTOR');
+    const roleContext = TestBed.inject(RoleContextService);
+    roleContext.forgetChosenHospital();
+    roleContext.setWorkHospitals([a, b]);
+    roleContext.setPermittedHospitalIds([a.id, b.id]);
+    roleContext.activeHospitalId = a.id;
+    const reload = spyOn(HOSPITAL_SWITCH_PAGE, 'open');
+    const host = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+
+    const chooser = host.querySelector('[data-testid="hospital-choice"]');
+    expect(chooser).withContext('the chooser is shown').not.toBeNull();
+    expect(host.querySelector('router-outlet')).withContext('and no page behind it').toBeNull();
+    const options = Array.from(
+      host.querySelectorAll<HTMLButtonElement>('[data-testid="hospital-choice-option"]'),
+    );
+    expect(options.map((o) => o.textContent?.trim())).toEqual(['Hospital A', 'Hospital B']);
+    expect(host.querySelector('[data-testid="shell-switch-hospital"]'))
+      .withContext('no switch entry before a first choice')
+      .toBeNull();
+
+    expect(host.querySelector('[data-testid="shell-topbar-hospital"]'))
+      .withContext('no hospital is named before one is chosen')
+      .toBeNull();
+
+    options[1].click();
+    fixture.detectChanges();
+
+    const inUse = host.querySelector<HTMLElement>('[data-testid="shell-topbar-hospital"]');
+    expect(inUse?.querySelector('.topbar-hospital__name')?.textContent?.trim())
+      .withContext('the top bar names the hospital in use')
+      .toBe('Hospital B');
+    expect(inUse?.title).toBe('Hospital B');
+
+    expect(roleContext.effectiveHospitalIdForRequest()).toBe(b.id);
+    expect(reload)
+      .withContext('the page is loaded afresh at the chosen hospital')
+      .toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="hospital-choice"]')).toBeNull();
+    expect(host.querySelector('router-outlet')).withContext('the page is back').not.toBeNull();
+    sessionStorage.removeItem('hms.chosenHospital');
+  });
+
+  it('QA r119 (L-3): names no hospital in the top bar for somebody with one', () => {
+    const fixture = build(['ROLE_DOCTOR'], 'ROLE_DOCTOR');
+    const roleContext = TestBed.inject(RoleContextService);
+    const only = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Hospital A' };
+    roleContext.setWorkHospitals([only]);
+    roleContext.activeHospitalId = only.id;
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="shell-topbar-hospital"]')).toBeNull();
   });
 
   // r81 D4262: while the screen is locked, the shell's page is not in the document.

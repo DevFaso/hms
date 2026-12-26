@@ -63,6 +63,7 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { DrawerDialogDirective } from '../shared/a11y/drawer-dialog.directive';
 import { BrandMarkComponent } from '../shared/brand-mark/brand-mark.component';
 import { HospitalScopeGateService } from '../core/hospital-scope-gate.service';
+import { HospitalSwitchService } from '../core/hospital-switch.service';
 import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospital-scope-chip.component';
 import { HospitalScopeHintComponent } from '../shared/hospital-scope-chip/hospital-scope-hint.component';
 import { clearReportedSilent403s } from '../interceptors/error.interceptor';
@@ -153,6 +154,29 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
   });
   /** Route-level hospital scope gate: see HospitalScopeGateService. */
   protected readonly scopeGate = inject(HospitalScopeGateService);
+  /**
+   * QA r118 (Y-1): somebody holding one role at several hospitals chooses the one they act at:
+   * in place of the page until they have (no page of a hospital they did not choose is built),
+   * and from the profile menu afterwards.
+   */
+  private readonly hospitalSwitch = inject(HospitalSwitchService);
+  protected readonly hospitalChoices = this.roleContext.hospitalChoices;
+  protected readonly hospitalChoicePending = this.roleContext.hospitalChoicePending;
+  protected readonly activeHospitalName = this.roleContext.activeHospitalName;
+  /** The hospital named in the top bar: only for somebody with several, and only once chosen. */
+  protected readonly topbarHospitalName = computed(() =>
+    this.hospitalChoices().length > 0 && !this.hospitalChoicePending()
+      ? this.activeHospitalName()
+      : null,
+  );
+  protected readonly otherHospitals = computed(() =>
+    this.hospitalChoices().filter((h) => h.id !== this.roleContext.activeHospitalIdSignal()),
+  );
+
+  protected chooseHospital(hospitalId: string): void {
+    this.closeOverlays();
+    this.hospitalSwitch.switchTo(hospitalId);
+  }
   /** QA r65 D2761: the sidebar's routes, published for the pages that link to other modules. */
   private readonly navAccess = inject(NavAccessService);
   private readonly router = inject(Router);

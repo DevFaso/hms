@@ -62,6 +62,11 @@ public sealed interface ActingScope {
         NO_LONGER_PERMITTED,
         /** The caller holds several hospitals and named none. */
         AMBIGUOUS,
+        /**
+         * The caller acts at one hospital and the request named another one where they also work:
+         * a request acts at one hospital, the one selected.
+         */
+        OTHER_HOSPITAL,
         /** A Keycloak principal with no {@code appUserId}, or one matching no local account. */
         NO_LOCAL_USER
     }

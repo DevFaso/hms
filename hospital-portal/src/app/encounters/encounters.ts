@@ -69,10 +69,12 @@ import { PatientSublinePipe } from '../shared/patient-picker/patient-subline';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import {
   isNeverSeenVisit,
+  isStartableVisit,
   mayEndExamination,
   mayStartVisit,
   StartActor,
 } from '../core/encounter-start';
+import { UntriagedStartService } from '../core/untriaged-start.service';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { focusWhenRendered } from '../shared/a11y/focus-when-rendered';
@@ -130,6 +132,7 @@ export class EncountersComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly roleContext = inject(RoleContextService);
   protected readonly capabilities = inject(ActingCapabilitiesService);
+  private readonly untriagedStart = inject(UntriagedStartService);
   private readonly route = inject(ActivatedRoute);
   private readonly scopeUrl = inject(HospitalScopeUrlService);
   private readonly translate = inject(TranslateService);
@@ -1322,10 +1325,13 @@ export class EncountersComponent implements OnInit {
 
   /* ── Status transitions ── */
 
-  /** D96: a doctor picks up a patient who is waiting for one. */
+  /**
+   * D96: a doctor picks up a patient who is waiting for one. QA r118 (M-4):
+   * triaged or not, the server's rule (core/encounter-start isStartableVisit).
+   */
   canStartEncounter(enc: EncounterResponse): boolean {
     if (
-      enc.status !== 'WAITING_FOR_PHYSICIAN' ||
+      !isStartableVisit(enc.status) ||
       !this.capabilities.canWrite('clinicalWrite') ||
       !this.auth.hasAnyRole(actionRoles('encounterStart'))
     ) {
@@ -1367,6 +1373,11 @@ export class EncountersComponent implements OnInit {
 
   startEncounter(enc: EncounterResponse): void {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
+    // QA r118 (M-4): a visit started before its triage records none; the clinician confirms it.
+    this.untriagedStart.start(enc.status, () => this.sendStart(enc));
+  }
+
+  private sendStart(enc: EncounterResponse): void {
     this.transitioning.set(true);
     this.encounterService.startEncounter(enc.id).subscribe({
       next: (updated) => {

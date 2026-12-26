@@ -4953,6 +4953,9 @@
     },
     "START": "Iniciar la consulta",
     "STARTED": "Consulta iniciada",
+    "START_UNTRIAGED_TITLE": "¿Iniciar sin triaje?",
+    "START_UNTRIAGED_MESSAGE": "El triaje de este paciente no se ha completado. Puede iniciar la consulta ahora; lo ya registrado se conserva, y las constantes podrán registrarse durante la consulta.",
+    "START_UNTRIAGED_CONFIRM": "Iniciar la consulta",
     "CHECK_OUT": "Dar el alta",
     "NOT_FOUND": "Consulta no encontrada",
     "NOTE_EARLIER_ENTRIES": "Entradas anteriores de esta estancia",
@@ -5076,6 +5079,12 @@
     "RESEND": "Reenviar la activación",
     "RESENT": "Si hay una cuenta con estos datos de contacto pendiente de activación, se ha solicitado un nuevo enlace o código. Revise sus mensajes.",
     "BACK_TO_LOGIN": "Volver al inicio de sesión"
+  },
+  "HOSPITAL_CHOICE": {
+    "TITLE": "Elija el establecimiento donde trabaja ahora",
+    "HINT": "Tiene una función en varios establecimientos. Todo lo que consulta y registra pertenece al que elija. Puede pasar a otro desde el menú de su perfil.",
+    "SWITCH_HEADING": "Trabajar en otro establecimiento",
+    "SWITCH_NOTE": "La página se recarga: guarde antes lo que esté introduciendo."
   },
   "HOSPITAL_SCOPE": {
     "PREVIOUS_WRITE_SAVED": "El cambio se guardó en el hospital seleccionado al enviarlo. Vuelva a ese hospital para verlo.",
@@ -11471,6 +11480,7 @@
     "SECURITY_TITLE": "Seguridad e inicio de sesión"
   },
   "SHELL": {
+    "ACTIVE_HOSPITAL": "Establecimiento en uso:",
     "AVATAR_ALT": "Avatar",
     "DRAG_REORDER": "Arrastrar para reordenar",
     "MAIN_CONTENT_ARIA": "Contenido principal",
@@ -19739,6 +19749,11 @@
       "ORDER_IMAGING": "Solicitar imagen para esta consulta"
     }
   },
+  "R118": {
+    "ASSIGNMENT_NOT_LOADED": "Su asignación en este hospital aún no se ha cargado. Se está leyendo de nuevo: envíe otra vez en un momento. Lo que escribió se conserva. Si este mensaje persiste, compruebe la conexión.",
+    "ASSIGNMENT_NEEDED_FOR_HOSPITAL": "No se pudo leer su asignación en este hospital, por lo que esta definición se guardaría para todos los hospitales. Se está leyendo de nuevo: envíe otra vez en un momento. Lo que escribió se conserva. Para crear una definición para todos los hospitales, salga primero de la vista del hospital.",
+    "NO_ASSIGNMENT_AT_HOSPITAL": "No tiene ninguna asignación en este hospital, por lo que esta definición se guardaría para todos los hospitales. Para crear una definición para todos los hospitales, salga primero de la vista del hospital. Lo que escribió se conserva."
+  },
   "TREATMENT_DURATION": {
     "HOUR_ONE": "{{count}} hora",
     "HOUR_OTHER": "{{count}} horas",
@@ -19789,7 +19804,7 @@
       "EXPIRES": "Vence el",
       "ACCEPT": "Aceptar",
       "DECLINE": "Rechazar",
-      "ACCEPTED": "Invitación aceptada. Cambie de función o vuelva a iniciar sesión para trabajar en este establecimiento.",
+      "ACCEPTED": "Invitación aceptada. Para trabajar en este establecimiento, elíjalo en el menú de su perfil (arriba a la derecha). Si no aparece, vuelva a iniciar sesión y elija la función recibida.",
       "DECLINED": "Invitación rechazada. Nada cambió en su cuenta y no se informa al establecimiento.",
       "ANSWER_ERROR": "No se pudo guardar su respuesta. Inténtelo de nuevo."
     }

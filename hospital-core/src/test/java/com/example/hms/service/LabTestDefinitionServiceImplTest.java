@@ -953,6 +953,33 @@ class LabTestDefinitionServiceImplTest {
     }
 
     @Test
+    void updateReferenceRanges_authorActingAtTheirOtherHospital_isRefusedAndNothingIsSaved() {
+        // The author holds the role at the definition's hospital and at another one, and acts at the other.
+        User scientist = userWithRole("ROLE_LAB_SCIENTIST");
+        holdsRolesAtHospital(scientist);
+        UUID otherHospital = UUID.randomUUID();
+        HospitalContextHolder.setContext(HospitalContext.builder()
+            .principalUserId(scientist.getId())
+            .permittedHospitalIds(Set.of(hospitalId, otherHospital))
+            .activeHospitalId(otherHospital)
+            .headerOverridden(true)
+            .build());
+
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            sec.when(SecurityUtils::getCurrentUsername).thenReturn("tester");
+            when(userRepository.findByUsername("tester")).thenReturn(Optional.of(scientist));
+            when(repository.findById(defId)).thenReturn(Optional.of(definition));
+
+            assertThatThrownBy(() -> service.updateReferenceRanges(defId, List.of()))
+                    .isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> service.delete(defId)).isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> service.createNewVersion(defId)).isInstanceOf(AccessDeniedException.class);
+            verify(repository, never()).save(any());
+            verify(repository, never()).delete(any());
+        }
+    }
+
+    @Test
     void updateReferenceRanges_labScientistOfAnotherHospital_isRefused() {
         User scientist = userWithRole("ROLE_LAB_SCIENTIST");
 
