@@ -74,6 +74,11 @@ public class MedicationCatalogApprovalPolicy {
             return roleValidator.isSuperAdminFromJwtClaim()
                 ? Optional.of(MedicationCatalogDecisionBasis.PLATFORM_ADMIN) : Optional.empty();
         }
+        // A decision on a hospital's catalogue is taken while acting at that hospital.
+        if (userId.equals(com.example.hms.security.context.HospitalContextHolder.getContextOrEmpty().getPrincipalUserId())
+            && com.example.hms.security.tenant.TenantOwnership.actsAtAnotherHospitalThan(hospitalId)) {
+            return Optional.empty();
+        }
         if (assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(userId, hospitalId, PHARMACIST_ROLES)) {
             return Optional.of(MedicationCatalogDecisionBasis.PHARMACIST);
         }

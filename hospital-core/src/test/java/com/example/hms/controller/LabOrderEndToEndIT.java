@@ -195,9 +195,11 @@ class LabOrderEndToEndIT extends BaseIT {
                     .contextPath(API).with(scopedAs(labManager)).with(csrf())
                     .contentType(MediaType.APPLICATION_JSON).content("{\"query\":\"reagent\"}"))
                 .andExpect(status().isForbidden());
+            // Another hospital's item, read by id while acting here: not found, as an unknown id
+            // (the caller also holds a role at that hospital; they are not acting there).
             mockMvc.perform(get(API + "/lab/inventory/{id}", items.get(2).getId())
                     .contextPath(API).with(scopedAs(labManager)))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isNotFound());
             mockMvc.perform(post(API + "/lab/inventory/hospital/{hospitalId}", otherHospital.getId())
                     .contextPath(API).with(scopedAs(labManager)).with(csrf())
                     .contentType(MediaType.APPLICATION_JSON)

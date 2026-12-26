@@ -280,8 +280,14 @@ export class AdminAssignmentsComponent implements OnInit {
     const hospitals$: Observable<HospitalOption[]> = this.fullAdmin
       ? this.hospitalService.list()
       : this.hospitalService.organisationHospitals();
+    // A hospital admin of several hospitals acts at the one selected: the pickers offer that one
+    // (the server answers for no other). A super-admin and an organisation admin keep their lists.
+    const actingOnly =
+      this.fullAdmin && !this.roleContext.hasAnyActiveRole(['ROLE_SUPER_ADMIN'])
+        ? this.roleContext.activeHospitalId
+        : null;
     hospitals$.subscribe({
-      next: (h) => this.hospitals.set(h),
+      next: (h) => this.hospitals.set(actingOnly ? h.filter((x) => x.id === actingOnly) : h),
       error: () => this.toast.error(this.translate.instant('ASSIGN_ADMIN.HOSPITALS_LOAD_ERROR')),
     });
     this.roleService.list().subscribe({

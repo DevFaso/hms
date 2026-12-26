@@ -115,14 +115,45 @@ class RequestBodyScopeAdviceTest {
     }
 
     @Test
-    @DisplayName("another hospital the caller holds becomes the acting one")
-    void anotherHospitalHeldBecomesTheActingOne() {
-        actingAt(OWN, Set.of(OWN, ALSO_HELD));
+    @DisplayName("several hospitals held and none selected: the hospital the body names becomes the acting one")
+    void withNoneSelectedTheBodysHospitalBecomesTheActingOne() {
+        HospitalContextHolder.clear();
+        HospitalContextHolder.setContext(HospitalContext.builder()
+            .principalUserId(CALLER)
+            .permittedHospitalIds(Set.of(OWN, ALSO_HELD))
+            .scopeRefusal(ActingScope.Reason.AMBIGUOUS)
+            .hospitalFacilityTypes(Map.of(OWN, FacilityType.HOSPITAL, ALSO_HELD, FacilityType.HOSPITAL))
+            .build());
         when(resolver.narrowTo(ALSO_HELD))
             .thenReturn(new ActingScope.Pinned(ALSO_HELD, ActingScope.Source.REQUESTED));
 
         assertThatCode(() -> read("plain", body(ALSO_HELD, null, null))).doesNotThrowAnyException();
         verify(resolver).narrowTo(ALSO_HELD);
+    }
+
+    @Test
+    @DisplayName("acting at one hospital, a body naming another one the caller holds is refused with 403")
+    void actingAtOneHospitalAnotherOneHeldIsRefused() {
+        actingAt(OWN, Set.of(OWN, ALSO_HELD));
+        when(resolver.narrowTo(ALSO_HELD)).thenReturn(new ActingScope.Refused(ActingScope.Reason.OTHER_HOSPITAL));
+        EncounterRequestDTO body = body(ALSO_HELD, null, null);
+
+        assertThatThrownBy(() -> read("plain", body))
+            .isInstanceOf(HospitalScopeRefusedException.class)
+            .extracting(e -> ((HospitalScopeRefusedException) e).getReason())
+            .isEqualTo("OTHER_HOSPITAL");
+        assertThat(ActingScopeResolver.pinnedHospitalIdOf(HospitalContextHolder.getContextOrEmpty())).isEqualTo(OWN);
+    }
+
+    @Test
+    @DisplayName("acting at one hospital, an organisation admin's other hospital still passes, the scope unchanged")
+    void actingAtOneHospitalTheOrganisationScopeStillPasses() {
+        actingAt(OWN, Set.of(OWN, ALSO_HELD));
+        when(access.organisationHospitalIds()).thenReturn(Set.of(OWN, ALSO_HELD));
+
+        assertThatCode(() -> read("plain", body(ALSO_HELD, null, null))).doesNotThrowAnyException();
+        verify(resolver, never()).narrowTo(any());
+        assertThat(ActingScopeResolver.pinnedHospitalIdOf(HospitalContextHolder.getContextOrEmpty())).isEqualTo(OWN);
     }
 
     @Test

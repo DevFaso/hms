@@ -387,6 +387,11 @@ public class InBasketServiceImpl implements InBasketService {
         if (!item.getRecipientUser().getId().equals(userId)) {
             throw new BusinessException("inbasket.item.otherOwner");
         }
+        // An item is handled at its own hospital, where it is listed; a platform item has none.
+        if (item.getHospital() != null && com.example.hms.security.tenant.TenantOwnership
+                .actsAtAnotherHospitalThan(item.getHospital().getId())) {
+            throw new ResourceNotFoundException("error.inBasketItem.notFound", itemId);
+        }
         return item;
     }
 

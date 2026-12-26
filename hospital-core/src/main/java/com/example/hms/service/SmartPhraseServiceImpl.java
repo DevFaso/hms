@@ -326,6 +326,7 @@ public class SmartPhraseServiceImpl implements SmartPhraseService {
                     return;
                 }
                 if (hospitalId == null
+                    || com.example.hms.security.tenant.TenantOwnership.actsAtAnotherHospitalThan(hospitalId)
                     || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
                         caller.getId(), hospitalId, HOSPITAL_ADMIN_ROLES)) {
                     throw new UnauthorizedAccessException(
@@ -363,6 +364,7 @@ public class SmartPhraseServiceImpl implements SmartPhraseService {
             case HOSPITAL -> {
                 if (!isSuperAdmin()
                     && (hospitalId == null
+                        || com.example.hms.security.tenant.TenantOwnership.actsAtAnotherHospitalThan(hospitalId)
                         || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
                             caller.getId(), hospitalId, HOSPITAL_ADMIN_ROLES))) {
                     throw new UnauthorizedAccessException(

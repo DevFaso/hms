@@ -107,14 +107,13 @@ class PharmacyDirectoryControllerScopeTest {
     }
 
     @Test
-    @DisplayName("patients: a hospitalId the doctor holds is honoured")
+    @DisplayName("patients: with no hospital selected, a hospitalId the doctor holds is honoured")
     void patientPharmaciesHonourAHeldHospitalParameter() throws Exception {
-        // Acting at A (the header), holding A and B live.
+        // Holding A and B live, neither selected (no header).
         HospitalContextHolder.setContext(HospitalContext.builder()
             .principalUserId(USER_ID)
-            .activeHospitalId(HOSPITAL_A)
-            .headerOverridden(true)
             .permittedHospitalIds(Set.of(HOSPITAL_A, HOSPITAL_B))
+            .scopeRefusal(com.example.hms.security.tenant.ActingScope.Reason.AMBIGUOUS)
             .build());
 
         mockMvc.perform(get(PATIENT_PATH, PATIENT_ID)
@@ -123,6 +122,24 @@ class PharmacyDirectoryControllerScopeTest {
             .andExpect(status().isOk());
 
         verify(directoryService).listPatientPharmacies(PATIENT_ID, HOSPITAL_B);
+    }
+
+    @Test
+    @DisplayName("patients: acting at A, a hospitalId naming B (held as well) is refused and the directory is not read")
+    void patientPharmaciesRefuseAnotherHeldHospitalWhileActingAtOne() {
+        HospitalContextHolder.setContext(HospitalContext.builder()
+            .principalUserId(USER_ID)
+            .activeHospitalId(HOSPITAL_A)
+            .headerOverridden(true)
+            .permittedHospitalIds(Set.of(HOSPITAL_A, HOSPITAL_B))
+            .build());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> mockMvc.perform(get(PATIENT_PATH, PATIENT_ID)
+                .param("hospitalId", HOSPITAL_B.toString())
+                .principal(doctor())))
+            .hasRootCauseInstanceOf(com.example.hms.exception.HospitalScopeRefusedException.class);
+
+        org.mockito.Mockito.verifyNoInteractions(directoryService);
     }
 
     @Test

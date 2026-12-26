@@ -170,6 +170,7 @@ class RestrictedVisitCoverageGuardTest {
             + " visit's (CrossHospitalRows)"),
         Map.entry("service/impl/NursingNoteServiceImpl.java", "nursing notes, by their own category (CrossHospitalRows)"),
         Map.entry("service/impl/AdvanceDirectiveServiceImpl.java", "advance directives: the patient's, no visit link"),
+        Map.entry("service/impl/FamilyHistoryServiceImpl.java", "family history: the patient's, no visit link"),
         Map.entry("service/impl/GeneralReferralServiceImpl.java", "referrals between hospitals: no visit link"),
         Map.entry("service/impl/LaborServiceImpl.java", "labour episodes and deliveries: no visit link"),
         Map.entry("service/impl/MaternalHistoryServiceImpl.java", "the pregnancy record: no visit link"),
