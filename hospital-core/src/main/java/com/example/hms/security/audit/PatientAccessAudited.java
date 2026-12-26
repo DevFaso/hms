@@ -10,9 +10,9 @@ import java.lang.annotation.Target;
  * Overrides how {@link PatientAccessAuditInterceptor} treats one endpoint.
  *
  * <p>The interceptor finds the patient by convention — a {@code {patientId}}
- * path variable, {@code {id}} under {@code /patients/**}, a {@code patientId}
- * request parameter, or the patient the returned record names
- * ({@code PatientOfAnswer}). That covers most
+ * path variable, {@code {id}} under {@code /patients/**}, the patient the
+ * returned record names ({@code PatientOfAnswer}), or a {@code patientId}
+ * request parameter the handler binds. That covers most
  * of the patient-scoped reads in this codebase, and covering them by default
  * is the point: the gap this closes formed precisely because every audit event
  * had to be remembered and written by hand, so the endpoints added later were

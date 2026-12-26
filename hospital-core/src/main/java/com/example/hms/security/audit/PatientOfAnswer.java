@@ -27,6 +27,12 @@ import java.util.UUID;
  * {@link PatientAccessAudited#fromAnswer()}; its rows are then read, and they
  * must all name the same patient.
  *
+ * <p><b>The record outranks the request.</b> When the handler was also given
+ * a {@code patientId} parameter, what it returned says whose record was
+ * read: a single record's patient is the one recorded, and the rows of a list
+ * ({@link #ofRows}) confirm the parameter, replace it when they name one
+ * other patient, or cancel it when they name several.
+ *
  * <p>The same rule ({@link #namesPatient(Class)}) is what
  * {@code PatientAccessCoverageTest} applies to every endpoint's answer type,
  * so the guard and the running application cannot disagree on what is
@@ -72,6 +78,37 @@ final class PatientOfAnswer {
                 return null;
             }
             only = patient;
+        }
+        return only;
+    }
+
+    /** {@link #ofRows}: the rows name more than one patient. */
+    static final Object SEVERAL_PATIENTS = new Object() {
+        @Override
+        public String toString() {
+            return "several patients";
+        }
+    };
+
+    /**
+     * Whose rows a list holds, for a read whose handler was given a patient:
+     * the one patient the rows name (a {@link UUID}), {@link #SEVERAL_PATIENTS}
+     * when they name more than one, or null when the answer is not a list or
+     * its rows name nobody. A row without a patient is passed over.
+     */
+    static Object ofRows(Object body) {
+        Object answer = unwrap(body);
+        Iterable<?> rows = answer == null ? null : rowsOf(answer);
+        if (rows == null) {
+            return null;
+        }
+        UUID only = null;
+        for (Object row : rows) {
+            UUID patient = ofRecord(row);
+            if (patient != null && only != null && !only.equals(patient)) {
+                return SEVERAL_PATIENTS;
+            }
+            only = patient != null ? patient : only;
         }
         return only;
     }

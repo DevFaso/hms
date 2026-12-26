@@ -76,9 +76,9 @@ public class PatientReadAnswerProbe implements ResponseBodyAdvice<Object> {
     }
 
     /**
-     * The patient the returned record names, for a read whose request names
-     * none ({@code GET /prescriptions/{id}}). The interceptor uses it only
-     * when neither the path nor a parameter gave a patient.
+     * The patient the returned record names, for a read whose route names
+     * none ({@code GET /prescriptions/{id}}). The interceptor uses it when
+     * the route gave no patient, ahead of any request parameter.
      */
     private static void notePatientOfAnswer(Object body, MethodParameter returnType, HttpServletRequest raw) {
         PatientAccessAudited annotation = returnType.getMethodAnnotation(PatientAccessAudited.class);
@@ -88,6 +88,12 @@ public class PatientReadAnswerProbe implements ResponseBodyAdvice<Object> {
         UUID patientId = PatientOfAnswer.of(body, annotation != null && annotation.fromAnswer());
         if (patientId != null) {
             raw.setAttribute(PatientAccessAuditInterceptor.ANSWER_PATIENT_ATTRIBUTE, patientId);
+            return;
+        }
+        // A list: whose rows it holds, for the interceptor to set against a patientId parameter.
+        Object rows = PatientOfAnswer.ofRows(body);
+        if (rows != null) {
+            raw.setAttribute(PatientAccessAuditInterceptor.ANSWER_ROWS_ATTRIBUTE, rows);
         }
     }
 

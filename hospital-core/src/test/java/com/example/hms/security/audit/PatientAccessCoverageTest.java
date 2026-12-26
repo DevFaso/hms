@@ -4,11 +4,8 @@ import com.example.hms.payload.dto.ApiResponseWrapper;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
-import java.lang.reflect.Parameter;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.lang.reflect.WildcardType;
@@ -28,10 +25,7 @@ import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -216,28 +210,21 @@ class PatientAccessCoverageTest {
         return lower.equals("patient") || lower.endsWith("patientid") || lower.endsWith("patientuuid");
     }
 
-    /** The names a request can carry: {@code @RequestParam}s, and the fields of a bound filter object. */
+    /** The names the handler binds from the query string, as the interceptor reads them. */
     private static List<String> requestParameterNames(Method method) {
-        List<String> names = new ArrayList<>();
-        for (Parameter parameter : method.getParameters()) {
-            RequestParam requestParam = parameter.getAnnotation(RequestParam.class);
-            if (requestParam != null) {
-                String declared = !requestParam.name().isEmpty() ? requestParam.name() : requestParam.value();
-                names.add(declared.isEmpty() ? parameter.getName() : declared);
-            } else if (parameter.getAnnotation(PathVariable.class) == null
-                    && parameter.getAnnotation(RequestHeader.class) == null
-                    && parameter.getType().getName().startsWith("com.example.hms.payload")) {
-                for (Class<?> type = parameter.getType(); type != null && type != Object.class;
-                        type = type.getSuperclass()) {
-                    for (Field field : type.getDeclaredFields()) {
-                        if (!Modifier.isStatic(field.getModifiers())) {
-                            names.add(field.getName());
-                        }
-                    }
-                }
-            }
-        }
-        return names;
+        return PatientRequestParameter.namesOf(method);
+    }
+
+    @Test
+    @DisplayName("the handlers that take ?patientId= are seen to bind it")
+    void theChartListsBindThePatientParameter() throws NoSuchMethodException {
+        // The rule the interceptor applies, on real handlers: one that takes the parameter, one that does not.
+        Method byParameter = com.example.hms.controller.BreakGlassController.class
+            .getDeclaredMethod("listActiveForPatient", java.util.UUID.class);
+        Method byId = com.example.hms.controller.UserController.class
+            .getDeclaredMethod("getUserById", java.util.UUID.class);
+        assertThat(PatientRequestParameter.boundBy(byParameter)).isTrue();
+        assertThat(PatientRequestParameter.boundBy(byId)).isFalse();
     }
 
     // ------------------------------------------------------------------ answers
@@ -310,7 +297,7 @@ class PatientAccessCoverageTest {
      * attributed at run time, so it needs nothing.
      */
     private static boolean answerNeedsADeclaration(List<String> routes, Method method) {
-        if (isDeclared(method) || requestParameterNames(method).contains(PATIENT_ID)) {
+        if (isDeclared(method) || PatientRequestParameter.boundBy(method)) {
             return false;
         }
         // /me/**: a person's own lists (a patient's own record, a clinician's own worklists).

@@ -106,6 +106,24 @@ class PatientAccessByParameterAndAnswerDispatchTest {
             return new Ward(id, "A");
         }
 
+        /** Takes the parameter and answers with another patient's rows. */
+        @GetMapping("/consultations")
+        List<Prescription> rowsOfAnotherPatient(@RequestParam UUID patientId) {
+            return List.of(rx(OTHER_PATIENT), new Prescription(UUID.randomUUID(), null, "x"));
+        }
+
+        /** Takes the parameter and answers with rows of two patients. */
+        @GetMapping("/admissions")
+        List<Prescription> rowsOfTwoPatientsByParameter(@RequestParam UUID patientId) {
+            return List.of(rx(patientId), rx(OTHER_PATIENT));
+        }
+
+        /** Takes the parameter; its rows name nobody. */
+        @GetMapping("/vitals")
+        List<String> rowsThatNameNobody(@RequestParam UUID patientId) {
+            return List.of("37.2");
+        }
+
         @GetMapping("/worklist")
         List<Prescription> worklistOfOne() {
             return List.of(rx(PATIENT));
@@ -220,6 +238,49 @@ class PatientAccessByParameterAndAnswerDispatchTest {
     }
 
     @Test
+    @DisplayName("a patientId parameter the handler does not take changes nothing: the record read is the one recorded")
+    void aParameterTheHandlerDoesNotTakeIsIgnored() throws Exception {
+        mockMvc.perform(get("/prescriptions/{id}", UUID.randomUUID()).param("patientId", OTHER_PATIENT.toString()))
+            .andExpect(status().isOk());
+
+        assertThat(emitted().getPatientId()).isEqualTo(PATIENT);
+        verify(breakGlass).consumeReadIfLive(eq(PATIENT), eq(DOCTOR), any(), eq("GET /prescriptions/{id}"));
+        verify(breakGlass, never()).consumeReadIfLive(eq(OTHER_PATIENT), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("an untaken parameter on an endpoint that returns no patient's record records nobody")
+    void anUntakenParameterNamesNobody() throws Exception {
+        mockMvc.perform(get("/wards/{id}", UUID.randomUUID()).param("patientId", PATIENT.toString()))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/worklist").param("patientId", OTHER_PATIENT.toString())).andExpect(status().isOk());
+
+        verify(auditService, never()).logEvent(any());
+        verify(breakGlass, never()).consumeReadIfLive(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("a taken parameter is checked against the rows: one other patient is the one recorded")
+    void theRowsOutrankTheParameter() throws Exception {
+        mockMvc.perform(get("/consultations").param("patientId", PATIENT.toString())).andExpect(status().isOk());
+
+        assertThat(emitted().getPatientId()).isEqualTo(OTHER_PATIENT);
+        verify(breakGlass).consumeReadIfLive(eq(OTHER_PATIENT), eq(DOCTOR), any(), eq("GET /consultations"));
+        verify(breakGlass, never()).consumeReadIfLive(eq(PATIENT), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("a taken parameter with rows of two patients records nobody; with rows that name nobody, the parameter")
+    void rowsOfSeveralCancelTheParameterAndSilentRowsKeepIt() throws Exception {
+        mockMvc.perform(get("/admissions").param("patientId", PATIENT.toString())).andExpect(status().isOk());
+        verify(auditService, never()).logEvent(any());
+        verify(breakGlass, never()).consumeReadIfLive(any(), any(), any(), any());
+
+        mockMvc.perform(get("/vitals").param("patientId", PATIENT.toString())).andExpect(status().isOk());
+        assertThat(emitted().getPatientId()).isEqualTo(PATIENT);
+    }
+
+    @Test
     @DisplayName("a wrapped record, and a record that names its patient through a nested summary")
     void wrappedAndNestedRecordsAreAttributed() throws Exception {
         mockMvc.perform(get("/lab-results/{id}", UUID.randomUUID())).andExpect(status().isOk());
@@ -273,6 +334,14 @@ class PatientAccessByParameterAndAnswerDispatchTest {
         assertThat(PatientOfAnswer.of(java.util.Map.of("patientId", PATIENT), false)).isNull();
         assertThat(PatientOfAnswer.of("text", false)).isNull();
         assertThat(PatientOfAnswer.of(null, true)).isNull();
+
+        assertThat(PatientOfAnswer.ofRows(List.of(mine, mine))).isEqualTo(PATIENT);
+        assertThat(PatientOfAnswer.ofRows(List.of(mine, new Prescription(UUID.randomUUID(), null, "x"))))
+            .as("a row without a patient is passed over").isEqualTo(PATIENT);
+        assertThat(PatientOfAnswer.ofRows(new PageImpl<>(List.of(mine, theirs))))
+            .isSameAs(PatientOfAnswer.SEVERAL_PATIENTS);
+        assertThat(PatientOfAnswer.ofRows(List.of("x"))).as("rows that name nobody").isNull();
+        assertThat(PatientOfAnswer.ofRows(mine)).as("not a list").isNull();
 
         assertThat(PatientOfAnswer.namesPatient(Prescription.class)).isTrue();
         assertThat(PatientOfAnswer.namesPatient(Referral.class)).isTrue();
