@@ -91,6 +91,12 @@ public class RecordReadScope {
         return recordAccessPolicy.readableHospitalIds(actor, patientId, actingHospitalId);
     }
 
+    /** {@link #readableHospitalIds} for many patients at once ({@link RecordAccessPolicy#readableHospitalIdsByPatient}). */
+    public Map<UUID, Set<UUID>> readableHospitalIdsByPatient(Map<UUID, Set<UUID>> registeredAt, UUID actingHospitalId) {
+        UUID actor = HospitalContextHolder.getContextOrEmpty().getPrincipalUserId();
+        return recordAccessPolicy.readableHospitalIdsByPatient(actor, registeredAt, actingHospitalId);
+    }
+
     /** Account the rows of other hospitals a list read returned (one entry of {@code rowHospitalIds} per row). */
     public void recordReach(UUID patientId, UUID actingHospitalId, java.util.Collection<UUID> rowHospitalIds,
                             String reachDescription) {

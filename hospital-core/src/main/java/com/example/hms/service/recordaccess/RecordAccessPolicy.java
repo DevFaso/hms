@@ -3,6 +3,7 @@ package com.example.hms.service.recordaccess;
 import com.example.hms.model.Encounter;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -51,6 +52,19 @@ public interface RecordAccessPolicy {
      * construction.
      */
     Set<UUID> readableHospitalIds(UUID actorUserId, UUID patientId, UUID actingHospitalId);
+
+    /**
+     * {@link #readableHospitalIds} for many patients at once, for a list that names where else the acting
+     * hospital's patients are registered: the number of queries does not grow with the list. The gates that
+     * are the same for every patient are asked once. A patient who opted out, whose chart is restricted, or
+     * whom the acting hospital does not register is decided alone, exactly as {@link #readableHospitalIds}
+     * decides.
+     *
+     * @param registeredAt for each patient, the hospitals that register them
+     * @return for each patient of {@code registeredAt}, the hospitals whose rows the actor may read
+     */
+    Map<UUID, Set<UUID>> readableHospitalIdsByPatient(UUID actorUserId, Map<UUID, Set<UUID>> registeredAt,
+                                                      UUID actingHospitalId);
 
     /**
      * QA D504 — true when the patient's sharing opt-out is active and nothing

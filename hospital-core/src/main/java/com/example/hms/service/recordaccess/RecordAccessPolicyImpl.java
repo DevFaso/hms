@@ -21,8 +21,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -94,6 +97,11 @@ public class RecordAccessPolicyImpl implements RecordAccessPolicy {
     @Override
     @Transactional(readOnly = true)
     public Set<UUID> readableHospitalIds(UUID actorUserId, UUID patientId, UUID actingHospitalId) {
+        return readableFor(actorUserId, patientId, actingHospitalId);
+    }
+
+    /** {@link #readableHospitalIds}, reachable without going back through the proxy (see {@link #cachedDecision}). */
+    private Set<UUID> readableFor(UUID actorUserId, UUID patientId, UUID actingHospitalId) {
         Set<UUID> readable = new LinkedHashSet<>();
         // A provider facility reads no chart rows at all, not even its own
         // id's (provider plan section 3.3, AC-9): the same PROVIDER_FACILITY
@@ -121,6 +129,64 @@ public class RecordAccessPolicyImpl implements RecordAccessPolicy {
             }
         }
         return readable;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, Set<UUID>> readableHospitalIdsByPatient(UUID actorUserId, Map<UUID, Set<UUID>> registeredAt,
+                                                             UUID actingHospitalId) {
+        Map<UUID, Set<UUID>> readable = new LinkedHashMap<>();
+        if (registeredAt.isEmpty()) {
+            return readable;
+        }
+        // The gates that do not depend on the patient, asked once. With one of them shut every patient gets
+        // the answer readableHospitalIds gives them: nothing at a provider facility or with no hospital,
+        // the acting hospital alone otherwise.
+        if (actingHospitalId == null || actsAtProvider(actorUserId, actingHospitalId)) {
+            registeredAt.keySet().forEach(patientId -> readable.put(patientId, new LinkedHashSet<>()));
+            return readable;
+        }
+        if (!presumesTreatment(actingHospitalId) || !isActiveStaffAt(actorUserId, actingHospitalId)) {
+            registeredAt.keySet().forEach(patientId -> readable.put(patientId, actingAlone(actingHospitalId)));
+            return readable;
+        }
+        // The patients the short path does not decide: an opt-out and a restricted chart each turn on a
+        // break-the-glass session of the actor, patient by patient.
+        Set<UUID> decidedAlone = new HashSet<>(optOutRepository.findOptedOutPatientIdsRegisteredAt(actingHospitalId));
+        decidedAlone.addAll(registrationRepository.findChartRestrictedPatientIdsRegisteredAt(actingHospitalId));
+        Set<UUID> disclosing = new HashSet<>();
+        for (Hospital source : registrationRepository.findHospitalsOfPatientsRegisteredAt(actingHospitalId)) {
+            if (disclosesOnTreatmentPresumption(source)) {
+                disclosing.add(source.getId());
+            }
+        }
+        registeredAt.forEach((patientId, hospitalIds) -> {
+            if (!hospitalIds.contains(actingHospitalId) || decidedAlone.contains(patientId)) {
+                readable.put(patientId, readableFor(actorUserId, patientId, actingHospitalId));
+                return;
+            }
+            // Registered here, no opt-out, no restriction, the actor on this hospital's staff: the
+            // registration is the treatment relationship, as evaluate has it.
+            Set<UUID> ofPatient = actingAlone(actingHospitalId);
+            hospitalIds.stream().filter(disclosing::contains).forEach(ofPatient::add);
+            readable.put(patientId, ofPatient);
+        });
+        return readable;
+    }
+
+    private static Set<UUID> actingAlone(UUID actingHospitalId) {
+        Set<UUID> alone = new LinkedHashSet<>();
+        alone.add(actingHospitalId);
+        return alone;
+    }
+
+    /** The hospital-level gates of {@link #evaluate}: a hospital that reads across on the treatment presumption. */
+    private boolean presumesTreatment(UUID hospitalId) {
+        return hospitalRepository.findById(hospitalId)
+            .filter(h -> !h.isProvider() && h.getIsolationMode() != TenantIsolationMode.SCHEMA)
+            .map(h -> h.getRecordAccessPosture() == null
+                || h.getRecordAccessPosture() == RecordAccessPosture.TREATMENT_PRESUMED)
+            .orElse(false);
     }
 
     @Override

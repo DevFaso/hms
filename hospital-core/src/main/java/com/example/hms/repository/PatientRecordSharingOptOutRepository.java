@@ -16,6 +16,17 @@ public interface PatientRecordSharingOptOutRepository extends JpaRepository<Pati
 
     boolean existsByPatient_IdAndRevokedAtIsNull(UUID patientId);
 
+    /** The patients a hospital registers whose opt-out is in force, in one query. */
+    @org.springframework.data.jpa.repository.Query("""
+        SELECT DISTINCT o.patient.id
+        FROM PatientRecordSharingOptOut o
+        WHERE o.revokedAt IS NULL
+          AND o.patient.id IN (
+            SELECT r.patient.id FROM PatientHospitalRegistration r WHERE r.hospital.id = :hospitalId)
+        """)
+    List<UUID> findOptedOutPatientIdsRegisteredAt(
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
+
     /** Full history, newest first — for the disclosure report. */
     List<PatientRecordSharingOptOut> findByPatient_IdOrderByOptedOutAtDesc(UUID patientId);
 }

@@ -477,9 +477,16 @@ public class PatientHospitalRegistrationServiceImpl implements PatientHospitalRe
                 : registrationRepository.findPatientsRegisteredInMultipleHospitalsIncluding(actingHospitalId)) {
             byPatient.computeIfAbsent(row.getPatientId(), id -> new java.util.ArrayList<>()).add(row);
         }
+        // One question for the whole list: the sharing rule is not asked once per patient.
+        java.util.Map<UUID, java.util.Set<UUID>> registeredAt = new java.util.LinkedHashMap<>();
+        byPatient.forEach((patientId, rows) -> registeredAt.put(patientId, rows.stream()
+            .map(PatientMultiHospitalSummaryDTO::getHospitalId)
+            .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new))));
+        java.util.Map<UUID, java.util.Set<UUID>> readableByPatient =
+            recordReadScope.readableHospitalIdsByPatient(registeredAt, actingHospitalId);
         List<PatientMultiHospitalSummaryDTO> shown = new java.util.ArrayList<>();
         byPatient.forEach((patientId, rows) -> {
-            java.util.Set<UUID> readable = recordReadScope.readableHospitalIds(patientId, actingHospitalId);
+            java.util.Set<UUID> readable = readableByPatient.getOrDefault(patientId, java.util.Set.of());
             List<PatientMultiHospitalSummaryDTO> named = rows.stream()
                 .filter(row -> readable.contains(row.getHospitalId()))
                 .toList();
