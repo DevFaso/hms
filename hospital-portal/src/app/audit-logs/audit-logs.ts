@@ -76,6 +76,14 @@ export class AuditLogsComponent implements OnInit {
   }
 
   /**
+   * Which record the row is about (which hospital was suspended, which organisation), as the
+   * server names it: only for the entities whose rows keep a business name, never a person.
+   */
+  entityName(log: AuditEventLog): string {
+    return log.entityName?.trim() ?? '';
+  }
+
+  /**
    * QA D4226 (round 81): what a row keeps beyond its description (the masked
    * recipients of a mailed invoice, their kind, the clerk's reason); null for
    * a row that keeps nothing to show, which then has no detail to open.
@@ -177,6 +185,9 @@ export class AuditLogsComponent implements OnInit {
       })
       .subscribe({
         next: (res) => {
+          // The open detail belongs to a row of the page being replaced, not to the row that
+          // takes its place.
+          this.openDetail.set(null);
           this.logs.set(res?.content ?? []);
           this.totalElements.set(res?.totalElements ?? 0);
           this.totalPages.set(res?.totalPages ?? 0);
