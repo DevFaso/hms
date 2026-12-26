@@ -38,6 +38,36 @@ const ABSENCE_STATE =
  */
 const ASKS_SERVER = /\bisRecordAbsent\(|\bisNotAvailable\(|\b404\b/;
 
+/**
+ * The code alone: comments are blanked and string contents emptied, so a `404` or an
+ * `isRecordAbsent(` written in a comment or a message never counts as asking the server.
+ */
+export function executableText(text) {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '/' && text[i + 1] === '/') {
+      const end = text.indexOf('\n', i);
+      i = (end < 0 ? text.length : end) - 1;
+    } else if (ch === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end < 0 ? text.length : end + 1;
+      out += ' ';
+    } else if (ch === "'" || ch === '"' || ch === '`') {
+      for (i++; i < text.length && text[i] !== ch; i++) if (text[i] === '\\') i++;
+      out += ch + ch;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+/** Whether the code (not its comments or strings) asks for the server's "not here". */
+export function asksServer(text) {
+  return ASKS_SERVER.test(executableText(text));
+}
+
 /** file -> token -> why the text shown there is not an absence. */
 export const EXEMPT = {
   'src/app/imaging/imaging.ts': {
@@ -119,7 +149,7 @@ function absenceTokens(body) {
 export function componentFindings(text, file, exempt = EXEMPT) {
   const findings = [];
   for (const { start, body } of errorCallbacks(text)) {
-    if (ASKS_SERVER.test(body)) continue;
+    if (asksServer(body)) continue;
     const tokens = absenceTokens(body).filter((token) => !exempt[file]?.[token]);
     if (tokens.length === 0) continue;
     const line = text.slice(0, start).split('\n').length;
@@ -135,7 +165,7 @@ export function templateFindings(html, file, componentText, exempt = EXEMPT) {
   const tokens = [...html.matchAll(ABSENCE_KEY)]
     .map((m) => m[1])
     .filter((token) => !exempt[file]?.[token]);
-  if (tokens.length === 0 || ASKS_SERVER.test(componentText ?? '')) return [];
+  if (tokens.length === 0 || asksServer(componentText ?? '')) return [];
   return [
     `${file}: the template shows ${[...new Set(tokens)].join(', ')}, and its component never asks what the server answered (isRecordAbsent): a failed read would read as an absence`,
   ];

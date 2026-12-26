@@ -281,6 +281,9 @@ export class AppointmentDetailComponent implements OnInit {
         this.loading.set(false);
         if (!isRecordAbsent(err)) {
           // QA r121 S-1: a dropped connection or a server error is not "not found": stay and offer to retry.
+          // The copy read earlier goes: after a check-in whose refresh failed, its status and its
+          // actions are no longer the appointment's.
+          this.appointment.set(null);
           this.loadFailed.set(true);
           return;
         }

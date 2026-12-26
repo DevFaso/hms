@@ -48,7 +48,7 @@
     </section>
   }
 
-  @if (!loading() && !restricted() && patient(); as p) {
+  @if (!loading() && !restricted() && !loadFailed() && patient(); as p) {
     <!-- Header -->
     <div class="detail-header">
       <app-patient-photo

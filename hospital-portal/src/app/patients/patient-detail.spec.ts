@@ -391,6 +391,26 @@ describe('PatientDetailComponent', () => {
       expect(el.querySelector('[data-testid="chart-load-failed"]')).toBeNull();
     });
 
+    it('a reload that fails hides the chart read earlier, and the retry brings it back', () => {
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const loaded = el.textContent ?? '';
+      expect(loaded).toContain(mockPatient.lastName);
+      patientServiceSpy.getById.and.returnValue(
+        throwError(() => new HttpErrorResponse({ status: 503 })),
+      );
+
+      component.loadPatient('p1');
+      fixture.detectChanges();
+
+      expect(el.querySelector('[data-testid="chart-load-failed"]')).not.toBeNull();
+      expect(el.textContent).not.toContain(mockPatient.lastName);
+      patientServiceSpy.getById.and.returnValue(of(mockPatient));
+      (el.querySelector('[data-testid="chart-load-retry"]') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(el.textContent).toContain(mockPatient.lastName);
+    });
+
     it('only the 404 is "not available at this hospital", with no retry state', () => {
       patientServiceSpy.getById.and.returnValue(
         throwError(() => new HttpErrorResponse({ status: 404, statusText: 'Not Found' })),

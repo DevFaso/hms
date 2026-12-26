@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  asksServer,
   componentFindings,
   errorCallbacks,
   loadErrorAbsenceFindings,
@@ -102,4 +103,30 @@ test('a template that shows "not found" needs a component that asks for the 404'
   assert.equal(templateFindings(html, 'x.html', blind).length, 1);
   assert.deepEqual(templateFindings(html, 'x.html', asks), []);
   assert.deepEqual(templateFindings('<p>{{ "X.EMPTY" | translate }}</p>', 'x.html', blind), []);
+});
+
+test('review of #1857: a 404 or the helper named in a comment or a string is not asking the server', () => {
+  const pharmacy = `x.subscribe({ error: (err) => {
+    // QA r121 S-1: "not found" only on the server's 404; any other failure is a failed read.
+    this.toast.error(refusalReason(err) ?? this.translate.instant('PHARMACY.CHECKOUT_DISPENSE_NOT_FOUND'));
+  } });`;
+  const block = `x.subscribe({ error: () => {
+    /* kept for the 404: isRecordAbsent(err) */
+    this.notFound.set(true);
+  } });`;
+  const message = `x.subscribe({ error: () => { console.warn('404?'); this.notFound.set(true); } });`;
+  for (const source of [pharmacy, block, message]) {
+    assert.equal(componentFindings(source, 'x.ts').length, 1, source);
+  }
+  assert.equal(asksServer('// 404'), false);
+  assert.equal(asksServer('if (err.status === 404) return;'), true);
+});
+
+test('review of #1857: a component whose only 404 is in its documentation does not cover its template', () => {
+  const html = `@if (!loading() && !staff()) { <h3>{{ 'STAFF.NOT_FOUND' | translate }}</h3> }`;
+  const documented = `/**
+   * QA r121 S-1: "not found" is kept for the server's 404, and anything else offers to try again.
+   */
+  loadStaff() { x.subscribe({ error: () => { this.loading.set(false); } }); }`;
+  assert.equal(templateFindings(html, 'x.html', documented).length, 1);
 });

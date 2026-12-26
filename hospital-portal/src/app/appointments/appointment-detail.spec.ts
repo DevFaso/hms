@@ -153,6 +153,23 @@ describe('AppointmentDetailComponent', () => {
     expect(el.querySelector('[data-testid="record-load-failed"]')).toBeNull();
   });
 
+  it('QA r121 S-1: a refresh that fails after a check-in does not leave the old status and its actions on screen', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain(mockAppointment.patientName);
+    mockAppointmentService.getById.and.returnValue(throwError(() => ({ status: 503 })));
+
+    component.onCheckedIn();
+    fixture.detectChanges();
+
+    expect(component.appointment()).toBeNull();
+    expect(el.textContent).not.toContain(mockAppointment.patientName);
+    expect(el.querySelector('[data-testid="record-load-failed"]')).not.toBeNull();
+    mockAppointmentService.getById.and.returnValue(of(mockAppointment));
+    component.retryLoad();
+    fixture.detectChanges();
+    expect(el.textContent).toContain(mockAppointment.patientName);
+  });
+
   it('QA r121 S-1: only the 404 says « not found » and returns to the list', () => {
     const navigate = spyOn(router, 'navigate');
     mockToastService.error.calls.reset();
