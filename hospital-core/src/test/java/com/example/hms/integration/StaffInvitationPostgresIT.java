@@ -400,6 +400,21 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
     }
 
     @Test
+    @DisplayName("V758: a row already left waiting that way is given the date its holder accepted it")
+    void rowsAlreadyWaitingAreRepaired() throws Exception {
+        UUID role = deactivatedAtB();
+        ok(adminOfB, post("/assignments/{id}/regenerate-code", role).param("resendNotifications", "false"));
+        jdbc.update("UPDATE security.user_role_hospital_assignment SET previously_verified_at = NULL WHERE id = ?", role);
+
+        jdbc.execute(new org.springframework.core.io.ClassPathResource(
+            "db/migration/V758__assignment_previously_verified.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+
+        assertThat(jdbc.queryForObject("SELECT a.previously_verified_at = i.responded_at FROM "
+            + "security.user_role_hospital_assignment a JOIN security.staff_invitations i ON i.assignment_id = a.id "
+            + "WHERE a.id = ?", Boolean.class, role)).isTrue();
+    }
+
+    @Test
     @DisplayName("somebody left waiting for a code nobody gave them is invited, and answers from their own account")
     void anInvitationReplacesACodeThatWaits() throws Exception {
         UUID role = deactivatedAtB();
