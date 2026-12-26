@@ -6,7 +6,12 @@ import {
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
-import { LoginPreferencesComponent, maskEmail, phoneEnding } from './login-preferences.component';
+import {
+  codeMailOutcome,
+  LoginPreferencesComponent,
+  maskEmail,
+  phoneEnding,
+} from './login-preferences.component';
 import { LoginPreferencesService } from './login-preferences.service';
 import { TranslateTestingModule } from '../testing/translate-testing.module';
 
@@ -16,6 +21,16 @@ describe('LoginPreferencesComponent', () => {
     loginByPhone: false,
     emailUnavailableReason: null,
     phoneUnavailableReason: null,
+  };
+  /** The normal answer of the e-mail code request: the mail is in the server's outbox. */
+  const queued = {
+    delivery: [
+      {
+        channel: 'EMAIL' as const,
+        purpose: 'EMAIL_CHANGE_CODE' as const,
+        outcome: 'QUEUED' as const,
+      },
+    ],
   };
   let service: jasmine.SpyObj<LoginPreferencesService>;
   let owner: string;
@@ -64,7 +79,7 @@ describe('LoginPreferencesComponent', () => {
   it('verifies the contact without enabling its switch', async () => {
     const fixture = TestBed.createComponent(LoginPreferencesComponent);
     await fixture.componentInstance.load();
-    service.requestEmail.and.returnValue(of({}));
+    service.requestEmail.and.returnValue(of(queued));
     service.confirmEmail.and.returnValue(of({}));
     fixture.componentInstance.password = 'fictional-password';
     await fixture.componentInstance.verifyEmail();
@@ -251,7 +266,7 @@ describe('LoginPreferencesComponent', () => {
         email: 'UNVERIFIED',
       });
       service.requestPhone.and.returnValue(of({ challengeId: 'challenge-1' }));
-      service.requestEmail.and.returnValue(of({}));
+      service.requestEmail.and.returnValue(of(queued));
       el.querySelector<HTMLButtonElement>('[data-testid="login-phone-verify"]')!.click();
       await settle();
       fixture.componentInstance.password = 'fictional-password';
@@ -290,6 +305,80 @@ describe('LoginPreferencesComponent', () => {
       expect(text('login-choice-verified')).toBe('');
       expect(el.textContent).toContain('LOGIN_CHOICES.SHARED');
       expect(el.querySelector<HTMLInputElement>('#login-choice-toggle-sms')!.disabled).toBeTrue();
+    });
+
+    it('reads what became of the code mail from the delivery report', () => {
+      const row = (
+        outcome: 'QUEUED' | 'SENT' | 'FAILED' | 'NOT_CONFIGURED' | 'MOCKED' | 'UNKNOWN',
+      ) => [{ channel: 'EMAIL' as const, purpose: 'EMAIL_CHANGE_CODE' as const, outcome }];
+      expect(codeMailOutcome(row('QUEUED'))).toBe('SENT');
+      expect(codeMailOutcome(row('SENT'))).toBe('SENT');
+      expect(codeMailOutcome(row('FAILED'))).toBe('NOT_SENT');
+      expect(codeMailOutcome(row('NOT_CONFIGURED'))).toBe('NOT_SENT');
+      expect(codeMailOutcome(row('MOCKED'))).toBe('NOT_SENT');
+      expect(codeMailOutcome(row('UNKNOWN'))).toBe('UNCONFIRMED');
+      expect(codeMailOutcome([])).toBe('UNCONFIRMED');
+      expect(codeMailOutcome(undefined)).toBe('UNCONFIRMED');
+      // Another message's success says nothing about the code.
+      expect(
+        codeMailOutcome([{ channel: 'EMAIL', purpose: 'EMAIL_CHANGE_NOTICE', outcome: 'QUEUED' }]),
+      ).toBe('UNCONFIRMED');
+    });
+
+    for (const outcome of ['FAILED', 'NOT_CONFIGURED'] as const) {
+      it(`does not ask for a code the server says it did not mail (${outcome})`, async () => {
+        const { fixture, el, settle, text } = await render({ email: 'UNVERIFIED' });
+        service.requestEmail.and.returnValue(
+          of({ delivery: [{ channel: 'EMAIL', purpose: 'EMAIL_CHANGE_CODE', outcome }] }),
+        );
+        fixture.componentInstance.password = 'fictional-password';
+        await settle();
+        el.querySelector<HTMLButtonElement>('[data-testid="login-email-verify"]')!.click();
+        await settle();
+        expect(service.requestEmail).toHaveBeenCalledTimes(1);
+        expect(fixture.componentInstance.emailPending).toBeFalse();
+        expect(text('login-email-sent')).toBe('');
+        expect(el.textContent).not.toContain('LOGIN_CHOICES.EMAIL_CODE_SENT');
+        expect(el.querySelector('#login-choice-email-code')).toBeNull();
+        expect(el.querySelector('[data-testid="login-email-confirm"]')).toBeNull();
+        const alert = el.querySelector('[data-testid="login-email-not-sent"]')!;
+        expect(alert.getAttribute('role')).toBe('alert');
+        expect(alert.textContent?.trim()).toBe('LOGIN_CHOICES.EMAIL_CODE_NOT_SENT');
+        // Still on the send step, ready for another try.
+        expect(text('login-email-verify')).toBe('LOGIN_CHOICES.SEND_EMAIL_CODE');
+        expect(document.activeElement).toBe(el.querySelector('#login-choice-password'));
+        // A later request that does go out clears the warning.
+        service.requestEmail.and.returnValue(of(queued));
+        fixture.componentInstance.password = 'fictional-password';
+        await settle();
+        el.querySelector<HTMLButtonElement>('[data-testid="login-email-verify"]')!.click();
+        await settle();
+        expect(el.querySelector('[data-testid="login-email-not-sent"]')).toBeNull();
+        expect(text('login-email-sent')).toBe('LOGIN_CHOICES.EMAIL_CODE_SENT');
+      });
+    }
+
+    it('says neither "sent" nor "failed" when the answer reports nothing about the code mail', async () => {
+      const { fixture, el, settle, text } = await render({ email: 'UNVERIFIED' });
+      service.requestEmail.and.returnValue(of({}));
+      fixture.componentInstance.password = 'fictional-password';
+      await settle();
+      el.querySelector<HTMLButtonElement>('[data-testid="login-email-verify"]')!.click();
+      await settle();
+      expect(text('login-email-sent')).toBe('LOGIN_CHOICES.EMAIL_CODE_UNCONFIRMED');
+      expect(el.querySelector('[data-testid="login-email-not-sent"]')).toBeNull();
+      expect(el.querySelector('#login-choice-email-code')).not.toBeNull();
+    });
+
+    it('stays on the send step, with no "sent", when the SMS request is refused', async () => {
+      const { fixture, el, settle, text } = await render({ phone: 'UNVERIFIED' });
+      service.requestPhone.and.returnValue(throwError(() => new Error('provider refused')));
+      el.querySelector<HTMLButtonElement>('[data-testid="login-phone-verify"]')!.click();
+      await settle();
+      expect(fixture.componentInstance.phoneChallenge).toBeNull();
+      expect(text('login-phone-sent')).toBe('');
+      expect(el.querySelector('#login-choice-phone-code')).toBeNull();
+      expect(el.querySelector('[role="alert"]')).not.toBeNull();
     });
 
     it('sends the code the patient typed with the challenge of the SMS', async () => {
@@ -338,7 +427,7 @@ describe('LoginPreferencesComponent', () => {
         'true',
       );
       expect(el.querySelector('[role="alert"]')).toBeNull();
-      service.requestEmail.and.returnValue(of({}));
+      service.requestEmail.and.returnValue(of(queued));
       fixture.componentInstance.password = 'fictional-password';
       await settle();
       el.querySelector<HTMLButtonElement>('[data-testid="login-email-verify"]')!.click();

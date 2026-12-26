@@ -1,5 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { NotificationDeliveryStatus } from '../shared/delivery-warnings';
 
 export interface LoginPreferences {
   loginByEmail: boolean;
@@ -21,7 +22,11 @@ export class LoginPreferencesService {
     });
   }
   requestEmail(currentPassword: string) {
-    return this.http.post('/auth/me/change-email/verify-current', { currentPassword });
+    // 200 does not mean the mail left: the answer says what became of the code (delivery).
+    return this.http.post<{ delivery?: NotificationDeliveryStatus[] | null }>(
+      '/auth/me/change-email/verify-current',
+      { currentPassword },
+    );
   }
   confirmEmail(code: string) {
     return this.http.post('/auth/me/change-email/verify-current/confirm', { code });

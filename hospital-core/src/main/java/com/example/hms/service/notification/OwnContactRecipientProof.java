@@ -61,7 +61,7 @@ public class OwnContactRecipientProof {
             patients.save(patient);
             stamped.add(id);
         }
-        record(accountId, stamped, NotificationChannel.SMS);
+        auditProved(accountId, stamped, NotificationChannel.SMS);
         return stamped;
     }
 
@@ -80,7 +80,7 @@ public class OwnContactRecipientProof {
             patients.save(patient);
             stamped.add(id);
         }
-        record(accountId, stamped, NotificationChannel.EMAIL);
+        auditProved(accountId, stamped, NotificationChannel.EMAIL);
         return stamped;
     }
 
@@ -100,7 +100,7 @@ public class OwnContactRecipientProof {
         return provenE164.equals(PhoneNumbers.toE164(compact, PhoneNumbers.DEFAULT_CALLING_CODE));
     }
 
-    private void record(UUID accountId, List<UUID> patientIds, NotificationChannel channel) {
+    private void auditProved(UUID accountId, List<UUID> patientIds, NotificationChannel channel) {
         if (patientIds.isEmpty()) return;
         List<UUID> ids = List.copyOf(patientIds);
         TransactionCallbacks.afterCommit(() -> {

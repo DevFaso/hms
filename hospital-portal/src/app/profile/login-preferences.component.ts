@@ -18,6 +18,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { NotificationDeliveryStatus } from '../shared/delivery-warnings';
 import { LoginPreferences, LoginPreferencesService } from './login-preferences.service';
 
 /** "f•••@example.org": enough to recognise one's own address, not enough to read it over a shoulder. */
@@ -26,6 +27,20 @@ export function maskEmail(raw: string | null | undefined): string | null {
   const at = value.lastIndexOf('@');
   if (at < 1 || at === value.length - 1) return null;
   return `${value[0]}•••${value.slice(at)}`;
+}
+
+/**
+ * What became of the verification mail, from the answer's delivery report: on its way (QUEUED, the
+ * normal answer, or SENT), not sent (the server tried and says it failed or has no mail transport), or
+ * unconfirmed (no report for the code, or an outcome that says neither).
+ */
+export function codeMailOutcome(
+  delivery: readonly NotificationDeliveryStatus[] | null | undefined,
+): 'SENT' | 'NOT_SENT' | 'UNCONFIRMED' {
+  const rows = (delivery ?? []).filter((d) => d.purpose === 'EMAIL_CHANGE_CODE');
+  if (rows.some((d) => d.outcome === 'QUEUED' || d.outcome === 'SENT')) return 'SENT';
+  if (rows.some((d) => d.outcome === 'UNKNOWN') || rows.length === 0) return 'UNCONFIRMED';
+  return 'NOT_SENT';
 }
 
 /** The last two digits of a phone number, or null when there is no usable number. */
@@ -134,7 +149,9 @@ export function phoneEnding(raw: string | null | undefined): string | null {
           <form class="verify" data-testid="login-email-form" (ngSubmit)="verifyEmail()">
             <!-- Always rendered: a live region is announced only when its text changes. -->
             <p class="sent" role="status" data-testid="login-email-sent">
-              @if (emailPending) {
+              @if (emailPending && emailUnconfirmed) {
+                {{ 'LOGIN_CHOICES.EMAIL_CODE_UNCONFIRMED' | translate }}
+              } @else if (emailPending) {
                 @if (maskedEmail(); as to) {
                   {{ 'LOGIN_CHOICES.EMAIL_CODE_SENT' | translate: { destination: to } }}
                 } @else {
@@ -142,6 +159,11 @@ export function phoneEnding(raw: string | null | undefined): string | null {
                 }
               }
             </p>
+            @if (emailNotSent()) {
+              <p role="alert" data-testid="login-email-not-sent">
+                {{ 'LOGIN_CHOICES.EMAIL_CODE_NOT_SENT' | translate }}
+              </p>
+            }
             @if (!emailPending) {
               <p data-testid="login-email-destination">
                 @if (maskedEmail(); as to) {
@@ -368,6 +390,10 @@ export class LoginPreferencesComponent implements OnInit {
   emailCode = '';
   phoneCode = '';
   emailPending = false;
+  /** The server answered but reported no outcome for the code mail: neither "sent" nor "failed" is said. */
+  emailUnconfirmed = false;
+  /** The server answered 200 and said the code mail did not leave: no code step, the patient is told. */
+  readonly emailNotSent = signal(false);
   phoneChallenge: string | null = null;
   /** What the server said of the SMS when it could not confirm the send; shown in place of "code sent". */
   phoneDelivery: string | null = null;
@@ -392,6 +418,7 @@ export class LoginPreferencesComponent implements OnInit {
     // The button that was clicked leaves the page: the focus goes to where a new code is asked for.
     if (contact === 'EMAIL') {
       this.emailPending = false;
+      this.emailUnconfirmed = false;
       this.password = '';
       this.emailCode = '';
       this.focusSoon('login-choice-password');
@@ -409,6 +436,7 @@ export class LoginPreferencesComponent implements OnInit {
           await firstValueFrom(this.service.confirmEmail(this.emailCode));
           this.emailCode = '';
           this.emailPending = false;
+          this.emailUnconfirmed = false;
           const fresh = await firstValueFrom(this.service.read());
           this.state.set(fresh);
           // Said only when the server now lets the switch be used: not while the contact is still
@@ -418,7 +446,16 @@ export class LoginPreferencesComponent implements OnInit {
         } else {
           const password = this.password;
           this.password = '';
-          await firstValueFrom(this.service.requestEmail(password));
+          this.emailNotSent.set(false);
+          const answer = await firstValueFrom(this.service.requestEmail(password));
+          const outcome = codeMailOutcome(answer?.delivery);
+          if (outcome === 'NOT_SENT') {
+            // Nothing went out: asking for a code that does not exist would be a dead end.
+            this.emailNotSent.set(true);
+            this.focusSoon('login-choice-password');
+            return;
+          }
+          this.emailUnconfirmed = outcome === 'UNCONFIRMED';
           this.emailPending = true;
           this.focusSoon('login-choice-email-code');
         }
