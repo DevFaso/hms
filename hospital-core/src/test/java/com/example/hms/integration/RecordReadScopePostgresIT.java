@@ -262,6 +262,27 @@ class RecordReadScopePostgresIT extends CrossHospitalPostgresSupport {
     }
 
     @Test
+    @DisplayName("the referral summary counts the acting hospital's referrals: A's referral is counted at A, "
+        + "and at B nobody's summary counts it")
+    void referralSummaryCountsTheActingHospitalOnly() throws Exception {
+        String summary = "/referrals/obgyn/reports/summary";
+        for (Staff caller : List.of(bothAtA, atA.get(StaffRole.DOCTOR), atA.get(StaffRole.ADMIN))) {
+            Answer answer = read(summary, caller);
+            assertThat(answer.status()).isEqualTo(200);
+            assertThat(answer.body()).as("the summary at A for " + caller.user().getUsername())
+                .contains("\"acknowledged\":1");
+        }
+        for (Staff caller : List.of(bothAtB, atB.get(StaffRole.DOCTOR), atB.get(StaffRole.NURSE),
+                atB.get(StaffRole.ADMIN))) {
+            Answer answer = read(summary, caller);
+            assertThat(answer.status()).isEqualTo(200);
+            assertThat(answer.body()).as("the summary at B for " + caller.user().getUsername())
+                .contains("\"submitted\":0", "\"acknowledged\":0", "\"inProgress\":0", "\"completed\":0",
+                    "\"cancelled\":0", "\"overdue\":0");
+        }
+    }
+
+    @Test
     @DisplayName("the multi-hospital summary names a caller's own patients, and of their other hospitals only "
         + "those the sharing rule opens")
     void multiHospitalSummaryIsTheActingHospitalsOwn() throws Exception {

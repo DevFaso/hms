@@ -14081,7 +14081,8 @@
       "HEPB0": "Hépatite B (dose de naissance)"
     },
     "VACCINE_CODE_HINT": "Rempli à partir du vaccin PEV choisi (table CVX du CDC, vérifiée le 30/10/2026) ou d’une dose antérieure du même vaccin dans ce dossier. Facultatif et modifiable ; le MenAfriVac et le vaccin antipaludique n’ont pas de code CVX.",
-    "SOCIAL_EMPTY": "Saisissez au moins un élément (habitudes, profession, conditions de vie ou notes) avant d’enregistrer une nouvelle version."
+    "SOCIAL_EMPTY": "Saisissez au moins un élément (habitudes, profession, conditions de vie ou notes) avant d’enregistrer une nouvelle version.",
+    "READ_ONLY_ELSEWHERE": "Enregistré à {{hospital}} : modifiable dans cet hôpital uniquement."
   },
   "MATERNITY": {
     "WORKLIST_COUNT_HELP": "Nombre dans la liste pour l’hôpital et la patiente sélectionnés. — indique un chargement ou un nombre indisponible. La recherche textuelle ne modifie pas ces nombres.",

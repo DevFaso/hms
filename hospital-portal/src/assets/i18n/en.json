@@ -14081,7 +14081,8 @@
       "HEPB0": "Hepatitis B (birth dose)"
     },
     "VACCINE_CODE_HINT": "Filled from the PEV vaccine chosen (CDC CVX table, checked 30 October 2026), or from an earlier dose of the same vaccine in this chart. Optional and editable; MenAfriVac and the malaria vaccine have no CVX code.",
-    "SOCIAL_EMPTY": "Record at least one item (habits, occupation, living situation or notes) before saving a new version."
+    "SOCIAL_EMPTY": "Record at least one item (habits, occupation, living situation or notes) before saving a new version.",
+    "READ_ONLY_ELSEWHERE": "Recorded at {{hospital}}: it can be changed there only."
   },
   "MATERNITY": {
     "WORKLIST_COUNT_HELP": "Worklist count for the selected hospital and patient, if selected. — means loading or unavailable. Text search does not change these counts.",
