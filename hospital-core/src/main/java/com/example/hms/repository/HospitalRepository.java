@@ -57,6 +57,19 @@ public interface HospitalRepository extends JpaRepository<Hospital, UUID> {
     @Query("SELECT h.id FROM Hospital h WHERE h.lifecycleState IN :states")
     List<UUID> findIdsByLifecycleStateIn(@Param("states") Collection<HospitalLifecycleState> states);
 
+    /** What a refused member of staff is told about their hospital: its name, state and suspension reason. */
+    interface LifecycleNotice {
+        String getName();
+
+        HospitalLifecycleState getLifecycleState();
+
+        String getSuspensionReason();
+    }
+
+    @Query("SELECT h.name AS name, h.lifecycleState AS lifecycleState, h.suspensionReason AS suspensionReason"
+        + " FROM Hospital h WHERE h.id = :id")
+    java.util.Optional<LifecycleNotice> findLifecycleNoticeById(@Param("id") UUID id);
+
     /**
      * QA D285: the duplicate check ignores case, surrounding blanks and a
      * blank-versus-missing zip code, so "  clinique X " is the same hospital

@@ -91,6 +91,17 @@ public class PatientAccessAuditInterceptor implements HandlerInterceptor {
     public static final String NOTHING_RETURNED_ATTRIBUTE =
         PatientAccessAuditInterceptor.class.getName() + ".nothingReturned";
 
+    /** Set by {@link PatientReadAnswerProbe} to the patient ({@link UUID}) the returned record names. */
+    public static final String ANSWER_PATIENT_ATTRIBUTE =
+        PatientAccessAuditInterceptor.class.getName() + ".answerPatient";
+
+    /**
+     * Set by {@link PatientReadAnswerProbe} for a list answer: the one patient its rows name
+     * ({@link UUID}), or {@link PatientOfAnswer#SEVERAL_PATIENTS}.
+     */
+    public static final String ANSWER_ROWS_ATTRIBUTE =
+        PatientAccessAuditInterceptor.class.getName() + ".answerRows";
+
     /**
      * Resolved lazily rather than injected directly so that a {@code @WebMvcTest}
      * slice can build this interceptor without an {@link AuditEventLogService}
@@ -182,7 +193,7 @@ public class PatientAccessAuditInterceptor implements HandlerInterceptor {
             return;
         }
 
-        UUID patientId = resolvePatientId(request, annotation);
+        UUID patientId = resolvePatientId(request, annotation, handlerMethod);
         if (patientId == null) {
             return;
         }
@@ -258,13 +269,19 @@ public class PatientAccessAuditInterceptor implements HandlerInterceptor {
     /**
      * Convention first, annotation as the override.
      *
+     * <p>In order: the name the annotation gives; a {@code {patientId}} path
+     * variable; {@code {id}} under {@code /patients/**}; the patient the
+     * returned record names; a {@code patientId} request parameter the
+     * handler binds.
+     *
      * <p>{@code {id}} only counts under {@code /patients/**}. Elsewhere it is
      * the id of whatever that controller owns — an appointment, an invoice, a
      * ward — and reading it as a patient id would file the access against a
      * patient who has nothing to do with it. A wrong name on someone's
      * disclosure page is worse than an absent one.
      */
-    private UUID resolvePatientId(HttpServletRequest request, PatientAccessAudited annotation) {
+    private UUID resolvePatientId(HttpServletRequest request, PatientAccessAudited annotation,
+                                  HandlerMethod handlerMethod) {
         Map<String, String> pathVariables = uriTemplateVariables(request);
 
         if (annotation != null && !annotation.value().isBlank()) {
@@ -282,7 +299,37 @@ public class PatientAccessAuditInterceptor implements HandlerInterceptor {
         if (pattern != null && pattern.toString().startsWith(PATIENTS_PREFIX)) {
             return parseUuid(pathVariables.get(ID_VAR));
         }
-        return null;
+
+        // The record the endpoint returned says whose it is: ahead of any parameter.
+        if (request.getAttribute(ANSWER_PATIENT_ATTRIBUTE) instanceof UUID fromAnswer) {
+            return fromAnswer;
+        }
+        return patientParameter(request, handlerMethod);
+    }
+
+    /**
+     * {@code ?patientId=}: the chart's lists (encounters, prescriptions, lab
+     * orders…) name their patient this way.
+     *
+     * <p>Only when the handler binds that parameter
+     * ({@link PatientRequestParameter}): a parameter the handler does not take
+     * chose nothing it read. The value is the one Spring binds: the first when
+     * the name is given twice, with surrounding blanks ignored.
+     *
+     * <p>And only as far as the answer agrees: rows that name one patient
+     * name the patient read, whatever the parameter said; rows that name
+     * several are not one patient's record.
+     */
+    private static UUID patientParameter(HttpServletRequest request, HandlerMethod handlerMethod) {
+        String asked = PatientRequestParameter.valueFor(handlerMethod.getMethod(), request);
+        if (asked == null) {
+            return null;
+        }
+        Object rows = request.getAttribute(ANSWER_ROWS_ATTRIBUTE);
+        if (rows instanceof UUID named) {
+            return named;
+        }
+        return rows == null ? parseUuid(asked) : null;
     }
 
     @SuppressWarnings("unchecked")
@@ -296,7 +343,8 @@ public class PatientAccessAuditInterceptor implements HandlerInterceptor {
             return null;
         }
         try {
-            return UUID.fromString(candidate);
+            // Trimmed, as Spring's own conversion to UUID does: the id recorded is the id the handler was given.
+            return UUID.fromString(candidate.trim());
         } catch (IllegalArgumentException notAUuid) {
             // Plenty of these paths accept a code, an MRN or a slug. Not a
             // patient id we can attribute, so not an access we can record.

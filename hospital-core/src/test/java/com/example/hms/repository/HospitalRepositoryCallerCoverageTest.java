@@ -177,6 +177,10 @@ class HospitalRepositoryCallerCoverageTest {
             "names the hospitals the session is already permitted to act at (live assignments), whatever their type: a label lookup, not a list of tenants"),
         entry("HospitalLifecycleStatusServiceImpl#findIdsByLifecycleStateIn",
             "the lifecycle gate must block a suspended provider as it blocks a hospital: every type, on purpose"),
+        // QA r123 (PC-2): read on a refusal only, for a facility the refused caller holds a role at.
+        entry("TenantLifecycleGate#findLifecycleNoticeById",
+            "names the caller's own suspended facility in the lifecycle refusal, whatever its type (the gate blocks"
+                + " every type): a label and its suspension reason, not a list of tenants"),
         entry("LabOrderServiceImpl#findByActiveTrueAndLifecycleStateOrderByNameAsc",
             "the performing-lab picker: filtered by performsLabWork today; P2-LAB (AC-40) decides which provider labs it offers"),
         entry("HospitalServiceImpl#findAllForFiltersByFacilityType",
