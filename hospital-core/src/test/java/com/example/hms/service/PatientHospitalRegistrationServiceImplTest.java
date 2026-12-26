@@ -662,7 +662,7 @@ class PatientHospitalRegistrationServiceImplTest {
             sharedHere, sharedThere, summaryRow(shared, otherWithheld),
             summaryRow(notShared, hospitalId), summaryRow(notShared, otherWithheld)));
         // The whole list is one question to the sharing rule, whatever the number of patients.
-        when(recordReadScope.readableHospitalIdsByPatient(java.util.Map.of(
+        when(recordReadScope.registrationHospitalIdsByPatient(java.util.Map.of(
                 shared, java.util.Set.of(hospitalId, otherReadable, otherWithheld),
                 notShared, java.util.Set.of(hospitalId, otherWithheld)), hospitalId))
             .thenReturn(java.util.Map.of(shared, java.util.Set.of(hospitalId, otherReadable),
@@ -670,6 +670,10 @@ class PatientHospitalRegistrationServiceImplTest {
 
         assertThat(service.getPatientsRegisteredInMultipleHospitals()).containsExactly(sharedHere, sharedThere);
         org.mockito.Mockito.verify(recordReadScope, org.mockito.Mockito.never()).readableHospitalIds(any(), any());
+        // What was named of another hospital is accounted: the patient who is not shown is not.
+        org.mockito.Mockito.verify(recordReadScope).recordReachOfMany(
+            org.mockito.ArgumentMatchers.eq(java.util.Map.of(shared, List.of(hospitalId, otherReadable))),
+            org.mockito.ArgumentMatchers.eq(hospitalId), any());
         org.mockito.Mockito.verify(registrationRepository, org.mockito.Mockito.never())
             .findPatientsRegisteredInMultipleHospitals();
     }

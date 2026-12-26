@@ -92,17 +92,6 @@ class RecordReadHospitalScopeGuardTest {
             "an authorisation predicate (did the caller write this treatment): it returns no row");
     }
 
-    /**
-     * Reads that are held to a hospital in a change of their own (#1839), which owns that file. Unlike
-     * {@link #NOT_HOSPITAL_BOUND} an entry here may already be fixed: the two changes land in either order.
-     * Delete the list once #1839 is on the base branch; nothing else is ever added to it.
-     */
-    static final Set<String> HELD_IN_ITS_OWN_CHANGE = Set.of(
-        "FamilyHistoryServiceImpl.getFamilyHistoriesByConditionCategory",
-        "FamilyHistoryServiceImpl.getFamilyHistoriesByPatientId",
-        "FamilyHistoryServiceImpl.getGeneticConditions",
-        "FamilyHistoryServiceImpl.getScreeningRecommendations");
-
     private record Method(String visibility, String name, String parameters, String body) { }
 
     /** A source file: its class name and its text. Two packages may hold a class of the same name. */
@@ -227,7 +216,6 @@ class RecordReadHospitalScopeGuardTest {
                 .forEach((method, finder) -> found.add(source.name() + "." + method));
         }
         assertThat(services).as("the scan still finds the services").isGreaterThan(300);
-        found.removeAll(HELD_IN_ITS_OWN_CHANGE);
         assertThat(found).as("a read of a hospital's row that names no hospital: hold it to the acting hospital "
             + "(RecordReadScope, TenantOwnership), or list it in NOT_HOSPITAL_BOUND with the reason; an entry of "
             + "that list that no longer applies is removed" + SourceScan.MANDATE)

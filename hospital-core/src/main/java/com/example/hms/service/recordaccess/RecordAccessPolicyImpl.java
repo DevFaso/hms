@@ -133,7 +133,7 @@ public class RecordAccessPolicyImpl implements RecordAccessPolicy {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<UUID, Set<UUID>> readableHospitalIdsByPatient(UUID actorUserId, Map<UUID, Set<UUID>> registeredAt,
+    public Map<UUID, Set<UUID>> registrationHospitalIdsByPatient(UUID actorUserId, Map<UUID, Set<UUID>> registeredAt,
                                                              UUID actingHospitalId) {
         Map<UUID, Set<UUID>> readable = new LinkedHashMap<>();
         if (registeredAt.isEmpty()) {
@@ -146,7 +146,7 @@ public class RecordAccessPolicyImpl implements RecordAccessPolicy {
             registeredAt.keySet().forEach(patientId -> readable.put(patientId, new LinkedHashSet<>()));
             return readable;
         }
-        if (!presumesTreatment(actingHospitalId) || !isActiveStaffAt(actorUserId, actingHospitalId)) {
+        if (!presumesTreatment(actingHospitalId)) {
             registeredAt.keySet().forEach(patientId -> readable.put(patientId, actingAlone(actingHospitalId)));
             return readable;
         }
@@ -165,8 +165,8 @@ public class RecordAccessPolicyImpl implements RecordAccessPolicy {
                 readable.put(patientId, readableFor(actorUserId, patientId, actingHospitalId));
                 return;
             }
-            // Registered here, no opt-out, no restriction, the actor on this hospital's staff: the
-            // registration is the treatment relationship, as evaluate has it.
+            // Registered here, no opt-out, no restriction: the registration is the relationship, as
+            // evaluate has it. The reader is the endpoint's to admit; no staff record is asked for.
             Set<UUID> ofPatient = actingAlone(actingHospitalId);
             hospitalIds.stream().filter(disclosing::contains).forEach(ofPatient::add);
             readable.put(patientId, ofPatient);

@@ -268,6 +268,7 @@ class RecordReadScopePostgresIT extends CrossHospitalPostgresSupport {
         Hospital hospitalC;
         Patient seenAtAAndC;
         com.example.hms.model.PatientHospitalRegistration atC;
+        Staff superAdminAtA;
         HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
         try {
             hospitalC = hospitals.save(Hospital.builder().name("Cross hospital C " + tag).code("XHC" + tag)
@@ -275,6 +276,11 @@ class RecordReadScopePostgresIT extends CrossHospitalPostgresSupport {
                 .email("xhc" + tag.toLowerCase() + "@hospital.test").organization(organisationA).active(true).build());
             seenAtAAndC = patientOnlyAt(hospitalA, "Salif");
             atC = register(seenAtAAndC, hospitalC, "XHC" + tag);
+            User platform = user("xh.super", "Super");
+            assign(platform, null, "ROLE_SUPER_ADMIN");
+            idleSessions.touch(platform.getId());
+            superAdminAtA = new Staff(StaffRole.ADMIN, platform, hospitalA,
+                token(platform.getUsername(), platform.getId(), null, "SUPER_ADMIN"));
         } finally {
             HospitalContextHolder.clear();
         }
@@ -283,6 +289,19 @@ class RecordReadScopePostgresIT extends CrossHospitalPostgresSupport {
         assertThat(atHospitalA.status()).isEqualTo(200);
         assertThat(atHospitalA.body()).contains(seenAtAAndC.getId().toString(), hospitalA.getId().toString(),
             hospitalC.getId().toString());
+        // Naming C to a reader at A is a disclosure of C's registration: it is accounted.
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() ->
+            assertThat(jdbc.queryForObject("select count(*) from support.audit_event_logs"
+                + " where event_type = 'RECORD_SHARE' and patient_id = ?", Integer.class,
+                seenAtAAndC.getId())).isPositive());
+        // The list is the hospital's own: its administrator, who holds no staff record there, and a
+        // super-admin who selected the hospital read it as the clinician does.
+        for (Staff caller : List.of(atA.get(StaffRole.ADMIN), superAdminAtA)) {
+            Answer own = read("/registrations/multi-hospital", caller);
+            assertThat(own.status()).isEqualTo(200);
+            assertThat(own.body()).as("the summary at A for " + caller.user().getUsername())
+                .contains(seenAtAAndC.getId().toString(), hospitalA.getId().toString(), hospitalC.getId().toString());
+        }
         // Nobody acting at B learns of a patient B does not register, nor where they are registered.
         for (Staff caller : List.of(atB.get(StaffRole.DOCTOR), atB.get(StaffRole.NURSE), atB.get(StaffRole.ADMIN),
                 bothAtB)) {
@@ -317,17 +336,16 @@ class RecordReadScopePostgresIT extends CrossHospitalPostgresSupport {
         }
         Staff doctorB = atB.get(StaffRole.DOCTOR);
         for (String shared : List.of("/maternal-history/{id}", "/maternal-history/patient/{id}/version/1",
-                "/medical-history/social/{id}", "/medical-history/patient/{id}/social",
+                "/medical-history/social/{id}", "/medical-history/patient/{id}/social", "/medical-history/family/{id}",
                 "/medical-history/immunizations/{id}", "/medication-history/pharmacy-fills/{id}")) {
             Answer answer = read(readsOfA.get(shared), doctorB);
             assertThat(answer.status()).as("GET " + shared + " at B, for a patient B registers").isEqualTo(200);
             assertThat(answer.body()).as("GET " + shared).contains(marker);
         }
         assertThat(read("/maternal-history/" + maternalHistoryOfA, bothAtB).status()).isEqualTo(200);
-        // Not shared: the hospital's own working records, and a family entry read by id.
+        // Not shared: the hospital's own working records.
         for (String own : List.of("/eligibility/{id}", "/patient-education/progress/{id}",
-                "/patient-education/visit-documentation/{id}", "/patient-education/questions/{id}",
-                "/medical-history/family/{id}")) {
+                "/patient-education/visit-documentation/{id}", "/patient-education/questions/{id}")) {
             assertThat(read(readsOfA.get(own), doctorB).status()).as("GET " + own + " at B").isEqualTo(404);
         }
         // The patient opens at B now; A's education rows are still A's.

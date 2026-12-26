@@ -91,10 +91,33 @@ public class RecordReadScope {
         return recordAccessPolicy.readableHospitalIds(actor, patientId, actingHospitalId);
     }
 
-    /** {@link #readableHospitalIds} for many patients at once ({@link RecordAccessPolicy#readableHospitalIdsByPatient}). */
-    public Map<UUID, Set<UUID>> readableHospitalIdsByPatient(Map<UUID, Set<UUID>> registeredAt, UUID actingHospitalId) {
+    /**
+     * Which of each patient's hospitals a hospital's own registration list may name
+     * ({@link RecordAccessPolicy#registrationHospitalIdsByPatient}).
+     */
+    public Map<UUID, Set<UUID>> registrationHospitalIdsByPatient(Map<UUID, Set<UUID>> registeredAt,
+                                                                 UUID actingHospitalId) {
         UUID actor = HospitalContextHolder.getContextOrEmpty().getPrincipalUserId();
-        return recordAccessPolicy.readableHospitalIdsByPatient(actor, registeredAt, actingHospitalId);
+        return recordAccessPolicy.registrationHospitalIdsByPatient(actor, registeredAt, actingHospitalId);
+    }
+
+    /**
+     * Account what a list of many patients named of other hospitals, in one pass
+     * ({@link CrossHospitalReachRecorder#recordBatchedReach}).
+     *
+     * @param hospitalIdsByPatient for each patient, one entry per row shown (the acting hospital's are skipped)
+     */
+    public void recordReachOfMany(Map<UUID, java.util.List<UUID>> hospitalIdsByPatient,
+                                  UUID actingHospitalId, String reachDescription) {
+        Map<UUID, Map<String, Long>> perPatient = new java.util.LinkedHashMap<>();
+        hospitalIdsByPatient.forEach((patientId, hospitalIds) -> {
+            Map<String, Long> reach = CrossHospitalReachRecorder.reachOf(hospitalIds, actingHospitalId);
+            if (!reach.isEmpty()) {
+                perPatient.put(patientId, reach);
+            }
+        });
+        UUID actor = HospitalContextHolder.getContextOrEmpty().getPrincipalUserId();
+        reachRecorder.recordBatchedReach(perPatient, actingHospitalId, actor, null, reachDescription);
     }
 
     /** Account the rows of other hospitals a list read returned (one entry of {@code rowHospitalIds} per row). */

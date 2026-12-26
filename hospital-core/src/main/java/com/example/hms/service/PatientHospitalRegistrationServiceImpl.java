@@ -483,8 +483,9 @@ public class PatientHospitalRegistrationServiceImpl implements PatientHospitalRe
             .map(PatientMultiHospitalSummaryDTO::getHospitalId)
             .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new))));
         java.util.Map<UUID, java.util.Set<UUID>> readableByPatient =
-            recordReadScope.readableHospitalIdsByPatient(registeredAt, actingHospitalId);
+            recordReadScope.registrationHospitalIdsByPatient(registeredAt, actingHospitalId);
         List<PatientMultiHospitalSummaryDTO> shown = new java.util.ArrayList<>();
+        java.util.Map<UUID, List<UUID>> namedByPatient = new java.util.LinkedHashMap<>();
         byPatient.forEach((patientId, rows) -> {
             java.util.Set<UUID> readable = readableByPatient.getOrDefault(patientId, java.util.Set.of());
             List<PatientMultiHospitalSummaryDTO> named = rows.stream()
@@ -492,8 +493,12 @@ public class PatientHospitalRegistrationServiceImpl implements PatientHospitalRe
                 .toList();
             if (named.size() > 1) {
                 shown.addAll(named);
+                namedByPatient.put(patientId, named.stream().map(PatientMultiHospitalSummaryDTO::getHospitalId).toList());
             }
         });
+        // Naming another hospital of a patient is a disclosure: it is accounted, once for the list.
+        recordReadScope.recordReachOfMany(namedByPatient, actingHospitalId,
+            "Cross-hospital registration summary read at the registering hospital");
         return shown;
     }
 

@@ -54,16 +54,21 @@ public interface RecordAccessPolicy {
     Set<UUID> readableHospitalIds(UUID actorUserId, UUID patientId, UUID actingHospitalId);
 
     /**
-     * {@link #readableHospitalIds} for many patients at once, for a list that names where else the acting
-     * hospital's patients are registered: the number of queries does not grow with the list. The gates that
-     * are the same for every patient are asked once. A patient who opted out, whose chart is restricted, or
-     * whom the acting hospital does not register is decided alone, exactly as {@link #readableHospitalIds}
-     * decides.
+     * For a hospital's own registration list that names where else its patients are registered: which of
+     * each patient's hospitals may be named at the acting hospital. The number of queries does not grow
+     * with the list.
+     *
+     * <p>The list is the hospital's administrative record of its own patients, so who reads it is the
+     * endpoint's role check: no staff record of the actor is asked for, and the registration at the acting
+     * hospital is the relationship. What is named still follows the sharing rule: the acting hospital's
+     * posture, each other hospital's, the patient's opt-out and a restricted chart. A patient who opted
+     * out, whose chart is restricted, or whom the acting hospital does not register is decided alone,
+     * exactly as {@link #readableHospitalIds} decides for this actor.
      *
      * @param registeredAt for each patient, the hospitals that register them
-     * @return for each patient of {@code registeredAt}, the hospitals whose rows the actor may read
+     * @return for each patient of {@code registeredAt}, the hospitals that may be named
      */
-    Map<UUID, Set<UUID>> readableHospitalIdsByPatient(UUID actorUserId, Map<UUID, Set<UUID>> registeredAt,
+    Map<UUID, Set<UUID>> registrationHospitalIdsByPatient(UUID actorUserId, Map<UUID, Set<UUID>> registeredAt,
                                                       UUID actingHospitalId);
 
     /**
