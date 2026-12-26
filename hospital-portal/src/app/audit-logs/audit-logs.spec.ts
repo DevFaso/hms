@@ -391,6 +391,19 @@ describe('AuditLogsComponent: the detail of a row (QA D4226, round 81)', () => {
     );
   });
 
+  it('closes the open detail when the rows are replaced (another page, another filter)', () => {
+    const fixture = mount();
+    const host = fixture.nativeElement as HTMLElement;
+    host.querySelector<HTMLButtonElement>('button.desc-toggle')!.click();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="audit-detail"]')).not.toBeNull();
+
+    fixture.componentInstance.load();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.openDetail()).toBeNull();
+    expect(host.querySelector('[data-testid="audit-detail"]')).toBeNull();
+  });
+
   it('never reads a name from the resource columns: only the server-named entity is shown', () => {
     const fixture = mount({
       ...plain,

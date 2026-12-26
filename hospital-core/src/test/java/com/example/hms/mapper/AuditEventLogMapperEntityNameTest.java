@@ -1,9 +1,20 @@
 package com.example.hms.mapper;
 
 import com.example.hms.model.AuditEventLog;
+import com.example.hms.payload.dto.AuditEventLogResponseDTO;
+import com.example.hms.repository.EncounterRepository;
+import com.example.hms.repository.PatientProxyRepository;
+import com.example.hms.repository.PatientRepository;
+import com.example.hms.repository.UserRepository;
+import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
+import com.example.hms.security.audit.AuditSubjectNames;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageImpl;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /** The audit log names the record a row is about, from the row's own column, and never a person. */
 class AuditEventLogMapperEntityNameTest {
@@ -12,6 +23,39 @@ class AuditEventLogMapperEntityNameTest {
 
     private static AuditEventLog row(String entityType, String resourceName) {
         return AuditEventLog.builder().entityType(entityType).resourceId(ID).resourceName(resourceName).build();
+    }
+
+    private final AuditEventLogMapper mapper = new AuditEventLogMapper(
+        new AuditSubjectNames(mock(PatientRepository.class), mock(UserRepository.class),
+            mock(UserRoleHospitalAssignmentRepository.class), mock(PatientProxyRepository.class)),
+        mock(EncounterRepository.class));
+
+    /** Every view the portal reads carries the name: the audit log's page, the search, one row. */
+    @Test
+    void everyViewCarriesTheNameOfAHospitalRowAndNoneForAPatientRow() {
+        var rows = List.of(row("HOSPITAL", "Clinique du Fleuve"), row("PATIENT", "Awa Traoré"));
+
+        assertThat(mapper.toPage(new PageImpl<>(rows)).getContent())
+            .extracting(AuditEventLogResponseDTO::getEntityName)
+            .containsExactly("Clinique du Fleuve", null);
+        assertThat(mapper.toDtosLite(rows))
+            .extracting(AuditEventLogResponseDTO::getEntityName)
+            .containsExactly("Clinique du Fleuve", null);
+        assertThat(mapper.toDto(rows.get(0)).getEntityName()).isEqualTo("Clinique du Fleuve");
+        assertThat(mapper.toDtoLite(rows.get(1)).getEntityName()).isNull();
+    }
+
+    /** The cross-tenant read audit keeps the view it served as both the id and the name of a HOSPITAL row. */
+    @Test
+    void theRouteOfAReadIsNotAName() {
+        String view = "hospitals/search?q=fleuve";
+        var read = AuditEventLog.builder().entityType("HOSPITAL").resourceId(view).resourceName(view).build();
+        assertThat(AuditEventLogMapper.entityName(read)).isNull();
+        assertThat(AuditEventLogMapper.entityName(row("HOSPITAL", "hospitals/search?q=fleuve"))).isNull();
+        assertThat(AuditEventLogMapper.entityName(row("HOSPITAL", "/hospitals/{id}"))).isNull();
+        // A slash inside a real name is kept.
+        assertThat(AuditEventLogMapper.entityName(row("HOSPITAL", "CMA / Clinique du Fleuve")))
+            .isEqualTo("CMA / Clinique du Fleuve");
     }
 
     @Test

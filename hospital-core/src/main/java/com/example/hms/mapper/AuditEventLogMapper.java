@@ -203,7 +203,8 @@ public class AuditEventLogMapper {
     /**
      * Which record the row is about, by name: read from the row's own column, so a page costs no
      * query and shows the name as it was when the event happened. Null when the row keeps no
-     * name: the writer's placeholder, the entity type itself, an id, or a reference to a person.
+     * name: the writer's placeholder, the entity type itself, an id, a reference to a person, or
+     * the route a read was served from (the cross-tenant read audit keeps its view there).
      */
     static String entityName(AuditEventLog event) {
         String type = event.getEntityType();
@@ -216,6 +217,7 @@ public class AuditEventLogMapper {
         }
         String name = stored.trim();
         if (name.equalsIgnoreCase(type) || name.equals(event.getResourceId())
+                || name.startsWith("/") || name.indexOf('?') >= 0
                 || RECORD_ID.matcher(name).find()
                 || com.example.hms.security.audit.AuditSubjectRef.hasReference(name)) {
             return null;

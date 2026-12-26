@@ -185,6 +185,9 @@ export class AuditLogsComponent implements OnInit {
       })
       .subscribe({
         next: (res) => {
+          // The open detail belongs to a row of the page being replaced, not to the row that
+          // takes its place.
+          this.openDetail.set(null);
           this.logs.set(res?.content ?? []);
           this.totalElements.set(res?.totalElements ?? 0);
           this.totalPages.set(res?.totalPages ?? 0);
