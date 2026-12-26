@@ -2596,6 +2596,8 @@
       "USER_ACTION_REFUSED": "Rechazo de {{action}} del usuario: el autor no puede administrar esta cuenta",
       "USER_REGISTRATION_REFUSED": "Registro de usuario rechazado: el autor no puede conceder estos roles",
       "OWN_EMAIL_VERIFIED": "Dirección de correo propia verificada",
+      "OWN_NOTICE_PHONE_VERIFIED": "Teléfono de notificaciones verificado por el paciente, con un código recibido en ese número",
+      "OWN_NOTICE_EMAIL_VERIFIED": "Correo de notificaciones verificado por el paciente, con un código recibido en esa dirección",
       "OWN_LOGIN_CHOICES_UPDATED": "Opciones de acceso propias actualizadas: correo {{email}}, teléfono {{phone}}",
       "OWN_EMAIL_CHANGED": "Dirección de correo propia modificada",
       "OWN_EMAIL_REQUESTED": "Cambio de correo solicitado: se envió un código a la nueva dirección",

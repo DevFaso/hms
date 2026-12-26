@@ -2596,6 +2596,8 @@
       "USER_ACTION_REFUSED": "User {{action}} refused: the caller may not administer this account",
       "USER_REGISTRATION_REFUSED": "User registration refused: the caller may not grant these roles",
       "OWN_EMAIL_VERIFIED": "Own email address verified",
+      "OWN_NOTICE_PHONE_VERIFIED": "Notification phone verified by the patient, with a code received on that number",
+      "OWN_NOTICE_EMAIL_VERIFIED": "Notification e-mail verified by the patient, with a code received at that address",
       "OWN_LOGIN_CHOICES_UPDATED": "Own sign-in choices updated: e-mail {{email}}, phone {{phone}}",
       "OWN_EMAIL_CHANGED": "Own email address changed",
       "OWN_EMAIL_REQUESTED": "Email change requested: a code was sent to the new address",
