@@ -166,7 +166,6 @@ class ServiceWriteTenantLoadCoverageTest {
         entry("DispenseServiceImpl.resolveCatalogItem#findById", SHARED),
         entry("EncounterServiceImpl.resolveAuthorStaff#findById", ACTOR),
         entry("HighRiskPregnancyCarePlanServiceImpl.findPlanOrThrow#findById", CALLER_CHECKS + " (findPlanInActingHospital, or ownership for a patient)"),
-        entry("InBasketServiceImpl.findItemOwnedBy#findById", OWN_ROW + " (the in-basket item's recipient)"),
         entry("InBasketServiceImpl.resolveEncounter#findById", UNSWEPT),
         entry("InventoryServiceImpl.resolveMedication#findById", SHARED),
         entry("InventoryServiceImpl.resolvePharmacy#findById", SHARED),

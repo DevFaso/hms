@@ -1734,6 +1734,16 @@ public class AppointmentServiceImpl implements AppointmentService {
         if (activeCandidate != null) {
             return Set.of(activeCandidate);
         }
+        if (pinnedHospitalId != null) {
+            // Acting at a hospital the caller holds no assignment at: nothing of another hospital instead.
+            return Collections.emptySet();
+        }
+        if (ActingScopeResolver.currentScope() instanceof ActingScope.Refused(ActingScope.Reason reason)
+            && reason == ActingScope.Reason.AMBIGUOUS) {
+            // Several hospitals and none selected: refused as everywhere else, never every hospital at once.
+            throw new com.example.hms.exception.HospitalScopeRefusedException(reason,
+                ActingScopeResolver.refusalMessage(reason));
+        }
 
         LinkedHashSet<UUID> permitted = filterPermittedHospitals(context, actualHospitalIds);
         if (!permitted.isEmpty()) {

@@ -522,7 +522,7 @@ public class HospitalServiceImpl implements HospitalService {
         if (context.isSuperAdmin() || isAnonymousContext(context)) {
             return hospitals;
         }
-        Set<UUID> scope = HospitalScopeUtils.resolveScope(context);
+        Set<UUID> scope = HospitalScopeUtils.heldHospitals(context);
         if (scope.isEmpty()) {
             return List.of();
         }
@@ -539,7 +539,7 @@ public class HospitalServiceImpl implements HospitalService {
         if (context.isSuperAdmin() || isAnonymousContext(context)) {
             return true;
         }
-        return HospitalScopeUtils.resolveScope(context).contains(hospitalId);
+        return HospitalScopeUtils.heldHospitals(context).contains(hospitalId);
     }
 
     private boolean isAnonymousContext(HospitalContext context) {

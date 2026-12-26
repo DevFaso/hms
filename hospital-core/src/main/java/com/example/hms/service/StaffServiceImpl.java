@@ -938,6 +938,7 @@ public class StaffServiceImpl implements StaffService {
         }
         UUID callerId = HospitalContextHolder.getContextOrEmpty().getPrincipalUserId();
         if (callerId == null || hospitalId == null
+            || com.example.hms.security.tenant.TenantOwnership.actsAtAnotherHospitalThan(hospitalId)
             || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
                 callerId, hospitalId, LAB_ROLE_ADMINISTERING_CODES)) {
             throw accessDenied(locale);

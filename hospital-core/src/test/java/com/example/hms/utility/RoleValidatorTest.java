@@ -489,4 +489,39 @@ class RoleValidatorTest {
         assertThat(RoleValidator.LICENSED_PHYSICIAN_ROLE_CODES)
             .containsExactly("DOCTOR", "PHYSICIAN", "SURGEON", "ANESTHESIOLOGIST", "RADIOLOGIST");
     }
+
+    // ── a caller of two hospitals: a role counts at the hospital acted at ──
+
+    @Test
+    void aRoleHeldAtTheOtherHospitalDoesNotCountWhileActingElsewhere() {
+        UUID caller = UUID.randomUUID();
+        UUID colleague = UUID.randomUUID();
+        UUID hospitalA = UUID.randomUUID();
+        UUID hospitalB = UUID.randomUUID();
+        // DOCTOR at A and at B, for the caller and for a colleague.
+        Mockito.lenient().when(assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
+            Mockito.any(), Mockito.any(), anySet())).thenReturn(true);
+        HospitalContextHolder.setContext(HospitalContext.builder()
+            .principalUserId(caller)
+            .permittedHospitalIds(java.util.Set.of(hospitalA, hospitalB))
+            .activeHospitalId(hospitalB)
+            .headerOverridden(true)
+            .build());
+
+        assertThat(roleValidator.isDoctor(caller, hospitalB)).isTrue();
+        assertThat(roleValidator.isDoctor(caller, hospitalA)).as("acting at B").isFalse();
+        assertThat(roleValidator.isLicensedPhysician(caller, hospitalA)).isFalse();
+        assertThat(roleValidator.holdsAnyRoleAt(caller, hospitalA, List.of("DOCTOR"))).isFalse();
+        assertThat(roleValidator.isDoctor(colleague, hospitalA))
+            .as("someone else's role (a signer, a colleague) is read as it is").isTrue();
+
+        // Several hospitals and none selected: the role is read at the hospital asked about, as before.
+        HospitalContextHolder.clear();
+        HospitalContextHolder.setContext(HospitalContext.builder()
+            .principalUserId(caller)
+            .permittedHospitalIds(java.util.Set.of(hospitalA, hospitalB))
+            .scopeRefusal(com.example.hms.security.tenant.ActingScope.Reason.AMBIGUOUS)
+            .build());
+        assertThat(roleValidator.isDoctor(caller, hospitalA)).isTrue();
+    }
 }

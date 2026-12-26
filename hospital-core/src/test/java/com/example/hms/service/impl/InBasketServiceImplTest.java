@@ -224,6 +224,59 @@ class InBasketServiceImplTest {
         }
     }
 
+    // ─── an item is handled at its own hospital ──────────────────
+
+    @Nested
+    class ActingAtAnotherHospital {
+
+        @org.junit.jupiter.api.AfterEach
+        void clearScope() {
+            com.example.hms.security.context.HospitalContextHolder.clear();
+        }
+
+        private void actingAt(UUID acting) {
+            com.example.hms.security.context.HospitalContextHolder.setContext(
+                com.example.hms.security.context.HospitalContext.builder()
+                    .principalUserId(userId)
+                    .permittedHospitalIds(new java.util.HashSet<>(java.util.List.of(hospitalId, acting)))
+                    .activeHospitalId(acting)
+                    .headerOverridden(true)
+                    .build());
+        }
+
+        @Test
+        void anItemOfTheOtherHospitalIsNeitherReadNorAcknowledged() {
+            // The recipient works at both hospitals and is acting at the other one.
+            actingAt(UUID.randomUUID());
+            when(inBasketItemRepository.findById(itemId)).thenReturn(Optional.of(item));
+
+            assertThatThrownBy(() -> service.acknowledge(itemId, userId))
+                .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+            assertThatThrownBy(() -> service.markAsRead(itemId, userId))
+                .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+            verify(inBasketItemRepository, never()).save(any(InBasketItem.class));
+            assertThat(item.getStatus()).isEqualTo(InBasketItemStatus.UNREAD);
+        }
+
+        @Test
+        void atItsOwnHospitalAndForAPlatformItemTheItemIsRead() {
+            when(inBasketItemRepository.findById(itemId)).thenReturn(Optional.of(item));
+            when(inBasketItemRepository.save(any(InBasketItem.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(inBasketMapper.toDto(any(InBasketItem.class))).thenReturn(dto);
+
+            actingAt(hospitalId);
+            service.markAsRead(itemId, userId);
+            assertThat(item.getStatus()).isEqualTo(InBasketItemStatus.READ);
+
+            // A platform item belongs to no hospital: read from wherever its recipient acts.
+            item.setStatus(InBasketItemStatus.UNREAD);
+            item.setHospital(null);
+            actingAt(UUID.randomUUID());
+            service.markAsRead(itemId, userId);
+            assertThat(item.getStatus()).isEqualTo(InBasketItemStatus.READ);
+        }
+    }
+
     // ─── acknowledge ─────────────────────────────────────────────
 
     @Nested
