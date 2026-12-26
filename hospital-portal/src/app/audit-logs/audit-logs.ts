@@ -76,6 +76,14 @@ export class AuditLogsComponent implements OnInit {
   }
 
   /**
+   * Which record the row is about (which hospital was suspended, which organisation), as the
+   * server names it: only for the entities whose rows keep a business name, never a person.
+   */
+  entityName(log: AuditEventLog): string {
+    return log.entityName?.trim() ?? '';
+  }
+
+  /**
    * QA D4226 (round 81): what a row keeps beyond its description (the masked
    * recipients of a mailed invoice, their kind, the clerk's reason); null for
    * a row that keeps nothing to show, which then has no detail to open.

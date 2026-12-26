@@ -16,6 +16,8 @@ export interface AuditEventLog {
   resourceId: string;
   resourceName: string;
   entityType: string;
+  /** The record's own name (a hospital, an organisation), when the row keeps one; never a person. */
+  entityName?: string | null;
 }
 
 export interface AuditEventTypeStatus {

@@ -140,6 +140,7 @@ public class AuditEventLogMapper {
             .resourceId(shownResourceId(event.getResourceId()))
             .resourceName(resourceName)
             .entityType(event.getEntityType())
+            .entityName(entityName(event))
             .actorType(event.getActorType() != null ? event.getActorType().name() : null)
             .actorLabel(event.getActorLabel())
             .impersonatorUserId(event.getImpersonatorUserId())
@@ -185,6 +186,41 @@ public class AuditEventLogMapper {
      */
     public static String shownResourceName(String stored) {
         return stored == null || stored.isBlank() || UNKNOWN_RESOURCE.equals(stored) ? null : stored;
+    }
+
+    /**
+     * The entities whose writers keep the record's own name on the row (a hospital's, an
+     * organisation's, a release window's, an instrument's code). The list is closed on purpose:
+     * a row about a person keeps a reference, never a name, and many other writers keep an id,
+     * a path or the entity type itself where a name would go.
+     */
+    private static final java.util.Set<String> NAMED_ENTITIES =
+        java.util.Set.of("HOSPITAL", "ORGANIZATION", "PLATFORM_RELEASE_WINDOW", "PRO_INSTRUMENT");
+
+    private static final java.util.regex.Pattern RECORD_ID = java.util.regex.Pattern.compile(
+        "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}");
+
+    /**
+     * Which record the row is about, by name: read from the row's own column, so a page costs no
+     * query and shows the name as it was when the event happened. Null when the row keeps no
+     * name: the writer's placeholder, the entity type itself, an id, or a reference to a person.
+     */
+    static String entityName(AuditEventLog event) {
+        String type = event.getEntityType();
+        if (type == null || !NAMED_ENTITIES.contains(type.toUpperCase(java.util.Locale.ROOT))) {
+            return null;
+        }
+        String stored = shownResourceName(event.getResourceName());
+        if (stored == null) {
+            return null;
+        }
+        String name = stored.trim();
+        if (name.equalsIgnoreCase(type) || name.equals(event.getResourceId())
+                || RECORD_ID.matcher(name).find()
+                || com.example.hms.security.audit.AuditSubjectRef.hasReference(name)) {
+            return null;
+        }
+        return name;
     }
 
     private String resolveHospitalName(AuditEventLog event, UserRoleHospitalAssignment assignment) {
