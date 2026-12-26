@@ -612,7 +612,7 @@
       @if (activeTab() === 'security') {
         <div class="security-section">
           @if (isPatientOnly()) {
-            <app-login-preferences />
+            <app-login-preferences [email]="user()?.email" [phone]="user()?.phoneNumber" />
           }
           <!-- Password -->
           <div class="card">

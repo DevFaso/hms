@@ -27,7 +27,10 @@ export class LoginPreferencesService {
     return this.http.post('/auth/me/change-email/verify-current/confirm', { code });
   }
   requestPhone() {
-    return this.http.post<{ challengeId: string }>('/auth/me/login-preferences/verify-phone', {});
+    return this.http.post<{ challengeId: string; deliveryMessage?: string | null }>(
+      '/auth/me/login-preferences/verify-phone',
+      {},
+    );
   }
   confirmPhone(challengeId: string, code: string) {
     return this.http.post<void>('/auth/me/login-preferences/verify-phone/confirm', {
