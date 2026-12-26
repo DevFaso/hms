@@ -1,11 +1,13 @@
 package com.example.hms.service.support;
 
 import com.example.hms.enums.StaffInvitationStatus;
+import com.example.hms.exception.ConflictException;
 import com.example.hms.model.StaffInvitation;
 import com.example.hms.model.UserRoleHospitalAssignment;
 import com.example.hms.repository.StaffInvitationRepository;
+import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
+import com.example.hms.utility.MessageUtil;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +27,7 @@ import java.util.UUID;
 public class OpenStaffInvitations {
 
     private final StaffInvitationRepository invitations;
+    private final UserRoleHospitalAssignmentRepository assignments;
     private final EntityManager entityManager;
 
     /**
@@ -54,6 +57,26 @@ public class OpenStaffInvitations {
             }
             invitations.saveAll(open);
         }
-        ordered.forEach(row -> entityManager.refresh(row, LockModeType.PESSIMISTIC_WRITE));
+        for (UserRoleHospitalAssignment row : ordered) {
+            Place before = Place.of(row);
+            // The row alone, then its content: a locking read that joins its role finds nothing when the role just changed.
+            boolean there = assignments.lockRow(row.getId()).isPresent();
+            if (there) {
+                entityManager.refresh(row);
+            }
+            if (!there || !before.equals(Place.of(row))) {
+                // Deleted, given to somebody else, moved or changed meanwhile: the caller was allowed to act on the row as it was.
+                throw new ConflictException(MessageUtil.resolveOrRaw("concurrent.modification"));
+            }
+        }
+    }
+
+    /** Whose role it is, which one and where: what the caller's right to act on the row was decided on. */
+    private record Place(UUID userId, UUID hospitalId, UUID roleId) {
+        static Place of(UserRoleHospitalAssignment row) {
+            return new Place(row.getUser() == null ? null : row.getUser().getId(),
+                row.getHospital() == null ? null : row.getHospital().getId(),
+                row.getRole() == null ? null : row.getRole().getId());
+        }
     }
 }

@@ -447,6 +447,39 @@ class StaffInvitationPostgresIT extends CrossHospitalPostgresSupport {
     }
 
     @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"role", "hospital"})
+    @DisplayName("race: a role changed or moved by somebody else while its deactivation waits is left as they set it")
+    void aDeactivationNeverActsOnAnotherRole(String changed) throws Exception {
+        ok(doctorOfA, accept(invited()));
+        UUID role = assignments.findFirstByUser_IdAndHospital_IdAndActiveTrue(doctorOfA.user().getId(), hospitalB.getId())
+            .orElseThrow().getId();
+        UUID nurse = roles.findByCode("ROLE_NURSE").orElseThrow().getId();
+        // One row per person, hospital and role: their role at A makes room for the one moved there.
+        jdbc.update("UPDATE security.user_role_hospital_assignment SET role_id = ? WHERE id = ?", nurse, assignmentOf(doctorOfA));
+        boolean moved = "hospital".equals(changed);
+        String column = moved ? "hospital_id" : "role_id";
+        UUID value = moved ? hospitalA.getId() : nurse;
+        java.util.concurrent.ExecutorService other = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try (java.sql.Connection edit = java.util.Objects.requireNonNull(jdbc.getDataSource()).getConnection()) {
+            edit.setAutoCommit(false);
+            try (java.sql.Statement sql = edit.createStatement()) {
+                sql.execute("UPDATE security.user_role_hospital_assignment SET " + column + " = '" + value + "' WHERE id = '" + role + "'");
+                java.util.concurrent.Future<MockHttpServletResponse> answer = other.submit(
+                    () -> send(adminOfB, body(patch("/assignments/{id}/deactivate", role), "{}")));
+                org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(20)).until(() -> jdbc.queryForObject(
+                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
+                        + "AND query ILIKE '%user_role_hospital_assignment%'", Long.class) > 0);
+                edit.commit();
+                assertThat(answer.get(30, java.util.concurrent.TimeUnit.SECONDS).getStatus()).isEqualTo(409);
+            }
+        } finally {
+            other.shutdownNow();
+        }
+        assertThat(jdbc.queryForMap("SELECT " + column + ", is_active FROM security.user_role_hospital_assignment WHERE id = ?", role))
+            .containsEntry(column, value).containsEntry("is_active", true);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
     @org.junit.jupiter.params.provider.ValueSource(strings = {"the role", "the staff record", "every role of the person"})
     @DisplayName("race: a removal that waited for an acceptance being saved takes the role away all the same")
     void aRemovalSeesTheAcceptanceItWaitedFor(String what) throws Exception {
